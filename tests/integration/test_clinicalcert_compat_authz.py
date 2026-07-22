@@ -24,6 +24,8 @@ counts are scoped to the caller, and the owner's own access still works.
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -57,7 +59,7 @@ def attacker() -> TestClient:
 
 
 def _create_trial(client: TestClient, template: str = "efficacy_study") -> str:
-    return client.post(
+    value: str = client.post(
         "/api/v3/clinical-cert/trials",
         json={
             "template": template,
@@ -66,14 +68,20 @@ def _create_trial(client: TestClient, template: str = "efficacy_study") -> str:
             "sites": [{"name": "Site A", "city": "Oxford"}],
         },
     ).json()["trial_id"]
+    return value
 
 
 def _enrolment(client: TestClient, trial_id: str) -> int:
-    return client.get(f"/api/v3/clinical-cert/trials/{trial_id}/metrics").json()["enrollment"]
+    return cast(
+        "int", client.get(f"/api/v3/clinical-cert/trials/{trial_id}/metrics").json()["enrollment"]
+    )
 
 
 def _adverse_events(client: TestClient, trial_id: str) -> int:
-    return client.get(f"/api/v3/clinical-cert/trials/{trial_id}/metrics").json()["adverse_events"]
+    return cast(
+        "int",
+        client.get(f"/api/v3/clinical-cert/trials/{trial_id}/metrics").json()["adverse_events"],
+    )
 
 
 # -----------------------------------------------------------------------------

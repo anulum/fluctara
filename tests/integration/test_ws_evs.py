@@ -30,7 +30,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app, _token
     if _app is None:
         _app = create_app()
@@ -41,11 +41,11 @@ def _fresh_client():
     return c
 
 
-def _alpha_voltages(n, sr=256.0, amplitude=30.0):
+def _alpha_voltages(n: int, sr: float = 256.0, amplitude: float = 30.0) -> list[float]:
     return [amplitude * math.sin(2 * math.pi * 10.0 * i / sr) for i in range(n)]
 
 
-def test_ws_evs_configure():
+def test_ws_evs_configure() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         resp = ws.receive_json()
@@ -53,7 +53,7 @@ def test_ws_evs_configure():
         assert resp["target_hz"] == 10.0
 
 
-def test_ws_evs_baseline_flow():
+def test_ws_evs_baseline_flow() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         ws.receive_json()
@@ -75,7 +75,7 @@ def test_ws_evs_baseline_flow():
         assert "alpha" in resp["baseline"]
 
 
-def test_ws_evs_sample_streaming():
+def test_ws_evs_sample_streaming() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json(
             {
@@ -113,7 +113,7 @@ def test_ws_evs_sample_streaming():
         assert "evs_score" in snapshots[0]
 
 
-def test_ws_evs_session_stop():
+def test_ws_evs_session_stop() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         ws.receive_json()
@@ -125,7 +125,7 @@ def test_ws_evs_session_stop():
         assert "verification_grade" in resp["data"]
 
 
-def test_ws_evs_reset():
+def test_ws_evs_reset() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         ws.receive_json()
@@ -134,14 +134,14 @@ def test_ws_evs_reset():
         assert resp["type"] == "reset"
 
 
-def test_ws_evs_error_on_unknown_action():
+def test_ws_evs_error_on_unknown_action() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_evs_error_before_configure():
+def test_ws_evs_error_before_configure() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
         ws.send_json({"action": "samples", "voltages": [1.0, 2.0]})
         resp = ws.receive_json()

@@ -24,7 +24,7 @@ _test_token = create_token("test", _AUTH_SECRET)
 _app = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app
     if _app is None:
         _app = create_app()
@@ -33,18 +33,18 @@ def _fresh_client():
     return c
 
 
-def _alpha_voltages(n, sr=256.0, amplitude=30.0):
+def _alpha_voltages(n: int, sr: float = 256.0, amplitude: float = 30.0) -> list[float]:
     return [amplitude * math.sin(2 * math.pi * 10.0 * i / sr) for i in range(n)]
 
 
-def test_set_target():
+def test_set_target() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/evs/target", json={"hz": 10.0})
     assert r.status_code == 200
     assert r.json()["target_hz"] == 10.0
 
 
-def test_baseline_flow():
+def test_baseline_flow() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/evs/baseline/start")
     assert r.status_code == 200
@@ -61,7 +61,7 @@ def test_baseline_flow():
     assert "alpha" in bp
 
 
-def test_session_start_stop():
+def test_session_start_stop() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/evs/session/start", json={"hz": 10.0})
     assert r.status_code == 200
@@ -73,7 +73,7 @@ def test_session_start_stop():
     assert "verification_grade" in summary
 
 
-def test_add_samples_and_snapshot():
+def test_add_samples_and_snapshot() -> None:
     client = _fresh_client()
     # Reset engine state
     client.post("/api/v1/evs/reset")
@@ -99,7 +99,7 @@ def test_add_samples_and_snapshot():
     assert r.status_code == 200
 
 
-def test_single_sample():
+def test_single_sample() -> None:
     client = _fresh_client()
     client.post("/api/v1/evs/reset")
     client.post("/api/v1/evs/target", json={"hz": 10.0})
@@ -107,7 +107,7 @@ def test_single_sample():
     assert r.status_code == 200
 
 
-def test_history():
+def test_history() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/evs/history", params={"n": 10})
     assert r.status_code == 200
@@ -115,7 +115,7 @@ def test_history():
     assert "count" in r.json()
 
 
-def test_reset():
+def test_reset() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/evs/reset")
     assert r.status_code == 200

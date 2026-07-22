@@ -18,7 +18,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     clinical_mod._tracker = OutcomeTracker(":memory:")
     intelligence_mod._tracker = clinical_mod._tracker
     intelligence_mod._recommender = ProtocolRecommender()
@@ -28,7 +28,7 @@ def _fresh_client():
     return c
 
 
-def test_record_outcome():
+def test_record_outcome() -> None:
     client = _fresh_client()
     r = client.post(
         "/api/v1/clinical/record",
@@ -38,7 +38,7 @@ def test_record_outcome():
     assert r.json()["protocol_id"] == "instant_calm"
 
 
-def test_list_outcomes():
+def test_list_outcomes() -> None:
     client = _fresh_client()
     client.post(
         "/api/v1/clinical/record",
@@ -49,7 +49,7 @@ def test_list_outcomes():
     assert len(r.json()["outcomes"]) == 1
 
 
-def test_fhir_resource():
+def test_fhir_resource() -> None:
     client = _fresh_client()
     rec = client.post(
         "/api/v1/clinical/record",
@@ -60,21 +60,21 @@ def test_fhir_resource():
     assert r.json()["resourceType"] == "Observation"
 
 
-def test_compliance():
+def test_compliance() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/clinical/compliance")
     assert r.status_code == 200
     assert r.json()["total_sessions"] == 0
 
 
-def test_recommend_empty_history():
+def test_recommend_empty_history() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/intelligence/recommend")
     assert r.status_code == 200
     assert len(r.json()["recommendations"]) >= 1
 
 
-def test_insights_not_found():
+def test_insights_not_found() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/intelligence/insights/nonexistent")
     assert r.status_code == 404

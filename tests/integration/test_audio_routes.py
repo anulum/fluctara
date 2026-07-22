@@ -13,8 +13,16 @@ through the NumPy fallback otherwise.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Any, NoReturn, cast
 
-def _registered_paths(app) -> set[str]:
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from httpx import Response
+
+
+def _registered_paths(app: FastAPI) -> set[str]:
     """Collect every route path, descending into nested router groups.
 
     Newer Starlette/FastAPI wrap included routers in container objects that
@@ -23,7 +31,7 @@ def _registered_paths(app) -> set[str]:
     """
     paths: set[str] = set()
 
-    def walk(routes) -> None:
+    def walk(routes: Iterable[Any]) -> None:
         for route in routes:
             path = getattr(route, "path", None)
             if path is not None:
@@ -38,8 +46,8 @@ def _registered_paths(app) -> set[str]:
     return paths
 
 
-def test_audio_routes_registered(client):
-    routes = _registered_paths(client.app)
+def test_audio_routes_registered(client: TestClient) -> None:
+    routes = _registered_paths(cast(FastAPI, client.app))
     assert "/api/v1/audio/binaural" in routes
     assert "/api/v1/audio/monaural" in routes
     assert "/api/v1/audio/isochronic" in routes
@@ -47,19 +55,19 @@ def test_audio_routes_registered(client):
     assert "/api/v1/audio/mix" in routes
 
 
-def _assert_wav(resp):
+def _assert_wav(resp: Response) -> None:
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
     assert resp.content[:4] == b"RIFF"
     assert b"WAVE" in resp.content[:20]
 
 
-def test_binaural_returns_wav_without_rust(client):
+def test_binaural_returns_wav_without_rust(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/binaural", json={})
     _assert_wav(resp)
 
 
-def test_monaural_returns_wav(client):
+def test_monaural_returns_wav(client: TestClient) -> None:
     resp = client.post(
         "/api/v1/audio/monaural",
         json={"carrier_hz": 200.0, "beat_hz": 8.0, "duration_s": 1.0},
@@ -67,58 +75,60 @@ def test_monaural_returns_wav(client):
     _assert_wav(resp)
 
 
-def test_monaural_validates_beat_hz(client):
+def test_monaural_validates_beat_hz(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/monaural", json={"beat_hz": 0.0})
     assert resp.status_code == 422
 
 
-def test_isochronic_returns_wav_without_rust(client):
+def test_isochronic_returns_wav_without_rust(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/isochronic", json={})
     _assert_wav(resp)
 
 
-def test_noise_returns_wav_without_rust(client):
+def test_noise_returns_wav_without_rust(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/noise", json={})
     _assert_wav(resp)
 
 
-def test_mix_returns_wav_without_rust(client):
+def test_mix_returns_wav_without_rust(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/mix", json={})
     _assert_wav(resp)
 
 
-def test_binaural_validates_carrier_hz(client):
+def test_binaural_validates_carrier_hz(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/binaural", json={"carrier_hz": 5.0})
     assert resp.status_code == 422  # below ge=20.0
 
 
-def test_noise_validates_color(client):
+def test_noise_validates_color(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/noise", json={"color": "infrared"})
     assert resp.status_code == 422  # not in Literal enum
 
 
-def test_binaural_accepts_192khz(client):
+def test_binaural_accepts_192khz(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/binaural", json={"sample_rate": 192000})
     # 503 if no Rust, but NOT 422 — the validator must accept 192kHz
     assert resp.status_code != 422
 
 
-def test_binaural_rejects_above_192khz(client):
+def test_binaural_rejects_above_192khz(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/binaural", json={"sample_rate": 200000})
     assert resp.status_code == 422
 
 
-def test_binaural_accepts_32bit(client):
+def test_binaural_accepts_32bit(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/binaural", json={"bit_depth": 32})
     assert resp.status_code != 422
 
 
-def test_binaural_rejects_invalid_bit_depth(client):
+def test_binaural_rejects_invalid_bit_depth(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/binaural", json={"bit_depth": 8})
     assert resp.status_code == 422
 
 
-def test_generative_returns_silence_when_no_model_configured(client, monkeypatch):
+def test_generative_returns_silence_when_no_model_configured(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # With no server-configured model the endpoint returns a silent WAV rather
     # than loading any file — works even without the Rust extension.
     monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
@@ -126,13 +136,17 @@ def test_generative_returns_silence_when_no_model_configured(client, monkeypatch
     _assert_wav(resp)
 
 
-def test_generative_blank_model_env_is_treated_as_unset(client, monkeypatch):
+def test_generative_blank_model_env_is_treated_as_unset(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "   ")
     resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
     _assert_wav(resp)
 
 
-def test_generative_rejects_client_supplied_model_path(client, monkeypatch):
+def test_generative_rejects_client_supplied_model_path(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A client must not be able to choose the file the server loads.
     monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
     resp = client.post(
@@ -142,23 +156,25 @@ def test_generative_rejects_client_supplied_model_path(client, monkeypatch):
     assert resp.status_code == 422  # extra="forbid" rejects the unknown field
 
 
-def test_generative_rejects_out_of_range_latent_dim(client):
+def test_generative_rejects_out_of_range_latent_dim(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/generative", json={"latent_dim": 0})
     assert resp.status_code == 422
 
 
-def test_generative_rejects_above_192khz(client):
+def test_generative_rejects_above_192khz(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/generative", json={"sample_rate": 200000})
     assert resp.status_code == 422
 
 
-def test_generative_reports_503_when_engine_cannot_load_model(client, monkeypatch):
+def test_generative_reports_503_when_engine_cannot_load_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # With a server-configured model but no usable engine, the route surfaces the
     # RuntimeError as 503 (not an unhandled 500). Forcing the failure keeps the
     # test deterministic whether or not the Rust extension is built.
     from fluctara.audio.synthesizer import AudioSynthesizer
 
-    def _boom(self, *args, **kwargs):
+    def _boom(self: object, *args: object, **kwargs: object) -> NoReturn:
         raise RuntimeError("fluctara_engine not available")
 
     monkeypatch.setattr(AudioSynthesizer, "ai_soundscape", _boom)
@@ -167,7 +183,9 @@ def test_generative_reports_503_when_engine_cannot_load_model(client, monkeypatc
     assert resp.status_code == 503
 
 
-def test_generative_renders_wav_when_model_available(client, monkeypatch):
+def test_generative_renders_wav_when_model_available(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # With a configured model and a working engine, the route returns a WAV.
     import numpy as np
 
@@ -181,24 +199,24 @@ def test_generative_renders_wav_when_model_available(client, monkeypatch):
     _assert_wav(resp)
 
 
-def test_chaos_returns_wav(client):
+def test_chaos_returns_wav(client: TestClient) -> None:
     # The Lorenz attractor has a NumPy floor, so this renders a real WAV with or
     # without the Rust extension.
     resp = client.post("/api/v1/audio/chaos", json={"duration_s": 0.1})
     _assert_wav(resp)
 
 
-def test_binaural_chaos_returns_wav(client):
+def test_binaural_chaos_returns_wav(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/binaural/chaos", json={"duration_s": 0.1})
     _assert_wav(resp)
 
 
-def test_isochronic_chaos_returns_wav(client):
+def test_isochronic_chaos_returns_wav(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/isochronic/chaos", json={"duration_s": 0.1})
     _assert_wav(resp)
 
 
-def test_multichannel_returns_zip(client):
+def test_multichannel_returns_zip(client: TestClient) -> None:
     # A fully specified carrier yields a non-empty channel map, so the route zips
     # one WAV stem per channel. Real engine (Rust or the NumPy floor) — no mock.
     resp = client.post(
@@ -215,7 +233,9 @@ def test_multichannel_returns_zip(client):
     assert resp.content[:2] == b"PK"  # zip local-file-header / EOCD signature
 
 
-def test_lazy_engine_reports_503_when_engine_construction_fails(client, monkeypatch):
+def test_lazy_engine_reports_503_when_engine_construction_fails(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A failed engine construction surfaces as 503, not an unhandled 500.
 
     ``AudioSynthesizer.__init__`` normally never raises (it falls back to NumPy when the
@@ -226,7 +246,7 @@ def test_lazy_engine_reports_503_when_engine_construction_fails(client, monkeypa
     """
     from fluctara.audio.synthesizer import AudioSynthesizer
 
-    def _boom(self, *args, **kwargs):
+    def _boom(self: object, *args: object, **kwargs: object) -> NoReturn:
         raise RuntimeError("fluctara_engine failed to initialise")
 
     monkeypatch.setattr(AudioSynthesizer, "__init__", _boom)
@@ -234,11 +254,13 @@ def test_lazy_engine_reports_503_when_engine_construction_fails(client, monkeypa
     assert resp.status_code == 503
 
 
-def test_chaos_reports_503_when_engine_fails(client, monkeypatch):
+def test_chaos_reports_503_when_engine_fails(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``/chaos`` surfaces an engine ``RuntimeError`` as 503 (defensive guard)."""
     from fluctara.audio.synthesizer import AudioSynthesizer
 
-    def _boom(self, *args, **kwargs):
+    def _boom(self: object, *args: object, **kwargs: object) -> NoReturn:
         raise RuntimeError("fluctara_engine not available")
 
     monkeypatch.setattr(AudioSynthesizer, "generate_chaos", _boom)
@@ -246,11 +268,13 @@ def test_chaos_reports_503_when_engine_fails(client, monkeypatch):
     assert resp.status_code == 503
 
 
-def test_binaural_chaos_reports_503_when_engine_fails(client, monkeypatch):
+def test_binaural_chaos_reports_503_when_engine_fails(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``/binaural/chaos`` surfaces an engine ``RuntimeError`` as 503."""
     from fluctara.audio.synthesizer import AudioSynthesizer
 
-    def _boom(self, *args, **kwargs):
+    def _boom(self: object, *args: object, **kwargs: object) -> NoReturn:
         raise RuntimeError("fluctara_engine not available")
 
     monkeypatch.setattr(AudioSynthesizer, "binaural_chaos", _boom)
@@ -258,11 +282,13 @@ def test_binaural_chaos_reports_503_when_engine_fails(client, monkeypatch):
     assert resp.status_code == 503
 
 
-def test_isochronic_chaos_reports_503_when_engine_fails(client, monkeypatch):
+def test_isochronic_chaos_reports_503_when_engine_fails(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``/isochronic/chaos`` surfaces an engine ``RuntimeError`` as 503."""
     from fluctara.audio.synthesizer import AudioSynthesizer
 
-    def _boom(self, *args, **kwargs):
+    def _boom(self: object, *args: object, **kwargs: object) -> NoReturn:
         raise RuntimeError("fluctara_engine not available")
 
     monkeypatch.setattr(AudioSynthesizer, "isochronic_chaos", _boom)

@@ -17,6 +17,7 @@ same on-disk store, and assert the profile is rehydrated intact.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +26,7 @@ from fluctara.intelligence.arsis import ARSISUserProfile, get_arsis_service
 
 
 @pytest.fixture()
-def persistent_db(tmp_path, monkeypatch) -> Iterator[None]:
+def persistent_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     arsis._service = None
     try:

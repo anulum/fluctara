@@ -18,9 +18,10 @@ and static catalogues stay intentionally shared across callers.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -52,18 +53,18 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
-def app() -> object:
+def app() -> FastAPI:
     return _app
 
 
 @pytest.fixture(scope="module")
-def alice(app: object) -> TestClient:
+def alice(app: FastAPI) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
     return c
 
 
-def _as(app: object, uid: str) -> TestClient:
+def _as(app: FastAPI, uid: str) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
     return c
@@ -80,13 +81,13 @@ def reset_engine() -> Iterator[None]:
 def _connect(client: TestClient, device: str = "sensai") -> str:
     r = client.post("/api/v1/fnirs/device/connect", json={"device": device})
     assert r.status_code == 200, r.text
-    return r.json()["id"]
+    return cast("str", r.json()["id"])
 
 
 def _start_session(client: TestClient, device: str = "sensai") -> str:
     r = client.post("/api/v1/fnirs/session/start", json={"device": device})
     assert r.status_code == 200, r.text
-    return r.json()["id"]
+    return cast("str", r.json()["id"])
 
 
 def _start_training(client: TestClient, session_id: str) -> str:
@@ -95,11 +96,11 @@ def _start_training(client: TestClient, session_id: str) -> str:
         json={"session_id": session_id, "protocol": "focus_training", "difficulty": 3},
     )
     assert r.status_code == 200, r.text
-    return r.json()["id"]
+    return cast("str", r.json()["id"])
 
 
 class TestDeviceOwnerConfinement:
-    def test_owner_bound_from_token_not_body(self, app: object, alice: TestClient) -> None:
+    def test_owner_bound_from_token_not_body(self, app: FastAPI, alice: TestClient) -> None:
         # Even when the body carries a foreign user_id, the owner is the caller.
         r = alice.post(
             "/api/v1/fnirs/device/connect",
@@ -108,7 +109,7 @@ class TestDeviceOwnerConfinement:
         assert r.status_code == 200
         assert r.json()["user_id"] == "alice"
 
-    def test_foreign_status_is_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_status_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
         did = _connect(alice)
         bob = _as(app, "bob")
         assert bob.get(f"/api/v1/fnirs/device/{did}/status").status_code == 404
@@ -119,7 +120,7 @@ class TestDeviceOwnerConfinement:
         assert owner.status_code == 200
         assert owner.json()["user_id"] == "alice"
 
-    def test_listing_scoped_to_owner(self, app: object, alice: TestClient) -> None:
+    def test_listing_scoped_to_owner(self, app: FastAPI, alice: TestClient) -> None:
         did = _connect(alice)
         bob = _as(app, "bob")
         bob_devices = bob.get("/api/v1/fnirs/device/list").json()["devices"]
@@ -129,7 +130,7 @@ class TestDeviceOwnerConfinement:
         # The plural alias is scoped identically.
         assert all(d["id"] != did for d in bob.get("/api/v1/fnirs/devices").json()["devices"])
 
-    def test_foreign_disconnect_is_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_disconnect_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
         did = _connect(alice)
         bob = _as(app, "bob")
         assert bob.delete(f"/api/v1/fnirs/device/{did}/disconnect").status_code == 404
@@ -139,7 +140,7 @@ class TestDeviceOwnerConfinement:
 
 
 class TestSessionOwnerConfinement:
-    def test_foreign_get_is_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_get_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
         sid = _start_session(alice)
         bob = _as(app, "bob")
         assert bob.get(f"/api/v1/fnirs/session/{sid}").status_code == 404
@@ -148,7 +149,7 @@ class TestSessionOwnerConfinement:
         assert owner.status_code == 200
         assert owner.json()["user_id"] == "alice"
 
-    def test_foreign_stop_is_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_stop_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
         sid = _start_session(alice)
         bob = _as(app, "bob")
         assert bob.post(f"/api/v1/fnirs/session/{sid}/stop").status_code == 404
@@ -156,7 +157,9 @@ class TestSessionOwnerConfinement:
         assert alice.get(f"/api/v1/fnirs/session/{sid}").json()["ended_at"] is None
         assert alice.post(f"/api/v1/fnirs/session/{sid}/stop").status_code == 200
 
-    def test_active_listing_scoped_and_excludes_ended(self, app: object, alice: TestClient) -> None:
+    def test_active_listing_scoped_and_excludes_ended(
+        self, app: FastAPI, alice: TestClient
+    ) -> None:
         active_sid = _start_session(alice)
         ended_sid = _start_session(alice)
         alice.post(f"/api/v1/fnirs/session/{ended_sid}/stop")
@@ -171,7 +174,7 @@ class TestSessionOwnerConfinement:
 
 
 class TestTrainingOwnerConfinement:
-    def test_foreign_feedback_and_end_are_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_feedback_and_end_are_not_found(self, app: FastAPI, alice: TestClient) -> None:
         sid = _start_session(alice)
         tid = _start_training(alice, sid)
         bob = _as(app, "bob")
@@ -195,7 +198,7 @@ class TestTrainingOwnerConfinement:
 class TestSharedCalculatorsAndCatalogues:
     """Stateless calculators and static reference are shared across callers."""
 
-    def test_analysis_calculators_shared(self, app: object) -> None:
+    def test_analysis_calculators_shared(self, app: FastAPI) -> None:
         bob = _as(app, "bob")
         assert (
             bob.post(
@@ -215,7 +218,7 @@ class TestSharedCalculatorsAndCatalogues:
             == 200
         )
 
-    def test_fusion_and_mapping_shared(self, app: object) -> None:
+    def test_fusion_and_mapping_shared(self, app: FastAPI) -> None:
         bob = _as(app, "bob")
         assert (
             bob.post("/api/v1/fnirs/fusion/analyze", json={"fnirs": {"hbo": 0.5}}).status_code
@@ -228,7 +231,7 @@ class TestSharedCalculatorsAndCatalogues:
             == 200
         )
 
-    def test_catalogues_shared(self, app: object) -> None:
+    def test_catalogues_shared(self, app: FastAPI) -> None:
         bob = _as(app, "bob")
         assert bob.get("/api/v1/fnirs/protocols").status_code == 200
         assert bob.get("/api/v1/fnirs/regions").status_code == 200
@@ -237,7 +240,7 @@ class TestSharedCalculatorsAndCatalogues:
 
 
 class TestAuth:
-    def test_scoped_routes_require_a_token(self, app: object) -> None:
+    def test_scoped_routes_require_a_token(self, app: FastAPI) -> None:
         anon = TestClient(app)
         scoped = [
             ("get", "/api/v1/fnirs/device/xyz/status"),

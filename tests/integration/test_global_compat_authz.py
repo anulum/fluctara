@@ -20,6 +20,8 @@ refused with 401 on all 19 routes, writes and reads alike.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -72,7 +74,7 @@ ROUTES = [
 class TestGlobalExpansionRequiresIdentity:
     @pytest.mark.parametrize(("method", "path"), ROUTES)
     def test_anonymous_is_401(self, anon: TestClient, method: str, path: str) -> None:
-        kwargs = {"json": {}} if method in ("post", "put") else {}
+        kwargs: dict[str, Any] = {"json": {}} if method in ("post", "put") else {}
         assert anon.request(method.upper(), path, **kwargs).status_code == 401
 
 
@@ -83,7 +85,7 @@ class TestGlobalExpansionRequiresOperator:
     ) -> None:
         # The operator gate refuses before any body validation runs, so empty
         # POST/PUT bodies still surface the 403 (not a 422).
-        kwargs = {"json": {}} if method in ("post", "put") else {}
+        kwargs: dict[str, Any] = {"json": {}} if method in ("post", "put") else {}
         resp = non_operator.request(method.upper(), path, **kwargs)
         assert resp.status_code == 403
         assert resp.json()["detail"] == "Operator role required"

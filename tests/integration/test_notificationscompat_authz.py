@@ -65,7 +65,7 @@ _TENANT_GLOBAL_ROUTES = [
 class TestTenantGlobalRoutesRequireIdentity:
     @pytest.mark.parametrize(("method", "path"), _TENANT_GLOBAL_ROUTES)
     def test_anonymous_is_401(self, anon: TestClient, method: str, path: str) -> None:
-        kwargs = {"json": {}} if method == "post" else {}
+        kwargs: dict[str, Any] = {"json": {}} if method == "post" else {}
         assert anon.request(method.upper(), path, **kwargs).status_code == 401
 
 

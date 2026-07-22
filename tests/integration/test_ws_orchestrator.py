@@ -25,7 +25,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _token
     ws_orch_mod._orchestrator = SessionOrchestrator()
     c = TestClient(create_app())
@@ -35,7 +35,7 @@ def _fresh_client():
     return c
 
 
-def test_ws_status():
+def test_ws_status() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "status"})
@@ -44,7 +44,7 @@ def test_ws_status():
         assert resp["state"] == "idle"
 
 
-def test_ws_start():
+def test_ws_start() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "relax"})
@@ -54,7 +54,7 @@ def test_ws_start():
         assert "session_id" in resp
 
 
-def test_ws_abort():
+def test_ws_abort() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "focus"})
@@ -64,7 +64,7 @@ def test_ws_abort():
         assert resp["type"] == "session_aborted"
 
 
-def test_ws_telemetry():
+def test_ws_telemetry() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "telemetry"})
@@ -73,7 +73,7 @@ def test_ws_telemetry():
         assert resp["events"] == []
 
 
-def test_ws_unknown_action():
+def test_ws_unknown_action() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "bogus"})
@@ -81,7 +81,7 @@ def test_ws_unknown_action():
         assert resp["type"] == "error"
 
 
-def test_ws_tick():
+def test_ws_tick() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "relax", "baseline_duration_s": 10.0})
@@ -92,7 +92,7 @@ def test_ws_tick():
         assert resp["state"] == "baseline"
 
 
-def test_ws_start_invalid_goal():
+def test_ws_start_invalid_goal() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "invalid"})

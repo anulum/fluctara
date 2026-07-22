@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/api/v1/evs", tags=["evs"])
 
-_engine = None
+_engine: Any = None
 _session_start: float | None = None
 
 

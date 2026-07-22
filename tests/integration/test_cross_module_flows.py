@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 class TestDiscoveryToRecommendation:
     """Discovery Engine → actionable recommendations end-to-end."""
 
-    def test_full_pipeline(self):
+    def test_full_pipeline(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -58,7 +58,7 @@ class TestDiscoveryToRecommendation:
 class TestDoseResponseToWashout:
     """Dose-response adds sessions → washout tracks decay."""
 
-    def test_session_then_decay(self):
+    def test_session_then_decay(self) -> None:
         from fluctara.intelligence.dose_response import DoseResponseModel
         from fluctara.intelligence.washout import WashoutTracker
 
@@ -85,7 +85,7 @@ class TestDoseResponseToWashout:
 class TestPolyvagalToProtocol:
     """Polyvagal classification → protocol recommendation chain."""
 
-    def test_sympathetic_recommends_breathing(self):
+    def test_sympathetic_recommends_breathing(self) -> None:
         from fluctara.protocols.polyvagal import PolyvagalClassifier, PolyvagalState
 
         c = PolyvagalClassifier()
@@ -93,7 +93,7 @@ class TestPolyvagalToProtocol:
         assert result.state == PolyvagalState.SYMPATHETIC
         assert result.recommended_protocol == "coherence_breathing"
 
-    def test_ventral_vagal_recommends_focus(self):
+    def test_ventral_vagal_recommends_focus(self) -> None:
         from fluctara.protocols.polyvagal import PolyvagalClassifier, PolyvagalState
 
         c = PolyvagalClassifier()
@@ -105,7 +105,7 @@ class TestPolyvagalToProtocol:
 class TestSleepDebtToSessionContext:
     """Sleep debt → session context readiness adjustment."""
 
-    def test_sleep_debt_lowers_readiness(self):
+    def test_sleep_debt_lowers_readiness(self) -> None:
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
 
         # Well-rested user
@@ -120,7 +120,7 @@ class TestSleepDebtToSessionContext:
 class TestReproducibilityToRotation:
     """Reproducibility coefficient → protocol rotation recommendation."""
 
-    def test_consistent_user_no_rotation(self):
+    def test_consistent_user_no_rotation(self) -> None:
         from fluctara.intelligence.reproducibility import (
             compute_reproducibility,
             should_rotate_protocol,
@@ -130,7 +130,7 @@ class TestReproducibilityToRotation:
         assert compute_reproducibility(scores) > 0.8
         assert not should_rotate_protocol(scores)
 
-    def test_inconsistent_user_rotation(self):
+    def test_inconsistent_user_rotation(self) -> None:
         from fluctara.intelligence.reproducibility import should_rotate_protocol
 
         scores = [20.0, 80.0, 15.0, 85.0, 25.0]
@@ -140,7 +140,7 @@ class TestReproducibilityToRotation:
 class TestIAFToPersonalization:
     """IAF-relative targeting → personalized beat frequency."""
 
-    def test_iaf_adjusts_protocol(self):
+    def test_iaf_adjusts_protocol(self) -> None:
         from fluctara.personalization.profile_builder import ResonanceProfileBuilder, UserProfile
 
         pe = ResonanceProfileBuilder()

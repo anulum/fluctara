@@ -26,6 +26,9 @@ existence oracle); the owner keeps full access; anonymous callers get 401.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import cast
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -45,7 +48,7 @@ def api() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def _reset_template_sessions() -> None:
+def _reset_template_sessions() -> Iterator[None]:
     """Isolate the process-global in-memory template-session store per test."""
     templates._ACTIVE_TEMPLATE_SESSIONS.clear()
     yield
@@ -55,13 +58,13 @@ def _reset_template_sessions() -> None:
 def _start_template(api: TestClient, headers: dict[str, str]) -> str:
     r = api.post(f"{_P}/templates/deep_focus/session/start", headers=headers)
     assert r.status_code == 200, r.text
-    return r.json()["session_id"]
+    return cast("str", r.json()["session_id"])
 
 
 def _start_orm(api: TestClient, headers: dict[str, str]) -> str:
     r = api.post(f"{_P}/sessions/start", headers=headers, json={"protocol_type": "gamma"})
     assert r.status_code == 200, r.text
-    return r.json()["session_id"]
+    return cast("str", r.json()["session_id"])
 
 
 def _list_ids(api: TestClient, headers: dict[str, str]) -> set[str]:

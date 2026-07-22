@@ -11,8 +11,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
@@ -21,7 +23,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(scope="module")
-def app():  # noqa: ANN201 - FastAPI app, mirrors existing suite style
+def app() -> FastAPI:
     return create_app()
 
 
@@ -31,14 +33,14 @@ def _isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def authed(app) -> Iterator[TestClient]:  # noqa: ANN001 — fixture param, mirrors suite style
+def authed(app: FastAPI) -> Iterator[TestClient]:
     client = TestClient(app)
     client.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     yield client
 
 
 @pytest.fixture
-def anon(app) -> Iterator[TestClient]:  # noqa: ANN001 — fixture param, mirrors suite style
+def anon(app: FastAPI) -> Iterator[TestClient]:
     yield TestClient(app)
 
 
@@ -48,7 +50,7 @@ def _token_for(authed: TestClient, protocol_id: str = "power_nap", duration_s: f
         json={"protocol_id": protocol_id, "duration_s": duration_s},
     )
     assert resp.status_code == 200, resp.text
-    return resp.json()["token"]
+    return cast("str", resp.json()["token"])
 
 
 class TestIssueToken:

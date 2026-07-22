@@ -16,6 +16,8 @@ attribute everything to the caller, and reject cross-user writes.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -30,7 +32,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
     intel._optimizer = None
@@ -67,7 +69,7 @@ def _complete_session(client: TestClient, *, target_hz: float = 10.0, evs: float
         json={"duration_s": 600, "evs_avg": evs, "evs_grade": "B", "evs_peak": 90.0},
     )
     assert r.status_code == 200
-    return sid
+    return cast("str", sid)
 
 
 def test_completion_feeds_all_three_engines(client: TestClient) -> None:
@@ -80,7 +82,7 @@ def test_completion_feeds_all_three_engines(client: TestClient) -> None:
     assert intel._lazy_optimizer().get_profile("alice").session_count == 1
     # ARSIS got the real effectiveness under the 10 Hz (alpha) band goal.
     eff = arsis.get_arsis_service()._get_profile("alice").effectiveness_scores
-    assert eff.get("relaxation") == [pytest.approx(0.82)]
+    assert eff.get("relaxation") == pytest.approx([0.82])
 
 
 def test_completion_is_idempotent(client: TestClient) -> None:
@@ -93,7 +95,9 @@ def test_completion_is_idempotent(client: TestClient) -> None:
 
 def test_session_is_attributed_to_creator(client: TestClient) -> None:
     sid = client.post("/api/v1/sessions", json={"protocol_id": "x"}).json()["id"]
-    assert sessions_module.get_store().get(sid).user_id == "alice"
+    stored = sessions_module.get_store().get(sid)
+    assert stored is not None
+    assert stored.user_id == "alice"
 
 
 def test_other_user_cannot_update_session(client: TestClient) -> None:

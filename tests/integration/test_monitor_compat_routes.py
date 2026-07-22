@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
 
-def test_monitor_routes_support_baselines_session_alerts_and_summary(client):
+
+def test_monitor_routes_support_baselines_session_alerts_and_summary(client: TestClient) -> None:
     status = client.get("/api/v2/monitor/status")
     assert status.status_code == 200
     assert status.json()["service"] == "continuous_monitor"

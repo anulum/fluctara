@@ -5,9 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Device Routes
-
 from __future__ import annotations
 
+from typing import NoReturn
+
+import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
@@ -16,7 +18,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     devices_mod._manager = DeviceOrchestrator()
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
@@ -24,7 +26,7 @@ def _fresh_client():
     return c
 
 
-def test_get_catalog():
+def test_get_catalog() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/devices/catalog")
     assert r.status_code == 200
@@ -34,22 +36,24 @@ def test_get_catalog():
     assert "synthetic_eeg" in types
 
 
-def test_connect_synthetic_eeg():
+def test_connect_synthetic_eeg() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
     assert r.status_code == 200
     assert r.json()["status"] == "connected"
     assert "device_id" in r.json()
-    devices_mod._manager.disconnect(r.json()["device_id"])
+    mgr = devices_mod._manager
+    assert mgr is not None
+    mgr.disconnect(r.json()["device_id"])
 
 
-def test_connect_unknown_device_returns_400():
+def test_connect_unknown_device_returns_400() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/devices/connect", json={"device_type": "nonexistent"})
     assert r.status_code == 400
 
 
-def test_disconnect_returns_200():
+def test_disconnect_returns_200() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
     device_id = r.json()["device_id"]
@@ -58,20 +62,20 @@ def test_disconnect_returns_200():
     assert r.json()["status"] == "disconnected"
 
 
-def test_disconnect_bad_id_returns_404():
+def test_disconnect_bad_id_returns_404() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/devices/disconnect", json={"device_id": "bad_id"})
     assert r.status_code == 404
 
 
-def test_get_status():
+def test_get_status() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/devices/status")
     assert r.status_code == 200
     assert "connections" in r.json()
 
 
-def test_lazy_manager_initialises_when_unset():
+def test_lazy_manager_initialises_when_unset() -> None:
     devices_mod._manager = None
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
@@ -80,20 +84,22 @@ def test_lazy_manager_initialises_when_unset():
     assert devices_mod._manager is not None
 
 
-def test_connect_synthetic_hr_with_bpm():
+def test_connect_synthetic_hr_with_bpm() -> None:
     client = _fresh_client()
     r = client.post(
         "/api/v1/devices/connect",
         json={"device_type": "synthetic_hr", "hr_bpm": 65.0},
     )
     assert r.status_code == 200
-    devices_mod._manager.disconnect(r.json()["device_id"])
+    mgr = devices_mod._manager
+    assert mgr is not None
+    mgr.disconnect(r.json()["device_id"])
 
 
-def test_connect_manager_error_returns_400(monkeypatch):
+def test_connect_manager_error_returns_400(monkeypatch: pytest.MonkeyPatch) -> None:
     client = _fresh_client()
 
-    def _boom(*args, **kwargs):
+    def _boom(*args: object, **kwargs: object) -> NoReturn:
         raise ValueError("bad device config")
 
     monkeypatch.setattr(devices_mod._manager, "connect", _boom)

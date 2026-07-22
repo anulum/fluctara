@@ -86,9 +86,10 @@ MALLORY = _auth("mallory-real-id")
 # --------------------------------------------------------------------------- #
 class TestImmersiveSessionIsolation:
     def _session(self, client: TestClient, headers: dict[str, str]) -> str:
-        return client.post("/api/v1/immersive/sessions/start", json={}, headers=headers).json()[
-            "session_id"
-        ]
+        value: str = client.post(
+            "/api/v1/immersive/sessions/start", json={}, headers=headers
+        ).json()["session_id"]
+        return value
 
     def test_start_records_owner(self, client: TestClient) -> None:
         r = client.post("/api/v1/immersive/sessions/start", json={}, headers=ALICE)
@@ -162,9 +163,10 @@ class TestImmersiveStateless:
 # --------------------------------------------------------------------------- #
 class TestWebXRSessionIsolation:
     def _session(self, client: TestClient, headers: dict[str, str]) -> str:
-        return client.post(
+        value: str = client.post(
             "/api/v1/webxr/sessions", json={"session_type": "immersive_vr"}, headers=headers
         ).json()["session_id"]
+        return value
 
     def test_create_records_owner(self, client: TestClient) -> None:
         sid = self._session(client, ALICE)

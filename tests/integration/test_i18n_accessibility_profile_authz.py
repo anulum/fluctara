@@ -24,6 +24,9 @@ oracle); the owner keeps full read/update; anonymous callers get 401.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import cast
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -43,7 +46,7 @@ def api() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def _reset_profiles() -> None:
+def _reset_profiles() -> Iterator[None]:
     """Isolate the process-global in-memory profile store per test."""
     i18ncompat._profiles.clear()
     yield
@@ -60,7 +63,7 @@ def _create(api: TestClient, headers: dict[str, str], **overrides: object) -> st
     payload.update(overrides)
     r = api.post(_BASE, headers=headers, json=payload)
     assert r.status_code == 200, r.text
-    return r.json()["id"]
+    return cast("str", r.json()["id"])
 
 
 class TestAccessibilityProfileAuthz:

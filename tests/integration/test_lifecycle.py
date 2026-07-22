@@ -32,7 +32,7 @@ def _shared_db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def test_full_session_lifecycle():
+def test_full_session_lifecycle() -> None:
     """User creates content playlist → runs session → analytics record → gamification XP."""
     db = _shared_db()
 
@@ -72,7 +72,7 @@ def test_full_session_lifecycle():
     db.close()
 
 
-def test_sleep_to_wellness_flow():
+def test_sleep_to_wellness_flow() -> None:
     """Sleep session → record wellness metric → generate recommendation."""
     db = _shared_db()
 
@@ -83,6 +83,7 @@ def test_sleep_to_wellness_flow():
     sleep.update_stage(s["session_id"], "n3", 45.0)
     sleep.update_stage(s["session_id"], "rem", 20.0)
     result = sleep.end_sleep_session(s["session_id"])
+    assert result is not None
     assert result["total_deep_min"] == 45.0
 
     # Record wellness data through the persistent suite (survives a restart).
@@ -99,7 +100,7 @@ def test_sleep_to_wellness_flow():
     db.close()
 
 
-def test_therapy_and_reporting_flow():
+def test_therapy_and_reporting_flow() -> None:
     """Therapy session → mood log → generate report."""
     db = _shared_db()
 
@@ -120,7 +121,7 @@ def test_therapy_and_reporting_flow():
     db.close()
 
 
-def test_group_session_flow():
+def test_group_session_flow() -> None:
     """Create group → participants join → gamification rewards."""
     db = _shared_db()
 
@@ -130,6 +131,7 @@ def test_group_session_flow():
     community.join_group_session(group["session_id"], "u3")
 
     updated = community.join_group_session(group["session_id"], "u2")  # duplicate join
+    assert updated is not None
     assert len(updated["participants"]) == 3  # host1, u2, u3
 
     # Award XP to all participants
@@ -143,7 +145,7 @@ def test_group_session_flow():
     db.close()
 
 
-def test_predictive_health_flow():
+def test_predictive_health_flow() -> None:
     """Record metrics → set risk → create intervention."""
     db = _shared_db()
 
@@ -165,6 +167,7 @@ def test_predictive_health_flow():
     )
 
     risk = pred.get_risk_profile("u1")
+    assert risk is not None
     assert risk["overall_risk"] == "moderate"
 
     pred.create_intervention("u1", "Stress reduction protocol")
@@ -174,7 +177,7 @@ def test_predictive_health_flow():
     db.close()
 
 
-def test_cross_engine_user_isolation():
+def test_cross_engine_user_isolation() -> None:
     """Verify that user A's data doesn't leak into user B's queries."""
     db = _shared_db()
 

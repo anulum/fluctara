@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,7 +20,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
-def _fresh_store():
+def _fresh_store() -> Iterator[None]:
     set_store(SessionStore())
     yield
 
@@ -27,13 +29,13 @@ _test_token = create_token("test", _AUTH_SECRET)
 
 
 @pytest.fixture(scope="module")
-def client():
+def client() -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {_test_token}"
     return c
 
 
-def test_create_session(client):
+def test_create_session(client: TestClient) -> None:
     resp = client.post("/api/v1/sessions", json={"protocol_id": "instant_calm"})
     assert resp.status_code == 200
     data = resp.json()
@@ -41,19 +43,19 @@ def test_create_session(client):
     assert "id" in data
 
 
-def test_get_session(client):
+def test_get_session(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={}).json()
     resp = client.get(f"/api/v1/sessions/{created['id']}")
     assert resp.status_code == 200
     assert resp.json()["id"] == created["id"]
 
 
-def test_get_session_not_found(client):
+def test_get_session_not_found(client: TestClient) -> None:
     resp = client.get("/api/v1/sessions/nonexistent")
     assert resp.status_code == 404
 
 
-def test_list_sessions(client):
+def test_list_sessions(client: TestClient) -> None:
     for _ in range(3):
         client.post("/api/v1/sessions", json={})
     resp = client.get("/api/v1/sessions")
@@ -61,7 +63,7 @@ def test_list_sessions(client):
     assert len(resp.json()) == 3
 
 
-def test_update_session(client):
+def test_update_session(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={"protocol_id": "deep_focus"}).json()
     resp = client.patch(
         f"/api/v1/sessions/{created['id']}",
@@ -73,12 +75,12 @@ def test_update_session(client):
     assert data["evs_grade"] == "A"
 
 
-def test_update_session_not_found(client):
+def test_update_session_not_found(client: TestClient) -> None:
     resp = client.patch("/api/v1/sessions/nonexistent", json={"duration_s": 1.0})
     assert resp.status_code == 404
 
 
-def test_delete_session(client):
+def test_delete_session(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={}).json()
     resp = client.delete(f"/api/v1/sessions/{created['id']}")
     assert resp.status_code == 200
@@ -86,12 +88,12 @@ def test_delete_session(client):
     assert client.get(f"/api/v1/sessions/{created['id']}").status_code == 404
 
 
-def test_delete_session_not_found(client):
+def test_delete_session_not_found(client: TestClient) -> None:
     resp = client.delete("/api/v1/sessions/nonexistent")
     assert resp.status_code == 404
 
 
-def test_create_with_state(client):
+def test_create_with_state(client: TestClient) -> None:
     resp = client.post(
         "/api/v1/sessions",
         json={"state": {"phase": "baseline", "step": 0}},
@@ -108,7 +110,7 @@ def test_create_with_state(client):
 _intruder = {"Authorization": f"Bearer {create_token('intruder', _AUTH_SECRET)}"}
 
 
-def test_list_returns_only_own_sessions(client):
+def test_list_returns_only_own_sessions(client: TestClient) -> None:
     own = client.post("/api/v1/sessions", json={}).json()
     client.post("/api/v1/sessions", json={}, headers=_intruder)
     listed = client.get("/api/v1/sessions").json()
@@ -116,13 +118,13 @@ def test_list_returns_only_own_sessions(client):
     assert ids == {own["id"]}
 
 
-def test_cannot_read_another_users_session(client):
+def test_cannot_read_another_users_session(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={}).json()
     resp = client.get(f"/api/v1/sessions/{created['id']}", headers=_intruder)
     assert resp.status_code == 404
 
 
-def test_cannot_delete_another_users_session(client):
+def test_cannot_delete_another_users_session(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={}).json()
     resp = client.delete(f"/api/v1/sessions/{created['id']}", headers=_intruder)
     assert resp.status_code == 404
@@ -130,7 +132,7 @@ def test_cannot_delete_another_users_session(client):
     assert client.get(f"/api/v1/sessions/{created['id']}").status_code == 200
 
 
-def test_cannot_update_another_users_session(client):
+def test_cannot_update_another_users_session(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={}).json()
     resp = client.patch(
         f"/api/v1/sessions/{created['id']}",
@@ -140,7 +142,7 @@ def test_cannot_update_another_users_session(client):
     assert resp.status_code == 404
 
 
-def test_cannot_touch_another_users_recording(client):
+def test_cannot_touch_another_users_recording(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={}).json()
     sid = created["id"]
     client.post(
@@ -167,6 +169,6 @@ def test_cannot_touch_another_users_recording(client):
     assert own["sample_count"] == 1
 
 
-def test_unauthenticated_list_is_rejected():
+def test_unauthenticated_list_is_rejected() -> None:
     anon = TestClient(create_app())
     assert anon.get("/api/v1/sessions").status_code == 401

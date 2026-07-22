@@ -22,7 +22,7 @@ _test_token = create_token("test", _AUTH_SECRET)
 _app = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app
     if _app is None:
         _app = create_app()
@@ -31,14 +31,14 @@ def _fresh_client():
     return c
 
 
-def test_ssgf_init():
+def test_ssgf_init() -> None:
     client = _fresh_client()
     resp = client.post("/api/v1/ssgf/init")
     assert resp.status_code == 200
     assert resp.json()["status"] == "initialized"
 
 
-def test_ssgf_step():
+def test_ssgf_step() -> None:
     client = _fresh_client()
     client.post("/api/v1/ssgf/init")
     resp = client.post("/api/v1/ssgf/step", params={"n_outer": 2})
@@ -48,7 +48,7 @@ def test_ssgf_step():
     assert "audio_mapping" in data
 
 
-def test_ssgf_state():
+def test_ssgf_state() -> None:
     client = _fresh_client()
     client.post("/api/v1/ssgf/init")
     resp = client.get("/api/v1/ssgf/state")
@@ -58,14 +58,14 @@ def test_ssgf_state():
     assert "step_count" in data
 
 
-def test_ssgf_audio():
+def test_ssgf_audio() -> None:
     client = _fresh_client()
     client.post("/api/v1/ssgf/init")
     resp = client.get("/api/v1/ssgf/audio")
     assert resp.status_code == 200
 
 
-def test_ssgf_reset():
+def test_ssgf_reset() -> None:
     client = _fresh_client()
     client.post("/api/v1/ssgf/init")
     resp = client.post("/api/v1/ssgf/reset")
@@ -73,7 +73,7 @@ def test_ssgf_reset():
     assert resp.json()["status"] == "reset"
 
 
-def test_state_lazily_constructs_bridge_when_uninitialised():
+def test_state_lazily_constructs_bridge_when_uninitialised() -> None:
     # A read endpoint hit before /init (fresh-process state: the module
     # singleton is None) exercises the lazy _get_bridge() branch that builds a
     # default bridge on first use rather than 500-ing.

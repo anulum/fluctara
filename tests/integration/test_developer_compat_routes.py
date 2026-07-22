@@ -153,7 +153,7 @@ class TestCatalogueInternals:
         inner = APIRouter()
 
         @inner.get("/wrapped-leaf")
-        def _leaf() -> dict:  # pragma: no cover - route body never invoked
+        def _leaf() -> dict[str, object]:  # pragma: no cover - route body never invoked
             return {}
 
         # Wrapper exposing routes only through original_router (0.139 shape).

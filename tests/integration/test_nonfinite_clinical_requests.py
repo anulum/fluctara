@@ -40,12 +40,13 @@ def client() -> TestClient:
 
 
 def _request(client: TestClient, method: str, path: str, payload: dict[str, object]) -> Response:
-    return client.request(
+    value: Response = client.request(
         method.upper(),
         path,
         content=json.dumps(payload, allow_nan=True).encode(),
         headers={"content-type": "application/json"},
     )
+    return value
 
 
 def _assert_finite_422(resp: Response) -> None:

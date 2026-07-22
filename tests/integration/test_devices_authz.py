@@ -19,6 +19,7 @@ and the owner is never affected by another account."""
 from __future__ import annotations
 
 import time
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,12 +79,12 @@ class TestUnauthenticatedCompatRoutes:
 
     @pytest.mark.parametrize(("method", "path"), ANON_ROUTES)
     def test_anonymous_is_401(self, app_client: TestClient, method: str, path: str) -> None:
-        kwargs = {"json": {}} if method == "post" else {}
+        kwargs: dict[str, Any] = {"json": {}} if method == "post" else {}
         assert app_client.request(method.upper(), path, **kwargs).status_code == 401
 
     @pytest.mark.parametrize(("method", "path"), ANON_ROUTES)
     def test_authenticated_is_200(self, app_client: TestClient, method: str, path: str) -> None:
-        kwargs = {"json": {}} if method == "post" else {}
+        kwargs: dict[str, Any] = {"json": {}} if method == "post" else {}
         r = app_client.request(method.upper(), path, headers=_auth(app_client, _ALICE), **kwargs)
         assert r.status_code == 200
 
@@ -203,6 +204,7 @@ class TestNativeWsAuthz:
     def test_drain_only_forwards_own_devices(self, app_client: TestClient) -> None:
         client = app_client
         mgr = ws_mod._manager
+        assert mgr is not None
         # a foreign (alice-owned) device present in the same manager
         info = DEVICE_CATALOG[DeviceType.SYNTHETIC_EEG]
         mgr._connections["alice_dev_ws"] = DeviceConnection(
@@ -289,7 +291,7 @@ class TestCompatAuthz:
             headers=_auth(client, _ALICE),
         )
         assert r.status_code == 200
-        return r.json()["device_id"]
+        return cast("str", r.json()["device_id"])
 
     def test_foreign_cannot_enumerate_or_read(self, app_client: TestClient) -> None:
         client = app_client

@@ -28,7 +28,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app, _token
     if _app is None:
         _app = create_app()
@@ -39,7 +39,7 @@ def _fresh_client():
     return c
 
 
-def test_ws_entrainment_start():
+def test_ws_entrainment_start() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/entrainment")) as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         resp = ws.receive_json()
@@ -48,7 +48,7 @@ def test_ws_entrainment_start():
         assert resp["snapshot"] is not None
 
 
-def test_ws_entrainment_tick():
+def test_ws_entrainment_tick() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/entrainment")) as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
@@ -61,7 +61,7 @@ def test_ws_entrainment_tick():
         assert resp["snapshot"] is not None
 
 
-def test_ws_entrainment_pause_resume():
+def test_ws_entrainment_pause_resume() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/entrainment")) as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
@@ -75,7 +75,7 @@ def test_ws_entrainment_pause_resume():
         assert resp["type"] == "resumed"
 
 
-def test_ws_entrainment_stop():
+def test_ws_entrainment_stop() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/entrainment")) as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
@@ -85,7 +85,7 @@ def test_ws_entrainment_stop():
         assert resp["type"] == "stopped"
 
 
-def test_ws_entrainment_snapshot():
+def test_ws_entrainment_snapshot() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/entrainment")) as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
@@ -99,14 +99,14 @@ def test_ws_entrainment_snapshot():
         assert "beat_hz" in resp["snapshot"]
 
 
-def test_ws_entrainment_error_before_start():
+def test_ws_entrainment_error_before_start() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/entrainment")) as ws:
         ws.send_json({"action": "tick", "dt_s": 1.0})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_entrainment_unknown_action():
+def test_ws_entrainment_unknown_action() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/entrainment")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()

@@ -113,7 +113,7 @@ class TestAggregateRoutesRequireIdentity:
 
 
 def _create_cohort(client: TestClient) -> str:
-    return client.post(
+    value: str = client.post(
         "/api/v3/health-analytics/cohorts",
         json={
             "name": "Confidential Cohort",
@@ -121,10 +121,11 @@ def _create_cohort(client: TestClient) -> str:
             "member_ids": ["secret_subject"],
         },
     ).json()["cohort_id"]
+    return value
 
 
 def _create_intervention(client: TestClient) -> str:
-    return client.post(
+    value: str = client.post(
         "/api/v3/health-analytics/interventions",
         json={
             "name": "Confidential Trial",
@@ -132,6 +133,7 @@ def _create_intervention(client: TestClient) -> str:
             "user_ids": ["secret_subject"],
         },
     ).json()["intervention_id"]
+    return value
 
 
 # -----------------------------------------------------------------------------

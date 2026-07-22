@@ -212,11 +212,11 @@ jobs:
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install -e . --no-deps
       - name: mypy (strict)
-        # tests/e2e is strict-clean and gated; tests/unit + tests/integration
-        # predate the py.typed marker (mypy used to skip fluctara.* entirely)
-        # and carry a legacy annotation backlog — they join this gate as the
-        # backlog is worked off, never by loosening the config.
-        run: mypy src/fluctara/ tests/e2e --ignore-missing-imports
+        # tests/e2e + tests/integration are strict-clean and gated; tests/unit
+        # predates the py.typed marker (mypy used to skip fluctara.* entirely)
+        # and carries the remaining legacy annotation backlog — it joins this
+        # gate as the backlog is worked off, never by loosening the config.
+        run: mypy src/fluctara/ tests/e2e tests/integration --ignore-missing-imports
 
   security-python:
     runs-on: ubuntu-latest

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from fastapi import WebSocket
@@ -59,7 +59,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app, _token
     if _app is None:
         _app = create_app()
@@ -70,7 +70,7 @@ def _fresh_client():
     return c
 
 
-def test_ws_group_create_room():
+def test_ws_group_create_room() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         # Identity comes from the token subject; no client user_id is needed.
         ws.send_json({"action": "create", "protocol_id": "alpha"})
@@ -80,7 +80,7 @@ def test_ws_group_create_room():
         assert resp["protocol_id"] == "alpha"
 
 
-def test_ws_group_create_binds_host_to_token_subject():
+def test_ws_group_create_binds_host_to_token_subject() -> None:
     """The room host is the authenticated subject, not any client-supplied id."""
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create", "display_name": "Host"})
@@ -90,7 +90,7 @@ def test_ws_group_create_binds_host_to_token_subject():
         assert [p["user_id"] for p in resp["participants"]] == ["test"]
 
 
-def test_ws_group_create_rejects_spoofed_user_id():
+def test_ws_group_create_rejects_spoofed_user_id() -> None:
     """A create naming a different user than the token subject is forbidden."""
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create", "user_id": "victim", "protocol_id": "alpha"})
@@ -98,7 +98,7 @@ def test_ws_group_create_rejects_spoofed_user_id():
         assert resp == {"type": "error", "msg": "forbidden user_id"}
 
 
-def test_ws_group_join_rejects_spoofed_user_id():
+def test_ws_group_join_rejects_spoofed_user_id() -> None:
     """A join naming a different user than the token subject is forbidden."""
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json(
@@ -108,14 +108,14 @@ def test_ws_group_join_rejects_spoofed_user_id():
         assert resp == {"type": "error", "msg": "forbidden user_id"}
 
 
-def test_ws_group_join_requires_room_id():
+def test_ws_group_join_requires_room_id() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "join", "display_name": "Alice"})
         resp = ws.receive_json()
         assert resp == {"type": "error", "msg": "room_id required"}
 
 
-def test_ws_group_join_nonexistent_room():
+def test_ws_group_join_nonexistent_room() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json(
             {"action": "join", "room_id": "fake", "display_name": "Alice"},
@@ -132,7 +132,7 @@ def _client_for(subject: str) -> tuple[TestClient, str]:
     return client, token
 
 
-def test_ws_group_guest_joins_room_under_own_identity():
+def test_ws_group_guest_joins_room_under_own_identity() -> None:
     """A second user joins a host's room; the participant id is the joiner's token."""
     _fresh_client()  # ensure the shared app exists
     host_client, host_token = _client_for("host")
@@ -151,14 +151,14 @@ def test_ws_group_guest_joins_room_under_own_identity():
             }
 
 
-def test_ws_group_status_before_join():
+def test_ws_group_status_before_join() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "status"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_group_evs_update():
+def test_ws_group_evs_update() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         # Create and start
         ws.send_json({"action": "create"})
@@ -176,7 +176,7 @@ def test_ws_group_evs_update():
         assert resp["group_avg"] is not None
 
 
-def test_ws_group_chat():
+def test_ws_group_chat() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
@@ -187,7 +187,7 @@ def test_ws_group_chat():
         assert resp["text"] == "Hello group!"
 
 
-def test_ws_group_end_session():
+def test_ws_group_end_session() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
@@ -200,7 +200,7 @@ def test_ws_group_end_session():
         assert resp["type"] == "session_ended"
 
 
-def test_ws_group_room_status():
+def test_ws_group_room_status() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create"})
         ws.receive_json()
@@ -212,7 +212,7 @@ def test_ws_group_room_status():
         assert "status" in resp
 
 
-def test_ws_group_unknown_action():
+def test_ws_group_unknown_action() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
@@ -325,15 +325,15 @@ def test_ws_group_rejects_missing_auth() -> None:
 
 
 class _DeadSocket:
-    async def send_json(self, payload: dict) -> None:
+    async def send_json(self, payload: dict[str, Any]) -> None:
         raise RuntimeError(f"dead socket: {payload['type']}")
 
 
 class _LiveSocket:
     def __init__(self) -> None:
-        self.sent: list[dict] = []
+        self.sent: list[dict[str, Any]] = []
 
-    async def send_json(self, payload: dict) -> None:
+    async def send_json(self, payload: dict[str, Any]) -> None:
         self.sent.append(payload)
 
 

@@ -16,6 +16,8 @@ attach a submission to a report it does not own.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -209,5 +211,5 @@ class TestReferenceRoutesRequireIdentity:
 
     @pytest.mark.parametrize(("method", "path"), CASES)
     def test_anonymous_is_401(self, client: TestClient, method: str, path: str) -> None:
-        kwargs = {"json": {}} if method == "post" else {}
+        kwargs: dict[str, Any] = {"json": {}} if method == "post" else {}
         assert client.request(method.upper(), path, **kwargs).status_code == 401

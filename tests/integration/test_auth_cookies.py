@@ -360,6 +360,8 @@ def test_repeated_bad_mfa_codes_are_throttled(
 
     assert locked.status_code == 429
     assert int(locked.headers["Retry-After"]) > 0
+    mfa_user = get_user_store().get_by_email("mfa@test.io")
+    assert mfa_user is not None
     with sqlite3.connect(auth_db) as conn:
         row = conn.execute(
             """
@@ -367,7 +369,7 @@ def test_repeated_bad_mfa_codes_are_throttled(
             FROM mfa_attempts
             WHERE user_id = ? AND action = ?
             """,
-            (get_user_store().get_by_email("mfa@test.io").id, "verify"),
+            (mfa_user.id, "verify"),
         ).fetchone()
     assert row is not None
     assert row[1] > 0

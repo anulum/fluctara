@@ -21,7 +21,7 @@ _app = None
 _token = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app, _token
     if _app is None:
         _app = create_app()
@@ -40,14 +40,14 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def test_ws_scpn_init():
+def test_ws_scpn_init() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         resp = ws.receive_json()
         assert resp["type"] == "initialized"
 
 
-def test_ws_scpn_step():
+def test_ws_scpn_step() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
@@ -64,7 +64,7 @@ def test_ws_scpn_step():
         assert "entrainment_intensity" in audio["data"]
 
 
-def test_ws_scpn_run():
+def test_ws_scpn_run() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
@@ -82,7 +82,7 @@ def test_ws_scpn_run():
         assert len(snapshots) == 3
 
 
-def test_ws_scpn_sec():
+def test_ws_scpn_sec() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
@@ -99,7 +99,7 @@ def test_ws_scpn_sec():
         assert "coherence_score" in resp["data"]
 
 
-def test_ws_scpn_audio():
+def test_ws_scpn_audio() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
@@ -110,7 +110,7 @@ def test_ws_scpn_audio():
         assert "brainwave_band" in resp["data"]
 
 
-def test_ws_scpn_reset():
+def test_ws_scpn_reset() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
@@ -120,14 +120,14 @@ def test_ws_scpn_reset():
         assert resp["type"] == "reset"
 
 
-def test_ws_scpn_error_before_init():
+def test_ws_scpn_error_before_init() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "step", "n_steps": 1})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_scpn_unknown_action():
+def test_ws_scpn_unknown_action() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()

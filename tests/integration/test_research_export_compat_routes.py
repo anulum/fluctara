@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 import fluctara.clinicalvalidation.research_export_compat as export_module
 from fluctara.clinicalvalidation.research_export_compat import _default_hmac_key
@@ -23,7 +24,7 @@ def _reset_export_services() -> None:
     export_module._services.clear()
 
 
-def test_research_export_lists_and_consent_flow(client):
+def test_research_export_lists_and_consent_flow(client: TestClient) -> None:
     formats = client.get("/api/v2/research-export/formats")
     assert formats.status_code == 200
     assert {item["id"] for item in formats.json()["formats"]} == {"csv", "json", "bids"}
@@ -107,7 +108,7 @@ def test_research_export_lists_and_consent_flow(client):
     assert checked_after.json()["has_valid_consent"] is False
 
 
-def test_research_export_json_bids_and_audit_flow(client):
+def test_research_export_json_bids_and_audit_flow(client: TestClient) -> None:
     payload = {
         "format": "json",
         "data_types": ["sessions", "questionnaires", "eeg", "biometrics"],
@@ -219,7 +220,7 @@ def test_research_export_json_bids_and_audit_flow(client):
     assert entries[-1]["export_format"] == "bids"
 
 
-def test_export_rejects_invalid_format(client):
+def test_export_rejects_invalid_format(client: TestClient) -> None:
     response = client.post(
         "/api/v2/research-export/export",
         json={"format": "xml", "data": {}},

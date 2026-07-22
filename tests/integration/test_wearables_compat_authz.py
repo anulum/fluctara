@@ -154,10 +154,11 @@ class TestOAuthCallbackNoCredentialLeak:
 
 def _start_watch_session(client: TestClient) -> str:
     client.post("/api/v2/apple-watch/register", json={"device_id": "aw1", "name": "AW"})
-    return client.post(
+    value: str = client.post(
         "/api/v2/apple-watch/session/start",
         json={"device_id": "aw1", "workout_type": "meditation"},
     ).json()["session_id"]
+    return value
 
 
 class TestAppleSessionOwnership:
@@ -197,9 +198,10 @@ class TestAppleSessionOwnership:
 
 
 def _connect_terra(client: TestClient) -> str:
-    return client.post("/api/v2/terra/connect/simulated", json={"provider": "OURA"}).json()["user"][
-        "user_id"
-    ]
+    value: str = client.post("/api/v2/terra/connect/simulated", json={"provider": "OURA"}).json()[
+        "user"
+    ]["user_id"]
+    return value
 
 
 class TestTerraConnectionOwnership:

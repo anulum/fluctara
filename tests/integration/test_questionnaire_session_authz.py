@@ -25,6 +25,7 @@ Two entangled pre-existing defects on the questionnaire surface:
 from __future__ import annotations
 
 import uuid
+from typing import Any, cast
 
 import pytest
 from starlette.testclient import TestClient
@@ -53,14 +54,16 @@ def _sid() -> str:
     return f"r83-{uuid.uuid4().hex}"
 
 
-def _submit(api: TestClient, headers: dict[str, str], session_id: str, path: str = _SUBMIT) -> dict:
+def _submit(
+    api: TestClient, headers: dict[str, str], session_id: str, path: str = _SUBMIT
+) -> dict[str, Any]:
     resp = api.post(
         path,
         json={"template_id": "pre_session_v1", "responses": _PII, "session_id": session_id},
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
-    return resp.json()
+    return cast("dict[Any, Any]", resp.json())
 
 
 class TestQuestionnaireSessionAuthz:

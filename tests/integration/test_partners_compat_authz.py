@@ -18,6 +18,8 @@ touch another caller's partner (a foreign id is an indistinguishable 404).
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -61,7 +63,7 @@ ROUTES = [
 class TestPartnersRequireIdentity:
     @pytest.mark.parametrize(("method", "path"), ROUTES)
     def test_anonymous_is_401(self, anon: TestClient, method: str, path: str) -> None:
-        kwargs = {"json": {}} if method in ("post", "patch") else {}
+        kwargs: dict[str, Any] = {"json": {}} if method in ("post", "patch") else {}
         assert anon.request(method.upper(), path, **kwargs).status_code == 401
 
 

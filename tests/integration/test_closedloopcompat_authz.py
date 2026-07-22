@@ -19,6 +19,9 @@ loop and its own bridge, and an unauthenticated caller is refused everywhere.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -40,7 +43,7 @@ def api() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def _reset_singletons():
+def _reset_singletons() -> Iterator[None]:
     """Every closed-loop bridge and orchestrator is process-global; reset both
     maps around each test (stopping bridge monitor threads first) so no owner
     state leaks between tests."""
@@ -228,14 +231,14 @@ _ARSIS_ROUTES = [
 class TestUnauthenticated:
     @pytest.mark.parametrize(("method", "path", "body"), _CLOSEDLOOP_ROUTES)
     def test_closedloop_routes_require_authentication(
-        self, api: TestClient, method: str, path: str, body: dict | None
+        self, api: TestClient, method: str, path: str, body: dict[str, Any] | None
     ) -> None:
         response = api.request(method, _CL + path, json=body)
         assert response.status_code == 401
 
     @pytest.mark.parametrize(("method", "path", "body"), _ARSIS_ROUTES)
     def test_arsis_routes_require_authentication(
-        self, api: TestClient, method: str, path: str, body: dict | None
+        self, api: TestClient, method: str, path: str, body: dict[str, Any] | None
     ) -> None:
         response = api.request(method, _AR + path, json=body)
         assert response.status_code == 401

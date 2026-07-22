@@ -30,12 +30,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import Response
 
+from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.api.v1 import notifications
 from fluctara.db import engine as engine_mod
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
+from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 ALICE = "alice_isolation"
@@ -43,7 +47,7 @@ BOB = "bob_isolation"
 
 
 @pytest.fixture(scope="module")
-def app():
+def app() -> FastAPI:
     return create_app()
 
 
@@ -75,12 +79,12 @@ def _client(app: Any, subject: str) -> TestClient:
 
 
 @pytest.fixture
-def alice(app) -> TestClient:
+def alice(app: FastAPI) -> TestClient:
     return _client(app, ALICE)
 
 
 @pytest.fixture
-def bob(app) -> TestClient:
+def bob(app: FastAPI) -> TestClient:
     return _client(app, BOB)
 
 
@@ -155,8 +159,8 @@ def test_notifications_mark_all_read_reads_token_user_not_path(
     assert bob.get(f"/api/v1/notifications/{BOB}/unread_count").json() == {"unread": 1}
 
 
-def _send_notification(client: TestClient, title: str):
-    return client.post(
+def _send_notification(client: TestClient, title: str) -> Response:
+    value: Response = client.post(
         "/api/v1/notifications/send",
         json={
             "template_id": "system_alert",
@@ -164,6 +168,7 @@ def _send_notification(client: TestClient, title: str):
             "channels": ["in_app"],
         },
     )
+    return value
 
 
 # ─── Personalisation ─────────────────────────────────────────────────
@@ -201,7 +206,6 @@ def test_personalization_preferences_reads_token_user_not_path(
 def test_analytics_insight_dismiss_reads_token_user_not_path(
     alice: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import fluctara.api.v1.analytics as analytics_module
 
     seen: list[tuple[str, str]] = []
 
@@ -209,7 +213,7 @@ def test_analytics_insight_dismiss_reads_token_user_not_path(
         seen.append((user_id, insight_id))
         return True
 
-    monkeypatch.setattr(analytics_module.ORMSessionAnalytics, "dismiss_insight", fake_dismiss)
+    monkeypatch.setattr(ORMSessionAnalytics, "dismiss_insight", fake_dismiss)
 
     alice.post(f"/api/v1/analytics/insights/{BOB}/insight-7/dismiss")
 
@@ -256,7 +260,6 @@ def test_therapy_profile_patch_reads_token_user_not_path(alice: TestClient) -> N
 def test_privacy_withdraw_reads_token_user_not_path(
     alice: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import fluctara.api.v1.privacy as privacy_module
 
     seen: list[tuple[str, str]] = []
 
@@ -264,7 +267,7 @@ def test_privacy_withdraw_reads_token_user_not_path(
         seen.append((user_id, purpose))
         return True
 
-    monkeypatch.setattr(privacy_module.ORMPrivacyStore, "withdraw_consent", fake_withdraw)
+    monkeypatch.setattr(ORMPrivacyStore, "withdraw_consent", fake_withdraw)
 
     alice.post(f"/api/v1/privacy/consent/{BOB}/withdraw/marketing")
 

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -33,20 +34,18 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app, _token
     if _app is None:
         _app = create_app()
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)
-    from fastapi.testclient import TestClient
-
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
-def test_ws_cymatics_configure():
+def test_ws_cymatics_configure() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "configure", "resolution": 64})
         resp = ws.receive_json()
@@ -54,7 +53,7 @@ def test_ws_cymatics_configure():
         assert resp["resolution"] == 64
 
 
-def test_ws_cymatics_chladni():
+def test_ws_cymatics_chladni() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "configure", "resolution": 32})
         ws.receive_json()
@@ -67,14 +66,14 @@ def test_ws_cymatics_chladni():
         assert "data" in resp
 
 
-def test_ws_cymatics_chladni_default_engine():
+def test_ws_cymatics_chladni_default_engine() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "chladni"})
         resp = ws.receive_json()
         assert resp["type"] == "chladni"
 
 
-def test_ws_cymatics_unknown_action():
+def test_ws_cymatics_unknown_action() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()

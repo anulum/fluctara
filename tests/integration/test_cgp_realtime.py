@@ -21,7 +21,7 @@ def _client() -> TestClient:
     return c
 
 
-def test_realtime_status_reports_provider():
+def test_realtime_status_reports_provider() -> None:
     r = _client().get("/api/v1/cgp/realtime/status")
     assert r.status_code == 200
     body = r.json()
@@ -30,7 +30,7 @@ def test_realtime_status_reports_provider():
     assert isinstance(body["skyfield_available"], bool)
 
 
-def test_realtime_positions_contains_core_planets():
+def test_realtime_positions_contains_core_planets() -> None:
     r = _client().get("/api/v1/cgp/realtime/positions")
     assert r.status_code == 200
     body = r.json()
@@ -45,7 +45,7 @@ def test_realtime_positions_contains_core_planets():
         assert isinstance(entry["retrograde"], bool)
 
 
-def test_realtime_lunar_has_phase_and_illumination():
+def test_realtime_lunar_has_phase_and_illumination() -> None:
     r = _client().get("/api/v1/cgp/realtime/lunar")
     assert r.status_code == 200
     lunar = r.json()["lunar"]
@@ -63,7 +63,7 @@ def test_realtime_lunar_has_phase_and_illumination():
     }
 
 
-def test_realtime_aspects_returns_list():
+def test_realtime_aspects_returns_list() -> None:
     r = _client().get("/api/v1/cgp/realtime/aspects")
     assert r.status_code == 200
     body = r.json()
@@ -78,7 +78,7 @@ def test_realtime_aspects_returns_list():
         assert 0 <= asp["strength"] <= 1
 
 
-def test_realtime_aspects_respects_include_minor():
+def test_realtime_aspects_respects_include_minor() -> None:
     client = _client()
     full = client.get("/api/v1/cgp/realtime/aspects?include_minor=true").json()
     majors_only = client.get("/api/v1/cgp/realtime/aspects?include_minor=false").json()
@@ -89,7 +89,7 @@ def test_realtime_aspects_respects_include_minor():
     assert len(full["current_aspects"]) >= len(majors_only["current_aspects"])
 
 
-def test_realtime_complete_bundles_all_sections():
+def test_realtime_complete_bundles_all_sections() -> None:
     r = _client().get("/api/v1/cgp/realtime/complete")
     assert r.status_code == 200
     body = r.json()

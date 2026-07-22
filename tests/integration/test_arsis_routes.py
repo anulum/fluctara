@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
 
-def test_arsis_status_v2_alias(client):
+
+def test_arsis_status_v2_alias(client: TestClient) -> None:
     response = client.get("/api/v2/arsis/status")
     assert response.status_code == 200
     data = response.json()
@@ -18,7 +20,7 @@ def test_arsis_status_v2_alias(client):
     assert "initialized" in data
 
 
-def test_arsis_recommendations_accept_biometrics(client):
+def test_arsis_recommendations_accept_biometrics(client: TestClient) -> None:
     response = client.post(
         "/api/v2/arsis/recommendations",
         json={
@@ -39,7 +41,7 @@ def test_arsis_recommendations_accept_biometrics(client):
     assert "protocol_name" in data["recommendations"][0]
 
 
-def test_arsis_preferences_bias_goal_selection(client):
+def test_arsis_preferences_bias_goal_selection(client: TestClient) -> None:
     pref = client.post(
         "/api/v2/arsis/preferences",
         json={
@@ -60,7 +62,7 @@ def test_arsis_preferences_bias_goal_selection(client):
     assert any(rec["goal"] == "sleep" for rec in data["recommendations"])
 
 
-def test_arsis_session_record_and_effectiveness_flow(client):
+def test_arsis_session_record_and_effectiveness_flow(client: TestClient) -> None:
     recs = client.post(
         "/api/v2/arsis/recommendations",
         json={"user_id": "workflow_user", "requested_goal": "focus"},
@@ -102,7 +104,7 @@ def test_arsis_session_record_and_effectiveness_flow(client):
     assert stats_data["average_effectiveness"] >= 0.82
 
 
-def test_arsis_effectiveness_validates_score_range(client):
+def test_arsis_effectiveness_validates_score_range(client: TestClient) -> None:
     response = client.post(
         "/api/v2/arsis/effectiveness",
         json={"user_id": "bad_score", "goal_or_protocol": "beta_focus", "score": 1.5},
@@ -110,7 +112,7 @@ def test_arsis_effectiveness_validates_score_range(client):
     assert response.status_code == 422
 
 
-def test_arsis_goals_include_standalone_core_targets(client):
+def test_arsis_goals_include_standalone_core_targets(client: TestClient) -> None:
     response = client.get("/api/v2/arsis/goals")
     assert response.status_code == 200
     goals = response.json()["goals"]
@@ -118,7 +120,7 @@ def test_arsis_goals_include_standalone_core_targets(client):
     assert {"focus", "relaxation", "sleep", "meditation"} <= goal_ids
 
 
-def test_arsis_protocols_include_frequency_metadata(client):
+def test_arsis_protocols_include_frequency_metadata(client: TestClient) -> None:
     response = client.get("/api/v2/arsis/protocols")
     assert response.status_code == 200
     protocols = response.json()["protocols"]
@@ -127,7 +129,7 @@ def test_arsis_protocols_include_frequency_metadata(client):
     assert "internal_protocol_id" in protocols[0]
 
 
-def test_arsis_v1_and_v2_paths_match_for_status(client):
+def test_arsis_v1_and_v2_paths_match_for_status(client: TestClient) -> None:
     v1 = client.get("/api/v1/arsis/status")
     v2 = client.get("/api/v2/arsis/status")
     assert v1.status_code == 200

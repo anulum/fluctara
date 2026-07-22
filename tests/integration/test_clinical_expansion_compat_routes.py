@@ -9,12 +9,17 @@
 
 from __future__ import annotations
 
+import pytest
+from fastapi.testclient import TestClient
+
 from fluctara.expansion.clinical_expansion_compat import (
     get_clinical_expansion_compat_service,
 )
 
 
-def test_clinical_expansion_routes_return_status_and_wav_payloads(client, monkeypatch):
+def test_clinical_expansion_routes_return_status_and_wav_payloads(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
 
     status = client.get("/api/v3/clinical-expansion/status")
@@ -49,7 +54,9 @@ def test_clinical_expansion_routes_return_status_and_wav_payloads(client, monkey
     assert len(ptsd.content) > 44
 
 
-def test_clinical_expansion_routes_support_psychedelic_and_gait_paths(client, monkeypatch):
+def test_clinical_expansion_routes_support_psychedelic_and_gait_paths(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
 
     psychedelic = client.post(
@@ -82,7 +89,9 @@ def test_clinical_expansion_routes_support_psychedelic_and_gait_paths(client, mo
     assert len(gait.content) > 44
 
 
-def test_clinical_expansion_routes_support_addiction_and_generic_session(client, monkeypatch):
+def test_clinical_expansion_routes_support_addiction_and_generic_session(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
 
     addiction = client.post(
@@ -113,7 +122,7 @@ def test_clinical_expansion_routes_support_addiction_and_generic_session(client,
     assert len(generic.content) > 44
 
 
-def test_clinical_session_rejects_null_param(client):
+def test_clinical_session_rejects_null_param(client: TestClient) -> None:
     # params is free-form; a null value fed to float() inside the service raises
     # TypeError, which must surface as a 400 rather than an unhandled 500.
     r = client.post(

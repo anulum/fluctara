@@ -239,7 +239,7 @@ class TestNumericHelpers:
         assert isinstance(config["duration_min"], int)
 
     def test_coerce_numeric_config_string_integral_duration_becomes_int(self) -> None:
-        config = {"duration_min": "45"}
+        config: dict[str, object] = {"duration_min": "45"}
         _coerce_numeric_config(config)
         assert config["duration_min"] == 45
         assert isinstance(config["duration_min"], int)

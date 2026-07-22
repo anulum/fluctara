@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import time
 
+from fastapi.testclient import TestClient
 
-def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client):
+
+def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client: TestClient) -> None:
     client.post("/api/v2/arsis-closedloop/stop")
 
     status = client.get("/api/v2/arsis-closedloop/status")
@@ -72,7 +74,9 @@ def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client):
     assert stopped.json()["status"] == "stopped"
 
 
-def test_arsis_closedloop_full_auto_applies_recommendation_from_biometrics(client):
+def test_arsis_closedloop_full_auto_applies_recommendation_from_biometrics(
+    client: TestClient,
+) -> None:
     client.post("/api/v2/arsis-closedloop/stop")
     client.post(
         "/api/v2/closedloop/start",

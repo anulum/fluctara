@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
 
-def test_coach_frontend_get_debrief_alias(client):
+
+def test_coach_frontend_get_debrief_alias(client: TestClient) -> None:
     started = client.post("/api/v1/coach/start", json={"user_id": "frontend_coach"})
     session_id = started.json()["session_id"]
 
@@ -19,25 +21,25 @@ def test_coach_frontend_get_debrief_alias(client):
     assert response.json()["session_id"] == session_id
 
 
-def test_knowledge_frontend_post_search_alias(client):
+def test_knowledge_frontend_post_search_alias(client: TestClient) -> None:
     response = client.post("/api/v1/knowledge/search", json={"query": "entrainment"})
     assert response.status_code == 200
     assert isinstance(response.json(), list)
 
 
-def test_voice_frontend_post_suggest_alias(client):
+def test_voice_frontend_post_suggest_alias(client: TestClient) -> None:
     response = client.post("/api/v1/voice/suggest", json={"text": "relax"})
     assert response.status_code == 200
     assert "suggestions" in response.json()
 
 
-def test_profile_frontend_get_export_alias(client):
+def test_profile_frontend_get_export_alias(client: TestClient) -> None:
     response = client.get("/api/v1/profile/export")
     assert response.status_code == 200
     assert response.json()["format"] == "json"
 
 
-def test_protocolgen_frontend_blueprint_status_alias(client):
+def test_protocolgen_frontend_blueprint_status_alias(client: TestClient) -> None:
     created = client.post(
         "/api/v1/protocolgen/blueprints",
         json={"goal": "focus", "user_id": "frontend_protocolgen"},
@@ -49,13 +51,13 @@ def test_protocolgen_frontend_blueprint_status_alias(client):
     assert response.json()["blueprint_id"] == blueprint_id
 
 
-def test_predictive_frontend_user_metrics_alias(client):
+def test_predictive_frontend_user_metrics_alias(client: TestClient) -> None:
     response = client.get("/api/v1/predictive/metrics/frontend_predictive")
     assert response.status_code == 200
     assert "metrics" in response.json()
 
 
-def test_webxr_frontend_audio_sources_alias(client):
+def test_webxr_frontend_audio_sources_alias(client: TestClient) -> None:
     created = client.post("/api/v1/webxr/sessions", json={"session_type": "immersive_vr"})
     session_id = created.json()["session_id"]
 
@@ -64,13 +66,13 @@ def test_webxr_frontend_audio_sources_alias(client):
     assert "audio_sources" in response.json()
 
 
-def test_cosmic_frontend_chart_alias(client):
+def test_cosmic_frontend_chart_alias(client: TestClient) -> None:
     response = client.get("/api/v1/cosmic/chart")
     assert response.status_code == 200
     assert "disclaimer" in response.json()
 
 
-def test_fnirs_frontend_get_aliases(client):
+def test_fnirs_frontend_get_aliases(client: TestClient) -> None:
     for path in (
         "/api/v1/fnirs/analyze/hemodynamics",
         "/api/v1/fnirs/analyze/signal-quality",

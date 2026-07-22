@@ -16,6 +16,7 @@ reads, influences, or mutates the other user's twin. Anonymous callers get 401.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,7 +61,7 @@ def _recommend(client: TestClient, headers: dict[str, str], twin_id: str) -> dic
         headers=headers,
     )
     assert r.status_code == 200
-    return r.json()
+    return cast("dict[str, object]", r.json())
 
 
 class TestDigitalTwinOwnerScoping:
@@ -68,7 +69,7 @@ class TestDigitalTwinOwnerScoping:
         # alice creates + pre-trains a high-stress twin: her own recommendation
         # confidence climbs above the cold-start baseline.
         _create(client, _ALICE, "shared-id", goal="relaxation", stress=0.95, energy=0.1)
-        alice_conf = _recommend(client, _ALICE, "shared-id")["confidence"]
+        alice_conf = cast(float, _recommend(client, _ALICE, "shared-id")["confidence"])
         assert alice_conf > 0.5
 
         # bob's request against the SAME twin_id resolves to his own namespace —
@@ -98,7 +99,9 @@ class TestDigitalTwinOwnerScoping:
         _create(client, _ALICE, "dup", goal="relaxation", stress=0.95)
         _create(client, _BOB, "dup", goal="focus", energy=0.9)
         svc = vc.get_ai_voice_compat_service()
-        owners = sorted(p.owner for p in svc._profiles.values() if p.twin_id == "dup")
+        owners = sorted(
+            p.owner for p in svc._profiles.values() if p.twin_id == "dup" and p.owner is not None
+        )
         assert owners == ["alice", "bob"]
 
     def test_owner_reads_own_twin(self, client: TestClient) -> None:

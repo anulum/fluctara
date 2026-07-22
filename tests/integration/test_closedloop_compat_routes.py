@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
 
-def test_closedloop_routes_support_control_state_and_histories(client):
+
+def test_closedloop_routes_support_control_state_and_histories(client: TestClient) -> None:
     status = client.get("/api/v2/closedloop/status")
     assert status.status_code == 200
     assert "state" in status.json()

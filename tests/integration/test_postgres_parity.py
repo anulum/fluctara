@@ -18,10 +18,13 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import Engine, create_engine, inspect
 from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
 
 PG_URL = os.environ.get("FLUCTARA_TEST_PG_URL", "")
 
@@ -35,7 +38,7 @@ if PG_URL:  # driver only needed when the lane is active
 
 
 @pytest.fixture(scope="module")
-def pg_engine():
+def pg_engine() -> Iterator[Engine]:
     from pathlib import Path
 
     from alembic import command
@@ -52,12 +55,12 @@ def pg_engine():
 
 
 @pytest.fixture()
-def pg_session(pg_engine) -> Session:
+def pg_session(pg_engine: Engine) -> Iterator[Session]:
     with Session(pg_engine) as session:
         yield session
 
 
-def _make_store(session: Session):
+def _make_store(session: Session) -> PersistentEngineMixin:
     from fluctara.db.persistent import PersistentEngineMixin
 
     class _Store(PersistentEngineMixin):
@@ -70,14 +73,14 @@ def _make_store(session: Session):
 
 
 class TestMigrationsOnPostgres:
-    def test_upgrade_head_creates_schema(self, pg_engine) -> None:
+    def test_upgrade_head_creates_schema(self, pg_engine: Engine) -> None:
         tables = set(inspect(pg_engine).get_table_names())
         assert "generic_store" in tables
         assert "alembic_version" in tables
         # The migration chain landed in full, not just the head stamp.
         assert len(tables) >= 16, sorted(tables)
 
-    def test_generic_store_upsert_target_constraint_exists(self, pg_engine) -> None:
+    def test_generic_store_upsert_target_constraint_exists(self, pg_engine: Engine) -> None:
         # ON CONFLICT (engine, entity_type, entity_id) needs the unique
         # constraint from migration f6a7b8c9d0e1 to exist on PostgreSQL.
         inspector = inspect(pg_engine)
@@ -126,7 +129,7 @@ class TestGenericStoreParityOnPostgres:
         assert store._load("gone", eid) is None
         assert store._delete("gone", eid) is False
 
-    def test_concurrent_upserts_collapse_to_one_row(self, pg_engine) -> None:
+    def test_concurrent_upserts_collapse_to_one_row(self, pg_engine: Engine) -> None:
         # Two sessions racing the same key must both succeed and end with one
         # row — the exact duplicate-row race the upsert was built to close.
         eid = uuid.uuid4().hex

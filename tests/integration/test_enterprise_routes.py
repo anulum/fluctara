@@ -180,17 +180,19 @@ class TestHipaaChecklist:
 
 
 def _make_org(client: TestClient, *, baa: bool = False) -> str:
-    return client.post(
+    value: str = client.post(
         "/api/v1/enterprise/organization",
         json={"name": "C", "admin_email": "a@c.example", "hipaa_baa_signed": baa},
     ).json()["org_id"]
+    return value
 
 
 def _make_provider(client: TestClient, org_id: str) -> str:
-    return client.post(
+    value: str = client.post(
         "/api/v1/enterprise/provider",
         json={"org_id": org_id, "name": "Dr X", "email": "x@c.example"},
     ).json()["provider_id"]
+    return value
 
 
 class TestUnifiedSuiteHappyPath:

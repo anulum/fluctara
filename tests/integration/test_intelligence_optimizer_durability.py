@@ -17,6 +17,7 @@ exactly once (no double-count from hydration).
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +29,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture()
-def client(tmp_path) -> Iterator[TestClient]:
+def client(tmp_path: Path) -> Iterator[TestClient]:
     init_db(f"sqlite:///{tmp_path / 'durability.sqlite'}")
     intel._optimizer = None
     intel._hydrated.clear()

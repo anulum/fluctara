@@ -33,7 +33,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _token
     set_coordinator(ClosedLoopCoordinator())
     c = TestClient(create_app())
@@ -43,7 +43,7 @@ def _fresh_client():
     return c
 
 
-def test_ws_status():
+def test_ws_status() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "status"})
@@ -52,7 +52,7 @@ def test_ws_status():
         assert "running" in resp
 
 
-def test_ws_stop():
+def test_ws_stop() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "stop"})
@@ -60,7 +60,7 @@ def test_ws_stop():
         assert resp["type"] == "stopped"
 
 
-def test_ws_history():
+def test_ws_history() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "history"})
@@ -69,7 +69,7 @@ def test_ws_history():
         assert resp["events"] == []
 
 
-def test_ws_unknown_action():
+def test_ws_unknown_action() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "bogus"})
@@ -77,7 +77,7 @@ def test_ws_unknown_action():
         assert resp["type"] == "error"
 
 
-def test_ws_ingest_when_idle_returns_null_event():
+def test_ws_ingest_when_idle_returns_null_event() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "ingest", "data": {"hrv_coherence": 0.8}})
@@ -86,7 +86,7 @@ def test_ws_ingest_when_idle_returns_null_event():
         assert resp["event"] is None
 
 
-def test_ws_ingest_rejects_non_dict_data():
+def test_ws_ingest_rejects_non_dict_data() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
         ws.send_json({"action": "ingest", "data": "not-a-dict"})
@@ -96,7 +96,7 @@ def test_ws_ingest_rejects_non_dict_data():
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="requires the Rust extension")
-def test_ws_start_configures_biometrics_engine():
+def test_ws_start_configures_biometrics_engine() -> None:
     """`start` wires the biometrics engine so ingested HRV can drive the rules."""
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
@@ -110,7 +110,7 @@ def test_ws_start_configures_biometrics_engine():
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="requires the Rust extension")
-def test_ws_real_biometrics_hrv_drives_a_frequency_update():
+def test_ws_real_biometrics_hrv_drives_a_frequency_update() -> None:
     """End-to-end over the real Rust engine: a started session fed a stream of
     RR intervals (plus EEG) computes HRV, runs the adaptation rules, and emits
     at least one typed `frequency_update` with a numeric target."""
@@ -135,14 +135,14 @@ def test_ws_real_biometrics_hrv_drives_a_frequency_update():
     assert updates, "HRV ingestion did not produce any frequency_update"
 
 
-def test_ws_ingest_emits_frequency_update_on_adjust(monkeypatch):
+def test_ws_ingest_emits_frequency_update_on_adjust(monkeypatch: pytest.MonkeyPatch) -> None:
     """When the coordinator yields `adjust_frequency:X`, the WS emits a
     typed `frequency_update` message in addition to the raw adaptation
     event."""
     client = _fresh_client()
     coord = get_coordinator()
 
-    def fake_on_data(_data):
+    def fake_on_data(_data: object) -> dict[str, object]:
         return {
             "timestamp": 1234.5,
             "evs_score": 42.0,

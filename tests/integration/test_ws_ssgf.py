@@ -21,7 +21,7 @@ _app = None
 _token = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app, _token
     if _app is None:
         _app = create_app()
@@ -40,7 +40,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def test_ws_ssgf_init():
+def test_ws_ssgf_init() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/ssgf")) as ws:
         ws.send_json({"action": "init"})
         resp = ws.receive_json()
@@ -48,7 +48,7 @@ def test_ws_ssgf_init():
         assert "r_global" in resp
 
 
-def test_ws_ssgf_step():
+def test_ws_ssgf_step() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/ssgf")) as ws:
         ws.send_json({"action": "init", "seed": 42})
         ws.receive_json()
@@ -68,7 +68,7 @@ def test_ws_ssgf_step():
         assert "fiedler_value" in logs[0]
 
 
-def test_ws_ssgf_audio():
+def test_ws_ssgf_audio() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/ssgf")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
@@ -78,7 +78,7 @@ def test_ws_ssgf_audio():
         assert resp["type"] == "audio_mapping"
 
 
-def test_ws_ssgf_reset():
+def test_ws_ssgf_reset() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/ssgf")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
@@ -88,14 +88,14 @@ def test_ws_ssgf_reset():
         assert resp["type"] == "reset"
 
 
-def test_ws_ssgf_error_before_init():
+def test_ws_ssgf_error_before_init() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/ssgf")) as ws:
         ws.send_json({"action": "step", "n_outer": 1})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_ssgf_unknown_action():
+def test_ws_ssgf_unknown_action() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/ssgf")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()

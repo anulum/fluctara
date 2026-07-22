@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.routing import APIRoute
@@ -159,7 +161,7 @@ def _extract_frontend_calls(text: str) -> dict[tuple[str, str], str]:
     return calls
 
 
-def _iter_api_routes(routes):
+def _iter_api_routes(routes: Iterable[Any]) -> Iterator[APIRoute]:
     """Yield every APIRoute, descending into Starlette >= 1.3 router wrappers.
 
     Included routers are no longer flattened into `app.routes`; their APIRoutes
@@ -188,7 +190,7 @@ def _backend_routes() -> set[tuple[str, str]]:
     return routes
 
 
-def test_frontend_api_v1_paths_have_backend_coverage():
+def test_frontend_api_v1_paths_have_backend_coverage() -> None:
     if not _FRONTEND_ENDPOINTS.exists():
         pytest.skip(f"frontend endpoint registry not present at {_FRONTEND_ENDPOINTS}")
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hmac
 import json
+from collections.abc import Callable
 from datetime import date
 from urllib.parse import parse_qs, urlparse
 
@@ -41,7 +42,7 @@ def healthkit_client() -> TestClient:
     return c
 
 
-def test_apple_watch_routes_support_registration_sessions_and_healthkit(client):
+def test_apple_watch_routes_support_registration_sessions_and_healthkit(client: TestClient) -> None:
     status = client.get("/api/v2/apple-watch/status")
     assert status.status_code == 200
     assert status.json()["service"] == "apple_watch_hrv"
@@ -118,7 +119,7 @@ def test_apple_watch_routes_support_registration_sessions_and_healthkit(client):
     assert stopped.json()["state"] == "stopped"
 
 
-def test_generic_wearable_routes_support_auth_metrics_and_readiness(client):
+def test_generic_wearable_routes_support_auth_metrics_and_readiness(client: TestClient) -> None:
     status = client.get("/api/v2/wearables/status")
     assert status.status_code == 200
     assert status.json()["service"] == "garmin_whoop"
@@ -207,7 +208,9 @@ def test_generic_wearable_routes_support_auth_metrics_and_readiness(client):
     assert "whoop_recovery" in readiness.json()["components"]
 
 
-def test_terra_routes_support_widget_connections_data_and_webhooks(client, monkeypatch):
+def test_terra_routes_support_widget_connections_data_and_webhooks(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
     status = client.get("/api/v2/terra/status")
     assert status.status_code == 200
@@ -324,7 +327,7 @@ def test_terra_routes_support_widget_connections_data_and_webhooks(client, monke
     assert disconnected.json()["status"] == "disconnected"
 
 
-def test_huawei_routes_support_simulated_connection_and_data_queries(client):
+def test_huawei_routes_support_simulated_connection_and_data_queries(client: TestClient) -> None:
     status = client.get("/api/v2/huawei/status")
     assert status.status_code == 200
     assert status.json()["service"] == "huawei_health"
@@ -363,7 +366,7 @@ def test_huawei_routes_support_simulated_connection_and_data_queries(client):
     assert disconnected.json()["status"] == "disconnected"
 
 
-def test_wearable_identity_comes_from_token_not_body(client):
+def test_wearable_identity_comes_from_token_not_body(client: TestClient) -> None:
     # A body/query user_id naming another account is ignored; the connection is
     # owned by the bearer-token user, so reads for that user see the device.
     registered = client.post(
@@ -379,7 +382,7 @@ def test_wearable_identity_comes_from_token_not_body(client):
     assert any(item["device_id"] == "attacker_device" for item in devices.json())
 
 
-def test_emotibit_and_dexcom_routes_expose_live_and_historical_views(client):
+def test_emotibit_and_dexcom_routes_expose_live_and_historical_views(client: TestClient) -> None:
     emotibit_connected = client.post("/api/v2/emotibit/connect/simulated")
     assert emotibit_connected.status_code == 200
 
@@ -653,7 +656,7 @@ class TestWearableUnconnectedErrorPaths:
 
 
 @pytest.fixture(scope="module")
-def make_client():
+def make_client() -> Callable[[str], TestClient]:
     """Factory for clients with distinct token subjects. The wearables service
     is a process singleton keyed by the token subject, so a fresh subject gives
     a scenario its own isolated per-user state."""
@@ -667,14 +670,18 @@ def make_client():
 
 
 class TestAppleWatchConnectedPaths:
-    def test_connect_simulated_without_prior_device_registers_one(self, make_client) -> None:
+    def test_connect_simulated_without_prior_device_registers_one(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_apple_cs")
         r = c.post("/api/v2/apple-watch/connect-simulated")
         assert r.status_code == 200
         assert r.json()["connected"] is True
         assert r.json()["simulated"] is True
 
-    def test_start_session_unknown_device_is_404(self, make_client) -> None:
+    def test_start_session_unknown_device_is_404(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_apple_nodev")
         r = c.post(
             "/api/v2/apple-watch/session/start",
@@ -682,7 +689,9 @@ class TestAppleWatchConnectedPaths:
         )
         assert r.status_code == 404
 
-    def test_healthkit_sync_reports_sample_counts(self, make_client) -> None:
+    def test_healthkit_sync_reports_sample_counts(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_apple_sync")
         c.post(
             "/api/v2/apple-watch/healthkit/push",
@@ -696,7 +705,9 @@ class TestAppleWatchConnectedPaths:
         assert r.json()["status"] == "sync_requested"
         assert r.json()["heart_rate_samples"] == 1
 
-    def test_push_sample_without_timestamp_is_stamped(self, make_client) -> None:
+    def test_push_sample_without_timestamp_is_stamped(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_apple_nots")
         r = c.post(
             "/api/v2/apple-watch/healthkit/push",
@@ -705,7 +716,9 @@ class TestAppleWatchConnectedPaths:
         assert r.status_code == 200
         assert r.json()["count"] == 1
 
-    def test_daily_summary_without_samples_is_invalid(self, make_client) -> None:
+    def test_daily_summary_without_samples_is_invalid(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_apple_nosamples")
         r = c.get("/api/v2/apple-watch/daily-summary", params={"date": "2099-09-09"})
         assert r.status_code == 200
@@ -713,13 +726,17 @@ class TestAppleWatchConnectedPaths:
 
 
 class TestWearableGracefulEmpty:
-    def test_activity_without_garmin_is_empty(self, make_client) -> None:
+    def test_activity_without_garmin_is_empty(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_activity_empty")
         r = c.get("/api/v2/wearables/activity", params={"days_back": 2})
         assert r.status_code == 200
         assert r.json()["count"] == 0
 
-    def test_readiness_without_any_wearable_is_invalid(self, make_client) -> None:
+    def test_readiness_without_any_wearable_is_invalid(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_readiness_empty")
         r = c.get("/api/v2/wearables/readiness")
         assert r.status_code == 200
@@ -727,7 +744,7 @@ class TestWearableGracefulEmpty:
 
 
 class TestHuaweiConnectedPaths:
-    def test_oauth_callback_authenticates(self, make_client) -> None:
+    def test_oauth_callback_authenticates(self, make_client: Callable[[str], TestClient]) -> None:
         c = make_client("r92_huawei_oauth")
         r = c.post(
             "/api/v2/huawei/auth/callback",
@@ -736,14 +753,14 @@ class TestHuaweiConnectedPaths:
         assert r.status_code == 200
         assert r.json()["status"] == "authenticated"
 
-    def test_workouts_after_connection(self, make_client) -> None:
+    def test_workouts_after_connection(self, make_client: Callable[[str], TestClient]) -> None:
         c = make_client("r92_huawei_workouts")
         c.post("/api/v2/huawei/connect-simulated", json={"device_type": "watch_gt4"})
         r = c.get("/api/v2/huawei/workouts", params={"days_back": 90})
         assert r.status_code == 200
         assert "workout_data" in r.json()
 
-    def test_daily_summary_after_connection(self, make_client) -> None:
+    def test_daily_summary_after_connection(self, make_client: Callable[[str], TestClient]) -> None:
         c = make_client("r92_huawei_daily")
         c.post("/api/v2/huawei/connect-simulated", json={"device_type": "watch_gt4"})
         r = c.get("/api/v2/huawei/daily-summary")
@@ -759,7 +776,9 @@ class TestTerraWebhook:
         # verified-path case in this class needs one present.
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
 
-    def test_missing_secret_is_503(self, client, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_missing_secret_is_503(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # Fail-closed: an unconfigured signing secret is a server misconfiguration,
         # not a client error, so an otherwise well-formed webhook is refused with 503
         # rather than silently accepted.
@@ -768,16 +787,16 @@ class TestTerraWebhook:
         r = client.post(self.URL, json={"payload": payload, "signature": _terra_signature(payload)})
         assert r.status_code == 503
 
-    def test_empty_payload_is_400(self, client) -> None:
+    def test_empty_payload_is_400(self, client: TestClient) -> None:
         r = client.post(self.URL, json={"payload": "   ", "signature": "x"})
         assert r.status_code == 400
 
-    def test_invalid_json_payload_is_400(self, client) -> None:
+    def test_invalid_json_payload_is_400(self, client: TestClient) -> None:
         payload = "not-json{"
         r = client.post(self.URL, json={"payload": payload, "signature": _terra_signature(payload)})
         assert r.status_code == 400
 
-    def test_auth_event_registers_user(self, make_client) -> None:
+    def test_auth_event_registers_user(self, make_client: Callable[[str], TestClient]) -> None:
         c = make_client("r92_terra_wh")
         payload = json.dumps(
             {
@@ -794,7 +813,7 @@ class TestTerraWebhook:
         assert r.status_code == 200
         assert r.json()["event_type"] == "auth"
 
-    def test_update_then_deauth_event(self, make_client) -> None:
+    def test_update_then_deauth_event(self, make_client: Callable[[str], TestClient]) -> None:
         c = make_client("r92_terra_wh2")
         base_user = {
             "user_id": "terra_wh_2",
@@ -817,31 +836,41 @@ class TestWearablesBranchMopUp:
     """Cover the remaining single-provider / optional-field / cached-read
     branches that the connected happy paths do not reach."""
 
-    def test_recovery_without_providers_is_empty(self, make_client) -> None:
+    def test_recovery_without_providers_is_empty(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_recovery_empty")
         r = c.get("/api/v2/wearables/recovery", params={"days_back": 2})
         assert r.status_code == 200
         assert r.json()["count"] == 0
 
-    def test_sleep_without_providers_is_empty(self, make_client) -> None:
+    def test_sleep_without_providers_is_empty(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_sleep_empty")
         r = c.get("/api/v2/wearables/sleep", params={"days_back": 2})
         assert r.status_code == 200
         assert r.json()["count"] == 0
 
-    def test_terra_widget_without_optional_urls(self, make_client) -> None:
+    def test_terra_widget_without_optional_urls(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_terra_widget")
         r = c.post("/api/v2/terra/connect/widget", json={"providers": ["GARMIN"]})
         assert r.status_code == 200
         assert "widget_url" in r.json()
 
-    def test_huawei_auth_url_after_connection(self, make_client) -> None:
+    def test_huawei_auth_url_after_connection(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_huawei_authurl")
         c.post("/api/v2/huawei/connect-simulated", json={"device_type": "watch_gt4"})
         r = c.get("/api/v2/huawei/auth-url", params={"redirect_uri": "https://example.com/cb"})
         assert r.status_code == 200
 
-    def test_push_hrv_without_value_is_stored(self, make_client) -> None:
+    def test_push_hrv_without_value_is_stored(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_hrv_noval")
         r = c.post(
             "/api/v2/apple-watch/healthkit/push",
@@ -850,7 +879,9 @@ class TestWearablesBranchMopUp:
         assert r.status_code == 200
         assert r.json()["count"] == 1
 
-    def test_daily_summary_with_valueless_sample(self, make_client) -> None:
+    def test_daily_summary_with_valueless_sample(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_apple_novalue")
         c.post(
             "/api/v2/apple-watch/healthkit/push",
@@ -864,7 +895,7 @@ class TestWearablesBranchMopUp:
         assert r.json()["valid"] is False
 
     def test_webhook_bad_signature_is_400(
-        self, make_client, monkeypatch: pytest.MonkeyPatch
+        self, make_client: Callable[[str], TestClient], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", "topsecret")
         c = make_client("r92_terra_sig")
@@ -872,7 +903,9 @@ class TestWearablesBranchMopUp:
         r = c.post("/api/v2/terra/webhook", json={"payload": payload, "signature": "wrong-sig"})
         assert r.status_code == 400
 
-    def test_webhook_without_user_id(self, make_client, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_webhook_without_user_id(
+        self, make_client: Callable[[str], TestClient], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
         c = make_client("r92_terra_nouser")
         payload = json.dumps({"type": "ping"})
@@ -882,7 +915,9 @@ class TestWearablesBranchMopUp:
         )
         assert r.status_code == 200
 
-    def test_emotibit_snapshot_returns_cached_when_not_streaming(self, make_client) -> None:
+    def test_emotibit_snapshot_returns_cached_when_not_streaming(
+        self, make_client: Callable[[str], TestClient]
+    ) -> None:
         c = make_client("r92_emotibit_cache")
         c.post("/api/v2/emotibit/connect/simulated")
         first = c.get("/api/v2/emotibit/snapshot")

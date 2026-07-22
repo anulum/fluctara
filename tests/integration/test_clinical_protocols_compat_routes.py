@@ -11,12 +11,17 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from fastapi.testclient import TestClient
+
 from fluctara.protocols.clinical_protocols_compat import (
     get_clinical_protocols_compat_service,
 )
 
 
-def test_clinical_protocol_routes_return_status_and_wav_payloads(client, monkeypatch):
+def test_clinical_protocol_routes_return_status_and_wav_payloads(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_clinical_protocols_compat_service(), "_sample_rate", 20)
 
     status = client.get("/api/v3/clinical-protocols/status")
@@ -54,7 +59,7 @@ def test_clinical_protocol_routes_return_status_and_wav_payloads(client, monkeyp
     assert len(vagus.content) > 44
 
 
-def test_genus_prevention_routes_assess_reject_and_start(client):
+def test_genus_prevention_routes_assess_reject_and_start(client: TestClient) -> None:
     info = client.get("/api/v3/clinical-protocols/genus/prevention/info")
     assert info.status_code == 200
     info_data = info.json()
@@ -92,7 +97,9 @@ def test_genus_prevention_routes_assess_reject_and_start(client):
     assert started_data["session"]["remaining_seconds"] == 3900
 
 
-def test_genus_consistency_routes_track_streaks_metrics_and_recommendations(client):
+def test_genus_consistency_routes_track_streaks_metrics_and_recommendations(
+    client: TestClient,
+) -> None:
     user_id = "clinical-protocols-user"
     today = datetime.now(UTC).date()
     yesterday = today - timedelta(days=1)
@@ -145,7 +152,7 @@ def test_genus_consistency_routes_track_streaks_metrics_and_recommendations(clie
     assert "increase_duration" not in rec_types
 
 
-def test_record_session_rejects_bad_date_without_poisoning(client):
+def test_record_session_rejects_bad_date_without_poisoning(client: TestClient) -> None:
     # A non-ISO date must be rejected at record time (400) and must NOT be stored;
     # otherwise it would poison every later metrics read (which parses the stored
     # date with date.fromisoformat) into a permanent 500.

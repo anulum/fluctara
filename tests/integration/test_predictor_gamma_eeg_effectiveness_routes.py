@@ -10,12 +10,16 @@ effectiveness compatibility routes."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
+from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
+from fluctara.api.v1.genus import GENUS_PROTOCOL
 
 
-def test_predictor_routes_reuse_arsis_service(client):
+def test_predictor_routes_reuse_arsis_service(client: TestClient) -> None:
     status = client.get("/api/v2/predictor/status")
     assert status.status_code == 200
     assert status.json()["service"] == "arsis"
@@ -30,7 +34,7 @@ def test_predictor_routes_reuse_arsis_service(client):
     assert len(data["recommendations"]) <= 2
 
 
-def test_eeg_session_flow(client):
+def test_eeg_session_flow(client: TestClient) -> None:
     devices = client.get("/api/v2/eeg/devices")
     assert devices.status_code == 200
     assert any(item["device_type"] == "simulated" for item in devices.json()["devices"])
@@ -54,7 +58,7 @@ def test_eeg_session_flow(client):
     assert stop.json()["average_entrainment"] >= 0
 
 
-def test_gamma_lifecycle_and_safety(client):
+def test_gamma_lifecycle_and_safety(client: TestClient) -> None:
     presets = client.get("/api/v2/gamma/presets")
     assert presets.status_code == 200
     preset_ids = {item["id"] for item in presets.json()["presets"]}
@@ -98,7 +102,7 @@ def test_gamma_lifecycle_and_safety(client):
     assert history.json()["sessions"]
 
 
-def test_effectiveness_baseline_and_stats_flow(client):
+def test_effectiveness_baseline_and_stats_flow(client: TestClient) -> None:
     metrics = client.get("/api/v2/effectiveness/metrics")
     assert metrics.status_code == 200
     assert metrics.json()["metrics"]
@@ -171,7 +175,7 @@ def test_effectiveness_baseline_and_stats_flow(client):
     assert stats.json()["session_count"] >= 1
 
 
-def test_gamma_static_catalogues(client):
+def test_gamma_static_catalogues(client: TestClient) -> None:
     assert client.get("/api/v2/gamma/modalities").json()["modalities"]
     assert client.get("/api/v2/gamma/audio-methods").json()["methods"]
     assert client.get("/api/v2/gamma/visual-patterns").json()["patterns"]
@@ -184,7 +188,7 @@ def test_gamma_static_catalogues(client):
     assert client.get("/api/v2/gamma/presets/does_not_exist").status_code == 404
 
 
-def test_gamma_custom_config_update_and_visual_frame(client):
+def test_gamma_custom_config_update_and_visual_frame(client: TestClient) -> None:
     gamma_compat._gamma_services.pop("test_user", None)
     # No active session: state/update/visual-frame/audio-params report inactive.
     assert client.get("/api/v2/gamma/session/state").json()["active_session"] is False
@@ -207,7 +211,7 @@ def test_gamma_custom_config_update_and_visual_frame(client):
     client.post("/api/v2/gamma/session/stop")
 
 
-def test_gamma_start_blocked_by_contraindication(client):
+def test_gamma_start_blocked_by_contraindication(client: TestClient) -> None:
     gamma_compat._gamma_services.pop("test_user", None)
     blocked = client.post(
         "/api/v2/gamma/session/start",
@@ -216,7 +220,7 @@ def test_gamma_start_blocked_by_contraindication(client):
     assert blocked.status_code == 400
 
 
-def test_eeg_bands_summary_and_disconnect(client):
+def test_eeg_bands_summary_and_disconnect(client: TestClient) -> None:
     eeg_compat._eeg_services.pop("test_user", None)
     assert client.get("/api/v2/eeg/bands").json()["bands"]
     # No device connected: start is rejected and summary/stop report no session.
@@ -235,19 +239,19 @@ def test_eeg_bands_summary_and_disconnect(client):
     assert client.get("/api/v2/eeg/devices").json()["connected"] is False
 
 
-def test_eeg_invalid_device_rejected(client):
+def test_eeg_invalid_device_rejected(client: TestClient) -> None:
     eeg_compat._eeg_services.pop("test_user", None)
     assert (
         client.post("/api/v2/eeg/connect", json={"device_type": "nonexistent"}).status_code == 400
     )
 
 
-def test_effectiveness_levels_and_goals(client):
+def test_effectiveness_levels_and_goals(client: TestClient) -> None:
     assert client.get("/api/v2/effectiveness/levels").json()["levels"]
     assert client.get("/api/v2/effectiveness/goals").json()["goals"]
 
 
-def test_effectiveness_trend_over_multiple_sessions(client):
+def test_effectiveness_trend_over_multiple_sessions(client: TestClient) -> None:
     effectiveness_compat._effectiveness_service = None
     # A caller with no stored baseline or sessions reads empty defaults.
     assert client.get("/api/v2/effectiveness/baseline/nobody").json()["has_baseline"] is False
@@ -278,7 +282,7 @@ def test_effectiveness_trend_over_multiple_sessions(client):
     assert "level_distribution" in stats
 
 
-def test_gamma_pause_resume_edge_cases(client):
+def test_gamma_pause_resume_edge_cases(client: TestClient) -> None:
     gamma_compat._gamma_services.pop("test_user", None)
     client.post("/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"})
     # Resume on a live (never-paused) session is a no-op reporting the live status.
@@ -290,7 +294,7 @@ def test_gamma_pause_resume_edge_cases(client):
     assert client.post("/api/v2/gamma/session/stop").json()["status"] == "completed"
 
 
-def test_gamma_safety_warnings_and_unknown_preset(client):
+def test_gamma_safety_warnings_and_unknown_preset(client: TestClient) -> None:
     gamma_compat._gamma_services.pop("test_user", None)
     # A contraindicated condition with visual stimulation is reported (not blocked
     # at the check stage) and flips ``safe`` to False.
@@ -313,7 +317,7 @@ def test_gamma_safety_warnings_and_unknown_preset(client):
     assert client.post("/api/v2/gamma/safety-check", json={"preset_id": "nope"}).status_code == 404
 
 
-def test_gamma_resume_without_paused_timestamp_is_safe():
+def test_gamma_resume_without_paused_timestamp_is_safe() -> None:
     service = gamma_compat.GammaCompatibilityService()
     service.start_session(preset_id="genus_40hz")
     assert service._active_session is not None
@@ -324,14 +328,14 @@ def test_gamma_resume_without_paused_timestamp_is_safe():
     assert service.resume_session()["status"] == "active"
 
 
-def test_gamma_contraindication_list_non_list_falls_back(monkeypatch):
+def test_gamma_contraindication_list_non_list_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
     # A malformed GENUS contraindications value degrades to an empty list rather
     # than raising.
-    monkeypatch.setitem(gamma_compat.GENUS_PROTOCOL, "contraindications", "not-a-list")
+    monkeypatch.setitem(GENUS_PROTOCOL, "contraindications", "not-a-list")
     assert gamma_compat.GammaCompatibilityService.get_contraindication_list() == []
 
 
-def test_gamma_state_while_paused_reports_elapsed(client):
+def test_gamma_state_while_paused_reports_elapsed(client: TestClient) -> None:
     gamma_compat._gamma_services.pop("test_user", None)
     client.post("/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"})
     client.post("/api/v2/gamma/session/pause")
@@ -358,7 +362,7 @@ def _stored_score(session_id: str, value: float) -> effectiveness_compat.StoredE
     )
 
 
-def _stats_for(values: list[float]) -> dict:
+def _stats_for(values: list[float]) -> dict[str, Any]:
     svc = effectiveness_compat.EffectivenessCompatibilityService()
     for i, value in enumerate(values):
         session_id = f"s{i}"
@@ -367,7 +371,7 @@ def _stats_for(values: list[float]) -> dict:
     return svc.get_user_statistics("trend_u")
 
 
-def test_effectiveness_goal_key_and_data_quality_tiers():
+def test_effectiveness_goal_key_and_data_quality_tiers() -> None:
     svc = effectiveness_compat.EffectivenessCompatibilityService
     assert svc._goal_key("gamma") == "focus"
     assert svc._goal_key("focus") == "focus"
@@ -378,7 +382,7 @@ def test_effectiveness_goal_key_and_data_quality_tiers():
     assert svc._data_quality(1) == "poor"
 
 
-def test_effectiveness_incomplete_session_scales_completion():
+def test_effectiveness_incomplete_session_scales_completion() -> None:
     aggregate = effectiveness_compat.EffectivenessCompatibilityService._aggregate_measurements
     complete = aggregate([], {"duration_s": 300, "target_duration_s": 600, "completed": True})
     incomplete = aggregate([], {"duration_s": 300, "target_duration_s": 600, "completed": False})
@@ -386,7 +390,7 @@ def test_effectiveness_incomplete_session_scales_completion():
     assert incomplete.completion_pct == pytest.approx(complete.completion_pct * 0.8)
 
 
-def test_effectiveness_statistics_trend_branches():
+def test_effectiveness_statistics_trend_branches() -> None:
     assert _stats_for([10.0, 10.0, 90.0, 90.0, 90.0])["trend"] == "improving"
     assert _stats_for([90.0, 90.0, 10.0, 10.0, 10.0])["trend"] == "declining"
     assert _stats_for([50.0, 50.0, 50.0])["trend"] == "stable"
@@ -394,7 +398,7 @@ def test_effectiveness_statistics_trend_branches():
     assert _stats_for([])["trend"] == "unknown"
 
 
-def test_effectiveness_set_baseline_preserves_existing_timestamp():
+def test_effectiveness_set_baseline_preserves_existing_timestamp() -> None:
     svc = effectiveness_compat.EffectivenessCompatibilityService()
     stamped = effectiveness_compat.StoredBaseline(timestamp=effectiveness_compat._now())
     original = stamped.timestamp

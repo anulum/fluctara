@@ -16,7 +16,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     devices_mod._manager = DeviceOrchestrator()
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
@@ -24,7 +24,7 @@ def _fresh_client():
     return c
 
 
-def test_catalog_includes_wearables():
+def test_catalog_includes_wearables() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/devices/catalog")
     assert r.status_code == 200
@@ -34,14 +34,14 @@ def test_catalog_includes_wearables():
     assert "generic_ble_hr" in types
 
 
-def test_catalog_has_wearable_category():
+def test_catalog_has_wearable_category() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/devices/catalog")
     categories = {d["category"] for d in r.json()["devices"]}
     assert "wearable" in categories
 
 
-def test_connect_unknown_wearable_returns_400():
+def test_connect_unknown_wearable_returns_400() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/devices/connect", json={"device_type": "unknown_wearable"})
     assert r.status_code == 400

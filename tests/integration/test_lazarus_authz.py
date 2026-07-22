@@ -20,6 +20,9 @@ foreign attempt, and an unauthenticated caller is rejected before any action.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any, cast
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -35,7 +38,7 @@ _MALLORY = create_token("mallory", _AUTH_SECRET)
 
 
 @pytest.fixture(autouse=True)
-def _reset_engines():
+def _reset_engines() -> Iterator[None]:
     """Both surfaces hold a module-global engine; drop them so each test starts
     with an empty session store and coverage is order-independent."""
     lazarus_rest._engine = None
@@ -55,9 +58,9 @@ class TestLazarusRestOwnership:
             "/api/v1/lazarus/sessions/start", json={"target": target}, headers=_hdr(token)
         )
         assert r.status_code == 200
-        return r.json()["session_id"]
+        return cast("str", r.json()["session_id"])
 
-    def test_owner_reads_own_session(self):
+    def test_owner_reads_own_session(self) -> None:
         client = TestClient(_APP)
         sid = self._start(client, _ALICE)
         r = client.get("/api/v1/lazarus/session", headers=_hdr(_ALICE))
@@ -67,7 +70,7 @@ class TestLazarusRestOwnership:
         assert body["session_id"] == sid
         assert body["target"] == "longevity"
 
-    def test_owner_updates_and_stops_own_session(self):
+    def test_owner_updates_and_stops_own_session(self) -> None:
         client = TestClient(_APP)
         sid = self._start(client, _ALICE)
         r = client.post(
@@ -80,13 +83,13 @@ class TestLazarusRestOwnership:
         r = client.post("/api/v1/lazarus/sessions/stop", headers=_hdr(_ALICE))
         assert r.json()["session_id"] == sid
 
-    def test_foreign_read_is_inactive(self):
+    def test_foreign_read_is_inactive(self) -> None:
         client = TestClient(_APP)
         self._start(client, _ALICE)
         r = client.get("/api/v1/lazarus/session", headers=_hdr(_MALLORY))
         assert r.json() == {"active": False}
 
-    def test_foreign_update_is_rejected(self):
+    def test_foreign_update_is_rejected(self) -> None:
         client = TestClient(_APP)
         self._start(client, _ALICE)
         r = client.post(
@@ -96,13 +99,13 @@ class TestLazarusRestOwnership:
         )
         assert r.json() == {"error": "no active session"}
 
-    def test_foreign_stop_is_rejected(self):
+    def test_foreign_stop_is_rejected(self) -> None:
         client = TestClient(_APP)
         self._start(client, _ALICE)
         r = client.post("/api/v1/lazarus/sessions/stop", headers=_hdr(_MALLORY))
         assert r.json() == {"error": "no session"}
 
-    def test_owner_session_survives_foreign_attempts(self):
+    def test_owner_session_survives_foreign_attempts(self) -> None:
         client = TestClient(_APP)
         sid = self._start(client, _ALICE)
         client.post(
@@ -117,31 +120,31 @@ class TestLazarusRestOwnership:
         assert body["session_id"] == sid
         assert body["phi"] == 0.0  # never mutated by mallory
 
-    def test_targets_catalogue_is_open(self):
+    def test_targets_catalogue_is_open(self) -> None:
         # The healing-target catalogue is a static, non-user resource.
         client = TestClient(_APP)
         r = client.get("/api/v1/lazarus/targets", headers=_hdr(_ALICE))
         assert r.status_code == 200
         assert "stress_reduction" in r.json()["targets"]
 
-    def test_unauthenticated_is_rejected(self):
+    def test_unauthenticated_is_rejected(self) -> None:
         client = TestClient(_APP)
         r = client.get("/api/v1/lazarus/session")
         assert r.status_code == 401
 
 
 class TestLazarusWsOwnership:
-    def _op(self, token: str, action: str, **extra: object) -> dict:
+    def _op(self, token: str, action: str, **extra: object) -> dict[str, Any]:
         with TestClient(_APP).websocket_connect(f"/ws/lazarus/seed?token={token}") as ws:
             ws.send_json({"action": action, **extra})
-            return ws.receive_json()
+            return cast("dict[Any, Any]", ws.receive_json())
 
     def _start_ws(self, token: str, target: str = "immune_boost") -> str:
         started = self._op(token, "start", target=target)
         assert started["type"] == "started"
-        return started["session_id"]
+        return cast("str", started["session_id"])
 
-    def test_owner_drives_own_session(self):
+    def test_owner_drives_own_session(self) -> None:
         # A single socket: start, update and read status on the caller's session.
         with TestClient(_APP).websocket_connect(f"/ws/lazarus/seed?token={_ALICE}") as ws:
             ws.send_json({"action": "start", "target": "immune_boost"})
@@ -156,33 +159,33 @@ class TestLazarusWsOwnership:
             ws.send_json({"action": "stop"})
             assert ws.receive_json()["session_id"] == sid
 
-    def test_foreign_status_is_inactive(self):
+    def test_foreign_status_is_inactive(self) -> None:
         self._start_ws(_ALICE)
         assert self._op(_MALLORY, "status") == {"type": "status", "active": False}
 
-    def test_foreign_update_is_rejected(self):
+    def test_foreign_update_is_rejected(self) -> None:
         self._start_ws(_ALICE)
         result = self._op(_MALLORY, "update", dt=0.01, biometric_coherence=0.9)
         assert result == {"type": "state", "error": "no active session"}
 
-    def test_foreign_stop_is_rejected(self):
+    def test_foreign_stop_is_rejected(self) -> None:
         self._start_ws(_ALICE)
         result = self._op(_MALLORY, "stop")
         assert result == {"type": "stopped", "error": "no session"}
 
-    def test_owner_session_survives_foreign_attempts(self):
+    def test_owner_session_survives_foreign_attempts(self) -> None:
         self._start_ws(_ALICE)
         self._op(_MALLORY, "update", dt=0.01, biometric_coherence=0.9)
         self._op(_MALLORY, "stop")
         status = self._op(_ALICE, "status")
         assert status["active"] is True
 
-    def test_unknown_action_reports_error(self):
+    def test_unknown_action_reports_error(self) -> None:
         result = self._op(_ALICE, "nonsense")
         assert result["type"] == "error"
         assert "unknown action" in result["msg"]
 
-    def test_socket_without_token_is_rejected(self):
+    def test_socket_without_token_is_rejected(self) -> None:
         with (
             pytest.raises(WebSocketDisconnect),
             TestClient(_APP).websocket_connect("/ws/lazarus/seed") as ws,

@@ -24,6 +24,8 @@ access still works.
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -84,14 +86,15 @@ class TestUnauthenticatedReferenceRoutes:
 
 
 def _connect(client: TestClient) -> str:
-    return client.post("/api/v1/apollo/connect", json={}).json()["device_id"]
+    return cast("str", client.post("/api/v1/apollo/connect", json={}).json()["device_id"])
 
 
 def _start(client: TestClient, intensity: float = 0.6) -> str:
-    return client.post(
+    value: str = client.post(
         "/api/v1/apollo/vibe/start",
         json={"vibe": "energy", "intensity": intensity, "duration_minutes": 10},
     ).json()["session_id"]
+    return value
 
 
 # -----------------------------------------------------------------------------

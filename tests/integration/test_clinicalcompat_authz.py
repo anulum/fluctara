@@ -25,6 +25,8 @@ is left untouched, and the owner's own access still works.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -376,5 +378,5 @@ class TestCalculatorRoutesRequireIdentity:
 
     @pytest.mark.parametrize(("method", "path", "body"), ANON_CASES)
     def test_anonymous_is_401(self, anon: TestClient, method: str, path: str, body: object) -> None:
-        kwargs = {"json": body} if body is not None else {}
+        kwargs: dict[str, Any] = {"json": body} if body is not None else {}
         assert anon.request(method.upper(), path, **kwargs).status_code == 401

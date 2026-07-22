@@ -154,7 +154,7 @@ def test_filter_and_bucket_helpers_skip_malformed_timestamps() -> None:
 
     now = datetime.now(UTC)
     naive_recent = now.replace(tzinfo=None).isoformat()
-    sessions = [
+    sessions: list[dict[str, Any]] = [
         {"started_at": None},  # non-string -> skipped
         {"started_at": "not-a-date"},  # ValueError -> skipped
         {"started_at": naive_recent},  # naive -> treated as UTC, kept

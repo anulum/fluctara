@@ -59,7 +59,7 @@ def reset_state(_cc_db: str) -> None:
         db.close()
 
 
-def _study_rows() -> set[tuple[str, str]]:
+def _study_rows() -> set[tuple[str, str | None]]:
     """Return the (entity_id, owner) pairs of stored study rows."""
     db = get_session()
     try:
@@ -84,7 +84,7 @@ def attacker() -> TestClient:
 
 
 def _create_study(client: TestClient, study_id: str = "STUDY001") -> int:
-    return client.post(
+    value: int = client.post(
         "/api/v3/clinical-core/studies/create",
         json={
             "study_id": study_id,
@@ -94,6 +94,7 @@ def _create_study(client: TestClient, study_id: str = "STUDY001") -> int:
             "irb_number": "IRB-123",
         },
     ).status_code
+    return value
 
 
 # -----------------------------------------------------------------------------

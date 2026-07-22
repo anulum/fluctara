@@ -19,9 +19,11 @@ callers get 401.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from fluctara.intelligence import adaptive_session_compat as asc
 from fluctara.platform.auth import create_token
@@ -56,11 +58,11 @@ def _create(
         headers=headers,
     )
     assert r.status_code == 200, r.text
-    return r.json()
+    return cast("dict[str, object]", r.json())
 
 
-def _state(client: TestClient, headers: dict[str, str], session_id: str):
-    return client.get(f"{_BASE}/session/{session_id}/state", headers=headers)
+def _state(client: TestClient, headers: dict[str, str], session_id: str) -> Response:
+    return cast("Response", client.get(f"{_BASE}/session/{session_id}/state", headers=headers))
 
 
 class TestAdaptiveSessionOwnerScoping:
@@ -132,7 +134,9 @@ class TestAdaptiveSessionOwnerScoping:
         assert _state(client, _ALICE, "dup").json()["target_band"] == "alpha"
         assert _state(client, _BOB, "dup").json()["target_band"] == "beta"
         svc = asc.get_adaptive_session_service()
-        owners = sorted(s.owner for s in svc.sessions.values() if s.session_id == "dup")
+        owners = sorted(
+            s.owner for s in svc.sessions.values() if s.session_id == "dup" and s.owner is not None
+        )
         assert owners == ["alice", "bob"]
 
     def test_owner_drives_own_session_end_to_end(self, client: TestClient) -> None:

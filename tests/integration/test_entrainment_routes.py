@@ -22,7 +22,7 @@ _test_token = create_token("test", _AUTH_SECRET)
 _app = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app
     if _app is None:
         _app = create_app()
@@ -31,7 +31,7 @@ def _fresh_client():
     return c
 
 
-def test_list_protocols():
+def test_list_protocols() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/entrainment/protocols")
     assert r.status_code == 200
@@ -39,7 +39,7 @@ def test_list_protocols():
     assert len(protos) == 6
 
 
-def test_brainwave_bands():
+def test_brainwave_bands() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/entrainment/bands")
     assert r.status_code == 200
@@ -47,21 +47,21 @@ def test_brainwave_bands():
     assert len(bands) == 6
 
 
-def test_classify_frequency():
+def test_classify_frequency() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/entrainment/classify", json={"hz": 10.0})
     assert r.status_code == 200
     assert r.json()["band"] == "alpha"
 
 
-def test_classify_out_of_range():
+def test_classify_out_of_range() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/entrainment/classify", json={"hz": 150.0})
     assert r.status_code == 200
     assert r.json()["band"] is None
 
 
-def test_start_session():
+def test_start_session() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/entrainment/start", json={"protocol_id": "deep_focus"})
     assert r.status_code == 200
@@ -71,7 +71,7 @@ def test_start_session():
     assert data["category"] == "focus"
 
 
-def test_tick_and_snapshot():
+def test_tick_and_snapshot() -> None:
     client = _fresh_client()
     body = {"protocol_id": "instant_calm", "session_id": "test-snap"}
     client.post("/api/v1/entrainment/start", json=body)
@@ -90,7 +90,7 @@ def test_tick_and_snapshot():
     assert snap["beat_hz"] > 0
 
 
-def test_pause_resume_stop():
+def test_pause_resume_stop() -> None:
     client = _fresh_client()
     body = {"protocol_id": "instant_calm", "session_id": "test-prs"}
     client.post("/api/v1/entrainment/start", json=body)
@@ -102,7 +102,7 @@ def test_pause_resume_stop():
     assert r.json()["state"] == "stopped"
 
 
-def test_current_target():
+def test_current_target() -> None:
     client = _fresh_client()
     body = {"protocol_id": "instant_calm", "session_id": "test-tgt"}
     client.post("/api/v1/entrainment/start", json=body)
@@ -112,7 +112,7 @@ def test_current_target():
     assert target["band"] == "alpha"
 
 
-def test_invalid_protocol():
+def test_invalid_protocol() -> None:
     client = _fresh_client()
     r = client.post(
         "/api/v1/entrainment/start",
@@ -121,7 +121,7 @@ def test_invalid_protocol():
     assert r.status_code == 400
 
 
-def test_protocols_returns_503_without_rust(monkeypatch):
+def test_protocols_returns_503_without_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """503 from ``/protocols`` when the native engine is absent — real fault injection.
 
     ``list_protocols`` delegates to :mod:`fluctara.entrainment.runner`, whose
@@ -138,7 +138,7 @@ def test_protocols_returns_503_without_rust(monkeypatch):
     assert r.json()["detail"] == "Rust engine not available"
 
 
-def test_bands_returns_503_without_rust(monkeypatch):
+def test_bands_returns_503_without_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """503 from ``/bands`` when the native engine is unavailable (real flag flip)."""
     client = _fresh_client()
     monkeypatch.setattr("fluctara.entrainment.runner._HAS_RUST", False)
@@ -147,7 +147,7 @@ def test_bands_returns_503_without_rust(monkeypatch):
     assert r.json()["detail"] == "Rust engine not available"
 
 
-def test_classify_returns_503_without_rust(monkeypatch):
+def test_classify_returns_503_without_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """503 from ``/classify`` when the native engine is unavailable (real flag flip)."""
     client = _fresh_client()
     monkeypatch.setattr("fluctara.entrainment.runner._HAS_RUST", False)
@@ -156,7 +156,7 @@ def test_classify_returns_503_without_rust(monkeypatch):
     assert r.json()["detail"] == "Rust engine not available"
 
 
-def test_snapshot_none_for_idle_engine():
+def test_snapshot_none_for_idle_engine() -> None:
     """A real, unstarted engine yields a real ``None`` snapshot (line-133 guard).
 
     The Rust runner only returns ``None`` from ``snapshot()`` while idle (before

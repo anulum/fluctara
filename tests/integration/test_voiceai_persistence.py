@@ -118,8 +118,11 @@ class TestRestartSurvival:
 
         with _TestSession() as fresh_db:
             suite = VoiceAI(db=fresh_db)
-            assert abs(suite.get_twin("alice-v")["stress_level"] - 0.9) < 1e-9
-            assert abs(suite.get_twin("bob-v")["stress_level"] - 0.1) < 1e-9
+            alice_twin = suite.get_twin("alice-v")
+            bob_twin = suite.get_twin("bob-v")
+            assert alice_twin is not None and bob_twin is not None
+            assert abs(alice_twin["stress_level"] - 0.9) < 1e-9
+            assert abs(bob_twin["stress_level"] - 0.1) < 1e-9
 
     def test_history_over_http_reflects_the_persisted_series(self) -> None:
         alice = _as("alice-v")

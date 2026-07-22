@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
+from fastapi.testclient import TestClient
 
 from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
 
@@ -33,11 +35,13 @@ def test_service_owner_scoping_isolates_the_same_twin_id() -> None:
     svc.create_twin({"user_id": "dup", "stress": 0.9}, owner="alice")
     # bob recommends the same id cold — auto-creates his own, leaves alice's.
     svc.recommend("dup", {"goal": "focus"}, owner="bob")
-    owners = sorted(p.owner for p in svc._profiles.values() if p.twin_id == "dup")
+    owners = sorted(
+        p.owner for p in svc._profiles.values() if p.twin_id == "dup" and p.owner is not None
+    )
     assert owners == ["alice", "bob"]
 
 
-def test_ai_voice_status_and_analysis_routes(client):
+def test_ai_voice_status_and_analysis_routes(client: TestClient) -> None:
     status = client.get("/api/v3/ai-voice/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -69,7 +73,9 @@ def test_ai_voice_status_and_analysis_routes(client):
     assert len(data["recommendations"]) >= 1
 
 
-def test_ai_voice_soundscape_route_returns_wav(client, monkeypatch):
+def test_ai_voice_soundscape_route_returns_wav(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_ai_voice_compat_service(), "_sample_rate", 200)
 
     response = client.post(
@@ -87,7 +93,7 @@ def test_ai_voice_soundscape_route_returns_wav(client, monkeypatch):
     assert len(response.content) > 44
 
 
-def test_ai_voice_digital_twin_routes_create_and_recommend(client):
+def test_ai_voice_digital_twin_routes_create_and_recommend(client: TestClient) -> None:
     created = client.post(
         "/api/v3/ai-voice/digital-twin/create",
         json={

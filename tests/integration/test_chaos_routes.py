@@ -8,17 +8,24 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Any, cast
 
-def _registered_paths(app) -> set:
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+
+def _registered_paths(app: FastAPI) -> set[str]:
     """All registered route paths, descending into nested router groups.
 
     Starlette >= 1.3 wraps included routers in `_IncludedRouter` objects that
     expose their children via `.original_router.routes` rather than a flat
     `.path`; walk recursively so route-registration checks are version-stable.
     """
-    paths: set = set()
+    paths: set[str] = set()
 
-    def walk(routes) -> None:
+    def walk(routes: Iterable[Any]) -> None:
         for route in routes:
             path = getattr(route, "path", None)
             if path is not None:
@@ -33,12 +40,14 @@ def _registered_paths(app) -> set:
     return paths
 
 
-def test_chaos_route_registered(client):
-    routes = _registered_paths(client.app)
+def test_chaos_route_registered(client: TestClient) -> None:
+    routes = _registered_paths(cast(FastAPI, client.app))
     assert "/api/v1/audio/chaos" in routes
 
 
-def test_chaos_returns_wav_on_numpy_floor(client, monkeypatch):
+def test_chaos_returns_wav_on_numpy_floor(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # The chaos modulator now has a NumPy floor, so without the Rust extension
     # the route returns real audio instead of 503. Force the no-Rust path so this
     # is deterministic whether or not the extension is installed.
@@ -51,7 +60,7 @@ def test_chaos_returns_wav_on_numpy_floor(client, monkeypatch):
     assert resp.content[:4] == b"RIFF"
 
 
-def test_chaos_returns_wav_with_rust(client):
+def test_chaos_returns_wav_with_rust(client: TestClient) -> None:
     try:
         from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
@@ -65,7 +74,7 @@ def test_chaos_returns_wav_with_rust(client):
     assert len(resp.content) > 44  # WAV header size
 
 
-def test_binaural_chaos_route(client):
+def test_binaural_chaos_route(client: TestClient) -> None:
     try:
         from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
@@ -80,7 +89,7 @@ def test_binaural_chaos_route(client):
     assert resp.headers["content-type"] == "audio/wav"
 
 
-def test_isochronic_chaos_route(client):
+def test_isochronic_chaos_route(client: TestClient) -> None:
     try:
         from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:

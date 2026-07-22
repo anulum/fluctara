@@ -27,7 +27,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _token
     ws_devices_mod._manager = DeviceOrchestrator()
     c = TestClient(create_app())
@@ -37,7 +37,7 @@ def _fresh_client():
     return c
 
 
-def test_ws_connect_and_status():
+def test_ws_connect_and_status() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "status"})
@@ -46,7 +46,7 @@ def test_ws_connect_and_status():
         assert "connections" in resp
 
 
-def test_ws_stream_receives_eeg_data():
+def test_ws_stream_receives_eeg_data() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
@@ -61,7 +61,7 @@ def test_ws_stream_receives_eeg_data():
         assert resp["type"] in ("eeg_data", "disconnected")
 
 
-def test_ws_disconnect():
+def test_ws_disconnect() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
@@ -78,7 +78,7 @@ def test_ws_disconnect():
         assert found_disconnect
 
 
-def test_ws_unknown_action():
+def test_ws_unknown_action() -> None:
     client = _fresh_client()
     with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "bogus"})

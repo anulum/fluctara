@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -21,7 +22,7 @@ from fluctara.server import _AUTH_SECRET
 
 
 @pytest.fixture(autouse=True)
-def _reset_breath_pacer_service():
+def _reset_breath_pacer_service() -> None:
     """Isolate each test: the compat service is a module-global singleton, so its
     sessions, tests and per-user resonance would otherwise leak between tests (and
     make branch coverage depend on execution order)."""
@@ -33,7 +34,7 @@ def _reset_breath_pacer_service():
     service._test_owner.clear()
 
 
-def test_breath_pacer_coherence_level_thresholds():
+def test_breath_pacer_coherence_level_thresholds() -> None:
     # Classify a known coherence value directly, independent of the HRV maths (which
     # differ between the Rust and pure-Python coherence back-ends) so the band
     # boundaries are asserted deterministically in any environment.
@@ -45,7 +46,7 @@ def test_breath_pacer_coherence_level_thresholds():
     assert service._get_coherence_level(0.10) == "minimal"
 
 
-def test_breath_pacer_status_patterns_and_recommendation(client):
+def test_breath_pacer_status_patterns_and_recommendation(client: TestClient) -> None:
     status = client.get("/api/v2/breath-pacer/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -68,7 +69,7 @@ def test_breath_pacer_status_patterns_and_recommendation(client):
     assert recommendation_data["user_resonance_applied"] is False
 
 
-def test_breath_pacer_session_lifecycle_and_personalised_resonance(client):
+def test_breath_pacer_session_lifecycle_and_personalised_resonance(client: TestClient) -> None:
     save_resonance = client.post(
         "/api/v2/breath-pacer/resonance/user/test_user",
         params={"frequency_hz": 0.08},
@@ -122,7 +123,9 @@ def test_breath_pacer_session_lifecycle_and_personalised_resonance(client):
     assert resonance.json()["resonance_frequency_hz"] == 0.08
 
 
-def test_breath_pacer_custom_pattern_resonance_test_and_ws(app, client):
+def test_breath_pacer_custom_pattern_resonance_test_and_ws(
+    app: FastAPI, client: TestClient
+) -> None:
     custom = client.post(
         "/api/v2/breath-pacer/session/start",
         json={
@@ -187,13 +190,13 @@ def test_breath_pacer_custom_pattern_resonance_test_and_ws(app, client):
             assert "coherence" in message
 
 
-def test_breath_pacer_unknown_pattern_is_404(client):
+def test_breath_pacer_unknown_pattern_is_404(client: TestClient) -> None:
     resp = client.get("/api/v2/breath-pacer/patterns/does-not-exist")
     assert resp.status_code == 404
     assert "not found" in resp.json()["detail"]
 
 
-def test_breath_pacer_recommendation_covers_each_goal_branch(client):
+def test_breath_pacer_recommendation_covers_each_goal_branch(client: TestClient) -> None:
     cases = {
         "calm my panic": "physiological_sigh",
         "morning energy": "energizing",
@@ -207,7 +210,7 @@ def test_breath_pacer_recommendation_covers_each_goal_branch(client):
         assert resp.json()["recommended_pattern"]["id"] == expected
 
 
-def test_breath_pacer_recommendation_applies_own_stored_resonance(client):
+def test_breath_pacer_recommendation_applies_own_stored_resonance(client: TestClient) -> None:
     client.post("/api/v2/breath-pacer/resonance/user/test_user", params={"frequency_hz": 0.09})
     resp = client.get(
         "/api/v2/breath-pacer/recommend",
@@ -217,7 +220,7 @@ def test_breath_pacer_recommendation_applies_own_stored_resonance(client):
     assert resp.json()["user_resonance_applied"] is True
 
 
-def test_breath_pacer_short_hrv_sample_yields_zero_coherence(client):
+def test_breath_pacer_short_hrv_sample_yields_zero_coherence(client: TestClient) -> None:
     start = client.post(
         "/api/v2/breath-pacer/session/start",
         json={"pattern_id": "coherence", "duration_minutes": 5.0},
@@ -231,7 +234,7 @@ def test_breath_pacer_short_hrv_sample_yields_zero_coherence(client):
     assert hrv.json()["coherence"] == 0.0
 
 
-def test_breath_pacer_double_inhale_pattern_reports_phase(client):
+def test_breath_pacer_double_inhale_pattern_reports_phase(client: TestClient) -> None:
     start = client.post(
         "/api/v2/breath-pacer/session/start",
         json={"pattern_id": "physiological_sigh", "duration_minutes": 5.0},
@@ -242,7 +245,7 @@ def test_breath_pacer_double_inhale_pattern_reports_phase(client):
     assert state.json()["is_active"] is True
 
 
-def test_breath_pacer_stopped_session_reports_completed_summary(client):
+def test_breath_pacer_stopped_session_reports_completed_summary(client: TestClient) -> None:
     start = client.post(
         "/api/v2/breath-pacer/session/start",
         json={"pattern_id": "coherence", "duration_minutes": 5.0},
@@ -256,7 +259,7 @@ def test_breath_pacer_stopped_session_reports_completed_summary(client):
     assert body["is_complete"] is True
 
 
-def test_breath_pacer_elapsed_session_completes_on_read(client):
+def test_breath_pacer_elapsed_session_completes_on_read(client: TestClient) -> None:
     start = client.post(
         "/api/v2/breath-pacer/session/start",
         json={"pattern_id": "coherence", "duration_minutes": 0.001},
@@ -268,7 +271,7 @@ def test_breath_pacer_elapsed_session_completes_on_read(client):
     assert state.json()["is_complete"] is True
 
 
-def test_breath_pacer_resonance_test_reports_testing_phase_pattern(client):
+def test_breath_pacer_resonance_test_reports_testing_phase_pattern(client: TestClient) -> None:
     started = client.post(
         "/api/v2/breath-pacer/resonance/test/start",
         json={
@@ -294,7 +297,7 @@ def test_breath_pacer_resonance_test_reports_testing_phase_pattern(client):
     assert state.json()["current_pattern"] is not None
 
 
-def test_breath_pacer_ws_without_token_is_rejected(app):
+def test_breath_pacer_ws_without_token_is_rejected(app: FastAPI) -> None:
     with (
         pytest.raises(WebSocketDisconnect),
         TestClient(app) as test_client,
@@ -303,7 +306,9 @@ def test_breath_pacer_ws_without_token_is_rejected(app):
         ws.receive_json()
 
 
-def test_breath_pacer_ws_streams_session_complete_for_stopped_session(app, client):
+def test_breath_pacer_ws_streams_session_complete_for_stopped_session(
+    app: FastAPI, client: TestClient
+) -> None:
     start = client.post(
         "/api/v2/breath-pacer/session/start",
         json={"pattern_id": "coherence", "duration_minutes": 5.0},

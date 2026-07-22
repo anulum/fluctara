@@ -73,7 +73,7 @@ def client() -> TestClient:
     return c
 
 
-def test_adaptive_profile_record_and_optimize_flow(client):
+def test_adaptive_profile_record_and_optimize_flow(client: TestClient) -> None:
     profile = client.get("/api/v2/phase14/adaptive/profile/adaptive_user")
     assert profile.status_code == 200
     assert profile.json()["profile"]["response_pattern"] == "multimodal"
@@ -146,7 +146,7 @@ def test_adaptive_profile_record_and_optimize_flow(client):
     assert "modality" in recommendation_items[0]
 
 
-def test_adaptive_generate_export_and_import_flow(client):
+def test_adaptive_generate_export_and_import_flow(client: TestClient) -> None:
     # Identity comes from the bearer token; a body/path user_id cannot target
     # another account, so the whole flow stays scoped to the token user.
     generated = client.post(

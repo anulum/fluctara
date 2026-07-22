@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
+from fastapi.testclient import TestClient
 
 from fluctara.intelligence.adaptive_session_compat import (
     AdaptationDecision,
@@ -85,7 +86,7 @@ def test_apply_hold_steady_marks_the_session_holding() -> None:
     assert session.current_frequency == 10.0
 
 
-def test_adaptive_routes_support_session_baseline_sampling_and_summary(client):
+def test_adaptive_routes_support_session_baseline_sampling_and_summary(client: TestClient) -> None:
     status = client.get("/api/v2/adaptive/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -205,7 +206,7 @@ def test_adaptive_routes_support_session_baseline_sampling_and_summary(client):
     assert stopped_data["peak_response_level"] in {"moderate", "strong", "optimal"}
 
 
-def test_adaptive_routes_validate_errors(client):
+def test_adaptive_routes_validate_errors(client: TestClient) -> None:
     invalid = client.post(
         "/api/v2/adaptive/session/create",
         json={

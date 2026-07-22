@@ -23,7 +23,7 @@ _test_token = create_token("test", _AUTH_SECRET)
 _app = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app
     if _app is None:
         _app = create_app()
@@ -32,14 +32,14 @@ def _fresh_client():
     return c
 
 
-def test_scpn_init():
+def test_scpn_init() -> None:
     client = _fresh_client()
     resp = client.post("/api/v1/scpn/init")
     assert resp.status_code == 200
     assert resp.json()["status"] == "initialized"
 
 
-def test_scpn_step():
+def test_scpn_step() -> None:
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     resp = client.post("/api/v1/scpn/step", params={"n_steps": 5})
@@ -49,7 +49,7 @@ def test_scpn_step():
     assert "beat_hz" in data["audio_mapping"]
 
 
-def test_scpn_state():
+def test_scpn_state() -> None:
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     client.post("/api/v1/scpn/step", params={"n_steps": 1})
@@ -60,7 +60,7 @@ def test_scpn_state():
     assert data["step_count"] == 1
 
 
-def test_scpn_audio():
+def test_scpn_audio() -> None:
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     resp = client.get("/api/v1/scpn/audio")
@@ -68,7 +68,7 @@ def test_scpn_audio():
     assert "entrainment_intensity" in resp.json()
 
 
-def test_scpn_sec():
+def test_scpn_sec() -> None:
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     client.post("/api/v1/scpn/step", params={"n_steps": 1})
@@ -79,7 +79,7 @@ def test_scpn_sec():
     assert "coherence_score" in data
 
 
-def test_scpn_reset():
+def test_scpn_reset() -> None:
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     resp = client.post("/api/v1/scpn/reset")
@@ -87,7 +87,7 @@ def test_scpn_reset():
     assert resp.json()["status"] == "reset"
 
 
-def test_band_for_frequency_maps_all_five_bands():
+def test_band_for_frequency_maps_all_five_bands() -> None:
     # The layer-band lookup helper classifies a frequency into the five EEG
     # bands; the /layers endpoint only exercises the bands its fixed layers
     # fall in, so assert every boundary directly.
@@ -98,7 +98,7 @@ def test_band_for_frequency_maps_all_five_bands():
     assert scpn_module._band_for_frequency(40.0) == "gamma"
 
 
-def test_state_lazily_constructs_rust_bridge_without_init(monkeypatch):
+def test_state_lazily_constructs_rust_bridge_without_init(monkeypatch: pytest.MonkeyPatch) -> None:
     # A read endpoint hit before /init (fresh-process state) exercises the
     # lazy _get_bridge() Rust branch that builds a default SCPNBridge on first
     # use and records the "rust" source.
@@ -111,7 +111,7 @@ def test_state_lazily_constructs_rust_bridge_without_init(monkeypatch):
     assert scpn_module._bridge_source == "rust"
 
 
-def test_stochastic_bridge_dispatch(monkeypatch):
+def test_stochastic_bridge_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
     # Inject a real StochasticSCPNBridge (a genuine alternate backend that
     # /init never selects) so the stochastic dispatch branches of
     # /step, /audio and /sec are exercised end to end.
@@ -134,7 +134,7 @@ def test_stochastic_bridge_dispatch(monkeypatch):
     assert sec.json() == {"error": "SEC not available for stochastic bridge"}
 
 
-def test_unexpected_backend_returns_500(monkeypatch):
+def test_unexpected_backend_returns_500(monkeypatch: pytest.MonkeyPatch) -> None:
     # A bridge of an unknown type (neither Rust, stochastic nor Python-live)
     # trips the route dispatch guards rather than returning a bogus payload.
     monkeypatch.setattr(scpn_module, "_bridge", object())
@@ -150,7 +150,7 @@ def test_unexpected_backend_returns_500(monkeypatch):
     assert state.json()["detail"] == "Unexpected SCPN bridge backend"
 
 
-def test_reset_is_noop_when_uninitialised(monkeypatch):
+def test_reset_is_noop_when_uninitialised(monkeypatch: pytest.MonkeyPatch) -> None:
     # /reset before any bridge exists takes neither the Python-live re-init nor
     # the reset() branch and simply reports success.
     monkeypatch.setattr(scpn_module, "_bridge", None)
@@ -160,7 +160,7 @@ def test_reset_is_noop_when_uninitialised(monkeypatch):
     assert resp.json()["status"] == "reset"
 
 
-def test_knowledge_search_and_sync():
+def test_knowledge_search_and_sync() -> None:
     # The knowledge endpoints back onto a real KnowledgeStore singleton.
     client = _fresh_client()
     search = client.get("/api/v1/scpn/knowledge/search", params={"query": "alpha"})

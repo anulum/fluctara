@@ -50,7 +50,7 @@ def _client() -> TestClient:
 # --- Readiness endpoint ---
 
 
-def test_readiness_returns_score():
+def test_readiness_returns_score() -> None:
     c = _client()
     r = c.post(
         "/api/v1/discovery/readiness",
@@ -71,7 +71,7 @@ def test_readiness_returns_score():
     assert "recommendation" in data
 
 
-def test_readiness_defaults():
+def test_readiness_defaults() -> None:
     c = _client()
     r = c.post("/api/v1/discovery/readiness", json={})
     assert r.status_code == 200
@@ -81,7 +81,7 @@ def test_readiness_defaults():
 # --- Reproducibility endpoint ---
 
 
-def test_reproducibility():
+def test_reproducibility() -> None:
     c = _client()
     r = c.post(
         "/api/v1/discovery/reproducibility",
@@ -95,7 +95,7 @@ def test_reproducibility():
     assert data["should_rotate"] is False
 
 
-def test_reproducibility_low():
+def test_reproducibility_low() -> None:
     c = _client()
     r = c.post(
         "/api/v1/discovery/reproducibility",
@@ -108,7 +108,7 @@ def test_reproducibility_low():
 # --- Polyvagal endpoint ---
 
 
-def test_polyvagal_sympathetic():
+def test_polyvagal_sympathetic() -> None:
     c = _client()
     r = c.post(
         "/api/v1/discovery/polyvagal",
@@ -120,7 +120,7 @@ def test_polyvagal_sympathetic():
     assert data["recommended_protocol"] == "coherence_breathing"
 
 
-def test_polyvagal_ventral():
+def test_polyvagal_ventral() -> None:
     c = _client()
     r = c.post(
         "/api/v1/discovery/polyvagal",
@@ -133,7 +133,7 @@ def test_polyvagal_ventral():
 # --- Dose-response endpoints ---
 
 
-def test_dose_add_and_get():
+def test_dose_add_and_get() -> None:
     c = _client()
     r = c.post(
         "/api/v1/discovery/dose",
@@ -149,7 +149,7 @@ def test_dose_add_and_get():
     assert r2.json()["session_count"] == 1
 
 
-def test_dose_optimal_timing():
+def test_dose_optimal_timing() -> None:
     c = _client()
     c.post("/api/v1/discovery/dose", json={"evs_score": 60, "duration_min": 20})
     r = c.get("/api/v1/discovery/dose/optimal-timing")
@@ -160,7 +160,7 @@ def test_dose_optimal_timing():
 # --- Washout endpoints ---
 
 
-def test_washout_flow():
+def test_washout_flow() -> None:
     c = _client()
     r = c.post("/api/v1/discovery/washout/peak?peak_evs=80")
     assert r.status_code == 200
@@ -185,7 +185,7 @@ def test_washout_flow():
 # --- Discovery insights ---
 
 
-def test_insights_empty_user():
+def test_insights_empty_user() -> None:
     c = _client()
     r = c.get("/api/v1/discovery/insights")
     assert r.status_code == 200
@@ -194,7 +194,7 @@ def test_insights_empty_user():
     assert insights[0]["dimension"] == "insufficient_data"
 
 
-def test_insights_reuses_lazily_built_engine():
+def test_insights_reuses_lazily_built_engine() -> None:
     # A second request must return the cached InsightMiner rather than
     # rebuilding it — exercises the lazy singleton cache-hit path.
     c = _client()

@@ -62,9 +62,10 @@ MALLORY = _auth("mallory-real-id")
 # --------------------------------------------------------------------------- #
 class TestXRSessionIsolation:
     def _session(self, client: TestClient, headers: dict[str, str]) -> str:
-        return client.post(
+        value: str = client.post(
             "/api/v3/xr/session/start", json={"environment": "forest_glade"}, headers=headers
         ).json()["session_id"]
+        return value
 
     def test_start_records_owner(self, client: TestClient) -> None:
         r = client.post(
@@ -123,9 +124,10 @@ class TestXRSessionIsolation:
 
 class TestXREyeTrackingIsolation:
     def _session(self, client: TestClient, headers: dict[str, str]) -> str:
-        return client.post(
+        value: str = client.post(
             "/api/v3/xr/session/start", json={"environment": "ocean_horizon"}, headers=headers
         ).json()["session_id"]
+        return value
 
     def test_foreign_cannot_record(self, client: TestClient) -> None:
         sid = self._session(client, ALICE)
@@ -220,9 +222,10 @@ class TestXRStaticAndRooms:
 # --------------------------------------------------------------------------- #
 class TestWebXRSessionIsolation:
     def _session(self, client: TestClient, headers: dict[str, str]) -> str:
-        return client.post(
+        value: str = client.post(
             "/api/v3/webxr/session/create", json={"environment": "calm_room"}, headers=headers
         ).json()["session_id"]
+        return value
 
     def test_create_records_owner(self, client: TestClient) -> None:
         r = client.post(
@@ -450,11 +453,12 @@ class TestWebXRStaticAndRooms:
 # --------------------------------------------------------------------------- #
 class TestSpatialSceneIsolation:
     def _scene(self, client: TestClient, headers: dict[str, str]) -> str:
-        return client.post(
+        value: str = client.post(
             "/api/v3/spatial/scene/create",
             json={"geometry": "flower_of_life", "color_palette": "ethereal"},
             headers=headers,
         ).json()["scene_id"]
+        return value
 
     def test_create_keeps_owner_off_the_wire(self, client: TestClient) -> None:
         r = client.post(

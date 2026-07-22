@@ -18,6 +18,8 @@ validation.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -51,7 +53,7 @@ def anon() -> TestClient:
 class TestUnauthenticated:
     @pytest.mark.parametrize(("method", "path", "kwargs"), _ROUTES)
     def test_anonymous_is_rejected(
-        self, anon: TestClient, method: str, path: str, kwargs: dict[str, object]
+        self, anon: TestClient, method: str, path: str, kwargs: dict[str, Any]
     ) -> None:
         response = anon.request(method.upper(), f"{_BASE}{path}", **kwargs)
         assert response.status_code == 401, f"{method} {path} -> {response.status_code}"

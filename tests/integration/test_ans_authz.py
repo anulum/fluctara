@@ -19,7 +19,11 @@ recommendation / breath-pattern / classifier surfaces stay shared.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import cast
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.ans as ans_module
@@ -47,19 +51,19 @@ _BOB_METRICS = {
 
 
 @pytest.fixture(scope="module")
-def app():
+def app() -> FastAPI:
     return create_app()
 
 
 @pytest.fixture(autouse=True)
-def _reset_sessions():
+def _reset_sessions() -> Iterator[None]:
     """The session store is a module-level dict; keep each test hermetic."""
     ans_module._SESSIONS.clear()
     yield
     ans_module._SESSIONS.clear()
 
 
-def _client(app, uid: str) -> TestClient:
+def _client(app: FastAPI, uid: str) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
     return c
@@ -68,10 +72,10 @@ def _client(app, uid: str) -> TestClient:
 def _start(client: TestClient, protocol_type: str = "balanced") -> str:
     started = client.post("/api/v1/ans/session/start", json={"protocol_type": protocol_type})
     assert started.status_code == 200
-    return started.json()["session_id"]
+    return cast("str", started.json()["session_id"])
 
 
-def test_start_binds_owner_from_token(app):
+def test_start_binds_owner_from_token(app: FastAPI) -> None:
     """The started session belongs to the caller; nobody else can read it."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -84,7 +88,7 @@ def test_start_binds_owner_from_token(app):
     assert bob.get(f"/api/v1/ans/session/{sid}/status").status_code == 404
 
 
-def test_foreign_status_is_missing_byte_parity(app):
+def test_foreign_status_is_missing_byte_parity(app: FastAPI) -> None:
     """A foreign session id is indistinguishable from a missing one."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -96,7 +100,7 @@ def test_foreign_status_is_missing_byte_parity(app):
     assert foreign.json() == missing.json() == {"detail": "Session not found"}
 
 
-def test_foreign_update_rejected_record_untouched(app):
+def test_foreign_update_rejected_record_untouched(app: FastAPI) -> None:
     """bob cannot forge metrics into alice's session; her record is unchanged."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -118,7 +122,7 @@ def test_foreign_update_rejected_record_untouched(app):
     assert after["latest_metrics"]["heart_rate"] == 92.0
 
 
-def test_foreign_advance_rejected_phase_unchanged(app):
+def test_foreign_advance_rejected_phase_unchanged(app: FastAPI) -> None:
     """bob cannot advance alice's phase; the owner still can."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -132,7 +136,7 @@ def test_foreign_advance_rejected_phase_unchanged(app):
     assert advanced.json()["current_phase_index"] == 1
 
 
-def test_foreign_end_rejected_session_still_active(app):
+def test_foreign_end_rejected_session_still_active(app: FastAPI) -> None:
     """bob cannot end alice's session; it stays active until she ends it."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -146,7 +150,7 @@ def test_foreign_end_rejected_session_still_active(app):
     assert ended.json()["status"] == "completed"
 
 
-def test_owner_advances_through_completion(app):
+def test_owner_advances_through_completion(app: FastAPI) -> None:
     """The owner can advance a session all the way to completion."""
     alice = _client(app, "alice")
     sid = _start(alice, protocol_type="balanced")
@@ -156,11 +160,12 @@ def test_owner_advances_through_completion(app):
     for _ in range(total):
         final = alice.post(f"/api/v1/ans/session/{sid}/advance")
         assert final.status_code == 200
+    assert final is not None
     assert final.json()["status"] == "completed"
     assert final.json()["current_phase"] is None
 
 
-def test_unauthenticated_scoped_routes_reject(app):
+def test_unauthenticated_scoped_routes_reject(app: FastAPI) -> None:
     """Every session route requires a token; none is silently open."""
     anon = TestClient(app)
     start = anon.post("/api/v1/ans/session/start", json={"protocol_type": "balanced"})
@@ -177,7 +182,7 @@ def test_unauthenticated_scoped_routes_reject(app):
     )
 
 
-def test_shared_surfaces_stay_open_to_any_user(app):
+def test_shared_surfaces_stay_open_to_any_user(app: FastAPI) -> None:
     """The catalogue, recommendation, breath patterns and classifier hold no
     per-user data and stay shared across authenticated users."""
     bob = _client(app, "bob")

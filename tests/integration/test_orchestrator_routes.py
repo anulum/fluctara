@@ -5,9 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Orchestrator Routes
-
 from __future__ import annotations
 
+from typing import NoReturn
+
+import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.orchestrator as orch_mod
@@ -16,7 +18,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.orchestrator import SessionOrchestrator
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     orch_mod._orchestrator = SessionOrchestrator()
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
@@ -24,7 +26,7 @@ def _fresh_client():
     return c
 
 
-def test_post_start():
+def test_post_start() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
     assert r.status_code == 200
@@ -33,7 +35,7 @@ def test_post_start():
     assert data["state"] == "baseline"
 
 
-def test_get_status():
+def test_get_status() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/orchestrator/status")
     assert r.status_code == 200
@@ -41,7 +43,7 @@ def test_get_status():
     assert data["state"] == "idle"
 
 
-def test_post_abort():
+def test_post_abort() -> None:
     client = _fresh_client()
     client.post("/api/v1/orchestrator/start", json={"goal": "focus"})
     r = client.post("/api/v1/orchestrator/abort")
@@ -51,27 +53,27 @@ def test_post_abort():
     assert data["aborted"] is True
 
 
-def test_get_telemetry_empty():
+def test_get_telemetry_empty() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/orchestrator/telemetry")
     assert r.status_code == 200
     assert r.json()["events"] == []
 
 
-def test_start_invalid_goal():
+def test_start_invalid_goal() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/orchestrator/start", json={"goal": "invalid_goal"})
     assert r.status_code == 400
 
 
-def test_start_conflict_when_already_running():
+def test_start_conflict_when_already_running() -> None:
     client = _fresh_client()
     client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
     r = client.post("/api/v1/orchestrator/start", json={"goal": "focus"})
     assert r.status_code == 409
 
 
-def _lazy_client():
+def _lazy_client() -> TestClient:
     # Unlike _fresh_client (which pre-sets a bare orchestrator), leave the
     # module singleton unset so the first route call drives the real lazy
     # construction + subsystem wiring in _lazy_orchestrator / _wire_subsystems.
@@ -104,7 +106,7 @@ _WIRED_SUBSYSTEMS = [
 ]
 
 
-def test_lazy_orchestrator_constructs_and_wires_subsystems():
+def test_lazy_orchestrator_constructs_and_wires_subsystems() -> None:
     # First route call with no orchestrator constructs one and wires in every
     # importable subsystem, then answers /status.
     client = _lazy_client()
@@ -114,11 +116,13 @@ def test_lazy_orchestrator_constructs_and_wires_subsystems():
     assert r.json()["state"] == "idle"
 
 
-def test_lazy_orchestrator_tolerates_every_subsystem_failing(monkeypatch):
+def test_lazy_orchestrator_tolerates_every_subsystem_failing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Each subsystem is wired under its own guard: if every constructor raises,
     # the orchestrator must still come up and serve requests (each except-branch
     # is taken, none propagates).
-    def _boom(*_args, **_kwargs):
+    def _boom(*_args: object, **_kwargs: object) -> NoReturn:
         raise RuntimeError("subsystem unavailable")
 
     for module_path, attr in _WIRED_SUBSYSTEMS:

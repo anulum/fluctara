@@ -19,6 +19,8 @@ and anonymous callers get 401 from the global auth middleware.
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -56,7 +58,7 @@ class TestContentPlaylistAuthz:
             headers=headers,
         )
         assert r.status_code == 200, r.text
-        return r.json()["playlist_id"]
+        return cast("str", r.json()["playlist_id"])
 
     def test_foreign_cannot_read_or_mutate_private(self, api: TestClient) -> None:
         pid = self._new_playlist(api, _ALICE, is_public=False)
@@ -93,7 +95,7 @@ class TestProtocolgenBlueprintAuthz:
     def _new_blueprint(api: TestClient, headers: dict[str, str]) -> str:
         r = api.post("/api/v1/protocolgen/blueprints", json={"goal": "focus"}, headers=headers)
         assert r.status_code == 200, r.text
-        return r.json()["blueprint_id"]
+        return cast("str", r.json()["blueprint_id"])
 
     def test_foreign_cannot_read_or_update(self, api: TestClient) -> None:
         bid = self._new_blueprint(api, _ALICE)
@@ -136,7 +138,7 @@ class TestMobileDeviceAuthz:
     def _register(api: TestClient, headers: dict[str, str]) -> str:
         r = api.post("/api/v1/mobile/device/register", json={"platform": "ios"}, headers=headers)
         assert r.status_code == 200, r.text
-        return r.json()["device_id"]
+        return cast("str", r.json()["device_id"])
 
     def test_foreign_cannot_touch_device(self, api: TestClient) -> None:
         did = self._register(api, _ALICE)
@@ -177,7 +179,7 @@ class TestSleepSessionAuthz:
     def _start_sleep(api: TestClient, headers: dict[str, str]) -> str:
         r = api.post("/api/v1/sleep/sessions/start", params={"target_stage": "n3"}, headers=headers)
         assert r.status_code == 200, r.text
-        return r.json()["session_id"]
+        return cast("str", r.json()["session_id"])
 
     def test_foreign_cannot_read_or_drive_sleep(self, api: TestClient) -> None:
         sid = self._start_sleep(api, _ALICE)
@@ -225,7 +227,9 @@ class TestServiceOwnerScoping:
         lib = ORMContentLibrary()  # db=None -> in-memory fallback
         pid = lib.create_playlist("alice", "t", is_public=False)["playlist_id"]
         assert lib.get_playlist(pid, owner="bob") is None
-        assert lib.get_playlist(pid, owner="alice")["playlist_id"] == pid
+        mine = lib.get_playlist(pid, owner="alice")
+        assert mine is not None
+        assert mine["playlist_id"] == pid
         assert lib.get_playlist(pid) is not None  # legacy unscoped
         assert lib.add_to_playlist(pid, "c1", owner="bob") is None
         assert lib.add_to_playlist(pid, "c1", owner="alice") is not None
@@ -236,10 +240,14 @@ class TestServiceOwnerScoping:
         eng = BlueprintGenerator()
         bid = eng.generate_blueprint("focus", user_id="alice").blueprint_id
         assert eng.get_blueprint(bid, owner="bob") is None
-        assert eng.get_blueprint(bid, owner="alice")["blueprint_id"] == bid
+        own_bp = eng.get_blueprint(bid, owner="alice")
+        assert own_bp is not None
+        assert own_bp["blueprint_id"] == bid
         assert eng.get_blueprint(bid) is not None  # legacy unscoped
         assert eng.update_status(bid, "archived", owner="bob") is None
-        assert eng.update_status(bid, "archived", owner="alice")["status"] == "archived"
+        archived = eng.update_status(bid, "archived", owner="alice")
+        assert archived is not None
+        assert archived["status"] == "archived"
         assert eng.record_outcome(bid, "bob", True, 5.0, owner="bob").goal == "unknown"
         assert eng.record_outcome(bid, "alice", True, 5.0, owner="alice").goal == "focus"
 
@@ -262,7 +270,9 @@ class TestServiceOwnerScoping:
         eng = ORMSleepStore()  # db=None -> in-memory fallback
         sid = eng.start_sleep_session("n3", owner="alice")["session_id"]
         assert eng.get_sleep_session(sid, owner="bob") is None
-        assert eng.get_sleep_session(sid, owner="alice")["session_id"] == sid
+        own_sleep = eng.get_sleep_session(sid, owner="alice")
+        assert own_sleep is not None
+        assert own_sleep["session_id"] == sid
         assert eng.get_sleep_session(sid) is not None  # legacy unscoped
         assert eng.update_stage(sid, "rem", 5.0, owner="bob") is None
         assert eng.update_stage(sid, "rem", 5.0, owner="alice") is not None

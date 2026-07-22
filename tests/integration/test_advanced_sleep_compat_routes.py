@@ -9,10 +9,15 @@
 
 from __future__ import annotations
 
+import pytest
+from fastapi.testclient import TestClient
+
 from fluctara.sleep.advanced_sleep_compat import get_advanced_sleep_compat_service
 
 
-def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(client, monkeypatch):
+def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
 
     status = client.get("/api/v3/advanced-sleep/status")
@@ -39,7 +44,9 @@ def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(client, 
     assert len(rem.content) > 44
 
 
-def test_advanced_sleep_routes_support_chronotype_and_generic_session(client, monkeypatch):
+def test_advanced_sleep_routes_support_chronotype_and_generic_session(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
 
     chronotype = client.post("/api/v3/advanced-sleep/chronotype/assess", json={"meq_score": 50})
@@ -68,7 +75,7 @@ def test_advanced_sleep_routes_support_chronotype_and_generic_session(client, mo
     assert len(session.content) > 44
 
 
-def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client):
+def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client: TestClient) -> None:
     debt = client.post(
         "/api/v3/advanced-sleep/debt/calculate",
         json=[
@@ -84,7 +91,7 @@ def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client):
     assert debt_data["recovery_plan"][0]["recommended_sleep"] == 10.0
 
 
-def test_debt_calculate_rejects_non_numeric_hours(client):
+def test_debt_calculate_rejects_non_numeric_hours(client: TestClient) -> None:
     # 'hours' is coerced with float(); a non-numeric string must be a client
     # error (400), never an unhandled 500.
     r = client.post(
@@ -94,7 +101,7 @@ def test_debt_calculate_rejects_non_numeric_hours(client):
     assert r.status_code == 400
 
 
-def test_debt_calculate_rejects_null_quality(client):
+def test_debt_calculate_rejects_null_quality(client: TestClient) -> None:
     # A null 'quality' raises TypeError inside float(); it must be a 400, not a 500.
     r = client.post(
         "/api/v3/advanced-sleep/debt/calculate",
@@ -103,7 +110,7 @@ def test_debt_calculate_rejects_null_quality(client):
     assert r.status_code == 400
 
 
-def test_session_rejects_null_additional_param(client):
+def test_session_rejects_null_additional_param(client: TestClient) -> None:
     # wbtb coerces wake_duration with int(); a null value raises TypeError, which
     # must surface as a 400 rather than a 500.
     r = client.post(

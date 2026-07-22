@@ -15,10 +15,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.api.v1 import notifications
 from fluctara.db import engine as engine_mod
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
+from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -47,7 +49,7 @@ def isolated_notification_client(
         notifications._inmem = None
 
 
-def test_analytics_goals_are_token_scoped(client):
+def test_analytics_goals_are_token_scoped(client: TestClient) -> None:
     # A body user_id is ignored: the goal is created for the bearer-token user,
     # and the token-scoped list (not a cross-user path) reads it back.
     create = client.post(
@@ -66,7 +68,7 @@ def test_analytics_goals_are_token_scoped(client):
     assert "goals" in listed.json()
 
 
-def test_spaceweather_supports_explicit_user_paths(client):
+def test_spaceweather_supports_explicit_user_paths(client: TestClient) -> None:
     correlations = client.get("/api/v1/spaceweather/correlations/compat_sw")
     assert correlations.status_code == 200
     assert correlations.json()["user_id"] == "compat_sw"
@@ -76,7 +78,7 @@ def test_spaceweather_supports_explicit_user_paths(client):
     assert recommendations.json()["user_id"] == "compat_sw"
 
 
-def test_voiceai_twin_supports_explicit_user_paths(client):
+def test_voiceai_twin_supports_explicit_user_paths(client: TestClient) -> None:
     created = client.post(
         "/api/v1/voiceai/twin/compat_twin",
         json={"stress": 0.8, "energy": 0.3, "focus": 0.4},
@@ -90,7 +92,7 @@ def test_voiceai_twin_supports_explicit_user_paths(client):
     assert "recommended_protocol" in loaded.json()
 
 
-def test_education_ignores_explicit_user_path(client):
+def test_education_ignores_explicit_user_path(client: TestClient) -> None:
     # The /{user_id} path segment (and a ?user_id= query on complete) is a
     # frontend-URL convenience only: the completion is recorded under the
     # bearer-token subject and the caller's own progress is served regardless
@@ -114,14 +116,14 @@ def test_education_ignores_explicit_user_path(client):
     assert next_lesson.status_code == 200
 
 
-def test_wellnessai_dashboard_ignores_explicit_user_path(client):
+def test_wellnessai_dashboard_ignores_explicit_user_path(client: TestClient) -> None:
     # The path segment is ignored; the dashboard always belongs to the caller.
     response = client.get("/api/v1/wellnessai/dashboard/compat_wellness")
     assert response.status_code == 200
     assert response.json()["user_id"] == "test_user"
 
 
-def test_billing_tier_supports_explicit_user_path(client):
+def test_billing_tier_supports_explicit_user_path(client: TestClient) -> None:
     response = client.get("/api/v1/billing/tier/compat_billing")
     assert response.status_code == 200
     assert response.json()["tier"] == "FREE"
@@ -150,7 +152,7 @@ def test_notifications_support_explicit_user_paths(
     assert read_all.json()["marked_read"] == 3
 
 
-def test_community_profile_patch_supports_explicit_user_path(client):
+def test_community_profile_patch_supports_explicit_user_path(client: TestClient) -> None:
     created = client.post(
         "/api/v1/community/profiles",
         json={"user_id": "ignored_by_native_route", "display_name": "Compat Operator"},
@@ -166,7 +168,7 @@ def test_community_profile_patch_supports_explicit_user_path(client):
     assert updated.json()["specialties"] == ["focus"]
 
 
-def test_personalization_aliases_support_explicit_user_paths(client):
+def test_personalization_aliases_support_explicit_user_paths(client: TestClient) -> None:
     # The /{user_id} alias segment is stripped by the middleware; both writes
     # persist under the bearer-token subject, never the account named in the
     # path, and the token-scoped reads serve them back.
@@ -188,7 +190,7 @@ def test_personalization_aliases_support_explicit_user_paths(client):
     assert client.get("/api/v1/personalization/profile").json()["intent"] == "focus"
 
 
-def test_therapy_profile_patch_supports_explicit_user_path(client):
+def test_therapy_profile_patch_supports_explicit_user_path(client: TestClient) -> None:
     updated = client.patch(
         "/api/v1/therapy/profile/test_user",
         json={"preferred_framework": "dbt", "goals": ["sleep"]},
@@ -198,8 +200,9 @@ def test_therapy_profile_patch_supports_explicit_user_path(client):
     assert updated.json()["goals"] == ["sleep"]
 
 
-def test_analytics_insight_dismiss_supports_explicit_user_path(client, monkeypatch):
-    import fluctara.api.v1.analytics as analytics_module
+def test_analytics_insight_dismiss_supports_explicit_user_path(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     captured: dict[str, tuple[str, str]] = {}
 
@@ -207,7 +210,7 @@ def test_analytics_insight_dismiss_supports_explicit_user_path(client, monkeypat
         captured["args"] = (user_id, insight_id)
         return True
 
-    monkeypatch.setattr(analytics_module.ORMSessionAnalytics, "dismiss_insight", fake_dismiss)
+    monkeypatch.setattr(ORMSessionAnalytics, "dismiss_insight", fake_dismiss)
 
     response = client.post("/api/v1/analytics/insights/compat_analytics/insight-42/dismiss")
     assert response.status_code == 200
@@ -215,8 +218,9 @@ def test_analytics_insight_dismiss_supports_explicit_user_path(client, monkeypat
     assert captured["args"] == ("test_user", "insight-42")
 
 
-def test_privacy_withdraw_supports_explicit_user_path(client, monkeypatch):
-    import fluctara.api.v1.privacy as privacy_module
+def test_privacy_withdraw_supports_explicit_user_path(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     captured: dict[str, tuple[str, str]] = {}
 
@@ -224,7 +228,7 @@ def test_privacy_withdraw_supports_explicit_user_path(client, monkeypatch):
         captured["args"] = (user_id, purpose)
         return True
 
-    monkeypatch.setattr(privacy_module.ORMPrivacyStore, "withdraw_consent", fake_withdraw)
+    monkeypatch.setattr(ORMPrivacyStore, "withdraw_consent", fake_withdraw)
 
     withdrawn = client.post("/api/v1/privacy/consent/test_user/withdraw/marketing")
     assert withdrawn.status_code == 200

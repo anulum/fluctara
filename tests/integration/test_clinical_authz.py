@@ -18,7 +18,10 @@ every route requires a token.
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.clinical as clinical_mod
@@ -30,7 +33,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture
-def app():
+def app() -> FastAPI:
     """A fresh shared in-memory tracker per test, as the single process holds one."""
     clinical_mod._tracker = OutcomeTracker(":memory:")
     intelligence_mod._tracker = clinical_mod._tracker
@@ -38,7 +41,7 @@ def app():
     return create_app()
 
 
-def _client(app, uid: str) -> TestClient:
+def _client(app: FastAPI, uid: str) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
     return c
@@ -56,10 +59,10 @@ def _record(client: TestClient, protocol_id: str = "ptsd_relief", grade: str = "
         },
     )
     assert r.status_code == 200
-    return r.json()["session_id"]
+    return cast("str", r.json()["session_id"])
 
 
-def test_record_binds_owner_and_list_is_scoped(app):
+def test_record_binds_owner_and_list_is_scoped(app: FastAPI) -> None:
     """alice's recorded outcome is visible to her, invisible to bob."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -73,7 +76,7 @@ def test_record_binds_owner_and_list_is_scoped(app):
     assert bob.get("/api/v1/clinical/outcomes").json()["outcomes"] == []
 
 
-def test_foreign_fhir_is_missing_byte_parity(app):
+def test_foreign_fhir_is_missing_byte_parity(app: FastAPI) -> None:
     """bob cannot read alice's FHIR observation; foreign == missing."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -90,7 +93,7 @@ def test_foreign_fhir_is_missing_byte_parity(app):
     assert foreign.json() == missing.json() == {"detail": "Session not found"}
 
 
-def test_compliance_is_scoped_to_caller(app):
+def test_compliance_is_scoped_to_caller(app: FastAPI) -> None:
     """The compliance summary counts only the caller's own outcomes."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -106,7 +109,7 @@ def test_compliance_is_scoped_to_caller(app):
     assert bob_summary["grade_distribution"] == {}
 
 
-def test_two_owners_are_isolated(app):
+def test_two_owners_are_isolated(app: FastAPI) -> None:
     """Each owner sees only their own records across list and compliance."""
     alice = _client(app, "alice")
     bob = _client(app, "bob")
@@ -121,7 +124,7 @@ def test_two_owners_are_isolated(app):
     assert bob.get("/api/v1/clinical/compliance").json()["total_sessions"] == 1
 
 
-def test_lazy_tracker_initialises_from_cold_state():
+def test_lazy_tracker_initialises_from_cold_state() -> None:
     """With no pre-seeded tracker the route lazily builds a fresh in-memory one."""
     clinical_mod._tracker = None
     cold_app = create_app()
@@ -132,7 +135,7 @@ def test_lazy_tracker_initialises_from_cold_state():
     assert clinical_mod._tracker is not None
 
 
-def test_unauthenticated_routes_reject(app):
+def test_unauthenticated_routes_reject(app: FastAPI) -> None:
     """Every clinical route requires a token; none is silently open."""
     anon = TestClient(app)
     assert (

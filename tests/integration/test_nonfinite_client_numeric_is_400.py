@@ -70,12 +70,13 @@ def _post_nonfinite(
     ``TestClient(json=...)`` would serialise them the same way, but building the
     body explicitly documents that the literals really are on the wire.
     """
-    return client.post(
+    value: Response = client.post(
         url,
         content=json.dumps(payload, allow_nan=True).encode(),
         headers={"content-type": "application/json"},
         params=params,
     )
+    return value
 
 
 def _assert_400(resp: Response, needle: str) -> None:

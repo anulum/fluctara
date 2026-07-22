@@ -20,6 +20,9 @@ auth middleware.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from typing import cast
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -42,7 +45,7 @@ def api() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def _reset_services() -> None:
+def _reset_services() -> Iterator[None]:
     """Force fresh process-global singletons for every test."""
     continuous_monitor_compat._service = None
     braincoach._coach = None
@@ -54,7 +57,7 @@ def _reset_services() -> None:
 def _start_monitor(api: TestClient, headers: dict[str, str]) -> str:
     r = api.post("/api/v2/monitor/session/start", json={"sources": ["manual"]}, headers=headers)
     assert r.status_code == 200, r.text
-    return r.json()["session_id"]
+    return cast("str", r.json()["session_id"])
 
 
 def _critical_sample(api: TestClient, sid: str, headers: dict[str, str]) -> str:
@@ -67,7 +70,7 @@ def _critical_sample(api: TestClient, sid: str, headers: dict[str, str]) -> str:
     assert r.status_code == 200, r.text
     alerts = r.json()["alerts"]
     assert alerts, "expected a critical alert from heart_rate=200"
-    return alerts[0]["alert_id"]
+    return cast("str", alerts[0]["alert_id"])
 
 
 class TestMonitorOwnerScoping:
@@ -110,7 +113,9 @@ class TestMonitorOwnerScoping:
         assert alice_sid != bob_sid
 
         def state(sid: str, headers: dict[str, str]) -> int:
-            return api.get(f"/api/v2/monitor/session/{sid}/state", headers=headers).status_code
+            return cast(
+                "int", api.get(f"/api/v2/monitor/session/{sid}/state", headers=headers).status_code
+            )
 
         # each reads own, neither the other's
         assert state(alice_sid, _ALICE) == 200
@@ -135,12 +140,13 @@ class TestMonitorServiceOwnerScoping:
         sid = svc.start_session("alice", ["manual"])["session_id"]
         svc.add_sample(sid, {"heart_rate": 70.0}, owner="alice")
         # foreign owner cannot resolve the session on any by-id method
-        for call in (
+        calls: tuple[Callable[[], object], ...] = (
             lambda: svc.add_sample(sid, {"heart_rate": 70.0}, owner="bob"),
             lambda: svc.get_session_state(sid, owner="bob"),
             lambda: svc.acknowledge_alert(sid, "whatever", owner="bob"),
             lambda: svc.stop_session(sid, owner="bob"),
-        ):
+        )
+        for call in calls:
             with pytest.raises(ValueError, match="Session not found"):
                 call()
         # owner resolves fine

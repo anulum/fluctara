@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -90,7 +90,7 @@ def _rows() -> dict[tuple[str, str], str | None]:
 def _start(client: TestClient, protocol: str = _PROTOCOL) -> dict[str, Any]:
     r = client.post(f"{_BASE}/templates/{protocol}/session/start")
     assert r.status_code == 200, r.text
-    return r.json()
+    return cast("dict[str, Any]", r.json())
 
 
 class TestStoreRoundTrip:

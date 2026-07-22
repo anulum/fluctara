@@ -21,7 +21,7 @@ missing one (404, no existence oracle).
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -83,7 +83,7 @@ def _open_alice_session(client: TestClient) -> str:
         headers=_auth("alice"),
     )
     assert msg.status_code == 200
-    return sid
+    return cast("str", sid)
 
 
 class TestSessionReadConfinement:
