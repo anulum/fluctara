@@ -21,6 +21,12 @@ SQLite cannot drop a foreign key in place, so the change goes through
 ``batch_alter_table`` (table recreate). A naming convention is supplied so the
 otherwise-unnamed reflected FK can be addressed by ``drop_constraint``.
 
+On PostgreSQL the constraint EXISTS under the server's own auto-generated
+name (the initial schema never named it), so the convention-derived name
+targets nothing — the FK is looked up by its constrained column and dropped
+by its real name instead. The SQLite path is byte-identical to the original
+migration (already applied on prod).
+
 Revision ID: a7b8c9d0e1f2
 Revises: f6a7b8c9d0e1
 Create Date: 2026-07-07
@@ -28,6 +34,7 @@ Create Date: 2026-07-07
 
 from __future__ import annotations
 
+import sqlalchemy as sa
 from alembic import op
 
 revision = "a7b8c9d0e1f2"
@@ -42,6 +49,12 @@ _NAMING = {
 
 def upgrade() -> None:
     """Rebuild questionnaire_responses without the session_id -> ent_sessions FK."""
+    bind = op.get_bind()
+    if bind.dialect.name != "sqlite":
+        for fk in sa.inspect(bind).get_foreign_keys("questionnaire_responses"):
+            if fk["constrained_columns"] == ["session_id"] and fk["name"]:
+                op.drop_constraint(fk["name"], "questionnaire_responses", type_="foreignkey")
+        return
     with op.batch_alter_table("questionnaire_responses", naming_convention=_NAMING) as batch_op:
         batch_op.drop_constraint(
             "fk_questionnaire_responses_session_id_ent_sessions",
@@ -51,6 +64,17 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Restore the session_id -> ent_sessions FK (ON DELETE SET NULL)."""
+    bind = op.get_bind()
+    if bind.dialect.name != "sqlite":
+        op.create_foreign_key(
+            "fk_questionnaire_responses_session_id_ent_sessions",
+            "questionnaire_responses",
+            "ent_sessions",
+            ["session_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
+        return
     with op.batch_alter_table("questionnaire_responses", naming_convention=_NAMING) as batch_op:
         batch_op.create_foreign_key(
             "fk_questionnaire_responses_session_id_ent_sessions",
