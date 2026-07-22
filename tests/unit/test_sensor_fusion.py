@@ -23,10 +23,10 @@ from __future__ import annotations
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.intelligence import sensor_fusion as fusion_module
 from fluctara.intelligence.sensor_fusion import SensorReading, SignatureAggregator
+from tests.unit._perf_budget import perf_budget
 
 
 class TestSignatureAggregator:

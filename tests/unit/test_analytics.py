@@ -12,10 +12,10 @@ import time
 from datetime import UTC, datetime
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.analytics import session_analytics as analytics_module
 from fluctara.analytics.session_analytics import SessionAnalytics, SessionRecord
+from tests.unit._perf_budget import perf_budget
 
 
 def _rec(

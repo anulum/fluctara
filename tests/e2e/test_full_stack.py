@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -30,24 +31,24 @@ except ImportError:
 
 
 @pytest.fixture(autouse=True)
-def _fresh_session_store():
+def _fresh_session_store() -> Iterator[None]:
     set_store(SessionStore())
     yield
 
 
 @pytest.fixture
-def _auth_token():
+def _auth_token() -> str:
     return create_token("test_user", _AUTH_SECRET)
 
 
 @pytest.fixture
-def client(_auth_token):
+def client(_auth_token: str) -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {_auth_token}"
     return c
 
 
-def test_health_returns_version(client):
+def test_health_returns_version(client: TestClient) -> None:
     resp = client.get("/health")
     assert resp.status_code == 200
     data = resp.json()
@@ -55,7 +56,7 @@ def test_health_returns_version(client):
     assert data["version"] == __version__
 
 
-def test_session_lifecycle(client):
+def test_session_lifecycle(client: TestClient) -> None:
     created = client.post("/api/v1/sessions", json={"protocol_id": "e2e_test"}).json()
     sid = created["id"]
     assert created["protocol_id"] == "e2e_test"
@@ -76,7 +77,7 @@ def test_session_lifecycle(client):
     assert client.get(f"/api/v1/sessions/{sid}").status_code == 404
 
 
-def test_audio_binaural_endpoint(client, monkeypatch):
+def test_audio_binaural_endpoint(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -91,7 +92,9 @@ def test_audio_binaural_endpoint(client, monkeypatch):
     assert len(resp.content) == 44 + int(0.25 * 8000) * 2 * 2
 
 
-def test_audio_multichannel_endpoint_python_backend_returns_wav_zip(client, monkeypatch):
+def test_audio_multichannel_endpoint_python_backend_returns_wav_zip(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -122,7 +125,7 @@ def test_audio_multichannel_endpoint_python_backend_returns_wav_zip(client, monk
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
-def test_entrainment_protocol_lifecycle(client):
+def test_entrainment_protocol_lifecycle(client: TestClient) -> None:
     data = client.get("/api/v1/entrainment/protocols").json()
     protos = data["protocols"]
     assert len(protos) > 0
@@ -135,12 +138,12 @@ def test_entrainment_protocol_lifecycle(client):
     assert resp.json()["state"] == "running"
 
 
-def test_middleware_request_id(client):
+def test_middleware_request_id(client: TestClient) -> None:
     resp = client.get("/health")
     assert "x-request-id" in resp.headers
 
 
-def test_cors_headers(client):
+def test_cors_headers(client: TestClient) -> None:
     resp = client.options(
         "/health",
         headers={

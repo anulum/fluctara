@@ -10,9 +10,8 @@ from __future__ import annotations
 
 import time
 
-from tests.unit._perf_budget import perf_budget
-
 from fluctara.predictive.health import PredictiveHealth, TrendDirection
+from tests.unit._perf_budget import perf_budget
 
 
 def test_record_metric():

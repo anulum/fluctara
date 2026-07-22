@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import time
 
-from tests.unit._perf_budget import perf_budget
-
 from fluctara.protocols.ans import (
     ANSMode,
     ANSProtocol,
@@ -30,6 +28,7 @@ from fluctara.protocols.ans import (
     get_protocol,
     select_protocol,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestANS:

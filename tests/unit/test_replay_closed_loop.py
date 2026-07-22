@@ -13,11 +13,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.replay.closed_loop import validate_closed_loop
 from fluctara.replay.edf import EdfReader
+from tests.unit._edf_fixture import write_edf
 
 _FS = 256
 

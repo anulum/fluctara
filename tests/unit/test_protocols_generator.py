@@ -20,7 +20,6 @@ from __future__ import annotations
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols import generator as engine
 from fluctara.protocols.generator import (
@@ -35,6 +34,7 @@ from fluctara.protocols.generator import (
     VagusConfig,
     VagusMode,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 def _numpy_engine(sample_rate: int = 4410) -> ClinicalProtocolGenerator:

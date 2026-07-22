@@ -27,12 +27,12 @@ from pytest import MonkeyPatch
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.unit._perf_budget import perf_budget
 
 _test_token = create_token("test", _AUTH_SECRET)
 

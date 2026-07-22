@@ -20,7 +20,6 @@ import math
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols import breath_pacer
 from fluctara.protocols.breath_pacer import (
@@ -31,6 +30,7 @@ from fluctara.protocols.breath_pacer import (
     ResonanceTest,
     _compute_coherence,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestBreathPacer:

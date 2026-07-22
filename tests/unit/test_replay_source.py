@@ -24,10 +24,10 @@ import time
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.devices.neuro.replay_source import ReplayDevice
 from fluctara.replay.edf import EdfReader
+from tests.unit._edf_fixture import write_edf
 
 
 def _write_recording(

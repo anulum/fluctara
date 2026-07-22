@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base, EntSession, User
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
+from tests.unit._perf_budget import perf_budget
 
 
 @pytest.fixture

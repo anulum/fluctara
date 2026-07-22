@@ -10,8 +10,13 @@ cross-endpoint consistency, boundary conditions, state mutations."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Any
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import Response
 from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
@@ -26,12 +31,12 @@ except ImportError:
 
 
 @pytest.fixture(scope="module")
-def app():
+def app() -> FastAPI:
     return create_app()
 
 
 @pytest.fixture(scope="module")
-def client(app):
+def client(app: FastAPI) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token('e2e_user', _AUTH_SECRET)}"
     return c
@@ -40,7 +45,7 @@ def client(app):
 # ── helpers ──────────────────────────────────────────────────────────
 
 
-def _assert_json_list(r, *, key: str | None = None, min_len: int = 0):
+def _assert_json_list(r: Response, *, key: str | None = None, min_len: int = 0) -> None:
     """Assert response is 200 and contains a list, optionally nested under key."""
     assert r.status_code == 200
     data = r.json()
@@ -60,7 +65,7 @@ def _assert_json_list(r, *, key: str | None = None, min_len: int = 0):
     assert len(items) >= min_len, f"expected >= {min_len} items, got {len(items)}"
 
 
-def _assert_json_dict(r, *, required_keys: tuple[str, ...] = ()):
+def _assert_json_dict(r: Response, *, required_keys: tuple[str, ...] = ()) -> None:
     assert r.status_code == 200
     data = r.json()
     assert isinstance(data, dict)
@@ -68,7 +73,7 @@ def _assert_json_dict(r, *, required_keys: tuple[str, ...] = ()):
         assert k in data, f"missing key '{k}' in {list(data.keys())}"
 
 
-def _leaf_route_paths(routes) -> list[str]:
+def _leaf_route_paths(routes: Iterable[Any]) -> list[str]:
     """Flatten app.routes into concrete route paths.
 
     FastAPI 0.139 wraps each included router in a lazy ``_IncludedRouter``
@@ -92,31 +97,31 @@ def _leaf_route_paths(routes) -> list[str]:
 
 
 class TestInfra:
-    def test_health_shape(self, client):
+    def test_health_shape(self, client: TestClient) -> None:
         r = client.get("/health")
         _assert_json_dict(r, required_keys=("api", "version", "status"))
         assert r.json()["api"] == "ok"
         assert isinstance(r.json()["version"], str)
 
-    def test_openapi_schema_has_paths(self, client):
+    def test_openapi_schema_has_paths(self, client: TestClient) -> None:
         r = client.get("/openapi.json")
         _assert_json_dict(r, required_keys=("paths", "info"))
         assert len(r.json()["paths"]) > 500
 
-    def test_security_headers_present(self, client):
+    def test_security_headers_present(self, client: TestClient) -> None:
         r = client.get("/health")
         assert "x-request-id" in r.headers
         assert "x-content-type-options" in r.headers
         assert r.headers["x-content-type-options"] == "nosniff"
 
-    def test_cors_preflight(self, client):
+    def test_cors_preflight(self, client: TestClient) -> None:
         r = client.options(
             "/health",
             headers={"Origin": "https://fluctara.com", "Access-Control-Request-Method": "GET"},
         )
         assert r.headers.get("access-control-allow-origin") == "https://fluctara.com"
 
-    def test_unknown_route_404(self, client):
+    def test_unknown_route_404(self, client: TestClient) -> None:
         r = client.get("/api/v1/nonexistent_xyz")
         assert r.status_code in (404, 405)
 
@@ -127,7 +132,7 @@ class TestInfra:
 
 
 class TestAuth:
-    def test_register_returns_tokens_or_conflict(self, client):
+    def test_register_returns_tokens_or_conflict(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/auth/register",
             json={"email": "e2e@test.com", "password": "Test1234!", "display_name": "E2E"},
@@ -137,18 +142,18 @@ class TestAuth:
             data = r.json()
             assert "access_token" in data or "token" in data or "user" in data
 
-    def test_register_missing_field_422(self, client):
+    def test_register_missing_field_422(self, client: TestClient) -> None:
         r = client.post("/api/v1/auth/register", json={"email": "bad@test.com"})
         assert r.status_code == 422
 
-    def test_login_bad_credentials(self, client):
+    def test_login_bad_credentials(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/auth/login",
             json={"email": "nonexistent@x.com", "password": "wrong"},
         )
         assert r.status_code in (401, 404)
 
-    def test_preferences_update(self, client):
+    def test_preferences_update(self, client: TestClient) -> None:
         r = client.patch(
             "/api/v1/auth/preferences",
             json={"preferences": {"theme": "dark"}},
@@ -164,17 +169,17 @@ class TestAuth:
 
 
 class TestOnboarding:
-    def test_goals_returns_list(self, client):
+    def test_goals_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/onboarding/goals")
         assert r.status_code == 200
         data = r.json()
         assert isinstance(data, (dict, list))
 
-    def test_contraindications_returns_list(self, client):
+    def test_contraindications_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/onboarding/contraindications")
         assert r.status_code == 200
 
-    def test_experience_levels_non_empty(self, client):
+    def test_experience_levels_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/onboarding/experience-levels")
         assert r.status_code == 200
 
@@ -185,27 +190,27 @@ class TestOnboarding:
 
 
 class TestMembership:
-    def test_tiers_shape(self, client):
+    def test_tiers_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/membership/tiers")
         _assert_json_dict(r, required_keys=("tiers",))
 
-    def test_gates_shape(self, client):
+    def test_gates_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/membership/gates")
         _assert_json_dict(r, required_keys=("gates",))
 
-    def test_feature_check_free_tier(self, client):
+    def test_feature_check_free_tier(self, client: TestClient) -> None:
         r = client.get("/api/v1/membership/check/feature/expert_mode?tier=FREE")
         _assert_json_dict(r, required_keys=("allowed",))
         assert isinstance(r.json()["allowed"], bool)
 
-    def test_feature_check_bogus_tier_denied(self, client):
+    def test_feature_check_bogus_tier_denied(self, client: TestClient) -> None:
         r = client.get("/api/v1/membership/check/feature/expert_mode?tier=BOGUS")
         assert r.status_code == 200
         assert r.json()["allowed"] is False
 
 
 class TestBilling:
-    def test_mode_shape(self, client):
+    def test_mode_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/billing/mode")
         _assert_json_dict(r, required_keys=("mode",))
 
@@ -216,7 +221,7 @@ class TestBilling:
 
 
 class TestSessions:
-    def test_full_lifecycle(self, client):
+    def test_full_lifecycle(self, client: TestClient) -> None:
         # Create
         r = client.post("/api/v1/sessions", json={"protocol_id": "e2e_proto"})
         assert r.status_code == 200
@@ -254,7 +259,7 @@ class TestSessions:
         r = client.get(f"/api/v1/sessions/{sid}")
         assert r.status_code == 404
 
-    def test_get_nonexistent_404(self, client):
+    def test_get_nonexistent_404(self, client: TestClient) -> None:
         r = client.get("/api/v1/sessions/nonexistent_id_xyz")
         assert r.status_code == 404
 
@@ -266,7 +271,7 @@ class TestSessions:
 
 class TestEntrainment:
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_protocols_non_empty(self, client):
+    def test_protocols_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/entrainment/protocols")
         assert r.status_code == 200
         protos = r.json()["protocols"]
@@ -274,31 +279,31 @@ class TestEntrainment:
         assert "id" in protos[0]
 
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_bands_structure(self, client):
+    def test_bands_structure(self, client: TestClient) -> None:
         r = client.get("/api/v1/entrainment/bands")
         assert r.status_code == 200
 
-    def test_protocol_types_non_empty(self, client):
+    def test_protocol_types_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/protocols/types")
         assert r.status_code == 200
         data = r.json()
         assert "types" in data
         assert len(data["types"]) > 0
 
-    def test_breath_patterns_have_coherence(self, client):
+    def test_breath_patterns_have_coherence(self, client: TestClient) -> None:
         r = client.get("/api/v1/protocols/breath/patterns")
         _assert_json_dict(r, required_keys=("patterns",))
         patterns = r.json()["patterns"]
         assert "coherence" in patterns
         assert "freq_hz" in patterns["coherence"]
 
-    def test_iaf_estimate_range(self, client):
+    def test_iaf_estimate_range(self, client: TestClient) -> None:
         r = client.post("/api/v1/protocols/iaf/estimate", json={"age": 35})
         assert r.status_code == 200
         iaf = r.json()["iaf_hz"]
         assert 7.0 <= iaf <= 13.0  # physiological range
 
-    def test_ans_catalogue_and_classify(self, client):
+    def test_ans_catalogue_and_classify(self, client: TestClient) -> None:
         r = client.get("/api/v1/ans/protocols")
         assert r.status_code == 200
         assert len(r.json()["protocols"]) == 5
@@ -321,7 +326,7 @@ class TestEntrainment:
 
 class TestEVS:
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_baseline_workflow(self, client):
+    def test_baseline_workflow(self, client: TestClient) -> None:
         r = client.post("/api/v1/evs/baseline/start")
         assert r.status_code == 200
 
@@ -329,7 +334,7 @@ class TestEVS:
         assert r.status_code == 200
 
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_history_returns_list(self, client):
+    def test_history_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/evs/history?n=5")
         assert r.status_code == 200
 
@@ -341,7 +346,7 @@ class TestEVS:
 
 class TestSCPN:
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_init_and_state(self, client):
+    def test_init_and_state(self, client: TestClient) -> None:
         r = client.post("/api/v1/scpn/init")
         _assert_json_dict(r, required_keys=("status",))
 
@@ -351,7 +356,7 @@ class TestSCPN:
 
 class TestSSGF:
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_init_and_state(self, client):
+    def test_init_and_state(self, client: TestClient) -> None:
         r = client.post("/api/v1/ssgf/init", json={})
         _assert_json_dict(r, required_keys=("status",))
 
@@ -366,20 +371,20 @@ class TestSSGF:
 
 class TestBiometrics:
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_hrv_returns_buffer_len(self, client):
+    def test_hrv_returns_buffer_len(self, client: TestClient) -> None:
         r = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 850})
         _assert_json_dict(r, required_keys=("buffer_len",))
         assert r.json()["buffer_len"] >= 1
 
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_eeg_band_powers_shape(self, client):
+    def test_eeg_band_powers_shape(self, client: TestClient) -> None:
         r = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": [0.1] * 256})
         assert r.status_code == 200
 
 
 class TestClosedLoop:
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
-    def test_lifecycle(self, client):
+    def test_lifecycle(self, client: TestClient) -> None:
         r = client.post("/api/v1/closedloop/start", json={"rules": []})
         assert r.status_code == 200
 
@@ -396,14 +401,14 @@ class TestClosedLoop:
 
 
 class TestAnalytics:
-    def test_record_and_retrieve(self, client):
+    def test_record_and_retrieve(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/analytics/sessions/record",
             json={"user_id": "e2e_analytics", "protocol_id": "focus_deep", "duration_s": 600},
         )
         assert r.status_code == 200
 
-    def test_create_goal_and_list(self, client):
+    def test_create_goal_and_list(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/analytics/goals",
             json={
@@ -425,12 +430,12 @@ class TestAnalytics:
 
 
 class TestIntelligence:
-    def test_recommend_returns_list(self, client):
+    def test_recommend_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/intelligence/recommend")
         _assert_json_dict(r, required_keys=("recommendations",))
         assert isinstance(r.json()["recommendations"], list)
 
-    def test_optimize_valid_goal(self, client):
+    def test_optimize_valid_goal(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/intelligence/optimize",
             json={"user_id": "e2e", "goal": "maximize_entrainment"},
@@ -444,7 +449,7 @@ class TestIntelligence:
 
 
 class TestDevices:
-    def test_catalog_non_empty_with_device_shape(self, client):
+    def test_catalog_non_empty_with_device_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/devices/catalog")
         _assert_json_dict(r, required_keys=("devices",))
         devices = r.json()["devices"]
@@ -453,7 +458,7 @@ class TestDevices:
         assert "category" in devices[0]
         assert "display_name" in devices[0]
 
-    def test_status_returns_list(self, client):
+    def test_status_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/devices/status")
         assert r.status_code == 200
 
@@ -464,15 +469,15 @@ class TestDevices:
 
 
 class TestCommunity:
-    def test_experts_returns_list(self, client):
+    def test_experts_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/community/experts")
         _assert_json_list(r)
 
-    def test_marketplace_browse(self, client):
+    def test_marketplace_browse(self, client: TestClient) -> None:
         r = client.post("/api/v1/community/marketplace/browse", json={"limit": 5})
         assert r.status_code == 200
 
-    def test_challenges_active(self, client):
+    def test_challenges_active(self, client: TestClient) -> None:
         r = client.get("/api/v1/community/challenges/active")
         _assert_json_list(r)
 
@@ -483,18 +488,18 @@ class TestCommunity:
 
 
 class TestGamification:
-    def test_levels_ordered(self, client):
+    def test_levels_ordered(self, client: TestClient) -> None:
         r = client.get("/api/v1/gamification/levels")
         _assert_json_dict(r, required_keys=("levels",))
         levels = r.json()["levels"]
         assert isinstance(levels, list)
         assert len(levels) > 0
 
-    def test_all_achievements(self, client):
+    def test_all_achievements(self, client: TestClient) -> None:
         r = client.get("/api/v1/gamification/achievements/all")
         _assert_json_list(r)
 
-    def test_global_leaderboard(self, client):
+    def test_global_leaderboard(self, client: TestClient) -> None:
         r = client.get("/api/v1/gamification/leaderboard/global")
         _assert_json_list(r)
 
@@ -505,26 +510,26 @@ class TestGamification:
 
 
 class TestTherapy:
-    def test_frameworks_non_empty(self, client):
+    def test_frameworks_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/therapy/frameworks")
         _assert_json_dict(r, required_keys=("frameworks",))
         frameworks = r.json()["frameworks"]
         assert isinstance(frameworks, list)
         assert len(frameworks) > 0
 
-    def test_exercises_returns_list(self, client):
+    def test_exercises_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/therapy/exercises")
         _assert_json_list(r)
 
-    def test_assessments_non_empty(self, client):
+    def test_assessments_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/therapy/assessments")
         _assert_json_list(r, min_len=1)
 
-    def test_crisis_resources_always_present(self, client):
+    def test_crisis_resources_always_present(self, client: TestClient) -> None:
         r = client.get("/api/v1/therapy/crisis-resources")
         _assert_json_list(r, min_len=1)
 
-    def test_mood_entry(self, client):
+    def test_mood_entry(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/therapy/mood/entry",
             json={"user_id": "e2e", "mood": "calm", "intensity": 0.7},
@@ -538,11 +543,11 @@ class TestTherapy:
 
 
 class TestSleep:
-    def test_stages_non_empty(self, client):
+    def test_stages_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/sleep/stages")
         assert r.status_code == 200
 
-    def test_session_lifecycle(self, client):
+    def test_session_lifecycle(self, client: TestClient) -> None:
         r = client.post("/api/v1/sleep/sessions/start", params={"target_stage": "n3"})
         assert r.status_code == 200
         data = r.json()
@@ -555,41 +560,41 @@ class TestSleep:
 
 
 class TestCosmic:
-    def test_positions_has_planets(self, client):
+    def test_positions_has_planets(self, client: TestClient) -> None:
         r = client.get("/api/v1/cosmic/positions")
         assert r.status_code == 200
         data = r.json()
         assert isinstance(data, dict)
 
-    def test_bodies_non_empty(self, client):
+    def test_bodies_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/cosmic/bodies")
         _assert_json_dict(r, required_keys=("bodies",))
         assert len(r.json()["bodies"]) >= 5
 
-    def test_frequencies_returns_mapping(self, client):
+    def test_frequencies_returns_mapping(self, client: TestClient) -> None:
         r = client.get("/api/v1/cosmic/frequencies")
         assert r.status_code == 200
 
 
 class TestCGP:
-    def test_score_structure(self, client):
+    def test_score_structure(self, client: TestClient) -> None:
         r = client.get("/api/v1/cgp/score")
         _assert_json_dict(r, required_keys=("total", "harmony", "tension"))
         score = r.json()
         assert isinstance(score["total"], (int, float))
 
-    def test_transits_returns_list(self, client):
+    def test_transits_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/cgp/transits")
         _assert_json_list(r)
 
 
 class TestChakra:
-    def test_reference_lists_seven_entries(self, client):
+    def test_reference_lists_seven_entries(self, client: TestClient) -> None:
         r = client.get("/api/v1/chakra/frequencies/reference")
         _assert_json_dict(r, required_keys=("reference", "count"))
         assert r.json()["count"] == 7
 
-    def test_frequency_lookup_and_mapping(self, client):
+    def test_frequency_lookup_and_mapping(self, client: TestClient) -> None:
         r = client.get("/api/v1/chakra/4/frequency")
         _assert_json_dict(r, required_keys=("name", "frequency", "recommended_beat"))
         assert r.json()["name"] == "Heart"
@@ -600,31 +605,31 @@ class TestChakra:
 
 
 class TestCircadian:
-    def test_chronotypes_non_empty(self, client):
+    def test_chronotypes_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/circadian/chronotypes")
         _assert_json_dict(r, required_keys=("chronotypes", "count"))
         assert r.json()["count"] == 5
 
-    def test_phases_non_empty(self, client):
+    def test_phases_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/circadian/phases")
         _assert_json_dict(r, required_keys=("phases", "count"))
         assert r.json()["count"] == 8
 
 
 class TestIAF:
-    def test_states_non_empty(self, client):
+    def test_states_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/iaf/cognitive-states")
         _assert_json_dict(r, required_keys=("cognitive_states", "count"))
         assert r.json()["count"] == 6
 
-    def test_quick_estimate_shape(self, client):
+    def test_quick_estimate_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/iaf/quick-estimate?age=35&cognitive_state=focus")
         _assert_json_dict(r, required_keys=("iaf_hz", "bands", "recommendation"))
         assert r.json()["recommendation"]["state"] == "focus"
 
 
 class TestSpaceWeather:
-    def test_current_has_kp_schumann_wind(self, client):
+    def test_current_has_kp_schumann_wind(self, client: TestClient) -> None:
         r = client.get("/api/v1/spaceweather/current")
         assert r.status_code == 200
         d = r.json()
@@ -634,7 +639,7 @@ class TestSpaceWeather:
         assert d["kp"]["value"] >= 0
         assert d["schumann"]["primary_hz"] > 7.0
 
-    def test_history_returns_entries(self, client):
+    def test_history_returns_entries(self, client: TestClient) -> None:
         r = client.get("/api/v1/spaceweather/history?days=7")
         assert r.status_code == 200
         d = r.json()
@@ -642,14 +647,14 @@ class TestSpaceWeather:
         assert isinstance(d["history"], list)
         assert d["count"] >= 1
 
-    def test_correlations_for_user(self, client):
+    def test_correlations_for_user(self, client: TestClient) -> None:
         r = client.get("/api/v1/spaceweather/correlations/e2e-test-user")
         assert r.status_code == 200
         d = r.json()
         assert d["user_id"] == "e2e-test-user"
         assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
 
-    def test_recommendations_user_specific(self, client):
+    def test_recommendations_user_specific(self, client: TestClient) -> None:
         r = client.get("/api/v1/spaceweather/recommendations/e2e-test-user")
         assert r.status_code == 200
         d = r.json()
@@ -657,20 +662,20 @@ class TestSpaceWeather:
         assert "recommended_frequencies" in d
         assert d["user_id"] == "e2e-test-user"
 
-    def test_recommendations_generic(self, client):
+    def test_recommendations_generic(self, client: TestClient) -> None:
         r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         d = r.json()
         assert "optimal_score" in d
 
-    def test_alerts_evaluate(self, client):
+    def test_alerts_evaluate(self, client: TestClient) -> None:
         r = client.post("/api/v1/spaceweather/alerts/evaluate")
         assert r.status_code == 200
         d = r.json()
         assert "alert_count" in d
         assert isinstance(d["alerts"], list)
 
-    def test_hrv_correlation(self, client):
+    def test_hrv_correlation(self, client: TestClient) -> None:
         r = client.get("/api/v1/spaceweather/alerts/hrv-correlation")
         assert r.status_code == 200
         d = r.json()
@@ -679,7 +684,7 @@ class TestSpaceWeather:
 
 
 class TestCGM:
-    def test_adaptation_endpoint(self, client):
+    def test_adaptation_endpoint(self, client: TestClient) -> None:
         r = client.get("/api/v1/cgm/adaptation")
         assert r.status_code == 200
         d = r.json()
@@ -687,14 +692,14 @@ class TestCGM:
         assert d["trend"] in {"rising", "falling", "stable"}
         assert d["protocol_action"] in {"pause", "shift_alpha", "continue"}
 
-    def test_demo_readings_generates_96(self, client):
+    def test_demo_readings_generates_96(self, client: TestClient) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         assert r.status_code == 200
         d = r.json()
         assert d["count"] == 96
         assert len(d["readings"]) == 96
 
-    def test_summary_with_readings(self, client):
+    def test_summary_with_readings(self, client: TestClient) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         s = client.post("/api/v1/cgm/summary", json={"readings": readings})
@@ -703,14 +708,14 @@ class TestCGM:
         assert d["readings_count"] == 96
         assert 0.0 <= d["time_in_range_pct"] <= 100.0
 
-    def test_hourly_profile(self, client):
+    def test_hourly_profile(self, client: TestClient) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         h = client.post("/api/v1/cgm/hourly", json={"readings": readings})
         assert h.status_code == 200
         assert len(h.json()) == 24
 
-    def test_export_csv(self, client):
+    def test_export_csv(self, client: TestClient) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         c = client.post("/api/v1/cgm/export/csv", json={"readings": readings})
@@ -726,12 +731,12 @@ class TestCGM:
 
 
 class TestCymatics:
-    def test_types_non_empty(self, client):
+    def test_types_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/cymatics/types")
         assert r.status_code == 200
         assert len(r.json()) > 0
 
-    def test_chladni_returns_2d_grid(self, client):
+    def test_chladni_returns_2d_grid(self, client: TestClient) -> None:
         r = client.post("/api/v1/cymatics/chladni", json={"m": 3, "n": 5})
         assert r.status_code == 200
         data = r.json()
@@ -739,7 +744,7 @@ class TestCymatics:
         assert isinstance(data["data"], list)
         assert len(data["data"]) > 0
 
-    def test_lissajous_returns_x_y(self, client):
+    def test_lissajous_returns_x_y(self, client: TestClient) -> None:
         r = client.post("/api/v1/cymatics/lissajous", json={"freq_x": 3, "freq_y": 4})
         assert r.status_code == 200
         data = r.json()
@@ -753,31 +758,31 @@ class TestCymatics:
 
 
 class TestImmersive:
-    def test_journeys_returns_list(self, client):
+    def test_journeys_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/immersive/journeys")
         _assert_json_list(r)
 
-    def test_noise_types_non_empty(self, client):
+    def test_noise_types_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/immersive/noise/types")
         assert r.status_code == 200
 
 
 class TestWebXR:
-    def test_environments_returns_list(self, client):
+    def test_environments_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/webxr/environments")
         _assert_json_dict(r, required_keys=("environments",))
 
-    def test_nonexistent_env_404(self, client):
+    def test_nonexistent_env_404(self, client: TestClient) -> None:
         r = client.get("/api/v1/webxr/environments/nonexistent_env")
         assert r.status_code == 404
 
 
 class TestFnirs:
-    def test_info_shape(self, client):
+    def test_info_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/fnirs/info")
         assert r.status_code == 200
 
-    def test_regions_non_empty(self, client):
+    def test_regions_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/fnirs/regions")
         _assert_json_list(r, min_len=1)
 
@@ -788,7 +793,7 @@ class TestFnirs:
 
 
 class TestTemporal:
-    def test_ingest_trend_predict(self, client):
+    def test_ingest_trend_predict(self, client: TestClient) -> None:
         # Ingest rising signal
         for i in range(30):
             r = client.post(
@@ -802,7 +807,7 @@ class TestTemporal:
         _assert_json_dict(r, required_keys=("direction", "strength"))
         assert r.json()["direction"] in ("rising", "stable", "falling", "volatile")
 
-    def test_ingest_and_correlate(self, client):
+    def test_ingest_and_correlate(self, client: TestClient) -> None:
         for i in range(50):
             client.post(
                 "/api/v1/temporal/ingest",
@@ -826,31 +831,31 @@ class TestTemporal:
 
 
 class TestReporting:
-    def test_types_non_empty(self, client):
+    def test_types_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/reporting/types")
         _assert_json_list(r, min_len=1)
 
-    def test_dashboard(self, client):
+    def test_dashboard(self, client: TestClient) -> None:
         r = client.get("/api/v1/reporting/dashboard")
         assert r.status_code == 200
 
 
 class TestProtocolGen:
-    def test_goals_non_empty(self, client):
+    def test_goals_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/protocolgen/goals")
         _assert_json_list(r, min_len=1)
 
-    def test_templates_returns_list(self, client):
+    def test_templates_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/protocolgen/templates")
         _assert_json_list(r)
 
 
 class TestMarketplace:
-    def test_featured_returns_list(self, client):
+    def test_featured_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/marketplace/featured")
         _assert_json_list(r)
 
-    def test_trending(self, client):
+    def test_trending(self, client: TestClient) -> None:
         r = client.get("/api/v1/marketplace/trending")
         _assert_json_list(r)
 
@@ -861,17 +866,17 @@ class TestMarketplace:
 
 
 class TestVoice:
-    def test_categories_non_empty(self, client):
+    def test_categories_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/voice/categories")
         _assert_json_list(r, min_len=1)
 
-    def test_intents_non_empty(self, client):
+    def test_intents_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/voice/intents")
         _assert_json_list(r, min_len=1)
 
 
 class TestVoiceAI:
-    def test_analyze_returns_biomarkers(self, client):
+    def test_analyze_returns_biomarkers(self, client: TestClient) -> None:
         # 0.2 s of a 150 Hz tone at the suite's 44.1 kHz — a real measurable
         # pitch for both the Rust autocorrelation and the acoustics floor.
         import math
@@ -895,7 +900,7 @@ class TestVoiceAI:
         assert 100.0 <= data["pitch_mean_hz"] <= 200.0, data["pitch_mean_hz"]
         assert 0.0 <= data["stress_indicator"] <= 1.0
 
-    def test_analyze_without_audio_reports_honest_zeros(self, client):
+    def test_analyze_without_audio_reports_honest_zeros(self, client: TestClient) -> None:
         # No audio (or too little to hold a pitch period) must yield zeros —
         # an honest "no measurement" — never invented biomarker values.
         r = client.post("/api/v1/voiceai/voice/analyze", json={})
@@ -904,14 +909,14 @@ class TestVoiceAI:
         assert data["pitch_mean_hz"] == 0.0
         assert data["mood_estimate"] == "neutral"
 
-    def test_soundscape_types_shape(self, client):
+    def test_soundscape_types_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/voiceai/soundscape/types")
         assert r.status_code == 200
         types = r.json()["types"]
         assert len(types) >= 5
         assert "type" in types[0]
 
-    def test_twin_create_read_consistency(self, client):
+    def test_twin_create_read_consistency(self, client: TestClient) -> None:
         # Create twin
         r = client.post("/api/v1/voiceai/twin/e2e_twin", json={"stress": 0.8, "energy": 0.3})
         assert r.status_code == 200
@@ -929,7 +934,7 @@ class TestVoiceAI:
         assert "recommended_protocol" in read
         assert isinstance(read["recommended_protocol"], str)
 
-    def test_twin_read_is_owner_scoped(self, client, app):
+    def test_twin_read_is_owner_scoped(self, client: TestClient, app: FastAPI) -> None:
         # The path user segment is decorative: a caller only ever reads their
         # OWN twin, so a foreign user_id in the path must not leak another
         # user's twin — it returns the authenticated caller's state.
@@ -941,7 +946,7 @@ class TestVoiceAI:
         assert data["user_id"] == "e2e_user"
         assert abs(data["stress_level"] - 0.65) < 0.01
 
-    def test_twin_missing_for_fresh_user_is_none(self, app):
+    def test_twin_missing_for_fresh_user_is_none(self, app: FastAPI) -> None:
         # A user who never created a twin gets an honest null, whatever the
         # path segment claims.
         import uuid
@@ -961,21 +966,21 @@ class TestVoiceAI:
 
 
 class TestEducation:
-    def test_lessons_list(self, client):
+    def test_lessons_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/education/lessons")
         assert r.status_code == 200
         lessons = r.json()
         assert isinstance(lessons, list)
         assert len(lessons) >= 3
 
-    def test_lesson_detail(self, client):
+    def test_lesson_detail(self, client: TestClient) -> None:
         r = client.get("/api/v1/education/lessons/intro_brainwaves")
         assert r.status_code == 200
         data = r.json()
         assert data["lesson_id"] == "intro_brainwaves"
         assert len(data["body"]) > 20
 
-    def test_complete_and_progress(self, client):
+    def test_complete_and_progress(self, client: TestClient) -> None:
         # CGP education uses query params, not JSON body
         r = client.post(
             "/api/v1/education/lessons/safety_guide/complete",
@@ -988,7 +993,7 @@ class TestEducation:
         _assert_json_dict(r, required_keys=("progress", "completion_pct"))
         assert r.json()["completion_pct"] > 0  # just completed one
 
-    def test_next_lesson(self, client):
+    def test_next_lesson(self, client: TestClient) -> None:
         r = client.get("/api/v1/education/next/e2e_edu")
         assert r.status_code == 200
 
@@ -999,7 +1004,7 @@ class TestEducation:
 
 
 class TestAtlas:
-    def test_chakras_seven(self, client):
+    def test_chakras_seven(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/chakras")
         _assert_json_dict(r, required_keys=("chakras",))
         chakras = r.json()["chakras"]
@@ -1009,40 +1014,40 @@ class TestAtlas:
             assert "scpn_layers" in ch
             assert ch["frequency_hz"] > 0
 
-    def test_chakra_detail(self, client):
+    def test_chakra_detail(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/chakras/heart")
         _assert_json_dict(
             r, required_keys=("name", "sanskrit", "frequency_hz", "colour", "element")
         )
         assert r.json()["sanskrit"] == "Anahata"
 
-    def test_chakra_not_found(self, client):
+    def test_chakra_not_found(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/chakras/nonexistent")
         assert r.status_code == 404
 
-    def test_meridians_twelve(self, client):
+    def test_meridians_twelve(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/meridians")
         _assert_json_dict(r, required_keys=("meridians",))
         assert len(r.json()["meridians"]) == 12
 
-    def test_acupoints_non_empty(self, client):
+    def test_acupoints_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/acupoints")
         _assert_json_dict(r, required_keys=("acupoints",))
         points = r.json()["acupoints"]
         assert len(points) >= 10
         assert "point_id" in points[0]
 
-    def test_acupoints_filter_by_meridian(self, client):
+    def test_acupoints_filter_by_meridian(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/acupoints?meridian=LI")
         points = r.json()["acupoints"]
         assert all(p["meridian"] == "LI" for p in points)
 
-    def test_scpn_mapping_layer_1(self, client):
+    def test_scpn_mapping_layer_1(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/scpn-mapping/1")
         _assert_json_dict(r, required_keys=("name",))
         assert r.json()["name"] == "Root"
 
-    def test_scpn_mapping_invalid_layer(self, client):
+    def test_scpn_mapping_invalid_layer(self, client: TestClient) -> None:
         r = client.get("/api/v1/atlas/scpn-mapping/99")
         assert r.status_code == 404
 
@@ -1053,14 +1058,14 @@ class TestAtlas:
 
 
 class TestLazarus:
-    def test_targets_non_empty(self, client):
+    def test_targets_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/lazarus/targets")
         _assert_json_dict(r, required_keys=("targets",))
         targets = r.json()["targets"]
         assert "stress_reduction" in targets
         assert len(targets) >= 5
 
-    def test_session_lifecycle(self, client):
+    def test_session_lifecycle(self, client: TestClient) -> None:
         # Start
         r = client.post("/api/v1/lazarus/sessions/start", json={"target": "stress_reduction"})
         assert r.status_code == 200
@@ -1096,12 +1101,12 @@ class TestLazarus:
 
 
 class TestGenus:
-    def test_protocol_info(self, client):
+    def test_protocol_info(self, client: TestClient) -> None:
         r = client.get("/api/v1/genus/protocol")
         _assert_json_dict(r, required_keys=("id", "name", "frequency_hz", "duration_min"))
         assert r.json()["frequency_hz"] == 40.0
 
-    def test_tests_list(self, client):
+    def test_tests_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/genus/tests")
         _assert_json_dict(r, required_keys=("tests",))
         assert len(r.json()["tests"]) > 0
@@ -1113,21 +1118,21 @@ class TestGenus:
 
 
 class TestVibrana:
-    def test_modes_non_empty(self, client):
+    def test_modes_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/vibrana/modes")
         _assert_json_dict(r, required_keys=("modes",))
         assert "meditation" in r.json()["modes"]
 
-    def test_patterns_non_empty(self, client):
+    def test_patterns_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/vibrana/patterns")
         _assert_json_dict(r, required_keys=("patterns",))
 
-    def test_geometry_thirteen_fold(self, client):
+    def test_geometry_thirteen_fold(self, client: TestClient) -> None:
         r = client.get("/api/v1/vibrana/geometry?pattern=thirteen_fold")
         _assert_json_dict(r, required_keys=("pattern", "points"))
         assert len(r.json()["points"]) == 13
 
-    def test_sync_clamping(self, client):
+    def test_sync_clamping(self, client: TestClient) -> None:
         r = client.post("/api/v1/vibrana/sync", json={"audio_freq": 40.0, "coherence": 0.9})
         assert r.status_code == 200
         data = r.json()
@@ -1141,7 +1146,7 @@ class TestVibrana:
 
 
 class TestWebSockets:
-    def test_ws_breath_pacer_patterns(self, app):
+    def test_ws_breath_pacer_patterns(self, app: FastAPI) -> None:
         token = create_token("ws_user", _AUTH_SECRET)
         with TestClient(app) as c:
             try:
@@ -1153,7 +1158,7 @@ class TestWebSockets:
             except (WebSocketDisconnect, Exception):
                 pass
 
-    def test_ws_sessions_ping(self, app):
+    def test_ws_sessions_ping(self, app: FastAPI) -> None:
         token = create_token("ws_user", _AUTH_SECRET)
         with TestClient(app) as c:
             try:
@@ -1164,7 +1169,7 @@ class TestWebSockets:
             except (WebSocketDisconnect, Exception):
                 pass
 
-    def test_ws_unknown_action_error(self, app):
+    def test_ws_unknown_action_error(self, app: FastAPI) -> None:
         token = create_token("ws_user", _AUTH_SECRET)
         with TestClient(app) as c:
             try:
@@ -1182,31 +1187,31 @@ class TestWebSockets:
 
 
 class TestWellnessAI:
-    def test_predict_types_non_empty(self, client):
+    def test_predict_types_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/wellnessai/predict/types")
         _assert_json_list(r, min_len=1)
 
-    def test_risk_types_non_empty(self, client):
+    def test_risk_types_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/wellnessai/risk/types")
         _assert_json_list(r, min_len=1)
 
-    def test_dashboard_shape(self, client):
+    def test_dashboard_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/wellnessai/dashboard/e2e")
         assert r.status_code == 200
 
 
 class TestPersonalization:
-    def test_questionnaires_non_empty(self, client):
+    def test_questionnaires_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/personalization/questionnaires")
         _assert_json_list(r, min_len=1)
 
 
 class TestPresets:
-    def test_list_returns_list(self, client):
+    def test_list_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/presets/")
         _assert_json_list(r)
 
-    def test_builtin_non_empty(self, client):
+    def test_builtin_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/presets/builtin")
         _assert_json_dict(r, required_keys=("presets",))
         assert len(r.json()["presets"]) >= 1
@@ -1218,33 +1223,33 @@ class TestPresets:
 
 
 class TestAdvancedAI:
-    def test_coach_styles_non_empty(self, client):
+    def test_coach_styles_non_empty(self, client: TestClient) -> None:
         r = client.get("/api/v1/advancedai/coach/styles")
         _assert_json_list(r, min_len=1)
 
 
 class TestClinical:
-    def test_compliance_shape(self, client):
+    def test_compliance_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/clinical/compliance")
         assert r.status_code == 200
 
-    def test_outcomes_returns_list(self, client):
+    def test_outcomes_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/clinical/outcomes")
         _assert_json_list(r)
 
 
 class TestResearch:
-    def test_studies_returns_list(self, client):
+    def test_studies_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/research/studies")
         _assert_json_list(r)
 
-    def test_dashboard_shape(self, client):
+    def test_dashboard_shape(self, client: TestClient) -> None:
         r = client.get("/api/v1/research/dashboard")
         assert r.status_code == 200
 
 
 class TestNotifications:
-    def test_templates_returns_list(self, client):
+    def test_templates_returns_list(self, client: TestClient) -> None:
         r = client.get("/api/v1/notifications/templates")
         _assert_json_list(r)
 
@@ -1255,21 +1260,21 @@ class TestNotifications:
 
 
 class TestRouteCompleteness:
-    def test_rest_router_count(self):
+    def test_rest_router_count(self) -> None:
         from fluctara.api.v1.registry import ROUTERS
 
         assert len(ROUTERS) >= 170, f"Expected at least 170 REST routers, got {len(ROUTERS)}"
 
-    def test_ws_router_count(self):
+    def test_ws_router_count(self) -> None:
         from fluctara.api.v1.registry import WS_ROUTERS
 
         assert len(WS_ROUTERS) >= 15, f"Expected at least 15 WS routers, got {len(WS_ROUTERS)}"
 
-    def test_total_route_count(self, app):
+    def test_total_route_count(self, app: FastAPI) -> None:
         paths = _leaf_route_paths(app.routes)
         assert len(paths) >= 2000, f"Expected >=2000 routes, got {len(paths)}"
 
-    def test_orchestrator_full_wiring(self):
+    def test_orchestrator_full_wiring(self) -> None:
         """Verify orchestrator accepts ALL subsystems including temporal."""
         from fluctara.atlas.body_atlas import BodyAtlas
         from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
@@ -1289,7 +1294,7 @@ class TestRouteCompleteness:
         assert orch._atlas is not None
         assert orch._temporal is not None
 
-    def test_orchestrator_api_auto_wires(self, client):
+    def test_orchestrator_api_auto_wires(self, client: TestClient) -> None:
         """Verify /orchestrator/status creates a fully wired orchestrator."""
         r = client.get("/api/v1/orchestrator/status")
         assert r.status_code == 200
@@ -1301,7 +1306,7 @@ class TestRouteCompleteness:
             assert _orchestrator._atlas is not None, "Atlas not wired"
             assert _orchestrator._temporal is not None, "Temporal not wired"
 
-    def test_lazarus_in_entraining_tick(self):
+    def test_lazarus_in_entraining_tick(self) -> None:
         """Verify Lazarus evolves during orchestrator entraining tick."""
         from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
         from fluctara.sessions.models import SessionState
@@ -1324,7 +1329,7 @@ class TestRouteCompleteness:
         assert "lazarus" in result
         assert 0.0 <= result["lazarus"]["phi"] <= 1.0
 
-    def test_vibrana_clamps_in_tick(self):
+    def test_vibrana_clamps_in_tick(self) -> None:
         """Verify Vibrana enforces photosensitivity ceiling during tick."""
         from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
         from fluctara.sessions.models import SessionState
@@ -1345,7 +1350,7 @@ class TestRouteCompleteness:
         assert "vibrana" in result
         assert result["vibrana"]["visual_frequency"] <= 15.0
 
-    def test_quota_middleware_loaded(self, client):
+    def test_quota_middleware_loaded(self, client: TestClient) -> None:
         """Verify QuotaManagerMiddleware is active by triggering rate limit."""
 
         # The middleware is proven active if we can import it and it's
@@ -1359,7 +1364,7 @@ class TestRouteCompleteness:
         source = inspect.getsource(create_app)
         assert "QuotaManagerMiddleware" in source
 
-    def test_all_ws_routes_registered(self, app):
+    def test_all_ws_routes_registered(self, app: FastAPI) -> None:
         ws_paths = {p for p in _leaf_route_paths(app.routes) if p.startswith("/ws/")}
         expected = {
             "/ws/evs",

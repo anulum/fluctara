@@ -7,11 +7,13 @@
 # Fluctara — Playwright E2E Configuration
 """Shared Playwright fixtures for e2e tests."""
 
+from typing import Any
+
 import pytest
 
 
 @pytest.fixture(scope="session")
-def browser_type_launch_args() -> dict:
+def browser_type_launch_args() -> dict[str, Any]:
     return {
         "headless": True,
         "args": ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],

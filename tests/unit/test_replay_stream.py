@@ -13,10 +13,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.replay.edf import EdfReader
 from fluctara.replay.stream import SignalReplay, window_starts
+from tests.unit._edf_fixture import write_edf
 
 
 def test_window_starts_overlapping() -> None:

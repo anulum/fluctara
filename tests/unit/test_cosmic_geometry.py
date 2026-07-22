@@ -24,7 +24,6 @@ from __future__ import annotations
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.cosmic import geometry as geometry_module
 from fluctara.cosmic.astrology import AstrologyCalculator, all_positions
@@ -35,6 +34,7 @@ from fluctara.cosmic.geometry import (
     equatorial_to_ecliptic,
     equatorial_to_galactic,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 def test_astrology_engine_init():

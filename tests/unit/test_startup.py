@@ -16,6 +16,7 @@ import time
 
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
+
 from tests.unit._perf_budget import perf_budget
 
 MIN_REST_ROUTER_REGISTRATIONS = 170

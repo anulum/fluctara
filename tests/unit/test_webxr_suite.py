@@ -22,13 +22,13 @@ from __future__ import annotations
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.webxr.suite import (
     ENVIRONMENT_PRESETS,
     WebXRSuite,
     XRSession,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestWebXRSuite:

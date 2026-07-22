@@ -20,12 +20,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.replay import coherence
 from fluctara.replay.annotations import Annotation
 from fluctara.replay.coherence import validate_coherence
 from fluctara.replay.edf import EdfReader
+from tests.unit._edf_fixture import write_edf
 
 _FS = 100
 _EPOCH_S = 0.5

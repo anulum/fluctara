@@ -23,10 +23,10 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.marketplace.orm_store import ORMPluginStore
+from tests.unit._perf_budget import perf_budget
 
 
 def _db() -> Session:

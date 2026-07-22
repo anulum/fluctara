@@ -25,7 +25,6 @@ import math
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols import cross_modal
 from fluctara.protocols.cross_modal import (
@@ -38,6 +37,7 @@ from fluctara.protocols.cross_modal import (
     SyncMode,
     golden_ratio_set,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestPhaseLockLoop:

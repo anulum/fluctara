@@ -23,9 +23,9 @@ import time
 from pathlib import Path
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.platform.store import UserStore, _verify_hash, hash_password
+from tests.unit._perf_budget import perf_budget
 
 
 class TestPasswordHashing:

@@ -13,9 +13,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._wfdb_fixture import write_wfdb
 
 from fluctara.replay.wfdb import WfdbReader, _parse_header
+from tests.unit._wfdb_fixture import write_wfdb
 
 
 @pytest.mark.parametrize("fmt", [16, 212])

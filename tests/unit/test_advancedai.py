@@ -12,7 +12,6 @@ import time
 from datetime import date
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 import fluctara.advancedai.suite as advancedai_module
 from fluctara.advancedai.suite import (
@@ -27,6 +26,7 @@ from fluctara.advancedai.suite import (
     _ultradian_score,
     get_suite,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 def test_biorhythm_calculate():

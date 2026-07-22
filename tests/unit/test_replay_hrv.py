@@ -15,11 +15,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._wfdb_fixture import write_wfdb
 
 from fluctara.biometrics import processing as processing_module
 from fluctara.replay.hrv import validate_hrv
 from fluctara.replay.wfdb import WfdbReader
+from tests.unit._wfdb_fixture import write_wfdb
 
 _HEALTHY = {
     "mean_hr_bpm": 75.0,

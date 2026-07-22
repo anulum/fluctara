@@ -17,11 +17,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.replay.edf import EdfReader
 from fluctara.replay.validation import validate_eeg
+from tests.unit._edf_fixture import write_edf
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 

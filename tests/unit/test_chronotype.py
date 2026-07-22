@@ -25,7 +25,6 @@ from __future__ import annotations
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols.chronotype import (
     Chronotype,
@@ -42,6 +41,7 @@ from fluctara.protocols.chronotype import (
     profile_from_sleep_logs,
     recommend_session,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestChronotype:

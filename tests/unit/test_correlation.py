@@ -24,10 +24,10 @@ from __future__ import annotations
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.intelligence import correlation as correlation_module
 from fluctara.intelligence.correlation import CorrelationAnalyzer, pearson_r
+from tests.unit._perf_budget import perf_budget
 
 
 class TestPearson:

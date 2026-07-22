@@ -26,7 +26,6 @@ import time
 from datetime import datetime
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols.adaptive import (
     AdaptiveProfile,
@@ -35,6 +34,7 @@ from fluctara.protocols.adaptive import (
     ResponsePattern,
     SessionRecord,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 def _record(user_id: str, protocol: str, avg_ent: float, *, hour: int = 10, **kw) -> SessionRecord:

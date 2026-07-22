@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import time
 
-from tests.unit._perf_budget import perf_budget
-
 from fluctara.intelligence import adaptive as adaptive_module
 from fluctara.intelligence.adaptive import (
     BayesianOptimizer,
@@ -19,6 +17,7 @@ from fluctara.intelligence.adaptive import (
     OptimizationGoal,
     SessionRecord,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 def test_optimizer_random_before_threshold():

@@ -25,7 +25,6 @@ import time
 from datetime import datetime
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.wellnessai import suite as wellness_engine
 from fluctara.wellnessai.suite import (
@@ -39,6 +38,7 @@ from fluctara.wellnessai.suite import (
     _linear_regression,
     _normalize_timestamp,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestWellnessAI:

@@ -14,7 +14,6 @@ import time
 
 import numpy as np
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.audio import synthesizer as audio_engine_module
 from fluctara.audio.synthesizer import (
@@ -37,6 +36,7 @@ from fluctara.audio.synthesizer import (
     mono_to_wav_bytes,
     stereo_to_wav_bytes,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 def _dominant_frequency(samples: np.ndarray, sample_rate: int) -> float:

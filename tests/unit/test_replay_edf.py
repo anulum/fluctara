@@ -13,11 +13,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
+from fluctara.replay.edf import EdfReader, EdfSignalHeader, _parse_header
 from tests.unit._edf_fixture import DIG as _DIG
 from tests.unit._edf_fixture import PHYS as _PHYS
 from tests.unit._edf_fixture import write_edf as _write_edf
-
-from fluctara.replay.edf import EdfReader, EdfSignalHeader, _parse_header
 
 
 def test_header_fields(tmp_path: Path) -> None:

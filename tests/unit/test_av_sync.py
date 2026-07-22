@@ -19,9 +19,8 @@ from __future__ import annotations
 
 import time
 
-from tests.unit._perf_budget import perf_budget
-
 from fluctara.visualization.av_sync import AudioVisualGenerator, AVFrame
+from tests.unit._perf_budget import perf_budget
 
 _ALPHA_COLORS = ("#4a90d9", "#87ceeb")
 

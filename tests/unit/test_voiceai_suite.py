@@ -23,7 +23,6 @@ from __future__ import annotations
 import time
 
 import numpy as np
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.voiceai import suite as voiceai_engine
 from fluctara.voiceai.suite import (
@@ -33,6 +32,7 @@ from fluctara.voiceai.suite import (
     VoiceAI,
     VoiceBiomarkerResult,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestVoiceAI:

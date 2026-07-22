@@ -10,10 +10,9 @@ from __future__ import annotations
 
 import time
 
-from tests.unit._perf_budget import perf_budget
-
 import fluctara.community.suite as community_module
 from fluctara.community.suite import CommunitySuite, get_suite
+from tests.unit._perf_budget import perf_budget
 
 
 def test_create_profile():

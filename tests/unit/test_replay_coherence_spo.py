@@ -17,11 +17,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.replay.annotations import Annotation
 from fluctara.replay.coherence import _HAS_SPO, _SpoCoherenceAuditor, validate_coherence
 from fluctara.replay.edf import EdfReader
+from tests.unit._edf_fixture import write_edf
 
 pytestmark = pytest.mark.skipif(not _HAS_SPO, reason="scpn-phase-orchestrator extra not installed")
 

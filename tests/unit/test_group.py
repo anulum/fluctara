@@ -23,9 +23,8 @@ from __future__ import annotations
 
 import time
 
-from tests.unit._perf_budget import perf_budget
-
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
+from tests.unit._perf_budget import perf_budget
 
 
 class TestCreateRoom:

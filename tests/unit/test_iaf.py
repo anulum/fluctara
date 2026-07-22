@@ -22,7 +22,6 @@ from __future__ import annotations
 import time
 
 import numpy as np
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols import iaf as iaf_module
 from fluctara.protocols.iaf import (
@@ -33,6 +32,7 @@ from fluctara.protocols.iaf import (
     estimate_iaf,
     recommend,
 )
+from tests.unit._perf_budget import perf_budget
 
 
 class TestIAF:

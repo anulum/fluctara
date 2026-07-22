@@ -31,10 +31,10 @@ from datetime import datetime
 
 import numpy as np
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.temporal import analyzer as temporal_engine
 from fluctara.temporal.analyzer import TemporalAnalyzer, _classify_timescale
+from tests.unit._perf_budget import perf_budget
 
 
 def test_ingest_and_buffer():

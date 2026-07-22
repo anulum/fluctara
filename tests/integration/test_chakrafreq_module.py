@@ -13,10 +13,10 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.unit._perf_budget import perf_budget
 
 
 @pytest.fixture(scope="module")

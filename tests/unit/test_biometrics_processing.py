@@ -13,7 +13,6 @@ import math
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.biometrics import processing as biometrics_engine_module
 from fluctara.biometrics.processing import (
@@ -22,6 +21,7 @@ from fluctara.biometrics.processing import (
     ClosedLoopController,
     _require_rust,
 )
+from tests.unit._perf_budget import perf_budget
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 

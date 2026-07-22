@@ -13,10 +13,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.replay.annotations import parse_tals, read_annotations
 from fluctara.replay.edf import EdfReader
+from tests.unit._edf_fixture import write_edf
 
 
 def _field(value: object, width: int) -> bytes:

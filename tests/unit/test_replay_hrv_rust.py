@@ -16,11 +16,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._wfdb_fixture import write_wfdb
 
 from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.replay.hrv import validate_hrv
 from fluctara.replay.wfdb import WfdbReader
+from tests.unit._wfdb_fixture import write_wfdb
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 

@@ -27,10 +27,10 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.gamification.orm_store import ORMGamificationStore
+from tests.unit._perf_budget import perf_budget
 
 
 def _db() -> Session:

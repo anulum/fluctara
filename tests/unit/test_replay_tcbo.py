@@ -15,11 +15,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.unit._edf_fixture import write_edf
 
 from fluctara.biometrics import processing as processing_module
 from fluctara.replay.edf import EdfReader
 from fluctara.replay.tcbo import validate_tcbo
+from tests.unit._edf_fixture import write_edf
 
 
 class _FakeTcbo:

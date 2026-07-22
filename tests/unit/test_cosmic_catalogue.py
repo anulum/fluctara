@@ -23,7 +23,6 @@ from __future__ import annotations
 import time
 
 import pytest
-from tests.unit._perf_budget import perf_budget
 
 from fluctara.cosmic import catalogue as catalogue_module
 from fluctara.cosmic.catalogue import (
@@ -35,6 +34,7 @@ from fluctara.cosmic.catalogue import (
     get_catalogue,
 )
 from fluctara.cosmic.geometry import CosmicScale, EquatorialCoord
+from tests.unit._perf_budget import perf_budget
 
 
 @pytest.fixture

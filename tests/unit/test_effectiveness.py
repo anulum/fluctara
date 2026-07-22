@@ -22,8 +22,6 @@ from __future__ import annotations
 
 import time
 
-from tests.unit._perf_budget import perf_budget
-
 import fluctara.intelligence.effectiveness as eff
 from fluctara.intelligence.effectiveness import (
     BiometricBaseline,
@@ -32,6 +30,7 @@ from fluctara.intelligence.effectiveness import (
     neural_efficiency,
     score_session,
 )
+from tests.unit._perf_budget import perf_budget
 
 _LEVELS = {"exceptional", "excellent", "good", "moderate", "minimal", "none"}
 _METRIC_KEYS = {
