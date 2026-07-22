@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
@@ -21,43 +23,43 @@ _test_token = create_token("test", _AUTH_SECRET)
 _app = create_app()
 
 
-def _fresh_client():
+def _fresh_client() -> Any:
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {_test_token}"
     return c
 
 
-def test_x_content_type_options():
+def test_x_content_type_options() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
 
 
-def test_x_frame_options():
+def test_x_frame_options() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     assert resp.headers["X-Frame-Options"] == "DENY"
 
 
-def test_referrer_policy():
+def test_referrer_policy() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     assert resp.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
 
 
-def test_permissions_policy():
+def test_permissions_policy() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     assert "camera=()" in resp.headers["Permissions-Policy"]
 
 
-def test_hsts_present():
+def test_hsts_present() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     assert "max-age=" in resp.headers["Strict-Transport-Security"]
 
 
-def test_csp_present():
+def test_csp_present() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     csp = resp.headers["Content-Security-Policy"]
@@ -65,7 +67,7 @@ def test_csp_present():
     assert "frame-ancestors 'none'" in csp
 
 
-def test_csp_custom():
+def test_csp_custom() -> None:
     # Verify the security-headers middleware is applied on a create_app-built
     # app. Reuses the shared client rather than building a second full app: a
     # fresh create_app registers 60+ routers, which under coverage tracing

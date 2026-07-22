@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+from typing import Any
 
-def test_health_returns_ok(client):
+
+def test_health_returns_ok(client: Any) -> None:
     resp = client.get("/health")
     assert resp.status_code == 200
     data = resp.json()
@@ -18,13 +20,13 @@ def test_health_returns_ok(client):
     assert "version" in data
 
 
-def test_health_has_api_field(client):
+def test_health_has_api_field(client: Any) -> None:
     resp = client.get("/health")
     data = resp.json()
     assert data.get("api") == "ok"
 
 
-def test_health_has_database_field(client):
+def test_health_has_database_field(client: Any) -> None:
     resp = client.get("/health")
     data = resp.json()
     assert "database" in data

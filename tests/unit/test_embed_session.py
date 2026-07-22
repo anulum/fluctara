@@ -19,16 +19,24 @@ bounds deterministically.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any, cast
+
 import numpy as np
 
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.embed.contract import BiometricReading, RegulationDecision
 from fluctara.embed.session import _MAX_DECISIONS, RegulationSession, _stream_coherence
 from fluctara.intelligence.dose_response import DoseResponseModel
-from fluctara.intelligence.dose_response_advisor import Advisory, AdvisoryKind, AdvisorySeverity
+from fluctara.intelligence.dose_response_advisor import (
+    Advisory,
+    AdvisoryKind,
+    AdvisorySeverity,
+    DoseResponseAdvisor,
+)
 
 
-def _immediate_session(**kwargs) -> RegulationSession:
+def _immediate_session(**kwargs: Any) -> RegulationSession:
     """A session whose controller adjusts on every reading (no throttle)."""
     controller = FrequencyController(
         base_beat_hz=kwargs.pop("base_beat_hz", 10.0),
@@ -51,13 +59,13 @@ class _StubAdvisor:
 
 
 class TestConstruction:
-    def test_defaults(self):
+    def test_defaults(self) -> None:
         session = RegulationSession()
         assert session.beat_hz == 10.0
         assert session.target_coherence == 0.6
         assert session.recent() == ()
 
-    def test_injected_controller_is_authoritative(self):
+    def test_injected_controller_is_authoritative(self) -> None:
         controller = FrequencyController(base_beat_hz=7.5, target_coherence=0.4)
         session = RegulationSession(controller=controller, base_beat_hz=99.0)
         assert session.beat_hz == 7.5
@@ -65,35 +73,35 @@ class TestConstruction:
 
 
 class TestObserve:
-    def test_first_reading_adjusts(self):
+    def test_first_reading_adjusts(self) -> None:
         session = _immediate_session()
         decision = session.observe(BiometricReading(coherence=0.3))
         assert isinstance(decision, RegulationDecision)
         assert decision.adjusted is True
         assert decision.coherence == 0.3
 
-    def test_low_coherence_calms(self):
+    def test_low_coherence_calms(self) -> None:
         session = _immediate_session()
         decision = session.observe(BiometricReading(coherence=0.1))
         assert decision.delta_hz < 0.0
         assert decision.target_beat_hz < 10.0
         assert "calming" in decision.rationale
 
-    def test_high_coherence_activates(self):
+    def test_high_coherence_activates(self) -> None:
         session = _immediate_session()
         decision = session.observe(BiometricReading(coherence=0.95))
         assert decision.delta_hz > 0.0
         assert decision.target_beat_hz > 10.0
         assert "activating" in decision.rationale
 
-    def test_on_target_holds(self):
+    def test_on_target_holds(self) -> None:
         session = _immediate_session(target_coherence=0.6)
         decision = session.observe(BiometricReading(coherence=0.6))
         assert decision.adjusted is True
         assert decision.delta_hz == 0.0
         assert "near target" in decision.rationale
 
-    def test_interval_throttle_holds_beat(self):
+    def test_interval_throttle_holds_beat(self) -> None:
         session = RegulationSession(base_beat_hz=10.0, min_interval_s=5.0)
         first = session.observe(BiometricReading(coherence=0.2))
         second = session.observe(BiometricReading(coherence=0.2))
@@ -105,7 +113,7 @@ class TestObserve:
 
 
 class TestProtocolShift:
-    def test_in_band_shift(self):
+    def test_in_band_shift(self) -> None:
         session = _immediate_session()
         decision = session.apply_protocol_shift(1.5)
         assert decision.coherence is None
@@ -115,14 +123,14 @@ class TestProtocolShift:
         assert decision.at_ceiling is False
         assert "protocol shift" in decision.rationale
 
-    def test_shift_clamps_to_floor(self):
+    def test_shift_clamps_to_floor(self) -> None:
         session = _immediate_session()
         decision = session.apply_protocol_shift(-100.0)
         assert decision.target_beat_hz == FrequencyController.MIN_BEAT_HZ
         assert decision.at_floor is True
         assert decision.at_ceiling is False
 
-    def test_shift_clamps_to_ceiling(self):
+    def test_shift_clamps_to_ceiling(self) -> None:
         session = _immediate_session()
         decision = session.apply_protocol_shift(100.0)
         assert decision.target_beat_hz == FrequencyController.MAX_BEAT_HZ
@@ -131,7 +139,7 @@ class TestProtocolShift:
 
 
 class TestGuidance:
-    def test_delegates_to_injected_advisor(self):
+    def test_delegates_to_injected_advisor(self) -> None:
         advisory = Advisory(
             kind=AdvisoryKind.DOSING,
             severity=AdvisorySeverity.INFO,
@@ -139,13 +147,13 @@ class TestGuidance:
             evidence=(),
         )
         stub = _StubAdvisor([advisory])
-        session = RegulationSession(advisor=stub)
+        session = RegulationSession(advisor=cast(DoseResponseAdvisor, stub))
         model = DoseResponseModel()
         result = session.guidance(model)
         assert result == [advisory]
         assert stub.seen is model
 
-    def test_default_advisor_returns_list(self):
+    def test_default_advisor_returns_list(self) -> None:
         session = RegulationSession()
         model = DoseResponseModel()
         model.add_session(evs_score=70.0, duration_min=30.0)
@@ -155,7 +163,7 @@ class TestGuidance:
 
 
 class TestHistory:
-    def test_recent_orders_oldest_first(self):
+    def test_recent_orders_oldest_first(self) -> None:
         session = _immediate_session()
         session.observe(BiometricReading(coherence=0.2))
         session.observe(BiometricReading(coherence=0.8))
@@ -164,20 +172,20 @@ class TestHistory:
         assert recent[0].coherence == 0.2
         assert recent[1].coherence == 0.8
 
-    def test_recent_limit(self):
+    def test_recent_limit(self) -> None:
         session = _immediate_session()
         for _ in range(5):
             session.observe(BiometricReading(coherence=0.5))
         assert len(session.recent(2)) == 2
         assert len(session.recent(50)) == 5
 
-    def test_recent_non_positive_is_empty(self):
+    def test_recent_non_positive_is_empty(self) -> None:
         session = _immediate_session()
         session.observe(BiometricReading(coherence=0.5))
         assert session.recent(0) == ()
         assert session.recent(-3) == ()
 
-    def test_history_is_capped(self):
+    def test_history_is_capped(self) -> None:
         session = _immediate_session()
         for _ in range(_MAX_DECISIONS + 5):
             session.observe(BiometricReading(coherence=0.5))
@@ -185,7 +193,7 @@ class TestHistory:
 
 
 class TestReset:
-    def test_reset_restores_base_and_clears_history(self):
+    def test_reset_restores_base_and_clears_history(self) -> None:
         session = _immediate_session()
         session.observe(BiometricReading(coherence=0.1))
         assert session.beat_hz != 10.0
@@ -194,7 +202,7 @@ class TestReset:
         assert session.recent() == ()
 
 
-def _phase_locked(freq_hz, sample_rate, n, amp=30.0):
+def _phase_locked(freq_hz: Any, sample_rate: Any, n: Any, amp: float = 30.0) -> Any:
     """Two identical sine channels — maximally phase-coherent."""
     t = np.arange(n) / sample_rate
     wave = amp * np.sin(2 * np.pi * freq_hz * t)
@@ -202,32 +210,33 @@ def _phase_locked(freq_hz, sample_rate, n, amp=30.0):
 
 
 class TestObserveStream:
-    def test_stream_coherence_in_unit_interval(self):
+    def test_stream_coherence_in_unit_interval(self) -> None:
         channels = _phase_locked(10.0, 256.0, 512)
         c = _stream_coherence(channels, 256.0)
         assert 0.0 <= c <= 1.0
 
-    def test_phase_locked_channels_are_highly_coherent(self):
+    def test_phase_locked_channels_are_highly_coherent(self) -> None:
         c = _stream_coherence(_phase_locked(10.0, 256.0, 512), 256.0)
         assert c > 0.8
 
-    def test_noise_channels_are_less_coherent_than_locked(self):
+    def test_noise_channels_are_less_coherent_than_locked(self) -> None:
         rng = np.random.default_rng(7)
         noise = [rng.standard_normal(512) * 30.0, rng.standard_normal(512) * 30.0]
         locked = _stream_coherence(_phase_locked(10.0, 256.0, 512), 256.0)
-        assert _stream_coherence(noise, 256.0) < locked
+        assert _stream_coherence(cast("Sequence[Sequence[float]]", noise), 256.0) < locked
 
-    def test_observe_stream_returns_decision(self):
+    def test_observe_stream_returns_decision(self) -> None:
         session = _immediate_session()
         decision = session.observe_stream(_phase_locked(10.0, 256.0, 512), 256.0)
         assert isinstance(decision, RegulationDecision)
         assert decision.adjusted is True
+        assert decision.coherence is not None
         assert 0.0 <= decision.coherence <= 1.0
         assert session.recent()[-1] is decision
 
-    def test_flatline_channels_use_uniform_fallback(self):
+    def test_flatline_channels_use_uniform_fallback(self) -> None:
         # All-flat channels get ~zero quality weight; the degenerate-weight guard
         # falls back to uniform weighting rather than dividing by zero.
         flat = [np.full(512, 5.0), np.full(512, 5.0)]
-        c = _stream_coherence(flat, 256.0)
+        c = _stream_coherence(cast("Sequence[Sequence[float]]", flat), 256.0)
         assert 0.0 <= c <= 1.0

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.sacredgeometry.visualizer import (
     GeometryPattern,
     SacredGeometryMode,
@@ -15,16 +17,16 @@ from fluctara.sacredgeometry.visualizer import (
 )
 
 
-def _eng():
+def _eng() -> Any:
     return SacredGeometryVisualizer()
 
 
-def test_init():
+def test_init() -> None:
     eng = _eng()
     assert eng is not None
 
 
-def test_configure():
+def test_configure() -> None:
     eng = _eng()
     eng.configure(SacredGeometryMode.THEURGIC, GeometryPattern.THIRTEEN_FOLD)
     state = eng.state
@@ -32,7 +34,7 @@ def test_configure():
     assert state.pattern == GeometryPattern.THIRTEEN_FOLD
 
 
-def test_start_stop_session():
+def test_start_stop_session() -> None:
     eng = _eng()
     eng.start_session()
     state = eng.state
@@ -42,7 +44,7 @@ def test_start_stop_session():
     assert state.is_active is False
 
 
-def test_sync_with_entrainment():
+def test_sync_with_entrainment() -> None:
     eng = _eng()
     eng.start_session()
     eng.sync_with_entrainment(10.0, 0.8)
@@ -50,51 +52,51 @@ def test_sync_with_entrainment():
     assert state.sync_frequency > 0
 
 
-def test_activate_petals():
+def test_activate_petals() -> None:
     eng = _eng()
     eng.activate_petals([0, 1, 2, 3, 4])
     state = eng.state
     assert len(state.active_petals) == 5
 
 
-def test_calculate_geometry_thirteen_fold():
+def test_calculate_geometry_thirteen_fold() -> None:
     eng = _eng()
     geo = eng.calculate_geometry(GeometryPattern.THIRTEEN_FOLD)
     assert geo is not None
     assert isinstance(geo, dict)
 
 
-def test_calculate_geometry_flower():
+def test_calculate_geometry_flower() -> None:
     eng = _eng()
     geo = eng.calculate_geometry(GeometryPattern.FLOWER_OF_LIFE)
     assert geo is not None
 
 
-def test_calculate_geometry_torus():
+def test_calculate_geometry_torus() -> None:
     eng = _eng()
     geo = eng.calculate_geometry(GeometryPattern.TORUS)
     assert geo is not None
 
 
-def test_calculate_geometry_metatron():
+def test_calculate_geometry_metatron() -> None:
     eng = _eng()
     geo = eng.calculate_geometry(GeometryPattern.METATRON_CUBE)
     assert geo is not None
 
 
-def test_calculate_geometry_merkaba():
+def test_calculate_geometry_merkaba() -> None:
     eng = _eng()
     geo = eng.calculate_geometry(GeometryPattern.MERKABA)
     assert geo is not None
 
 
-def test_calculate_geometry_sri_yantra():
+def test_calculate_geometry_sri_yantra() -> None:
     eng = _eng()
     geo = eng.calculate_geometry(GeometryPattern.SRI_YANTRA)
     assert geo is not None
 
 
-def test_all_modes():
+def test_all_modes() -> None:
     eng = _eng()
     for mode in SacredGeometryMode:
         eng.configure(mode)

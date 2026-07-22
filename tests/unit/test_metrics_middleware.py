@@ -17,6 +17,8 @@ assert on).
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
@@ -29,19 +31,19 @@ from fluctara.telemetry.metrics import HAS_PROMETHEUS, REQUESTS_IN_FLIGHT, Metri
 pytestmark = pytest.mark.skipif(not HAS_PROMETHEUS, reason="prometheus-client not installed")
 
 
-async def _ok(request):
+async def _ok(request: Any) -> Any:
     return PlainTextResponse("ok")
 
 
-async def _boom(request):
+async def _boom(request: Any) -> Any:
     raise RuntimeError("boom")
 
 
-async def _item(request):
+async def _item(request: Any) -> Any:
     return PlainTextResponse(request.path_params["item_id"])
 
 
-def _app(registry: MetricsRegistry, *, raise_server_exceptions=True) -> TestClient:
+def _app(registry: MetricsRegistry, *, raise_server_exceptions: bool = True) -> TestClient:
     app = Starlette(
         routes=[Route("/ok", _ok), Route("/boom", _boom), Route("/item/{item_id}", _item)]
     )
@@ -49,7 +51,7 @@ def _app(registry: MetricsRegistry, *, raise_server_exceptions=True) -> TestClie
     return TestClient(app, raise_server_exceptions=raise_server_exceptions)
 
 
-def test_records_route_template_and_status():
+def test_records_route_template_and_status() -> None:
     registry = MetricsRegistry()
     resp = _app(registry).get("/ok")
     assert resp.status_code == 200
@@ -58,7 +60,7 @@ def test_records_route_template_and_status():
     assert 'status="200"' in text
 
 
-def test_path_param_collapses_to_template():
+def test_path_param_collapses_to_template() -> None:
     registry = MetricsRegistry()
     resp = _app(registry).get("/item/abc123")
     assert resp.status_code == 200
@@ -66,7 +68,7 @@ def test_path_param_collapses_to_template():
     assert 'route="/item/{item_id}"' in text
 
 
-def test_unmatched_path_uses_placeholder():
+def test_unmatched_path_uses_placeholder() -> None:
     registry = MetricsRegistry()
     resp = _app(registry).get("/does-not-exist")
     assert resp.status_code == 404
@@ -74,7 +76,7 @@ def test_unmatched_path_uses_placeholder():
     assert 'route="<unmatched>"' in text
 
 
-def test_exception_recorded_as_500():
+def test_exception_recorded_as_500() -> None:
     registry = MetricsRegistry()
     resp = _app(registry, raise_server_exceptions=False).get("/boom")
     assert resp.status_code == 500
@@ -82,7 +84,7 @@ def test_exception_recorded_as_500():
     assert 'status="500"' in text
 
 
-def test_in_flight_returns_to_zero():
+def test_in_flight_returns_to_zero() -> None:
     registry = MetricsRegistry()
     _app(registry).get("/ok")
     text = registry.exposition()[0].decode()

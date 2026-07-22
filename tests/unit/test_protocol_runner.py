@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from fluctara.entrainment.runner import _HAS_RUST
@@ -15,20 +17,20 @@ from fluctara.entrainment.runner import _HAS_RUST
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 
-def _make():
+def _make() -> Any:
     from fluctara.entrainment.runner import ProtocolRunner
 
     return ProtocolRunner("instant_calm")
 
 
-def test_initial_state_idle():
+def test_initial_state_idle() -> None:
     eng = _make()
     assert eng.state == "idle"
     assert eng.progress == pytest.approx(0.0)
     assert eng.snapshot() is None
 
 
-def test_protocol_metadata():
+def test_protocol_metadata() -> None:
     eng = _make()
     assert eng.protocol_id == "instant_calm"
     assert eng.name == "Instant Calm"
@@ -37,7 +39,7 @@ def test_protocol_metadata():
     assert eng.duration_s == pytest.approx(600.0)
 
 
-def test_start_transitions_to_running():
+def test_start_transitions_to_running() -> None:
     eng = _make()
     eng.start()
     assert eng.state == "running"
@@ -47,7 +49,7 @@ def test_start_transitions_to_running():
     assert snap["beat_hz"] > 0
 
 
-def test_tick_advances_session():
+def test_tick_advances_session() -> None:
     eng = _make()
     eng.start()
     eng.tick(60.0)
@@ -56,7 +58,7 @@ def test_tick_advances_session():
     assert eng.progress > 0
 
 
-def test_tick_advances_phase():
+def test_tick_advances_phase() -> None:
     eng = _make()
     eng.start()
     eng.tick(130.0)
@@ -64,7 +66,7 @@ def test_tick_advances_phase():
     assert snap["phase_index"] == 1
 
 
-def test_pause_and_resume():
+def test_pause_and_resume() -> None:
     eng = _make()
     eng.start()
     eng.tick(10.0)
@@ -79,7 +81,7 @@ def test_pause_and_resume():
     assert s2["session_elapsed_s"] - s1["session_elapsed_s"] == pytest.approx(5.0)
 
 
-def test_stop_resets():
+def test_stop_resets() -> None:
     eng = _make()
     eng.start()
     eng.tick(200.0)
@@ -88,7 +90,7 @@ def test_stop_resets():
     assert eng.progress == pytest.approx(0.0)
 
 
-def test_completes_after_all_phases():
+def test_completes_after_all_phases() -> None:
     eng = _make()
     eng.start()
     eng.tick(601.0)
@@ -96,14 +98,14 @@ def test_completes_after_all_phases():
     assert eng.progress == pytest.approx(1.0)
 
 
-def test_current_phase_name():
+def test_current_phase_name() -> None:
     eng = _make()
     assert eng.current_phase_name() is None
     eng.start()
     assert eng.current_phase_name() == "alpha_induction"
 
 
-def test_current_target():
+def test_current_target() -> None:
     eng = _make()
     assert eng.current_target() is None
     eng.start()
@@ -114,7 +116,7 @@ def test_current_target():
     assert target["carrier_hz"] == pytest.approx(174.0)
 
 
-def test_transition_interpolation():
+def test_transition_interpolation() -> None:
     eng = _make()
     eng.start()
     eng.tick(125.0)
@@ -123,7 +125,7 @@ def test_transition_interpolation():
     assert 8.5 < snap["beat_hz"] < 10.0
 
 
-def test_list_protocols():
+def test_list_protocols() -> None:
     from fluctara.entrainment.runner import list_protocols
 
     protos = list_protocols()
@@ -134,7 +136,7 @@ def test_list_protocols():
     assert "instant_calm" in ids
 
 
-def test_brainwave_bands():
+def test_brainwave_bands() -> None:
     from fluctara.entrainment.runner import brainwave_bands
 
     bands = brainwave_bands()
@@ -146,7 +148,7 @@ def test_brainwave_bands():
         assert b["lo_hz"] <= b["center_hz"] <= b["hi_hz"]
 
 
-def test_classify_frequency():
+def test_classify_frequency() -> None:
     from fluctara.entrainment.runner import classify_frequency
 
     assert classify_frequency(2.0) == "delta"
@@ -159,7 +161,7 @@ def test_classify_frequency():
     assert classify_frequency(150.0) is None
 
 
-def test_all_protocols_runnable():
+def test_all_protocols_runnable() -> None:
     from fluctara.entrainment.runner import ProtocolRunner, list_protocols
 
     for proto in list_protocols():

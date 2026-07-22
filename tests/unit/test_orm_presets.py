@@ -38,14 +38,14 @@ def _manager() -> ORMPresetLibrary:
 
 
 class TestORMPresetLibrary:
-    def test_builtins_and_lookup(self):
+    def test_builtins_and_lookup(self) -> None:
         mgr = _manager()
         builtins = mgr.get_builtin()
         assert builtins
         first_id = next(iter(builtins))
         assert mgr.get_preset(first_id) is not None
 
-    def test_create_lookup_delete_user_preset(self):
+    def test_create_lookup_delete_user_preset(self) -> None:
         mgr = _manager()
         p = mgr.create_user_preset("My Preset", 10.0, 200.0, 30, "u1", category="custom")
         assert p.name == "My Preset"
@@ -53,15 +53,15 @@ class TestORMPresetLibrary:
         assert mgr.delete_user_preset(p.preset_id) is True
         assert mgr.delete_user_preset(p.preset_id) is False
 
-    def test_delete_builtin_refused(self):
+    def test_delete_builtin_refused(self) -> None:
         mgr = _manager()
         first_id = next(iter(mgr.get_builtin()))
         assert mgr.delete_user_preset(first_id) is False
 
-    def test_get_preset_not_found(self):
+    def test_get_preset_not_found(self) -> None:
         assert _manager().get_preset("bad") is None
 
-    def test_ownership_scoping(self):
+    def test_ownership_scoping(self) -> None:
         mgr = _manager()
         p = mgr.create_user_preset("Owned", 10.0, 200.0, 30, "owner", category="custom")
         # The owner sees it; a non-owner is told not-found (no existence leak).
@@ -72,12 +72,12 @@ class TestORMPresetLibrary:
         assert mgr.get_preset(p.preset_id, user_id="owner") is not None
         assert mgr.delete_user_preset(p.preset_id, user_id="owner") is True
 
-    def test_builtin_lookup_ignores_user_scope(self):
+    def test_builtin_lookup_ignores_user_scope(self) -> None:
         mgr = _manager()
         first_id = next(iter(mgr.get_builtin()))
         assert mgr.get_preset(first_id, user_id="anyone") is not None
 
-    def test_list_all_with_filters(self):
+    def test_list_all_with_filters(self) -> None:
         mgr = _manager()
         mgr.create_user_preset("Custom One", 10.0, 200.0, 30, "u1", category="custom")
         assert len(mgr.list_all()) >= 1
@@ -86,13 +86,13 @@ class TestORMPresetLibrary:
         user_only = mgr.list_all(user_id="u1")
         assert any(p.created_by == "u1" for p in user_only)
 
-    def test_search(self):
+    def test_search(self) -> None:
         mgr = _manager()
         mgr.create_user_preset("Focus Boost", 10.0, 200.0, 30, "u1")
         results = mgr.search("focus")
         assert isinstance(results, list)
 
-    def test_tags_and_frequencies_round_trip(self):
+    def test_tags_and_frequencies_round_trip(self) -> None:
         # User tags and the beat frequency survive the create → persist → fetch
         # round-trip.
         mgr = _manager()
@@ -104,7 +104,7 @@ class TestORMPresetLibrary:
         assert fetched is not None
         assert fetched.tags == ["work", "concentration"]
 
-    def test_corrupt_params_json_falls_back_to_custom(self):
+    def test_corrupt_params_json_falls_back_to_custom(self) -> None:
         # A row with malformed params_json exercises both JSON-decode fallbacks.
         from fluctara.db.models import Preset as PresetModel
 
@@ -126,7 +126,7 @@ class TestORMPresetLibrary:
 class TestORMPresetPerformance:
     """Preset listing reads the built-in plus user catalogue on the picker path."""
 
-    def test_list_budget(self):
+    def test_list_budget(self) -> None:
         mgr = _manager()
         for i in range(100):
             mgr.create_user_preset(f"P{i}", 10.0, 200.0, 30, "u1")

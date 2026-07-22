@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from fluctara.mail.retry import MailRetryPolicy
@@ -68,6 +70,6 @@ def test_out_of_range_jitter_is_clamped() -> None:
         ({"jitter_ratio": 1.5}, "jitter_ratio"),
     ],
 )
-def test_invalid_configuration_is_rejected(kwargs: dict[str, float], match: str) -> None:
+def test_invalid_configuration_is_rejected(kwargs: dict[str, Any], match: str) -> None:
     with pytest.raises(ValueError, match=match):
         MailRetryPolicy(**kwargs)

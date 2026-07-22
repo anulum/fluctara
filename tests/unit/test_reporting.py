@@ -9,9 +9,10 @@
 from __future__ import annotations
 
 from fluctara.reporting.suite import ReportingSuite
+from tests.unit._optional import must
 
 
-def test_generate_soc2_report():
+def test_generate_soc2_report() -> None:
     eng = ReportingSuite()
     report = eng.generate_report("soc2")
     assert report.report_id
@@ -20,21 +21,21 @@ def test_generate_soc2_report():
     assert report.summary["passed"] == 5
 
 
-def test_generate_hipaa_report():
+def test_generate_hipaa_report() -> None:
     eng = ReportingSuite()
     report = eng.generate_report("hipaa", title="HIPAA Annual")
     assert report.title == "HIPAA Annual"
     assert len(report.checks) == 4
 
 
-def test_generate_gdpr_report():
+def test_generate_gdpr_report() -> None:
     eng = ReportingSuite()
     report = eng.generate_report("gdpr", tenant_id="t1")
     assert len(report.checks) == 5
     assert report.tenant_id == "t1"
 
 
-def test_get_report():
+def test_get_report() -> None:
     eng = ReportingSuite()
     report = eng.generate_report("soc2")
     result = eng.get_report(report.report_id)
@@ -43,7 +44,7 @@ def test_get_report():
     assert eng.get_report("nonexistent") is None
 
 
-def test_list_reports_with_filter():
+def test_list_reports_with_filter() -> None:
     eng = ReportingSuite()
     eng.generate_report("soc2", tenant_id="t1")
     eng.generate_report("hipaa", tenant_id="t2")
@@ -54,7 +55,7 @@ def test_list_reports_with_filter():
     assert len(t1_reports) == 2
 
 
-def test_available_types():
+def test_available_types() -> None:
     eng = ReportingSuite()
     types = eng.available_types()
     type_names = [t["type"] for t in types]
@@ -63,7 +64,7 @@ def test_available_types():
     assert "gdpr" in type_names
 
 
-def test_create_schedule():
+def test_create_schedule() -> None:
     eng = ReportingSuite()
     sched = eng.create_schedule("soc2", "monthly", "t1")
     assert sched.schedule_id
@@ -72,7 +73,7 @@ def test_create_schedule():
     assert result is not None
 
 
-def test_toggle_schedule():
+def test_toggle_schedule() -> None:
     eng = ReportingSuite()
     sched = eng.create_schedule("hipaa", "quarterly", "t1")
     toggled = eng.toggle_schedule(sched.schedule_id)
@@ -80,7 +81,7 @@ def test_toggle_schedule():
     assert toggled["enabled"] is False
 
 
-def test_delete_schedule():
+def test_delete_schedule() -> None:
     eng = ReportingSuite()
     sched = eng.create_schedule("soc2", "annual", "t1")
     assert eng.delete_schedule(sched.schedule_id) is True
@@ -88,7 +89,7 @@ def test_delete_schedule():
     assert eng.delete_schedule("nonexistent") is False
 
 
-def test_create_submission():
+def test_create_submission() -> None:
     eng = ReportingSuite()
     report = eng.generate_report("soc2")
     sub = eng.create_submission(report.report_id, "SEC")
@@ -97,18 +98,18 @@ def test_create_submission():
     assert eng.create_submission("nonexistent", "SEC") is None
 
 
-def test_submit_and_update_status():
+def test_submit_and_update_status() -> None:
     eng = ReportingSuite()
     report = eng.generate_report("hipaa")
     sub = eng.create_submission(report.report_id, "HHS")
-    submitted = eng.submit(sub.submission_id)
+    submitted = eng.submit(must(sub).submission_id)
     assert submitted is not None
     assert submitted["status"] == "submitted"
-    updated = eng.update_submission_status(sub.submission_id, "approved")
-    assert updated["status"] == "approved"
+    updated = eng.update_submission_status(must(sub).submission_id, "approved")
+    assert must(updated)["status"] == "approved"
 
 
-def test_list_submissions():
+def test_list_submissions() -> None:
     eng = ReportingSuite()
     r1 = eng.generate_report("soc2")
     r2 = eng.generate_report("hipaa")
@@ -120,7 +121,7 @@ def test_list_submissions():
     assert len(r1_subs) == 1
 
 
-def test_dashboard_metrics():
+def test_dashboard_metrics() -> None:
     eng = ReportingSuite()
     eng.generate_report("soc2", tenant_id="t1")
     eng.generate_report("hipaa", tenant_id="t1")
@@ -141,23 +142,23 @@ def test_dashboard_metrics():
 # ---------------------------------------------------------------------------
 
 
-def test_get_submission_exists():
+def test_get_submission_exists() -> None:
     eng = ReportingSuite()
     report = eng.generate_report("soc2")
     sub = eng.create_submission(report.report_id, "SEC", notes="Annual audit")
-    result = eng.get_submission(sub.submission_id)
+    result = eng.get_submission(must(sub).submission_id)
     assert result is not None
     assert result["authority"] == "SEC"
     assert result["notes"] == "Annual audit"
     assert result["status"] == "draft"
 
 
-def test_get_submission_nonexistent():
+def test_get_submission_nonexistent() -> None:
     eng = ReportingSuite()
     assert eng.get_submission("no-such-id") is None
 
 
-def test_dashboard_metrics_empty():
+def test_dashboard_metrics_empty() -> None:
     """Dashboard with no data at all."""
     eng = ReportingSuite()
     m = eng.dashboard_metrics()
@@ -166,20 +167,20 @@ def test_dashboard_metrics_empty():
     assert m["pending_submissions"] == 0
 
 
-def test_dashboard_metrics_counts_pending_submissions():
+def test_dashboard_metrics_counts_pending_submissions() -> None:
     """Pending submissions include draft, submitted, under_review."""
     eng = ReportingSuite()
     r = eng.generate_report("soc2")
     s1 = eng.create_submission(r.report_id, "SEC")
-    eng.submit(s1.submission_id)
+    eng.submit(must(s1).submission_id)
     s2 = eng.create_submission(r.report_id, "FDA")
-    eng.update_submission_status(s2.submission_id, "under_review")
+    eng.update_submission_status(must(s2).submission_id, "under_review")
     _ = eng.create_submission(r.report_id, "EMA")  # stays draft
     m = eng.dashboard_metrics()
     assert m["pending_submissions"] == 3
 
 
-def test_list_schedules_filtered():
+def test_list_schedules_filtered() -> None:
     eng = ReportingSuite()
     eng.create_schedule("soc2", "monthly", "t1")
     eng.create_schedule("hipaa", "weekly", "t2")
@@ -188,14 +189,14 @@ def test_list_schedules_filtered():
     assert result[0]["tenant_id"] == "t1"
 
 
-def test_generate_data_residency_report():
+def test_generate_data_residency_report() -> None:
     eng = ReportingSuite()
     r = eng.generate_report("data_residency", tenant_id="eu-west")
     assert r.report_type == "data_residency"
     assert len(r.checks) == 3
 
 
-def test_generate_custom_report_no_rules():
+def test_generate_custom_report_no_rules() -> None:
     eng = ReportingSuite()
     r = eng.generate_report("custom", title="Custom Audit")
     assert r.title == "Custom Audit"
@@ -203,22 +204,22 @@ def test_generate_custom_report_no_rules():
     assert r.summary["pass_rate"] == 0.0
 
 
-def test_toggle_schedule_nonexistent_returns_none():
+def test_toggle_schedule_nonexistent_returns_none() -> None:
     eng = ReportingSuite()
     assert eng.toggle_schedule("no-such-id") is None
 
 
-def test_submit_nonexistent_returns_none():
+def test_submit_nonexistent_returns_none() -> None:
     eng = ReportingSuite()
     assert eng.submit("no-such-id") is None
 
 
-def test_update_submission_status_nonexistent_returns_none():
+def test_update_submission_status_nonexistent_returns_none() -> None:
     eng = ReportingSuite()
     assert eng.update_submission_status("no-such-id", "approved") is None
 
 
-def test_list_schedules_unfiltered_returns_all():
+def test_list_schedules_unfiltered_returns_all() -> None:
     eng = ReportingSuite()
     eng.create_schedule("soc2", "monthly", "t1")
     eng.create_schedule("hipaa", "weekly", "t2")

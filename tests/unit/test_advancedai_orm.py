@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.advancedai.orm_models import ORMModelStore
 from fluctara.db.models import Base
+from tests.unit._optional import must
 
 
 def _db() -> Session:
@@ -27,7 +28,7 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def test_advancedai_training_run():
+def test_advancedai_training_run() -> None:
     db = _db()
     eng = ORMModelStore(db=db)
     r = eng.log_training_run("predictor_v2", 50, metrics={"loss": 0.03})
@@ -38,29 +39,29 @@ def test_advancedai_training_run():
     db.close()
 
 
-def test_advancedai_get_training_run():
+def test_advancedai_get_training_run() -> None:
     db = _db()
     eng = ORMModelStore(db=db)
     r = eng.log_training_run("predictor_v3", 10)
-    run_id = r.get("run_id") or r.get("id")
+    run_id = must(r.get("run_id") or r.get("id"))
     loaded = eng.get_training_run(run_id)
     assert loaded is not None
     assert eng.get_training_run("no-such-run") is None
     db.close()
 
 
-def test_advancedai_model_config():
+def test_advancedai_model_config() -> None:
     db = _db()
     eng = ORMModelStore(db=db)
     c = eng.save_model_config("predictor", "2.0", {"layers": 3, "units": 128})
     assert c["name"] == "predictor"
-    cid = c.get("config_id") or c.get("id")
+    cid = must(c.get("config_id") or c.get("id"))
     loaded = eng.get_model_config(cid)
     assert loaded is not None
     db.close()
 
 
-def test_advancedai_list_model_configs():
+def test_advancedai_list_model_configs() -> None:
     db = _db()
     eng = ORMModelStore(db=db)
     eng.save_model_config("predictor", "1.0", {"layers": 2})

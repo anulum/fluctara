@@ -34,7 +34,7 @@ def tracker() -> Iterator[AdverseEventTracker]:
     aet.close()
 
 
-def test_record_and_list(tracker: AdverseEventTracker):
+def test_record_and_list(tracker: AdverseEventTracker) -> None:
     ae = tracker.record("headache", "mild", session_id="s1")
     assert ae.symptom == "headache"
     assert ae.severity == "mild"
@@ -44,18 +44,18 @@ def test_record_and_list(tracker: AdverseEventTracker):
     assert events[0].id == ae.id
 
 
-def test_invalid_severity_defaults_to_mild(tracker: AdverseEventTracker):
+def test_invalid_severity_defaults_to_mild(tracker: AdverseEventTracker) -> None:
     ae = tracker.record("dizziness", "extreme")
     assert ae.severity == "mild"
 
 
-def test_notes_stored(tracker: AdverseEventTracker):
+def test_notes_stored(tracker: AdverseEventTracker) -> None:
     ae = tracker.record("tinnitus", "mild", notes="transient, resolved in 5 min")
     assert ae.notes == "transient, resolved in 5 min"
     assert tracker.list_recent()[0].notes == "transient, resolved in 5 min"
 
 
-def test_rate_computation(tracker: AdverseEventTracker):
+def test_rate_computation(tracker: AdverseEventTracker) -> None:
     tracker.record("headache", "mild")
     tracker.record("nausea", "moderate")
     rate = tracker.rate(last_n_sessions=10)
@@ -65,7 +65,7 @@ def test_rate_computation(tracker: AdverseEventTracker):
     assert rate["by_severity"]["moderate"] == 1
 
 
-def test_empty_rate(tracker: AdverseEventTracker):
+def test_empty_rate(tracker: AdverseEventTracker) -> None:
     rate = tracker.rate()
     assert rate["total"] == 0
     assert rate["rate_pct"] == 0.0

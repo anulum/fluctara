@@ -32,53 +32,53 @@ _PROFILE = {
 
 
 class TestExport:
-    def test_json_export_filters_sections(self):
+    def test_json_export_filters_sections(self) -> None:
         result = export_profile(_PROFILE, ExportFormat.JSON)
         assert result.format == ExportFormat.JSON
         assert "secret" not in result.sections
         assert "identity" in result.sections
         assert len(result.checksum) == 16
 
-    def test_portable_export_is_compact(self):
+    def test_portable_export_is_compact(self) -> None:
         result = export_profile(_PROFILE, ExportFormat.PORTABLE)
         assert result.format == ExportFormat.PORTABLE
         assert result.data != ""
 
-    def test_export_explicit_sections(self):
+    def test_export_explicit_sections(self) -> None:
         result = export_profile(_PROFILE, sections=["identity"])
         assert result.sections == ["identity"]
 
 
 class TestImport:
-    def test_json_round_trip(self):
+    def test_json_round_trip(self) -> None:
         exported = export_profile(_PROFILE, ExportFormat.JSON)
         result = import_profile(exported.data, ExportFormat.JSON)
         assert result.success is True
         assert "identity" in result.sections_imported
 
-    def test_portable_round_trip(self):
+    def test_portable_round_trip(self) -> None:
         exported = export_profile(_PROFILE, ExportFormat.PORTABLE)
         result = import_profile(exported.data, ExportFormat.PORTABLE)
         assert result.success is True
         assert "preferences" in result.sections_imported
 
-    def test_parse_error(self):
+    def test_parse_error(self) -> None:
         result = import_profile("not valid json{", ExportFormat.JSON)
         assert result.success is False
         assert any("Parse error" in w for w in result.warnings)
 
-    def test_invalid_structure(self):
+    def test_invalid_structure(self) -> None:
         result = import_profile('"just a string"', ExportFormat.JSON)
         assert result.success is False
         assert any("Invalid profile structure" in w for w in result.warnings)
 
-    def test_unknown_sections_warned(self):
+    def test_unknown_sections_warned(self) -> None:
         result = import_profile('{"identity": {}, "bogus": 1}', ExportFormat.JSON)
         assert result.success is True
         assert any("Ignored unknown sections" in w for w in result.warnings)
         assert "bogus" not in result.sections_imported
 
-    def test_merge_mode_updates_existing(self):
+    def test_merge_mode_updates_existing(self) -> None:
         existing = {"preferences": {"theme": "light", "lang": "en"}}
         import_profile(
             '{"preferences": {"theme": "dark"}}',
@@ -88,7 +88,7 @@ class TestImport:
         )
         assert existing["preferences"] == {"theme": "dark", "lang": "en"}
 
-    def test_merge_mode_sets_non_dict_section(self):
+    def test_merge_mode_sets_non_dict_section(self) -> None:
         existing = {"goals": ["old"]}
         import_profile(
             '{"goals": ["new"]}',
@@ -98,7 +98,7 @@ class TestImport:
         )
         assert existing["goals"] == ["new"]
 
-    def test_replace_mode_clears_existing(self):
+    def test_replace_mode_clears_existing(self) -> None:
         existing = {"identity": {"name": "Old"}, "stale": 1}
         import_profile(
             '{"identity": {"name": "New"}}',

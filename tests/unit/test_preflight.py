@@ -15,10 +15,12 @@ the subprocess boundary faked (the gates themselves are CI's job to run).
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -31,14 +33,21 @@ if str(_REPO_ROOT) not in sys.path:
 from tools import preflight  # noqa: E402
 
 
-def _fake_run(record: list[dict], returncodes: dict[str, int] | None = None):
+def _fake_run(record: list[dict[str, Any]], returncodes: dict[str, int] | None = None) -> Any:
     """Build a subprocess.run stand-in that records calls and fakes exit codes.
 
     ``returncodes`` maps a substring of the joined command to the exit code it
     should produce; unmatched commands succeed.
     """
 
-    def run(cmd, cwd=None, capture_output=None, text=None, env=None, check=None):
+    def run(
+        cmd: Any,
+        cwd: Any = None,
+        capture_output: Any = None,
+        text: Any = None,
+        env: Any = None,
+        check: Any = None,
+    ) -> Any:
         joined = " ".join(str(part) for part in cmd)
         rc = 0
         for needle, code in (returncodes or {}).items():
@@ -80,14 +89,18 @@ class TestGateRoster:
 
 
 class TestRunGate:
-    def test_pass_returns_true_and_prints_pass(self, monkeypatch, capsys) -> None:
-        record: list[dict] = []
+    def test_pass_returns_true_and_prints_pass(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        record: list[dict[str, Any]] = []
         monkeypatch.setattr(subprocess, "run", _fake_run(record))
         assert preflight.run_gate("demo", ["true"], preflight.ROOT) is True
         assert "PASS  demo" in capsys.readouterr().out
 
-    def test_fail_returns_false_and_prints_output_tail(self, monkeypatch, capsys) -> None:
-        record: list[dict] = []
+    def test_fail_returns_false_and_prints_output_tail(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        record: list[dict[str, Any]] = []
         monkeypatch.setattr(subprocess, "run", _fake_run(record, {"false": 1}))
         assert preflight.run_gate("demo", ["false"], preflight.ROOT) is False
         out = capsys.readouterr().out
@@ -95,8 +108,17 @@ class TestRunGate:
         assert "tail line" in out
         assert "err line" in out
 
-    def test_fail_with_silent_command_prints_no_tail(self, monkeypatch, capsys) -> None:
-        def silent_run(cmd, cwd=None, capture_output=None, text=None, env=None, check=None):
+    def test_fail_with_silent_command_prints_no_tail(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def silent_run(
+            cmd: Any,
+            cwd: Any = None,
+            capture_output: Any = None,
+            text: Any = None,
+            env: Any = None,
+            check: Any = None,
+        ) -> Any:
             return SimpleNamespace(returncode=1, stdout="  \n", stderr="")
 
         monkeypatch.setattr(subprocess, "run", silent_run)
@@ -105,8 +127,10 @@ class TestRunGate:
         assert "FAIL  demo" in out
         assert "tail line" not in out
 
-    def test_session_db_vars_are_stripped_from_the_gate_env(self, monkeypatch) -> None:
-        record: list[dict] = []
+    def test_session_db_vars_are_stripped_from_the_gate_env(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        record: list[dict[str, Any]] = []
         monkeypatch.setattr(subprocess, "run", _fake_run(record))
         for var in preflight._SESSION_DB_VARS:
             monkeypatch.setenv(var, "/tmp/leaked.db")
@@ -120,44 +144,54 @@ class TestRunGate:
 
 class TestMain:
     @pytest.fixture(autouse=True)
-    def _no_cargo(self, monkeypatch):
+    def _no_cargo(self, monkeypatch: Any) -> Any:
         """Default each test to a cargo-less host; tests opt back in."""
-        monkeypatch.setattr(preflight.shutil, "which", lambda _: None)
+        monkeypatch.setattr(shutil, "which", lambda _: None)
 
-    def _run(self, monkeypatch, argv: list[str], returncodes: dict[str, int] | None = None):
-        record: list[dict] = []
+    def _run(
+        self, monkeypatch: Any, argv: list[str], returncodes: dict[str, int] | None = None
+    ) -> Any:
+        record: list[dict[str, Any]] = []
         monkeypatch.setattr(subprocess, "run", _fake_run(record, returncodes))
         monkeypatch.setattr(sys, "argv", ["tools/preflight.py", *argv])
         return preflight.main(), record
 
-    def test_all_pass_returns_zero_and_reports_all_clear(self, monkeypatch, capsys) -> None:
+    def test_all_pass_returns_zero_and_reports_all_clear(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         rc, record = self._run(monkeypatch, [])
         assert rc == 0
         assert "ALL CLEAR" in capsys.readouterr().out
         # static gates + the plain pytest gate, no Rust gates without cargo
         assert len(record) == len(preflight.STATIC_GATES) + 1
 
-    def test_first_failure_blocks_and_stops_the_chain(self, monkeypatch, capsys) -> None:
+    def test_first_failure_blocks_and_stops_the_chain(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         # ruff check is the second gate; nothing after it may run
         rc, record = self._run(monkeypatch, [], {"ruff check": 1})
         assert rc == 1
         assert "BLOCKED: ruff check" in capsys.readouterr().out
         assert len(record) == 2  # pre-commit + the failing ruff check
 
-    def test_no_tests_flag_skips_the_pytest_gate(self, monkeypatch) -> None:
+    def test_no_tests_flag_skips_the_pytest_gate(self, monkeypatch: pytest.MonkeyPatch) -> None:
         rc, record = self._run(monkeypatch, ["--no-tests"])
         assert rc == 0
         assert not any("pytest" in call["cmd"] for call in record)
 
-    def test_coverage_flag_swaps_in_the_coverage_gate(self, monkeypatch) -> None:
+    def test_coverage_flag_swaps_in_the_coverage_gate(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         rc, record = self._run(monkeypatch, ["--coverage"])
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
         assert len(pytest_calls) == 1
         assert "--cov-fail-under=90" in pytest_calls[0]
 
-    def test_cargo_present_appends_the_rust_gates(self, monkeypatch, capsys) -> None:
-        monkeypatch.setattr(preflight.shutil, "which", lambda _: "/usr/bin/cargo")
+    def test_cargo_present_appends_the_rust_gates(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         rc, record = self._run(monkeypatch, ["--no-tests"])
         assert rc == 0
         joined = [call["cmd"] for call in record]

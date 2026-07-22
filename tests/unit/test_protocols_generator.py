@@ -18,6 +18,7 @@ peaks) on identical configs.
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import pytest
 
@@ -46,23 +47,23 @@ def _numpy_engine(sample_rate: int = 4410) -> ClinicalProtocolGenerator:
 
 
 class TestClinicalProtocolGenerator:
-    def setup_method(self):
+    def setup_method(self) -> Any:
         self.engine = ClinicalProtocolGenerator(sample_rate=4410)
 
-    def test_generate_gamma_default(self):
+    def test_generate_gamma_default(self) -> None:
         result = self.engine.generate_gamma(1.0)
         assert result["duration_s"] == 1.0
         assert result["channels"] == 2
         assert "peak_l" in result
         assert "peak_r" in result
 
-    def test_generate_gamma_no_binaural(self):
+    def test_generate_gamma_no_binaural(self) -> None:
         cfg = GammaConfig(include_binaural=False)
         result = self.engine.generate_gamma(1.0, config=cfg)
         assert result["channels"] == 1
         assert "peak" in result
 
-    def test_generate_gamma_custom_config(self):
+    def test_generate_gamma_custom_config(self) -> None:
         cfg = GammaConfig(
             carrier_frequency=300.0,
             modulation_depth=0.5,
@@ -74,171 +75,171 @@ class TestClinicalProtocolGenerator:
         assert result["channels"] == 2
         assert result["duration_s"] == 2.0
 
-    def test_generate_vagus_default(self):
+    def test_generate_vagus_default(self) -> None:
         result = self.engine.generate_vagus(1.0)
         assert result["duration_s"] == 1.0
         assert result["mode"] == "ssp_inspired"
         assert "peak" in result
 
-    def test_generate_vagus_custom(self):
+    def test_generate_vagus_custom(self) -> None:
         cfg = VagusConfig(mode=VagusMode.LOW_FREQUENCY, intensity=0.5)
         result = self.engine.generate_vagus(1.0, config=cfg)
         assert result["mode"] == "low_frequency"
 
-    def test_generate_hrv_guide_default(self):
+    def test_generate_hrv_guide_default(self) -> None:
         result = self.engine.generate_hrv_guide(1.0)
         assert result["duration_s"] == 1.0
         assert result["breathing_rate"] == 6.0
         assert result["target_coherence_hz"] == 0.1
 
-    def test_generate_hrv_guide_custom(self):
+    def test_generate_hrv_guide_custom(self) -> None:
         cfg = HRVConfig(breathing_rate=8.0, target_frequency=0.13)
         result = self.engine.generate_hrv_guide(1.0, config=cfg)
         assert result["breathing_rate"] == 8.0
 
-    def test_generate_tinnitus_notched_music(self):
+    def test_generate_tinnitus_notched_music(self) -> None:
         result = self.engine.generate_tinnitus(1.0)
         assert result["protocol"] == "notched_music"
         assert "notch_hz" in result
 
-    def test_generate_tinnitus_masking(self):
+    def test_generate_tinnitus_masking(self) -> None:
         cfg = TinnitusConfig(protocol=TinnitusProtocol.MASKING, masking_level=0.5)
         result = self.engine.generate_tinnitus(1.0, config=cfg)
         assert result["protocol"] == "masking"
         assert result["masking_level"] == 0.5
 
-    def test_generate_tinnitus_residual_inhibition(self):
+    def test_generate_tinnitus_residual_inhibition(self) -> None:
         cfg = TinnitusConfig(protocol=TinnitusProtocol.RESIDUAL_INHIBITION)
         result = self.engine.generate_tinnitus(1.0, config=cfg)
         assert result["protocol"] == "residual_inhibition"
         assert "notch_hz" not in result
         assert "masking_level" not in result
 
-    def test_generate_tinnitus_neuromodulation(self):
+    def test_generate_tinnitus_neuromodulation(self) -> None:
         cfg = TinnitusConfig(protocol=TinnitusProtocol.NEUROMODULATION)
         result = self.engine.generate_tinnitus(1.0, config=cfg)
         assert result["protocol"] == "neuromodulation"
 
-    def test_start_session(self):
+    def test_start_session(self) -> None:
         session = self.engine.start_session("gamma", config={"freq": 40})
         assert isinstance(session, ProtocolSession)
         assert session.protocol_type == "gamma"
         assert session.config == {"freq": 40}
         assert session.ended_at is None
 
-    def test_start_session_no_config(self):
+    def test_start_session_no_config(self) -> None:
         session = self.engine.start_session("hrv")
         assert session.config == {}
 
-    def test_stop_session(self):
+    def test_stop_session(self) -> None:
         session = self.engine.start_session("gamma")
         stopped = self.engine.stop_session(session.session_id)
         assert stopped is not None
         assert stopped.ended_at is not None
 
-    def test_stop_session_nonexistent(self):
+    def test_stop_session_nonexistent(self) -> None:
         result = self.engine.stop_session("no-id")
         assert result is None
 
-    def test_get_session(self):
+    def test_get_session(self) -> None:
         session = self.engine.start_session("hrv")
         fetched = self.engine.get_session(session.session_id)
         assert fetched is not None
         assert fetched.session_id == session.session_id
 
-    def test_get_session_nonexistent(self):
+    def test_get_session_nonexistent(self) -> None:
         assert self.engine.get_session("no-id") is None
 
-    def test_list_sessions(self):
+    def test_list_sessions(self) -> None:
         self.engine.start_session("gamma")
         self.engine.start_session("vagus")
         sessions = self.engine.list_sessions()
         assert len(sessions) == 2
 
-    def test_list_sessions_limit(self):
+    def test_list_sessions_limit(self) -> None:
         for i in range(5):
             self.engine.start_session(f"proto_{i}")
         sessions = self.engine.list_sessions(limit=3)
         assert len(sessions) == 3
 
-    def test_get_protocol_info_gamma(self):
+    def test_get_protocol_info_gamma(self) -> None:
         info = self.engine.get_protocol_info("gamma")
         assert info["name"] == "40Hz Gamma Stimulation"
 
-    def test_get_protocol_info_vagus(self):
+    def test_get_protocol_info_vagus(self) -> None:
         info = self.engine.get_protocol_info("vagus")
         assert "modes" in info
 
-    def test_get_protocol_info_hrv(self):
+    def test_get_protocol_info_hrv(self) -> None:
         info = self.engine.get_protocol_info("hrv")
         assert info["target_coherence_hz"] == 0.1
 
-    def test_get_protocol_info_tinnitus(self):
+    def test_get_protocol_info_tinnitus(self) -> None:
         info = self.engine.get_protocol_info("tinnitus")
         assert "protocols" in info
 
-    def test_get_protocol_info_unknown(self):
+    def test_get_protocol_info_unknown(self) -> None:
         info = self.engine.get_protocol_info("nonexistent")
         assert info == {"error": "unknown protocol"}
 
-    def test_envelope_ramp(self):
+    def test_envelope_ramp(self) -> None:
         env = self.engine._envelope(44100, 1.0)
         assert env[0] < 0.01
         assert abs(env[len(env) // 2] - 1.0) < 0.01
         assert env[-1] < 0.01
 
-    def test_envelope_no_ramp(self):
+    def test_envelope_no_ramp(self) -> None:
         env = self.engine._envelope(100, 0.0)
         assert all(e == 1.0 for e in env)
 
-    def test_envelope_ramp_too_large(self):
+    def test_envelope_ramp_too_large(self) -> None:
         # ramp larger than half the signal => no ramp applied
         env = self.engine._envelope(10, 100.0)
         assert all(e == 1.0 for e in env)
 
-    def test_gamma_protocol_type_enum(self):
-        assert GammaProtocolType.AUDIO_ONLY == "audio_only"
-        assert GammaProtocolType.MULTIMODAL == "multimodal"
+    def test_gamma_protocol_type_enum(self) -> None:
+        assert GammaProtocolType.AUDIO_ONLY.value == "audio_only"
+        assert GammaProtocolType.MULTIMODAL.value == "multimodal"
 
-    def test_coherence_level_enum(self):
-        assert CoherenceLevel.LOW == "low"
-        assert CoherenceLevel.HIGH == "high"
+    def test_coherence_level_enum(self) -> None:
+        assert CoherenceLevel.LOW.value == "low"
+        assert CoherenceLevel.HIGH.value == "high"
 
 
 class TestNumpyFallbackPath:
     """Force the NumPy generators (Rust disabled) and check structural parity."""
 
-    def test_gamma_numpy_binaural(self):
+    def test_gamma_numpy_binaural(self) -> None:
         result = _numpy_engine().generate_gamma(0.2)
         assert result["rust_accelerated"] is False
         assert result["channels"] == 2
         assert result["peak_l"] >= 0.0
         assert result["peak_r"] >= 0.0
 
-    def test_gamma_numpy_mono(self):
+    def test_gamma_numpy_mono(self) -> None:
         cfg = GammaConfig(include_binaural=False)
         result = _numpy_engine().generate_gamma(0.2, config=cfg)
         assert result["rust_accelerated"] is False
         assert result["channels"] == 1
         assert result["peak"] >= 0.0
 
-    def test_vagus_numpy(self):
+    def test_vagus_numpy(self) -> None:
         result = _numpy_engine().generate_vagus(0.2)
         assert result["rust_accelerated"] is False
         assert result["peak"] >= 0.0
 
-    def test_hrv_numpy(self):
+    def test_hrv_numpy(self) -> None:
         result = _numpy_engine().generate_hrv_guide(0.2)
         assert result["rust_accelerated"] is False
         assert result["peak"] >= 0.0
 
-    def test_tinnitus_numpy_has_no_rust_flag_in_info(self):
+    def test_tinnitus_numpy_has_no_rust_flag_in_info(self) -> None:
         result = _numpy_engine().generate_tinnitus(0.2)
         assert result["rust_accelerated"] is False
         assert result["protocol"] == "notched_music"
 
     @pytest.mark.skipif(not engine._HAS_RUST, reason="requires the Rust extension")
-    def test_rust_and_numpy_share_structure(self):
+    def test_rust_and_numpy_share_structure(self) -> None:
         rust = ClinicalProtocolGenerator(sample_rate=4410).generate_gamma(0.2)
         numpy_result = _numpy_engine().generate_gamma(0.2)
         assert rust["channels"] == numpy_result["channels"]
@@ -249,7 +250,7 @@ class TestNumpyFallbackPath:
 class TestProtocolEnginePerformance:
     """Short-buffer generation stays within a wall-clock budget on the NumPy path."""
 
-    def test_numpy_generation_budget(self):
+    def test_numpy_generation_budget(self) -> None:
         engine = _numpy_engine(sample_rate=4410)
         start = time.perf_counter()
         for _ in range(200):

@@ -17,6 +17,7 @@ crash-window behaviour of the webhook roster.
 from __future__ import annotations
 
 from fluctara.hub.integrations import IntegrationHub, _api_key_ref
+from tests.unit._optional import must
 
 
 def test_register_partner() -> None:
@@ -116,7 +117,7 @@ def test_delete_webhook() -> None:
     eng = IntegrationHub()
     p = eng.register_partner("X")
     wh = eng.create_webhook(p.partner_id, "https://a.com/h", ["session.start"])
-    assert eng.delete_webhook(wh.webhook_id) is True
+    assert eng.delete_webhook(must(wh).webhook_id) is True
     assert eng.delete_webhook("nonexistent") is False
     assert len(eng.list_webhooks(p.partner_id)) == 0
 
@@ -126,10 +127,10 @@ def test_delete_webhook_removes_it_from_the_partner_roster() -> None:
     p = eng.register_partner("X")
     kept = eng.create_webhook(p.partner_id, "https://a.com/h", [])
     gone = eng.create_webhook(p.partner_id, "https://b.com/h", [])
-    assert eng.delete_webhook(gone.webhook_id) is True
+    assert eng.delete_webhook(must(gone).webhook_id) is True
     partner = eng.get_partner(p.partner_id)
     assert partner is not None
-    assert partner["webhooks"] == [kept.webhook_id]
+    assert partner["webhooks"] == [must(kept).webhook_id]
 
 
 def test_list_webhooks_skips_a_dangling_roster_entry() -> None:
@@ -137,10 +138,10 @@ def test_list_webhooks_skips_a_dangling_roster_entry() -> None:
     eng = IntegrationHub()
     p = eng.register_partner("X")
     wh = eng.create_webhook(p.partner_id, "https://a.com/h", [])
-    eng._delete("webhook", wh.webhook_id)
+    eng._delete("webhook", must(wh).webhook_id)
     assert eng.list_webhooks(p.partner_id) == []
     # delete_webhook on the dangling id reports False (no webhook entity).
-    assert eng.delete_webhook(wh.webhook_id) is False
+    assert eng.delete_webhook(must(wh).webhook_id) is False
 
 
 def test_delete_webhook_tolerates_an_already_reconciled_roster() -> None:
@@ -149,7 +150,7 @@ def test_delete_webhook_tolerates_an_already_reconciled_roster() -> None:
     p = eng.register_partner("X")
     wh = eng.create_webhook(p.partner_id, "https://a.com/h", [])
     eng._mutate("partner", p.partner_id, lambda r: {**r, "webhooks": []})
-    assert eng.delete_webhook(wh.webhook_id) is True
+    assert eng.delete_webhook(must(wh).webhook_id) is True
     assert eng.list_webhooks(p.partner_id) == []
 
 

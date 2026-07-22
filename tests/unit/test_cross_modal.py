@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import time
+from typing import Any
 
 import pytest
 
@@ -41,28 +42,28 @@ from tests.unit._perf_budget import perf_budget
 
 
 class TestPhaseLockLoop:
-    def test_update(self):
+    def test_update(self) -> None:
         pll = PhaseLockLoop(kp=0.3, ki=0.05, bandwidth=1.0)
         correction = pll.update(1.0, 0.5, 0.02)
         assert isinstance(correction, float)
 
-    def test_update_clamps_bandwidth(self):
+    def test_update_clamps_bandwidth(self) -> None:
         pll = PhaseLockLoop(kp=10.0, ki=0.0, bandwidth=0.5)
         correction = pll.update(math.pi, 0, 0.1)
         assert abs(correction) <= 0.5
 
-    def test_reset(self):
+    def test_reset(self) -> None:
         pll = PhaseLockLoop()
         pll.update(1.0, 0.0, 0.1)
         pll.reset()
         assert pll._integral == 0.0
 
-    def test_phase_wrapping(self):
+    def test_phase_wrapping(self) -> None:
         pll = PhaseLockLoop()
         correction = pll.update(0.1, 2 * math.pi - 0.1, 0.02)
         assert isinstance(correction, float)
 
-    def test_integral_clamp(self):
+    def test_integral_clamp(self) -> None:
         pll = PhaseLockLoop(kp=0.1, ki=1.0, bandwidth=10.0)
         for _ in range(100):
             pll.update(math.pi, 0, 0.1)
@@ -70,7 +71,7 @@ class TestPhaseLockLoop:
 
 
 class TestFrequencyTracker:
-    def test_estimate_insufficient_data(self):
+    def test_estimate_insufficient_data(self) -> None:
         ft = FrequencyTracker()
         assert ft.estimate() is None
         ft.add(0, 0)
@@ -78,7 +79,7 @@ class TestFrequencyTracker:
         ft.add(0.5, 0.5)
         assert ft.estimate() is None
 
-    def test_estimate_with_data(self):
+    def test_estimate_with_data(self) -> None:
         ft = FrequencyTracker()
         freq = 10.0
         for i in range(20):
@@ -89,14 +90,14 @@ class TestFrequencyTracker:
         assert est is not None
         assert abs(est - freq) < 2.0
 
-    def test_estimate_zero_dt(self):
+    def test_estimate_zero_dt(self) -> None:
         ft = FrequencyTracker()
         ft.add(0, 1.0)
         ft.add(0.5, 1.0)
         ft.add(1.0, 1.0)
         assert ft.estimate() is None
 
-    def test_window_limit(self):
+    def test_window_limit(self) -> None:
         ft = FrequencyTracker(window=5)
         for i in range(10):
             ft.add(float(i), float(i))
@@ -104,64 +105,64 @@ class TestFrequencyTracker:
 
 
 class TestCrossModalSynchronizer:
-    def setup_method(self):
+    def setup_method(self) -> Any:
         self.engine = CrossModalSynchronizer()
 
-    def test_register(self):
+    def test_register(self) -> None:
         state = self.engine.register("audio", frequency=10.0, phase_offset=0.1, harmonic_ratio=2.0)
         assert state.modality_id == "audio"
         assert state.target_frequency == 10.0
         assert state.phase_offset == 0.1
         assert state.harmonic_ratio == 2.0
 
-    def test_unregister(self):
+    def test_unregister(self) -> None:
         self.engine.register("audio")
         self.engine.unregister("audio")
         status = self.engine.get_status()
         assert "audio" not in status["modalities"]
 
-    def test_unregister_nonexistent(self):
+    def test_unregister_nonexistent(self) -> None:
         self.engine.unregister("nonexistent")
 
-    def test_set_master_frequency(self):
+    def test_set_master_frequency(self) -> None:
         self.engine.set_master_frequency(20.0)
         status = self.engine.get_status()
         assert status["master_frequency"] == 20.0
 
-    def test_set_master_frequency_clamps(self):
+    def test_set_master_frequency_clamps(self) -> None:
         self.engine.set_master_frequency(0.01)
         assert self.engine._master_freq == 0.1
         self.engine.set_master_frequency(200.0)
         assert self.engine._master_freq == 100.0
 
-    def test_set_sync_mode(self):
+    def test_set_sync_mode(self) -> None:
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.HARMONIC)
         assert self.engine._sync_mode == SyncMode.HARMONIC
 
-    def test_set_sync_mode_resets_plls(self):
+    def test_set_sync_mode_resets_plls(self) -> None:
         self.engine.register("audio")
         pll = self.engine._plls["audio"]
         pll.update(1.0, 0.0, 0.1)
         self.engine.set_sync_mode(SyncMode.PHASE_LOCKED)
         assert pll._integral == 0.0
 
-    def test_update_phase(self):
+    def test_update_phase(self) -> None:
         self.engine.register("audio")
         self.engine.update_phase("audio", 1.5)
         state = self.engine._modalities["audio"]
         assert state.actual_phase == 1.5
 
-    def test_update_phase_nonexistent(self):
+    def test_update_phase_nonexistent(self) -> None:
         self.engine.update_phase("nonexistent", 1.0)
 
-    def test_update_phase_with_frequency_estimation(self):
+    def test_update_phase_with_frequency_estimation(self) -> None:
         self.engine.register("audio")
         for i in range(25):
             phase = (i * 0.5) % (2 * math.pi)
             self.engine.update_phase("audio", phase)
 
-    def test_tick_phase_locked(self):
+    def test_tick_phase_locked(self) -> None:
         self.engine.register("audio", frequency=10.0)
         result = self.engine.tick()
         assert "master_frequency" in result
@@ -169,43 +170,43 @@ class TestCrossModalSynchronizer:
         assert "quality" in result
         assert result["sync_mode"] == "phase_locked"
 
-    def test_tick_harmonic_mode(self):
+    def test_tick_harmonic_mode(self) -> None:
         self.engine.register("audio", harmonic_ratio=2.0)
         self.engine.set_sync_mode(SyncMode.HARMONIC)
         result = self.engine.tick()
         assert result["sync_mode"] == "harmonic"
         assert "audio" in result["corrections"]
 
-    def test_tick_frequency_locked(self):
+    def test_tick_frequency_locked(self) -> None:
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.FREQUENCY_LOCKED)
         result = self.engine.tick()
         assert result["sync_mode"] == "frequency_locked"
         assert result["corrections"]["audio"]["phase_correction"] == 0.0
 
-    def test_tick_adaptive_mode(self):
+    def test_tick_adaptive_mode(self) -> None:
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.ADAPTIVE)
         result = self.engine.tick()
         assert result["sync_mode"] == "adaptive"
 
-    def test_tick_no_modalities(self):
+    def test_tick_no_modalities(self) -> None:
         result = self.engine.tick()
         assert result["corrections"] == {}
 
-    def test_get_status(self):
+    def test_get_status(self) -> None:
         self.engine.register("audio", frequency=10.0)
         self.engine.register("visual", frequency=20.0)
         status = self.engine.get_status()
         assert "audio" in status["modalities"]
         assert "visual" in status["modalities"]
 
-    def test_quality_levels(self):
+    def test_quality_levels(self) -> None:
         self.engine.register("audio")
         result = self.engine.tick()
         assert result["quality"] in ("excellent", "good", "fair", "poor")
 
-    def test_phase_error_reflects_true_misalignment_not_correction(self):
+    def test_phase_error_reflects_true_misalignment_not_correction(self) -> None:
         # phase_error_deg is the wrapped target-vs-actual phase gap, not the PI
         # correction magnitude: a modality sitting on the master phase reads ~0°,
         # one held half a cycle away reads ~180°.
@@ -218,7 +219,7 @@ class TestCrossModalSynchronizer:
         assert result["corrections"]["aligned"]["phase_error_deg"] == pytest.approx(0.0, abs=1.0)
         assert result["corrections"]["opposed"]["phase_error_deg"] == pytest.approx(180.0, abs=1.0)
 
-    def test_frequency_locked_reports_zero_phase_error(self):
+    def test_frequency_locked_reports_zero_phase_error(self) -> None:
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.FREQUENCY_LOCKED)
         self.engine.update_phase("audio", math.pi)  # would be a big error if phase-tracked
@@ -228,28 +229,28 @@ class TestCrossModalSynchronizer:
 
 
 class TestCrossModalStandalone:
-    def test_golden_ratio_set(self):
+    def test_golden_ratio_set(self) -> None:
         result = golden_ratio_set(10.0, levels=4)
         assert len(result) == 4
         assert result[0] == 10.0
         for i in range(1, len(result)):
             assert result[i] > result[i - 1]
 
-    def test_golden_ratio_set_single(self):
+    def test_golden_ratio_set_single(self) -> None:
         result = golden_ratio_set(5.0, levels=1)
         assert result == [5.0]
 
-    def test_patterns_exist(self):
+    def test_patterns_exist(self) -> None:
         assert "deep_theta" in PATTERNS
         assert "alpha_flow" in PATTERNS
         assert "gamma_40_sync" in PATTERNS
         assert "harmonic_cascade" in PATTERNS
 
-    def test_schumann_harmonics(self):
+    def test_schumann_harmonics(self) -> None:
         assert len(SCHUMANN_HARMONICS) == 7
         assert SCHUMANN_HARMONICS[0] == 7.83
 
-    def test_solfeggio(self):
+    def test_solfeggio(self) -> None:
         assert SOLFEGGIO["ut"] == 396
         assert SOLFEGGIO["mi"] == 528
 
@@ -257,7 +258,7 @@ class TestCrossModalStandalone:
 class TestPythonFallbacks:
     """Force the Python PLL/tracker (Rust disabled) so the fallback maths runs."""
 
-    def test_pll_python_pi_correction(self, monkeypatch):
+    def test_pll_python_pi_correction(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         pll = PhaseLockLoop(kp=0.3, ki=0.05, bandwidth=1.0)
         assert pll._rust is None
@@ -266,12 +267,12 @@ class TestPythonFallbacks:
         pll.reset()
         assert pll._integral == 0.0
 
-    def test_pll_python_bandwidth_clamp(self, monkeypatch):
+    def test_pll_python_bandwidth_clamp(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         pll = PhaseLockLoop(kp=10.0, ki=0.0, bandwidth=0.5)
         assert abs(pll.update(math.pi, 0.0, 0.1)) <= 0.5
 
-    def test_tracker_python_estimate(self, monkeypatch):
+    def test_tracker_python_estimate(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         ft = FrequencyTracker()
         assert ft._rust is None
@@ -282,7 +283,7 @@ class TestPythonFallbacks:
         assert est is not None
         assert abs(est - 10.0) < 2.0
 
-    def test_tracker_python_insufficient(self, monkeypatch):
+    def test_tracker_python_insufficient(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         ft = FrequencyTracker()
         assert ft.estimate() is None
@@ -290,7 +291,7 @@ class TestPythonFallbacks:
         ft.add(0.5, 0.5)
         assert ft.estimate() is None
 
-    def test_tracker_python_zero_dt(self, monkeypatch):
+    def test_tracker_python_zero_dt(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         ft = FrequencyTracker()
         ft.add(0.0, 1.0)
@@ -308,41 +309,41 @@ class TestPhaseLockingValue:
     """
 
     @pytest.mark.skipif(not cross_modal._HAS_RUST, reason="requires the Rust extension")
-    def test_plv_rust_bounded(self):
+    def test_plv_rust_bounded(self) -> None:
         plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert 0.0 <= plv <= 1.0
 
-    def test_plv_identical_phases_lock(self, monkeypatch):
+    def test_plv_identical_phases_lock(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert plv == pytest.approx(1.0)
 
-    def test_plv_constant_offset_still_locks(self, monkeypatch):
+    def test_plv_constant_offset_still_locks(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # A fixed phase lag is still perfect locking — the magnitude ignores the offset.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         stim = [0.0, 1.0, 2.0, 3.0]
         resp = [v + 0.7 for v in stim]
         assert CrossModalSynchronizer.phase_locking_value(stim, resp) == pytest.approx(1.0)
 
-    def test_plv_alternating_diff_cancels(self, monkeypatch):
+    def test_plv_alternating_diff_cancels(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # diffs [0, π] → mean cos = 0, mean sin = 0 → PLV = 0.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, math.pi], [0.0, 0.0])
         assert plv == pytest.approx(0.0, abs=1e-12)
 
-    def test_plv_partial_locking_hand_value(self, monkeypatch):
+    def test_plv_partial_locking_hand_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # diffs [0, π/2] → mean cos = 0.5, mean sin = 0.5 → PLV = sqrt(0.5).
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, math.pi / 2], [0.0, 0.0])
         assert plv == pytest.approx(math.sqrt(0.5))
 
-    def test_plv_truncates_to_shared_length(self, monkeypatch):
+    def test_plv_truncates_to_shared_length(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Extra samples on one side are ignored; the shared prefix locks perfectly.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0], [0.0, 1.0])
         assert plv == pytest.approx(1.0)
 
-    def test_plv_empty_is_zero(self, monkeypatch):
+    def test_plv_empty_is_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         assert CrossModalSynchronizer.phase_locking_value([], []) == 0.0
         assert CrossModalSynchronizer.phase_locking_value([1.0], []) == 0.0
@@ -351,7 +352,7 @@ class TestPhaseLockingValue:
 class TestCrossModalPerformance:
     """tick() runs the PLL across modalities at 50 Hz; keep it cheap."""
 
-    def test_tick_budget(self):
+    def test_tick_budget(self) -> None:
         engine = CrossModalSynchronizer()
         for mid in ("audio", "visual", "haptic"):
             engine.register(mid, frequency=10.0)

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
 from fluctara.research.orm_store import ORMResearchStore
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
@@ -38,34 +39,34 @@ def _engine() -> ORMResearchStore:
 
 
 class TestORMResearchStudies:
-    def test_study_lifecycle(self):
+    def test_study_lifecycle(self) -> None:
         eng = _engine()
         s = eng.create_study("Test", "Desc", "u1")
         sid = s["study_id"]
         assert s["status"] == "draft"
-        assert eng.get_study(sid)["title"] == "Test"
+        assert must(eng.get_study(sid))["title"] == "Test"
         assert len(eng.list_studies()) == 1
-        assert eng.advance_status(sid, "active")["status"] == "active"
+        assert must(eng.advance_status(sid, "active"))["status"] == "active"
         dash = eng.get_dashboard()
         assert dash["total_studies"] == 1
 
-    def test_participants(self):
+    def test_participants(self) -> None:
         eng = _engine()
         s = eng.create_study("S", owner_id="u1")
         part = eng.add_participant(s["study_id"], "u2", role="control")
         assert part["role"] == "control"
         assert len(eng.list_participants()) == 1
-        assert eng.withdraw_participant(part["participant_id"])["status"] == "withdrawn"
+        assert must(eng.withdraw_participant(part["participant_id"]))["status"] == "withdrawn"
 
-    def test_protocols(self):
+    def test_protocols(self) -> None:
         eng = _engine()
         s = eng.create_study("S")
         proto = eng.create_protocol(s["study_id"], "P1", {"hz": 10})
-        assert eng.get_protocol(proto["protocol_id"])["name"] == "P1"
+        assert must(eng.get_protocol(proto["protocol_id"]))["name"] == "P1"
 
 
 class TestORMResearchInstitutions:
-    def test_institutions_and_researchers(self):
+    def test_institutions_and_researchers(self) -> None:
         eng = _engine()
         inst = eng.register_institution("MIT", "US", irb_name="MIT IRB")
         iid = inst["institution_id"]
@@ -77,7 +78,7 @@ class TestORMResearchInstitutions:
 
 
 class TestORMResearchData:
-    def test_irb_and_adverse_events(self):
+    def test_irb_and_adverse_events(self) -> None:
         eng = _engine()
         s = eng.create_study("S")
         irb = eng.set_irb(s["study_id"], "IRB-001", "2026-01-01")
@@ -85,7 +86,7 @@ class TestORMResearchData:
         ae = eng.record_adverse_event("p1", "headache", "mild")
         assert ae["severity"] == "mild"
 
-    def test_datapoints_with_filters(self):
+    def test_datapoints_with_filters(self) -> None:
         eng = _engine()
         s = eng.create_study("S")
         sid = s["study_id"]
@@ -96,7 +97,7 @@ class TestORMResearchData:
         assert "statistics" in eng.get_study_statistics(sid)
         assert eng.export_study_data(sid, format="csv")["format"] == "csv"
 
-    def test_publications_with_filter(self):
+    def test_publications_with_filter(self) -> None:
         eng = _engine()
         s = eng.create_study("S")
         eng.create_publication(s["study_id"], "Paper", journal="Nature", doi="10.x")
@@ -104,14 +105,14 @@ class TestORMResearchData:
         assert len(eng.list_publications()) == 2
         assert len(eng.list_publications(study_id=s["study_id"])) == 1
 
-    def test_templates(self):
+    def test_templates(self) -> None:
         eng = _engine()
         assert eng.list_templates() == []
         assert eng.get_template("bad") is None
 
 
 class TestORMResearchNotFound:
-    def test_not_found_paths(self):
+    def test_not_found_paths(self) -> None:
         eng = _engine()
         assert eng.get_study("bad") is None
         assert eng.advance_status("bad", "x") is None
@@ -121,7 +122,7 @@ class TestORMResearchNotFound:
 class TestORMResearchPerformance:
     """Study creation and datapoint recording persist on the research path."""
 
-    def test_study_and_datapoint_budget(self):
+    def test_study_and_datapoint_budget(self) -> None:
         eng = _engine()
         s = eng.create_study("S")
         sid = s["study_id"]

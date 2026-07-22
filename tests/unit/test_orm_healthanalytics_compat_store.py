@@ -16,6 +16,7 @@ DB path is covered end-to-end by the health-analytics compat integration suites.
 from __future__ import annotations
 
 from fluctara.analytics.orm_compat_store import ORMHealthAnalyticsCompatStore
+from tests.unit._optional import must
 
 
 class TestMetricsAndForecasts:
@@ -39,7 +40,7 @@ class TestRisk:
         store = ORMHealthAnalyticsCompatStore(db=None)
         assert store.get_risk("alice") is None
         store.save_risk("alice", {"user_id": "alice", "level": "low", "score": 0.0})
-        assert store.get_risk("alice")["level"] == "low"
+        assert must(store.get_risk("alice"))["level"] == "low"
 
 
 class TestCohortsAndInterventionsOwnerScoped:
@@ -83,4 +84,6 @@ class TestPlatformGauges:
 class TestAuditNoop:
     def test_record_audit_is_a_noop_without_a_db(self) -> None:
         store = ORMHealthAnalyticsCompatStore(db=None)
-        assert store.record_audit("health.metric.record", "alice", "health_metric", "m1") is None
+        store.record_audit(
+            "health.metric.record", "alice", "health_metric", "m1"
+        )  # skipped write must not raise

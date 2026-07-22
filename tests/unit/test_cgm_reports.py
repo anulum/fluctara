@@ -35,10 +35,10 @@ def _readings(values: list[float]) -> list[GlucoseReading]:
 
 
 class TestSummarize:
-    def test_empty_returns_none(self):
+    def test_empty_returns_none(self) -> None:
         assert CGMReportBuilder().summarize([]) is None
 
-    def test_computes_statistics(self):
+    def test_computes_statistics(self) -> None:
         eng = CGMReportBuilder()
         s = eng.summarize(_readings([100.0, 120.0, 140.0]))
         assert s is not None
@@ -50,26 +50,26 @@ class TestSummarize:
         assert s.cv_pct > 0.0
         assert s.period_start.endswith("Z")
 
-    def test_all_in_range(self):
+    def test_all_in_range(self) -> None:
         s = CGMReportBuilder().summarize(_readings([TARGET_LOW, 100.0, TARGET_HIGH]))
         assert s is not None
         assert s.time_in_range_pct == 100.0
         assert s.time_below_pct == 0.0
         assert s.time_above_pct == 0.0
 
-    def test_all_below_range(self):
+    def test_all_below_range(self) -> None:
         s = CGMReportBuilder().summarize(_readings([60.0, 55.0, 50.0]))
         assert s is not None
         assert s.time_below_pct == 100.0
         assert s.time_in_range_pct == 0.0
 
-    def test_all_above_range(self):
+    def test_all_above_range(self) -> None:
         s = CGMReportBuilder().summarize(_readings([200.0, 220.0, 260.0]))
         assert s is not None
         assert s.time_above_pct == 100.0
         assert s.time_in_range_pct == 0.0
 
-    def test_zero_mean_cv_is_zero(self):
+    def test_zero_mean_cv_is_zero(self) -> None:
         # All-zero readings drive the mean to 0, so the coefficient of variation
         # takes the guarded zero branch rather than dividing by zero.
         s = CGMReportBuilder().summarize(_readings([0.0, 0.0, 0.0]))
@@ -79,7 +79,7 @@ class TestSummarize:
 
 
 class TestHourlyProfile:
-    def test_buckets_by_hour_with_empty_default(self):
+    def test_buckets_by_hour_with_empty_default(self) -> None:
         eng = CGMReportBuilder()
         readings = [
             GlucoseReading(100.0, "2026-03-31T08:00:00Z"),
@@ -92,7 +92,7 @@ class TestHourlyProfile:
         assert profile[20] == 90.0
         assert profile[0] == 0.0  # no reading → default
 
-    def test_skips_invalid_timestamps(self):
+    def test_skips_invalid_timestamps(self) -> None:
         # A malformed timestamp is skipped rather than raising; the profile still
         # returns all 24 hours (all empty here).
         profile = CGMReportBuilder().hourly_profile([GlucoseReading(100.0, "invalid_ts")])
@@ -101,10 +101,10 @@ class TestHourlyProfile:
 
 
 class TestExportCsv:
-    def test_empty_is_header_only(self):
+    def test_empty_is_header_only(self) -> None:
         assert CGMReportBuilder().export_csv([]) == "timestamp,value_mg_dl,device"
 
-    def test_with_readings_appends_rows(self):
+    def test_with_readings_appends_rows(self) -> None:
         eng = CGMReportBuilder()
         csv = eng.export_csv(
             [

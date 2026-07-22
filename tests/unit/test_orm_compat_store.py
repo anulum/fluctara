@@ -58,8 +58,6 @@ class TestInMemoryFallback:
 
     def test_record_audit_is_a_noop_without_a_db(self) -> None:
         store = ORMTherapyCompatStore(db=None)
-        # No database session bound → the audit write is skipped, not attempted.
-        assert (
-            store.record_audit("therapy.session.start", "alice", "therapy_session", "sess_a")
-            is None
-        )
+        # No database session bound → the audit write is skipped, not attempted
+        # (and the skipped write must not raise).
+        store.record_audit("therapy.session.start", "alice", "therapy_session", "sess_a")

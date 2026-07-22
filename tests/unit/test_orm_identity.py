@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
@@ -21,7 +22,7 @@ from fluctara.platform.orm_identity import ensure_orm_user
 
 
 @pytest.fixture
-def db(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
+def db(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
     """An isolated ORM session backed by a throwaway SQLite file."""
     saved_engine = engine_mod._engine
     saved_factory = engine_mod._SessionLocal

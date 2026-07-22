@@ -9,9 +9,10 @@
 from __future__ import annotations
 
 from fluctara.researchcollab.suite import ResearchCollabSuite
+from tests.unit._optional import must
 
 
-def test_create_dsa():
+def test_create_dsa() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("study1", "Sleep DSA", ["MIT", "Stanford"])
     assert dsa.dsa_id
@@ -19,7 +20,7 @@ def test_create_dsa():
     assert dsa.parties == ["MIT", "Stanford"]
 
 
-def test_get_dsa():
+def test_get_dsa() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     result = eng.get_dsa(dsa.dsa_id)
@@ -28,7 +29,7 @@ def test_get_dsa():
     assert eng.get_dsa("nonexistent") is None
 
 
-def test_list_dsas_filter():
+def test_list_dsas_filter() -> None:
     eng = ResearchCollabSuite()
     eng.create_dsa("s1", "A", ["X"])
     eng.create_dsa("s2", "B", ["Y"])
@@ -37,7 +38,7 @@ def test_list_dsas_filter():
     assert len(eng.list_dsas(study_id="s1")) == 2
 
 
-def test_activate_dsa():
+def test_activate_dsa() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     activated = eng.activate_dsa(dsa.dsa_id)
@@ -45,7 +46,7 @@ def test_activate_dsa():
     assert activated.status == "active"
 
 
-def test_activate_dsa_invalid_status():
+def test_activate_dsa_invalid_status() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     eng.activate_dsa(dsa.dsa_id)
@@ -53,7 +54,7 @@ def test_activate_dsa_invalid_status():
     assert eng.activate_dsa(dsa.dsa_id) is None
 
 
-def test_revoke_dsa():
+def test_revoke_dsa() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     revoked = eng.revoke_dsa(dsa.dsa_id)
@@ -62,7 +63,7 @@ def test_revoke_dsa():
     assert eng.revoke_dsa(dsa.dsa_id) is None
 
 
-def test_request_access():
+def test_request_access() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "researcher1", "Need data")
@@ -71,33 +72,33 @@ def test_request_access():
     assert eng.request_access("nonexistent", "r", "j") is None
 
 
-def test_review_access_approve():
+def test_review_access_approve() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "r1", "Need data")
-    reviewed = eng.review_access(req.request_id, True, "admin", "OK")
+    reviewed = eng.review_access(must(req).request_id, True, "admin", "OK")
     assert reviewed is not None
     assert reviewed.status == "approved"
     assert reviewed.reviewer == "admin"
 
 
-def test_review_access_deny():
+def test_review_access_deny() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "r1", "Why")
-    reviewed = eng.review_access(req.request_id, False)
-    assert reviewed.status == "denied"
+    reviewed = eng.review_access(must(req).request_id, False)
+    assert must(reviewed).status == "denied"
 
 
-def test_review_access_already_reviewed():
+def test_review_access_already_reviewed() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "r1", "j")
-    eng.review_access(req.request_id, True)
-    assert eng.review_access(req.request_id, False) is None
+    eng.review_access(must(req).request_id, True)
+    assert eng.review_access(must(req).request_id, False) is None
 
 
-def test_list_access_requests():
+def test_list_access_requests() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     eng.request_access(dsa.dsa_id, "r1", "j1")
@@ -106,7 +107,7 @@ def test_list_access_requests():
     assert len(eng.list_access_requests(dsa_id=dsa.dsa_id)) == 2
 
 
-def test_add_and_list_comments():
+def test_add_and_list_comments() -> None:
     eng = ResearchCollabSuite()
     c = eng.add_comment("s1", "alice", "Great study")
     assert c.comment_id
@@ -115,7 +116,7 @@ def test_add_and_list_comments():
     assert len(comments) == 1
 
 
-def test_threaded_comments():
+def test_threaded_comments() -> None:
     eng = ResearchCollabSuite()
     parent = eng.add_comment("s1", "alice", "Top-level")
     eng.add_comment("s1", "bob", "Reply", parent_id=parent.comment_id)
@@ -123,7 +124,7 @@ def test_threaded_comments():
     assert len(thread) == 2
 
 
-def test_publish_dataset_version():
+def test_publish_dataset_version() -> None:
     eng = ResearchCollabSuite()
     v = eng.publish_dataset_version(
         "ds1",
@@ -137,7 +138,7 @@ def test_publish_dataset_version():
     assert v.doi is not None
 
 
-def test_list_and_get_dataset_versions():
+def test_list_and_get_dataset_versions() -> None:
     eng = ResearchCollabSuite()
     eng.publish_dataset_version("ds1", "1.0.0")
     eng.publish_dataset_version("ds1", "1.1.0")
@@ -148,7 +149,7 @@ def test_list_and_get_dataset_versions():
     assert eng.get_dataset_version("ds1", "9.9.9") is None
 
 
-def test_add_site():
+def test_add_site() -> None:
     eng = ResearchCollabSuite()
     site = eng.add_site("s1", "Site A", "MIT", "Dr. Smith", 50)
     assert site.site_id
@@ -156,7 +157,7 @@ def test_add_site():
     assert site.status == "planning"
 
 
-def test_update_site_status():
+def test_update_site_status() -> None:
     eng = ResearchCollabSuite()
     site = eng.add_site("s1", "A", "MIT", "Dr. X")
     updated = eng.update_site_status(site.site_id, "recruiting")
@@ -165,7 +166,7 @@ def test_update_site_status():
     assert eng.update_site_status("nonexistent", "active") is None
 
 
-def test_update_enrollment():
+def test_update_enrollment() -> None:
     eng = ResearchCollabSuite()
     site = eng.add_site("s1", "A", "MIT", "Dr. X", target_enrollment=100)
     updated = eng.update_enrollment(site.site_id, 42)
@@ -174,7 +175,7 @@ def test_update_enrollment():
     assert eng.update_enrollment("nonexistent", 1) is None
 
 
-def test_list_sites():
+def test_list_sites() -> None:
     eng = ResearchCollabSuite()
     eng.add_site("s1", "A", "MIT", "Dr. X")
     eng.add_site("s2", "B", "Stanford", "Dr. Y")
@@ -182,7 +183,7 @@ def test_list_sites():
     assert len(eng.list_sites(study_id="s1")) == 1
 
 
-def test_activity_feed():
+def test_activity_feed() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     eng.activate_dsa(dsa.dsa_id)

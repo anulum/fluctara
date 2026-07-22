@@ -24,6 +24,7 @@ import pytest
 
 from fluctara.ws import backplane, group_session, notifications, sessions
 from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan
+from tests.unit._optional import must
 
 
 class _FakePubSub:
@@ -43,7 +44,7 @@ class _FakePubSub:
     async def aclose(self) -> None:
         self.closed = True
 
-    async def listen(self):
+    async def listen(self) -> Any:
         while True:
             yield await self.queue.get()
 
@@ -103,13 +104,13 @@ class _FakeSocket:
 
 
 class TestStartStop:
-    async def test_start_without_sdk_returns_false(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_start_without_sdk_returns_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(backplane, "HAS_REDIS", False)
         bp = WsBackplane("redis://localhost:6379/0")
         assert await bp.start() is False
         assert bp.running is False
 
-    async def test_start_subscribes_and_runs(self, fake_redis: _FakeRedis):
+    async def test_start_subscribes_and_runs(self, fake_redis: _FakeRedis) -> None:
         bp = WsBackplane("redis://localhost:6379/0")
         assert await bp.start() is True
         assert fake_redis.pubsub_obj.subscribed == [CHANNEL]
@@ -119,7 +120,7 @@ class TestStartStop:
         assert fake_redis.pubsub_obj.closed is True
         assert fake_redis.closed is True
 
-    async def test_start_connection_failure_degrades(self, fake_redis: _FakeRedis):
+    async def test_start_connection_failure_degrades(self, fake_redis: _FakeRedis) -> None:
         fake_redis.pubsub_obj.fail_subscribe = True
         bp = WsBackplane("redis://localhost:6379/0")
         assert await bp.start() is False
@@ -127,7 +128,7 @@ class TestStartStop:
         # The failed start cleaned up the half-open resources.
         assert fake_redis.closed is True
 
-    async def test_stop_tolerates_close_errors(self, fake_redis: _FakeRedis):
+    async def test_stop_tolerates_close_errors(self, fake_redis: _FakeRedis) -> None:
         bp = WsBackplane("redis://localhost:6379/0")
         assert await bp.start() is True
 
@@ -139,14 +140,14 @@ class TestStartStop:
         await bp.stop()
         assert bp.running is False
 
-    async def test_stop_without_start_is_a_noop(self):
+    async def test_stop_without_start_is_a_noop(self) -> None:
         bp = WsBackplane("redis://localhost:6379/0")
         await bp.stop()
         assert bp.running is False
 
 
 class TestPublish:
-    async def test_publish_envelope_shape(self, fake_redis: _FakeRedis):
+    async def test_publish_envelope_shape(self, fake_redis: _FakeRedis) -> None:
         bp = WsBackplane("redis://localhost:6379/0")
         await bp.start()
         await bp.publish("room", "room-1", {"type": "chat"}, exclude="u2")
@@ -162,12 +163,12 @@ class TestPublish:
             "payload": {"type": "chat"},
         }
 
-    async def test_publish_before_start_is_a_noop(self, fake_redis: _FakeRedis):
+    async def test_publish_before_start_is_a_noop(self, fake_redis: _FakeRedis) -> None:
         bp = WsBackplane("redis://localhost:6379/0")
         await bp.publish("sessions", None, {"type": "event"})
         assert fake_redis.published == []
 
-    async def test_publish_failure_is_swallowed(self, fake_redis: _FakeRedis):
+    async def test_publish_failure_is_swallowed(self, fake_redis: _FakeRedis) -> None:
         fake_redis.fail_publish = True
         bp = WsBackplane("redis://localhost:6379/0")
         await bp.start()
@@ -184,7 +185,7 @@ class TestReaderLoop:
 
     async def test_remote_envelope_delivers_to_sessions(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         ws = _FakeSocket()
         monkeypatch.setattr(sessions, "_subscribers", [ws])
         bp = await self._started(fake_redis)
@@ -204,7 +205,7 @@ class TestReaderLoop:
 
     async def test_own_origin_is_skipped(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         ws = _FakeSocket()
         monkeypatch.setattr(sessions, "_subscribers", [ws])
         bp = await self._started(fake_redis)
@@ -214,13 +215,13 @@ class TestReaderLoop:
         await bp.stop()
         assert ws.sent == []
 
-    async def test_non_message_types_are_ignored(self, fake_redis: _FakeRedis):
+    async def test_non_message_types_are_ignored(self, fake_redis: _FakeRedis) -> None:
         bp = await self._started(fake_redis)
         await fake_redis.pubsub_obj.queue.put({"type": "subscribe", "data": 1})
         await asyncio.sleep(0)
         await bp.stop()
 
-    async def test_malformed_payloads_are_discarded(self, fake_redis: _FakeRedis):
+    async def test_malformed_payloads_are_discarded(self, fake_redis: _FakeRedis) -> None:
         bp = await self._started(fake_redis)
         await fake_redis.pubsub_obj.queue.put({"type": "message", "data": b"\xff\xfe"})
         await fake_redis.pubsub_obj.queue.put({"type": "message", "data": "not json"})
@@ -230,7 +231,9 @@ class TestReaderLoop:
 
 
 class TestDeliverLocal:
-    async def test_user_kind_delivers_to_notifications(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_user_kind_delivers_to_notifications(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         ws = _FakeSocket()
         monkeypatch.setattr(notifications, "_subscribers", {"u1": {ws}})
         await backplane._deliver_local(
@@ -238,7 +241,7 @@ class TestDeliverLocal:
         )
         assert ws.sent == [{"type": "notification"}]
 
-    async def test_room_kind_honours_exclude(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_room_kind_honours_exclude(self, monkeypatch: pytest.MonkeyPatch) -> None:
         included, excluded = _FakeSocket(), _FakeSocket()
         monkeypatch.setattr(
             group_session, "_room_clients", {"r1": {"u1": included, "u2": excluded}}
@@ -251,7 +254,7 @@ class TestDeliverLocal:
 
     async def test_room_kind_with_non_string_exclude_sends_to_all(
         self, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         first, second = _FakeSocket(), _FakeSocket()
         monkeypatch.setattr(group_session, "_room_clients", {"r1": {"u1": first, "u2": second}})
         await backplane._deliver_local(
@@ -260,13 +263,15 @@ class TestDeliverLocal:
         assert first.sent == [{"type": "chat"}]
         assert second.sent == [{"type": "chat"}]
 
-    async def test_missing_or_non_string_target_is_ignored(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_missing_or_non_string_target_is_ignored(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr(notifications, "_subscribers", {})
         monkeypatch.setattr(group_session, "_room_clients", {})
         await backplane._deliver_local({"kind": "user", "target": 5, "payload": {"a": 1}})
         await backplane._deliver_local({"kind": "room", "payload": {"a": 1}})
 
-    async def test_unknown_kind_and_bad_payload_are_ignored(self):
+    async def test_unknown_kind_and_bad_payload_are_ignored(self) -> None:
         await backplane._deliver_local({"kind": "mystery", "payload": {"a": 1}})
         await backplane._deliver_local({"kind": "sessions", "payload": "not a dict"})
 
@@ -274,14 +279,14 @@ class TestDeliverLocal:
 class TestModuleLevelPublish:
     async def test_publish_without_active_backplane_is_a_noop(
         self, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         monkeypatch.setattr(backplane, "_active", None)
         await backplane.publish("sessions", None, {"type": "event"})
         assert backplane.active() is None
 
     async def test_publish_delegates_to_active(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         bp = WsBackplane("redis://localhost:6379/0")
         await bp.start()
         monkeypatch.setattr(backplane, "_active", bp)
@@ -296,7 +301,7 @@ class TestBroadcastWrappers:
 
     async def test_sessions_broadcast_publishes(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         ws = _FakeSocket()
         monkeypatch.setattr(sessions, "_subscribers", [ws])
         bp = WsBackplane("redis://localhost:6379/0")
@@ -311,7 +316,7 @@ class TestBroadcastWrappers:
 
     async def test_user_broadcast_publishes(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         ws = _FakeSocket()
         monkeypatch.setattr(notifications, "_subscribers", {"u1": {ws}})
         bp = WsBackplane("redis://localhost:6379/0")
@@ -326,7 +331,7 @@ class TestBroadcastWrappers:
 
     async def test_room_broadcast_publishes_with_exclude(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         ws = _FakeSocket()
         monkeypatch.setattr(group_session, "_room_clients", {"r1": {"u1": ws}})
         bp = WsBackplane("redis://localhost:6379/0")
@@ -340,7 +345,7 @@ class TestBroadcastWrappers:
         assert envelope["target"] == "r1"
         assert envelope["exclude"] == "u1"
 
-    async def test_local_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_local_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch) -> None:
         dead, live = _FakeSocket(fail=True), _FakeSocket()
         registry = [dead, live]
         monkeypatch.setattr(sessions, "_subscribers", registry)
@@ -348,7 +353,7 @@ class TestBroadcastWrappers:
         assert registry == [live]
         assert live.sent == [{"type": "event"}]
 
-    async def test_user_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_user_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch) -> None:
         dead, live = _FakeSocket(fail=True), _FakeSocket()
         registry = {"u1": {dead, live}}
         monkeypatch.setattr(notifications, "_subscribers", registry)
@@ -356,7 +361,7 @@ class TestBroadcastWrappers:
         assert sent == 1
         assert registry["u1"] == {live}
 
-    async def test_room_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_room_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch) -> None:
         dead, live = _FakeSocket(fail=True), _FakeSocket()
         registry = {"r1": {"u1": dead, "u2": live}}
         monkeypatch.setattr(group_session, "_room_clients", registry)
@@ -367,18 +372,18 @@ class TestBroadcastWrappers:
 class TestLifespan:
     async def test_lifespan_activates_and_deactivates(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         monkeypatch.setattr(backplane, "_active", None)
         lifespan = make_lifespan("redis://localhost:6379/0")
         async with lifespan(None):
             assert backplane.active() is not None
-            assert backplane.active().running is True
+            assert must(backplane.active()).running is True
         assert backplane.active() is None
         assert fake_redis.closed is True
 
     async def test_lifespan_with_failed_start_stays_inactive(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ):
+    ) -> None:
         monkeypatch.setattr(backplane, "_active", None)
         fake_redis.pubsub_obj.fail_subscribe = True
         lifespan = make_lifespan("redis://localhost:6379/0")
@@ -387,7 +392,7 @@ class TestLifespan:
         assert backplane.active() is None
 
 
-def test_real_redis_import_guard():
+def test_real_redis_import_guard() -> None:
     """With the real SDK installed the guard reports it (CI runs this arm)."""
     pytest.importorskip("redis")
     assert backplane.HAS_REDIS is True

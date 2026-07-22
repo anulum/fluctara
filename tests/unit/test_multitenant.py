@@ -11,7 +11,7 @@ from __future__ import annotations
 from fluctara.multitenant.suite import MultitenantSuite
 
 
-def test_create_tenant():
+def test_create_tenant() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("Acme", "acme", plan="starter")
     assert t.tenant_id
@@ -21,7 +21,7 @@ def test_create_tenant():
     assert t.max_members == 20
 
 
-def test_create_tenant_with_owner():
+def test_create_tenant_with_owner() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("Org", "org", owner_user_id="u1")
     members = eng.list_members(t.tenant_id)
@@ -29,7 +29,7 @@ def test_create_tenant_with_owner():
     assert members[0]["role"] == "owner"
 
 
-def test_get_tenant():
+def test_get_tenant() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("X", "x")
     result = eng.get_tenant(t.tenant_id)
@@ -38,14 +38,14 @@ def test_get_tenant():
     assert eng.get_tenant("nonexistent") is None
 
 
-def test_list_tenants():
+def test_list_tenants() -> None:
     eng = MultitenantSuite()
     eng.create_tenant("A", "a")
     eng.create_tenant("B", "b")
     assert len(eng.list_tenants()) == 2
 
 
-def test_update_tenant():
+def test_update_tenant() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("Old", "old", plan="free")
     updated = eng.update_tenant(
@@ -64,7 +64,7 @@ def test_update_tenant():
     assert eng.update_tenant("nonexistent") is None
 
 
-def test_delete_tenant():
+def test_delete_tenant() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("Del", "del")
     assert eng.delete_tenant(t.tenant_id) is True
@@ -72,7 +72,7 @@ def test_delete_tenant():
     assert eng.delete_tenant("nonexistent") is False
 
 
-def test_add_member():
+def test_add_member() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     m = eng.add_member(t.tenant_id, "u1", "admin")
@@ -81,7 +81,7 @@ def test_add_member():
     assert eng.add_member("nonexistent", "u1") is None
 
 
-def test_list_members():
+def test_list_members() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.add_member(t.tenant_id, "u1")
@@ -90,7 +90,7 @@ def test_list_members():
     assert len(members) == 2
 
 
-def test_remove_member():
+def test_remove_member() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.add_member(t.tenant_id, "u1")
@@ -99,7 +99,7 @@ def test_remove_member():
     assert eng.remove_member(t.tenant_id, "u1") is False
 
 
-def test_update_member_role():
+def test_update_member_role() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.add_member(t.tenant_id, "u1", "member")
@@ -109,7 +109,7 @@ def test_update_member_role():
     assert eng.update_member_role(t.tenant_id, "ghost", "admin") is None
 
 
-def test_record_usage():
+def test_record_usage() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     u1 = eng.record_usage(t.tenant_id, "sessions", 5.0)
@@ -119,7 +119,7 @@ def test_record_usage():
     assert eng.record_usage("nonexistent", "x") == {}
 
 
-def test_get_usage():
+def test_get_usage() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.record_usage(t.tenant_id, "api_calls", 100)
@@ -128,7 +128,7 @@ def test_get_usage():
     assert eng.get_usage("nonexistent") == {}
 
 
-def test_audit_log():
+def test_audit_log() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("T", "t", owner_user_id="u1")
     eng.add_member(t.tenant_id, "u2", "member")
@@ -140,7 +140,7 @@ def test_audit_log():
     assert "remove_member" in actions
 
 
-def test_plan_limits_enterprise():
+def test_plan_limits_enterprise() -> None:
     eng = MultitenantSuite()
     t = eng.create_tenant("E", "e", plan="enterprise")
     assert t.max_members == -1

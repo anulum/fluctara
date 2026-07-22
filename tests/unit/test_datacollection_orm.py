@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.datacollection.orm_store import ORMDataCollectionStore
 from fluctara.db.models import Base
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
@@ -38,15 +39,15 @@ def _engine() -> ORMDataCollectionStore:
 
 
 class TestORMDataCollectionConsent:
-    def test_record_revoke_and_list(self):
+    def test_record_revoke_and_list(self) -> None:
         eng = _engine()
         c = eng.record_consent("u1", "s1", scope="partial")
         assert c["scope"] == "partial"
         revoked = eng.revoke_consent(c["consent_id"])
-        assert revoked["granted"] is False
+        assert must(revoked)["granted"] is False
         assert len(eng.list_consents(user_id="u1")) == 1
 
-    def test_grant_and_revoke_by_purpose(self):
+    def test_grant_and_revoke_by_purpose(self) -> None:
         eng = _engine()
         eng.grant_consent("u1", "research", ip_address="1.2.3.4")
         assert eng.has_consent("u1", "research") is True
@@ -54,17 +55,17 @@ class TestORMDataCollectionConsent:
         assert eng.has_consent("u1", "research") is False
         assert len(eng.get_consents("u1")) == 1
 
-    def test_revoke_by_purpose_no_match(self):
+    def test_revoke_by_purpose_no_match(self) -> None:
         eng = _engine()
         eng.grant_consent("u1", "research")
         assert eng.revoke_consent_by_purpose("u1", "marketing") is False
 
-    def test_revoke_consent_not_found(self):
+    def test_revoke_consent_not_found(self) -> None:
         assert _engine().revoke_consent("bad") is None
 
 
 class TestORMDataCollectionData:
-    def test_data_points(self):
+    def test_data_points(self) -> None:
         eng = _engine()
         dp = eng.store_data_point("u1", "hr", 72.0, tags={"context": "rest"})
         assert dp["metric"] == "hr"
@@ -72,7 +73,7 @@ class TestORMDataCollectionData:
         assert eng.delete_data_point(dp["data_point_id"]) is True
         assert len(eng.list_data_points("u1")) == 0
 
-    def test_outcomes_and_reports(self):
+    def test_outcomes_and_reports(self) -> None:
         eng = _engine()
         out = eng.record_outcome("u1", "s1", "p1", 5.0, 8.0, {"hr": 72})
         assert out["post_score"] == 8.0
@@ -81,7 +82,7 @@ class TestORMDataCollectionData:
         assert rep["mood"] == 7
         assert len(eng.get_reports("u1")) == 1
 
-    def test_export_and_delete(self):
+    def test_export_and_delete(self) -> None:
         eng = _engine()
         eng.grant_consent("u1", "research")
         eng.record_outcome("u1", "s1", "p1", 5.0, 8.0, {})
@@ -95,7 +96,7 @@ class TestORMDataCollectionData:
 class TestORMDataCollectionPerformance:
     """Data point storage persists on the telemetry-ingest path."""
 
-    def test_store_budget(self):
+    def test_store_budget(self) -> None:
         eng = _engine()
         start = time.perf_counter()
         for i in range(400):

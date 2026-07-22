@@ -22,6 +22,7 @@ is asserted modulo 360. Those behaviours are pinned, not papered over.
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import pytest
 
@@ -34,34 +35,35 @@ from fluctara.cosmic.geometry import (
     equatorial_to_ecliptic,
     equatorial_to_galactic,
 )
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
-def test_astrology_engine_init():
+def test_astrology_engine_init() -> None:
     eng = AstrologyCalculator()
     assert eng is not None
 
 
-def test_all_positions():
+def test_all_positions() -> None:
     from datetime import datetime
 
     positions = all_positions(datetime(2024, 6, 15, 12, 0))
     assert len(positions) > 0
 
 
-def test_cosmic_geometry_init():
+def test_cosmic_geometry_init() -> None:
     geo = CosmicGeometry()
     assert geo is not None
 
 
-def test_get_all_bodies():
+def test_get_all_bodies() -> None:
     geo = CosmicGeometry()
     bodies = geo.get_all_bodies()
     assert len(bodies) > 0
 
 
 class TestEquatorialCoord:
-    def test_ra_degrees(self):
+    def test_ra_degrees(self) -> None:
         assert EquatorialCoord(ra_hours=12.0, dec_degrees=0.0).ra_degrees == 180.0
         assert EquatorialCoord(ra_hours=0.0, dec_degrees=0.0).ra_degrees == 0.0
 
@@ -85,10 +87,10 @@ class TestEclipticCoord:
             (360.0, "Aries"),
         ],
     )
-    def test_zodiac_sign(self, longitude, sign):
+    def test_zodiac_sign(self, longitude: Any, sign: Any) -> None:
         assert EclipticCoord(longitude=longitude, latitude=0.0).zodiac_sign == sign
 
-    def test_degree_in_sign(self):
+    def test_degree_in_sign(self) -> None:
         assert EclipticCoord(longitude=45.0, latitude=0.0).degree_in_sign == 15.0
         assert EclipticCoord(longitude=0.0, latitude=0.0).degree_in_sign == 0.0
         assert EclipticCoord(longitude=119.5, latitude=0.0).degree_in_sign == pytest.approx(29.5)
@@ -97,33 +99,33 @@ class TestEclipticCoord:
 class TestCoordinateTransforms:
     """Equatorial→ecliptic and →galactic on both compute paths."""
 
-    def test_ecliptic_rust_path(self):
+    def test_ecliptic_rust_path(self) -> None:
         if not geometry_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         ecl = equatorial_to_ecliptic(EquatorialCoord(12.0, 30.0))
         assert ecl.longitude == pytest.approx(167.0659, abs=1e-3)
         assert ecl.latitude == pytest.approx(27.3059, abs=1e-3)
 
-    def test_ecliptic_numpy_fallback(self, monkeypatch):
+    def test_ecliptic_numpy_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(geometry_module, "_HAS_RUST", False)
         ecl = equatorial_to_ecliptic(EquatorialCoord(12.0, 30.0))
         assert -90.0 <= ecl.latitude <= 90.0
         assert 0.0 <= ecl.longitude < 360.0
 
-    def test_galactic_rust_path(self):
+    def test_galactic_rust_path(self) -> None:
         if not geometry_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         lon, lat = equatorial_to_galactic(EquatorialCoord(12.0, 30.0))
         assert isinstance(lon, float)
         assert lat == pytest.approx(78.3538, abs=1e-3)
 
-    def test_galactic_numpy_fallback(self, monkeypatch):
+    def test_galactic_numpy_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(geometry_module, "_HAS_RUST", False)
         lon, lat = equatorial_to_galactic(EquatorialCoord(12.0, 30.0))
         assert 0.0 <= lon < 360.0
         assert -90.0 <= lat <= 90.0
 
-    def test_ecliptic_rust_python_parity(self, monkeypatch):
+    def test_ecliptic_rust_python_parity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         if not geometry_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         eq = EquatorialCoord(12.0, 30.0)
@@ -133,7 +135,7 @@ class TestCoordinateTransforms:
         assert rust.longitude % 360 == pytest.approx(py.longitude % 360, abs=1e-4)
         assert rust.latitude == pytest.approx(py.latitude, abs=1e-4)
 
-    def test_galactic_rust_python_parity_mod360(self, monkeypatch):
+    def test_galactic_rust_python_parity_mod360(self, monkeypatch: pytest.MonkeyPatch) -> None:
         if not geometry_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         eq = EquatorialCoord(12.0, 30.0)
@@ -146,15 +148,15 @@ class TestCoordinateTransforms:
 
 
 class TestBodyCatalog:
-    def test_get_body_hit(self):
+    def test_get_body_hit(self) -> None:
         body = CosmicGeometry().get_body("sirius")
         assert body is not None
         assert body.name == "Sirius"
 
-    def test_get_body_miss(self):
+    def test_get_body_miss(self) -> None:
         assert CosmicGeometry().get_body("nonexistent") is None
 
-    def test_frequency_mappings(self):
+    def test_frequency_mappings(self) -> None:
         mappings = CosmicGeometry().get_frequency_mappings()
         assert mappings["sirius"] == 8.6
         assert all(isinstance(v, float) for v in mappings.values())
@@ -162,27 +164,27 @@ class TestBodyCatalog:
 
 
 class TestAlignments:
-    def test_conjunction_hit(self):
+    def test_conjunction_hit(self) -> None:
         cg = CosmicGeometry()
-        sirius_lon = equatorial_to_ecliptic(cg.get_body("sirius").equatorial).longitude
+        sirius_lon = equatorial_to_ecliptic(must(cg.get_body("sirius")).equatorial).longitude
         results = cg.get_alignments(sirius_lon, orb=2.0)
         assert any(r["body"] == "sirius" and r["aspect"] == "conjunction" for r in results)
         sirius = next(r for r in results if r["body"] == "sirius")
         assert sirius["significance"] == pytest.approx(1.0, abs=1e-6)
 
-    def test_alignment_wraps_across_360(self):
+    def test_alignment_wraps_across_360(self) -> None:
         cg = CosmicGeometry()
         # Vega's ecliptic longitude is just below zero on the Rust path, so a
         # query near 285° is ~360° away by raw subtraction and must wrap.
-        vega_lon = equatorial_to_ecliptic(cg.get_body("vega").equatorial).longitude
+        vega_lon = equatorial_to_ecliptic(must(cg.get_body("vega")).equatorial).longitude
         query = (vega_lon % 360) - 0.5
         results = cg.get_alignments(query, orb=2.0)
         assert any(r["body"] == "vega" for r in results)
 
-    def test_no_alignment_with_zero_orb(self):
+    def test_no_alignment_with_zero_orb(self) -> None:
         assert CosmicGeometry().get_alignments(123.456789, orb=0.0) == []
 
-    def test_aspect_alignments_structure(self):
+    def test_aspect_alignments_structure(self) -> None:
         results = CosmicGeometry().get_aspect_alignments(0.0, orb_factor=2.0)
         assert isinstance(results, list)
         assert results
@@ -198,7 +200,7 @@ class TestAlignments:
             assert "orb" in r
             assert 0.0 <= r["significance"] <= 1.0
 
-    def test_aspect_orb_factor_narrows_results(self):
+    def test_aspect_orb_factor_narrows_results(self) -> None:
         cg = CosmicGeometry()
         wide = cg.get_aspect_alignments(0.0, orb_factor=2.0)
         tight = cg.get_aspect_alignments(0.0, orb_factor=0.25)
@@ -206,30 +208,30 @@ class TestAlignments:
 
 
 class TestPulsarFrequencies:
-    def test_all_in_brainwave_range(self):
+    def test_all_in_brainwave_range(self) -> None:
         freqs = CosmicGeometry().get_pulsar_brainwave_frequencies()
         assert freqs
         assert all(0.5 <= f <= 100 for f in freqs)
 
-    def test_contains_known_harmonics(self):
+    def test_contains_known_harmonics(self) -> None:
         freqs = CosmicGeometry().get_pulsar_brainwave_frequencies()
         assert 29.85 in freqs  # Crab fundamental
         assert 59.7 in freqs  # Crab second harmonic
         assert 4.22 in freqs  # Geminga fundamental
 
-    def test_sorted_and_unique(self):
+    def test_sorted_and_unique(self) -> None:
         freqs = CosmicGeometry().get_pulsar_brainwave_frequencies()
         assert freqs == sorted(freqs)
         assert len(freqs) == len(set(freqs))
 
-    def test_includes_subharmonics(self):
+    def test_includes_subharmonics(self) -> None:
         freqs = CosmicGeometry().get_pulsar_brainwave_frequencies()
         # 29.85 / 2 = 14.925 → rounded subharmonic.
         assert 14.93 in freqs
 
 
 class TestGalacticPosition:
-    def test_position_summary(self):
+    def test_position_summary(self) -> None:
         pos = CosmicGeometry().galactic_position()
         assert pos["arm"] == "Orion-Cygnus"
         assert pos["distance_from_center_ly"] == 26000
@@ -239,7 +241,7 @@ class TestGalacticPosition:
 class TestCosmicGeometryPerformance:
     """Transforms and alignment scans run per astrological query; keep them cheap."""
 
-    def test_transform_and_alignment_budget(self):
+    def test_transform_and_alignment_budget(self) -> None:
         cg = CosmicGeometry()
         start = time.perf_counter()
         for i in range(2_000):

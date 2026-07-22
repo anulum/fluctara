@@ -9,9 +9,10 @@
 from __future__ import annotations
 
 from fluctara.globalexp.suite import GlobalExpansionSuite
+from tests.unit._optional import must
 
 
-def test_list_regions():
+def test_list_regions() -> None:
     eng = GlobalExpansionSuite()
     regions = eng.list_regions()
     assert len(regions) == 12
@@ -20,7 +21,7 @@ def test_list_regions():
     assert "eu_west" in names
 
 
-def test_get_region():
+def test_get_region() -> None:
     eng = GlobalExpansionSuite()
     r = eng.get_region("eu_west")
     assert r is not None
@@ -29,7 +30,7 @@ def test_get_region():
     assert eng.get_region("nonexistent") is None
 
 
-def test_list_frameworks():
+def test_list_frameworks() -> None:
     eng = GlobalExpansionSuite()
     fws = eng.list_frameworks()
     assert len(fws) == 6
@@ -38,7 +39,7 @@ def test_list_frameworks():
     assert "hipaa" in names
 
 
-def test_get_framework():
+def test_get_framework() -> None:
     eng = GlobalExpansionSuite()
     fw = eng.get_framework("hipaa")
     assert fw is not None
@@ -46,15 +47,15 @@ def test_get_framework():
     assert eng.get_framework("nonexistent") is None
 
 
-def test_get_region_frameworks():
+def test_get_region_frameworks() -> None:
     eng = GlobalExpansionSuite()
-    fws = eng.get_region_frameworks("na_east")
+    fws = must(eng.get_region_frameworks("na_east"))
     assert len(fws) == 1
-    assert fws[0]["framework"] == "hipaa"
+    assert must(fws[0])["framework"] == "hipaa"
     assert eng.get_region_frameworks("nonexistent") == []
 
 
-def test_create_residency_policy():
+def test_create_residency_policy() -> None:
     eng = GlobalExpansionSuite()
     p = eng.create_residency_policy("eu_west", tier="local")
     assert p.policy_id
@@ -62,7 +63,7 @@ def test_create_residency_policy():
     assert p.storage_location == "eu_west-primary"
 
 
-def test_list_residency_policies():
+def test_list_residency_policies() -> None:
     eng = GlobalExpansionSuite()
     eng.create_residency_policy("eu_west")
     eng.create_residency_policy("na_east")
@@ -71,7 +72,7 @@ def test_list_residency_policies():
     assert len(eng.list_residency_policies(region="eu_west")) == 2
 
 
-def test_get_residency_policy():
+def test_get_residency_policy() -> None:
     eng = GlobalExpansionSuite()
     p = eng.create_residency_policy("eu_west")
     result = eng.get_residency_policy(p.policy_id)
@@ -79,7 +80,7 @@ def test_get_residency_policy():
     assert eng.get_residency_policy("nonexistent") is None
 
 
-def test_add_partner():
+def test_add_partner() -> None:
     eng = GlobalExpansionSuite()
     p = eng.add_partner(
         "eu_west",
@@ -91,7 +92,7 @@ def test_add_partner():
     assert p.certified is False
 
 
-def test_certify_partner():
+def test_certify_partner() -> None:
     eng = GlobalExpansionSuite()
     p = eng.add_partner("eu_west", "EC")
     certified = eng.certify_partner(p.partner_id)
@@ -101,7 +102,7 @@ def test_certify_partner():
     assert eng.certify_partner("nonexistent") is None
 
 
-def test_list_partners():
+def test_list_partners() -> None:
     eng = GlobalExpansionSuite()
     eng.add_partner("eu_west", "A")
     eng.add_partner("na_east", "B")
@@ -109,7 +110,7 @@ def test_list_partners():
     assert len(eng.list_partners(region="eu_west")) == 1
 
 
-def test_create_document():
+def test_create_document() -> None:
     eng = GlobalExpansionSuite()
     doc = eng.create_document(
         "eu_west",
@@ -123,7 +124,7 @@ def test_create_document():
     assert doc.version == "2.0"
 
 
-def test_list_documents():
+def test_list_documents() -> None:
     eng = GlobalExpansionSuite()
     eng.create_document("eu_west", "dpa", "DPA")
     eng.create_document("eu_west", "consent", "Consent")
@@ -133,7 +134,7 @@ def test_list_documents():
     assert len(eng.list_documents(doc_type="baa")) == 1
 
 
-def test_create_deployment():
+def test_create_deployment() -> None:
     eng = GlobalExpansionSuite()
     dep = eng.create_deployment("eu_west", "1.0.0")
     assert dep.deployment_id
@@ -141,7 +142,7 @@ def test_create_deployment():
     assert "eu_west" in dep.endpoint
 
 
-def test_activate_deployment():
+def test_activate_deployment() -> None:
     eng = GlobalExpansionSuite()
     dep = eng.create_deployment("eu_west", "1.0.0")
     activated = eng.activate_deployment(dep.deployment_id)
@@ -151,7 +152,7 @@ def test_activate_deployment():
     assert eng.activate_deployment("nonexistent") is None
 
 
-def test_list_deployments():
+def test_list_deployments() -> None:
     eng = GlobalExpansionSuite()
     eng.create_deployment("eu_west", "1.0.0")
     eng.create_deployment("na_east", "1.0.0")

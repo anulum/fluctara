@@ -9,13 +9,14 @@
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 import pytest
 
 from fluctara.research.export import ResearchExporter
 
 
-def _sample_records():
+def _sample_records() -> Any:
     return [
         {
             "datapoint_id": "d1",
@@ -47,7 +48,7 @@ def _sample_records():
     ]
 
 
-def test_export_csv():
+def test_export_csv() -> None:
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="csv", study_id="study-001")
     assert result.format == "csv"
@@ -59,14 +60,14 @@ def test_export_csv():
     assert "0.72" in text
 
 
-def test_export_csv_empty():
+def test_export_csv_empty() -> None:
     exporter = ResearchExporter()
     result = exporter.export([], fmt="csv", study_id="empty")
     assert result.record_count == 0
     assert result.byte_size == 0
 
 
-def test_export_json():
+def test_export_json() -> None:
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="json", study_id="study-002")
     assert result.format == "json"
@@ -79,13 +80,13 @@ def test_export_json():
     assert len(payload["data"]) == 3
 
 
-def test_export_metric_filter():
+def test_export_metric_filter() -> None:
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="csv", metric="evs_avg")
     assert result.record_count == 2
 
 
-def test_export_hdf5_or_fallback():
+def test_export_hdf5_or_fallback() -> None:
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="hdf5", study_id="study-003")
     assert result.format in ("hdf5", "hdf5_fallback")
@@ -93,7 +94,7 @@ def test_export_hdf5_or_fallback():
     assert result.byte_size > 0
 
 
-def test_available_formats():
+def test_available_formats() -> None:
     exporter = ResearchExporter()
     fmts = exporter.available_formats()
     assert "csv" in fmts
@@ -107,7 +108,7 @@ def test_available_formats():
 # ---------------------------------------------------------------------------
 
 
-def _hdf5_records():
+def _hdf5_records() -> Any:
     return [
         {"id": "d1", "metric": "evs", "value": 0.72, "label": "good"},
         {"id": "d2", "metric": "evs", "value": 0.85, "label": "great"},
@@ -115,7 +116,7 @@ def _hdf5_records():
     ]
 
 
-def test_export_hdf5_with_h5py():
+def test_export_hdf5_with_h5py() -> None:
     """Real HDF5 write when h5py is installed — numeric + string datasets."""
     pytest.importorskip("h5py")
     exporter = ResearchExporter()
@@ -126,7 +127,7 @@ def test_export_hdf5_with_h5py():
     assert result.filename == "study_h5.h5"
 
 
-def test_export_hdf5_empty_with_h5py():
+def test_export_hdf5_empty_with_h5py() -> None:
     """Empty records through the real h5py path (early-return branch)."""
     pytest.importorskip("h5py")
     exporter = ResearchExporter()
@@ -136,7 +137,7 @@ def test_export_hdf5_empty_with_h5py():
     assert result.filename == "empty_h5.h5"
 
 
-def test_export_hdf5_string_columns_with_h5py():
+def test_export_hdf5_string_columns_with_h5py() -> None:
     """All-string columns exercise the h5py string-dtype dataset branch."""
     pytest.importorskip("h5py")
     exporter = ResearchExporter()
@@ -146,7 +147,7 @@ def test_export_hdf5_string_columns_with_h5py():
     assert result.record_count == 2
 
 
-def test_export_hdf5_none_values_numeric_with_h5py():
+def test_export_hdf5_none_values_numeric_with_h5py() -> None:
     """None entries in a numeric column are substituted with NaN."""
     pytest.importorskip("h5py")
     exporter = ResearchExporter()
@@ -156,7 +157,7 @@ def test_export_hdf5_none_values_numeric_with_h5py():
     assert result.record_count == 2
 
 
-def test_export_hdf5_fallback_without_h5py():
+def test_export_hdf5_fallback_without_h5py() -> None:
     """With h5py hidden, _to_hdf5 falls back to the JSON exporter."""
     exporter = ResearchExporter()
     real_h5py = sys.modules.get("h5py")
@@ -174,7 +175,7 @@ def test_export_hdf5_fallback_without_h5py():
             sys.modules.pop("h5py", None)
 
 
-def test_available_formats_without_h5py():
+def test_available_formats_without_h5py() -> None:
     """available_formats reports hdf5_fallback when h5py is unavailable."""
     exporter = ResearchExporter()
     real_h5py = sys.modules.get("h5py")

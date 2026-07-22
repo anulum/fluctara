@@ -23,16 +23,18 @@ from __future__ import annotations
 
 import threading
 import time
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
 from fluctara.sessions.orchestrator import SessionOrchestrator
+from tests.unit._optional import must
 
 
-def _default_config(**overrides) -> StartSessionRequest:
-    defaults = {
+def _default_config(**overrides: object) -> StartSessionRequest:
+    defaults: dict[str, Any] = {
         "goal": SessionGoal.RELAX,
         "baseline_duration_s": 0.05,
         "target_duration_s": 0.1,
@@ -42,7 +44,7 @@ def _default_config(**overrides) -> StartSessionRequest:
     return StartSessionRequest(**defaults)
 
 
-def _mock_evs():
+def _mock_evs() -> Any:
     evs = MagicMock()
     evs.add_sample = MagicMock(return_value=None)
     evs.add_baseline_sample = MagicMock()
@@ -56,7 +58,7 @@ def _mock_evs():
     return evs
 
 
-def _mock_coordinator():
+def _mock_coordinator() -> Any:
     coord = MagicMock()
     coord.configure = MagicMock()
     coord.start = MagicMock()
@@ -65,7 +67,7 @@ def _mock_coordinator():
     return coord
 
 
-def _mock_outcome_tracker():
+def _mock_outcome_tracker() -> Any:
     tracker = MagicMock()
     tracker.list_recent = MagicMock(return_value=[])
     tracker.record = MagicMock(
@@ -80,7 +82,7 @@ def _mock_outcome_tracker():
     return tracker
 
 
-def _mock_recommender():
+def _mock_recommender() -> Any:
     rec = MagicMock()
     rec.recommend = MagicMock(
         return_value=[{"protocol_id": "deep_focus", "reason": "Strong EVS", "confidence": 0.8}]
@@ -91,20 +93,20 @@ def _mock_recommender():
     return rec
 
 
-def _eeg_data():
+def _eeg_data() -> Any:
     return {"eeg_channels": [[0.5, 0.6, 0.7]]}
 
 
 # -- State lifecycle --
 
 
-def test_initial_state_is_idle():
+def test_initial_state_is_idle() -> None:
     orch = SessionOrchestrator()
     assert orch.state == SessionState.IDLE
     assert orch.session_id is None
 
 
-def test_start_transitions_to_baseline():
+def test_start_transitions_to_baseline() -> None:
     orch = SessionOrchestrator()
     result = orch.start(_default_config())
     assert result["state"] == "baseline"
@@ -112,14 +114,14 @@ def test_start_transitions_to_baseline():
     assert result["session_id"] is not None
 
 
-def test_start_from_non_idle_raises():
+def test_start_from_non_idle_raises() -> None:
     orch = SessionOrchestrator()
     orch.start(_default_config())
     with pytest.raises(RuntimeError, match="Cannot start from state baseline"):
         orch.start(_default_config())
 
 
-def test_baseline_feeds_evs_samples():
+def test_baseline_feeds_evs_samples() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     orch.configure(evs=evs)
@@ -128,7 +130,7 @@ def test_baseline_feeds_evs_samples():
     assert evs.add_baseline_sample.call_count == 3
 
 
-def test_baseline_completes_after_duration():
+def test_baseline_completes_after_duration() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     coord = _mock_coordinator()
@@ -136,12 +138,12 @@ def test_baseline_completes_after_duration():
     orch.start(_default_config(baseline_duration_s=0.01))
     time.sleep(0.02)
     event = orch.tick(_eeg_data())
-    assert event["state"] == "adapting"
+    assert must(event)["state"] == "adapting"
     assert orch.state == SessionState.ADAPTING
     evs.finalize_baseline.assert_called_once()
 
 
-def test_baseline_stores_powers():
+def test_baseline_stores_powers() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     orch.configure(evs=evs, coordinator=_mock_coordinator())
@@ -151,7 +153,7 @@ def test_baseline_stores_powers():
     assert orch._baseline_powers == {"alpha": 0.5, "theta": 0.3}
 
 
-def test_protocol_auto_selection_from_goal():
+def test_protocol_auto_selection_from_goal() -> None:
     orch = SessionOrchestrator()
     orch.configure(coordinator=_mock_coordinator())
     orch.start(_default_config(goal=SessionGoal.FOCUS, baseline_duration_s=0.01))
@@ -160,7 +162,7 @@ def test_protocol_auto_selection_from_goal():
     assert orch._protocol_id == "deep_focus"
 
 
-def test_protocol_explicit_selection():
+def test_protocol_explicit_selection() -> None:
     orch = SessionOrchestrator()
     orch.configure(coordinator=_mock_coordinator())
     orch.start(_default_config(protocol_id="custom_proto", baseline_duration_s=0.01))
@@ -169,7 +171,7 @@ def test_protocol_explicit_selection():
     assert orch._protocol_id == "custom_proto"
 
 
-def test_protocol_selection_via_recommender():
+def test_protocol_selection_via_recommender() -> None:
     orch = SessionOrchestrator()
     rec = _mock_recommender()
     tracker = _mock_outcome_tracker()
@@ -185,7 +187,7 @@ def test_protocol_selection_via_recommender():
     rec.recommend.assert_called_once()
 
 
-def test_adapting_to_entraining_on_first_evs():
+def test_adapting_to_entraining_on_first_evs() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 42.0})
@@ -194,18 +196,18 @@ def test_adapting_to_entraining_on_first_evs():
     time.sleep(0.02)
     orch.tick(_eeg_data())  # baseline -> adapting
     event = orch.tick(_eeg_data())  # adapting -> entraining
-    assert event["state"] == "entraining"
-    assert event["evs_score"] == 42.0
+    assert must(event)["state"] == "entraining"
+    assert must(event)["evs_score"] == 42.0
     assert orch.state == SessionState.ENTRAINING
 
 
-def test_entraining_records_evs_scores():
+def test_entraining_records_evs_scores() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     call_count = [0]
     scores = [None, {"evs_score": 50.0}, {"evs_score": 65.0}]
 
-    def add_sample_side_effect(v):
+    def add_sample_side_effect(v: Any) -> Any:
         idx = min(call_count[0], len(scores) - 1)
         call_count[0] += 1
         return scores[idx]
@@ -220,7 +222,7 @@ def test_entraining_records_evs_scores():
     assert len(orch._evs_scores) >= 1
 
 
-def test_entraining_counts_adaptations():
+def test_entraining_counts_adaptations() -> None:
     orch = SessionOrchestrator()
     coord = _mock_coordinator()
     coord.on_data = MagicMock(return_value={"action": "adjust_frequency:12"})
@@ -235,7 +237,7 @@ def test_entraining_counts_adaptations():
     assert orch._adaptation_count >= 1
 
 
-def test_entraining_to_cooldown_after_duration():
+def test_entraining_to_cooldown_after_duration() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
@@ -247,12 +249,12 @@ def test_entraining_to_cooldown_after_duration():
     orch.tick(_eeg_data())  # adapting -> entraining
     time.sleep(0.03)
     event = orch.tick(_eeg_data())  # entraining -> cooldown
-    assert event["state"] == "cooldown"
+    assert must(event)["state"] == "cooldown"
     assert orch.state == SessionState.COOLDOWN
     coord.stop.assert_called_once()
 
 
-def test_cooldown_to_complete():
+def test_cooldown_to_complete() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
@@ -264,8 +266,8 @@ def test_cooldown_to_complete():
     time.sleep(0.02)
     orch.tick(_eeg_data())  # entraining -> cooldown
     time.sleep(0.02)
-    event = orch.tick(_eeg_data())  # cooldown -> complete
-    assert event["state"] == "complete"
+    event = must(orch.tick(_eeg_data()))  # cooldown -> complete
+    assert must(event)["state"] == "complete"
     assert "evs_grade" in event
     assert orch.state == SessionState.IDLE  # cleanup resets to idle
 
@@ -273,7 +275,7 @@ def test_cooldown_to_complete():
 # -- Abort --
 
 
-def test_abort_from_entraining():
+def test_abort_from_entraining() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
@@ -288,7 +290,7 @@ def test_abort_from_entraining():
     assert orch.state == SessionState.IDLE
 
 
-def test_abort_from_idle_is_noop():
+def test_abort_from_idle_is_noop() -> None:
     orch = SessionOrchestrator()
     result = orch.abort()
     assert result["state"] == "idle"
@@ -297,7 +299,7 @@ def test_abort_from_idle_is_noop():
 # -- Status and telemetry --
 
 
-def test_status_reflects_state():
+def test_status_reflects_state() -> None:
     orch = SessionOrchestrator()
     s = orch.status()
     assert s["state"] == "idle"
@@ -308,7 +310,7 @@ def test_status_reflects_state():
     assert s["session_id"] is not None
 
 
-def test_telemetry_accumulates():
+def test_telemetry_accumulates() -> None:
     orch = SessionOrchestrator()
     orch.configure(coordinator=_mock_coordinator())
     orch.start(_default_config(baseline_duration_s=999))
@@ -322,7 +324,7 @@ def test_telemetry_accumulates():
 # -- Finalization with persistence --
 
 
-def test_finalize_records_outcome():
+def test_finalize_records_outcome() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 60.0})
@@ -343,7 +345,7 @@ def test_finalize_records_outcome():
     tracker.record.assert_called_once()
 
 
-def test_finalize_includes_recommendations():
+def test_finalize_includes_recommendations() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 60.0})
@@ -363,24 +365,24 @@ def test_finalize_includes_recommendations():
     orch.tick(_eeg_data())
     time.sleep(0.02)
     summary = orch.tick(_eeg_data())
-    assert summary["state"] == "complete"
-    assert len(summary["recommendations"]) > 0
-    assert "strengths" in summary["insights"]
+    assert must(summary)["state"] == "complete"
+    assert len(must(summary)["recommendations"]) > 0
+    assert "strengths" in must(summary)["insights"]
 
 
 # -- Graceful degradation --
 
 
-def test_graceful_without_evs():
+def test_graceful_without_evs() -> None:
     orch = SessionOrchestrator()
     orch.configure(coordinator=_mock_coordinator())
     orch.start(_default_config(baseline_duration_s=0.01, target_duration_s=0.01, cooldown_s=0.01))
     time.sleep(0.02)
     event = orch.tick(_eeg_data())
-    assert event["state"] in ("adapting", "baseline")
+    assert must(event)["state"] in ("adapting", "baseline")
 
 
-def test_graceful_without_any_subsystems():
+def test_graceful_without_any_subsystems() -> None:
     orch = SessionOrchestrator()
     orch.start(_default_config(baseline_duration_s=0.01))
     time.sleep(0.02)
@@ -391,7 +393,7 @@ def test_graceful_without_any_subsystems():
 # -- Device fallback --
 
 
-def test_synthetic_device_fallback():
+def test_synthetic_device_fallback() -> None:
     orch = SessionOrchestrator()
     dm = MagicMock()
     dm.connect = MagicMock(return_value={"device_id": "test123"})
@@ -403,14 +405,14 @@ def test_synthetic_device_fallback():
 # -- Thread safety --
 
 
-def test_thread_safety():
+def test_thread_safety() -> None:
     orch = SessionOrchestrator()
     orch.configure(coordinator=_mock_coordinator())
     orch.start(_default_config(baseline_duration_s=999))
 
     errors = []
 
-    def worker():
+    def worker() -> Any:
         try:
             for _ in range(20):
                 orch.tick(_eeg_data())
@@ -425,7 +427,7 @@ def test_thread_safety():
     assert not errors
 
 
-def test_telemetry_capped():
+def test_telemetry_capped() -> None:
     orch = SessionOrchestrator()
     orch.start(_default_config(baseline_duration_s=999))
     for _ in range(SessionOrchestrator.MAX_TELEMETRY + 100):
@@ -436,7 +438,7 @@ def test_telemetry_capped():
 # -- Subsystem wiring: Lazarus in tick --
 
 
-def _get_to_entraining(orch):
+def _get_to_entraining(orch: Any) -> Any:
     """Drive orchestrator to ENTRAINING state."""
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0, "beat_hz": 10.0})
@@ -448,30 +450,30 @@ def _get_to_entraining(orch):
     return evs
 
 
-def test_lazarus_called_in_entraining():
+def test_lazarus_called_in_entraining() -> None:
     orch = SessionOrchestrator()
     lazarus = MagicMock()
     lazarus.session = MagicMock()  # active session
     lazarus.update = MagicMock(return_value={"phase": 0.5, "coherence": 0.7})
     orch.configure(lazarus=lazarus)
     _get_to_entraining(orch)
-    event = orch.tick({"eeg_channels": [[0.5]], "coherence": 0.6})
+    event = must(orch.tick({"eeg_channels": [[0.5]], "coherence": 0.6}))
     lazarus.update.assert_called()
     assert "lazarus" in event
 
 
-def test_lazarus_not_called_when_no_session():
+def test_lazarus_not_called_when_no_session() -> None:
     orch = SessionOrchestrator()
     lazarus = MagicMock()
     lazarus.session = None  # no active healing session
     orch.configure(lazarus=lazarus)
     _get_to_entraining(orch)
-    event = orch.tick(_eeg_data())
+    event = must(orch.tick(_eeg_data()))
     lazarus.update.assert_not_called()
     assert "lazarus" not in event
 
 
-def test_vibrana_called_in_entraining():
+def test_vibrana_called_in_entraining() -> None:
     orch = SessionOrchestrator()
     vibrana = MagicMock()
     vibrana.sync_with_entrainment = MagicMock(
@@ -479,25 +481,25 @@ def test_vibrana_called_in_entraining():
     )
     orch.configure(vibrana=vibrana)
     _get_to_entraining(orch)
-    event = orch.tick(_eeg_data())
+    event = must(orch.tick(_eeg_data()))
     vibrana.sync_with_entrainment.assert_called()
     assert "vibrana" in event
 
 
-def test_spaceweather_in_entraining_telemetry():
+def test_spaceweather_in_entraining_telemetry() -> None:
     from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
     orch = SessionOrchestrator()
     sw = SpaceWeatherSimulator()
     orch.configure(spaceweather=sw)
     _get_to_entraining(orch)
-    event = orch.tick(_eeg_data())
+    event = must(orch.tick(_eeg_data()))
     assert "spaceweather" in event
-    assert "kp" in event["spaceweather"]
-    assert "schumann_hz" in event["spaceweather"]
+    assert "kp" in must(event)["spaceweather"]
+    assert "schumann_hz" in must(event)["spaceweather"]
 
 
-def test_cgm_in_entraining_with_readings():
+def test_cgm_in_entraining_with_readings() -> None:
     from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
     orch = SessionOrchestrator()
@@ -512,24 +514,24 @@ def test_cgm_in_entraining_with_readings():
             ],
         }
     )
-    assert "cgm" in event
-    assert event["cgm"]["action"] == "continue"
+    assert "cgm" in must(event)
+    assert must(event)["cgm"]["action"] == "continue"
 
 
-def test_cgm_in_entraining_without_readings():
+def test_cgm_in_entraining_without_readings() -> None:
     from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
     orch = SessionOrchestrator()
     orch.configure(cgm=CGMReportBuilder())
     _get_to_entraining(orch)
     event = orch.tick(_eeg_data())  # no cgm_readings in data
-    assert "cgm" not in event  # omitted when no readings
+    assert "cgm" not in must(event)  # omitted when no readings
 
 
 # -- Subsystem wiring: finalize insights --
 
 
-def _run_full_session(orch, **extra_config):
+def _run_full_session(orch: Any, **extra_config: object) -> Any:
     """Drive orchestrator through complete lifecycle."""
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 60.0})
@@ -550,7 +552,7 @@ def _run_full_session(orch, **extra_config):
     return orch.tick(_eeg_data())  # cooldown → complete
 
 
-def test_finalize_temporal_evs_trend():
+def test_finalize_temporal_evs_trend() -> None:
     orch = SessionOrchestrator()
     temporal = MagicMock()
     temporal.ingest = MagicMock()
@@ -562,7 +564,7 @@ def test_finalize_temporal_evs_trend():
     assert "evs_trend" in summary["insights"]
 
 
-def test_finalize_merges_internal_and_recommender_insights():
+def test_finalize_merges_internal_and_recommender_insights() -> None:
     # With a recommender present, finalize used to *reassign* the insights dict,
     # discarding subsystem keys built earlier (here evs_trend). Both the internal
     # key and the recommender's keys must survive the merge.
@@ -582,7 +584,7 @@ def test_finalize_merges_internal_and_recommender_insights():
     assert len(summary["recommendations"]) > 0
 
 
-def test_finalize_atlas_chakra_insights():
+def test_finalize_atlas_chakra_insights() -> None:
     orch = SessionOrchestrator()
     atlas = MagicMock()
     atlas.scpn_layer_to_chakra = MagicMock(
@@ -593,7 +595,7 @@ def test_finalize_atlas_chakra_insights():
     assert len(summary["insights"]["chakra_activations"]) == 7
 
 
-def test_finalize_sleep_circadian():
+def test_finalize_sleep_circadian() -> None:
     orch = SessionOrchestrator()
     sleep = MagicMock()
     sleep.circadian_recommend = MagicMock(
@@ -604,7 +606,7 @@ def test_finalize_sleep_circadian():
     assert "circadian_recommendation" in summary["insights"]
 
 
-def test_finalize_wellness_risk():
+def test_finalize_wellness_risk() -> None:
     orch = SessionOrchestrator()
     wellness = MagicMock()
     wellness.assess_risk = MagicMock(return_value={"risk_level": "low", "score": 0.15})
@@ -613,7 +615,7 @@ def test_finalize_wellness_risk():
     assert "wellness_risk" in summary["insights"]
 
 
-def test_finalize_predictive_forecast():
+def test_finalize_predictive_forecast() -> None:
     orch = SessionOrchestrator()
     predictive = MagicMock()
     predictive.forecast_outcome = MagicMock(return_value={"predicted_evs": 65.0})
@@ -622,7 +624,7 @@ def test_finalize_predictive_forecast():
     assert "predicted_next_evs" in summary["insights"]
 
 
-def test_finalize_gamification_xp():
+def test_finalize_gamification_xp() -> None:
     orch = SessionOrchestrator()
     gam = MagicMock()
     gam.award_session_xp = MagicMock(return_value={"xp": 120, "level_up": False})
@@ -631,7 +633,7 @@ def test_finalize_gamification_xp():
     assert "xp_awarded" in summary["insights"]
 
 
-def test_finalize_spaceweather_snapshot():
+def test_finalize_spaceweather_snapshot() -> None:
     from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
     orch = SessionOrchestrator()
@@ -643,7 +645,7 @@ def test_finalize_spaceweather_snapshot():
     assert "recommendations" in sw
 
 
-def test_finalize_cgm_availability():
+def test_finalize_cgm_availability() -> None:
     from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
     orch = SessionOrchestrator()
@@ -651,7 +653,7 @@ def test_finalize_cgm_availability():
     assert summary["insights"].get("cgm_available") is True
 
 
-def test_finalize_lazarus_end_session():
+def test_finalize_lazarus_end_session() -> None:
     orch = SessionOrchestrator()
     lazarus = MagicMock()
     lazarus.session = MagicMock()
@@ -665,7 +667,7 @@ def test_finalize_lazarus_end_session():
 # -- Protocol selection: all paths --
 
 
-def test_protocol_voiceai_digital_twin():
+def test_protocol_voiceai_digital_twin() -> None:
     orch = SessionOrchestrator()
     voiceai = MagicMock()
     voiceai.get_twin = MagicMock(return_value={"recommended_protocol": "mood_uplift"})
@@ -676,7 +678,7 @@ def test_protocol_voiceai_digital_twin():
     assert orch._protocol_id == "mood_uplift"
 
 
-def test_protocol_spaceweather_storm_override():
+def test_protocol_spaceweather_storm_override() -> None:
     from fluctara.spaceweather.simulator import (
         KpIndex,
         SchumannResonance,
@@ -709,7 +711,7 @@ def test_protocol_spaceweather_storm_override():
     assert orch._protocol_id == "grounding_earth"
 
 
-def test_protocol_explicit_overrides_everything():
+def test_protocol_explicit_overrides_everything() -> None:
     """Explicit protocol_id should override VoiceAI, SpaceWeather, recommender."""
     from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
@@ -730,7 +732,7 @@ def test_protocol_explicit_overrides_everything():
 # -- All 19 subsystem slots --
 
 
-def test_all_19_subsystem_slots():
+def test_all_19_subsystem_slots() -> None:
     orch = SessionOrchestrator()
     expected = [
         "_evs",
@@ -758,7 +760,7 @@ def test_all_19_subsystem_slots():
         assert getattr(orch, slot) is None, f"Slot {slot} should be None by default"
 
 
-def test_configure_sets_all_subsystems():
+def test_configure_sets_all_subsystems() -> None:
     orch = SessionOrchestrator()
     mocks = {
         "evs": MagicMock(),
@@ -789,14 +791,14 @@ def test_configure_sets_all_subsystems():
 # -- tick in a non-driving state --
 
 
-def test_tick_in_idle_returns_none():
+def test_tick_in_idle_returns_none() -> None:
     assert SessionOrchestrator().tick(_eeg_data()) is None
 
 
 # -- Protocol selection: fallback branches --
 
 
-def test_protocol_spaceweather_exception_falls_through():
+def test_protocol_spaceweather_exception_falls_through() -> None:
     orch = SessionOrchestrator()
     sw = MagicMock()
     sw.get_current = MagicMock(side_effect=RuntimeError("boom"))
@@ -807,7 +809,7 @@ def test_protocol_spaceweather_exception_falls_through():
     assert orch._protocol_id == "deep_focus"
 
 
-def test_protocol_voiceai_twin_without_recommendation():
+def test_protocol_voiceai_twin_without_recommendation() -> None:
     orch = SessionOrchestrator()
     voiceai = MagicMock()
     voiceai.get_twin = MagicMock(return_value={})
@@ -818,7 +820,7 @@ def test_protocol_voiceai_twin_without_recommendation():
     assert orch._protocol_id == "deep_focus"
 
 
-def test_protocol_voiceai_exception_falls_through():
+def test_protocol_voiceai_exception_falls_through() -> None:
     orch = SessionOrchestrator()
     voiceai = MagicMock()
     voiceai.get_twin = MagicMock(side_effect=RuntimeError("boom"))
@@ -829,7 +831,7 @@ def test_protocol_voiceai_exception_falls_through():
     assert orch._protocol_id == "instant_calm"
 
 
-def test_protocol_recommender_empty_falls_back_to_goal():
+def test_protocol_recommender_empty_falls_back_to_goal() -> None:
     orch = SessionOrchestrator()
     rec = MagicMock()
     rec.recommend = MagicMock(return_value=[])
@@ -845,7 +847,7 @@ def test_protocol_recommender_empty_falls_back_to_goal():
 # -- Entraining: branches without coordinator / score / via exceptions --
 
 
-def _drive_to_entraining(orch, **extra):
+def _drive_to_entraining(orch: Any, **extra: object) -> Any:
     """Drive to ENTRAINING with a scoring EVS and optional extra subsystems.
 
     No coordinator is configured unless one is passed in ``extra``.
@@ -860,56 +862,56 @@ def _drive_to_entraining(orch, **extra):
     return evs
 
 
-def test_entraining_without_coordinator():
+def test_entraining_without_coordinator() -> None:
     orch = SessionOrchestrator()
     _drive_to_entraining(orch)
     event = orch.tick(_eeg_data())
-    assert event["state"] == "entraining"
+    assert must(event)["state"] == "entraining"
 
 
-def test_entraining_without_evs_score():
+def test_entraining_without_evs_score() -> None:
     orch = SessionOrchestrator()
     evs = _drive_to_entraining(orch)
     evs.add_sample = MagicMock(return_value=None)
     event = orch.tick(_eeg_data())
-    assert event["state"] == "entraining"
+    assert must(event)["state"] == "entraining"
 
 
-def test_entraining_spaceweather_exception_suppressed():
+def test_entraining_spaceweather_exception_suppressed() -> None:
     orch = SessionOrchestrator()
     sw = MagicMock()
     sw.get_current = MagicMock(side_effect=RuntimeError("boom"))
     _drive_to_entraining(orch, spaceweather=sw)
-    event = orch.tick(_eeg_data())
+    event = must(orch.tick(_eeg_data()))
     assert "spaceweather" not in event
 
 
-def test_entraining_cgm_summary_none_omitted():
+def test_entraining_cgm_summary_none_omitted() -> None:
     orch = SessionOrchestrator()
     cgm = MagicMock()
     cgm.summarize = MagicMock(return_value=None)
     _drive_to_entraining(orch, cgm=cgm)
-    event = orch.tick({"eeg_channels": [[0.5]], "cgm_readings": [{"value_mg_dl": 100.0}]})
+    event = must(orch.tick({"eeg_channels": [[0.5]], "cgm_readings": [{"value_mg_dl": 100.0}]}))
     assert "cgm" not in event
 
 
-def test_entraining_cgm_exception_suppressed():
+def test_entraining_cgm_exception_suppressed() -> None:
     orch = SessionOrchestrator()
     cgm = MagicMock()
     cgm.summarize = MagicMock(side_effect=RuntimeError("boom"))
     _drive_to_entraining(orch, cgm=cgm)
-    event = orch.tick({"eeg_channels": [[0.5]], "cgm_readings": [{"value_mg_dl": 100.0}]})
+    event = must(orch.tick({"eeg_channels": [[0.5]], "cgm_readings": [{"value_mg_dl": 100.0}]}))
     assert "cgm" not in event
 
 
-def test_feed_data_without_eeg_channels():
+def test_feed_data_without_eeg_channels() -> None:
     orch = SessionOrchestrator()
     _drive_to_entraining(orch)
     event = orch.tick({})
-    assert event["state"] == "entraining"
+    assert must(event)["state"] == "entraining"
 
 
-def test_feed_data_passes_hr_rr_to_bio():
+def test_feed_data_passes_hr_rr_to_bio() -> None:
     orch = SessionOrchestrator()
     bio = MagicMock()
     _drive_to_entraining(orch, bio=bio)
@@ -920,7 +922,7 @@ def test_feed_data_passes_hr_rr_to_bio():
 # -- Cooldown: no coordinator, not-yet-complete --
 
 
-def test_cooldown_without_coordinator_and_not_complete():
+def test_cooldown_without_coordinator_and_not_complete() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
@@ -932,13 +934,13 @@ def test_cooldown_without_coordinator_and_not_complete():
     time.sleep(0.02)
     orch.tick(_eeg_data())  # entraining → cooldown (no coordinator)
     event = orch.tick(_eeg_data())  # cooldown tick, not complete
-    assert event["state"] == "cooldown"
+    assert must(event)["state"] == "cooldown"
 
 
 # -- Finalize: missing evs, empty summary, persistence --
 
 
-def test_finalize_without_evs_via_abort():
+def test_finalize_without_evs_via_abort() -> None:
     orch = SessionOrchestrator()
     orch.start(_default_config(baseline_duration_s=999))
     summary = orch.abort()
@@ -946,7 +948,7 @@ def test_finalize_without_evs_via_abort():
     assert summary["evs_grade"] == "F"
 
 
-def test_finalize_empty_evs_summary_keeps_defaults():
+def test_finalize_empty_evs_summary_keeps_defaults() -> None:
     orch = SessionOrchestrator()
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
@@ -960,7 +962,7 @@ def test_finalize_empty_evs_summary_keeps_defaults():
     assert summary["evs_grade"] == "F"
 
 
-def test_finalize_persists_to_session_store():
+def test_finalize_persists_to_session_store() -> None:
     orch = SessionOrchestrator()
     store = MagicMock()
     summary = _run_full_session(orch, session_store=store)
@@ -968,7 +970,7 @@ def test_finalize_persists_to_session_store():
     store.create.assert_called_once()
 
 
-def test_finalize_subsystems_falsy_returns_omit_insights():
+def test_finalize_subsystems_falsy_returns_omit_insights() -> None:
     orch = SessionOrchestrator()
     sleep = MagicMock()
     sleep.circadian_recommend = MagicMock(return_value=None)
@@ -988,7 +990,7 @@ def test_finalize_subsystems_falsy_returns_omit_insights():
     assert "xp_awarded" not in insights
 
 
-def test_finalize_subsystems_exceptions_suppressed():
+def test_finalize_subsystems_exceptions_suppressed() -> None:
     orch = SessionOrchestrator()
     sleep = MagicMock()
     sleep.circadian_recommend = MagicMock(side_effect=RuntimeError("boom"))
@@ -1011,7 +1013,7 @@ def test_finalize_subsystems_exceptions_suppressed():
     assert summary["state"] == "complete"
 
 
-def test_cleanup_disconnects_device():
+def test_cleanup_disconnects_device() -> None:
     orch = SessionOrchestrator()
     dm = MagicMock()
     dm.connect = MagicMock(return_value={"device_id": "dev1"})

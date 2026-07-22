@@ -29,51 +29,51 @@ from fluctara.platform.membership import (
 
 
 class TestAccess:
-    def test_can_access_ordering(self):
+    def test_can_access_ordering(self) -> None:
         assert can_access(Tier.PRO, Tier.PREMIUM) is True
         assert can_access(Tier.FREE, Tier.PREMIUM) is False
         assert can_access(Tier.PREMIUM, Tier.PREMIUM) is True
 
 
 class TestFeatureGates:
-    def test_free_feature(self):
+    def test_free_feature(self) -> None:
         assert check_feature(Tier.FREE, "tab:frequencies") is True
 
-    def test_premium_feature_gated(self):
+    def test_premium_feature_gated(self) -> None:
         assert check_feature(Tier.FREE, "expert_mode") is False
         assert check_feature(Tier.PREMIUM, "expert_mode") is True
 
-    def test_enterprise_feature(self):
+    def test_enterprise_feature(self) -> None:
         assert check_feature(Tier.PRO, "white_label_sdk") is False
         assert check_feature(Tier.ENTERPRISE, "white_label_sdk") is True
 
-    def test_unknown_feature_is_open(self):
+    def test_unknown_feature_is_open(self) -> None:
         assert check_feature(Tier.FREE, "no_such_feature") is True
 
 
 class TestApiGates:
-    def test_longest_prefix_match(self):
+    def test_longest_prefix_match(self) -> None:
         assert check_api_path(Tier.FREE, "/api/v1/data") is True
         assert check_api_path(Tier.FREE, "/api/v3/coach/chat") is False
         assert check_api_path(Tier.PREMIUM, "/api/v3/coach/chat") is True
         assert check_api_path(Tier.PREMIUM, "/api/v3/scpn/live") is False
         assert check_api_path(Tier.PRO, "/api/v3/scpn/live") is True
 
-    def test_unmatched_path_defaults_to_free(self):
+    def test_unmatched_path_defaults_to_free(self) -> None:
         assert check_api_path(Tier.FREE, "/unknown/path") is True
 
 
 class TestTierInfo:
-    def test_limits_per_tier(self):
+    def test_limits_per_tier(self) -> None:
         assert get_limits(Tier.FREE).sessions_per_week == 3
         assert get_limits(Tier.PRO).expert_mode is True
 
-    def test_frontend_gates(self):
+    def test_frontend_gates(self) -> None:
         gates = get_frontend_gates()
         assert gates["tab:frequencies"] == "free"
         assert gates["tab:clinical"] == "pro"
 
-    def test_tier_info_table(self):
+    def test_tier_info_table(self) -> None:
         info = get_tier_info()
         assert len(info) == 4
         premium = next(row for row in info if row["tier"] == "premium")
@@ -82,12 +82,12 @@ class TestTierInfo:
 
 
 class TestParseTier:
-    def test_valid(self):
+    def test_valid(self) -> None:
         assert parse_tier("PRO") == Tier.PRO
 
-    def test_lowercase(self):
+    def test_lowercase(self) -> None:
         assert parse_tier("premium") == Tier.PREMIUM
 
-    def test_invalid_defaults_to_free(self):
+    def test_invalid_defaults_to_free(self) -> None:
         assert parse_tier("nonsense") == Tier.FREE
         assert parse_tier("") == Tier.FREE

@@ -21,22 +21,24 @@ ceiling (the Rust-import success block stays uncovered without a compiled build)
 
 from __future__ import annotations
 
+import pytest
+
 import fluctara.intelligence.washout as wo_mod
 from fluctara.intelligence.washout import WashoutTracker
 
 
-def test_no_data_returns_none():
+def test_no_data_returns_none() -> None:
     assert WashoutTracker().estimate_half_life() is None
 
 
-def test_no_peak_returns_none():
+def test_no_peak_returns_none() -> None:
     w = WashoutTracker()
     w.record_baseline(50, 2.0)
     w.record_baseline(40, 4.0)
     assert w.estimate_half_life() is None
 
 
-def test_decay_estimation():
+def test_decay_estimation() -> None:
     w = WashoutTracker()
     w.set_peak(80.0)
     w.record_baseline(60.0, 2.0)
@@ -47,7 +49,7 @@ def test_decay_estimation():
     assert hl > 0
 
 
-def test_too_few_valid_observations_returns_none():
+def test_too_few_valid_observations_returns_none() -> None:
     # A zero-time observation is filtered out, leaving fewer than two usable
     # points for the regression.
     w = WashoutTracker()
@@ -57,7 +59,7 @@ def test_too_few_valid_observations_returns_none():
     assert w.estimate_half_life() is None
 
 
-def test_degenerate_denominator_returns_none():
+def test_degenerate_denominator_returns_none() -> None:
     # Two observations at the SAME time make the regression denominator zero.
     w = WashoutTracker()
     w.set_peak(80.0)
@@ -66,7 +68,7 @@ def test_degenerate_denominator_returns_none():
     assert w.estimate_half_life() is None
 
 
-def test_increasing_effect_returns_none():
+def test_increasing_effect_returns_none() -> None:
     # In-range ratios that rise over time give a non-negative slope → no decay.
     w = WashoutTracker()
     w.set_peak(100.0)
@@ -75,7 +77,7 @@ def test_increasing_effect_returns_none():
     assert w.estimate_half_life() is None
 
 
-def test_effects_above_peak_are_excluded_and_return_none():
+def test_effects_above_peak_are_excluded_and_return_none() -> None:
     # Baselines above the recorded peak give ratios ≥ 1, which are excluded from
     # the log-linear fit; with none left in range the estimate is None.
     w = WashoutTracker()
@@ -85,7 +87,7 @@ def test_effects_above_peak_are_excluded_and_return_none():
     assert w.estimate_half_life() is None
 
 
-def test_estimate_half_life_delegates_to_rust(monkeypatch):
+def test_estimate_half_life_delegates_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wo_mod, "_HAS_RUST", True)
     monkeypatch.setattr(wo_mod, "_rust_half_life", lambda peak, times, effects: 12.5, raising=False)
     w = WashoutTracker()
@@ -95,7 +97,7 @@ def test_estimate_half_life_delegates_to_rust(monkeypatch):
     assert w.estimate_half_life() == 12.5
 
 
-def test_effect_remaining_with_decay():
+def test_effect_remaining_with_decay() -> None:
     w = WashoutTracker()
     w.set_peak(80.0)
     w.record_baseline(60.0, 2.0)
@@ -103,12 +105,12 @@ def test_effect_remaining_with_decay():
     assert w.effect_remaining(0.0) > 0
 
 
-def test_effect_remaining_without_half_life_is_zero():
+def test_effect_remaining_without_half_life_is_zero() -> None:
     # No estimable half-life → no remaining-effect prediction.
     assert WashoutTracker().effect_remaining(4.0) == 0.0
 
 
-def test_reset():
+def test_reset() -> None:
     w = WashoutTracker()
     w.set_peak(80.0)
     w.record_baseline(60.0, 2.0)

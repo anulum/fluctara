@@ -17,6 +17,7 @@ controller reads. An already-matching rate passes through untouched.
 from __future__ import annotations
 
 from math import gcd
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -24,7 +25,7 @@ from scipy.signal import resample_poly
 
 
 def resample_to(
-    signal: npt.NDArray[np.float64], source_rate: float, target_rate: float
+    signal: npt.NDArray[np.floating[Any]], source_rate: float, target_rate: float
 ) -> npt.NDArray[np.float64]:
     """Resample ``signal`` from ``source_rate`` to ``target_rate`` (polyphase).
 

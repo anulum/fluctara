@@ -9,31 +9,33 @@
 from __future__ import annotations
 
 import struct
+from pathlib import Path
+from typing import Any
 
 import pytest
 
 from fluctara.cli import main
 
 
-def test_no_command_shows_help(capsys):
+def test_no_command_shows_help(capsys: pytest.CaptureFixture[str]) -> None:
     ret = main([])
     assert ret == 0
     captured = capsys.readouterr()
     assert "fluctara" in captured.out
 
 
-def test_version_flag():
+def test_version_flag() -> None:
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
 
 
-def test_generate_missing_output():
+def test_generate_missing_output() -> None:
     with pytest.raises(SystemExit):
         main(["generate"])
 
 
-def test_calibrate_parses():
+def test_calibrate_parses() -> None:
     """calibrate command parses --duration without errors up to Rust import."""
     try:
         main(["calibrate", "--duration", "1"])
@@ -43,7 +45,7 @@ def test_calibrate_parses():
         raise
 
 
-def test_generate_bad_directory(tmp_path):
+def test_generate_bad_directory(tmp_path: Path) -> None:
     """generate exits 1 when output directory does not exist."""
     bad_path = str(tmp_path / "nonexistent" / "out.wav")
     try:
@@ -55,7 +57,9 @@ def test_generate_bad_directory(tmp_path):
         raise
 
 
-def test_generate_wav_honours_sample_rate_bit_depth_and_amplitude(tmp_path, monkeypatch):
+def test_generate_wav_honours_sample_rate_bit_depth_and_amplitude(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -89,13 +93,13 @@ def test_generate_wav_honours_sample_rate_bit_depth_and_amplitude(tmp_path, monk
     assert struct.unpack_from("<I", wav, 40)[0] == int(0.25 * 8000) * 2 * 3
 
 
-def test_serve_builds_app_and_starts_uvicorn(monkeypatch):
+def test_serve_builds_app_and_starts_uvicorn(monkeypatch: pytest.MonkeyPatch) -> None:
     """serve constructs the app and hands it to uvicorn (run is stubbed)."""
     import uvicorn
 
     captured: dict[str, object] = {}
 
-    def _fake_run(app, **kwargs):
+    def _fake_run(app: Any, **kwargs: object) -> Any:
         captured["app"] = app
         captured.update(kwargs)
 
@@ -107,7 +111,9 @@ def test_serve_builds_app_and_starts_uvicorn(monkeypatch):
     assert "port" in captured
 
 
-def test_generate_mixes_background_noise(tmp_path, monkeypatch, capsys):
+def test_generate_mixes_background_noise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """generate --noise adds a coloured-noise buffer to both channels."""
     from fluctara.audio import synthesizer as audio_engine_module
 

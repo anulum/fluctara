@@ -36,7 +36,7 @@ def _reset_singleton() -> Iterator[None]:
     orch_mod._orchestrator = saved
 
 
-def test_lazy_orchestrator_wires_all_subsystems():
+def test_lazy_orchestrator_wires_all_subsystems() -> None:
     orch = orch_mod._lazy_orchestrator()
     for attr in (
         "_lazarus",
@@ -54,7 +54,7 @@ def test_lazy_orchestrator_wires_all_subsystems():
         assert getattr(orch, attr) is not None, f"subsystem not wired: {attr}"
 
 
-def test_lazy_orchestrator_is_idempotent():
+def test_lazy_orchestrator_is_idempotent() -> None:
     # The second call returns the same singleton without re-wiring — exercising
     # the already-initialised branch of the lazy getter.
     first = orch_mod._lazy_orchestrator()

@@ -11,7 +11,7 @@ from __future__ import annotations
 from fluctara.datacollection.collector import DataCollector
 
 
-def test_grant_consent():
+def test_grant_consent() -> None:
     eng = DataCollector()
     c = eng.grant_consent("u1", "analytics", ip_address="1.2.3.4")
     assert c.consent_id
@@ -19,14 +19,14 @@ def test_grant_consent():
     assert c.ip_address == "1.2.3.4"
 
 
-def test_has_consent():
+def test_has_consent() -> None:
     eng = DataCollector()
     assert eng.has_consent("u1", "analytics") is False
     eng.grant_consent("u1", "analytics")
     assert eng.has_consent("u1", "analytics") is True
 
 
-def test_revoke_consent():
+def test_revoke_consent() -> None:
     eng = DataCollector()
     eng.grant_consent("u1", "research")
     assert eng.revoke_consent("u1", "research") is True
@@ -34,7 +34,7 @@ def test_revoke_consent():
     assert eng.revoke_consent("u1", "research") is False
 
 
-def test_get_consents():
+def test_get_consents() -> None:
     eng = DataCollector()
     eng.grant_consent("u1", "analytics")
     eng.grant_consent("u1", "research")
@@ -42,20 +42,20 @@ def test_get_consents():
     assert len(consents) == 2
 
 
-def test_record_outcome():
+def test_record_outcome() -> None:
     eng = DataCollector()
     o = eng.record_outcome("u1", "sess1", "focus_30", pre_score=3.0, post_score=7.0)
     assert o.outcome_id
     assert o.improvement == 4.0
 
 
-def test_record_outcome_no_scores():
+def test_record_outcome_no_scores() -> None:
     eng = DataCollector()
     o = eng.record_outcome("u1", "sess1", "sleep_45")
     assert o.improvement is None
 
 
-def test_get_outcomes():
+def test_get_outcomes() -> None:
     eng = DataCollector()
     eng.record_outcome("u1", "s1", "p1")
     eng.record_outcome("u1", "s2", "p2")
@@ -63,7 +63,7 @@ def test_get_outcomes():
     assert len(outcomes) == 2
 
 
-def test_submit_report():
+def test_submit_report() -> None:
     eng = DataCollector()
     r = eng.submit_report(
         "u1",
@@ -80,7 +80,7 @@ def test_submit_report():
     assert r.notes == "Felt great"
 
 
-def test_get_reports():
+def test_get_reports() -> None:
     eng = DataCollector()
     eng.submit_report("u1", mood=5)
     eng.submit_report("u1", mood=8)
@@ -88,7 +88,7 @@ def test_get_reports():
     assert len(reports) == 2
 
 
-def test_export_user_data():
+def test_export_user_data() -> None:
     eng = DataCollector()
     eng.grant_consent("u1", "analytics")
     eng.record_outcome("u1", "s1", "p1")
@@ -100,7 +100,7 @@ def test_export_user_data():
     assert len(export["self_reports"]) == 1
 
 
-def test_delete_user_data():
+def test_delete_user_data() -> None:
     eng = DataCollector()
     eng.grant_consent("u1", "analytics")
     eng.record_outcome("u1", "s1", "p1")
@@ -113,7 +113,7 @@ def test_delete_user_data():
     assert eng.get_outcomes("u1") == []
 
 
-def test_delete_empty_user():
+def test_delete_empty_user() -> None:
     eng = DataCollector()
     result = eng.delete_user_data("ghost")
     assert result["consents_deleted"] == 0

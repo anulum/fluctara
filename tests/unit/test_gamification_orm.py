@@ -83,7 +83,7 @@ def _run_concurrently(workers: int, work: Callable[[int], None]) -> None:
 
 
 class TestORMGamificationProgress:
-    def test_progress_defaults_and_persistence(self):
+    def test_progress_defaults_and_persistence(self) -> None:
         eng = _engine()
         p = eng.get_progress("u1")
         assert p["xp"] == 0
@@ -91,25 +91,25 @@ class TestORMGamificationProgress:
         # Second call loads the persisted record.
         assert eng.get_progress("u1")["user_id"] == "u1"
 
-    def test_add_xp_levels_up(self):
+    def test_add_xp_levels_up(self) -> None:
         eng = _engine()
         eng.add_xp("u1", 500)
         p = eng.add_xp("u1", 600)
         assert p["xp"] == 1100
         assert p["level"] == 2
 
-    def test_add_coins(self):
+    def test_add_coins(self) -> None:
         eng = _engine()
         assert eng.add_coins("u1", 100)["coins"] == 100
 
-    def test_update_streak_tracks_best(self):
+    def test_update_streak_tracks_best(self) -> None:
         eng = _engine()
         eng.update_streak("u1")
         p = eng.update_streak("u1")
         assert p["streak_days"] == 2
         assert p["streak_best"] == 2
 
-    def test_update_streak_keeps_higher_best(self):
+    def test_update_streak_keeps_higher_best(self) -> None:
         # Defensive branch: a prior best survives a lower current streak.
         eng = _engine()
         p = eng.get_progress("u1")
@@ -122,7 +122,7 @@ class TestORMGamificationProgress:
 
 
 class TestORMGamificationAchievements:
-    def test_achievements(self):
+    def test_achievements(self) -> None:
         eng = _engine()
         assert eng.check_achievements("u1", {}) == []
         assert eng.get_all_achievements() == []
@@ -130,7 +130,7 @@ class TestORMGamificationAchievements:
         assert len(eng.get_achievements("u1")) == 1
         assert len(eng.get_user_achievements("u1", {})) == 1
 
-    def test_skill_node_unlock(self):
+    def test_skill_node_unlock(self) -> None:
         eng = _engine()
         p = eng.get_progress("u1")
         assert eng.get_tree("core", []) == []
@@ -142,7 +142,7 @@ class TestORMGamificationAchievements:
 
 
 class TestORMGamificationChallenges:
-    def test_challenge_lifecycle(self):
+    def test_challenge_lifecycle(self) -> None:
         eng = _engine()
         c = eng.create_challenge({"name": "T", "goal": {"target": 10}})
         cid = c["challenge_id"]
@@ -154,7 +154,7 @@ class TestORMGamificationChallenges:
         assert len(eng.list_active_challenges()) == 1
         assert eng.get_challenge(cid)["challenge_id"] == cid
 
-    def test_challenge_not_found_raises(self):
+    def test_challenge_not_found_raises(self) -> None:
         eng = _engine()
         with pytest.raises(KeyError):
             eng.join_challenge("bad", "u")
@@ -165,14 +165,14 @@ class TestORMGamificationChallenges:
 
 
 class TestORMGamificationLeaderboard:
-    def test_global_leaderboard_sorted(self):
+    def test_global_leaderboard_sorted(self) -> None:
         eng = _engine()
         eng.update_leaderboard("u1", "xp", 300)
         eng.update_leaderboard("u2", "xp", 900)
         board = eng.get_global_leaderboard()
         assert board[0]["user_id"] == "u2"
 
-    def test_friends_leaderboard(self):
+    def test_friends_leaderboard(self) -> None:
         eng = _engine()
         eng.update_leaderboard("u1", "xp", 100)
         eng.update_leaderboard("u2", "xp", 200)
@@ -182,7 +182,7 @@ class TestORMGamificationLeaderboard:
         ids = {e["user_id"] for e in board}
         assert ids == {"u1", "u2"}
 
-    def test_rewards_and_summary(self):
+    def test_rewards_and_summary(self) -> None:
         eng = _engine()
         assert eng.get_unlockables([]) == []
         assert eng.get_partner_rewards() == []
@@ -191,12 +191,12 @@ class TestORMGamificationLeaderboard:
         summary = eng.get_summary("u1")
         assert summary["achievements_count"] == 1
 
-    def test_purchase_not_found_raises(self):
+    def test_purchase_not_found_raises(self) -> None:
         eng = _engine()
         with pytest.raises(KeyError):
             eng.purchase("u1", "bad", 100)
 
-    def test_purchase_existing_item(self):
+    def test_purchase_existing_item(self) -> None:
         eng = _engine()
         eng._store("unlockable", "item1", {"id": "item1", "cost": 50})
         result = eng.purchase("u1", "item1", 100)
@@ -264,7 +264,7 @@ class TestORMGamificationConcurrency:
 class TestORMGamificationPerformance:
     """XP awards and leaderboard updates persist on the gamification path."""
 
-    def test_xp_and_leaderboard_budget(self):
+    def test_xp_and_leaderboard_budget(self) -> None:
         eng = _engine()
         start = time.perf_counter()
         for i in range(300):

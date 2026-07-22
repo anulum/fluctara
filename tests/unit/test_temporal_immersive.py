@@ -19,7 +19,7 @@ from fluctara.temporal.analyzer import TemporalAnalyzer
 # --- TemporalAnalyzer ---
 
 
-def test_temporal_ingest_and_buffer_size():
+def test_temporal_ingest_and_buffer_size() -> None:
     eng = TemporalAnalyzer()
     assert eng.buffer_size("hrv") == 0
     for i in range(100):
@@ -27,7 +27,7 @@ def test_temporal_ingest_and_buffer_size():
     assert eng.buffer_size("hrv") == 100
 
 
-def test_temporal_detect_trend_rising():
+def test_temporal_detect_trend_rising() -> None:
     eng = TemporalAnalyzer()
     for i in range(50):
         eng.ingest("signal", float(i) * 2.0, timestamp=float(i))
@@ -36,7 +36,7 @@ def test_temporal_detect_trend_rising():
     assert trend["slope"] > 0
 
 
-def test_temporal_detect_trend_falling():
+def test_temporal_detect_trend_falling() -> None:
     eng = TemporalAnalyzer()
     for i in range(50):
         eng.ingest("signal", 100.0 - float(i) * 2.0, timestamp=float(i))
@@ -44,7 +44,7 @@ def test_temporal_detect_trend_falling():
     assert trend["direction"] == "falling"
 
 
-def test_temporal_detect_trend_stable():
+def test_temporal_detect_trend_stable() -> None:
     eng = TemporalAnalyzer()
     for i in range(50):
         eng.ingest("signal", 50.0, timestamp=float(i))
@@ -52,7 +52,7 @@ def test_temporal_detect_trend_stable():
     assert trend["direction"] == "stable"
 
 
-def test_temporal_detect_trend_insufficient_data():
+def test_temporal_detect_trend_insufficient_data() -> None:
     eng = TemporalAnalyzer()
     for i in range(5):
         eng.ingest("signal", float(i))
@@ -61,7 +61,7 @@ def test_temporal_detect_trend_insufficient_data():
     assert trend["strength"] == 0.0
 
 
-def test_temporal_detect_cycles():
+def test_temporal_detect_cycles() -> None:
     eng = TemporalAnalyzer()
     sr = 10.0
     for i in range(200):
@@ -72,14 +72,14 @@ def test_temporal_detect_cycles():
     assert len(cycles) >= 1
 
 
-def test_temporal_detect_cycles_insufficient():
+def test_temporal_detect_cycles_insufficient() -> None:
     eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("short", float(i))
     assert eng.detect_cycles("short") == []
 
 
-def test_temporal_predict():
+def test_temporal_predict() -> None:
     eng = TemporalAnalyzer()
     for i in range(100):
         eng.ingest("pred", float(i) * 0.5 + np.sin(i * 0.1), timestamp=float(i))
@@ -88,7 +88,7 @@ def test_temporal_predict():
     assert 0 < result["confidence"] < 1.0
 
 
-def test_temporal_predict_insufficient():
+def test_temporal_predict_insufficient() -> None:
     eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("short", float(i))
@@ -97,7 +97,7 @@ def test_temporal_predict_insufficient():
     assert result["confidence"] == 0.0
 
 
-def test_temporal_correlate():
+def test_temporal_correlate() -> None:
     eng = TemporalAnalyzer()
     for i in range(100):
         eng.ingest("a", float(np.sin(i * 0.1)), timestamp=float(i))
@@ -107,7 +107,7 @@ def test_temporal_correlate():
     assert abs(results[0]["coefficient"]) > 0.3
 
 
-def test_temporal_correlate_insufficient():
+def test_temporal_correlate_insufficient() -> None:
     eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("x", float(i))
@@ -115,7 +115,7 @@ def test_temporal_correlate_insufficient():
     assert eng.correlate(["x", "y"]) == []
 
 
-def test_temporal_match_templates():
+def test_temporal_match_templates() -> None:
     eng = TemporalAnalyzer()
     # Feed circadian-like pattern
     for i in range(200):
@@ -126,21 +126,21 @@ def test_temporal_match_templates():
     assert "circadian" in templates_found or "entrainment" in templates_found
 
 
-def test_temporal_match_templates_insufficient():
+def test_temporal_match_templates_insufficient() -> None:
     eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("short", float(i))
     assert eng.match_templates("short") == []
 
 
-def test_temporal_get_events_near():
+def test_temporal_get_events_near() -> None:
     eng = TemporalAnalyzer()
     date = datetime(2020, 3, 15)
     events = eng.get_events_near(date, window_days=30)
     assert any(e["id"] == "PAN_2020" for e in events)
 
 
-def test_temporal_get_events_anniversary():
+def test_temporal_get_events_anniversary() -> None:
     eng = TemporalAnalyzer()
     date = datetime(2025, 9, 15)
     events = eng.get_events_near(date, window_days=5)
@@ -151,7 +151,7 @@ def test_temporal_get_events_anniversary():
 # --- ImmersiveSuite ---
 
 
-def test_immersive_generate_noise_pink():
+def test_immersive_generate_noise_pink() -> None:
     eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("pink", duration_s=1.0, amplitude=0.5)
     assert result["color"] == "pink"
@@ -159,46 +159,46 @@ def test_immersive_generate_noise_pink():
     assert result["peak"] <= 0.5 + 0.01
 
 
-def test_immersive_generate_noise_white():
+def test_immersive_generate_noise_white() -> None:
     eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("white", duration_s=0.5)
     assert result["samples"] == 4000
 
 
-def test_immersive_generate_noise_brown():
+def test_immersive_generate_noise_brown() -> None:
     eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("brown", duration_s=0.5)
     assert result["color"] == "brown"
 
 
-def test_immersive_generate_noise_blue():
+def test_immersive_generate_noise_blue() -> None:
     eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("blue", duration_s=0.5)
     assert result["color"] == "blue"
 
 
-def test_immersive_compute_spatial_center():
+def test_immersive_compute_spatial_center() -> None:
     eng = ImmersiveSuite()
     s = eng.compute_spatial(azimuth=0.0)
     assert abs(s["itd_us"]) < 1.0
     assert abs(s["ild_db"]) < 1.0
 
 
-def test_immersive_compute_spatial_left():
+def test_immersive_compute_spatial_left() -> None:
     eng = ImmersiveSuite()
     s = eng.compute_spatial(azimuth=90.0)
     assert s["itd_us"] > 0
     assert s["gain_l"] < s["gain_r"]
 
 
-def test_immersive_compute_spatial_distance():
+def test_immersive_compute_spatial_distance() -> None:
     eng = ImmersiveSuite()
     near = eng.compute_spatial(azimuth=0.0, distance=1.0)
     far = eng.compute_spatial(azimuth=0.0, distance=5.0)
     assert near["gain_l"] > far["gain_l"]
 
 
-def test_immersive_list_journeys():
+def test_immersive_list_journeys() -> None:
     eng = ImmersiveSuite()
     journeys = eng.list_journeys()
     assert len(journeys) == 4
@@ -206,7 +206,7 @@ def test_immersive_list_journeys():
     assert "ocean" in themes and "forest" in themes
 
 
-def test_immersive_get_journey():
+def test_immersive_get_journey() -> None:
     eng = ImmersiveSuite()
     journeys = eng.list_journeys()
     jid = journeys[0]["journey_id"]
@@ -216,7 +216,7 @@ def test_immersive_get_journey():
     assert eng.get_journey("fake") is None
 
 
-def test_immersive_start_and_stop_session():
+def test_immersive_start_and_stop_session() -> None:
     eng = ImmersiveSuite()
     session = eng.start_session()
     assert session.session_id
@@ -228,12 +228,12 @@ def test_immersive_start_and_stop_session():
     assert stopped.ended_at is not None
 
 
-def test_immersive_stop_unknown_session_returns_none():
+def test_immersive_stop_unknown_session_returns_none() -> None:
     eng = ImmersiveSuite()
     assert eng.stop_session("does-not-exist") is None
 
 
-def test_immersive_list_sessions():
+def test_immersive_list_sessions() -> None:
     eng = ImmersiveSuite()
     eng.start_session()
     eng.start_session()
@@ -241,7 +241,7 @@ def test_immersive_list_sessions():
     assert len(sessions) == 2
 
 
-def test_immersive_list_sessions_owner_ids_filter():
+def test_immersive_list_sessions_owner_ids_filter() -> None:
     eng = ImmersiveSuite()
     a = eng.start_session().session_id
     b = eng.start_session().session_id
@@ -252,7 +252,7 @@ def test_immersive_list_sessions_owner_ids_filter():
     assert eng.list_sessions(owner_ids=set()) == []
 
 
-def test_immersive_get_noise_types():
+def test_immersive_get_noise_types() -> None:
     eng = ImmersiveSuite()
     types = eng.get_noise_types()
     assert len(types) == len(NoiseColor)
@@ -260,7 +260,7 @@ def test_immersive_get_noise_types():
     assert "pink" in colors and "brown" in colors
 
 
-def test_immersive_generate_noise_falls_back_to_white_spectrum():
+def test_immersive_generate_noise_falls_back_to_white_spectrum() -> None:
     # violet / grey have no dedicated shaping branch and use the white fallback.
     eng = ImmersiveSuite()
     out = eng.generate_noise("violet", duration_s=0.05, amplitude=0.2)

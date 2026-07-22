@@ -9,6 +9,9 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -20,7 +23,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def test_sweep_evicts_stale_users():
+def test_sweep_evicts_stale_users() -> None:
     # Users not seen within two reset windows are evicted so the counter maps do
     # not grow with every user_id ever seen.
     mw = QuotaManagerMiddleware(FastAPI())
@@ -59,7 +62,7 @@ class TestQuotaWiredAfterAuth:
     order through the real create_app() stack, not an isolated instance.
     """
 
-    def test_quota_is_metered_per_authenticated_user(self, monkeypatch):
+    def test_quota_is_metered_per_authenticated_user(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Shrink the free global quota so the limit is reached in a few requests.
         monkeypatch.setitem(qm.TIER_QUOTAS, "free", 3)
         client = TestClient(create_app())
@@ -77,7 +80,9 @@ class TestQuotaWiredAfterAuth:
         # bucket and Bob would already be at 429. Per-user isolation ⇒ 404.
         assert client.get(_AUTHED_PATH, headers=_bearer("bob")).status_code == 404
 
-    def test_resource_quota_is_metered_per_authenticated_user(self, monkeypatch):
+    def test_resource_quota_is_metered_per_authenticated_user(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # A path under a RESOURCE_PATHS prefix consumes a per-resource quota on top
         # of the global one. Cap audio generations at 2 for the free tier; the third
         # audio request trips the resource quota (routing 404s, but the resource is
@@ -96,7 +101,7 @@ class TestQuotaWiredAfterAuth:
         # Bob's resource counter is independent.
         assert client.get(audio_path, headers=_bearer("bob")).status_code == 404
 
-    def test_enterprise_tier_is_honoured(self, monkeypatch):
+    def test_enterprise_tier_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Free tier is capped at 1, but the enterprise user must not be limited —
         # proving request.state.tier (set by AuthMiddleware) reaches QuotaManager.
         monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
@@ -112,10 +117,10 @@ class TestQuotaWiredAfterAuth:
         assert [client.get(_AUTHED_PATH, headers=vip).status_code for _ in range(5)] == [404] * 5
 
 
-def test_quota_middleware_is_inner_of_auth_in_app():
+def test_quota_middleware_is_inner_of_auth_in_app() -> None:
     """Structural guard: in the assembled stack QuotaManager is registered inside
     AuthMiddleware. add_middleware inserts outermost-last, so the inner layer has
     the higher index in user_middleware."""
     app = create_app()
-    classes = [m.cls for m in app.user_middleware]
+    classes: list[Any] = [m.cls for m in app.user_middleware]
     assert classes.index(QuotaManagerMiddleware) > classes.index(AuthMiddleware)

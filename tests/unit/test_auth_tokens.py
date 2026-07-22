@@ -23,34 +23,34 @@ import time
 from fluctara.platform.auth import create_token, verify_token
 
 
-def test_roundtrip():
+def test_roundtrip() -> None:
     token = create_token("user123", "secret", ttl_s=3600)
     result = verify_token(token, "secret")
     assert result is not None
     assert result["user_id"] == "user123"
 
 
-def test_expired_returns_none():
+def test_expired_returns_none() -> None:
     token = create_token("user123", "secret", ttl_s=-1)
     assert verify_token(token, "secret") is None
 
 
-def test_tampered_returns_none():
+def test_tampered_returns_none() -> None:
     token = create_token("user123", "secret", ttl_s=3600)
     tampered = token[:-4] + "XXXX"
     assert verify_token(tampered, "secret") is None
 
 
-def test_wrong_secret_returns_none():
+def test_wrong_secret_returns_none() -> None:
     token = create_token("user123", "secret", ttl_s=3600)
     assert verify_token(token, "other_secret") is None
 
 
-def test_wrong_number_of_parts_returns_none():
+def test_wrong_number_of_parts_returns_none() -> None:
     assert verify_token("no-dot-here", "secret") is None
 
 
-def test_malformed_payload_passing_hmac_returns_none():
+def test_malformed_payload_passing_hmac_returns_none() -> None:
     # A payload that is not valid base64/JSON but carries a correct signature
     # passes the HMAC check and is rejected by the decode guard.
     secret = "secret"
@@ -65,7 +65,7 @@ def _signed(payload: object, secret: str = "secret") -> str:
     return f"{raw}.{sig}"
 
 
-def test_signed_payload_missing_or_wrong_claims_returns_none():
+def test_signed_payload_missing_or_wrong_claims_returns_none() -> None:
     # Valid base64/JSON with a correct signature but malformed claims must be
     # rejected (401), never raise a KeyError (500).
     now = int(time.time()) + 3600
@@ -76,7 +76,7 @@ def test_signed_payload_missing_or_wrong_claims_returns_none():
     assert verify_token(_signed(["not", "a", "dict"]), "secret") is None  # not an object
 
 
-def test_expected_type_rejects_a_mismatched_token_type():
+def test_expected_type_rejects_a_mismatched_token_type() -> None:
     # An ``mfa`` password-step challenge must not satisfy an ``access`` request
     # (token-type confusion), and vice versa.
     mfa = create_token("u", "secret", ttl_s=300, token_type="mfa")
@@ -85,14 +85,14 @@ def test_expected_type_rejects_a_mismatched_token_type():
     assert verify_token(access, "secret", expected_type="mfa") is None
 
 
-def test_expected_type_accepts_the_matching_token_type():
+def test_expected_type_accepts_the_matching_token_type() -> None:
     mfa = create_token("u", "secret", ttl_s=300, token_type="mfa")
     access = create_token("u", "secret", ttl_s=900, token_type="access")
     assert verify_token(mfa, "secret", expected_type="mfa") is not None
     assert verify_token(access, "secret", expected_type="access") is not None
 
 
-def test_expected_type_none_leaves_the_type_unconstrained():
+def test_expected_type_none_leaves_the_type_unconstrained() -> None:
     # Backwards-compatible default: no ``expected_type`` accepts any valid typ.
     mfa = create_token("u", "secret", ttl_s=300, token_type="mfa")
     result = verify_token(mfa, "secret")
@@ -100,7 +100,7 @@ def test_expected_type_none_leaves_the_type_unconstrained():
     assert result["typ"] == "mfa"
 
 
-def test_expected_access_accepts_a_legacy_token_without_a_typ_claim():
+def test_expected_access_accepts_a_legacy_token_without_a_typ_claim() -> None:
     # A signed token carrying no ``typ`` reads as ``access`` (back-compat), so it
     # still satisfies an ``access`` request.
     legacy = _signed({"sub": "u", "exp": int(time.time()) + 3600})
@@ -109,7 +109,7 @@ def test_expected_access_accepts_a_legacy_token_without_a_typ_claim():
     assert result["typ"] == "access"
 
 
-def test_payload_needing_no_base64_padding():
+def test_payload_needing_no_base64_padding() -> None:
     # Exercise the no-padding branch: build a token whose base64 payload length
     # is already a multiple of four, so verify_token skips padding restoration.
     secret = "secret"

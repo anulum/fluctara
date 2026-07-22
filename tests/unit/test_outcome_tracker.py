@@ -9,22 +9,24 @@
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
+from typing import Any
 
 from fluctara.clinical.outcomes import OutcomeTracker
 
 
-def _tracker():
+def _tracker() -> Any:
     return OutcomeTracker(":memory:")
 
 
-def test_record_outcome():
+def test_record_outcome() -> None:
     t = _tracker()
     o = t.record(protocol_id="instant_calm", duration_s=600.0, evs_grade="B", evs_avg=65.0)
     assert o.protocol_id == "instant_calm"
     assert o.evs_grade == "B"
 
 
-def test_get_by_session_id():
+def test_get_by_session_id() -> None:
     t = _tracker()
     o = t.record(protocol_id="instant_calm", duration_s=300.0)
     found = t.get(o.session_id)
@@ -32,7 +34,7 @@ def test_get_by_session_id():
     assert found.session_id == o.session_id
 
 
-def test_list_recent_ordered():
+def test_list_recent_ordered() -> None:
     t = _tracker()
     t.record(protocol_id="a", duration_s=100.0)
     t.record(protocol_id="b", duration_s=200.0)
@@ -41,7 +43,7 @@ def test_list_recent_ordered():
     assert recent[0].protocol_id == "b"
 
 
-def test_compliance_summary():
+def test_compliance_summary() -> None:
     t = _tracker()
     t.record(protocol_id="a", duration_s=600.0, evs_grade="A", evs_avg=80.0)
     t.record(protocol_id="b", duration_s=400.0, evs_grade="B", evs_avg=60.0)
@@ -52,7 +54,7 @@ def test_compliance_summary():
     assert summary["grade_distribution"]["B"] == 1
 
 
-def test_grade_distribution():
+def test_grade_distribution() -> None:
     t = _tracker()
     for g in ["A", "A", "B", "C"]:
         t.record(protocol_id="x", duration_s=100.0, evs_grade=g)
@@ -61,7 +63,7 @@ def test_grade_distribution():
     assert dist["B"] == 1
 
 
-def test_empty_tracker_defaults():
+def test_empty_tracker_defaults() -> None:
     t = _tracker()
     summary = t.compliance_summary()
     assert summary["total_sessions"] == 0
@@ -71,7 +73,7 @@ def test_empty_tracker_defaults():
 class TestOwnerScoping:
     """The owner opt-in confines reads to one user while unscoped callers see all."""
 
-    def test_record_binds_owner_and_get_is_scoped(self):
+    def test_record_binds_owner_and_get_is_scoped(self) -> None:
         t = _tracker()
         o = t.record(protocol_id="p", duration_s=100.0, user_id="alice")
         # The owner (or an unscoped internal caller) sees it; another user does not.
@@ -79,7 +81,7 @@ class TestOwnerScoping:
         assert t.get(o.session_id, user_id="bob") is None
         assert t.get(o.session_id) is not None
 
-    def test_list_recent_is_scoped(self):
+    def test_list_recent_is_scoped(self) -> None:
         t = _tracker()
         t.record(protocol_id="a", duration_s=100.0, user_id="alice")
         t.record(protocol_id="b", duration_s=200.0, user_id="bob")
@@ -88,7 +90,7 @@ class TestOwnerScoping:
         # Unscoped callers (recommender, research export) still see everything.
         assert len(t.list_recent()) == 2
 
-    def test_compliance_summary_is_scoped(self):
+    def test_compliance_summary_is_scoped(self) -> None:
         t = _tracker()
         t.record(protocol_id="a", duration_s=600.0, evs_grade="A", evs_avg=80.0, user_id="alice")
         t.record(protocol_id="b", duration_s=400.0, evs_grade="B", evs_avg=60.0, user_id="bob")
@@ -100,7 +102,7 @@ class TestOwnerScoping:
 class TestLegacyMigration:
     """A pre-ownership table gains the user_id column; legacy rows fail closed."""
 
-    def test_migration_adds_user_id_and_legacy_rows_are_invisible(self, tmp_path):
+    def test_migration_adds_user_id_and_legacy_rows_are_invisible(self, tmp_path: Path) -> None:
         db = tmp_path / "legacy.db"
         conn = sqlite3.connect(str(db))
         conn.execute(

@@ -17,27 +17,28 @@ The engine is pure in-memory state with no Rust path.
 from __future__ import annotations
 
 from fluctara.platform.cloud_sync import CloudSynchronizer
+from tests.unit._optional import must
 
 
 class TestBackups:
-    def test_backup_and_restore(self):
+    def test_backup_and_restore(self) -> None:
         eng = CloudSynchronizer()
         backup = eng.backup_session("u1", "s1", {"score": 80})
         assert backup.status.value == "synced"
         assert len(backup.checksum) == 16
         assert eng.restore_backup(backup.backup_id, "u1") == {"score": 80}
 
-    def test_restore_not_found(self):
+    def test_restore_not_found(self) -> None:
         assert CloudSynchronizer().restore_backup("bad", "u1") is None
 
-    def test_restore_rejects_a_different_user(self):
+    def test_restore_rejects_a_different_user(self) -> None:
         # The backup id is not a bearer capability: only its owner can restore it.
         eng = CloudSynchronizer()
         backup = eng.backup_session("owner", "s1", {"score": 80})
         assert eng.restore_backup(backup.backup_id, "intruder") is None
         assert eng.restore_backup(backup.backup_id, "owner") == {"score": 80}
 
-    def test_get_backups_filtered_by_user(self):
+    def test_get_backups_filtered_by_user(self) -> None:
         eng = CloudSynchronizer()
         eng.backup_session("u1", "s1", {})
         eng.backup_session("u2", "s2", {})
@@ -45,33 +46,33 @@ class TestBackups:
 
 
 class TestProtocols:
-    def test_share_and_browse(self):
+    def test_share_and_browse(self) -> None:
         eng = CloudSynchronizer()
         eng.share_protocol("u1", "Public", "d", {}, privacy="public", tags=["focus"])
         eng.share_protocol("u2", "Private", "d", {}, privacy="private")
         public = eng.browse_protocols()
         assert [p.name for p in public] == ["Public"]
 
-    def test_browse_tag_filter(self):
+    def test_browse_tag_filter(self) -> None:
         eng = CloudSynchronizer()
         eng.share_protocol("u1", "A", "d", {}, privacy="public", tags=["focus"])
         eng.share_protocol("u1", "B", "d", {}, privacy="public", tags=["sleep"])
         assert [p.name for p in eng.browse_protocols(tag="sleep")] == ["B"]
 
-    def test_download_public(self):
+    def test_download_public(self) -> None:
         eng = CloudSynchronizer()
         p = eng.share_protocol("u1", "Pub", "desc", {"hz": 10}, privacy="public")
         downloaded = eng.download_protocol(p.protocol_id)
-        assert downloaded["name"] == "Pub"
+        assert must(downloaded)["name"] == "Pub"
         assert eng._protocols[p.protocol_id].download_count == 1
 
-    def test_download_private_or_missing_returns_none(self):
+    def test_download_private_or_missing_returns_none(self) -> None:
         eng = CloudSynchronizer()
         private = eng.share_protocol("u1", "Priv", "d", {}, privacy="private")
         assert eng.download_protocol(private.protocol_id) is None
         assert eng.download_protocol("bad") is None
 
-    def test_rate_protocol(self):
+    def test_rate_protocol(self) -> None:
         eng = CloudSynchronizer()
         p = eng.share_protocol("u1", "P", "d", {}, privacy="public")
         assert eng.rate_protocol(p.protocol_id, 5.0) is True

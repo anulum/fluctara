@@ -11,19 +11,19 @@ from __future__ import annotations
 from fluctara.i18n.suite import I18nAccessibilitySuite
 
 
-def test_list_languages():
+def test_list_languages() -> None:
     eng = I18nAccessibilitySuite()
     langs = eng.list_languages()
     assert len(langs) > 0
 
 
-def test_get_language():
+def test_get_language() -> None:
     eng = I18nAccessibilitySuite()
     lang = eng.get_language("en")
     assert lang is not None
 
 
-def test_set_and_get_translation():
+def test_set_and_get_translation() -> None:
     eng = I18nAccessibilitySuite()
     eng.set_translation("greeting", "en", "Hello")
     result = eng.get_translation("greeting", "en")

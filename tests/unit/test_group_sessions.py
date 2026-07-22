@@ -8,54 +8,56 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
 
 
-def _mgr():
+def _mgr() -> Any:
     return GroupRoomManager()
 
 
-def test_create_room():
+def test_create_room() -> None:
     room = _mgr().create_room("host1", "instant_calm", 5)
     assert room.room_id is not None
     assert room.status == RoomStatus.WAITING
 
 
-def test_join_room():
+def test_join_room() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1")
     assert mgr.join_room(room.room_id, "u1", "Alice") is True
     assert len(mgr.get_room(room.room_id).participants) == 1
 
 
-def test_join_full_room():
+def test_join_full_room() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1", max_participants=1)
     mgr.join_room(room.room_id, "u1", "Alice")
     assert mgr.join_room(room.room_id, "u2", "Bob") is False
 
 
-def test_no_duplicate_join():
+def test_no_duplicate_join() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1")
     mgr.join_room(room.room_id, "u1", "Alice")
     assert mgr.join_room(room.room_id, "u1", "Alice") is False
 
 
-def test_start_room():
+def test_start_room() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1")
     assert mgr.start_room(room.room_id, "host1") is True
     assert mgr.get_room(room.room_id).status == RoomStatus.ACTIVE
 
 
-def test_start_wrong_host():
+def test_start_wrong_host() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1")
     assert mgr.start_room(room.room_id, "intruder") is False
 
 
-def test_end_room():
+def test_end_room() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1")
     mgr.start_room(room.room_id, "host1")
@@ -63,7 +65,7 @@ def test_end_room():
     assert ended.status == RoomStatus.ENDED
 
 
-def test_update_evs():
+def test_update_evs() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1")
     mgr.join_room(room.room_id, "u1", "Alice")
@@ -71,7 +73,7 @@ def test_update_evs():
     assert mgr.get_room(room.room_id).participants[0].evs_score == 75.0
 
 
-def test_group_evs_avg():
+def test_group_evs_avg() -> None:
     mgr = _mgr()
     room = mgr.create_room("host1")
     mgr.join_room(room.room_id, "u1", "A")

@@ -21,65 +21,68 @@ get_chakra/get_meridian valid-and-invalid paths to reach full coverage.
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.atlas.body_atlas import BodyAtlas
+from tests.unit._optional import must
 
 
 class TestChakras:
-    def setup_method(self):
+    def setup_method(self) -> Any:
         self.engine = BodyAtlas()
 
-    def test_seven_chakras(self):
+    def test_seven_chakras(self) -> None:
         assert len(self.engine.get_chakras()) == 7
 
-    def test_chakra_frequencies_ascending(self):
+    def test_chakra_frequencies_ascending(self) -> None:
         freqs = [c["frequency_hz"] for c in self.engine.get_chakras()]
         assert freqs == sorted(freqs), "Chakra frequencies should ascend root→crown"
 
-    def test_chakra_all_have_scpn_mapping(self):
+    def test_chakra_all_have_scpn_mapping(self) -> None:
         for ch in self.engine.get_chakras():
             assert len(ch["scpn_layers"]) > 0
             assert all(1 <= layer <= 16 for layer in ch["scpn_layers"])
 
-    def test_chakra_scpn_layers_cover_all_16(self):
+    def test_chakra_scpn_layers_cover_all_16(self) -> None:
         all_layers: set[int] = set()
         for ch in self.engine.get_chakras():
             all_layers.update(ch["scpn_layers"])
         assert all_layers == set(range(1, 17)), f"Missing layers: {set(range(1, 17)) - all_layers}"
 
-    def test_get_chakra_valid_and_invalid(self):
+    def test_get_chakra_valid_and_invalid(self) -> None:
         root = self.engine.get_chakra("root")
         assert root is not None
         assert root["name"] == "Root"
         assert self.engine.get_chakra("no_such_chakra") is None
 
-    def test_scpn_layer_to_chakra_root(self):
+    def test_scpn_layer_to_chakra_root(self) -> None:
         ch = self.engine.scpn_layer_to_chakra(1)
         assert ch is not None
         assert ch["name"] == "Root"
 
-    def test_scpn_layer_to_chakra_crown(self):
+    def test_scpn_layer_to_chakra_crown(self) -> None:
         ch = self.engine.scpn_layer_to_chakra(16)
         assert ch is not None
         assert ch["name"] == "Crown"
 
-    def test_scpn_layer_invalid(self):
+    def test_scpn_layer_invalid(self) -> None:
         assert self.engine.scpn_layer_to_chakra(99) is None
 
 
 class TestMeridians:
-    def setup_method(self):
+    def setup_method(self) -> Any:
         self.engine = BodyAtlas()
 
-    def test_twelve_meridians(self):
+    def test_twelve_meridians(self) -> None:
         assert len(self.engine.get_meridians()) == 12
 
-    def test_meridian_yin_yang_balance(self):
+    def test_meridian_yin_yang_balance(self) -> None:
         meridians = self.engine.get_meridians()
         yin = sum(1 for m in meridians if m["yin_yang"] == "yin")
         yang = sum(1 for m in meridians if m["yin_yang"] == "yang")
         assert yin == yang == 6
 
-    def test_meridian_peak_hours_cover_24h(self):
+    def test_meridian_peak_hours_cover_24h(self) -> None:
         hours: set[int] = set()
         for m in self.engine.get_meridians():
             start, end = m["peak_hour_start"], m["peak_hour_end"]
@@ -90,48 +93,48 @@ class TestMeridians:
                 hours.update(range(0, end))
         assert len(hours) == 24
 
-    def test_get_meridian_valid_and_invalid(self):
+    def test_get_meridian_valid_and_invalid(self) -> None:
         lung = self.engine.get_meridian("lung")
         assert lung is not None
         assert lung["abbreviation"] == "LU"
         assert self.engine.get_meridian("no_such_meridian") is None
 
-    def test_active_meridian_noon(self):
+    def test_active_meridian_noon(self) -> None:
         m = self.engine.active_meridian_for_hour(12)
         assert m is not None
         assert m["name"] == "Heart"
 
-    def test_active_meridian_midnight_wraps(self):
+    def test_active_meridian_midnight_wraps(self) -> None:
         # Hour 0 falls in the Gallbladder band (23→1), which wraps past midnight.
         m = self.engine.active_meridian_for_hour(0)
         assert m is not None
         assert m["name"] == "Gallbladder"
 
-    def test_active_meridian_out_of_range_hour_is_normalised(self):
+    def test_active_meridian_out_of_range_hour_is_normalised(self) -> None:
         # Hours are taken modulo 24, so 36 resolves like 12 (Heart).
-        assert self.engine.active_meridian_for_hour(36)["name"] == "Heart"
+        assert must(self.engine.active_meridian_for_hour(36))["name"] == "Heart"
 
-    def test_active_meridian_after_wrapping_band(self):
+    def test_active_meridian_after_wrapping_band(self) -> None:
         # Hour 2 makes the wrapping Gallbladder band (23→1) be tested and skipped
         # before the Liver band (1→3) matches — exercising the non-match branch
         # of the midnight-wrapping comparison.
-        assert self.engine.active_meridian_for_hour(2)["name"] == "Liver"
+        assert must(self.engine.active_meridian_for_hour(2))["name"] == "Liver"
 
 
 class TestAcupoints:
-    def setup_method(self):
+    def setup_method(self) -> Any:
         self.engine = BodyAtlas()
 
-    def test_acupoints_all_have_required_fields(self):
+    def test_acupoints_all_have_required_fields(self) -> None:
         points = self.engine.get_acupoints()
         assert len(points) >= 10
         for p in points:
             assert {"point_id", "name", "location", "indication", "meridian"} <= p.keys()
 
-    def test_acupoints_filter_by_meridian(self):
+    def test_acupoints_filter_by_meridian(self) -> None:
         li_points = self.engine.get_acupoints("LI")
         assert li_points
         assert all(p["meridian"] == "LI" for p in li_points)
 
-    def test_acupoints_filter_is_case_insensitive(self):
+    def test_acupoints_filter_is_case_insensitive(self) -> None:
         assert self.engine.get_acupoints("li") == self.engine.get_acupoints("LI")

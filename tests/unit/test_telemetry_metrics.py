@@ -29,7 +29,7 @@ from fluctara.telemetry.metrics import (
 
 
 class TestDisabled:
-    def test_no_op_without_sdk(self, monkeypatch):
+    def test_no_op_without_sdk(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(metrics_module, "HAS_PROMETHEUS", False)
         registry = MetricsRegistry()
         assert registry.enabled is False
@@ -44,10 +44,10 @@ class TestDisabled:
 
 @pytest.mark.skipif(not HAS_PROMETHEUS, reason="prometheus-client not installed")
 class TestEnabled:
-    def test_enabled_flag(self):
+    def test_enabled_flag(self) -> None:
         assert MetricsRegistry().enabled is True
 
-    def test_observe_counts_and_times(self):
+    def test_observe_counts_and_times(self) -> None:
         registry = MetricsRegistry()
         registry.observe(method="GET", route="/x", status=200, duration_s=0.01)
         registry.observe(method="GET", route="/x", status=200, duration_s=0.02)
@@ -59,7 +59,7 @@ class TestEnabled:
         assert f'{REQUESTS_TOTAL}{{method="GET",route="/x",status="200"}} 2.0' in text
         assert REQUEST_DURATION in text
 
-    def test_in_flight_gauge(self):
+    def test_in_flight_gauge(self) -> None:
         registry = MetricsRegistry()
         registry.inc_in_flight()
         registry.inc_in_flight()
@@ -67,7 +67,7 @@ class TestEnabled:
         text = registry.exposition()[0].decode()
         assert f"{REQUESTS_IN_FLIGHT} 1.0" in text
 
-    def test_exposition_content_type(self):
+    def test_exposition_content_type(self) -> None:
         registry = MetricsRegistry()
         payload, content_type = registry.exposition()
         assert isinstance(payload, bytes)

@@ -44,7 +44,7 @@ def _record(
     )
 
 
-def test_analytics_record_session():
+def test_analytics_record_session() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     rec = SessionRecord(
@@ -61,7 +61,7 @@ def test_analytics_record_session():
     db.close()
 
 
-def test_analytics_get_sessions():
+def test_analytics_get_sessions() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     for i in range(3):
@@ -71,7 +71,7 @@ def test_analytics_get_sessions():
     db.close()
 
 
-def test_analytics_create_goal():
+def test_analytics_create_goal() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     goal = eng.create_goal("u1", "focus", 10.0, unit="sessions")
@@ -82,7 +82,7 @@ def test_analytics_create_goal():
     db.close()
 
 
-def test_analytics_delete_goal():
+def test_analytics_delete_goal() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     goal = eng.create_goal("u1", "sleep", 7.0)
@@ -91,7 +91,7 @@ def test_analytics_delete_goal():
     db.close()
 
 
-def test_analytics_session_count():
+def test_analytics_session_count() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     assert eng.session_count("u1") == 0
@@ -100,7 +100,7 @@ def test_analytics_session_count():
     db.close()
 
 
-def test_analytics_get_history():
+def test_analytics_get_history() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     for i in range(2):
@@ -110,7 +110,7 @@ def test_analytics_get_history():
     db.close()
 
 
-def test_analytics_get_metrics_empty():
+def test_analytics_get_metrics_empty() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     metrics = eng.get_metrics("u1")
@@ -120,7 +120,7 @@ def test_analytics_get_metrics_empty():
     db.close()
 
 
-def test_analytics_get_metrics_with_sessions():
+def test_analytics_get_metrics_with_sessions() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     _record(eng, "s1", 1800, completed=True)
@@ -134,7 +134,7 @@ def test_analytics_get_metrics_with_sessions():
     db.close()
 
 
-def test_analytics_get_trends_insufficient():
+def test_analytics_get_trends_insufficient() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     _record(eng, "s1", 600)
@@ -144,7 +144,7 @@ def test_analytics_get_trends_insufficient():
     db.close()
 
 
-def test_analytics_get_trends_improving():
+def test_analytics_get_trends_improving() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     for i, dur in enumerate((60, 120, 900, 1800)):
@@ -155,7 +155,7 @@ def test_analytics_get_trends_improving():
     db.close()
 
 
-def test_analytics_get_trends_declining():
+def test_analytics_get_trends_declining() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     for i, dur in enumerate((1800, 900, 120, 60)):
@@ -166,7 +166,7 @@ def test_analytics_get_trends_declining():
     db.close()
 
 
-def test_analytics_get_trends_stable():
+def test_analytics_get_trends_stable() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     _record(eng, "s1", 600)
@@ -177,7 +177,7 @@ def test_analytics_get_trends_stable():
     db.close()
 
 
-def test_analytics_update_goal_found():
+def test_analytics_update_goal_found() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     goal = eng.create_goal("u1", "focus", 10.0)
@@ -188,14 +188,14 @@ def test_analytics_update_goal_found():
     db.close()
 
 
-def test_analytics_update_goal_nonexistent():
+def test_analytics_update_goal_nonexistent() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     assert eng.update_goal("u1", "no-such-goal", 5.0) is None
     db.close()
 
 
-def test_analytics_get_insights_empty():
+def test_analytics_get_insights_empty() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     insights = eng.get_insights("u1")
@@ -203,7 +203,7 @@ def test_analytics_get_insights_empty():
     db.close()
 
 
-def test_analytics_dismiss_insight_nonexistent():
+def test_analytics_dismiss_insight_nonexistent() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     assert eng.dismiss_insight("u1", "no-such-insight") is False
@@ -230,7 +230,7 @@ def _record_at(
     )
 
 
-def test_analytics_milestone_insight_persisted_at_five_sessions():
+def test_analytics_milestone_insight_persisted_at_five_sessions() -> None:
     # The ORM twin must GENERATE insights like the in-memory engine — before
     # this, production (ORM-wired) never had an insight to serve and the
     # route's dismiss success branch was dead (api/v1/analytics.py:212).
@@ -251,7 +251,7 @@ def test_analytics_milestone_insight_persisted_at_five_sessions():
     db.close()
 
 
-def test_analytics_completion_warning_when_three_most_recent_incomplete():
+def test_analytics_completion_warning_when_three_most_recent_incomplete() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     for i in range(3):
@@ -266,7 +266,7 @@ def test_analytics_completion_warning_when_three_most_recent_incomplete():
     db.close()
 
 
-def test_analytics_dismiss_insight_owner_scoped():
+def test_analytics_dismiss_insight_owner_scoped() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     for i in range(5):
@@ -281,7 +281,7 @@ def test_analytics_dismiss_insight_owner_scoped():
     db.close()
 
 
-def test_analytics_update_goal_foreign_user_is_none():
+def test_analytics_update_goal_foreign_user_is_none() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     goal = eng.create_goal("u1", "focus", 10.0)

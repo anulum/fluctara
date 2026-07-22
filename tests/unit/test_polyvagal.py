@@ -24,19 +24,19 @@ def _classifier() -> PolyvagalClassifier:
     return PolyvagalClassifier()
 
 
-def test_ventral_vagal():
+def test_ventral_vagal() -> None:
     result = _classifier().classify(rmssd_ms=50.0, hf_power=0.3, respiratory_rate=14.0)
     assert result.state == PolyvagalState.VENTRAL_VAGAL
     assert result.recommended_protocol == "focus"
 
 
-def test_sympathetic():
+def test_sympathetic() -> None:
     result = _classifier().classify(rmssd_ms=15.0, hf_power=0.05, respiratory_rate=20.0)
     assert result.state == PolyvagalState.SYMPATHETIC
     assert result.recommended_protocol == "coherence_breathing"
 
 
-def test_dorsal_vagal_requires_bradycardia():
+def test_dorsal_vagal_requires_bradycardia() -> None:
     result = _classifier().classify(
         rmssd_ms=8.0, hf_power=0.02, respiratory_rate=10.0, heart_rate_bpm=50.0
     )
@@ -44,14 +44,14 @@ def test_dorsal_vagal_requires_bradycardia():
     assert result.recommended_protocol == "vagal_toning"
 
 
-def test_mixed_state_fallback():
+def test_mixed_state_fallback() -> None:
     # High RMSSD but insufficient HF power fits no dominant branch → mixed.
     result = _classifier().classify(rmssd_ms=28.0, hf_power=0.1, respiratory_rate=16.0)
     assert result.state == PolyvagalState.MIXED
     assert result.recommended_protocol == "balance"
 
 
-def test_confidence_bounded_across_grid():
+def test_confidence_bounded_across_grid() -> None:
     c = _classifier()
     for rmssd in (5, 15, 30, 50, 80):
         for hf in (0.05, 0.2, 0.5):

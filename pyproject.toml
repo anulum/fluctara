@@ -183,6 +183,13 @@ ignore_missing_imports = true
 module = ["fluctara_engine"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# brainflow is an optional hardware-adapter extra with no stubs or py.typed;
+# the adapter narrows everything to typed values at the fluctara boundary and
+# the tests only exercise that boundary.
+module = ["brainflow.*"]
+ignore_missing_imports = true
+
 [tool.coverage.run]
 source = ["src/fluctara"]
 branch = true

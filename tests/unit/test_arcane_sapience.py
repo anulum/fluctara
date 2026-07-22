@@ -2,7 +2,7 @@
 from fluctara.intelligence.coach import BrainCoach
 
 
-def test_arcane_sapience_local_llm():
+def test_arcane_sapience_local_llm() -> None:
     coach = BrainCoach()
     session = coach.start_session("user_123")
 

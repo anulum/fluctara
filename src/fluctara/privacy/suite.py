@@ -60,7 +60,7 @@ class ConsentStatus:
 class DataExport:
     user_id: str
     exported_at: str
-    sections: dict[str, object]
+    sections: dict[str, Any]
     format: str = "json"
 
 
@@ -139,7 +139,7 @@ class PrivacySuite:
         return list(self._consents.get(user_id, {}).values())
 
     def export_user_data(self, user_id: str, profile: dict[str, Any] | None = None) -> DataExport:
-        sections: dict[str, object] = {
+        sections: dict[str, Any] = {
             "consents": [asdict(c) for c in self.get_consents(user_id)],
         }
         if profile:

@@ -16,59 +16,59 @@ from fluctara.personalization.research_params import (
 )
 
 
-def test_ten_evidence_presets():
+def test_ten_evidence_presets() -> None:
     assert len(EVIDENCE_PRESETS) == 10
 
 
-def test_preset_fields():
+def test_preset_fields() -> None:
     p = EVIDENCE_PRESETS["sleep_induction"]
     assert p.beat_hz == 2.0
     assert p.noise_type == "brown"
     assert p.evidence.value == "moderate"
 
 
-def test_select_carrier_gamma():
+def test_select_carrier_gamma() -> None:
     assert select_optimal_carrier(35.0) == 340.0
 
 
-def test_select_carrier_theta():
+def test_select_carrier_theta() -> None:
     assert select_optimal_carrier(6.0) == 250.0
 
 
-def test_select_carrier_alpha():
+def test_select_carrier_alpha() -> None:
     assert select_optimal_carrier(10.0) == 300.0
 
 
-def test_validate_valid_combo():
+def test_validate_valid_combo() -> None:
     valid, warnings = validate_carrier_beat(300.0, 10.0)
     assert valid is True
     assert warnings == []
 
 
-def test_validate_carrier_too_low():
+def test_validate_carrier_too_low() -> None:
     valid, warnings = validate_carrier_beat(50.0, 10.0)
     assert valid is False
     assert len(warnings) > 0
 
 
-def test_validate_beat_too_high():
+def test_validate_beat_too_high() -> None:
     valid, warnings = validate_carrier_beat(300.0, 50.0)
     assert valid is False
 
 
-def test_contraindications_safe():
+def test_contraindications_safe() -> None:
     safe, warnings = check_contraindications({"pregnancy": False})
     assert safe is True
     assert warnings == []
 
 
-def test_contraindications_absolute():
+def test_contraindications_absolute() -> None:
     safe, warnings = check_contraindications({"active_seizure_disorder": True})
     assert safe is False
     assert "ABSOLUTE" in warnings[0]
 
 
-def test_contraindications_relative():
+def test_contraindications_relative() -> None:
     safe, warnings = check_contraindications({"pregnancy": True})
     assert safe is True
     assert len(warnings) == 1

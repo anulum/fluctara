@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from sqlalchemy import create_engine
@@ -23,15 +25,16 @@ from fluctara.db.models import (
     Profile,
     User,
 )
+from tests.unit._optional import must
 
 
 @pytest.fixture
-def db() -> Session:
+def db() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
     from sqlalchemy import event
 
     @event.listens_for(engine, "connect")
-    def _enable_fk(dbapi_conn, _):
+    def _enable_fk(dbapi_conn: Any, _: Any) -> Any:
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(engine)
@@ -40,7 +43,7 @@ def db() -> Session:
     session.close()
 
 
-def test_create_user(db: Session):
+def test_create_user(db: Session) -> None:
     user = User(email="test@fluctara.com", display_name="Test", password_hash="hash123")
     db.add(user)
     db.commit()
@@ -48,7 +51,7 @@ def test_create_user(db: Session):
     assert len(user.id) == 16
 
 
-def test_user_email_unique(db: Session):
+def test_user_email_unique(db: Session) -> None:
     u1 = User(email="dup@test.com", display_name="A", password_hash="h")
     u2 = User(email="dup@test.com", display_name="B", password_hash="h")
     db.add(u1)
@@ -59,7 +62,7 @@ def test_user_email_unique(db: Session):
     db.rollback()
 
 
-def test_create_profile(db: Session):
+def test_create_profile(db: Session) -> None:
     user = User(email="p@test.com", display_name="P", password_hash="h")
     db.add(user)
     db.commit()
@@ -70,7 +73,7 @@ def test_create_profile(db: Session):
     assert profile.user_id == user.id
 
 
-def test_create_session(db: Session):
+def test_create_session(db: Session) -> None:
     user = User(email="s@test.com", display_name="S", password_hash="h")
     db.add(user)
     db.commit()
@@ -81,7 +84,7 @@ def test_create_session(db: Session):
     assert sess.protocol_id == "deep_focus"
 
 
-def test_session_without_user(db: Session):
+def test_session_without_user(db: Session) -> None:
     sess = EntSession(protocol_id="instant_calm")
     db.add(sess)
     db.commit()
@@ -89,7 +92,7 @@ def test_session_without_user(db: Session):
     assert sess.id is not None
 
 
-def test_create_preset(db: Session):
+def test_create_preset(db: Session) -> None:
     user = User(email="pr@test.com", display_name="PR", password_hash="h")
     db.add(user)
     db.commit()
@@ -101,7 +104,7 @@ def test_create_preset(db: Session):
     assert preset.name == "My Calm"
 
 
-def test_create_biometric_record(db: Session):
+def test_create_biometric_record(db: Session) -> None:
     sess = EntSession(protocol_id="test")
     db.add(sess)
     db.commit()
@@ -114,7 +117,7 @@ def test_create_biometric_record(db: Session):
     assert rec.heart_rate == 72.0
 
 
-def test_create_clinical_outcome(db: Session):
+def test_create_clinical_outcome(db: Session) -> None:
     user = User(email="c@test.com", display_name="C", password_hash="h")
     db.add(user)
     db.commit()
@@ -124,7 +127,7 @@ def test_create_clinical_outcome(db: Session):
     assert outcome.instrument == "PHQ-9"
 
 
-def test_user_sessions_relationship(db: Session):
+def test_user_sessions_relationship(db: Session) -> None:
     user = User(email="r@test.com", display_name="R", password_hash="h")
     db.add(user)
     db.commit()
@@ -136,7 +139,7 @@ def test_user_sessions_relationship(db: Session):
     assert len(user.sessions) == 2
 
 
-def test_cascade_delete_user_removes_profile(db: Session):
+def test_cascade_delete_user_removes_profile(db: Session) -> None:
     user = User(email="del@test.com", display_name="D", password_hash="h")
     db.add(user)
     db.commit()
@@ -150,7 +153,7 @@ def test_cascade_delete_user_removes_profile(db: Session):
     assert db.get(Profile, pid) is None
 
 
-def test_session_biometrics_relationship(db: Session):
+def test_session_biometrics_relationship(db: Session) -> None:
     sess = EntSession(protocol_id="test")
     db.add(sess)
     db.commit()
@@ -162,7 +165,7 @@ def test_session_biometrics_relationship(db: Session):
     assert len(sess.biometrics) == 2
 
 
-def test_all_tables_created(db: Session):
+def test_all_tables_created(db: Session) -> None:
     tables = Base.metadata.tables.keys()
     expected = {
         "users",
@@ -175,7 +178,7 @@ def test_all_tables_created(db: Session):
     assert expected.issubset(tables)
 
 
-def test_profile_personalization_columns(db: Session):
+def test_profile_personalization_columns(db: Session) -> None:
     """The personalisation and contraindication columns persist and reload."""
     user = User(email="pers@test.com", display_name="Pers", password_hash="h")
     db.add(user)
@@ -203,10 +206,10 @@ def test_profile_personalization_columns(db: Session):
     assert loaded.has_epilepsy is True
     assert loaded.has_pacemaker is False
     assert loaded.onboarding_completed is True
-    assert json.loads(loaded.goals_json) == ["sleep", "relaxation"]
+    assert json.loads(must(loaded.goals_json)) == ["sleep", "relaxation"]
 
 
-def test_profile_contraindication_defaults(db: Session):
+def test_profile_contraindication_defaults(db: Session) -> None:
     """A bare Profile defaults every contraindication off and onboarding incomplete."""
     user = User(email="def@test.com", display_name="Def", password_hash="h")
     db.add(user)

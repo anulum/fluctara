@@ -29,14 +29,14 @@ pytestmark = pytest.mark.skipif(
 class TestProtocolRunnerRequiresRust:
     """The internal guard and every constructor path raise without Rust."""
 
-    def test_require_rust_raises_with_named_message(self):
+    def test_require_rust_raises_with_named_message(self) -> None:
         with pytest.raises(RuntimeError, match="ProtocolRunner requires the Rust engine"):
             _require_rust("ProtocolRunner")
 
-    def test_engine_construction_raises(self):
+    def test_engine_construction_raises(self) -> None:
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
             ProtocolRunner()
 
-    def test_engine_construction_with_explicit_protocol_raises(self):
+    def test_engine_construction_with_explicit_protocol_raises(self) -> None:
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
             ProtocolRunner("instant_calm")

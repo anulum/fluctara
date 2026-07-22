@@ -22,6 +22,7 @@ tests cover the pure-Python fallback and assert parity with the Rust path.
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import pytest
 
@@ -31,28 +32,28 @@ from tests.unit._perf_budget import perf_budget
 
 
 class TestPearson:
-    def test_perfect_positive(self):
+    def test_perfect_positive(self) -> None:
         assert pearson_r([1, 2, 3, 4], [2, 4, 6, 8]) == pytest.approx(1.0)
 
-    def test_negative(self):
+    def test_negative(self) -> None:
         assert pearson_r([1, 2, 3, 4], [4, 3, 2, 1]) == pytest.approx(-1.0)
 
-    def test_too_few_samples(self):
+    def test_too_few_samples(self) -> None:
         assert pearson_r([1, 2], [1, 2]) == 0.0
 
-    def test_zero_variance(self):
+    def test_zero_variance(self) -> None:
         assert pearson_r([1, 1, 1], [2, 2, 2]) == 0.0
 
 
 class TestClassifiers:
-    def test_strength_bands(self):
+    def test_strength_bands(self) -> None:
         s = correlation_module._strength
         assert s(0.9) == "strong"
         assert s(0.5) == "moderate"
         assert s(0.25) == "weak"
         assert s(0.05) == "negligible"
 
-    def test_direction(self):
+    def test_direction(self) -> None:
         d = correlation_module._direction
         assert d(0.5) == "positive"
         assert d(-0.5) == "negative"
@@ -60,38 +61,38 @@ class TestClassifiers:
 
 
 class TestCorrelationAnalyzer:
-    def _seed(self):
+    def _seed(self) -> Any:
         eng = CorrelationAnalyzer()
         eng.add_data("u1", "hr", list(range(20)))
         eng.add_data("u1", "stress", [x * 1.5 for x in range(20)])
         return eng
 
-    def test_compute_matrix(self):
+    def test_compute_matrix(self) -> None:
         matrix = self._seed().compute_matrix("u1")
         assert len(matrix) == 1
         assert matrix[0].strength == "strong"
 
-    def test_compute_lagged_spans_positive_and_negative(self):
+    def test_compute_lagged_spans_positive_and_negative(self) -> None:
         results = self._seed().compute_lagged("u1", "hr", "stress")
         lags = {r.lag_days for r in results}
         assert any(lag < 0 for lag in lags)
         assert any(lag > 0 for lag in lags)
 
-    def test_find_best_lag(self):
+    def test_find_best_lag(self) -> None:
         assert self._seed().find_best_lag("u1", "hr", "stress") is not None
 
-    def test_find_best_lag_insufficient_data(self):
+    def test_find_best_lag_insufficient_data(self) -> None:
         eng = CorrelationAnalyzer()
         eng.add_data("u1", "a", [1.0])
         eng.add_data("u1", "b", [2.0])
         assert eng.find_best_lag("u1", "a", "b") is None
 
-    def test_generate_insights(self):
+    def test_generate_insights(self) -> None:
         insights = self._seed().generate_insights("u1", min_r=0.3)
         assert insights
         assert insights[0].metrics == ("hr", "stress")
 
-    def test_generate_insights_skips_weak(self):
+    def test_generate_insights_skips_weak(self) -> None:
         eng = CorrelationAnalyzer()
         eng.add_data("u1", "hr", list(range(20)))
         eng.add_data("u1", "noise", [(-1) ** x * 5.0 for x in range(20)])
@@ -101,27 +102,27 @@ class TestCorrelationAnalyzer:
 
 
 class TestDescribe:
-    def test_concurrent_positive_and_negative(self):
+    def test_concurrent_positive_and_negative(self) -> None:
         assert "move together" in CorrelationAnalyzer._describe("a", "b", 0.8, 0)
         assert "inversely" in CorrelationAnalyzer._describe("a", "b", -0.5, 0)
 
-    def test_leading_positive(self):
+    def test_leading_positive(self) -> None:
         assert "predict similar" in CorrelationAnalyzer._describe("a", "b", 0.8, 2)
 
-    def test_leading_negative(self):
+    def test_leading_negative(self) -> None:
         assert "predict opposite" in CorrelationAnalyzer._describe("a", "b", -0.8, -3)
 
 
 class TestNumpyFallback:
     """The pure-NumPy paths shadowed by the loaded Rust extension."""
 
-    def test_pearson_numpy(self, monkeypatch):
+    def test_pearson_numpy(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(correlation_module, "_HAS_RUST", False)
         assert pearson_r([1, 2, 3, 4], [2, 4, 6, 8]) == pytest.approx(1.0)
         assert pearson_r([1, 1, 1], [2, 2, 2]) == 0.0
         assert pearson_r([1, 2], [1, 2]) == 0.0
 
-    def test_lagged_numpy_spans_lags(self, monkeypatch):
+    def test_lagged_numpy_spans_lags(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(correlation_module, "_HAS_RUST", False)
         eng = CorrelationAnalyzer()
         eng.add_data("u1", "hr", list(range(20)))
@@ -131,7 +132,7 @@ class TestNumpyFallback:
         assert any(lag < 0 for lag in lags)
         assert any(lag > 0 for lag in lags)
 
-    def test_pearson_rust_python_parity(self, monkeypatch):
+    def test_pearson_rust_python_parity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         if not correlation_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         x, y = [1.0, 3.0, 2.0, 5.0, 4.0], [2.0, 5.0, 4.0, 9.0, 8.0]
@@ -143,12 +144,14 @@ class TestNumpyFallback:
 class TestRustDelegation:
     """The Pearson and lagged methods delegate to the Rust symbols when present."""
 
-    def test_pearson_delegates(self, monkeypatch):
+    def test_pearson_delegates(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(correlation_module, "_HAS_RUST", True, raising=False)
         monkeypatch.setattr(correlation_module, "_rust_pearson_r", lambda x, y: 0.42, raising=False)
         assert pearson_r([1, 2, 3], [1, 2, 3]) == 0.42
 
-    def test_lagged_delegates_and_skips_short_windows(self, monkeypatch):
+    def test_lagged_delegates_and_skips_short_windows(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr(correlation_module, "_HAS_RUST", True, raising=False)
         monkeypatch.setattr(
             correlation_module,
@@ -167,7 +170,7 @@ class TestRustDelegation:
 class TestCorrelationPerformance:
     """Matrix computation runs on the insights-dashboard path."""
 
-    def test_matrix_budget(self):
+    def test_matrix_budget(self) -> None:
         eng = CorrelationAnalyzer()
         for m in range(6):
             eng.add_data("u1", f"m{m}", [float(x + m) for x in range(30)])

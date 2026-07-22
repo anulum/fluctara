@@ -16,13 +16,18 @@ route contract suite.
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 
 from fluctara.enterprise.orm_suite_store import ORMEnterpriseSuiteStore
 
 
 def _org(store: ORMEnterpriseSuiteStore, owner: str, *, baa: bool = False) -> str:
-    return store.create_organization(owner, "Clinic", "clinic", "a@c.example", baa, 10)["org_id"]
+    return cast(
+        "str",
+        store.create_organization(owner, "Clinic", "clinic", "a@c.example", baa, 10)["org_id"],
+    )
 
 
 class TestOrganisationsAndOwnerScoping:
@@ -122,4 +127,6 @@ class TestAnalyticsAndAudit:
 
     def test_record_audit_is_a_noop_without_a_db(self) -> None:
         store = ORMEnterpriseSuiteStore(db=None)
-        assert store.record_audit("enterprise.org.create", "alice", "enterprise_org", "o1") is None
+        store.record_audit(
+            "enterprise.org.create", "alice", "enterprise_org", "o1"
+        )  # skipped write must not raise

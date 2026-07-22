@@ -15,7 +15,7 @@ from fluctara.scpn.bridge import SCPNBridge, SECSnapshot, UPDESnapshot
 from fluctara.scpn.ssgf import SSGFBridge, SSGFStepLog
 
 
-def test_upde_snapshot_fields():
+def test_upde_snapshot_fields() -> None:
     snap = UPDESnapshot(theta=[0.0] * 16, t=1.0, r_global=0.5, step_count=10)
     assert len(snap.theta) == 16
     assert snap.t == 1.0
@@ -23,13 +23,13 @@ def test_upde_snapshot_fields():
     assert snap.step_count == 10
 
 
-def test_sec_snapshot_fields():
+def test_sec_snapshot_fields() -> None:
     snap = SECSnapshot(v=1.0, v_normalised=0.5, r_global=0.8, dv_dt=-0.1, coherence_score=0.7)
     assert snap.v == 1.0
     assert snap.coherence_score == 0.7
 
 
-def test_ssgf_step_log_fields():
+def test_ssgf_step_log_fields() -> None:
     log = SSGFStepLog(
         step=1,
         r_global=0.5,
@@ -49,7 +49,7 @@ def test_ssgf_step_log_fields():
     assert not log.gate_open
 
 
-def test_scpn_bridge_requires_rust():
+def test_scpn_bridge_requires_rust() -> None:
     try:
         from fluctara_engine import RustUPDEStepper  # noqa: F401 — Rust availability probe
 
@@ -60,7 +60,7 @@ def test_scpn_bridge_requires_rust():
         SCPNBridge()
 
 
-def test_ssgf_bridge_requires_rust():
+def test_ssgf_bridge_requires_rust() -> None:
     try:
         from fluctara_engine import RustSSGFEngine  # noqa: F401 — Rust availability probe
 

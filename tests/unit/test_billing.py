@@ -14,6 +14,7 @@ import sqlite3
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -585,7 +586,7 @@ def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatc
 class TestBillingStripeCheckoutFallback:
     """Exercise the _stripe_checkout method when stripe-python is not installed."""
 
-    def test_stripe_checkout_import_error_returns_demo_url(self):
+    def test_stripe_checkout_import_error_returns_demo_url(self) -> None:
         """When `import stripe` raises ImportError, _stripe_checkout returns a demo URL."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
@@ -595,11 +596,11 @@ class TestBillingStripeCheckoutFallback:
         engine._stripe_key = "sk_test_fake"
 
         # Patch builtins.__import__ to raise ImportError for stripe
-        original_import = (
+        original_import: Any = (
             __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
         )
 
-        def mock_import(name, *args, **kwargs):
+        def mock_import(name: Any, *args: object, **kwargs: object) -> Any:
             if name == "stripe":
                 raise ImportError("No module named 'stripe'")
             return original_import(name, *args, **kwargs)
@@ -610,7 +611,7 @@ class TestBillingStripeCheckoutFallback:
         assert "demo=true" in url
         assert "tier=PREMIUM" in url
 
-    def test_stripe_checkout_live_mode_creates_real_session(self):
+    def test_stripe_checkout_live_mode_creates_real_session(self) -> None:
         """When stripe is importable, _stripe_checkout calls stripe.checkout.Session.create."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
@@ -640,7 +641,7 @@ class TestBillingStripeCheckoutFallback:
         assert call_kwargs.kwargs["success_url"] == "https://example.com/success"
         assert call_kwargs.kwargs["cancel_url"] == "https://example.com/cancel"
 
-    def test_stripe_checkout_session_url_none_returns_empty(self):
+    def test_stripe_checkout_session_url_none_returns_empty(self) -> None:
         """When stripe session.url is None, method returns empty string."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
@@ -658,7 +659,7 @@ class TestBillingStripeCheckoutFallback:
 
         assert url == ""
 
-    def test_stripe_checkout_default_urls(self):
+    def test_stripe_checkout_default_urls(self) -> None:
         """When success/cancel URLs are empty, defaults are used."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
@@ -678,7 +679,7 @@ class TestBillingStripeCheckoutFallback:
         assert "fluctara.com" in call_kwargs["success_url"]
         assert "fluctara.com" in call_kwargs["cancel_url"]
 
-    def test_stripe_checkout_interval_mapping(self):
+    def test_stripe_checkout_interval_mapping(self) -> None:
         """Monthly interval maps to 'month', yearly to 'year'."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
@@ -704,7 +705,7 @@ class TestBillingStripeCheckoutFallback:
         line_items = mock_stripe.checkout.Session.create.call_args.kwargs["line_items"]
         assert line_items[0]["price_data"]["recurring"]["interval"] == "year"
 
-    def test_live_mode_checkout_uses_stripe_checkout(self):
+    def test_live_mode_checkout_uses_stripe_checkout(self) -> None:
         """create_checkout_session delegates to _stripe_checkout when is_live is True."""
         from fluctara.billing.subscriptions import SubscriptionBilling
 

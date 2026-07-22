@@ -16,6 +16,7 @@ accepted). Each test runs against a fresh in-memory SQLite database.
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from fluctara.db.models import AuditEntry, Base, Profile
 from fluctara.platform.onboarding import ExperienceLevel, OnboardingProfile, UserGoal
 from fluctara.platform.orm_onboarding import process_and_persist_onboarding
+from tests.unit._optional import must
 
 
 def _db() -> Session:
@@ -31,7 +33,7 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _profile(contraindications, accepts_terms=True):
+def _profile(contraindications: Any, accepts_terms: bool = True) -> Any:
     return OnboardingProfile(
         user_id="u1",
         experience=ExperienceLevel.BEGINNER,
@@ -42,35 +44,35 @@ def _profile(contraindications, accepts_terms=True):
 
 
 class TestORMOnboarding:
-    def test_persists_with_all_contraindications(self):
+    def test_persists_with_all_contraindications(self) -> None:
         db = _db()
         result = process_and_persist_onboarding(
             _profile(["epilepsy", "heart_condition", "pregnant", "psychiatric_medication"]), db
         )
         assert result.completed
         row = db.query(Profile).filter(Profile.user_id == "u1").first()
-        assert row.has_epilepsy is True
-        assert row.has_heart_condition is True
-        assert row.is_pregnant is True
-        assert row.has_psychiatric_condition is True
-        assert row.onboarding_completed is True
+        assert must(row).has_epilepsy is True
+        assert must(row).has_heart_condition is True
+        assert must(row).is_pregnant is True
+        assert must(row).has_psychiatric_condition is True
+        assert must(row).onboarding_completed is True
 
-    def test_updates_existing_profile(self):
+    def test_updates_existing_profile(self) -> None:
         db = _db()
         db.add(Profile(user_id="u1"))
         db.commit()
         result = process_and_persist_onboarding(_profile([]), db)
         assert result.completed
         row = db.query(Profile).filter(Profile.user_id == "u1").first()
-        assert row.experience_level == ExperienceLevel.BEGINNER.value
+        assert must(row).experience_level == ExperienceLevel.BEGINNER.value
 
-    def test_incomplete_not_persisted(self):
+    def test_incomplete_not_persisted(self) -> None:
         db = _db()
         result = process_and_persist_onboarding(_profile([], accepts_terms=False), db)
         assert not result.completed
         assert db.query(Profile).filter(Profile.user_id == "u1").first() is None
 
-    def test_audit_trail_records_recommended_preset(self):
+    def test_audit_trail_records_recommended_preset(self) -> None:
         # A completed onboarding writes an audit row whose details carry the
         # protocol recommendation (a meditation goal → theta_meditation).
         db = _db()
@@ -83,10 +85,10 @@ class TestORMOnboarding:
         process_and_persist_onboarding(profile, db)
         audit = db.query(AuditEntry).filter(AuditEntry.user_id == "u1").one()
         assert audit.action == "onboarding_completed"
-        details = json.loads(audit.details_json)
+        details = json.loads(must(audit.details_json))
         assert details["recommended_preset"] == "theta_meditation"
 
-    def test_update_preserves_existing_fields_and_persists_goals(self):
+    def test_update_preserves_existing_fields_and_persists_goals(self) -> None:
         # Updating an existing profile keeps unrelated fields (iaf_hz) and stores
         # the onboarding goals as JSON.
         db = _db()
@@ -104,4 +106,4 @@ class TestORMOnboarding:
         assert updated.iaf_hz == 10.5  # preserved across the update
         assert updated.experience_level == ExperienceLevel.ADVANCED.value
         assert updated.onboarding_completed is True
-        assert json.loads(updated.goals_json) == ["sleep", "relaxation"]
+        assert json.loads(must(updated.goals_json)) == ["sleep", "relaxation"]

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 import time
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -26,8 +27,8 @@ from fluctara.devices.wearables.oura import OuraAdapter
 from fluctara.devices.wearables.whoop import WHOOPAdapter
 
 
-def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw) -> DeviceInfo:
-    defaults = {
+def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> DeviceInfo:
+    defaults: dict[str, Any] = {
         "device_type": dtype,
         "category": DeviceCategory.EEG,
         "board_id": 0,
@@ -39,7 +40,7 @@ def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw) -> DeviceInfo
     return DeviceInfo(**defaults)
 
 
-def _mock_aiohttp_session(resp_status=200, resp_json=None):
+def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
     """Return a mock aiohttp module whose ClientSession works with async-with."""
     if resp_json is None:
         resp_json = {}
@@ -64,33 +65,33 @@ def _mock_aiohttp_session(resp_status=200, resp_json=None):
     return mock_aiohttp, mock_resp
 
 
-def test_oura_adapter_init():
+def test_oura_adapter_init() -> None:
     info = DEVICE_CATALOG[DeviceType.OURA_RING]
     adapter = OuraAdapter(info)
     assert adapter.device_info.display_name == "Oura Ring"
     assert not adapter.is_connected
 
 
-def test_whoop_adapter_init():
+def test_whoop_adapter_init() -> None:
     info = DEVICE_CATALOG[DeviceType.WHOOP_BAND]
     adapter = WHOOPAdapter(info)
     assert adapter.device_info.display_name == "WHOOP Band"
 
 
-def test_generic_hr_adapter_init():
+def test_generic_hr_adapter_init() -> None:
     info = DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR]
     adapter = GenericHRAdapter(info)
     assert adapter.device_info.display_name == "Generic BLE Heart Rate"
 
 
-def test_parse_hr_8bit():
+def test_parse_hr_8bit() -> None:
     data = bytes([0x00, 72])
     result = WearableAdapter.parse_hr_notification(data)
     assert result["hr_bpm"] == 72
     assert result["rr_intervals_ms"] == []
 
 
-def test_parse_hr_16bit_with_rr():
+def test_parse_hr_16bit_with_rr() -> None:
     # flags: 16-bit HR (0x01) + RR present (0x10) = 0x11
     hr_low, hr_high = 140, 0
     rr_low, rr_high = 0, 4  # 1024 raw = 1000ms
@@ -101,7 +102,7 @@ def test_parse_hr_16bit_with_rr():
     assert abs(result["rr_intervals_ms"][0] - 1000.0) < 1.0
 
 
-def test_catalog_includes_wearables():
+def test_catalog_includes_wearables() -> None:
     wearable_types = [
         DeviceType.OURA_RING,
         DeviceType.WHOOP_BAND,
@@ -112,7 +113,7 @@ def test_catalog_includes_wearables():
         assert DEVICE_CATALOG[dt].category == DeviceCategory.WEARABLE
 
 
-def test_base_adapter_properties():
+def test_base_adapter_properties() -> None:
     info = DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR]
     adapter = WearableAdapter(info)
     assert not adapter.is_connected
@@ -125,20 +126,20 @@ def test_base_adapter_properties():
 
 
 class TestGenericHRAdapter:
-    def test_init(self):
+    def test_init(self) -> None:
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         info = DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR]
         a = GenericHRAdapter(info)
         assert a.is_connected is False
 
-    def test_on_notification_no_callback(self):
+    def test_on_notification_no_callback(self) -> None:
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
         a._on_notification(None, bytes([0x00, 72]))  # should not raise
 
-    def test_on_notification_hr_only(self):
+    def test_on_notification_hr_only(self) -> None:
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
@@ -149,7 +150,7 @@ class TestGenericHRAdapter:
         data = cb.call_args[0][0]
         assert data["hr_bpm"] == 72
 
-    def test_on_notification_with_rr(self):
+    def test_on_notification_with_rr(self) -> None:
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
@@ -163,7 +164,7 @@ class TestGenericHRAdapter:
         assert result["hr_bpm"] == 65
         assert "hr_rr_ms" in result
 
-    def test_on_notification_multiple_rr(self):
+    def test_on_notification_multiple_rr(self) -> None:
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
@@ -185,20 +186,20 @@ class TestGenericHRAdapter:
 
 
 class TestOuraAdapter:
-    def test_init(self):
+    def test_init(self) -> None:
         from fluctara.devices.wearables.oura import OuraAdapter
 
         info = DEVICE_CATALOG[DeviceType.OURA_RING]
         a = OuraAdapter(info)
         assert a.is_connected is False
 
-    def test_on_notification_no_callback(self):
+    def test_on_notification_no_callback(self) -> None:
         from fluctara.devices.wearables.oura import OuraAdapter
 
         a = OuraAdapter(_make_info())
         a._on_notification(None, bytes([0x00, 60]))
 
-    def test_on_notification_hr_only(self):
+    def test_on_notification_hr_only(self) -> None:
         from fluctara.devices.wearables.oura import OuraAdapter
 
         a = OuraAdapter(_make_info())
@@ -208,7 +209,7 @@ class TestOuraAdapter:
         cb.assert_called_once()
         assert cb.call_args[0][0]["hr_bpm"] == 60
 
-    def test_on_notification_with_rr(self):
+    def test_on_notification_with_rr(self) -> None:
         from fluctara.devices.wearables.oura import OuraAdapter
 
         a = OuraAdapter(_make_info())
@@ -229,20 +230,20 @@ class TestOuraAdapter:
 
 
 class TestWHOOPAdapter:
-    def test_init(self):
+    def test_init(self) -> None:
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         info = DEVICE_CATALOG[DeviceType.WHOOP_BAND]
         a = WHOOPAdapter(info)
         assert a.is_connected is False
 
-    def test_on_notification_no_callback(self):
+    def test_on_notification_no_callback(self) -> None:
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         a = WHOOPAdapter(_make_info())
         a._on_notification(None, bytes([0x00, 80]))
 
-    def test_on_notification_hr_only(self):
+    def test_on_notification_hr_only(self) -> None:
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         a = WHOOPAdapter(_make_info())
@@ -252,7 +253,7 @@ class TestWHOOPAdapter:
         cb.assert_called_once()
         assert cb.call_args[0][0]["hr_bpm"] == 80
 
-    def test_on_notification_with_rr(self):
+    def test_on_notification_with_rr(self) -> None:
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         a = WHOOPAdapter(_make_info())
@@ -274,7 +275,7 @@ class TestWHOOPAdapter:
 
 class TestTerraClientAsync:
     @pytest.mark.asyncio
-    async def test_generate_widget_session(self, monkeypatch):
+    async def test_generate_widget_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -289,7 +290,7 @@ class TestTerraClientAsync:
         assert result["session_id"] == "sess123"
 
     @pytest.mark.asyncio
-    async def test_get_activity(self, monkeypatch):
+    async def test_get_activity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -302,7 +303,7 @@ class TestTerraClientAsync:
         assert result["data"][0]["steps"] == 5000
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self, monkeypatch):
+    async def test_get_sleep(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -315,7 +316,7 @@ class TestTerraClientAsync:
         assert result["data"][0]["duration_s"] == 28800
 
     @pytest.mark.asyncio
-    async def test_get_body(self, monkeypatch):
+    async def test_get_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -328,7 +329,7 @@ class TestTerraClientAsync:
         assert result["data"][0]["weight_kg"] == 75.0
 
     @pytest.mark.asyncio
-    async def test_get_daily(self, monkeypatch):
+    async def test_get_daily(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -348,7 +349,7 @@ class TestTerraClientAsync:
 
 class TestGarminClient:
     @pytest.mark.asyncio
-    async def test_get_stress(self):
+    async def test_get_stress(self) -> None:
         from fluctara.devices.wearables.garmin import GarminClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"stress": 42})
@@ -362,7 +363,7 @@ class TestGarminClient:
         assert result == {"stress": 42}
 
     @pytest.mark.asyncio
-    async def test_get_body_battery(self):
+    async def test_get_body_battery(self) -> None:
         from fluctara.devices.wearables.garmin import GarminClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"bb": 85})
@@ -376,7 +377,7 @@ class TestGarminClient:
         assert result == {"bb": 85}
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self):
+    async def test_get_sleep(self) -> None:
         from fluctara.devices.wearables.garmin import GarminClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": "deep"})
@@ -390,7 +391,7 @@ class TestGarminClient:
         assert result == {"sleep": "deep"}
 
     @pytest.mark.asyncio
-    async def test_get_activity(self):
+    async def test_get_activity(self) -> None:
         from fluctara.devices.wearables.garmin import GarminClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"steps": 10000})
@@ -404,7 +405,7 @@ class TestGarminClient:
         assert result == {"steps": 10000}
 
     @pytest.mark.asyncio
-    async def test_get_heart_rate(self):
+    async def test_get_heart_rate(self) -> None:
         from fluctara.devices.wearables.garmin import GarminClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr": 72})
@@ -425,7 +426,7 @@ class TestGarminClient:
 
 class TestFitbitClient:
     @pytest.mark.asyncio
-    async def test_get_activity(self):
+    async def test_get_activity(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"activities": []})
@@ -439,7 +440,7 @@ class TestFitbitClient:
         assert result == {"activities": []}
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self):
+    async def test_get_sleep(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": []})
@@ -453,7 +454,7 @@ class TestFitbitClient:
         assert result == {"sleep": []}
 
     @pytest.mark.asyncio
-    async def test_get_heart_rate(self):
+    async def test_get_heart_rate(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr_zones": []})
@@ -467,7 +468,7 @@ class TestFitbitClient:
         assert result == {"hr_zones": []}
 
     @pytest.mark.asyncio
-    async def test_get_hrv(self):
+    async def test_get_hrv(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hrv": 45})
@@ -481,7 +482,7 @@ class TestFitbitClient:
         assert result == {"hrv": 45}
 
     @pytest.mark.asyncio
-    async def test_get_spo2(self):
+    async def test_get_spo2(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"spo2": 98})
@@ -494,7 +495,7 @@ class TestFitbitClient:
             result = await c.get_spo2("2024-01-15")
         assert result == {"spo2": 98}
 
-    def test_auth_url_method(self):
+    def test_auth_url_method(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         c = FitbitClient()
@@ -511,7 +512,7 @@ class TestFitbitClient:
 
 class TestWithingsClient:
     @pytest.mark.asyncio
-    async def test_get_measure(self):
+    async def test_get_measure(self) -> None:
         from fluctara.devices.wearables.withings import WithingsClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"body": {"measuregrps": []}})
@@ -525,7 +526,7 @@ class TestWithingsClient:
         assert result == {"body": {"measuregrps": []}}
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self):
+    async def test_get_sleep(self) -> None:
         from fluctara.devices.wearables.withings import WithingsClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"body": {"series": []}})
@@ -546,7 +547,7 @@ class TestWithingsClient:
 
 class TestEightSleepClient:
     @pytest.mark.asyncio
-    async def test_get_user_device(self):
+    async def test_get_user_device(self) -> None:
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"devices": ["pod_pro"]})
@@ -560,7 +561,7 @@ class TestEightSleepClient:
         assert result == {"devices": ["pod_pro"]}
 
     @pytest.mark.asyncio
-    async def test_get_sleep_fitness(self):
+    async def test_get_sleep_fitness(self) -> None:
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"score": 85})
@@ -574,7 +575,7 @@ class TestEightSleepClient:
         assert result == {"score": 85}
 
     @pytest.mark.asyncio
-    async def test_get_intervals(self):
+    async def test_get_intervals(self) -> None:
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"intervals": []})
@@ -595,7 +596,7 @@ class TestEightSleepClient:
 
 class TestHuaweiHealthClient:
     @pytest.mark.asyncio
-    async def test_get_activity(self):
+    async def test_get_activity(self) -> None:
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"calories": 300})
@@ -609,7 +610,7 @@ class TestHuaweiHealthClient:
         assert result == {"calories": 300}
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self):
+    async def test_get_sleep(self) -> None:
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep_h": 7.5})
@@ -623,7 +624,7 @@ class TestHuaweiHealthClient:
         assert result == {"sleep_h": 7.5}
 
     @pytest.mark.asyncio
-    async def test_get_heart_rate(self):
+    async def test_get_heart_rate(self) -> None:
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"resting_hr": 62})
@@ -644,7 +645,7 @@ class TestHuaweiHealthClient:
 
 class TestSamsungHealthClient:
     @pytest.mark.asyncio
-    async def test_get_steps(self):
+    async def test_get_steps(self) -> None:
         from fluctara.devices.wearables.samsung import SamsungHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"steps": 8500})
@@ -658,7 +659,7 @@ class TestSamsungHealthClient:
         assert result == {"steps": 8500}
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self):
+    async def test_get_sleep(self) -> None:
         from fluctara.devices.wearables.samsung import SamsungHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": "good"})
@@ -672,7 +673,7 @@ class TestSamsungHealthClient:
         assert result == {"sleep": "good"}
 
     @pytest.mark.asyncio
-    async def test_get_heart_rate(self):
+    async def test_get_heart_rate(self) -> None:
         from fluctara.devices.wearables.samsung import SamsungHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr_avg": 70})

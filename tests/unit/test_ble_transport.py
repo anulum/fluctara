@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -15,17 +16,17 @@ import pytest
 from fluctara.devices.wearables.ble_transport import HAS_BLEAK
 
 
-def test_has_bleak_flag():
+def test_has_bleak_flag() -> None:
     assert isinstance(HAS_BLEAK, bool)
 
 
-def test_import_transport_class():
+def test_import_transport_class() -> None:
     from fluctara.devices.wearables.ble_transport import BLETransport
 
     assert BLETransport is not None
 
 
-def test_transport_requires_bleak():
+def test_transport_requires_bleak() -> None:
     if not HAS_BLEAK:
         import pytest
 
@@ -41,7 +42,7 @@ def test_transport_requires_bleak():
 
 
 class TestBLETransport:
-    def test_require_bleak_raises(self):
+    def test_require_bleak_raises(self) -> None:
         from fluctara.devices.wearables.ble_transport import HAS_BLEAK
 
         if not HAS_BLEAK:
@@ -50,7 +51,7 @@ class TestBLETransport:
             with pytest.raises(RuntimeError, match="bleak"):
                 _require_bleak()
 
-    def test_init_raises_without_bleak(self):
+    def test_init_raises_without_bleak(self) -> None:
         from fluctara.devices.wearables.ble_transport import HAS_BLEAK
 
         if not HAS_BLEAK:
@@ -60,16 +61,18 @@ class TestBLETransport:
                 BLETransport(name_filter="Polar")
 
     @pytest.mark.asyncio
-    async def test_scan_with_mock_bleak(self):
+    async def test_scan_with_mock_bleak(self) -> None:
         from fluctara.devices.wearables import ble_transport
 
         if not ble_transport.HAS_BLEAK:
             pytest.skip("bleak not installed; testing with mock")
 
     @pytest.mark.asyncio
-    async def test_connect_disconnect_with_mock(self):
+    async def test_connect_disconnect_with_mock(self) -> None:
         """Test connect/disconnect using mocked bleak objects."""
         from fluctara.devices.wearables import ble_transport
+
+        _ble_transport_any: Any = ble_transport
 
         original_has = ble_transport.HAS_BLEAK
         original_client_cls = getattr(ble_transport, "BleakClient", None)
@@ -91,8 +94,8 @@ class TestBLETransport:
 
         try:
             ble_transport.HAS_BLEAK = True
-            ble_transport.BleakClient = mock_bleak_client
-            ble_transport.BleakScanner = mock_scanner
+            _ble_transport_any.BleakClient = mock_bleak_client
+            _ble_transport_any.BleakScanner = mock_scanner
 
             t = ble_transport.BLETransport(name_filter="Test")
             assert t.is_connected is False
@@ -113,20 +116,22 @@ class TestBLETransport:
         finally:
             ble_transport.HAS_BLEAK = original_has
             if original_client_cls is not None:
-                ble_transport.BleakClient = original_client_cls
+                _ble_transport_any.BleakClient = original_client_cls
             if original_scanner_cls is not None:
-                ble_transport.BleakScanner = original_scanner_cls
+                _ble_transport_any.BleakScanner = original_scanner_cls
 
     @pytest.mark.asyncio
-    async def test_disconnect_when_not_connected(self):
+    async def test_disconnect_when_not_connected(self) -> None:
         from fluctara.devices.wearables import ble_transport
+
+        _ble_transport_any: Any = ble_transport
 
         original_has = ble_transport.HAS_BLEAK
         try:
             ble_transport.HAS_BLEAK = True
             # Provide a stub BleakClient/BleakScanner so __init__ doesn't fail
-            ble_transport.BleakClient = MagicMock()
-            ble_transport.BleakScanner = MagicMock()
+            _ble_transport_any.BleakClient = MagicMock()
+            _ble_transport_any.BleakScanner = MagicMock()
 
             t = ble_transport.BLETransport()
             # _client is None, disconnect should not raise
@@ -136,8 +141,10 @@ class TestBLETransport:
             ble_transport.HAS_BLEAK = original_has
 
     @pytest.mark.asyncio
-    async def test_scan_filters_by_name(self):
+    async def test_scan_filters_by_name(self) -> None:
         from fluctara.devices.wearables import ble_transport
+
+        _ble_transport_any: Any = ble_transport
 
         original_has = ble_transport.HAS_BLEAK
 
@@ -161,8 +168,8 @@ class TestBLETransport:
 
         try:
             ble_transport.HAS_BLEAK = True
-            ble_transport.BleakClient = MagicMock()
-            ble_transport.BleakScanner = mock_scanner
+            _ble_transport_any.BleakClient = MagicMock()
+            _ble_transport_any.BleakScanner = mock_scanner
 
             t = ble_transport.BLETransport(name_filter="Polar")
             results = await t.scan()
@@ -172,8 +179,10 @@ class TestBLETransport:
             ble_transport.HAS_BLEAK = original_has
 
     @pytest.mark.asyncio
-    async def test_scan_no_filter(self):
+    async def test_scan_no_filter(self) -> None:
         from fluctara.devices.wearables import ble_transport
+
+        _ble_transport_any: Any = ble_transport
 
         original_has = ble_transport.HAS_BLEAK
 
@@ -187,8 +196,8 @@ class TestBLETransport:
 
         try:
             ble_transport.HAS_BLEAK = True
-            ble_transport.BleakClient = MagicMock()
-            ble_transport.BleakScanner = mock_scanner
+            _ble_transport_any.BleakClient = MagicMock()
+            _ble_transport_any.BleakScanner = mock_scanner
 
             t = ble_transport.BLETransport()
             results = await t.scan()

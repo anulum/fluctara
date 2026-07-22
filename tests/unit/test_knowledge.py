@@ -24,50 +24,50 @@ from tests.unit._perf_budget import perf_budget
 
 
 class TestKnowledgeBase:
-    def test_search_matches_body(self):
+    def test_search_matches_body(self) -> None:
         results = KnowledgeBase().search("difference frequency")
         assert any(e.entry_id == "k_binaural" for e in results)
 
-    def test_search_matches_tag(self):
+    def test_search_matches_tag(self) -> None:
         results = KnowledgeBase().search("alzheimers")
         assert any(e.entry_id == "k_gamma40" for e in results)
 
-    def test_search_by_category(self):
+    def test_search_by_category(self) -> None:
         results = KnowledgeBase().search("tones", category="entrainment")
         assert results
         assert all(e.category == "entrainment" for e in results)
 
-    def test_search_category_filter_excludes_other_categories(self):
+    def test_search_category_filter_excludes_other_categories(self) -> None:
         # "contraindications" only appears in the safety entry.
         assert KnowledgeBase().search("contraindications", category="entrainment") == []
 
-    def test_search_no_match(self):
+    def test_search_no_match(self) -> None:
         assert KnowledgeBase().search("zzxqwertynomatch") == []
 
-    def test_search_respects_limit(self):
+    def test_search_respects_limit(self) -> None:
         # A single common letter matches every entry; the limit caps the result.
         assert len(KnowledgeBase().search("e", limit=2)) == 2
 
-    def test_get_found_and_missing(self):
+    def test_get_found_and_missing(self) -> None:
         kb = KnowledgeBase()
         assert kb.get("k_binaural") is not None
         assert kb.get("ghost") is None
 
-    def test_add_entry(self):
+    def test_add_entry(self) -> None:
         kb = KnowledgeBase()
         kb.add(KnowledgeEntry("custom", "Custom", "Custom body", "test"))
         added = kb.get("custom")
         assert added is not None
         assert added.title == "Custom"
 
-    def test_list_categories_sorted_unique(self):
+    def test_list_categories_sorted_unique(self) -> None:
         cats = KnowledgeBase().list_categories()
         assert "entrainment" in cats
         assert "safety" in cats
         assert cats == sorted(cats)
         assert len(cats) == len(set(cats))
 
-    def test_defaults_loaded(self):
+    def test_defaults_loaded(self) -> None:
         kb = KnowledgeBase()
         assert kb.get("k_gamma40") is not None
         assert kb.get("k_evs") is not None
@@ -76,7 +76,7 @@ class TestKnowledgeBase:
 class TestKnowledgePerformance:
     """Search runs on every knowledge-panel query; keep it cheap."""
 
-    def test_search_budget(self):
+    def test_search_budget(self) -> None:
         kb = KnowledgeBase()
         for i in range(200):
             kb.add(KnowledgeEntry(f"e{i}", f"Title {i}", f"Body about topic {i}", "extra"))

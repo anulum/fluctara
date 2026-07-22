@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
@@ -16,11 +19,11 @@ from fluctara.db.models import Base
 
 
 @pytest.fixture
-def db() -> Session:
+def db() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
 
     @event.listens_for(engine, "connect")
-    def _enable_fk(dbapi_conn, _):
+    def _enable_fk(dbapi_conn: Any, _: Any) -> Any:
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(engine)
@@ -32,7 +35,7 @@ def db() -> Session:
 # --- ORM User Store ---
 
 
-def test_orm_create_user(db: Session):
+def test_orm_create_user(db: Session) -> None:
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
@@ -41,7 +44,7 @@ def test_orm_create_user(db: Session):
     assert user.email == "a@test.com"
 
 
-def test_orm_get_user(db: Session):
+def test_orm_get_user(db: Session) -> None:
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
@@ -51,7 +54,7 @@ def test_orm_get_user(db: Session):
     assert found.email == "b@test.com"
 
 
-def test_orm_get_by_email(db: Session):
+def test_orm_get_by_email(db: Session) -> None:
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
@@ -60,7 +63,7 @@ def test_orm_get_by_email(db: Session):
     assert found is not None
 
 
-def test_orm_verify_password(db: Session):
+def test_orm_verify_password(db: Session) -> None:
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
@@ -69,7 +72,7 @@ def test_orm_verify_password(db: Session):
     assert store.verify_password("d@test.com", "wrong") is None
 
 
-def test_orm_delete_user(db: Session):
+def test_orm_delete_user(db: Session) -> None:
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
@@ -78,7 +81,7 @@ def test_orm_delete_user(db: Session):
     assert store.get_user(user.id) is None
 
 
-def test_orm_list_users(db: Session):
+def test_orm_list_users(db: Session) -> None:
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
@@ -87,7 +90,7 @@ def test_orm_list_users(db: Session):
     assert len(store.list_users()) == 2
 
 
-def test_orm_duplicate_email(db: Session):
+def test_orm_duplicate_email(db: Session) -> None:
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
@@ -99,7 +102,7 @@ def test_orm_duplicate_email(db: Session):
 # --- ORM Privacy Store ---
 
 
-def test_orm_privacy_consent(db: Session):
+def test_orm_privacy_consent(db: Session) -> None:
     from fluctara.db.models import User as UserORM
     from fluctara.privacy.orm_store import ORMPrivacyStore
 
@@ -113,7 +116,7 @@ def test_orm_privacy_consent(db: Session):
     assert status.consent_hash is not None
 
 
-def test_orm_privacy_check(db: Session):
+def test_orm_privacy_check(db: Session) -> None:
     from fluctara.db.models import User as UserORM
     from fluctara.privacy.orm_store import ORMPrivacyStore
 
@@ -127,7 +130,7 @@ def test_orm_privacy_check(db: Session):
     assert eng.check_consent(user.id, "research") is False
 
 
-def test_orm_privacy_withdraw(db: Session):
+def test_orm_privacy_withdraw(db: Session) -> None:
     from fluctara.db.models import User as UserORM
     from fluctara.privacy.orm_store import ORMPrivacyStore
 
@@ -141,7 +144,7 @@ def test_orm_privacy_withdraw(db: Session):
     assert eng.check_consent(user.id, "marketing") is False
 
 
-def test_orm_privacy_audit_log(db: Session):
+def test_orm_privacy_audit_log(db: Session) -> None:
     from fluctara.db.models import User as UserORM
     from fluctara.privacy.orm_store import ORMPrivacyStore
 
@@ -156,7 +159,7 @@ def test_orm_privacy_audit_log(db: Session):
     assert len(log) >= 2
 
 
-def test_orm_privacy_delete_data(db: Session):
+def test_orm_privacy_delete_data(db: Session) -> None:
     from fluctara.db.models import User as UserORM
     from fluctara.privacy.orm_store import ORMPrivacyStore
 
@@ -171,7 +174,7 @@ def test_orm_privacy_delete_data(db: Session):
     assert result["consents"] == 2
 
 
-def test_orm_privacy_anonymize(db: Session):
+def test_orm_privacy_anonymize(db: Session) -> None:
     from fluctara.privacy.orm_store import ORMPrivacyStore
     from fluctara.privacy.suite import AnonymizationLevel
 

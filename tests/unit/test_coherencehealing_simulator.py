@@ -8,16 +8,18 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, HealingTarget
 
 
-def _eng():
+def _eng() -> Any:
     return CoherenceHealingSimulator()
 
 
-def test_coupling_matrix_is_symmetric_16x16():
+def test_coupling_matrix_is_symmetric_16x16() -> None:
     eng = _eng()
     k = eng.coupling_matrix
     assert k.shape == (16, 16)
@@ -25,7 +27,7 @@ def test_coupling_matrix_is_symmetric_16x16():
     assert np.all(np.diag(k) == 0.0)  # no self-coupling
 
 
-def test_theurgic_mode_accelerates_healing():
+def test_theurgic_mode_accelerates_healing() -> None:
     # The 16-layer Kuramoto system converges under its SCPN coupling; drive it
     # until Phi crosses the theurgic threshold and confirm the 1.75x healing
     # acceleration engages (the crown-jewel dynamic). Both the Python floor and
@@ -43,7 +45,7 @@ def test_theurgic_mode_accelerates_healing():
     assert session.alpha_heal > 1.8
 
 
-def test_update_advances_phi_toward_synchronisation():
+def test_update_advances_phi_toward_synchronisation() -> None:
     # A frozen engine — the Rust-path bug where _evolve_phases never stepped —
     # would leave Phi pinned at its initial value across every update. Driving
     # the loop must move Phi up toward coherence, on both the Rust and Python
@@ -57,21 +59,21 @@ def test_update_advances_phi_toward_synchronisation():
     assert session.phi > phi_early
 
 
-def test_create_session():
+def test_create_session() -> None:
     eng = _eng()
     session = eng.create_session(HealingTarget.STRESS_REDUCTION)
     assert session.session_id is not None
     assert session.target == HealingTarget.STRESS_REDUCTION
 
 
-def test_update_evolves_phases():
+def test_update_evolves_phases() -> None:
     eng = _eng()
     session = eng.create_session(HealingTarget.IMMUNE_BOOST)
     eng.update(0.01, 0.5)
     assert session.phi >= 0.0
 
 
-def test_multiple_updates():
+def test_multiple_updates() -> None:
     eng = _eng()
     session = eng.create_session(HealingTarget.CELLULAR_REGENERATION)
     for _ in range(100):
@@ -79,7 +81,7 @@ def test_multiple_updates():
     assert session.adaptation_count >= 0
 
 
-def test_end_session():
+def test_end_session() -> None:
     eng = _eng()
     eng.create_session(HealingTarget.WOUND_HEALING)
     for _ in range(50):
@@ -88,7 +90,7 @@ def test_end_session():
     assert summary is not None
 
 
-def test_all_healing_targets():
+def test_all_healing_targets() -> None:
     eng = _eng()
     for target in HealingTarget:
         session = eng.create_session(target)
@@ -97,7 +99,7 @@ def test_all_healing_targets():
         eng.end_session()
 
 
-def test_high_coherence_boosts_healing():
+def test_high_coherence_boosts_healing() -> None:
     eng = _eng()
     eng.create_session(HealingTarget.LONGEVITY)
     for _ in range(200):
@@ -112,7 +114,7 @@ class TestLazarusOwnerScoping:
     folds into the same empty result the store returns for a missing owner, while
     ``owner=None`` keeps the single-session semantics the direct callers rely on."""
 
-    def test_owner_session_visible_to_owner_only(self):
+    def test_owner_session_visible_to_owner_only(self) -> None:
         eng = _eng()
         session = eng.create_session(HealingTarget.LONGEVITY, owner="alice")
         assert eng.session_of("alice") is session
@@ -121,7 +123,7 @@ class TestLazarusOwnerScoping:
         assert eng.session_of(None) is None
         assert eng.session is None
 
-    def test_default_slot_unchanged_for_direct_callers(self):
+    def test_default_slot_unchanged_for_direct_callers(self) -> None:
         eng = _eng()
         session = eng.create_session(HealingTarget.STRESS_REDUCTION)
         assert eng.session is session
@@ -129,7 +131,7 @@ class TestLazarusOwnerScoping:
         # The unscoped session is invisible to a scoped caller (fail closed).
         assert eng.session_of("alice") is None
 
-    def test_two_owners_have_independent_sessions(self):
+    def test_two_owners_have_independent_sessions(self) -> None:
         eng = _eng()
         eng.create_session(HealingTarget.IMMUNE_BOOST, owner="alice")
         eng.create_session(HealingTarget.COGNITIVE_ENHANCEMENT, owner="mallory")
@@ -145,7 +147,7 @@ class TestLazarusOwnerScoping:
         assert m.epigenetic_markers == {}
         assert a.phi >= 0.0
 
-    def test_update_foreign_folds_to_no_active_session(self):
+    def test_update_foreign_folds_to_no_active_session(self) -> None:
         eng = _eng()
         eng.create_session(HealingTarget.WOUND_HEALING, owner="alice")
         before = eng.session_of("alice")
@@ -155,7 +157,7 @@ class TestLazarusOwnerScoping:
         # alice's session is untouched by mallory's update.
         assert eng.session_of("alice").phi == 0.0
 
-    def test_end_session_foreign_folds_to_no_session(self):
+    def test_end_session_foreign_folds_to_no_session(self) -> None:
         eng = _eng()
         eng.create_session(HealingTarget.EMOTIONAL_BALANCE, owner="alice")
         result = eng.end_session(owner="mallory")
@@ -163,7 +165,7 @@ class TestLazarusOwnerScoping:
         # alice's session survives a foreign stop.
         assert eng.session_of("alice") is not None
 
-    def test_end_session_owner_scoped_removes_only_owner(self):
+    def test_end_session_owner_scoped_removes_only_owner(self) -> None:
         eng = _eng()
         eng.create_session(HealingTarget.IMMUNE_BOOST, owner="alice")
         eng.create_session(HealingTarget.LONGEVITY, owner="mallory")
@@ -177,7 +179,7 @@ class TestLazarusOwnerScoping:
 class TestPersistencePrimitives:
     """The pure hooks persistence composes with — no database here."""
 
-    def test_create_session_stamps_a_wall_clock_start(self):
+    def test_create_session_stamps_a_wall_clock_start(self) -> None:
         import time
 
         eng = _eng()
@@ -185,7 +187,7 @@ class TestPersistencePrimitives:
         session = eng.create_session(HealingTarget.LONGEVITY, owner="alice")
         assert before <= session.started_at_wall <= time.time()
 
-    def test_phases_of_returns_the_owners_live_vector(self):
+    def test_phases_of_returns_the_owners_live_vector(self) -> None:
         eng = _eng()
         eng.create_session(HealingTarget.WOUND_HEALING, owner="alice")
         phases = eng.phases_of("alice")
@@ -194,7 +196,7 @@ class TestPersistencePrimitives:
         # A foreign / absent owner has no vector.
         assert eng.phases_of("mallory") is None
 
-    def test_restore_session_reseats_a_session_and_its_phases(self):
+    def test_restore_session_reseats_a_session_and_its_phases(self) -> None:
         source = _eng()
         original = source.create_session(HealingTarget.IMMUNE_BOOST, owner="alice")
         vector = source.phases_of("alice")
@@ -210,7 +212,7 @@ class TestPersistencePrimitives:
         assert restored_vector is not None
         assert np.array_equal(restored_vector, vector)
 
-    def test_restored_session_continues_via_the_python_phase_law(self):
+    def test_restored_session_continues_via_the_python_phase_law(self) -> None:
         # A hydrated session (no Rust engine re-instantiated) still evolves: an
         # update advances from the restored vector rather than erroring.
         source = _eng()

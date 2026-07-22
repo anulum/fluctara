@@ -17,12 +17,12 @@ from __future__ import annotations
 from fluctara.platform.presets import BUILT_IN, PresetLibrary
 
 
-def test_builtin_presets():
+def test_builtin_presets() -> None:
     assert "deep_relaxation" in BUILT_IN
     assert "gamma_40hz" in BUILT_IN
 
 
-def test_preset_manager_crud():
+def test_preset_manager_crud() -> None:
     mgr = PresetLibrary()
     p = mgr.create_user_preset("My Beat", 10.0, 200.0, 20)
     assert mgr.get_preset(p.preset_id) is not None
@@ -30,20 +30,20 @@ def test_preset_manager_crud():
     assert mgr.get_preset(p.preset_id) is None
 
 
-def test_preset_search():
+def test_preset_search() -> None:
     mgr = PresetLibrary()
     results = mgr.search("relaxation")
     assert len(results) > 0
 
 
-def test_get_builtin_returns_catalogue_copy():
+def test_get_builtin_returns_catalogue_copy() -> None:
     mgr = PresetLibrary()
     builtin = mgr.get_builtin()
     assert "deep_relaxation" in builtin
     assert builtin is not BUILT_IN  # a copy, so callers cannot mutate the catalogue
 
 
-def test_list_all_with_and_without_category_filter():
+def test_list_all_with_and_without_category_filter() -> None:
     mgr = PresetLibrary()
     mgr.create_user_preset("Custom", 8.0, 180.0, 15)
     unfiltered = mgr.list_all()

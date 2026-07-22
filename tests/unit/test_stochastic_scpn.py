@@ -5,14 +5,14 @@ from fluctara.scpn.bridge import _HAS_RUST, StochasticSCPNBridge
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
-def test_stochastic_scpn_initialization():
+def test_stochastic_scpn_initialization() -> None:
     bridge = StochasticSCPNBridge(num_oscillators=16, bit_len=1024, dt=0.01)
     assert len(bridge.theta) == 16
     assert bridge.step_count == 0
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
-def test_stochastic_scpn_step():
+def test_stochastic_scpn_step() -> None:
     bridge = StochasticSCPNBridge(num_oscillators=16, bit_len=1024, dt=0.01)
     initial_phases = list(bridge.theta)
 
@@ -29,7 +29,7 @@ def test_stochastic_scpn_step():
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
-def test_stochastic_scpn_massive_swarm():
+def test_stochastic_scpn_massive_swarm() -> None:
     # Test that we can instantiate and run a massive 1000-node swarm effortlessly
     bridge = StochasticSCPNBridge(num_oscillators=1000, bit_len=256, dt=0.01)
     snap = bridge.step(1)

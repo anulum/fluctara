@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import sys
 import time
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
 
-def _mock_aiohttp_session(resp_status=200, resp_json=None):
+def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
     """Return a mock aiohttp module whose ClientSession works with async-with."""
     if resp_json is None:
         resp_json = {}
@@ -50,7 +51,7 @@ def _mock_aiohttp_session(resp_status=200, resp_json=None):
 
 
 class TestLibreLinkClient:
-    def test_init_defaults(self, monkeypatch):
+    def test_init_defaults(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("LIBRE_EMAIL", raising=False)
         monkeypatch.delenv("LIBRE_PASSWORD", raising=False)
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
@@ -60,7 +61,7 @@ class TestLibreLinkClient:
         assert c._password == ""
         assert c.is_authenticated is False
 
-    def test_init_with_env(self, monkeypatch):
+    def test_init_with_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("LIBRE_EMAIL", "test@example.com")
         monkeypatch.setenv("LIBRE_PASSWORD", "pass123")
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
@@ -69,7 +70,7 @@ class TestLibreLinkClient:
         assert c._email == "test@example.com"
         assert c._password == "pass123"
 
-    def test_is_authenticated_with_token(self):
+    def test_is_authenticated_with_token(self) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         c = LibreLinkClient()
@@ -77,7 +78,7 @@ class TestLibreLinkClient:
         assert c.is_authenticated is True
 
     @pytest.mark.asyncio
-    async def test_login_success(self):
+    async def test_login_success(self) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(
@@ -92,7 +93,7 @@ class TestLibreLinkClient:
         assert c._token == "abc123"
 
     @pytest.mark.asyncio
-    async def test_login_failure_status(self):
+    async def test_login_failure_status(self) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(401, {})
@@ -104,7 +105,7 @@ class TestLibreLinkClient:
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_login_no_token_in_response(self):
+    async def test_login_no_token_in_response(self) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": {}})
@@ -115,7 +116,7 @@ class TestLibreLinkClient:
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_get_connections(self):
+    async def test_get_connections(self) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"patientId": "p1"}]})
@@ -127,7 +128,7 @@ class TestLibreLinkClient:
         assert result == [{"patientId": "p1"}]
 
     @pytest.mark.asyncio
-    async def test_get_glucose_history(self):
+    async def test_get_glucose_history(self) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(
@@ -146,7 +147,7 @@ class TestLibreLinkClientWithoutAiohttp:
     """Each network method raises RuntimeError when aiohttp is unavailable."""
 
     @pytest.mark.asyncio
-    async def test_login_requires_aiohttp(self, monkeypatch):
+    async def test_login_requires_aiohttp(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         monkeypatch.setitem(sys.modules, "aiohttp", None)
@@ -154,7 +155,7 @@ class TestLibreLinkClientWithoutAiohttp:
             await LibreLinkClient().login()
 
     @pytest.mark.asyncio
-    async def test_get_connections_requires_aiohttp(self, monkeypatch):
+    async def test_get_connections_requires_aiohttp(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         monkeypatch.setitem(sys.modules, "aiohttp", None)
@@ -162,7 +163,9 @@ class TestLibreLinkClientWithoutAiohttp:
             await LibreLinkClient().get_connections()
 
     @pytest.mark.asyncio
-    async def test_get_glucose_history_requires_aiohttp(self, monkeypatch):
+    async def test_get_glucose_history_requires_aiohttp(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
         monkeypatch.setitem(sys.modules, "aiohttp", None)
@@ -177,7 +180,7 @@ class TestLibreLinkClientWithoutAiohttp:
 
 class TestDexcomClient:
     @pytest.mark.asyncio
-    async def test_get_egvs(self):
+    async def test_get_egvs(self) -> None:
         from fluctara.devices.metabolic.dexcom import DexcomClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"egvs": [{"value": 120}]})
@@ -191,7 +194,7 @@ class TestDexcomClient:
         assert result == {"egvs": [{"value": 120}]}
 
     @pytest.mark.asyncio
-    async def test_get_events(self):
+    async def test_get_events(self) -> None:
         from fluctara.devices.metabolic.dexcom import DexcomClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"events": []})
@@ -205,7 +208,7 @@ class TestDexcomClient:
         assert result == {"events": []}
 
     @pytest.mark.asyncio
-    async def test_get_devices(self):
+    async def test_get_devices(self) -> None:
         from fluctara.devices.metabolic.dexcom import DexcomClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"devices": [{"model": "G7"}]})

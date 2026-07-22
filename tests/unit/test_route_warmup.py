@@ -14,6 +14,8 @@ lifespan startup so a bound socket means "ready to serve".
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import anyio
 import pytest
 from fastapi import APIRouter, FastAPI
@@ -26,13 +28,13 @@ def _nested_app() -> FastAPI:
     inner = APIRouter()
 
     @inner.get("/leaf")
-    def leaf() -> dict:
+    def leaf() -> dict[str, Any]:
         return {"ok": True}
 
     outer = APIRouter()
 
     @outer.get("/mid")
-    def mid() -> dict:
+    def mid() -> dict[str, Any]:
         return {"ok": True}
 
     outer.include_router(inner, prefix="/inner")
@@ -64,7 +66,7 @@ class TestMaterialiseIncludedRouters:
         app = FastAPI()
 
         @app.get("/direct")
-        def direct() -> dict:
+        def direct() -> dict[str, Any]:
             return {"ok": True}
 
         # Direct decorator routes are concrete, never proxied.
@@ -89,18 +91,18 @@ class TestComposedLifespan:
         # reports the same count instantly (version-cached, no rebuild).
         for route in app.routes:
             if hasattr(route, "effective_candidates"):
-                assert route._effective_candidates_version is not None
+                assert cast(Any, route)._effective_candidates_version is not None
 
     def test_with_redis_runs_backplane_lifespan(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import fluctara.ws.backplane as backplane
 
         events: list[str] = []
 
-        def fake_make_lifespan(url: str):
+        def fake_make_lifespan(url: str) -> Any:
             from contextlib import asynccontextmanager
 
             @asynccontextmanager
-            async def _ls(_app):
+            async def _ls(_app: Any) -> Any:
                 events.append(f"start:{url}")
                 yield
                 events.append("stop")
@@ -119,4 +121,4 @@ class TestComposedLifespan:
         assert events == ["start:redis://example.invalid:6379/0", "body", "stop"]
         for route in app.routes:
             if hasattr(route, "effective_candidates"):
-                assert route._effective_candidates_version is not None
+                assert cast(Any, route)._effective_candidates_version is not None

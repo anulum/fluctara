@@ -17,9 +17,10 @@ from fluctara.clinicalcert.suite import (
     RegulatoryPathwayManager,
     RegulatoryRegion,
 )
+from tests.unit._optional import must
 
 
-def test_regulatory_create_submission():
+def test_regulatory_create_submission() -> None:
     mgr = RegulatoryPathwayManager()
     sub = mgr.create_submission(RegulatoryRegion.FDA_USA, DeviceClass.CLASS_II, "510(k)", "QMT")
     assert sub.region == "fda_usa"
@@ -28,7 +29,7 @@ def test_regulatory_create_submission():
     assert sub.submission_id
 
 
-def test_regulatory_get_submission():
+def test_regulatory_get_submission() -> None:
     mgr = RegulatoryPathwayManager()
     sub = mgr.create_submission(
         RegulatoryRegion.CE_EU, DeviceClass.CLASS_II, "Technical File", "QMT"
@@ -39,7 +40,7 @@ def test_regulatory_get_submission():
     assert mgr.get_submission("nonexistent") is None
 
 
-def test_510k_checklist():
+def test_510k_checklist() -> None:
     mgr = RegulatoryPathwayManager()
     checklist = mgr.get_510k_checklist()
     assert len(checklist) == 10
@@ -47,14 +48,14 @@ def test_510k_checklist():
     assert len(required) == 9
 
 
-def test_ce_marking_requirements():
+def test_ce_marking_requirements() -> None:
     mgr = RegulatoryPathwayManager()
     reqs = mgr.get_ce_marking_requirements()
     assert len(reqs) == 9
     assert any("MDR" in r["regulation"] for r in reqs)
 
 
-def test_compliance_gap_none_completed():
+def test_compliance_gap_none_completed() -> None:
     mgr = RegulatoryPathwayManager()
     result = mgr.assess_compliance_gap([])
     assert result["total_items"] == 10
@@ -63,7 +64,7 @@ def test_compliance_gap_none_completed():
     assert result["compliance_score_pct"] < 100
 
 
-def test_compliance_gap_all_completed():
+def test_compliance_gap_all_completed() -> None:
     mgr = RegulatoryPathwayManager()
     checklist = mgr.get_510k_checklist()
     all_items = [item["item"] for item in checklist]
@@ -72,7 +73,7 @@ def test_compliance_gap_all_completed():
     assert result["compliance_score_pct"] == 100.0
 
 
-def test_trial_create():
+def test_trial_create() -> None:
     mgr = ClinicalTrialManager()
     trial = mgr.create_trial(
         template="efficacy_study",
@@ -87,7 +88,7 @@ def test_trial_create():
     assert len(trial.primary_endpoints) == 2
 
 
-def test_trial_enroll():
+def test_trial_enroll() -> None:
     mgr = ClinicalTrialManager()
     trial = mgr.create_trial("efficacy_study", "Anulum", "Dr. A", ["Site 1"])
     result = mgr.enroll_participant(trial.trial_id, {"age": 35})
@@ -95,15 +96,15 @@ def test_trial_enroll():
     assert result["participant_number"] == 1
 
     result2 = mgr.enroll_participant(trial.trial_id, {"age": 42})
-    assert result2["participant_number"] == 2
+    assert must(result2)["participant_number"] == 2
 
 
-def test_trial_enroll_nonexistent():
+def test_trial_enroll_nonexistent() -> None:
     mgr = ClinicalTrialManager()
     assert mgr.enroll_participant("fake", {"age": 30}) is None
 
 
-def test_trial_enroll_full():
+def test_trial_enroll_full() -> None:
     mgr = ClinicalTrialManager()
     trial = mgr.create_trial("efficacy_study", "X", "Dr. X", ["S1"])
     trial.target_enrollment = 2
@@ -113,7 +114,7 @@ def test_trial_enroll_full():
     assert result is not None and "error" in result
 
 
-def test_trial_report_adverse_event():
+def test_trial_report_adverse_event() -> None:
     mgr = ClinicalTrialManager()
     trial = mgr.create_trial("efficacy_study", "X", "Dr. X", ["S1"])
     ae = mgr.report_adverse_event(trial.trial_id, {"description": "Nausea", "serious": False})
@@ -122,7 +123,7 @@ def test_trial_report_adverse_event():
     assert mgr.report_adverse_event("fake", {}) is None
 
 
-def test_trial_metrics():
+def test_trial_metrics() -> None:
     mgr = ClinicalTrialManager()
     trial = mgr.create_trial("efficacy_study", "X", "Dr. X", ["S1", "S2"])
     mgr.enroll_participant(trial.trial_id, {})
@@ -137,7 +138,7 @@ def test_trial_metrics():
     assert mgr.get_trial_metrics("fake") is None
 
 
-def test_trial_get_and_list():
+def test_trial_get_and_list() -> None:
     mgr = ClinicalTrialManager()
     assert mgr.list_trials() == []
     trial = mgr.create_trial("efficacy_study", "X", "Dr. X", ["S1"])
@@ -146,7 +147,7 @@ def test_trial_get_and_list():
     assert len(mgr.list_trials()) == 1
 
 
-def test_insurance_get_applicable_codes():
+def test_insurance_get_applicable_codes() -> None:
     mgr = InsuranceCodeLibrary()
     codes = mgr.get_applicable_codes("biofeedback")
     assert len(codes) == 2
@@ -156,7 +157,7 @@ def test_insurance_get_applicable_codes():
     assert mgr.get_applicable_codes("nonexistent") == []
 
 
-def test_insurance_calculate_reimbursement():
+def test_insurance_calculate_reimbursement() -> None:
     mgr = InsuranceCodeLibrary()
     result = mgr.calculate_reimbursement("90901", units=4, payer="medicare")
     assert result["gross_charge"] == 180.0
@@ -165,19 +166,19 @@ def test_insurance_calculate_reimbursement():
     assert result["patient_responsibility"] == 36.0
 
 
-def test_insurance_unknown_code():
+def test_insurance_unknown_code() -> None:
     mgr = InsuranceCodeLibrary()
     result = mgr.calculate_reimbursement("FAKE", units=1, payer="medicare")
     assert "error" in result
 
 
-def test_insurance_get_all_codes():
+def test_insurance_get_all_codes() -> None:
     mgr = InsuranceCodeLibrary()
     codes = mgr.get_all_codes()
     assert len(codes) == 4
 
 
-def test_certification_manager_roadmap():
+def test_certification_manager_roadmap() -> None:
     mgr = ClinicalCertificationSuite()
     roadmap = mgr.get_certification_roadmap()
     assert len(roadmap["phases"]) == 5
@@ -186,7 +187,7 @@ def test_certification_manager_roadmap():
     assert "18-24" in roadmap["timeline_months"]
 
 
-def test_certification_manager_subengines():
+def test_certification_manager_subengines() -> None:
     mgr = ClinicalCertificationSuite()
     assert isinstance(mgr.regulatory, RegulatoryPathwayManager)
     assert isinstance(mgr.trials, ClinicalTrialManager)

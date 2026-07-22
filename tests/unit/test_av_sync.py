@@ -26,7 +26,7 @@ _ALPHA_COLORS = ("#4a90d9", "#87ceeb")
 
 
 class TestGenerateFrames:
-    def test_frame_count_and_structure(self):
+    def test_frame_count_and_structure(self) -> None:
         frames = AudioVisualGenerator().generate_frames(beat_hz=10.0, duration_s=1.0, fps=30.0)
         # Float accumulation on the loop boundary yields 30 or 31 frames.
         assert abs(len(frames) - 30) <= 1
@@ -35,11 +35,11 @@ class TestGenerateFrames:
         assert 0.0 <= first.audio_amplitude <= 1.0
         assert first.visual_brightness in (0.8, 0.1)
 
-    def test_unknown_band_defaults_to_alpha(self):
+    def test_unknown_band_defaults_to_alpha(self) -> None:
         frames = AudioVisualGenerator().generate_frames(10.0, 0.5, band="not_a_band")
         assert all(f.visual_color_hex in _ALPHA_COLORS for f in frames)
 
-    def test_offset_drives_visual_phase_negative_at_start(self):
+    def test_offset_drives_visual_phase_negative_at_start(self) -> None:
         # A 500 ms offset makes visual_t negative for the first frame, so the
         # visual phase is forced to 0 and the frame flashes.
         frames = AudioVisualGenerator().generate_frames(
@@ -47,7 +47,7 @@ class TestGenerateFrames:
         )
         assert frames[0].is_flash is True
 
-    def test_flash_and_non_flash_branches(self):
+    def test_flash_and_non_flash_branches(self) -> None:
         frames = AudioVisualGenerator().generate_frames(2.0, 1.0, fps=30.0, duty_cycle=0.5)
         flash = [f for f in frames if f.is_flash]
         dark = [f for f in frames if not f.is_flash]
@@ -57,23 +57,23 @@ class TestGenerateFrames:
 
 
 class TestSyncConfig:
-    def test_known_band_and_high_fps(self):
+    def test_known_band_and_high_fps(self) -> None:
         cfg = AudioVisualGenerator().sync_config(40.0, "gamma")
         assert cfg["band"] == "gamma"
         assert cfg["primary_color"] == "#e74c3c"
         assert cfg["recommended_fps"] == 60.0
 
-    def test_unknown_band_defaults_to_alpha(self):
+    def test_unknown_band_defaults_to_alpha(self) -> None:
         cfg = AudioVisualGenerator().sync_config(10.0, "bogus")
         assert cfg["primary_color"] == _ALPHA_COLORS[0]
         assert cfg["secondary_color"] == _ALPHA_COLORS[1]
 
-    def test_low_beat_recommends_30fps(self):
+    def test_low_beat_recommends_30fps(self) -> None:
         assert AudioVisualGenerator().sync_config(10.0)["recommended_fps"] == 30.0
 
 
 class TestPerformance:
-    def test_bulk_frame_generation(self):
+    def test_bulk_frame_generation(self) -> None:
         gen = AudioVisualGenerator()
         start = time.perf_counter()
         frames = gen.generate_frames(10.0, 60.0, fps=60.0)

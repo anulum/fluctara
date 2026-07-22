@@ -28,6 +28,7 @@ from sqlalchemy.pool import NullPool
 
 from fluctara.db.models import Base
 from fluctara.db.persistent import PersistentEngineMixin
+from tests.unit._optional import must
 
 
 class _Engine(PersistentEngineMixin):
@@ -135,7 +136,7 @@ class TestMutate:
             d["n"] += 1
             return d
 
-        assert eng._mutate("c", "k", _bump)["n"] == 2
+        assert must(eng._mutate("c", "k", _bump))["n"] == 2
         assert eng._mutate("c", "missing", _bump) is None
 
 

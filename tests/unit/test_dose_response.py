@@ -22,11 +22,13 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 import fluctara.intelligence.dose_response as dr_mod
 from fluctara.intelligence.dose_response import DoseResponseModel
 
 
-def test_session_responses_exposes_per_session_evs():
+def test_session_responses_exposes_per_session_evs() -> None:
     model = DoseResponseModel()
     model.add_session(evs_score=80.0, duration_min=20.0)
     model.add_session(evs_score=62.0, duration_min=20.0)
@@ -34,20 +36,20 @@ def test_session_responses_exposes_per_session_evs():
     assert DoseResponseModel().session_responses == []
 
 
-def test_initial_state():
+def test_initial_state() -> None:
     state = DoseResponseModel().current_state()
     assert state.cumulative_dose == 0.0
     assert state.session_count == 0
 
 
-def test_add_session_increases_dose():
+def test_add_session_increases_dose() -> None:
     s = DoseResponseModel().add_session(evs_score=70, duration_min=30)
     assert s.cumulative_dose > 0
     assert s.session_count == 1
     assert s.peak_effect > 0
 
 
-def test_multiple_sessions_accumulate():
+def test_multiple_sessions_accumulate() -> None:
     m = DoseResponseModel()
     m.add_session(60, 20)
     s = m.add_session(70, 30)
@@ -55,17 +57,17 @@ def test_multiple_sessions_accumulate():
     assert s.cumulative_dose > 12.0  # 60*20/100 + 70*30/100
 
 
-def test_optimal_next_session_after_a_session():
+def test_optimal_next_session_after_a_session() -> None:
     m = DoseResponseModel()
     m.add_session(50, 20)
     assert m.optimal_next_session_hours() > 0
 
 
-def test_optimal_next_session_without_history_is_zero():
+def test_optimal_next_session_without_history_is_zero() -> None:
     assert DoseResponseModel().optimal_next_session_hours() == 0.0
 
 
-def test_zero_decay_rate_paths():
+def test_zero_decay_rate_paths() -> None:
     # decay_rate=0 takes the guarded fallback in both the half-life estimate and
     # the optimal-interval prediction rather than dividing by zero.
     m = DoseResponseModel(decay_rate=0.0)
@@ -74,14 +76,14 @@ def test_zero_decay_rate_paths():
     assert m.optimal_next_session_hours() == 24.0
 
 
-def test_reset():
+def test_reset() -> None:
     m = DoseResponseModel()
     m.add_session(50, 20)
     m.reset()
     assert m.current_state().session_count == 0
 
 
-def test_decay_reduces_current_effect():
+def test_decay_reduces_current_effect() -> None:
     m = DoseResponseModel(decay_rate=100.0)  # very fast decay
     m.add_session(70, 30)
     time.sleep(0.01)
@@ -89,14 +91,14 @@ def test_decay_reduces_current_effect():
     assert state.current_effect <= state.peak_effect
 
 
-def test_ceiling_effect_plateaus():
+def test_ceiling_effect_plateaus() -> None:
     m = DoseResponseModel(e_max=80.0, ed50=10.0)
     for _ in range(50):
         m.add_session(70, 30)
     assert m.current_state().peak_effect <= 80.0
 
 
-def test_current_state_delegates_to_rust(monkeypatch):
+def test_current_state_delegates_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     # With the Rust engine present the effect computation is delegated to
     # py_dose_effect; force _HAS_RUST and inject a stand-in that pins the mapping.
     monkeypatch.setattr(dr_mod, "_HAS_RUST", True)

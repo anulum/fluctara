@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
+import pytest
 
 import fluctara.cosmic.realtime as rt
 from fluctara.cosmic.realtime import (
@@ -52,7 +54,7 @@ _DT = datetime(2026, 3, 21, 12, 0, 0, tzinfo=UTC)
 
 
 class TestHelpers:
-    def test_phase_name_bands(self):
+    def test_phase_name_bands(self) -> None:
         assert _phase_name(0.0) == "new"
         assert _phase_name(350.0) == "new"
         assert _phase_name(45.0) == "waxing_crescent"
@@ -63,16 +65,16 @@ class TestHelpers:
         assert _phase_name(270.0) == "last_quarter"
         assert _phase_name(315.0) == "waning_crescent"
 
-    def test_angular_separation_wraps(self):
+    def test_angular_separation_wraps(self) -> None:
         assert _angular_separation(10.0, 20.0) == 10.0
         assert _angular_separation(350.0, 10.0) == 20.0  # wrap-around
         assert _angular_separation(0.0, 270.0) == 90.0  # > 180 reflected
 
-    def test_normalise_datetime_naive_gets_utc(self):
+    def test_normalise_datetime_naive_gets_utc(self) -> None:
         naive = datetime(2026, 1, 1, 12, 0, 0)
         assert _normalise_datetime(naive).tzinfo == UTC
 
-    def test_normalise_datetime_aware_converts(self):
+    def test_normalise_datetime_aware_converts(self) -> None:
         assert _normalise_datetime(_DT).tzinfo == UTC
 
 
@@ -80,27 +82,27 @@ class TestHelpers:
 
 
 class TestDataclasses:
-    def test_celestial_position_to_dict(self):
+    def test_celestial_position_to_dict(self) -> None:
         d = CelestialPosition(body="sun", longitude=120.0, zodiac_sign="leo").to_dict()
         assert d["body"] == "sun"
         assert d["zodiac_sign"] == "leo"
 
-    def test_lunar_data_to_dict_none_dates(self):
+    def test_lunar_data_to_dict_none_dates(self) -> None:
         d = LunarData().to_dict()
         assert d["void_until"] is None
         assert d["next_lunation"] is None
 
-    def test_lunar_data_to_dict_with_dates(self):
+    def test_lunar_data_to_dict_with_dates(self) -> None:
         d = LunarData(void_until=_DT, next_lunation=_DT).to_dict()
         assert d["void_until"] == _DT.isoformat()
         assert d["next_lunation"] == _DT.isoformat()
 
-    def test_space_weather_to_dict(self):
+    def test_space_weather_to_dict(self) -> None:
         d = SpaceWeatherData(kp_index=5.0).to_dict()
         assert d["kp_index"] == 5.0
         assert d["geomagnetic_level"] == "quiet"
 
-    def test_realtime_data_to_dict(self):
+    def test_realtime_data_to_dict(self) -> None:
         data = CGPRealtimeData(timestamp=_DT)
         data.positions["sun"] = CelestialPosition(body="sun", longitude=0.0)
         d = data.to_dict()
@@ -118,20 +120,20 @@ class TestSkyfieldFallback:
         calc._skyfield_available = False
         return calc
 
-    def test_skyfield_active_false_without_bsp(self):
+    def test_skyfield_active_false_without_bsp(self) -> None:
         assert self._fallback_calc().skyfield_active is False
 
-    def test_get_position_uses_fallback(self):
+    def test_get_position_uses_fallback(self) -> None:
         pos = self._fallback_calc().get_position(CelestialBody.SUN, _DT)
         assert pos.body == "sun"
         assert pos.zodiac_sign != ""
 
-    def test_get_lunar_data_uses_fallback(self):
+    def test_get_lunar_data_uses_fallback(self) -> None:
         lunar = self._fallback_calc().get_lunar_data(_DT)
         assert 0.0 <= lunar.illumination <= 100.0
         assert lunar.phase_name
 
-    def test_fallback_position_all_main_bodies(self):
+    def test_fallback_position_all_main_bodies(self) -> None:
         calc = self._fallback_calc()
         for body in CGPRealtimeProvider.MAIN_BODIES:
             pos = calc.get_position(body, _DT)
@@ -142,7 +144,9 @@ class TestSkyfieldFallback:
 
 
 class _Angle:
-    def __init__(self, degrees=0.0, hours=0.0, au=1.0, km=384400.0):
+    def __init__(
+        self, degrees: float = 0.0, hours: float = 0.0, au: float = 1.0, km: float = 384400.0
+    ) -> None:
         self.degrees = degrees
         self.hours = hours
         self.au = au
@@ -150,30 +154,30 @@ class _Angle:
 
 
 class _Astrometric:
-    def ecliptic_latlon(self):
+    def ecliptic_latlon(self) -> Any:
         return (_Angle(degrees=5.0), _Angle(degrees=123.0), _Angle(au=1.5, km=405000.0))
 
-    def radec(self):
+    def radec(self) -> Any:
         return (_Angle(hours=8.0), _Angle(degrees=20.0), None)
 
 
 class _EarthAt:
-    def observe(self, _planet):
+    def observe(self, _planet: Any) -> Any:
         return _Astrometric()
 
 
 class _Earth:
-    def at(self, _t):
+    def at(self, _t: Any) -> Any:
         return _EarthAt()
 
 
 class _Timescale:
-    def from_datetime(self, _dt):
+    def from_datetime(self, _dt: Any) -> Any:
         return "t"
 
 
 class _Ephemeris:
-    def __getitem__(self, _key):
+    def __getitem__(self, _key: Any) -> Any:
         return "planet"
 
 
@@ -188,38 +192,38 @@ def _skyfield_active_calc() -> SkyfieldCalculator:
 
 
 class TestSkyfieldActive:
-    def test_get_position_skyfield_path(self):
+    def test_get_position_skyfield_path(self) -> None:
         pos = _skyfield_active_calc().get_position(CelestialBody.MARS, _DT)
         assert pos.body == "mars"
         assert pos.longitude == 123.0
         assert pos.zodiac_sign != ""
 
-    def test_unmapped_body_falls_back(self):
+    def test_unmapped_body_falls_back(self) -> None:
         # CHIRON is not in the Skyfield body map → fallback even when active.
         pos = _skyfield_active_calc().get_position(CelestialBody.CHIRON, _DT)
         assert pos.body == "chiron"
 
-    def test_get_position_exception_falls_back(self):
+    def test_get_position_exception_falls_back(self) -> None:
         calc = _skyfield_active_calc()
 
         class _BoomEphemeris:
-            def __getitem__(self, _key):
+            def __getitem__(self, _key: Any) -> Any:
                 raise RuntimeError("boom")
 
         calc._ephemeris = _BoomEphemeris()
         pos = calc.get_position(CelestialBody.SUN, _DT)
         assert pos.body == "sun"  # fallback succeeded
 
-    def test_get_lunar_data_skyfield_path(self):
+    def test_get_lunar_data_skyfield_path(self) -> None:
         lunar = _skyfield_active_calc().get_lunar_data(_DT)
         assert lunar.distance_km == 405000.0
         assert lunar.phase_name
 
-    def test_get_lunar_data_exception_falls_back(self):
+    def test_get_lunar_data_exception_falls_back(self) -> None:
         calc = _skyfield_active_calc()
 
         class _BoomEphemeris:
-            def __getitem__(self, _key):
+            def __getitem__(self, _key: Any) -> Any:
                 raise RuntimeError("boom")
 
         calc._ephemeris = _BoomEphemeris()
@@ -231,7 +235,7 @@ class TestSkyfieldActive:
 
 
 class TestGeomagneticLevel:
-    def test_levels(self):
+    def test_levels(self) -> None:
         level = SpaceWeatherCollector._geomagnetic_level
         assert level(8.0) == SpaceWeatherLevel.SEVERE_STORM
         assert level(6.0) == SpaceWeatherLevel.STORM
@@ -241,64 +245,64 @@ class TestGeomagneticLevel:
 
 
 class TestFieldFloat:
-    def test_valid(self):
+    def test_valid(self) -> None:
         assert SpaceWeatherCollector._field_float({"Kp": 5.5}, "Kp") == 5.5
 
-    def test_missing_key(self):
+    def test_missing_key(self) -> None:
         assert SpaceWeatherCollector._field_float({"Kp": 5.5}, "ap") is None
 
-    def test_none_value(self):
+    def test_none_value(self) -> None:
         assert SpaceWeatherCollector._field_float({"Kp": None}, "Kp") is None
 
-    def test_non_dict_row(self):
+    def test_non_dict_row(self) -> None:
         assert SpaceWeatherCollector._field_float(["t", "5.0"], "Kp") is None
 
-    def test_string_value(self):
+    def test_string_value(self) -> None:
         assert SpaceWeatherCollector._field_float({"Kp": "5.0"}, "Kp") is None
 
-    def test_bool_value(self):
+    def test_bool_value(self) -> None:
         assert SpaceWeatherCollector._field_float({"active": True}, "active") is None
 
-    def test_non_finite(self):
+    def test_non_finite(self) -> None:
         assert SpaceWeatherCollector._field_float({"Kp": float("nan")}, "Kp") is None
 
 
 class TestCache:
-    def test_miss_then_hit(self):
+    def test_miss_then_hit(self) -> None:
         collector = SpaceWeatherCollector()
         assert collector._cached("k") is None
         collector._cache["k"] = (datetime.now(UTC), {"kp": 3.0})
         assert collector._cached("k") == {"kp": 3.0}
 
-    def test_expired(self):
+    def test_expired(self) -> None:
         collector = SpaceWeatherCollector()
         collector._cache["k"] = (datetime.now(UTC) - timedelta(hours=1), {"kp": 3.0})
         assert collector._cached("k") is None
 
 
-def _patch_http(monkeypatch, handler):
-    async def _get(self, url, **_kw):
+def _patch_http(monkeypatch: Any, handler: Any) -> Any:
+    async def _get(self: object, url: Any, **_kw: object) -> Any:
         return handler(url)
 
     monkeypatch.setattr(httpx.AsyncClient, "get", _get)
 
 
 class _Resp:
-    def __init__(self, data):
+    def __init__(self, data: Any) -> None:
         self._data = data
 
-    def raise_for_status(self):
+    def raise_for_status(self) -> None:
         return None
 
-    def json(self):
+    def json(self) -> Any:
         return self._data
 
 
 class TestSpaceWeatherFetch:
-    def test_get_space_weather_from_mocked_fetch(self, monkeypatch):
+    def test_get_space_weather_from_mocked_fetch(self, monkeypatch: pytest.MonkeyPatch) -> None:
         collector = SpaceWeatherCollector()
 
-        async def _fetch_all():
+        async def _fetch_all() -> Any:
             return (
                 {"kp": 6.0, "ap": 30.0},
                 {"f10_7": 150.0, "sunspot": 80},
@@ -311,13 +315,13 @@ class TestSpaceWeatherFetch:
         assert data.geomagnetic_level == SpaceWeatherLevel.STORM
         assert data.schumann_amplitude <= 1.0
 
-    def test_fetch_all_success(self, monkeypatch):
+    def test_fetch_all_success(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Object-row shapes as verified at source 2026-07-17: K-index ascends,
         # solar-cycle ascends with -1.0 not-yet-observed sentinels, rtsw wind
         # descends with possible null dropouts in the newest rows.
         collector = SpaceWeatherCollector()
 
-        def _handler(url):
+        def _handler(url: Any) -> Any:
             if "k-index" in url:
                 return _Resp(
                     [
@@ -356,14 +360,16 @@ class TestSpaceWeatherFetch:
         assert wind["speed"] == 450.0
         assert wind["density"] == 7.0
 
-    def test_legacy_list_of_lists_shape_falls_to_defaults(self, monkeypatch):
+    def test_legacy_list_of_lists_shape_falls_to_defaults(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # Regression for the 2026 shape drift: the products used to be
         # list-of-lists and the positional parse silently served kp=2.0 as if
         # live. Under the object-row parse a legacy payload must fall through
         # to the documented defaults, not be misread.
         collector = SpaceWeatherCollector()
 
-        def _handler(url):
+        def _handler(url: Any) -> Any:
             return _Resp([["h", "kp", "ap"], ["t", "5.0", "20.0"]])
 
         _patch_http(monkeypatch, _handler)
@@ -372,11 +378,11 @@ class TestSpaceWeatherFetch:
         assert solar == {"f10_7": 100.0, "sunspot": 50}
         assert wind == {"density": 5.0, "speed": 400.0, "bz": 0.0}
 
-    def test_fetch_uses_cache_second_call(self, monkeypatch):
+    def test_fetch_uses_cache_second_call(self, monkeypatch: pytest.MonkeyPatch) -> None:
         collector = SpaceWeatherCollector()
         calls = {"n": 0}
 
-        def _handler(url):
+        def _handler(url: Any) -> Any:
             calls["n"] += 1
             return _Resp([{"time_tag": "2026-07-17T12:00:00", "Kp": 4.0, "a_running": 15}])
 
@@ -386,17 +392,19 @@ class TestSpaceWeatherFetch:
         assert first == second
         assert calls["n"] == 1  # second served from cache
 
-    def test_fetch_all_transport_error_returns_defaults(self, monkeypatch):
+    def test_fetch_all_transport_error_returns_defaults(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         collector = SpaceWeatherCollector()
 
         class _BoomClient:
-            def __init__(self, **_kw):
+            def __init__(self, **_kw: object) -> None:
                 pass
 
-            async def __aenter__(self):
+            async def __aenter__(self) -> Any:
                 raise RuntimeError("no network")
 
-            async def __aexit__(self, *_a):
+            async def __aexit__(self, *_a: object) -> Any:
                 return None
 
         monkeypatch.setattr(httpx, "AsyncClient", _BoomClient)
@@ -404,10 +412,10 @@ class TestSpaceWeatherFetch:
         assert kp == {"kp": 2.0, "ap": 10.0}
         assert wind["speed"] == 400.0
 
-    def test_fetch_kp_http_error_returns_default(self, monkeypatch):
+    def test_fetch_kp_http_error_returns_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         collector = SpaceWeatherCollector()
 
-        def _handler(_url):
+        def _handler(_url: Any) -> Any:
             raise httpx.HTTPError("boom")
 
         _patch_http(monkeypatch, _handler)
@@ -415,26 +423,26 @@ class TestSpaceWeatherFetch:
         assert result == {"kp": 2.0, "ap": 10.0}
 
 
-async def _run_fetch_kp(collector):
+async def _run_fetch_kp(collector: Any) -> Any:
     async with httpx.AsyncClient() as client:
         return await collector._fetch_kp_index(client)
 
 
-async def _run_fetch_solar(collector):
+async def _run_fetch_solar(collector: Any) -> Any:
     async with httpx.AsyncClient() as client:
         return await collector._fetch_solar_data(client)
 
 
-async def _run_fetch_wind(collector):
+async def _run_fetch_wind(collector: Any) -> Any:
     async with httpx.AsyncClient() as client:
         return await collector._fetch_solar_wind(client)
 
 
 class TestSolarAndWindFetch:
-    def test_solar_and_wind_success(self, monkeypatch):
+    def test_solar_and_wind_success(self, monkeypatch: pytest.MonkeyPatch) -> None:
         collector = SpaceWeatherCollector()
 
-        def _handler(url):
+        def _handler(url: Any) -> Any:
             if "solar-cycle" in url:
                 return _Resp([{"time-tag": "2026-06", "ssn": 70.0, "f10.7": 155.0}])
             return _Resp(
@@ -460,11 +468,13 @@ class TestSolarAndWindFetch:
         assert wind["speed"] == 480.0
         assert wind["density"] == 6.0
 
-    def test_solar_sentinel_rows_skipped_to_newest_real(self, monkeypatch):
+    def test_solar_sentinel_rows_skipped_to_newest_real(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # The monthly product marks not-yet-observed values with -1.0.
         collector = SpaceWeatherCollector()
 
-        def _handler(_url):
+        def _handler(_url: Any) -> Any:
             return _Resp(
                 [
                     {"time-tag": "2026-05", "ssn": 61.0, "f10.7": 141.0},
@@ -476,10 +486,10 @@ class TestSolarAndWindFetch:
         solar = asyncio.run(_run_fetch_solar(collector))
         assert solar == {"f10_7": 141.0, "sunspot": 61.0}
 
-    def test_wind_all_invalid_returns_default(self, monkeypatch):
+    def test_wind_all_invalid_returns_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         collector = SpaceWeatherCollector()
 
-        def _handler(_url):
+        def _handler(_url: Any) -> Any:
             return _Resp(
                 [{"time_tag": "2026-07-17T11:50:00", "proton_speed": -1.0, "proton_density": -1.0}]
             )
@@ -493,32 +503,32 @@ class TestSolarAndWindFetch:
 
 
 class TestAspects:
-    def _positions(self):
+    def _positions(self) -> Any:
         return {
             "sun": CelestialPosition(body="sun", longitude=0.0, longitude_speed=1.0),
             "moon": CelestialPosition(body="moon", longitude=120.0, longitude_speed=13.0),
             "mars": CelestialPosition(body="mars", longitude=90.0, longitude_speed=0.5),
         }
 
-    def test_major_aspects(self):
+    def test_major_aspects(self) -> None:
         aspects = RealtimeAspectCalculator().calculate_aspects(self._positions())
         names = {a["aspect"] for a in aspects}
         assert "trine" in names  # sun-moon 120°
         assert "square" in names  # sun-mars 90°
 
-    def test_minor_aspects_included(self):
+    def test_minor_aspects_included(self) -> None:
         # moon-mars are 30° apart (semi-sextile, a minor aspect).
         aspects = RealtimeAspectCalculator().calculate_aspects(
             self._positions(), include_minor=True
         )
         assert any(a["nature"] == "minor" for a in aspects)
 
-    def test_star_conjunction(self):
+    def test_star_conjunction(self) -> None:
         positions = {"venus": CelestialPosition(body="venus", longitude=104.0)}  # Sirius 104.0
         conj = RealtimeAspectCalculator().check_star_conjunctions(positions)
         assert any(c["star"] == "sirius" for c in conj)
 
-    def test_no_star_conjunction_when_far(self):
+    def test_no_star_conjunction_when_far(self) -> None:
         positions = {"venus": CelestialPosition(body="venus", longitude=10.0)}
         assert RealtimeAspectCalculator().check_star_conjunctions(positions) == []
 
@@ -526,10 +536,10 @@ class TestAspects:
 # --- Provider ---
 
 
-def _provider_with_mocked_sw(monkeypatch, kp=3.0) -> CGPRealtimeProvider:
+def _provider_with_mocked_sw(monkeypatch: Any, kp: float = 3.0) -> CGPRealtimeProvider:
     provider = CGPRealtimeProvider()
 
-    async def _sw():
+    async def _sw() -> Any:
         return SpaceWeatherData(kp_index=kp, geomagnetic_level=SpaceWeatherLevel.QUIET)
 
     monkeypatch.setattr(provider.space_weather, "get_space_weather", _sw)
@@ -537,32 +547,32 @@ def _provider_with_mocked_sw(monkeypatch, kp=3.0) -> CGPRealtimeProvider:
 
 
 class TestProvider:
-    def test_realtime_data_assembled(self, monkeypatch):
+    def test_realtime_data_assembled(self, monkeypatch: pytest.MonkeyPatch) -> None:
         provider = _provider_with_mocked_sw(monkeypatch)
         data = asyncio.run(provider.get_realtime_data(_DT))
         assert isinstance(data, CGPRealtimeData)
         assert len(data.positions) == len(CGPRealtimeProvider.MAIN_BODIES)
 
-    def test_realtime_data_caches_without_dt(self, monkeypatch):
+    def test_realtime_data_caches_without_dt(self, monkeypatch: pytest.MonkeyPatch) -> None:
         provider = _provider_with_mocked_sw(monkeypatch)
         first = asyncio.run(provider.get_realtime_data())
         second = asyncio.run(provider.get_realtime_data())
         assert second is first
 
-    def test_force_refresh_bypasses_cache(self, monkeypatch):
+    def test_force_refresh_bypasses_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
         provider = _provider_with_mocked_sw(monkeypatch)
         first = asyncio.run(provider.get_realtime_data())
         second = asyncio.run(provider.get_realtime_data(force_refresh=True))
         assert second is not first
 
-    def test_modulation_params(self, monkeypatch):
+    def test_modulation_params(self, monkeypatch: pytest.MonkeyPatch) -> None:
         provider = _provider_with_mocked_sw(monkeypatch)
         params = asyncio.run(provider.get_cgp_modulation_params(_DT))
         assert "lunar_phase" in params
         assert "cgp_intensity" in params
         assert "harmony_score" in params
 
-    def test_sw_modulation_bands(self):
+    def test_sw_modulation_bands(self) -> None:
         high = CGPRealtimeProvider._calculate_sw_modulation(SpaceWeatherData(kp_index=7.0))
         low = CGPRealtimeProvider._calculate_sw_modulation(SpaceWeatherData(kp_index=1.0))
         mid = CGPRealtimeProvider._calculate_sw_modulation(SpaceWeatherData(kp_index=3.0))
@@ -570,7 +580,7 @@ class TestProvider:
         assert low == 0.9
         assert mid == 1.0
 
-    def test_cgp_intensity_with_and_without_stars(self):
+    def test_cgp_intensity_with_and_without_stars(self) -> None:
         data = CGPRealtimeData()
         data.current_aspects = [{"nature": "major"}]
         without = CGPRealtimeProvider._calculate_cgp_intensity(data, 0.6, 1.0)
@@ -579,15 +589,15 @@ class TestProvider:
         assert without > 0.0
         assert with_stars > 0.0
 
-    def test_harmony_score_harmonic(self):
+    def test_harmony_score_harmonic(self) -> None:
         aspects = [{"aspect_type": "trine", "strength": 0.8}]
         assert CGPRealtimeProvider._harmony_score(aspects) == 1.0
 
-    def test_harmony_score_tense(self):
+    def test_harmony_score_tense(self) -> None:
         aspects = [{"aspect_type": "square", "strength": 0.8}]
         assert CGPRealtimeProvider._harmony_score(aspects) == 0.0
 
-    def test_harmony_score_no_aspects(self):
+    def test_harmony_score_no_aspects(self) -> None:
         assert CGPRealtimeProvider._harmony_score([]) == 0.5
 
 
@@ -595,20 +605,20 @@ class TestProvider:
 
 
 class TestModuleLevel:
-    def test_provider_singleton(self):
+    def test_provider_singleton(self) -> None:
         rt._provider_instance = None
         first = get_cgp_provider()
         second = get_cgp_provider()
         assert first is second
 
-    def test_get_current_cgp_data(self, monkeypatch):
+    def test_get_current_cgp_data(self, monkeypatch: pytest.MonkeyPatch) -> None:
         provider = _provider_with_mocked_sw(monkeypatch)
         monkeypatch.setattr(rt, "_provider_instance", provider)
         data = asyncio.run(get_current_cgp_data())
         assert "timestamp" in data
         assert "space_weather" in data
 
-    def test_get_cgp_modulation(self, monkeypatch):
+    def test_get_cgp_modulation(self, monkeypatch: pytest.MonkeyPatch) -> None:
         provider = _provider_with_mocked_sw(monkeypatch)
         monkeypatch.setattr(rt, "_provider_instance", provider)
         params = asyncio.run(get_cgp_modulation())
@@ -619,11 +629,11 @@ class TestModuleLevel:
 
 
 class TestFetchEdges:
-    def test_solar_and_wind_use_cache(self, monkeypatch):
+    def test_solar_and_wind_use_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
         collector = SpaceWeatherCollector()
         calls = {"solar": 0, "wind": 0}
 
-        def _handler(url):
+        def _handler(url: Any) -> Any:
             if "solar-cycle" in url:
                 calls["solar"] += 1
                 return _Resp([{"time-tag": "2026-06", "ssn": 60.0, "f10.7": 140.0}])
@@ -640,10 +650,10 @@ class TestFetchEdges:
         assert calls["solar"] == 1
         assert calls["wind"] == 1
 
-    def test_non_list_responses_return_defaults(self, monkeypatch):
+    def test_non_list_responses_return_defaults(self, monkeypatch: pytest.MonkeyPatch) -> None:
         collector = SpaceWeatherCollector()
 
-        def _handler(_url):
+        def _handler(_url: Any) -> Any:
             return _Resp({"not": "a list"})
 
         _patch_http(monkeypatch, _handler)
@@ -655,10 +665,12 @@ class TestFetchEdges:
             "bz": 0.0,
         }
 
-    def test_solar_and_wind_http_errors_return_defaults(self, monkeypatch):
+    def test_solar_and_wind_http_errors_return_defaults(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         collector = SpaceWeatherCollector()
 
-        def _handler(_url):
+        def _handler(_url: Any) -> Any:
             raise httpx.HTTPError("boom")
 
         _patch_http(monkeypatch, _handler)
@@ -669,12 +681,12 @@ class TestFetchEdges:
             "bz": 0.0,
         }
 
-    def test_harmony_score_neutral_aspect_is_half(self):
+    def test_harmony_score_neutral_aspect_is_half(self) -> None:
         # quincunx is neither harmonic nor tense → no harmony/tension accrued.
         aspects = [{"aspect_type": "quincunx", "strength": 0.5}]
         assert CGPRealtimeProvider._harmony_score(aspects) == 0.5
 
-    def test_fallback_position_north_node(self):
+    def test_fallback_position_north_node(self) -> None:
         calc = SkyfieldCalculator()
         calc._initialized = True
         calc._skyfield_available = False

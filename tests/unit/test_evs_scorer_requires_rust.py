@@ -29,14 +29,14 @@ pytestmark = pytest.mark.skipif(
 class TestEVSScorerRequiresRust:
     """The internal guard and every constructor path raise without Rust."""
 
-    def test_require_rust_raises_with_named_message(self):
+    def test_require_rust_raises_with_named_message(self) -> None:
         with pytest.raises(RuntimeError, match="EVSScorer requires the compiled Rust extension"):
             _require_rust("EVSScorer")
 
-    def test_engine_construction_raises(self):
+    def test_engine_construction_raises(self) -> None:
         with pytest.raises(RuntimeError, match="requires the compiled Rust extension"):
             EVSScorer()
 
-    def test_engine_construction_with_custom_params_raises(self):
+    def test_engine_construction_with_custom_params_raises(self) -> None:
         with pytest.raises(RuntimeError, match="requires the compiled Rust extension"):
             EVSScorer(sample_rate=512.0, window_seconds=10.0, update_interval_ms=250)

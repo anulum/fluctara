@@ -24,13 +24,16 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from collections.abc import Callable
 from dataclasses import asdict
+from typing import Any
 
 import pytest
 from starlette.testclient import TestClient
 
 from fluctara.api.v1.sessions import router, set_store
 from fluctara.db.sessions import RecordingSample, SessionStore
+from tests.unit._optional import must
 
 # ── Fixtures ────────────────────────────────────────────────────
 
@@ -47,7 +50,7 @@ def store_with_session(store: SessionStore) -> tuple[SessionStore, str]:
 
 
 @pytest.fixture
-def sample_factory():
+def sample_factory() -> Callable[..., RecordingSample]:
     """Create RecordingSample instances with sensible defaults."""
 
     def _make(
@@ -89,7 +92,7 @@ def sample_factory():
 
 
 @pytest.fixture
-def client(store: SessionStore):
+def client(store: SessionStore) -> TestClient:
     from fastapi import FastAPI
 
     from fluctara.api.v1.deps import get_current_user_id
@@ -111,25 +114,25 @@ def client(store: SessionStore):
 
 
 class TestSchema:
-    def test_recording_table_exists(self, store: SessionStore):
+    def test_recording_table_exists(self, store: SessionStore) -> None:
         row = store._conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='session_recordings'"
         ).fetchone()
         assert row is not None
 
-    def test_recording_index_exists(self, store: SessionStore):
+    def test_recording_index_exists(self, store: SessionStore) -> None:
         row = store._conn.execute(
             "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_recording_session_t'"
         ).fetchone()
         assert row is not None
 
-    def test_foreign_key_enforcement(self, store: SessionStore):
+    def test_foreign_key_enforcement(self, store: SessionStore) -> None:
         """Inserting a recording for a non-existent session fails."""
         sample = RecordingSample(t_s=0.0)
         with pytest.raises(sqlite3.IntegrityError):
             store.add_recording_sample("nonexistent_session_id", sample)
 
-    def test_recording_columns(self, store: SessionStore):
+    def test_recording_columns(self, store: SessionStore) -> None:
         """All expected columns are present in the recording table."""
         cols = store._conn.execute("PRAGMA table_info(session_recordings)").fetchall()
         col_names = {c["name"] for c in cols}
@@ -162,7 +165,11 @@ class TestSchema:
 
 
 class TestSingleSample:
-    def test_add_and_retrieve(self, store_with_session, sample_factory):
+    def test_add_and_retrieve(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         store, sid = store_with_session
         sample = sample_factory(t_s=2.5)
         store.add_recording_sample(sid, sample)
@@ -172,7 +179,11 @@ class TestSingleSample:
         assert recording[0].evs_score == 72.5
         assert recording[0].phase_name == "entraining"
 
-    def test_biometric_fields_roundtrip(self, store_with_session, sample_factory):
+    def test_biometric_fields_roundtrip(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         store, sid = store_with_session
         sample = sample_factory(
             t_s=5.0,
@@ -187,16 +198,16 @@ class TestSingleSample:
         )
         store.add_recording_sample(sid, sample)
         r = store.get_recording(sid)[0]
-        assert abs(r.hrv_rmssd - 52.3) < 1e-9
-        assert abs(r.hrv_coherence - 0.712) < 1e-9
-        assert abs(r.heart_rate - 73.0) < 1e-9
-        assert abs(r.eeg_delta - 0.18) < 1e-9
-        assert abs(r.eeg_theta - 0.29) < 1e-9
-        assert abs(r.eeg_alpha - 0.48) < 1e-9
-        assert abs(r.eeg_beta - 0.12) < 1e-9
-        assert abs(r.eeg_gamma - 0.03) < 1e-9
+        assert abs(must(r.hrv_rmssd) - 52.3) < 1e-9
+        assert abs(must(r.hrv_coherence) - 0.712) < 1e-9
+        assert abs(must(r.heart_rate) - 73.0) < 1e-9
+        assert abs(must(r.eeg_delta) - 0.18) < 1e-9
+        assert abs(must(r.eeg_theta) - 0.29) < 1e-9
+        assert abs(must(r.eeg_alpha) - 0.48) < 1e-9
+        assert abs(must(r.eeg_beta) - 0.12) < 1e-9
+        assert abs(must(r.eeg_gamma) - 0.03) < 1e-9
 
-    def test_extra_json_roundtrip(self, store_with_session):
+    def test_extra_json_roundtrip(self, store_with_session: tuple[SessionStore, str]) -> None:
         store, sid = store_with_session
         sample = RecordingSample(
             t_s=1.0,
@@ -207,7 +218,7 @@ class TestSingleSample:
         assert r.extra["custom_metric"] == 42.0
         assert r.extra["tags"] == ["focus", "binaural"]
 
-    def test_nullable_biometrics(self, store_with_session):
+    def test_nullable_biometrics(self, store_with_session: tuple[SessionStore, str]) -> None:
         """All biometric fields are nullable — a recording with only t_s is valid."""
         store, sid = store_with_session
         sample = RecordingSample(t_s=0.0)
@@ -218,7 +229,9 @@ class TestSingleSample:
         assert r.eeg_alpha is None
         assert r.heart_rate is None
 
-    def test_evs_verified_bool_conversion(self, store_with_session):
+    def test_evs_verified_bool_conversion(
+        self, store_with_session: tuple[SessionStore, str]
+    ) -> Any:
         """evs_verified is stored as INTEGER but returned as bool."""
         store, sid = store_with_session
         sample = RecordingSample(t_s=0.0, evs_verified=True)
@@ -234,14 +247,22 @@ class TestSingleSample:
 
 
 class TestBatchInsert:
-    def test_batch_basic(self, store_with_session, sample_factory):
+    def test_batch_basic(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         store, sid = store_with_session
         samples = [sample_factory(t_s=i * 2.0) for i in range(10)]
         count = store.add_recording_batch(sid, samples)
         assert count == 10
         assert len(store.get_recording(sid)) == 10
 
-    def test_batch_ordering(self, store_with_session, sample_factory):
+    def test_batch_ordering(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         """Samples returned in ascending t_s order regardless of insert order."""
         store, sid = store_with_session
         # Insert in reverse order
@@ -251,13 +272,17 @@ class TestBatchInsert:
         times = [s.t_s for s in recording]
         assert times == sorted(times)
 
-    def test_batch_empty(self, store_with_session):
+    def test_batch_empty(self, store_with_session: tuple[SessionStore, str]) -> None:
         store, sid = store_with_session
         count = store.add_recording_batch(sid, [])
         assert count == 0
         assert store.recording_sample_count(sid) == 0
 
-    def test_batch_1000_samples(self, store_with_session, sample_factory):
+    def test_batch_1000_samples(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         """Performance: 1000 samples in single batch."""
         store, sid = store_with_session
         samples = [sample_factory(t_s=i * 0.5) for i in range(1000)]
@@ -265,7 +290,11 @@ class TestBatchInsert:
         assert count == 1000
         assert store.recording_sample_count(sid) == 1000
 
-    def test_incremental_batches(self, store_with_session, sample_factory):
+    def test_incremental_batches(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         """Multiple batch inserts accumulate correctly."""
         store, sid = store_with_session
         store.add_recording_batch(sid, [sample_factory(t_s=i * 2.0) for i in range(5)])
@@ -282,24 +311,32 @@ class TestBatchInsert:
 
 
 class TestCountAndDelete:
-    def test_sample_count(self, store_with_session, sample_factory):
+    def test_sample_count(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         store, sid = store_with_session
         assert store.recording_sample_count(sid) == 0
         store.add_recording_batch(sid, [sample_factory(t_s=float(i)) for i in range(7)])
         assert store.recording_sample_count(sid) == 7
 
-    def test_delete_recording(self, store_with_session, sample_factory):
+    def test_delete_recording(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         store, sid = store_with_session
         store.add_recording_batch(sid, [sample_factory(t_s=float(i)) for i in range(5)])
         deleted = store.delete_recording(sid)
         assert deleted == 5
         assert store.recording_sample_count(sid) == 0
 
-    def test_delete_empty_recording(self, store_with_session):
+    def test_delete_empty_recording(self, store_with_session: tuple[SessionStore, str]) -> None:
         store, sid = store_with_session
         assert store.delete_recording(sid) == 0
 
-    def test_delete_nonexistent_session_recording(self, store: SessionStore):
+    def test_delete_nonexistent_session_recording(self, store: SessionStore) -> None:
         assert store.delete_recording("nonexistent") == 0
 
 
@@ -309,7 +346,11 @@ class TestCountAndDelete:
 
 
 class TestCascade:
-    def test_session_delete_cascades_to_recordings(self, store_with_session, sample_factory):
+    def test_session_delete_cascades_to_recordings(
+        self,
+        store_with_session: tuple[SessionStore, str],
+        sample_factory: Callable[..., RecordingSample],
+    ) -> Any:
         """Deleting a session should cascade-delete its recording samples."""
         store, sid = store_with_session
         store.add_recording_batch(sid, [sample_factory(t_s=float(i)) for i in range(5)])
@@ -324,7 +365,9 @@ class TestCascade:
 
 
 class TestMultiSession:
-    def test_recordings_isolated_between_sessions(self, store: SessionStore, sample_factory):
+    def test_recordings_isolated_between_sessions(
+        self, store: SessionStore, sample_factory: Callable[..., RecordingSample]
+    ) -> Any:
         s1 = store.create(protocol_id="alpha")
         s2 = store.create(protocol_id="theta")
         store.add_recording_batch(
@@ -347,7 +390,9 @@ class TestMultiSession:
 
 
 class TestSerialisation:
-    def test_recording_sample_to_dict(self, store: SessionStore, sample_factory):
+    def test_recording_sample_to_dict(
+        self, store: SessionStore, sample_factory: Callable[..., RecordingSample]
+    ) -> Any:
         sample = sample_factory(t_s=3.0)
         d = store.recording_sample_to_dict(sample)
         assert d["t_s"] == 3.0
@@ -356,7 +401,9 @@ class TestSerialisation:
         assert d["hrv_rmssd"] == 45.2
         assert d["extra"] == {"note": "test"}
 
-    def test_dataclass_asdict_roundtrip(self, sample_factory):
+    def test_dataclass_asdict_roundtrip(
+        self, sample_factory: Callable[..., RecordingSample]
+    ) -> Any:
         sample = sample_factory(t_s=7.5)
         d = asdict(sample)
         restored = RecordingSample(**d)
@@ -371,14 +418,14 @@ class TestSerialisation:
 
 
 class TestDataIntegrity:
-    def test_zero_time_sample(self, store_with_session):
+    def test_zero_time_sample(self, store_with_session: tuple[SessionStore, str]) -> None:
         store, sid = store_with_session
         sample = RecordingSample(t_s=0.0, evs_score=50.0)
         store.add_recording_sample(sid, sample)
         r = store.get_recording(sid)[0]
         assert r.t_s == 0.0
 
-    def test_very_long_session(self, store_with_session):
+    def test_very_long_session(self, store_with_session: tuple[SessionStore, str]) -> None:
         """8-hour session (28800s) with 2s interval = 14400 timestamps."""
         store, sid = store_with_session
         # Just verify large t_s values are stored correctly
@@ -387,7 +434,7 @@ class TestDataIntegrity:
         r = store.get_recording(sid)[0]
         assert r.t_s == 28800.0
 
-    def test_floating_point_precision(self, store_with_session):
+    def test_floating_point_precision(self, store_with_session: tuple[SessionStore, str]) -> None:
         store, sid = store_with_session
         sample = RecordingSample(
             t_s=0.1 + 0.2,  # classic float issue: 0.30000000000000004
@@ -395,17 +442,19 @@ class TestDataIntegrity:
         )
         store.add_recording_sample(sid, sample)
         r = store.get_recording(sid)[0]
-        assert abs(r.t_s - 0.3) < 1e-10
-        assert abs(r.eeg_alpha - math.pi / 10) < 1e-10
+        assert abs(must(r.t_s) - 0.3) < 1e-10
+        assert abs(must(r.eeg_alpha) - math.pi / 10) < 1e-10
 
-    def test_empty_extra_dict(self, store_with_session):
+    def test_empty_extra_dict(self, store_with_session: tuple[SessionStore, str]) -> None:
         store, sid = store_with_session
         sample = RecordingSample(t_s=1.0, extra={})
         store.add_recording_sample(sid, sample)
         r = store.get_recording(sid)[0]
         assert r.extra == {}
 
-    def test_phase_name_with_special_chars(self, store_with_session):
+    def test_phase_name_with_special_chars(
+        self, store_with_session: tuple[SessionStore, str]
+    ) -> Any:
         store, sid = store_with_session
         sample = RecordingSample(t_s=1.0, phase_name="ramp_down—deepening (α→θ)")
         store.add_recording_sample(sid, sample)
@@ -419,7 +468,7 @@ class TestDataIntegrity:
 
 
 class TestAPI:
-    def test_post_recording_batch(self, client: TestClient, store: SessionStore):
+    def test_post_recording_batch(self, client: TestClient, store: SessionStore) -> None:
         s = store.create(protocol_id="focus")
         resp = client.post(
             f"/api/v1/sessions/{s.id}/recording",
@@ -436,7 +485,7 @@ class TestAPI:
         assert data["samples_added"] == 3
         assert data["session_id"] == s.id
 
-    def test_get_recording(self, client: TestClient, store: SessionStore):
+    def test_get_recording(self, client: TestClient, store: SessionStore) -> None:
         s = store.create(protocol_id="theta")
         store.add_recording_batch(
             s.id,
@@ -454,7 +503,7 @@ class TestAPI:
         assert data["samples"][0]["t_s"] == 0.0
         assert data["samples"][1]["evs_score"] == 55.0
 
-    def test_get_recording_empty(self, client: TestClient, store: SessionStore):
+    def test_get_recording_empty(self, client: TestClient, store: SessionStore) -> None:
         s = store.create()
         resp = client.get(f"/api/v1/sessions/{s.id}/recording")
         assert resp.status_code == 200
@@ -463,7 +512,7 @@ class TestAPI:
         assert data["duration_s"] == 0.0
         assert data["samples"] == []
 
-    def test_recording_summary(self, client: TestClient, store: SessionStore):
+    def test_recording_summary(self, client: TestClient, store: SessionStore) -> None:
         s = store.create(protocol_id="delta")
         store.add_recording_batch(
             s.id,
@@ -476,7 +525,7 @@ class TestAPI:
         assert data["has_recording"] is True
         assert data["duration_s"] == 18.0
 
-    def test_recording_summary_empty(self, client: TestClient, store: SessionStore):
+    def test_recording_summary_empty(self, client: TestClient, store: SessionStore) -> None:
         s = store.create()
         resp = client.get(f"/api/v1/sessions/{s.id}/recording/summary")
         assert resp.status_code == 200
@@ -484,7 +533,7 @@ class TestAPI:
         assert data["has_recording"] is False
         assert data["sample_count"] == 0
 
-    def test_delete_recording(self, client: TestClient, store: SessionStore):
+    def test_delete_recording(self, client: TestClient, store: SessionStore) -> None:
         s = store.create()
         store.add_recording_batch(s.id, [RecordingSample(t_s=float(i)) for i in range(5)])
         resp = client.delete(f"/api/v1/sessions/{s.id}/recording")
@@ -492,18 +541,18 @@ class TestAPI:
         assert resp.json()["samples_deleted"] == 5
         assert store.recording_sample_count(s.id) == 0
 
-    def test_post_recording_404(self, client: TestClient):
+    def test_post_recording_404(self, client: TestClient) -> None:
         resp = client.post(
             "/api/v1/sessions/nonexistent/recording",
             json={"samples": [{"t_s": 0.0}]},
         )
         assert resp.status_code == 404
 
-    def test_get_recording_404(self, client: TestClient):
+    def test_get_recording_404(self, client: TestClient) -> None:
         resp = client.get("/api/v1/sessions/nonexistent/recording")
         assert resp.status_code == 404
 
-    def test_full_biometric_sample_via_api(self, client: TestClient, store: SessionStore):
+    def test_full_biometric_sample_via_api(self, client: TestClient, store: SessionStore) -> None:
         """Post a sample with all biometric fields and verify round-trip."""
         s = store.create(protocol_id="clinical")
         resp = client.post(
@@ -542,7 +591,7 @@ class TestAPI:
         assert sample["eeg_alpha"] == 0.52
         assert sample["extra"]["source"] == "muse2"
 
-    def test_batch_with_partial_biometrics(self, client: TestClient, store: SessionStore):
+    def test_batch_with_partial_biometrics(self, client: TestClient, store: SessionStore) -> None:
         """Some samples have biometrics, others don't — all are valid."""
         s = store.create()
         resp = client.post(
@@ -559,7 +608,9 @@ class TestAPI:
         assert resp.status_code == 200
         assert resp.json()["samples_added"] == 4
 
-    def test_recording_timeline_ordering_via_api(self, client: TestClient, store: SessionStore):
+    def test_recording_timeline_ordering_via_api(
+        self, client: TestClient, store: SessionStore
+    ) -> None:
         """Verify samples are returned sorted by t_s even if posted out of order."""
         s = store.create()
         client.post(

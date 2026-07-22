@@ -11,7 +11,7 @@ from __future__ import annotations
 from fluctara.sdk.portal import DeveloperPortal
 
 
-def test_create_key():
+def test_create_key() -> None:
     portal = DeveloperPortal()
     key, raw = portal.create_key("org1", "Test Key", environment="sandbox")
     assert key.org_id == "org1"
@@ -22,7 +22,7 @@ def test_create_key():
     assert key.prefix == raw[:8]
 
 
-def test_list_keys():
+def test_list_keys() -> None:
     portal = DeveloperPortal()
     portal.create_key("org1", "Key A")
     portal.create_key("org1", "Key B")
@@ -31,19 +31,19 @@ def test_list_keys():
     assert len(portal.list_keys("org2")) == 1
 
 
-def test_revoke_key():
+def test_revoke_key() -> None:
     portal = DeveloperPortal()
     key, _ = portal.create_key("org1", "Ephemeral")
     assert portal.revoke_key(key.key_id)
     assert len(portal.list_keys("org1")) == 0
 
 
-def test_revoke_nonexistent():
+def test_revoke_nonexistent() -> None:
     portal = DeveloperPortal()
     assert not portal.revoke_key("fake")
 
 
-def test_validate_key():
+def test_validate_key() -> None:
     portal = DeveloperPortal()
     key, raw = portal.create_key("org1", "Valid")
     result = portal.validate_key(raw)
@@ -52,19 +52,19 @@ def test_validate_key():
     assert result.last_used_at is not None
 
 
-def test_validate_revoked_key():
+def test_validate_revoked_key() -> None:
     portal = DeveloperPortal()
     key, raw = portal.create_key("org1", "Revokable")
     portal.revoke_key(key.key_id)
     assert portal.validate_key(raw) is None
 
 
-def test_validate_bad_key():
+def test_validate_bad_key() -> None:
     portal = DeveloperPortal()
     assert portal.validate_key("fl_fake_badkey") is None
 
 
-def test_record_usage():
+def test_record_usage() -> None:
     portal = DeveloperPortal()
     rec = portal.record_usage("org1", "k1", "/api/v1/sessions", "GET", 200, 15.3)
     assert rec.org_id == "org1"
@@ -72,7 +72,7 @@ def test_record_usage():
     assert rec.latency_ms == 15.3
 
 
-def test_usage_summary():
+def test_usage_summary() -> None:
     portal = DeveloperPortal()
     for i in range(5):
         portal.record_usage("org1", "k1", "/api/v1/sessions", "GET", 200, 10.0 + i)
@@ -86,26 +86,26 @@ def test_usage_summary():
     assert len(summary.top_endpoints) == 2
 
 
-def test_list_docs():
+def test_list_docs() -> None:
     portal = DeveloperPortal()
     docs = portal.list_docs()
     assert len(docs) == 10
     assert docs[0]["slug"] == "getting-started"
 
 
-def test_get_doc():
+def test_get_doc() -> None:
     portal = DeveloperPortal()
     doc = portal.get_doc("authentication")
     assert doc is not None
     assert doc["title"] == "Authentication"
 
 
-def test_get_doc_not_found():
+def test_get_doc_not_found() -> None:
     portal = DeveloperPortal()
     assert portal.get_doc("nonexistent") is None
 
 
-def test_sandbox_request():
+def test_sandbox_request() -> None:
     portal = DeveloperPortal()
     _, raw = portal.create_key("org1", "Sandbox", environment="sandbox")
     result = portal.sandbox_request(raw, "/api/v1/sessions")
@@ -113,7 +113,7 @@ def test_sandbox_request():
     assert result["simulated"] is True
 
 
-def test_sandbox_rejects_production_key():
+def test_sandbox_rejects_production_key() -> None:
     portal = DeveloperPortal()
     _, raw = portal.create_key("org1", "Prod", environment="production")
     result = portal.sandbox_request(raw, "/api/v1/sessions")
@@ -121,7 +121,7 @@ def test_sandbox_rejects_production_key():
     assert result["error"] == "sandbox_key_required"
 
 
-def test_sandbox_rejects_invalid_key():
+def test_sandbox_rejects_invalid_key() -> None:
     portal = DeveloperPortal()
     result = portal.sandbox_request("fl_fake_invalid", "/api/v1/test")
     assert result["ok"] is False

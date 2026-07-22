@@ -18,14 +18,14 @@ from fluctara.audio.synthesizer import (
 )
 
 
-def test_chaos_params_default():
+def test_chaos_params_default() -> None:
     params = ChaosParams()
     assert params.attractor_type == "lorenz"
     assert params.dt == 0.01
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
-def test_audio_engine_generate_chaos():
+def test_audio_engine_generate_chaos() -> None:
     engine = AudioSynthesizer(44100)
     params = ChaosParams(attractor_type="lorenz", dt=0.01)
     duration = 0.1
@@ -38,7 +38,7 @@ def test_audio_engine_generate_chaos():
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
-def test_audio_engine_generate_chaos_all_types():
+def test_audio_engine_generate_chaos_all_types() -> None:
     engine = AudioSynthesizer(44100)
     duration = 0.01
     types = ["lorenz", "rossler", "chen", "sprott", "chua", "halvorsen", "thomas", "aizawa"]
@@ -50,7 +50,7 @@ def test_audio_engine_generate_chaos_all_types():
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
-def test_audio_engine_binaural_chaos():
+def test_audio_engine_binaural_chaos() -> None:
     engine = AudioSynthesizer(44100)
     p = BinauralParams(400, 10, 0.8)
     c = ChaosParams("lorenz")
@@ -60,7 +60,7 @@ def test_audio_engine_binaural_chaos():
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
-def test_audio_engine_isochronic_chaos():
+def test_audio_engine_isochronic_chaos() -> None:
     engine = AudioSynthesizer(44100)
     p = IsochronicParams(340, 40, 0.6)
     c = ChaosParams("rossler")
@@ -71,7 +71,7 @@ def test_audio_engine_isochronic_chaos():
 _ALL_ATTRACTORS = ["lorenz", "rossler", "chen", "sprott", "chua", "halvorsen", "thomas", "aizawa"]
 
 
-def test_chaos_floor_runs_without_rust(monkeypatch):
+def test_chaos_floor_runs_without_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     # The chaos modulators have a NumPy floor; they no longer require Rust.
     import fluctara.audio.synthesizer as engine_module
 
@@ -88,7 +88,7 @@ def test_chaos_floor_runs_without_rust(monkeypatch):
     assert len(mono) == 4000 and np.any(mono)
 
 
-def test_chaos_floor_all_attractors_finite(monkeypatch):
+def test_chaos_floor_all_attractors_finite(monkeypatch: pytest.MonkeyPatch) -> None:
     import fluctara.audio.synthesizer as engine_module
 
     monkeypatch.setattr(engine_module, "_HAS_RUST", False)
@@ -99,7 +99,7 @@ def test_chaos_floor_all_attractors_finite(monkeypatch):
         assert np.all(np.isfinite(signal)), attractor
 
 
-def test_chaos_floor_unknown_attractor_raises(monkeypatch):
+def test_chaos_floor_unknown_attractor_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     import fluctara.audio.synthesizer as engine_module
 
     monkeypatch.setattr(engine_module, "_HAS_RUST", False)
@@ -108,7 +108,7 @@ def test_chaos_floor_unknown_attractor_raises(monkeypatch):
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="parity needs both Rust and NumPy paths")
-def test_chaos_floor_matches_rust(monkeypatch):
+def test_chaos_floor_matches_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     # The NumPy floor reproduces the Rust kernel's normalised modulation.
     import fluctara.audio.synthesizer as engine_module
 

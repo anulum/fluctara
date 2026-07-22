@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 import fluctara.intelligence.session_predictor as sp_module
 from fluctara.intelligence.session_predictor import (
     SessionFeatures,
@@ -32,7 +34,7 @@ from fluctara.intelligence.session_predictor import (
 
 
 class TestSessionPredictor:
-    def test_default_prediction(self):
+    def test_default_prediction(self) -> None:
         pred = SessionPredictor()
         features = SessionFeatures()
         result = pred.predict(features)
@@ -40,7 +42,7 @@ class TestSessionPredictor:
         assert result.predicted_grade in ("A", "B", "C", "D", "F")
         assert 0 < result.confidence <= 1.0
 
-    def test_experienced_user_predicts_higher(self):
+    def test_experienced_user_predicts_higher(self) -> None:
         pred = SessionPredictor()
         beginner = SessionFeatures(user_session_count=0, avg_prior_evs=40.0)
         veteran = SessionFeatures(user_session_count=50, avg_prior_evs=80.0)
@@ -48,7 +50,7 @@ class TestSessionPredictor:
         r2 = pred.predict(veteran)
         assert r2.predicted_evs > r1.predicted_evs
 
-    def test_online_learning_updates_weights(self):
+    def test_online_learning_updates_weights(self) -> None:
         pred = SessionPredictor()
         features = SessionFeatures(user_session_count=10, avg_prior_evs=60.0)
         w_before = pred.get_weights()["avg_prior_evs"]
@@ -56,7 +58,7 @@ class TestSessionPredictor:
         w_after = pred.get_weights()["avg_prior_evs"]
         assert w_after != w_before  # Weight changed
 
-    def test_multiple_updates_improve_fit(self):
+    def test_multiple_updates_improve_fit(self) -> None:
         pred = SessionPredictor(learning_rate=0.05)
         features = SessionFeatures(user_session_count=20, avg_prior_evs=75.0, is_morning=True)
         # Teach it that morning sessions with good history → high EVS
@@ -65,7 +67,7 @@ class TestSessionPredictor:
         result = pred.predict(features)
         assert result.predicted_evs > 70.0
 
-    def test_grade_assignment(self):
+    def test_grade_assignment(self) -> None:
         pred = SessionPredictor()
         high = SessionFeatures(avg_prior_evs=90.0, user_session_count=50, best_prior_evs=95.0)
         result = pred.predict(high)
@@ -73,19 +75,19 @@ class TestSessionPredictor:
         assert result.predicted_evs > 45.0
         assert result.predicted_grade in ("A", "B", "C")
 
-    def test_feature_importances_populated(self):
+    def test_feature_importances_populated(self) -> None:
         pred = SessionPredictor()
         features = SessionFeatures(user_session_count=30, has_biometric_device=True)
         result = pred.predict(features)
         assert len(result.feature_importances) > 0
 
-    def test_rationale_populated(self):
+    def test_rationale_populated(self) -> None:
         pred = SessionPredictor()
         features = SessionFeatures(user_session_count=2)
         result = pred.predict(features)
         assert any("Limited history" in r for r in result.rationale)
 
-    def test_extract_features_from_history(self):
+    def test_extract_features_from_history(self) -> None:
         now = datetime.now(UTC)
         history = [
             {
@@ -106,7 +108,7 @@ class TestSessionPredictor:
         assert features.avg_prior_evs > 60.0
         assert features.days_since_last_session < 1.0
 
-    def test_extract_features_tz_aware_history_without_session_time(self):
+    def test_extract_features_tz_aware_history_without_session_time(self) -> None:
         # The app persists created_at as timezone-aware UTC while the default
         # session_time is naive local (datetime.now()). Subtracting the two used
         # to raise TypeError; the elapsed-days computation must now tolerate it.
@@ -123,7 +125,7 @@ class TestSessionPredictor:
         # ~0 days since the last (most-recent) session, and well under a day.
         assert 0.0 <= features.days_since_last_session < 1.0
 
-    def test_extract_features_naive_history_still_works(self):
+    def test_extract_features_naive_history_still_works(self) -> None:
         # A naive created_at with the default naive session_time must also work.
         now = datetime.now()  # noqa: DTZ005 — deliberately naive to mirror callers
         history = [
@@ -136,7 +138,7 @@ class TestSessionPredictor:
         features = SessionPredictor.extract_features(history, "gamma")
         assert 1.5 < features.days_since_last_session < 2.5
 
-    def test_extract_features_aware_session_time_naive_history(self):
+    def test_extract_features_aware_session_time_naive_history(self) -> None:
         # Mirror mismatch: aware session_time, naive stored created_at. The naive
         # side is coerced so the subtraction still resolves to a real span.
         aware_now = datetime.now(UTC)
@@ -147,13 +149,13 @@ class TestSessionPredictor:
         features = SessionPredictor.extract_features(history, "gamma", session_time=aware_now)
         assert 3.5 < features.days_since_last_session < 4.5
 
-    def test_extract_features_invalid_created_at_falls_back(self):
+    def test_extract_features_invalid_created_at_falls_back(self) -> None:
         # An unparseable created_at must not crash — days_since defaults to 7.
         history = [{"protocol_id": "gamma", "evs_avg": 71.0, "created_at": "not-a-date"}]
         features = SessionPredictor.extract_features(history, "gamma")
         assert features.days_since_last_session == 7.0
 
-    def test_confidence_increases_with_updates(self):
+    def test_confidence_increases_with_updates(self) -> None:
         pred = SessionPredictor()
         features = SessionFeatures(avg_prior_evs=60.0)
         c1 = pred.predict(features).confidence
@@ -166,7 +168,7 @@ class TestSessionPredictor:
 class TestGradeFloorAndExtractEdges:
     """Cover the low-EVS ``F`` grade and the extract_features branch edges."""
 
-    def test_grade_from_evs_boundaries(self):
+    def test_grade_from_evs_boundaries(self) -> None:
         # The module helper encodes the A–F thresholds directly.
         assert _grade_from_evs(85.0) == "A"
         assert _grade_from_evs(65.0) == "B"
@@ -174,7 +176,7 @@ class TestGradeFloorAndExtractEdges:
         assert _grade_from_evs(25.0) == "D"
         assert _grade_from_evs(10.0) == "F"
 
-    def test_downward_training_predicts_f_grade(self):
+    def test_downward_training_predicts_f_grade(self) -> None:
         # Training the model toward a floor outcome drags the prediction below the
         # D threshold, exercising the ``return "F"`` grade path through predict().
         pred = SessionPredictor(learning_rate=0.1)
@@ -185,7 +187,7 @@ class TestGradeFloorAndExtractEdges:
         assert result.predicted_evs < 20.0
         assert result.predicted_grade == "F"
 
-    def test_extract_features_empty_history_uses_defaults(self):
+    def test_extract_features_empty_history_uses_defaults(self) -> None:
         # Empty history skips the days-since block (its default 7.0 stands) and
         # yields the neutral EVS defaults.
         features = SessionPredictor.extract_features([], "gamma")
@@ -195,7 +197,7 @@ class TestGradeFloorAndExtractEdges:
         assert features.best_prior_evs == 50.0
         assert features.days_since_last_session == 7.0
 
-    def test_extract_features_datetime_created_at(self):
+    def test_extract_features_datetime_created_at(self) -> None:
         # A created_at already stored as a datetime (not an ISO string) skips the
         # string-parse branch and is used directly for the elapsed span.
         now = datetime.now(UTC)
@@ -213,7 +215,7 @@ class TestGradeFloorAndExtractEdges:
 class TestRustDelegation:
     """Pin the ``_HAS_RUST`` predict/update dispatch without the compiled engine."""
 
-    def test_predict_uses_rust_when_available(self, monkeypatch):
+    def test_predict_uses_rust_when_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sp_module, "_HAS_RUST", True)
         monkeypatch.setattr(
             sp_module,
@@ -226,7 +228,7 @@ class TestRustDelegation:
         assert result.predicted_evs == 88.0
         assert result.predicted_grade == "A"
 
-    def test_update_uses_rust_when_available(self, monkeypatch):
+    def test_update_uses_rust_when_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sp_module, "_HAS_RUST", True)
         monkeypatch.setattr(
             sp_module,

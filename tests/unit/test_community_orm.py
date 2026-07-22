@@ -29,6 +29,7 @@ from sqlalchemy.pool import NullPool
 
 from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.db.models import Base
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
@@ -82,26 +83,26 @@ def _run_concurrently(workers: int, work: Callable[[int], None]) -> None:
 
 
 class TestORMCommunityProfiles:
-    def test_profile_lifecycle(self):
+    def test_profile_lifecycle(self) -> None:
         eng = _engine()
         eng.create_profile("u1", "Alice", {"bio": "hi"})
-        assert eng.get_profile("u1")["display_name"] == "Alice"
-        assert eng.update_profile("u1", {"bio": "updated"})["bio"] == "updated"
-        assert eng.award_badge("u1", "pioneer")["badges"] == ["pioneer"]
+        assert must(eng.get_profile("u1"))["display_name"] == "Alice"
+        assert must(eng.update_profile("u1", {"bio": "updated"}))["bio"] == "updated"
+        assert must(eng.award_badge("u1", "pioneer"))["badges"] == ["pioneer"]
 
-    def test_follow_and_unfollow(self):
+    def test_follow_and_unfollow(self) -> None:
         eng = _engine()
         assert eng.follow_user("u1", "u2")["status"] == "followed"
         assert eng.unfollow_user("u1", "u2")["status"] == "unfollowed"
 
-    def test_get_experts_filters_by_specialties(self):
+    def test_get_experts_filters_by_specialties(self) -> None:
         eng = _engine()
         eng.create_profile("u1", "Plain")
         eng.create_profile("u2", "Pro", {"specialties": ["hrv"]})
         experts = eng.get_experts()
         assert [e["user_id"] for e in experts] == ["u2"]
 
-    def test_profile_not_found(self):
+    def test_profile_not_found(self) -> None:
         eng = _engine()
         assert eng.get_profile("bad") is None
         assert eng.update_profile("bad", {}) is None
@@ -109,22 +110,22 @@ class TestORMCommunityProfiles:
 
 
 class TestORMCommunityMarketplace:
-    def test_share_browse_download_like_rate(self):
+    def test_share_browse_download_like_rate(self) -> None:
         eng = _engine()
         p = eng.share_protocol("u1", "Alice", {"name": "Focus", "goal": "focus", "tags": ["am"]})
         pid = p["protocol_id"]
-        assert eng.get_shared_protocol(pid)["name"] == "Focus"
+        assert must(eng.get_shared_protocol(pid))["name"] == "Focus"
         assert len(eng.browse_protocols(goal="focus")) == 1
         assert len(eng.browse_protocols(tags=["am"])) == 1
         assert len(eng.browse_protocols(goal="sleep")) == 0
-        assert eng.download_protocol(pid, "u2")["downloads"] == 1
-        assert eng.like_protocol(pid)["likes"] == 1
+        assert must(eng.download_protocol(pid, "u2"))["downloads"] == 1
+        assert must(eng.like_protocol(pid))["likes"] == 1
         rated = eng.rate_protocol(pid, 4.0)
-        assert rated["rating"] == 4.0
-        assert rated["rating_count"] == 1
+        assert must(rated)["rating"] == 4.0
+        assert must(rated)["rating_count"] == 1
         assert len(eng.get_user_library("u1")) == 1
 
-    def test_marketplace_not_found(self):
+    def test_marketplace_not_found(self) -> None:
         eng = _engine()
         assert eng.get_shared_protocol("bad") is None
         assert eng.download_protocol("bad", "u") is None
@@ -133,50 +134,51 @@ class TestORMCommunityMarketplace:
 
 
 class TestORMCommunityGroupSessions:
-    def test_session_lifecycle(self):
+    def test_session_lifecycle(self) -> None:
         eng = _engine()
         s = eng.create_group_session("u1", "Host", {"title": "T"})
         sid = s["session_id"]
-        assert eng.join_group_session(sid, "u2")["participants"] == ["u1", "u2"]
-        assert "u2" not in eng.leave_group_session(sid, "u2")["participants"]
+        assert must(eng.join_group_session(sid, "u2"))["participants"] == ["u1", "u2"]
+        assert "u2" not in must(eng.leave_group_session(sid, "u2"))["participants"]
         msg = eng.send_message(sid, "u1", "Host", "hello")
-        assert msg["content"] == "hello"
+        assert must(msg)["content"] == "hello"
         assert len(eng.get_messages(sid, "u1")) == 1
-        assert eng.start_group_session(sid, "u1")["status"] == "active"
+        assert must(eng.start_group_session(sid, "u1"))["status"] == "active"
         assert len(eng.list_active_sessions()) == 1
-        assert eng.end_group_session(sid, "u1")["status"] == "ended"
+        assert must(eng.end_group_session(sid, "u1"))["status"] == "ended"
 
-    def test_join_is_idempotent(self):
+    def test_join_is_idempotent(self) -> None:
         eng = _engine()
         s = eng.create_group_session("u1", "Host", {"title": "T"})
         eng.join_group_session(s["session_id"], "u2")
-        assert eng.join_group_session(s["session_id"], "u2")["participants"].count("u2") == 1
+        assert must(eng.join_group_session(s["session_id"], "u2"))["participants"].count("u2") == 1
 
-    def test_scheduled_listing(self):
+    def test_scheduled_listing(self) -> None:
         eng = _engine()
         eng.create_group_session("u1", "Host", {"title": "T"})  # status waiting
         assert len(eng.list_scheduled_sessions()) == 1
 
-    def test_join_rejected_when_not_waiting(self):
+    def test_join_rejected_when_not_waiting(self) -> None:
         eng = _engine()
         s = eng.create_group_session("u1", "Host", {"title": "T"})
         eng.start_group_session(s["session_id"], "u1")  # active
         assert eng.join_group_session(s["session_id"], "u3") is None
 
-    def test_start_and_end_wrong_host(self):
+    def test_start_and_end_wrong_host(self) -> None:
         eng = _engine()
         s = eng.create_group_session("u1", "Host", {"title": "T"})
         assert eng.start_group_session(s["session_id"], "imposter") is None
         assert eng.end_group_session(s["session_id"], "imposter") is None
 
-    def test_leave_non_member(self):
+    def test_leave_non_member(self) -> None:
         eng = _engine()
         s = eng.create_group_session("u1", "Host", {"title": "T"})
         assert (
-            "stranger" not in eng.leave_group_session(s["session_id"], "stranger")["participants"]
+            "stranger"
+            not in must(eng.leave_group_session(s["session_id"], "stranger"))["participants"]
         )
 
-    def test_session_not_found(self):
+    def test_session_not_found(self) -> None:
         eng = _engine()
         assert eng.join_group_session("bad", "u") is None
         assert eng.leave_group_session("bad", "u") is None
@@ -185,7 +187,7 @@ class TestORMCommunityGroupSessions:
         assert eng.send_message("bad", "u", "n", "c") is None
         assert eng.get_messages("bad", "u") == []
 
-    def test_messages_are_participant_private(self):
+    def test_messages_are_participant_private(self) -> None:
         eng = _engine()
         sid = eng.create_group_session("host", "Host", {"title": "T"})["session_id"]
         eng.send_message(sid, "host", "Host", "secret")
@@ -196,27 +198,27 @@ class TestORMCommunityGroupSessions:
         assert len(eng.get_messages(sid, "host")) == 1
         # a member who joins may then read and post
         eng.join_group_session(sid, "member")
-        assert eng.send_message(sid, "member", "Member", "hello")["content"] == "hello"
+        assert must(eng.send_message(sid, "member", "Member", "hello"))["content"] == "hello"
         assert len(eng.get_messages(sid, "member")) == 2
 
 
 class TestORMCommunityChallenges:
-    def test_challenge_lifecycle(self):
+    def test_challenge_lifecycle(self) -> None:
         eng = _engine()
         c = eng.create_challenge("u1", {"title": "T", "goal_value": 10})
         cid = c["challenge_id"]
-        assert eng.join_challenge(cid, "u2")["participants"] == ["u2"]
-        assert eng.update_progress(cid, "u2", 5.0)["progress"]["u2"] == 5.0
+        assert must(eng.join_challenge(cid, "u2"))["participants"] == ["u2"]
+        assert must(eng.update_progress(cid, "u2", 5.0))["progress"]["u2"] == 5.0
         assert len(eng.get_active_challenges()) == 1
         assert len(eng.get_user_challenges("u2")) == 1
 
-    def test_join_is_idempotent(self):
+    def test_join_is_idempotent(self) -> None:
         eng = _engine()
         c = eng.create_challenge("u1", {"title": "T"})
         eng.join_challenge(c["challenge_id"], "u2")
-        assert eng.join_challenge(c["challenge_id"], "u2")["participants"].count("u2") == 1
+        assert must(eng.join_challenge(c["challenge_id"], "u2"))["participants"].count("u2") == 1
 
-    def test_challenge_not_found(self):
+    def test_challenge_not_found(self) -> None:
         eng = _engine()
         assert eng.join_challenge("bad", "u") is None
         assert eng.update_progress("bad", "u", 1) is None
@@ -230,16 +232,16 @@ class TestORMCommunityCapacity:
         s = eng.create_group_session("host", "Host", {"title": "T", "max_participants": 2})
         sid = s["session_id"]
         # Host already occupies one of the two seats.
-        assert eng.join_group_session(sid, "u2")["participants"] == ["host", "u2"]
+        assert must(eng.join_group_session(sid, "u2"))["participants"] == ["host", "u2"]
         assert eng.join_group_session(sid, "u3") is None
-        assert "u3" not in eng._load("group_session", sid)["participants"]
+        assert "u3" not in must(eng._load("group_session", sid))["participants"]
 
     def test_existing_member_rejoin_not_capacity_blocked(self) -> None:
         eng = _engine()
         s = eng.create_group_session("host", "Host", {"title": "T", "max_participants": 1})
         # The single seat is the host's; a re-join by the host stays idempotent.
         rejoined = eng.join_group_session(s["session_id"], "host")
-        assert rejoined["participants"] == ["host"]
+        assert must(rejoined)["participants"] == ["host"]
 
 
 class TestORMCommunityConcurrency:
@@ -256,7 +258,9 @@ class TestORMCommunityConcurrency:
             ORMCommunityStore(db=maker()).join_group_session(sid, f"u{i}")
 
         _run_concurrently(20, work)
-        participants = ORMCommunityStore(db=maker())._load("group_session", sid)["participants"]
+        participants = must(ORMCommunityStore(db=maker())._load("group_session", sid))[
+            "participants"
+        ]
         assert len(participants) == cap  # host + (cap - 1) joiners, never overfilled
 
     def test_concurrent_messages_are_all_kept(self, tmp_path: Path) -> None:
@@ -273,7 +277,7 @@ class TestORMCommunityConcurrency:
                 eng.send_message(sid, f"u{i}", f"U{i}", f"m{i}-{j}")
 
         _run_concurrently(workers, work)
-        stored = ORMCommunityStore(db=maker())._load("group_session", sid)["messages"]
+        stored = must(ORMCommunityStore(db=maker())._load("group_session", sid))["messages"]
         assert len(stored) == workers * msgs
 
     def test_concurrent_downloads_count_exactly(self, tmp_path: Path) -> None:
@@ -288,13 +292,13 @@ class TestORMCommunityConcurrency:
 
         _run_concurrently(workers, work)
         final = ORMCommunityStore(db=maker())._load("shared_protocol", pid)
-        assert final["downloads"] == workers * hits
+        assert must(final)["downloads"] == workers * hits
 
 
 class TestORMCommunityPerformance:
     """Protocol sharing and browsing persist on the community-marketplace path."""
 
-    def test_share_and_browse_budget(self):
+    def test_share_and_browse_budget(self) -> None:
         eng = _engine()
         start = time.perf_counter()
         for i in range(200):

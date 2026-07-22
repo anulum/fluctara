@@ -8,14 +8,16 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.personalization.questionnaire import QuestionnaireManager, Timing
 
 
-def _mgr():
+def _mgr() -> Any:
     return QuestionnaireManager()
 
 
-def test_list_templates():
+def test_list_templates() -> None:
     templates = _mgr().list_templates()
     assert len(templates) == 2
     ids = {t.id for t in templates}
@@ -23,18 +25,18 @@ def test_list_templates():
     assert "post_session_v1" in ids
 
 
-def test_get_template():
+def test_get_template() -> None:
     t = _mgr().get_template("pre_session_v1")
     assert t is not None
     assert t.timing == Timing.PRE
     assert len(t.questions) == 8
 
 
-def test_get_nonexistent_template():
+def test_get_nonexistent_template() -> None:
     assert _mgr().get_template("nonexistent") is None
 
 
-def test_submit_response():
+def test_submit_response() -> None:
     mgr = _mgr()
     qr = mgr.submit(
         "pre_session_v1",
@@ -46,7 +48,7 @@ def test_submit_response():
     assert qr.session_id == "sess123"
 
 
-def test_get_for_session():
+def test_get_for_session() -> None:
     mgr = _mgr()
     mgr.submit("pre_session_v1", {"mood_baseline": 7}, session_id="s1")
     mgr.submit("post_session_v1", {"mood_post": 8}, session_id="s1")
@@ -55,7 +57,7 @@ def test_get_for_session():
     assert len(results) == 2
 
 
-def test_compute_statistics():
+def test_compute_statistics() -> None:
     mgr = _mgr()
     mgr.submit("pre_session_v1", {"mood_baseline": 5, "stress_baseline": 7}, session_id="s1")
     mgr.submit(
@@ -73,7 +75,7 @@ def test_compute_statistics():
     assert stats["would_repeat_pct"] == 100.0
 
 
-def test_statistics_no_data():
+def test_statistics_no_data() -> None:
     stats = _mgr().compute_statistics(["none"])
     assert stats["pre_count"] == 0
     assert stats["post_count"] == 0

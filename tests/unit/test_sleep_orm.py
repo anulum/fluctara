@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
 from fluctara.sleep.orm_store import ORMSleepStore
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
@@ -37,35 +38,35 @@ def _engine() -> ORMSleepStore:
 
 
 class TestORMSleepSessions:
-    def test_session_lifecycle(self):
+    def test_session_lifecycle(self) -> None:
         eng = _engine()
         s = eng.start_sleep_session("n3")
         sid = s["session_id"]
         eng.update_stage(sid, "n3", 30.0)
         eng.update_stage(sid, "rem", 20.0)
         ended = eng.end_sleep_session(sid)
-        assert ended["sleep_score"] > 0
+        assert must(ended)["sleep_score"] > 0
         assert eng.get_sleep_session(sid) is not None
         assert len(eng.list_sleep_sessions()) == 1
 
-    def test_stop_alias(self):
+    def test_stop_alias(self) -> None:
         eng = _engine()
         s = eng.start_sleep_session()
         assert eng.stop_sleep_session(s["session_id"]) is not None
 
-    def test_update_stage_other_stage(self):
+    def test_update_stage_other_stage(self) -> None:
         # A non-deep, non-REM stage updates current_stage without the minute tallies.
         eng = _engine()
         s = eng.start_sleep_session()
         result = eng.update_stage(s["session_id"], "light", 15.0)
-        assert result["current_stage"] == "light"
+        assert must(result)["current_stage"] == "light"
 
-    def test_session_not_found(self):
+    def test_session_not_found(self) -> None:
         eng = _engine()
         assert eng.update_stage("bad", "n3") is None
         assert eng.end_sleep_session("bad") is None
 
-    def test_owner_scoped_session_load(self):
+    def test_owner_scoped_session_load(self) -> None:
         # An owner-scoped session loads for its owner and folds a foreign owner
         # into the same None a missing id returns (foreign == missing).
         eng = _engine()
@@ -75,28 +76,28 @@ class TestORMSleepSessions:
 
 
 class TestORMSleepCircadian:
-    def test_profile_and_recommendation(self):
+    def test_profile_and_recommendation(self) -> None:
         eng = _engine()
         eng.set_circadian_profile("u1", "early")
         assert eng.get_circadian_profile("u1") is not None
         rec = eng.get_circadian_recommendation("u1", 8)
         assert "protocol" in rec
 
-    def test_recommendation_all_phases(self):
+    def test_recommendation_all_phases(self) -> None:
         eng = _engine()
         eng.set_circadian_profile("u1", "intermediate", "07:00", "23:00")
         for hour in (7, 12, 16, 21, 2):
             rec = eng.get_circadian_recommendation("u1", hour)
             assert "phase" in rec
 
-    def test_recommendation_without_profile_creates_default(self):
+    def test_recommendation_without_profile_creates_default(self) -> None:
         # No stored profile → a default profile is created on the fly.
         rec = _engine().get_circadian_recommendation("nouser", 8)
         assert "phase" in rec
 
 
 class TestORMSleepDreams:
-    def test_dream_lifecycle(self):
+    def test_dream_lifecycle(self) -> None:
         eng = _engine()
         d = eng.start_dream_session("lucid_induction")
         sid = d["session_id"]
@@ -105,7 +106,7 @@ class TestORMSleepDreams:
         assert stopped is not None
         assert len(eng.list_dream_sessions()) == 1
 
-    def test_dream_not_found(self):
+    def test_dream_not_found(self) -> None:
         eng = _engine()
         assert eng.send_lucidity_cue("bad") is None
         assert eng.stop_dream_session("bad") is None
@@ -114,7 +115,7 @@ class TestORMSleepDreams:
 class TestORMSleepPerformance:
     """Stage updates persist on the live sleep-tracking path."""
 
-    def test_stage_update_budget(self):
+    def test_stage_update_budget(self) -> None:
         eng = _engine()
         s = eng.start_sleep_session()
         sid = s["session_id"]

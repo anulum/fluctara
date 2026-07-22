@@ -16,6 +16,7 @@ covered end-to-end by the clinical-core compat integration suites.
 from __future__ import annotations
 
 from fluctara.clinical.orm_core_compat_store import ORMClinicalCoreCompatStore, _composite_id
+from tests.unit._optional import must
 
 
 def test_composite_id_is_injective_across_owners() -> None:
@@ -29,13 +30,13 @@ class TestStudies:
         store = ORMClinicalCoreCompatStore(db=None)
         assert store.get_study("alice", "S1") is None
         store.save_study("alice", "S1", {"study_id": "S1", "title": "T"})
-        assert store.get_study("alice", "S1")["title"] == "T"
+        assert must(store.get_study("alice", "S1"))["title"] == "T"
         # A different owner's identical study id is a distinct, absent record.
         assert store.get_study("bob", "S1") is None
         # Bob may register the same id independently.
         store.save_study("bob", "S1", {"study_id": "S1", "title": "B"})
-        assert store.get_study("bob", "S1")["title"] == "B"
-        assert store.get_study("alice", "S1")["title"] == "T"
+        assert must(store.get_study("bob", "S1"))["title"] == "B"
+        assert must(store.get_study("alice", "S1"))["title"] == "T"
 
 
 class TestConsents:
@@ -43,13 +44,12 @@ class TestConsents:
         store = ORMClinicalCoreCompatStore(db=None)
         assert store.get_consent("alice", "S1") is None
         store.save_consent("alice", "S1", {"consent_id": "c1", "withdrawn": False})
-        assert store.get_consent("alice", "S1")["consent_id"] == "c1"
+        assert must(store.get_consent("alice", "S1"))["consent_id"] == "c1"
         assert store.get_consent("bob", "S1") is None
 
 
 class TestAuditNoop:
     def test_record_audit_is_a_noop_without_a_db(self) -> None:
         store = ORMClinicalCoreCompatStore(db=None)
-        assert (
-            store.record_audit("clinicalcore.study.create", "alice", "clinical_study", "S1") is None
-        )
+        # The skipped write must not raise.
+        store.record_audit("clinicalcore.study.create", "alice", "clinical_study", "S1")

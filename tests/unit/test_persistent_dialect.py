@@ -14,6 +14,7 @@ dialect loudly instead of emitting foreign syntax.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 
 import pytest
@@ -34,7 +35,7 @@ class _Store(PersistentEngineMixin):
 
 
 @pytest.fixture()
-def sqlite_session() -> Session:
+def sqlite_session() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as session:

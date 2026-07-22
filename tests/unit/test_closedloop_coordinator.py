@@ -9,12 +9,14 @@
 from __future__ import annotations
 
 import threading
+from typing import Any
 from unittest.mock import MagicMock
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from tests.unit._optional import must
 
 
-def test_defaults():
+def test_defaults() -> None:
     c = ClosedLoopCoordinator()
     assert not c.is_running
     status = c.status()
@@ -22,7 +24,7 @@ def test_defaults():
     assert status["adaptation_count"] == 0
 
 
-def test_configure_attaches_engines():
+def test_configure_attaches_engines() -> None:
     c = ClosedLoopCoordinator()
     mock_evs = MagicMock()
     mock_bio = MagicMock()
@@ -34,7 +36,7 @@ def test_configure_attaches_engines():
     assert status["has_entrainment"] is True
 
 
-def test_start_stop():
+def test_start_stop() -> None:
     c = ClosedLoopCoordinator()
     c.start()
     assert c.is_running
@@ -42,13 +44,13 @@ def test_start_stop():
     assert not c.is_running
 
 
-def test_on_data_returns_none_when_stopped():
+def test_on_data_returns_none_when_stopped() -> None:
     c = ClosedLoopCoordinator()
     result = c.on_data({"eeg_channels": [[0.1] * 256]})
     assert result is None
 
 
-def test_on_data_routes_to_evs():
+def test_on_data_routes_to_evs() -> None:
     c = ClosedLoopCoordinator()
     mock_evs = MagicMock()
     mock_evs.add_sample = MagicMock(return_value=None)
@@ -58,7 +60,7 @@ def test_on_data_routes_to_evs():
     assert mock_evs.add_sample.call_count == 3
 
 
-def test_on_data_routes_to_biometrics():
+def test_on_data_routes_to_biometrics() -> None:
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={"alpha": 0.5})
@@ -71,7 +73,7 @@ def test_on_data_routes_to_biometrics():
     mock_bio.add_rr_interval.assert_called_once_with(800.0)
 
 
-def test_adaptation_event_on_rule_trigger():
+def test_adaptation_event_on_rule_trigger() -> None:
     c = ClosedLoopCoordinator()
     mock_evs = MagicMock()
     mock_evs.add_sample = MagicMock(return_value={"evs_score": 45.0})
@@ -86,7 +88,7 @@ def test_adaptation_event_on_rule_trigger():
     assert len(c.history()) == 1
 
 
-def test_history_accumulates():
+def test_history_accumulates() -> None:
     c = ClosedLoopCoordinator()
     mock_loop = MagicMock()
     mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
@@ -98,7 +100,7 @@ def test_history_accumulates():
     assert len(c.history(10)) == 5
 
 
-def test_history_is_capped_to_recent_events():
+def test_history_is_capped_to_recent_events() -> None:
     c = ClosedLoopCoordinator()
     mock_loop = MagicMock()
     mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
@@ -110,7 +112,7 @@ def test_history_is_capped_to_recent_events():
     assert len(c.history(ClosedLoopCoordinator.MAX_HISTORY + 1)) == c.MAX_HISTORY
 
 
-def test_hrv_metrics_are_passed_to_loop_engine():
+def test_hrv_metrics_are_passed_to_loop_engine() -> None:
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
     mock_bio.analyze_hrv = MagicMock(return_value={"rmssd": 42.0, "sdnn": 55.0})
@@ -126,7 +128,7 @@ def test_hrv_metrics_are_passed_to_loop_engine():
     mock_bio.add_rr_interval.assert_called_once_with(810.0)
 
 
-def test_biometrics_uses_first_full_eeg_channel_without_rr_interval():
+def test_biometrics_uses_first_full_eeg_channel_without_rr_interval() -> None:
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={"theta": 0.25})
@@ -144,7 +146,7 @@ def test_biometrics_uses_first_full_eeg_channel_without_rr_interval():
     mock_bio.add_rr_interval.assert_not_called()
 
 
-def test_short_eeg_channels_skip_band_power_extraction():
+def test_short_eeg_channels_skip_band_power_extraction() -> None:
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={"theta": 0.25})
@@ -161,7 +163,7 @@ def test_short_eeg_channels_skip_band_power_extraction():
     mock_bio.eeg_band_powers.assert_not_called()
 
 
-def test_thread_safety():
+def test_thread_safety() -> None:
     c = ClosedLoopCoordinator()
     mock_loop = MagicMock()
     mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
@@ -170,7 +172,7 @@ def test_thread_safety():
 
     errors = []
 
-    def worker():
+    def worker() -> Any:
         try:
             for _ in range(20):
                 c.on_data({"eeg_channels": [[0.1]]})
@@ -185,7 +187,7 @@ def test_thread_safety():
     assert not errors
 
 
-def test_status_reflects_state():
+def test_status_reflects_state() -> None:
     c = ClosedLoopCoordinator()
     c.start()
     assert c.status()["running"] is True
@@ -193,7 +195,7 @@ def test_status_reflects_state():
     assert c.status()["running"] is False
 
 
-def _outcome(param_index: int, adjustment: float, confidence: float, name: str = "r"):
+def _outcome(param_index: int, adjustment: float, confidence: float, name: str = "r") -> Any:
     """One Rust AdaptationEngine outcome dict."""
     return {
         "rule_name": name,
@@ -203,32 +205,32 @@ def _outcome(param_index: int, adjustment: float, confidence: float, name: str =
     }
 
 
-def _freq_loop(*outcomes):
+def _freq_loop(*outcomes: object) -> Any:
     """A mock loop engine yielding the Rust AdaptationEngine outcome schema."""
     loop = MagicMock()
     loop.evaluate_rules = MagicMock(return_value=list(outcomes))
     return loop
 
 
-def test_rust_schema_outcome_adjusts_target_frequency():
+def test_rust_schema_outcome_adjusts_target_frequency() -> None:
     c = ClosedLoopCoordinator(base_frequency=10.0)
     c.configure(loop_engine=_freq_loop(_outcome(0, 2.5, 0.9)))
     c.start()
     event = c.on_data({"eeg_channels": [[0.1]]})
-    assert event["action"] == "adjust_frequency:12.5"
+    assert must(event)["action"] == "adjust_frequency:12.5"
     assert c.status()["target_frequency"] == 12.5
     assert c.status()["frequency_adjustment_count"] == 1
 
 
-def test_frequency_clamped_to_band():
+def test_frequency_clamped_to_band() -> None:
     c = ClosedLoopCoordinator(base_frequency=10.0)
     c.configure(loop_engine=_freq_loop(_outcome(0, -100.0, 1.0)))
     c.start()
     event = c.on_data({"eeg_channels": [[0.1]]})
-    assert event["action"] == f"adjust_frequency:{ClosedLoopCoordinator.MIN_HZ}"
+    assert must(event)["action"] == f"adjust_frequency:{ClosedLoopCoordinator.MIN_HZ}"
 
 
-def test_highest_confidence_frequency_outcome_wins():
+def test_highest_confidence_frequency_outcome_wins() -> None:
     c = ClosedLoopCoordinator(base_frequency=10.0)
     c.configure(
         loop_engine=_freq_loop(
@@ -238,18 +240,18 @@ def test_highest_confidence_frequency_outcome_wins():
     )
     c.start()
     event = c.on_data({"eeg_channels": [[0.1]]})
-    assert event["action"] == "adjust_frequency:14.0"
+    assert must(event)["action"] == "adjust_frequency:14.0"
 
 
-def test_non_frequency_param_index_yields_no_action():
+def test_non_frequency_param_index_yields_no_action() -> None:
     c = ClosedLoopCoordinator()
     c.configure(loop_engine=_freq_loop(_outcome(1, 2.0, 1.0, "amp")))
     c.start()
     event = c.on_data({"eeg_channels": [[0.1]]})
-    assert event["action"] == "no_action"
+    assert must(event)["action"] == "no_action"
 
 
-def test_switch_protocol_outcome_is_reported():
+def test_switch_protocol_outcome_is_reported() -> None:
     c = ClosedLoopCoordinator()
     mock_loop = MagicMock()
     mock_loop.evaluate_rules = MagicMock(
@@ -258,10 +260,10 @@ def test_switch_protocol_outcome_is_reported():
     c.configure(loop_engine=mock_loop)
     c.start()
     event = c.on_data({"eeg_channels": [[0.1]]})
-    assert event["action"] == "switch_protocol:sleep-reset"
+    assert must(event)["action"] == "switch_protocol:sleep-reset"
 
 
-def test_start_resets_target_to_base():
+def test_start_resets_target_to_base() -> None:
     c = ClosedLoopCoordinator(base_frequency=10.0)
     c.configure(loop_engine=_freq_loop(_outcome(0, 3.0, 1.0)))
     c.start()
@@ -274,7 +276,7 @@ def test_start_resets_target_to_base():
     assert c.status()["frequency_adjustment_count"] == 0
 
 
-def test_configure_sets_base_frequency():
+def test_configure_sets_base_frequency() -> None:
     c = ClosedLoopCoordinator()
     c.configure(base_frequency=6.0)
     c.start()

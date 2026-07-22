@@ -19,47 +19,54 @@ from __future__ import annotations
 
 import time
 
-from fluctara.content.educational import Lesson, LessonLibrary, LessonProgress
+from fluctara.content.educational import (
+    Difficulty,
+    Lesson,
+    LessonCategory,
+    LessonLibrary,
+    LessonProgress,
+)
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
 class TestLessonLibrary:
-    def test_list_all_lessons(self):
+    def test_list_all_lessons(self) -> None:
         assert len(LessonLibrary().list_lessons()) == 5
 
-    def test_list_by_category(self):
+    def test_list_by_category(self) -> None:
         lessons = LessonLibrary().list_lessons(category="brainwaves")
         assert lessons
         assert all(ls.category == "brainwaves" for ls in lessons)
 
-    def test_list_by_difficulty(self):
+    def test_list_by_difficulty(self) -> None:
         lessons = LessonLibrary().list_lessons(difficulty="advanced")
         assert lessons
         assert all(ls.difficulty == "advanced" for ls in lessons)
 
-    def test_list_by_category_and_difficulty(self):
+    def test_list_by_category_and_difficulty(self) -> None:
         lessons = LessonLibrary().list_lessons(category="brainwaves", difficulty="beginner")
         assert all(ls.category == "brainwaves" and ls.difficulty == "beginner" for ls in lessons)
 
-    def test_get_lesson_found_and_missing(self):
+    def test_get_lesson_found_and_missing(self) -> None:
         eng = LessonLibrary()
         assert eng.get_lesson("intro_brainwaves") is not None
         assert eng.get_lesson("ghost") is None
 
-    def test_complete_lesson_records_progress(self):
+    def test_complete_lesson_records_progress(self) -> None:
         progress = LessonLibrary().complete_lesson("u1", "intro_brainwaves", quiz_score=0.9)
         assert isinstance(progress, LessonProgress)
         assert progress.completed is True
         assert progress.quiz_score == 0.9
         assert progress.completed_at is not None
 
-    def test_get_progress(self):
+    def test_get_progress(self) -> None:
         eng = LessonLibrary()
         assert eng.get_progress("u1") == []
         eng.complete_lesson("u1", "intro_brainwaves")
         assert len(eng.get_progress("u1")) == 1
 
-    def test_completion_pct_from_zero_to_full(self):
+    def test_completion_pct_from_zero_to_full(self) -> None:
         eng = LessonLibrary()
         assert eng.completion_pct("u1") == 0.0
         eng.complete_lesson("u1", "intro_brainwaves")
@@ -68,31 +75,38 @@ class TestLessonLibrary:
             eng.complete_lesson("u1", ls.lesson_id)
         assert eng.completion_pct("u1") == 100.0
 
-    def test_next_lesson_starts_with_no_prerequisite(self):
-        assert LessonLibrary().next_lesson("u1").lesson_id == "intro_brainwaves"
+    def test_next_lesson_starts_with_no_prerequisite(self) -> None:
+        assert must(LessonLibrary().next_lesson("u1")).lesson_id == "intro_brainwaves"
 
-    def test_next_lesson_advances_after_completion(self):
+    def test_next_lesson_advances_after_completion(self) -> None:
         eng = LessonLibrary()
         eng.complete_lesson("u1", "intro_brainwaves")
         nxt = eng.next_lesson("u1")
         assert nxt is not None
         assert nxt.lesson_id != "intro_brainwaves"
 
-    def test_next_lesson_all_complete_returns_none(self):
+    def test_next_lesson_all_complete_returns_none(self) -> None:
         eng = LessonLibrary()
         for ls in eng.list_lessons():
             eng.complete_lesson("u1", ls.lesson_id)
         assert eng.next_lesson("u1") is None
 
-    def test_next_lesson_skips_unmet_prerequisite(self):
+    def test_next_lesson_skips_unmet_prerequisite(self) -> None:
         # A lesson whose prerequisite is never satisfied is skipped (defensive
         # branch: the built-in lessons are ordered so this never triggers).
         eng = LessonLibrary()
-        locked = Lesson("locked", "Locked", "brainwaves", "beginner", "body", prerequisites=["x"])
+        locked = Lesson(
+            "locked",
+            "Locked",
+            LessonCategory("brainwaves"),
+            Difficulty("beginner"),
+            "body",
+            prerequisites=["x"],
+        )
         eng._lessons = {"locked": locked, **eng._lessons}
-        assert eng.next_lesson("u1").lesson_id != "locked"
+        assert must(eng.next_lesson("u1")).lesson_id != "locked"
 
-    def test_completion_pct_with_no_lessons(self):
+    def test_completion_pct_with_no_lessons(self) -> None:
         # Defensive zero-division guard when the lesson catalogue is empty.
         eng = LessonLibrary()
         eng._lessons = {}
@@ -102,7 +116,7 @@ class TestLessonLibrary:
 class TestEducationalPerformance:
     """Lesson listing and next-lesson selection run on the learning-panel path."""
 
-    def test_list_and_next_budget(self):
+    def test_list_and_next_budget(self) -> None:
         eng = LessonLibrary()
         eng.complete_lesson("u1", "intro_brainwaves")
         start = time.perf_counter()

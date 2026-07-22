@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict, fields
+from typing import Any
 
 import pytest
 
@@ -402,7 +403,7 @@ class TestPipelineWiring:
 
 
 class TestSpaceWeatherAPI:
-    def test_current_returns_kp_schumann_wind(self, client) -> None:
+    def test_current_returns_kp_schumann_wind(self, client: Any) -> None:
         r = client.get("/api/v1/spaceweather/current")
         assert r.status_code == 200
         d = r.json()
@@ -412,7 +413,7 @@ class TestSpaceWeatherAPI:
         assert d["kp"]["value"] >= 0
         assert d["schumann"]["primary_hz"] > 7.0
 
-    def test_history_returns_list(self, client) -> None:
+    def test_history_returns_list(self, client: Any) -> None:
         r = client.get("/api/v1/spaceweather/history?days=7")
         assert r.status_code == 200
         d = r.json()
@@ -421,14 +422,14 @@ class TestSpaceWeatherAPI:
         assert d["days"] == 7
         assert d["count"] >= 1  # at least synthetic entry
 
-    def test_history_respects_days_param(self, client) -> None:
+    def test_history_respects_days_param(self, client: Any) -> None:
         r7 = client.get("/api/v1/spaceweather/history?days=7")
         r30 = client.get("/api/v1/spaceweather/history?days=30")
         assert r7.status_code == 200
         assert r30.status_code == 200
         assert r30.json()["days"] == 30
 
-    def test_correlations_returns_user_data(self, client) -> None:
+    def test_correlations_returns_user_data(self, client: Any) -> None:
         r = client.get("/api/v1/spaceweather/correlations")
         assert r.status_code == 200
         d = r.json()
@@ -438,7 +439,7 @@ class TestSpaceWeatherAPI:
         assert "cosmic_ray_correlation" in d
         assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
 
-    def test_recommendations_user_specific(self, client) -> None:
+    def test_recommendations_user_specific(self, client: Any) -> None:
         r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         d = r.json()
@@ -446,7 +447,7 @@ class TestSpaceWeatherAPI:
         assert "optimal_score" in d
         assert "recommended_frequencies" in d
 
-    def test_recommendations_generic(self, client) -> None:
+    def test_recommendations_generic(self, client: Any) -> None:
         r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         d = r.json()
@@ -455,7 +456,7 @@ class TestSpaceWeatherAPI:
         # user_id now always present from auth
         assert "user_id" in d
 
-    def test_alerts_evaluate_returns_alerts_list(self, client) -> None:
+    def test_alerts_evaluate_returns_alerts_list(self, client: Any) -> None:
         r = client.post("/api/v1/spaceweather/alerts/evaluate")
         assert r.status_code == 200
         d = r.json()
@@ -469,7 +470,7 @@ class TestSpaceWeatherAPI:
             assert "message" in alert
             assert alert["level"] in {"warning", "info"}
 
-    def test_hrv_correlation_returns_impact(self, client) -> None:
+    def test_hrv_correlation_returns_impact(self, client: Any) -> None:
         r = client.get("/api/v1/spaceweather/alerts/hrv-correlation")
         assert r.status_code == 200
         d = r.json()
@@ -485,7 +486,7 @@ class TestSpaceWeatherAPI:
 
 
 class TestCGMAPI:
-    def test_adaptation_returns_glucose_data(self, client) -> None:
+    def test_adaptation_returns_glucose_data(self, client: Any) -> None:
         r = client.get("/api/v1/cgm/adaptation")
         assert r.status_code == 200
         d = r.json()
@@ -498,7 +499,7 @@ class TestCGMAPI:
         assert d["severity"] in {"critical", "warning", "normal"}
         assert d["protocol_action"] in {"pause", "shift_alpha", "continue"}
 
-    def test_demo_readings_returns_24h(self, client) -> None:
+    def test_demo_readings_returns_24h(self, client: Any) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         assert r.status_code == 200
         d = r.json()
@@ -514,7 +515,7 @@ class TestCGMAPI:
             assert reading["device"] == "demo_cgm"
             assert 40 <= reading["value_mg_dl"] <= 310
 
-    def test_summary_with_demo_readings(self, client) -> None:
+    def test_summary_with_demo_readings(self, client: Any) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         s = client.post("/api/v1/cgm/summary", json={"readings": readings})
@@ -528,7 +529,7 @@ class TestCGMAPI:
         assert 0.0 <= d["time_in_range_pct"] <= 100.0
         assert d["min_mg_dl"] <= d["mean_mg_dl"] <= d["max_mg_dl"]
 
-    def test_hourly_profile_with_demo_readings(self, client) -> None:
+    def test_hourly_profile_with_demo_readings(self, client: Any) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         h = client.post("/api/v1/cgm/hourly", json={"readings": readings})
@@ -540,7 +541,7 @@ class TestCGMAPI:
             assert 0 <= int(hour_str) <= 23
             assert isinstance(avg, float)
 
-    def test_export_csv_format(self, client) -> None:
+    def test_export_csv_format(self, client: Any) -> None:
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         c = client.post("/api/v1/cgm/export/csv", json={"readings": readings})

@@ -24,7 +24,7 @@ from fluctara.clinicalvalidation.suite import (
 )
 
 
-def test_instrument_library_list_all():
+def test_instrument_library_list_all() -> None:
     lib = InstrumentLibrary()
     instruments = lib.list()
     assert len(instruments) == 4
@@ -32,14 +32,14 @@ def test_instrument_library_list_all():
     assert ids == {"PHQ-9", "GAD-7", "PSS-10", "ISI"}
 
 
-def test_instrument_library_filter_by_domain():
+def test_instrument_library_filter_by_domain() -> None:
     lib = InstrumentLibrary()
     depression = lib.list(domain="depression")
     assert len(depression) == 1
     assert depression[0]["abbreviation"] == "PHQ-9"
 
 
-def test_instrument_get():
+def test_instrument_get() -> None:
     lib = InstrumentLibrary()
     phq = lib.get("PHQ-9")
     assert phq is not None
@@ -48,7 +48,7 @@ def test_instrument_get():
     assert lib.get("NONEXISTENT") is None
 
 
-def test_instrument_score_phq9():
+def test_instrument_score_phq9() -> None:
     lib = InstrumentLibrary()
     result = lib.score("PHQ-9", [1, 2, 1, 2, 1, 2, 1, 2, 1])
     assert result["score"] == 13
@@ -56,27 +56,27 @@ def test_instrument_score_phq9():
     assert result["mcid"] == 5
 
 
-def test_instrument_score_minimal():
+def test_instrument_score_minimal() -> None:
     lib = InstrumentLibrary()
     result = lib.score("PHQ-9", [0, 0, 0, 0, 0, 0, 0, 0, 0])
     assert result["score"] == 0
     assert result["interpretation"] == "minimal"
 
 
-def test_instrument_score_severe():
+def test_instrument_score_severe() -> None:
     lib = InstrumentLibrary()
     result = lib.score("PHQ-9", [3, 3, 3, 3, 3, 3, 3, 3, 3])
     assert result["score"] == 27
     assert result["interpretation"] == "severe"
 
 
-def test_instrument_score_unknown_raises():
+def test_instrument_score_unknown_raises() -> None:
     lib = InstrumentLibrary()
     with pytest.raises(KeyError):
         lib.score("FAKE", [1, 2, 3])
 
 
-def test_randomization_simple():
+def test_randomization_simple() -> None:
     eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30),
@@ -86,7 +86,7 @@ def test_randomization_simple():
     assert "a" in assignments or "b" in assignments
 
 
-def test_randomization_block():
+def test_randomization_block() -> None:
     eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30),
@@ -96,7 +96,7 @@ def test_randomization_block():
     assert "a" in results and "b" in results
 
 
-def test_randomization_stratified():
+def test_randomization_stratified() -> None:
     eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30),
@@ -107,7 +107,7 @@ def test_randomization_stratified():
     assert "a" in results and "b" in results
 
 
-def test_randomization_adaptive():
+def test_randomization_adaptive() -> None:
     eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30, current_n=5),
@@ -117,14 +117,14 @@ def test_randomization_adaptive():
     assert result == "b"
 
 
-def test_randomization_unknown_raises():
+def test_randomization_unknown_raises() -> None:
     eng = Randomizer()
     arms = [StudyArm("a", "Treatment", "", "active", 30)]
     with pytest.raises(ValueError):
         eng.randomize("bogus", arms)
 
 
-def test_stats_effect_size():
+def test_stats_effect_size() -> None:
     stats = StatisticalAnalyzer()
     g1 = [10.0, 12.0, 11.0, 13.0, 14.0]
     g2 = [8.0, 9.0, 7.0, 10.0, 11.0]
@@ -134,7 +134,7 @@ def test_stats_effect_size():
     assert len(result["ci_95"]) == 2
 
 
-def test_stats_independent_t_test():
+def test_stats_independent_t_test() -> None:
     stats = StatisticalAnalyzer()
     g1 = [15.0, 16.0, 14.0, 17.0, 18.0]
     g2 = [10.0, 11.0, 12.0, 9.0, 13.0]
@@ -144,7 +144,7 @@ def test_stats_independent_t_test():
     assert result["mean_diff"] > 0
 
 
-def test_stats_paired_t_test():
+def test_stats_paired_t_test() -> None:
     stats = StatisticalAnalyzer()
     pre = [20.0, 18.0, 22.0, 19.0, 21.0]
     post = [15.0, 14.0, 16.0, 13.0, 17.0]
@@ -154,7 +154,7 @@ def test_stats_paired_t_test():
     assert result["df"] == 4
 
 
-def test_stats_responder_rate():
+def test_stats_responder_rate() -> None:
     stats = StatisticalAnalyzer()
     pre = [20.0, 18.0, 15.0, 22.0]
     post = [10.0, 12.0, 14.0, 8.0]
@@ -164,7 +164,7 @@ def test_stats_responder_rate():
     assert 0 <= result["responder_rate"] <= 1.0
 
 
-def test_stats_sample_size():
+def test_stats_sample_size() -> None:
     stats = StatisticalAnalyzer()
     result = stats.sample_size(effect_size=0.5)
     assert result["n_per_arm"] > 0
@@ -173,7 +173,7 @@ def test_stats_sample_size():
     assert result["power"] == 0.80
 
 
-def test_regulatory_tracker_register_and_report():
+def test_regulatory_tracker_register_and_report() -> None:
     tracker = RegulatoryTracker()
     reg = tracker.register_study("S1", "US")
     assert reg["study_id"] == "S1"
@@ -184,7 +184,7 @@ def test_regulatory_tracker_register_and_report():
     assert report["compliance_pct"] == 0.0
 
 
-def test_regulatory_tracker_update_status():
+def test_regulatory_tracker_update_status() -> None:
     tracker = RegulatoryTracker()
     tracker.register_study("S1", "EU")
     tracker.update_status("S1", "Ethics committee approval", RegulatoryStatus.APPROVED)
@@ -193,7 +193,7 @@ def test_regulatory_tracker_update_status():
     assert report["compliance_pct"] > 0
 
 
-def test_regulatory_tracker_audit_log():
+def test_regulatory_tracker_audit_log() -> None:
     tracker = RegulatoryTracker()
     tracker.register_study("S1", "CA")
     tracker.update_status("S1", "REB approval", RegulatoryStatus.UNDER_REVIEW)
@@ -203,7 +203,7 @@ def test_regulatory_tracker_audit_log():
     assert log[1]["action"] == "status_update"
 
 
-def test_regulatory_tracker_unknown_study():
+def test_regulatory_tracker_unknown_study() -> None:
     tracker = RegulatoryTracker()
     with pytest.raises(KeyError):
         tracker.update_status("MISSING", "IRB", "approved")
@@ -211,13 +211,13 @@ def test_regulatory_tracker_unknown_study():
         tracker.get_compliance_report("MISSING")
 
 
-def test_regulatory_get_requirements_unknown_region():
+def test_regulatory_get_requirements_unknown_region() -> None:
     tracker = RegulatoryTracker()
     reqs = tracker.get_requirements("XX")
     assert reqs == ["Ethics approval", "Trial registration"]
 
 
-def test_engine_create_and_get_study():
+def test_engine_create_and_get_study() -> None:
     engine = ClinicalValidationSuite()
     arms = [
         {"name": "Treatment", "intervention_type": "active"},
@@ -238,7 +238,7 @@ def test_engine_create_and_get_study():
     assert fetched["study_id"] == study["study_id"]
 
 
-def test_engine_enroll_and_assess():
+def test_engine_enroll_and_assess() -> None:
     engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="Test",
@@ -257,7 +257,7 @@ def test_engine_enroll_and_assess():
     assert assessment["interpretation"] == "mild"
 
 
-def test_engine_report_ae():
+def test_engine_report_ae() -> None:
     engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="AE test",
@@ -279,7 +279,7 @@ def test_engine_report_ae():
     assert ae["severity"] == "mild"
 
 
-def test_engine_analyze_study():
+def test_engine_analyze_study() -> None:
     engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="Analyze",
@@ -300,7 +300,7 @@ def test_engine_analyze_study():
     assert "comparisons" in result
 
 
-def test_engine_list_studies():
+def test_engine_list_studies() -> None:
     engine = ClinicalValidationSuite()
     assert engine.list_studies() == []
     engine.create_study(
@@ -314,7 +314,7 @@ def test_engine_list_studies():
     assert len(engine.list_studies()) == 1
 
 
-def test_engine_unknown_study_raises():
+def test_engine_unknown_study_raises() -> None:
     engine = ClinicalValidationSuite()
     with pytest.raises(KeyError):
         engine.get_study("nope")
@@ -324,7 +324,7 @@ def test_engine_unknown_study_raises():
         engine.analyze_study("nope")
 
 
-def test_engine_unknown_participant_raises():
+def test_engine_unknown_participant_raises() -> None:
     engine = ClinicalValidationSuite()
     with pytest.raises(KeyError):
         engine.record_assessment("nope", "PHQ-9", [0] * 9)

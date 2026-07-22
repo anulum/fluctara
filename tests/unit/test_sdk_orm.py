@@ -16,6 +16,7 @@ no Rust path.
 from __future__ import annotations
 
 from fluctara.sdk.orm_store import ORMSDKStore
+from tests.unit._optional import must
 
 
 def _eng() -> ORMSDKStore:
@@ -23,29 +24,29 @@ def _eng() -> ORMSDKStore:
 
 
 class TestApiKeys:
-    def test_create_returns_secret_but_stores_prefix(self):
+    def test_create_returns_secret_but_stores_prefix(self) -> None:
         eng = _eng()
         result = eng.create_api_key("u1", label="cli", scopes=["read", "write"])
         assert "secret" in result
         stored = eng.get_api_key(result["key_id"])
-        assert "secret" not in stored
-        assert stored["secret_prefix"] == result["secret"][:8]
-        assert stored["active"] is True
+        assert "secret" not in must(stored)
+        assert must(stored)["secret_prefix"] == result["secret"][:8]
+        assert must(stored)["active"] is True
 
-    def test_get_missing(self):
+    def test_get_missing(self) -> None:
         assert _eng().get_api_key("nope") is None
 
-    def test_revoke(self):
+    def test_revoke(self) -> None:
         eng = _eng()
         key = eng.create_api_key("u1")
         revoked = eng.revoke_api_key(key["key_id"])
-        assert revoked["active"] is False
-        assert "revoked_at" in revoked
+        assert must(revoked)["active"] is False
+        assert "revoked_at" in must(revoked)
 
-    def test_revoke_missing(self):
+    def test_revoke_missing(self) -> None:
         assert _eng().revoke_api_key("nope") is None
 
-    def test_list(self):
+    def test_list(self) -> None:
         eng = _eng()
         eng.create_api_key("u1")
         eng.create_api_key("u1")
@@ -53,7 +54,7 @@ class TestApiKeys:
 
 
 class TestUsageLogs:
-    def test_log_and_list(self):
+    def test_log_and_list(self) -> None:
         eng = _eng()
         key = eng.create_api_key("u1")
         eng.log_usage(key["key_id"], "/api/v1/data", status_code=200)

@@ -17,7 +17,9 @@ for the suspicious-pattern scanner exercised with an injected stand-in kernel.
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -32,7 +34,7 @@ _test_token = create_token("test", _AUTH_SECRET)
 _app = None
 
 
-def _fresh_client():
+def _fresh_client() -> Any:
     global _app
     if _app is None:
         _app = create_app()
@@ -41,7 +43,7 @@ def _fresh_client():
     return c
 
 
-def test_normal_json_passes():
+def test_normal_json_passes() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
@@ -51,7 +53,7 @@ def test_normal_json_passes():
     assert resp.status_code != 400 or "script" not in resp.json().get("detail", "").lower()
 
 
-def test_script_tag_rejected():
+def test_script_tag_rejected() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
@@ -61,7 +63,7 @@ def test_script_tag_rejected():
     assert "script" in resp.json()["detail"].lower()
 
 
-def test_event_handler_rejected():
+def test_event_handler_rejected() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
@@ -71,7 +73,7 @@ def test_event_handler_rejected():
     assert "event handler" in resp.json()["detail"].lower()
 
 
-def test_sql_injection_rejected():
+def test_sql_injection_rejected() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
@@ -81,7 +83,7 @@ def test_sql_injection_rejected():
     assert "SQL" in resp.json()["detail"]
 
 
-def test_oversized_body_rejected():
+def test_oversized_body_rejected() -> None:
     client = _fresh_client()
     big_payload = "x" * (1_048_577)
     resp = client.post(
@@ -92,13 +94,13 @@ def test_oversized_body_rejected():
     assert resp.status_code == 413
 
 
-def test_get_requests_not_validated():
+def test_get_requests_not_validated() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     assert resp.status_code == 200
 
 
-def test_non_json_content_type_not_inspected():
+def test_non_json_content_type_not_inspected() -> None:
     # A text/plain body carrying a script tag bypasses inspection (the
     # validator only scans json/form payloads) and is not rejected as 400.
     client = _fresh_client()
@@ -110,7 +112,7 @@ def test_non_json_content_type_not_inspected():
     assert resp.status_code != 400
 
 
-def test_contains_suspicious_delegates_to_rust(monkeypatch):
+def test_contains_suspicious_delegates_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     # _HAS_RUST is False in this build (py_contains_suspicious is absent);
     # inject a stand-in kernel to pin the delegation contract.
     monkeypatch.setattr(
@@ -120,10 +122,10 @@ def test_contains_suspicious_delegates_to_rust(monkeypatch):
     assert input_validator._contains_suspicious("harmless") == "rust verdict"
 
 
-def test_dispatch_rejects_oversized_real_body():
+def test_dispatch_rejects_oversized_real_body() -> None:
     # No content-length header, so the early guard is skipped; the post-read
     # length check rejects the body that exceeds the configured limit.
-    async def run() -> object:
+    async def run() -> Any:
         middleware = InputValidatorMiddleware(app=None, max_body_bytes=10)
 
         async def call_next(_request: Request) -> JSONResponse:

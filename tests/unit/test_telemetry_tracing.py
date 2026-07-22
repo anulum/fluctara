@@ -17,6 +17,7 @@ template, carrying method, route and status attributes.
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -29,7 +30,7 @@ from fluctara.telemetry import tracing as tracing_module
 from fluctara.telemetry.tracing import HAS_OTEL, TracingMiddleware, get_tracer, init_tracing
 
 
-def _install_fake_otel(monkeypatch):
+def _install_fake_otel(monkeypatch: Any) -> Any:
     provider = MagicMock()
     monkeypatch.setattr(tracing_module, "HAS_OTEL", True)
     monkeypatch.setattr(tracing_module, "Resource", MagicMock(), raising=False)
@@ -44,39 +45,39 @@ def _install_fake_otel(monkeypatch):
 
 
 class TestInitSkip:
-    def test_no_sdk(self, monkeypatch):
+    def test_no_sdk(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(tracing_module, "HAS_OTEL", False)
         assert init_tracing("http://collector:4318") is False
 
-    def test_no_endpoint(self, monkeypatch):
+    def test_no_endpoint(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _install_fake_otel(monkeypatch)
         assert init_tracing(None) is False
 
-    def test_empty_endpoint(self, monkeypatch):
+    def test_empty_endpoint(self, monkeypatch: pytest.MonkeyPatch) -> None:
         fake_trace, _ = _install_fake_otel(monkeypatch)
         assert init_tracing("") is False
         fake_trace.set_tracer_provider.assert_not_called()
 
 
 class TestInitialise:
-    def test_installs_provider_and_exporter(self, monkeypatch):
+    def test_installs_provider_and_exporter(self, monkeypatch: pytest.MonkeyPatch) -> None:
         fake_trace, provider = _install_fake_otel(monkeypatch)
         assert init_tracing("http://collector:4318", service_name="svc") is True
         provider.add_span_processor.assert_called_once()
         fake_trace.set_tracer_provider.assert_called_once_with(provider)
 
 
-async def _ok(request):
+async def _ok(request: Any) -> Any:
     return PlainTextResponse("ok")
 
 
-async def _item(request):
+async def _item(request: Any) -> Any:
     return PlainTextResponse(request.path_params["item_id"])
 
 
 @pytest.mark.skipif(not HAS_OTEL, reason="opentelemetry-sdk not installed")
 class TestMiddleware:
-    def _client_and_exporter(self):
+    def _client_and_exporter(self) -> Any:
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import SimpleSpanProcessor
         from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
@@ -91,7 +92,7 @@ class TestMiddleware:
         app.add_middleware(TracingMiddleware, tracer=tracer)
         return TestClient(app), exporter
 
-    def test_span_per_request_with_attributes(self):
+    def test_span_per_request_with_attributes(self) -> None:
         client, exporter = self._client_and_exporter()
         assert client.get("/ok").status_code == 200
         spans = exporter.get_finished_spans()
@@ -100,13 +101,13 @@ class TestMiddleware:
         assert span.attributes["http.route"] == "/ok"
         assert span.attributes["http.response.status_code"] == 200
 
-    def test_route_template_in_span_name(self):
+    def test_route_template_in_span_name(self) -> None:
         client, exporter = self._client_and_exporter()
         client.get("/item/abc123")
         spans = exporter.get_finished_spans()
         assert any(s.name == "GET /item/{item_id}" for s in spans)
 
-    def test_get_tracer_returns_a_tracer(self):
+    def test_get_tracer_returns_a_tracer(self) -> None:
         tracer = get_tracer()
         assert tracer is not None
         assert hasattr(tracer, "start_as_current_span")

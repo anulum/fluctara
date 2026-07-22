@@ -29,7 +29,7 @@ from fluctara.advancedai.suite import (
 from tests.unit._perf_budget import perf_budget
 
 
-def test_biorhythm_calculate():
+def test_biorhythm_calculate() -> None:
     bd = date(1990, 6, 15)
     state = BiorhythmCalculator.calculate(bd, date(2026, 2, 26))
     assert -1.0 <= state.physical <= 1.0
@@ -39,7 +39,7 @@ def test_biorhythm_calculate():
     assert isinstance(state.optimal_activities, list)
 
 
-def test_biorhythm_forecast():
+def test_biorhythm_forecast() -> None:
     bd = date(1990, 1, 1)
     fc = BiorhythmCalculator.forecast(bd, days_ahead=3)
     assert len(fc) == 3
@@ -47,7 +47,7 @@ def test_biorhythm_forecast():
     assert "composite" in fc[0]
 
 
-def test_set_and_get_biorhythm():
+def test_set_and_get_biorhythm() -> None:
     eng = AdvancedAISuite()
     assert eng.get_biorhythm("u1") is None
     eng.set_user_birth_date("u1", date(1985, 3, 20))
@@ -56,7 +56,7 @@ def test_set_and_get_biorhythm():
     assert -1.0 <= state.composite <= 1.0
 
 
-def test_get_biorhythm_forecast():
+def test_get_biorhythm_forecast() -> None:
     eng = AdvancedAISuite()
     assert eng.get_biorhythm_forecast("u1") is None
     eng.set_user_birth_date("u1", date(1990, 1, 1))
@@ -65,7 +65,7 @@ def test_get_biorhythm_forecast():
     assert len(fc) == 5
 
 
-def test_get_recommendation():
+def test_get_recommendation() -> None:
     eng = AdvancedAISuite()
     rec = eng.get_recommendation("u1")
     assert rec.recommended_goal
@@ -73,13 +73,13 @@ def test_get_recommendation():
     assert len(rec.personalization_factors) >= 2
 
 
-def test_get_recommendation_with_goals():
+def test_get_recommendation_with_goals() -> None:
     eng = AdvancedAISuite()
     rec = eng.get_recommendation("u1", goals=["sleep", "focus"])
     assert rec.recommended_goal in ("sleep", "focus")
 
 
-def test_generate_protocol():
+def test_generate_protocol() -> None:
     eng = AdvancedAISuite()
     proto = eng.generate_protocol("focus")
     assert proto.beat_frequency > 0
@@ -87,7 +87,7 @@ def test_generate_protocol():
     assert proto.carrier_frequency > 0
 
 
-def test_generate_protocol_adapts_to_stress():
+def test_generate_protocol_adapts_to_stress() -> None:
     eng = AdvancedAISuite()
     normal = eng.generate_protocol("focus")
     stressed = eng.generate_protocol(
@@ -97,7 +97,7 @@ def test_generate_protocol_adapts_to_stress():
     assert stressed.beat_frequency < normal.beat_frequency
 
 
-def test_generate_protocol_beginner():
+def test_generate_protocol_beginner() -> None:
     eng = AdvancedAISuite()
     proto = eng.generate_protocol(
         "meditation",
@@ -106,7 +106,7 @@ def test_generate_protocol_beginner():
     assert any("beginner" in a for a in proto.adaptations)
 
 
-def test_record_session_and_patterns():
+def test_record_session_and_patterns() -> None:
     eng = AdvancedAISuite()
     eng.record_session_outcome("u1", "focus", "focus", 0.8, 25)
     eng.record_session_outcome("u1", "focus", "focus", 0.9, 30)
@@ -116,13 +116,13 @@ def test_record_session_and_patterns():
     assert patterns["patterns"][0]["goal"] == "focus"
 
 
-def test_user_patterns_empty():
+def test_user_patterns_empty() -> None:
     eng = AdvancedAISuite()
     patterns = eng.get_user_patterns("u1")
     assert patterns["sessions"] == 0
 
 
-def test_chat_stressed():
+def test_chat_stressed() -> None:
     eng = AdvancedAISuite()
     resp = eng.chat("u1", "I'm feeling very stressed", CoachingStyle.ENCOURAGING)
     assert resp.mood_detected == "stressed"
@@ -130,21 +130,21 @@ def test_chat_stressed():
     assert len(resp.suggestions) >= 1
 
 
-def test_chat_analytical():
+def test_chat_analytical() -> None:
     eng = AdvancedAISuite()
     resp = eng.chat("u1", "I feel tired and exhausted", CoachingStyle.ANALYTICAL)
     assert resp.mood_detected == "tired"
     assert resp.style_used == "analytical"
 
 
-def test_chat_neutral():
+def test_chat_neutral() -> None:
     eng = AdvancedAISuite()
     resp = eng.chat("u1", "Hello", CoachingStyle.MEDITATIVE)
     assert resp.mood_detected == "neutral"
     assert resp.message
 
 
-def test_all_coaching_styles():
+def test_all_coaching_styles() -> None:
     eng = AdvancedAISuite()
     for style in CoachingStyle:
         resp = eng.chat("u1", "stressed and anxious", style)
@@ -154,53 +154,53 @@ def test_all_coaching_styles():
 class TestAdvancedAI:
     """Generator adaptations, user patterns, the singleton and coaching moods."""
 
-    def test_biorhythm_no_birthdate(self):
+    def test_biorhythm_no_birthdate(self) -> None:
         assert AdvancedAISuite().get_biorhythm("u1") is None
 
-    def test_biorhythm_forecast_no_birthdate(self):
+    def test_biorhythm_forecast_no_birthdate(self) -> None:
         assert AdvancedAISuite().get_biorhythm_forecast("u1") is None
 
-    def test_generate_protocol_high_stress(self):
+    def test_generate_protocol_high_stress(self) -> None:
         result = AdaptiveProtocolGenerator().generate("focus", current_state={"stress_level": 9})
         assert result.beat_frequency < 14.0
 
-    def test_generate_protocol_high_fatigue(self):
+    def test_generate_protocol_high_fatigue(self) -> None:
         result = AdaptiveProtocolGenerator().generate("focus", current_state={"fatigue_level": 9})
         assert result.session_duration > 25
 
-    def test_generate_protocol_beginner(self):
+    def test_generate_protocol_beginner(self) -> None:
         result = AdaptiveProtocolGenerator().generate(
             "focus", user_profile={"experience_level": "beginner"}
         )
         assert "beginner" in result.adaptations[0].lower()
 
-    def test_generate_protocol_low_biorhythm(self):
+    def test_generate_protocol_low_biorhythm(self) -> None:
         br = BiorhythmState(
             physical=-0.5, emotional=-0.5, intellectual=-0.3, intuitive=-0.4, composite=-0.5
         )
         result = AdaptiveProtocolGenerator().generate("focus", biorhythm=br)
         assert any("biorhythm" in a.lower() for a in result.adaptations)
 
-    def test_generate_protocol_advanced_profile_no_beginner_adaptation(self):
+    def test_generate_protocol_advanced_profile_no_beginner_adaptation(self) -> None:
         result = AdaptiveProtocolGenerator().generate(
             "focus", user_profile={"experience_level": "advanced"}
         )
         assert not any("beginner" in a.lower() for a in result.adaptations)
 
-    def test_get_user_patterns(self):
+    def test_get_user_patterns(self) -> None:
         eng = AdvancedAISuite()
         assert eng.get_user_patterns("u1")["sessions"] == 0
         eng.record_session_outcome("u1", "focus", "deep_focus", 0.8, 30)
         assert eng.get_user_patterns("u1")["sessions"] == 1
 
-    def test_singleton(self):
+    def test_singleton(self) -> None:
         advancedai_module._instance = None
         e1 = get_suite()
         e2 = get_suite()
         assert e1 is e2
         advancedai_module._instance = None
 
-    def test_coaching_styles(self):
+    def test_coaching_styles(self) -> None:
         eng = AdvancedAISuite()
         assert (
             eng.chat("u1", "I feel stressed", CoachingStyle.SCIENTIFIC).mood_detected == "stressed"
@@ -212,22 +212,22 @@ class TestAdvancedAI:
 class TestHelperFunctions:
     """The ultradian-cycle and optimal-activity helpers, exercised directly."""
 
-    def test_ultradian_score_sleeping_hours(self):
+    def test_ultradian_score_sleeping_hours(self) -> None:
         # 23 hours awake (wrapped) is past the 16-hour ceiling → rest floor.
         assert _ultradian_score(wake_hour=7, current_hour=6) == 0.1
 
-    def test_ultradian_score_in_unit_range(self):
+    def test_ultradian_score_in_unit_range(self) -> None:
         for current in range(7, 22):
             score = _ultradian_score(wake_hour=7, current_hour=current)
             assert 0.0 <= score <= 1.0
 
-    def test_optimal_activities_rest_fallback(self):
+    def test_optimal_activities_rest_fallback(self) -> None:
         acts = _optimal_activities(
             {"physical": 0.0, "intellectual": 0.0, "emotional": 0.0, "intuitive": 0.0}
         )
         assert acts == ["rest and recovery"]
 
-    def test_optimal_activities_high_state(self):
+    def test_optimal_activities_high_state(self) -> None:
         acts = _optimal_activities(
             {"physical": 0.8, "intellectual": 0.8, "emotional": 0.8, "intuitive": 0.8}
         )
@@ -238,7 +238,7 @@ class TestHelperFunctions:
 class TestSessionRecommenderInternals:
     """The biorhythm- and biometric-aware scoring branches and personalisation factors."""
 
-    def test_predict_uses_biorhythm_factors(self):
+    def test_predict_uses_biorhythm_factors(self) -> None:
         pe = SessionRecommender()
         br = BiorhythmState(
             physical=0.0, emotional=0.0, intellectual=0.5, intuitive=0.0, composite=-0.3
@@ -246,14 +246,14 @@ class TestSessionRecommenderInternals:
         rec = pe.predict_optimal_session("u1", biorhythm=br, goals=["focus", "relaxation"])
         assert "biorhythm state" in rec.personalization_factors
 
-    def test_predict_uses_biometric_factors(self):
+    def test_predict_uses_biometric_factors(self) -> None:
         pe = SessionRecommender()
         rec = pe.predict_optimal_session(
             "u1", biometrics={"hrv": 20}, goals=["relaxation", "focus"]
         )
         assert "current biometrics" in rec.personalization_factors
 
-    def test_predict_confidence_grows_with_history(self):
+    def test_predict_confidence_grows_with_history(self) -> None:
         pe = SessionRecommender()
         base = pe.predict_optimal_session("u1", goals=["focus"]).confidence
         for _ in range(5):
@@ -264,7 +264,7 @@ class TestSessionRecommenderInternals:
 class TestAdvancedAIPerformance:
     """Recommendation and protocol generation run on each coaching turn."""
 
-    def test_recommend_and_generate_budget(self):
+    def test_recommend_and_generate_budget(self) -> None:
         eng = AdvancedAISuite()
         eng.set_user_birth_date("u1", date(1990, 1, 1))
         start = time.perf_counter()
@@ -284,7 +284,7 @@ class TestNumericHintGuard:
     """
 
     @pytest.mark.parametrize("good", [88, 88.5, "72", "99.5", True])
-    def test_numeric_hint_accepts_numeric_like(self, good: object) -> None:
+    def test_numeric_hint_accepts_numeric_like(self, good: str | float) -> None:
         assert _numeric_hint(good, "hrv") == float(good)
 
     @pytest.mark.parametrize("bad", ["abc", None, [1, 2], {"x": 1}])

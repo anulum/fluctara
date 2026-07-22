@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
+from tests.unit._optional import must
 
 
 def _make_db() -> Session:
@@ -51,7 +52,7 @@ class _SealedTestEngine(PersistentEngineMixin):
 # --- GenericStore model tests ---
 
 
-def test_generic_store_create():
+def test_generic_store_create() -> None:
     db = _make_db()
     row = GenericStore(
         engine="test",
@@ -66,7 +67,7 @@ def test_generic_store_create():
     db.close()
 
 
-def test_generic_store_query_by_engine():
+def test_generic_store_query_by_engine() -> None:
     db = _make_db()
     for i in range(3):
         db.add(
@@ -96,7 +97,7 @@ def test_generic_store_query_by_engine():
 # --- PersistentEngineMixin tests (with DB) ---
 
 
-def test_mixin_store_and_load_db():
+def test_mixin_store_and_load_db() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     eng._store("item", "x1", {"name": "alpha", "value": 42})
@@ -107,19 +108,19 @@ def test_mixin_store_and_load_db():
     db.close()
 
 
-def test_mixin_store_update_db():
+def test_mixin_store_update_db() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     eng._store("item", "x1", {"v": 1})
     eng._store("item", "x1", {"v": 2})
     result = eng._load("item", "x1")
-    assert result["v"] == 2
+    assert must(result)["v"] == 2
     count = db.query(GenericStore).count()
     assert count == 1  # upsert, not duplicate
     db.close()
 
 
-def test_mixin_delete_db():
+def test_mixin_delete_db() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     eng._store("item", "x1", {"v": 1})
@@ -129,7 +130,7 @@ def test_mixin_delete_db():
     db.close()
 
 
-def test_mixin_list_entities_db():
+def test_mixin_list_entities_db() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     eng._store("item", "a", {"id": "a"}, user_id="u1")
@@ -142,7 +143,7 @@ def test_mixin_list_entities_db():
     db.close()
 
 
-def test_mixin_count_entities_db():
+def test_mixin_count_entities_db() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     eng._store("widget", "w1", {"x": 1})
@@ -153,7 +154,7 @@ def test_mixin_count_entities_db():
     db.close()
 
 
-def test_mixin_load_nonexistent_db():
+def test_mixin_load_nonexistent_db() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     assert eng._load("item", "nonexistent") is None
@@ -163,7 +164,7 @@ def test_mixin_load_nonexistent_db():
 # --- PersistentEngineMixin tests (in-memory fallback) ---
 
 
-def test_mixin_store_and_load_mem():
+def test_mixin_store_and_load_mem() -> None:
     eng = _TestEngine(db=None)
     eng._store("item", "x1", {"name": "beta"})
     result = eng._load("item", "x1")
@@ -171,7 +172,7 @@ def test_mixin_store_and_load_mem():
     assert result["name"] == "beta"
 
 
-def test_mixin_delete_mem():
+def test_mixin_delete_mem() -> None:
     eng = _TestEngine(db=None)
     eng._store("item", "x1", {"v": 1})
     assert eng._delete("item", "x1") is True
@@ -179,7 +180,7 @@ def test_mixin_delete_mem():
     assert eng._delete("item", "x1") is False
 
 
-def test_mixin_list_entities_mem():
+def test_mixin_list_entities_mem() -> None:
     # Owner scoping in the fallback uses the user_id *argument* (mirroring the
     # GenericStore.user_id column), not a "user_id" key inside the payload.
     eng = _TestEngine(db=None)
@@ -191,14 +192,14 @@ def test_mixin_list_entities_mem():
     assert len(u1_items) == 1
 
 
-def test_mixin_count_entities_mem():
+def test_mixin_count_entities_mem() -> None:
     eng = _TestEngine(db=None)
     eng._store("widget", "w1", {"x": 1})
     eng._store("widget", "w2", {"x": 2})
     assert eng._count_entities("widget") == 2
 
 
-def test_mixin_list_limit():
+def test_mixin_list_limit() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     for i in range(10):
@@ -208,7 +209,7 @@ def test_mixin_list_limit():
     db.close()
 
 
-def test_mixin_list_unbounded_with_limit_none_db():
+def test_mixin_list_unbounded_with_limit_none_db() -> None:
     # limit=None returns every row — required wherever a silent cap would be
     # a correctness bug (a GDPR cascade, a statistic over all recorded rows).
     db = _make_db()
@@ -219,19 +220,19 @@ def test_mixin_list_unbounded_with_limit_none_db():
     db.close()
 
 
-def test_mixin_list_unbounded_with_limit_none_mem():
+def test_mixin_list_unbounded_with_limit_none_mem() -> None:
     eng = _TestEngine(db=None)
     for i in range(150):
         eng._store("item", f"i{i}", {"i": i})
     assert len(eng._list_entities("item", limit=None)) == 150
 
 
-def test_mixin_user_id_stored_in_db():
+def test_mixin_user_id_stored_in_db() -> None:
     db = _make_db()
     eng = _TestEngine(db=db)
     eng._store("item", "x1", {"v": 1}, user_id="u42")
     row = db.query(GenericStore).first()
-    assert row.user_id == "u42"
+    assert must(row).user_id == "u42"
     db.close()
 
 

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
 from fluctara.platform.orm_store import ORMUserStore
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
@@ -37,50 +38,50 @@ def _store() -> ORMUserStore:
 
 
 class TestORMUserStore:
-    def test_create_and_lookup(self):
+    def test_create_and_lookup(self) -> None:
         store = _store()
         u = store.create_user("a@b.com", "Alice", "pass")
         assert u.email == "a@b.com"
-        assert store.get_user(u.id).display_name == "Alice"
-        assert store.get_by_email("a@b.com").id == u.id
+        assert must(store.get_user(u.id)).display_name == "Alice"
+        assert must(store.get_by_email("a@b.com")).id == u.id
         assert len(store.list_users()) == 1
 
-    def test_verify_password(self):
+    def test_verify_password(self) -> None:
         store = _store()
         store.create_user("a@b.com", "Alice", "pass")
         assert store.verify_password("a@b.com", "pass") is not None
         assert store.verify_password("a@b.com", "wrong") is None
         assert store.verify_password("none@b.com", "x") is None
 
-    def test_update_preferences(self):
+    def test_update_preferences(self) -> None:
         store = _store()
         u = store.create_user("a@b.com", "Alice", "pass")
         assert store.update_preferences(u.id, {"theme": "dark"}) is not None
 
-    def test_update_preferences_persists_and_merges(self):
+    def test_update_preferences_persists_and_merges(self) -> None:
         store = _store()
         u = store.create_user("p@b.com", "Pat", "pass")
-        assert store.get_user(u.id).preferences == {}
+        assert must(store.get_user(u.id)).preferences == {}
         store.update_preferences(u.id, {"theme": "dark", "volume": 0.8})
         # A fresh read returns the saved prefs (the old code discarded them).
-        assert store.get_user(u.id).preferences == {"theme": "dark", "volume": 0.8}
+        assert must(store.get_user(u.id)).preferences == {"theme": "dark", "volume": 0.8}
         # A second update merges rather than replacing.
         store.update_preferences(u.id, {"volume": 0.5})
-        assert store.get_user(u.id).preferences == {"theme": "dark", "volume": 0.5}
+        assert must(store.get_user(u.id)).preferences == {"theme": "dark", "volume": 0.5}
 
-    def test_delete_user(self):
+    def test_delete_user(self) -> None:
         store = _store()
         u = store.create_user("a@b.com", "Alice", "pass")
         assert store.delete_user(u.id) is True
         assert store.get_user(u.id) is None
 
-    def test_duplicate_email_raises(self):
+    def test_duplicate_email_raises(self) -> None:
         store = _store()
         store.create_user("a@b.com", "Alice", "pass")
         with pytest.raises(ValueError, match="Email already exists"):
             store.create_user("a@b.com", "Bob", "pass")
 
-    def test_not_found_paths(self):
+    def test_not_found_paths(self) -> None:
         store = _store()
         assert store.get_user("bad") is None
         assert store.get_by_email("bad@b.com") is None
@@ -91,14 +92,14 @@ class TestORMUserStore:
 class TestORMUserStoreEmailNormalisation:
     """The ORM store folds email identity like the raw SQLite store."""
 
-    def test_lookup_and_verify_are_case_insensitive(self):
+    def test_lookup_and_verify_are_case_insensitive(self) -> None:
         store = _store()
         store.create_user("Bob@Example.com", "Bob", "secret-pw")
         assert store.get_by_email("bob@example.com") is not None
         assert store.verify_password("BOB@EXAMPLE.COM", "secret-pw") is not None
         assert store.verify_password("bob@example.com", "wrong") is None
 
-    def test_case_variant_is_a_duplicate(self):
+    def test_case_variant_is_a_duplicate(self) -> None:
         store = _store()
         store.create_user("Bob@Example.com", "Bob", "pw")
         with pytest.raises(ValueError, match="already exists"):
@@ -108,7 +109,7 @@ class TestORMUserStoreEmailNormalisation:
 class TestORMUserStorePerformance:
     """User lookup runs on every authenticated request (create is bcrypt-bound)."""
 
-    def test_lookup_budget(self):
+    def test_lookup_budget(self) -> None:
         store = _store()
         users = [store.create_user(f"u{i}@b.com", f"User{i}", "pass") for i in range(20)]
         start = time.perf_counter()

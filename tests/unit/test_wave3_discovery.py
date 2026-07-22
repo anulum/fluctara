@@ -10,10 +10,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import Any
 
 
 class TestInsightMiner:
-    def _make_sessions(self, n=20, user="u1"):
+    def _make_sessions(self, n: int = 20, user: str = "u1") -> Any:
         from fluctara.intelligence.discovery import SessionRecord
 
         base = datetime(2026, 1, 1, 9, 0)
@@ -33,7 +34,7 @@ class TestInsightMiner:
             for i in range(n)
         ]
 
-    def test_insufficient_data(self):
+    def test_insufficient_data(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()
@@ -42,7 +43,7 @@ class TestInsightMiner:
         assert len(insights) == 1
         assert insights[0].dimension == "insufficient_data"
 
-    def test_discovers_patterns(self):
+    def test_discovers_patterns(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()
@@ -50,7 +51,7 @@ class TestInsightMiner:
         insights = de.discover_all(user_id="u1")
         assert len(insights) > 0
 
-    def test_sorted_by_effect_size(self):
+    def test_sorted_by_effect_size(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()
@@ -60,7 +61,7 @@ class TestInsightMiner:
             for i in range(len(insights) - 1):
                 assert abs(insights[i].effect_size) >= abs(insights[i + 1].effect_size)
 
-    def test_time_of_day_detection(self):
+    def test_time_of_day_detection(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -91,7 +92,7 @@ class TestInsightMiner:
         assert len(tod) > 0
         assert tod[0].data["best_hour"] == 9
 
-    def test_frequency_response(self):
+    def test_frequency_response(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -121,14 +122,14 @@ class TestInsightMiner:
 
 
 class TestSessionContext:
-    def test_readiness_score_bounded(self):
+    def test_readiness_score_bounded(self) -> None:
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
 
         ctx = SessionContext()
         score = compute_readiness_score(ctx)
         assert 0 <= score <= 100
 
-    def test_good_conditions_high_score(self):
+    def test_good_conditions_high_score(self) -> None:
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
 
         ctx = SessionContext(
@@ -141,7 +142,7 @@ class TestSessionContext:
         )
         assert compute_readiness_score(ctx) > 60
 
-    def test_poor_conditions_low_score(self):
+    def test_poor_conditions_low_score(self) -> None:
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
 
         ctx = SessionContext(
@@ -154,13 +155,13 @@ class TestSessionContext:
         )
         assert compute_readiness_score(ctx) < 40
 
-    def test_recommendation(self):
+    def test_recommendation(self) -> None:
         from fluctara.intelligence.session_context import readiness_recommendation
 
         assert "Excellent" in readiness_recommendation(85)
         assert "Not recommended" in readiness_recommendation(15)
 
-    def test_all_recommendation_tiers(self):
+    def test_all_recommendation_tiers(self) -> None:
         from fluctara.intelligence.session_context import readiness_recommendation
 
         assert "Excellent" in readiness_recommendation(85)
@@ -169,7 +170,7 @@ class TestSessionContext:
         assert "Poor" in readiness_recommendation(25)
         assert "Not recommended" in readiness_recommendation(10)
 
-    def test_readiness_monotonic_with_sleep(self):
+    def test_readiness_monotonic_with_sleep(self) -> None:
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
 
         scores = []
@@ -179,7 +180,7 @@ class TestSessionContext:
         for i in range(len(scores) - 1):
             assert scores[i] <= scores[i + 1] + 1, "score should increase with sleep quality"
 
-    def test_readiness_stress_inverse(self):
+    def test_readiness_stress_inverse(self) -> None:
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
 
         calm = compute_readiness_score(SessionContext(estimated_stress=0.1))
@@ -188,7 +189,7 @@ class TestSessionContext:
 
 
 class TestDiscoveryEdgeCases:
-    def _make_sessions(self, n=20):
+    def _make_sessions(self, n: int = 20) -> Any:
         from fluctara.intelligence.discovery import SessionRecord
 
         base = datetime(2026, 1, 1, 9, 0)
@@ -206,7 +207,7 @@ class TestDiscoveryEdgeCases:
             for i in range(n)
         ]
 
-    def test_single_user_filter(self):
+    def test_single_user_filter(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -233,7 +234,7 @@ class TestDiscoveryEdgeCases:
         assert isinstance(u1, list)
         assert isinstance(u2, list)
 
-    def test_all_same_evs_no_crash(self):
+    def test_all_same_evs_no_crash(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -255,7 +256,7 @@ class TestDiscoveryEdgeCases:
         # Should not crash on constant data
         assert isinstance(insights, list)
 
-    def test_habituation_detection(self):
+    def test_habituation_detection(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -278,7 +279,7 @@ class TestDiscoveryEdgeCases:
         hab = [i for i in insights if i.dimension == "habituation"]
         assert len(hab) > 0, "should detect habituation in declining consecutive sessions"
 
-    def test_session_count_property(self):
+    def test_session_count_property(self) -> None:
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()

@@ -32,79 +32,79 @@ from tests.unit._perf_budget import perf_budget
 
 
 class TestANS:
-    def test_hrv_metrics_lf_hf_ratio(self):
+    def test_hrv_metrics_lf_hf_ratio(self) -> None:
         m = HRVMetrics(rmssd_ms=40, sdnn_ms=50, lf_power=1.0, hf_power=2.0)
         assert m.lf_hf_ratio == 0.5
 
-    def test_hrv_metrics_parasympathetic_dominant(self):
+    def test_hrv_metrics_parasympathetic_dominant(self) -> None:
         m = HRVMetrics(rmssd_ms=40, sdnn_ms=50, lf_power=0.3, hf_power=2.0)
         assert m.parasympathetic_dominant is True
 
-    def test_hrv_metrics_not_parasympathetic(self):
+    def test_hrv_metrics_not_parasympathetic(self) -> None:
         m = HRVMetrics(rmssd_ms=40, sdnn_ms=50, lf_power=2.0, hf_power=1.0)
         assert m.parasympathetic_dominant is False
 
-    def test_hrv_metrics_zero_hf(self):
+    def test_hrv_metrics_zero_hf(self) -> None:
         m = HRVMetrics(rmssd_ms=40, sdnn_ms=50, lf_power=1.0, hf_power=0.0)
         assert m.lf_hf_ratio > 0
 
-    def test_select_protocol_high_stress(self):
+    def test_select_protocol_high_stress(self) -> None:
         hrv = HRVMetrics(rmssd_ms=30, sdnn_ms=40, lf_power=5.0, hf_power=2.0)
         p = select_protocol(hrv=hrv)
         assert p.mode == ANSMode.STRESS_RECOVERY
 
-    def test_select_protocol_moderate_stress(self):
+    def test_select_protocol_moderate_stress(self) -> None:
         hrv = HRVMetrics(rmssd_ms=30, sdnn_ms=40, lf_power=3.0, hf_power=1.8)
         p = select_protocol(hrv=hrv)
         assert p.mode == ANSMode.PARASYMPATHETIC
 
-    def test_select_protocol_low_rmssd(self):
+    def test_select_protocol_low_rmssd(self) -> None:
         hrv = HRVMetrics(rmssd_ms=15, sdnn_ms=40, lf_power=0.5, hf_power=0.5)
         p = select_protocol(hrv=hrv)
         assert p.mode == ANSMode.VAGAL_TONE
 
-    def test_select_protocol_balanced(self):
+    def test_select_protocol_balanced(self) -> None:
         hrv = HRVMetrics(rmssd_ms=45, sdnn_ms=50, lf_power=1.0, hf_power=1.0)
         p = select_protocol(hrv=hrv)
         assert p.mode == ANSMode.BALANCED
 
-    def test_select_protocol_by_goal_calm(self):
+    def test_select_protocol_by_goal_calm(self) -> None:
         p = select_protocol(goal="calm")
         assert p.mode == ANSMode.PARASYMPATHETIC
 
-    def test_select_protocol_by_goal_focus(self):
+    def test_select_protocol_by_goal_focus(self) -> None:
         p = select_protocol(goal="focus")
         assert p.mode == ANSMode.SYMPATHETIC
 
-    def test_select_protocol_by_goal_energy(self):
+    def test_select_protocol_by_goal_energy(self) -> None:
         p = select_protocol(goal="energy")
         assert p.mode == ANSMode.SYMPATHETIC
 
-    def test_select_protocol_by_goal_balance(self):
+    def test_select_protocol_by_goal_balance(self) -> None:
         p = select_protocol(goal="balance")
         assert p.mode == ANSMode.BALANCED
 
-    def test_select_protocol_by_goal_recovery(self):
+    def test_select_protocol_by_goal_recovery(self) -> None:
         p = select_protocol(goal="recovery")
         assert p.mode == ANSMode.STRESS_RECOVERY
 
-    def test_select_protocol_by_goal_vagal(self):
+    def test_select_protocol_by_goal_vagal(self) -> None:
         p = select_protocol(goal="vagal")
         assert p.mode == ANSMode.VAGAL_TONE
 
-    def test_select_protocol_by_goal_relax(self):
+    def test_select_protocol_by_goal_relax(self) -> None:
         p = select_protocol(goal="relax")
         assert p.mode == ANSMode.PARASYMPATHETIC
 
-    def test_select_protocol_unknown_goal(self):
+    def test_select_protocol_unknown_goal(self) -> None:
         p = select_protocol(goal="unknown")
         assert p.mode == ANSMode.BALANCED
 
-    def test_select_protocol_no_args(self):
+    def test_select_protocol_no_args(self) -> None:
         p = select_protocol()
         assert p.mode == ANSMode.BALANCED
 
-    def test_get_protocol(self):
+    def test_get_protocol(self) -> None:
         for mode in ANSMode:
             p = get_protocol(mode)
             assert isinstance(p, ANSProtocol)
@@ -114,7 +114,7 @@ class TestANS:
 class TestANSProtocolTable:
     """Every mode resolves to a physically sensible protocol record."""
 
-    def test_all_modes_have_complete_protocols(self):
+    def test_all_modes_have_complete_protocols(self) -> None:
         for mode in ANSMode:
             p = get_protocol(mode)
             assert p.primary_hz > 0
@@ -123,7 +123,7 @@ class TestANSProtocolTable:
             assert p.duration_min > 0
             assert p.description
 
-    def test_hrv_branch_precedence_over_goal(self):
+    def test_hrv_branch_precedence_over_goal(self) -> None:
         # When HRV is supplied the goal is ignored entirely.
         hrv = HRVMetrics(rmssd_ms=15, sdnn_ms=40, lf_power=0.5, hf_power=0.5)
         assert select_protocol(hrv=hrv, goal="focus").mode == ANSMode.VAGAL_TONE
@@ -132,7 +132,7 @@ class TestANSProtocolTable:
 class TestANSPerformance:
     """Protocol selection sits on the session-start path; keep it cheap."""
 
-    def test_select_protocol_budget(self):
+    def test_select_protocol_budget(self) -> None:
         hrv = HRVMetrics(rmssd_ms=30, sdnn_ms=40, lf_power=3.0, hf_power=1.5)
         start = time.perf_counter()
         for _ in range(50_000):

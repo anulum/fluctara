@@ -35,6 +35,6 @@ class StartSessionRequest(BaseModel):
     goal: SessionGoal = SessionGoal.RELAX
     protocol_id: str | None = None
     device_type: str = "synthetic_eeg"
-    baseline_duration_s: float = Field(30.0, gt=0)
-    target_duration_s: float = Field(600.0, gt=0)
-    cooldown_s: float = Field(30.0, gt=0)
+    baseline_duration_s: float = Field(default=30.0, gt=0)
+    target_duration_s: float = Field(default=600.0, gt=0)
+    cooldown_s: float = Field(default=30.0, gt=0)

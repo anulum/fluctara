@@ -16,12 +16,12 @@ from fluctara.devices.catalog import (
 )
 
 
-def test_all_device_types_in_catalog():
+def test_all_device_types_in_catalog() -> None:
     for dt in DeviceType:
         assert dt in DEVICE_CATALOG, f"{dt} missing from DEVICE_CATALOG"
 
 
-def test_device_info_fields_valid():
+def test_device_info_fields_valid() -> None:
     for dt, info in DEVICE_CATALOG.items():
         assert isinstance(info, DeviceInfo)
         assert info.device_type is dt
@@ -29,14 +29,14 @@ def test_device_info_fields_valid():
         assert isinstance(info.board_id, int)
 
 
-def test_eeg_devices_have_channels():
+def test_eeg_devices_have_channels() -> None:
     for info in DEVICE_CATALOG.values():
         if info.category is DeviceCategory.EEG:
             assert len(info.eeg_channels) > 0
             assert info.sample_rate > 0
 
 
-def test_hr_devices_have_no_eeg_channels():
+def test_hr_devices_have_no_eeg_channels() -> None:
     for info in DEVICE_CATALOG.values():
         if info.category is DeviceCategory.HR:
             assert len(info.eeg_channels) == 0

@@ -9,16 +9,17 @@
 from __future__ import annotations
 
 from fluctara.sdk.suite import SDKSuite
+from tests.unit._optional import must
 
 
-def test_register_organization():
+def test_register_organization() -> None:
     eng = SDKSuite()
     org = eng.register_organization("Clinic A", "a@a.com", tier="basic")
     assert org.org_id
     assert org.license_id
 
 
-def test_get_organization():
+def test_get_organization() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     result = eng.get_organization(org.org_id)
@@ -27,14 +28,14 @@ def test_get_organization():
     assert eng.get_organization("nonexistent") is None
 
 
-def test_list_organizations():
+def test_list_organizations() -> None:
     eng = SDKSuite()
     eng.register_organization("A", "a@a.com")
     eng.register_organization("B", "b@b.com")
     assert len(eng.list_organizations()) == 2
 
 
-def test_update_branding():
+def test_update_branding() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     result = eng.update_branding(org.org_id, {"primary_color": "#ff0000"})
@@ -43,7 +44,7 @@ def test_update_branding():
     assert eng.update_branding("nonexistent", {}) is None
 
 
-def test_get_license():
+def test_get_license() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="professional")
     lic = eng.get_license(org.org_id)
@@ -52,29 +53,29 @@ def test_get_license():
     assert lic["features"]["custom_branding"] is True
 
 
-def test_upgrade_license():
+def test_upgrade_license() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="trial")
     new_lic = eng.upgrade_license(org.org_id, "enterprise")
     assert new_lic is not None
     assert new_lic.tier == "enterprise"
     lic = eng.get_license(org.org_id)
-    assert lic["tier"] == "enterprise"
+    assert must(lic)["tier"] == "enterprise"
     assert eng.upgrade_license("nonexistent", "basic") is None
 
 
-def test_validate_api_key():
+def test_validate_api_key() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     lic = eng.get_license(org.org_id)
-    result = eng.validate_api_key(lic["api_key"])
-    assert result["valid"] is True
-    assert result["org_id"] == org.org_id
+    result = eng.validate_api_key(must(lic)["api_key"])
+    assert must(result)["valid"] is True
+    assert must(result)["org_id"] == org.org_id
     invalid = eng.validate_api_key("bad_key")
-    assert invalid["valid"] is False
+    assert must(invalid)["valid"] is False
 
 
-def test_add_clinician():
+def test_add_clinician() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com", "neurology")
@@ -83,14 +84,14 @@ def test_add_clinician():
     assert eng.add_clinician("nonexistent", "Dr. B", "b@x.com") is None
 
 
-def test_clinician_limit():
+def test_clinician_limit() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="trial")
     eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     assert eng.add_clinician(org.org_id, "Dr. B", "b@x.com") is None
 
 
-def test_list_clinicians():
+def test_list_clinicians() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
@@ -98,66 +99,66 @@ def test_list_clinicians():
     assert len(eng.list_clinicians(org.org_id)) == 2
 
 
-def test_deactivate_clinician():
+def test_deactivate_clinician() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
-    deactivated = eng.deactivate_clinician(c.clinician_id)
+    deactivated = eng.deactivate_clinician(must(c).clinician_id)
     assert deactivated is not None
     assert deactivated.active is False
 
 
-def test_get_clinician_org():
+def test_get_clinician_org() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
-    assert eng.get_clinician_org(c.clinician_id) == org.org_id
+    assert eng.get_clinician_org(must(c).clinician_id) == org.org_id
     assert eng.get_clinician_org("nonexistent") is None
 
 
-def test_add_patient():
+def test_add_patient() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
-    p = eng.add_patient(org.org_id, c.clinician_id, "PT-001")
+    p = eng.add_patient(org.org_id, must(c).clinician_id, "PT-001")
     assert p is not None
     assert p.identifier == "PT-001"
     assert eng.add_patient("bad", "bad", "PT") is None
 
 
-def test_list_patients():
+def test_list_patients() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
-    eng.add_patient(org.org_id, c.clinician_id, "PT-001")
-    eng.add_patient(org.org_id, c.clinician_id, "PT-002")
+    eng.add_patient(org.org_id, must(c).clinician_id, "PT-001")
+    eng.add_patient(org.org_id, must(c).clinician_id, "PT-002")
     all_p = eng.list_patients(org.org_id)
     assert len(all_p) == 2
-    by_c = eng.list_patients(org.org_id, clinician_id=c.clinician_id)
+    by_c = eng.list_patients(org.org_id, clinician_id=must(c).clinician_id)
     assert len(by_c) == 2
 
 
-def test_assign_protocol():
+def test_assign_protocol() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
-    p = eng.add_patient(org.org_id, c.clinician_id, "PT-001")
-    result = eng.assign_protocol(p.patient_id, "proto-focus")
+    p = eng.add_patient(org.org_id, must(c).clinician_id, "PT-001")
+    result = eng.assign_protocol(must(p).patient_id, "proto-focus")
     assert result is not None
     assert "proto-focus" in result.protocol_ids
     assert eng.assign_protocol("bad", "proto-x") is None
 
 
-def test_get_patient_org():
+def test_get_patient_org() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
-    p = eng.add_patient(org.org_id, c.clinician_id, "PT-001")
-    assert eng.get_patient_org(p.patient_id) == org.org_id
+    p = eng.add_patient(org.org_id, must(c).clinician_id, "PT-001")
+    assert eng.get_patient_org(must(p).patient_id) == org.org_id
     assert eng.get_patient_org("nonexistent") is None
 
 
-def test_record_usage_and_summary():
+def test_record_usage_and_summary() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     eng.record_usage(org.org_id, "session_start")
@@ -168,7 +169,7 @@ def test_record_usage_and_summary():
     assert summary["by_type"]["session_start"] == 2
 
 
-def test_create_widget():
+def test_create_widget() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     w = eng.create_widget(org.org_id, "session_player", title="Player")
@@ -177,7 +178,7 @@ def test_create_widget():
     assert eng.create_widget("nonexistent", "x") is None
 
 
-def test_list_widgets():
+def test_list_widgets() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     eng.create_widget(org.org_id, "session_player")
@@ -185,26 +186,26 @@ def test_list_widgets():
     assert len(eng.list_widgets(org.org_id)) == 2
 
 
-def test_get_widget_org():
+def test_get_widget_org() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     w = eng.create_widget(org.org_id, "session_player")
-    assert eng.get_widget_org(w.widget_id) == org.org_id
+    assert eng.get_widget_org(must(w).widget_id) == org.org_id
     assert eng.get_widget_org("nonexistent") is None
 
 
-def test_generate_embed_code():
+def test_generate_embed_code() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     w = eng.create_widget(org.org_id, "session_player")
-    embed = eng.generate_embed_code(w.widget_id)
+    embed = eng.generate_embed_code(must(w).widget_id)
     assert embed is not None
     assert "fluctara-widget" in embed["html"]
     assert "iframe" in embed["iframe"]
     assert eng.generate_embed_code("nonexistent") is None
 
 
-def test_get_widget_types():
+def test_get_widget_types() -> None:
     eng = SDKSuite()
     types = eng.get_widget_types()
     assert len(types) == 8
@@ -212,7 +213,7 @@ def test_get_widget_types():
     assert "session_player" in names
 
 
-def test_list_protocols():
+def test_list_protocols() -> None:
     eng = SDKSuite()
     protocols = eng.list_protocols()
     assert len(protocols) == 6

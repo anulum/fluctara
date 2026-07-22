@@ -19,12 +19,12 @@ from fluctara.devices.neuro.synthetic import (
 )
 
 
-def test_not_running_before_start():
+def test_not_running_before_start() -> None:
     dev = SyntheticDevice()
     assert not dev.is_running
 
 
-def test_generates_eeg_correct_shape():
+def test_generates_eeg_correct_shape() -> None:
     cfg = SyntheticEEGConfig(num_channels=4, sample_rate=256)
     dev = SyntheticDevice(eeg_config=cfg)
     received = []
@@ -38,7 +38,7 @@ def test_generates_eeg_correct_shape():
     assert len(first["eeg_channels"][0]) > 0
 
 
-def test_eeg_fft_peaks_near_configured_frequency():
+def test_eeg_fft_peaks_near_configured_frequency() -> None:
     freq = 10.0
     cfg = SyntheticEEGConfig(frequency_hz=freq, noise_amplitude_uv=0.1, sample_rate=256)
     dev = SyntheticDevice(eeg_config=cfg)
@@ -55,7 +55,7 @@ def test_eeg_fft_peaks_near_configured_frequency():
     assert abs(peak_hz - freq) < 2.0
 
 
-def test_stop_halts_callbacks():
+def test_stop_halts_callbacks() -> None:
     dev = SyntheticDevice(eeg_config=SyntheticEEGConfig(sample_rate=256))
     count = {"n": 0}
     dev.start(lambda d: count.__setitem__("n", count["n"] + 1))
@@ -67,7 +67,7 @@ def test_stop_halts_callbacks():
     assert not dev.is_running
 
 
-def test_hr_intervals_near_expected():
+def test_hr_intervals_near_expected() -> None:
     bpm = 72.0
     cfg = SyntheticHRConfig(bpm=bpm, rr_variability_ms=5.0)
     dev = SyntheticDevice(eeg_config=None, hr_config=cfg)
@@ -82,7 +82,7 @@ def test_hr_intervals_near_expected():
     assert abs(mean_rr - expected_rr) < 50.0
 
 
-def test_hr_variability_matches_config():
+def test_hr_variability_matches_config() -> None:
     cfg = SyntheticHRConfig(bpm=60.0, rr_variability_ms=30.0)
     dev = SyntheticDevice(eeg_config=None, hr_config=cfg)
     rr_values: list[float] = []

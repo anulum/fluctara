@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -25,14 +26,14 @@ def _isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _render(**overrides: object) -> Path:
-    params = {
+    params: dict[str, Any] = {
         "duration_s": 1.0,
         "sample_rate": 44100,
         "bit_depth": 16,
         "amplitude_scale": 1.0,
     }
     params.update(overrides)
-    return stream_cache.render_to_cache("power_nap", **params)  # type: ignore[arg-type]
+    return stream_cache.render_to_cache("power_nap", **params)
 
 
 class TestRender:
@@ -46,11 +47,11 @@ class TestRender:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         calls = {"n": 0}
-        real = stream_cache.render_protocol_template_wav
+        real = vars(stream_cache)["render_protocol_template_wav"]
 
         def counting(*args: object, **kwargs: object) -> bytes:
             calls["n"] += 1
-            return real(*args, **kwargs)  # type: ignore[arg-type]
+            return cast("bytes", real(*args, **kwargs))
 
         monkeypatch.setattr(stream_cache, "render_protocol_template_wav", counting)
         first = _render()
@@ -77,7 +78,7 @@ class TestRender:
         def boom(*_args: object, **_kwargs: object) -> None:
             raise OSError("disk full")
 
-        monkeypatch.setattr(stream_cache.os, "replace", boom)
+        monkeypatch.setattr(os, "replace", boom)
         with pytest.raises(OSError, match="disk full"):
             _render()
         assert list(_isolated_cache.glob("*.tmp")) == []

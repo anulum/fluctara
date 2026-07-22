@@ -16,6 +16,7 @@ streaming response bodies.
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -30,24 +31,24 @@ def _make_app(max_age: int = 0, prefix: str | None = None) -> FastAPI:
     app.add_middleware(ResponseCacheMiddleware, max_age=max_age, path_prefix=prefix)
 
     @app.get("/data")
-    async def data():
+    async def data() -> Any:
         return {"value": 42}
 
     @app.post("/submit")
-    async def submit():
+    async def submit() -> Any:
         return {"ok": True}
 
     @app.get("/other")
-    async def other():
+    async def other() -> Any:
         return {"other": True}
 
     @app.get("/created")
-    async def created():
+    async def created() -> Any:
         return JSONResponse({"new": True}, status_code=201)
 
     @app.get("/stream")
-    async def stream():
-        async def gen():
+    async def stream() -> Any:
+        async def gen() -> Any:
             yield "hello "
             yield "world"
 
@@ -56,32 +57,32 @@ def _make_app(max_age: int = 0, prefix: str | None = None) -> FastAPI:
     return app
 
 
-def test_etag_present():
+def test_etag_present() -> None:
     client = TestClient(_make_app())
     resp = client.get("/data")
     assert resp.status_code == 200
     assert "ETag" in resp.headers
 
 
-def test_cache_control_no_cache():
+def test_cache_control_no_cache() -> None:
     client = TestClient(_make_app(max_age=0))
     resp = client.get("/data")
     assert "no-cache" in resp.headers.get("Cache-Control", "")
 
 
-def test_cache_control_max_age():
+def test_cache_control_max_age() -> None:
     client = TestClient(_make_app(max_age=300))
     resp = client.get("/data")
     assert "max-age=300" in resp.headers.get("Cache-Control", "")
 
 
-def test_post_not_cached():
+def test_post_not_cached() -> None:
     client = TestClient(_make_app())
     resp = client.post("/submit")
     assert "ETag" not in resp.headers
 
 
-def test_prefix_filter():
+def test_prefix_filter() -> None:
     client = TestClient(_make_app(prefix="/data"))
     resp = client.get("/other")
     assert "ETag" not in resp.headers
@@ -89,7 +90,7 @@ def test_prefix_filter():
     assert "ETag" in resp2.headers
 
 
-def test_304_on_matching_etag():
+def test_304_on_matching_etag() -> None:
     client = TestClient(_make_app())
     resp1 = client.get("/data")
     etag = resp1.headers["ETag"]
@@ -97,14 +98,14 @@ def test_304_on_matching_etag():
     assert resp2.status_code == 304
 
 
-def test_non_200_not_cached():
+def test_non_200_not_cached() -> None:
     client = TestClient(_make_app())
     resp = client.get("/created")
     assert resp.status_code == 201
     assert "ETag" not in resp.headers
 
 
-def test_str_chunks_encoded():
+def test_str_chunks_encoded() -> None:
     client = TestClient(_make_app())
     resp = client.get("/stream")
     assert resp.status_code == 200
@@ -112,14 +113,14 @@ def test_str_chunks_encoded():
     assert "ETag" in resp.headers
 
 
-def test_dispatch_encodes_raw_str_body_iterator():
+def test_dispatch_encodes_raw_str_body_iterator() -> None:
     # Through ASGI, Starlette encodes streaming str chunks to bytes before the
     # middleware sees them. Driving dispatch() directly with a body_iterator
     # that yields str exercises the encode guard the transport path hides.
-    async def run() -> object:
+    async def run() -> Any:
         middleware = ResponseCacheMiddleware(app=None)
 
-        async def gen():
+        async def gen() -> Any:
             yield "abc"
             yield "def"
 

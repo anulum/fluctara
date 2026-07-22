@@ -24,25 +24,25 @@ from fluctara.intelligence.reproducibility import (
 )
 
 
-def test_perfect_reproducibility():
+def test_perfect_reproducibility() -> None:
     assert compute_reproducibility([70.0, 70.0, 70.0, 70.0, 70.0]) > 0.99
 
 
-def test_low_reproducibility():
+def test_low_reproducibility() -> None:
     assert compute_reproducibility([20.0, 80.0, 10.0, 90.0, 30.0]) < 0.5
 
 
-def test_insufficient_data_returns_zero():
+def test_insufficient_data_returns_zero() -> None:
     assert compute_reproducibility([50.0, 60.0]) == 0.0
 
 
-def test_zero_mean_returns_zero():
+def test_zero_mean_returns_zero() -> None:
     # Three-plus samples but a (near-)zero mean short-circuits to 0.0 rather
     # than dividing by zero in the coefficient of variation.
     assert compute_reproducibility([0.0, 0.0, 0.0]) == 0.0
 
 
-def test_classify_all_bands():
+def test_classify_all_bands() -> None:
     assert classify_reproducibility(0.9) == "excellent"
     assert classify_reproducibility(0.7) == "good"
     assert classify_reproducibility(0.5) == "moderate"
@@ -50,6 +50,6 @@ def test_classify_all_bands():
     assert classify_reproducibility(0.1) == "unreliable"
 
 
-def test_should_rotate_protocol():
+def test_should_rotate_protocol() -> None:
     assert should_rotate_protocol([20.0, 80.0, 10.0, 90.0, 30.0])
     assert not should_rotate_protocol([70.0, 72.0, 68.0, 71.0])

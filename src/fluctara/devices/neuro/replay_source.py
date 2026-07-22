@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 #: Seconds :meth:`ReplayDevice.stop` waits for the paced thread to finish.
 _JOIN_TIMEOUT_S = 2.0
 
-DeviceSink = Callable[[dict[str, Any]], None]
+DeviceSink = Callable[[dict[str, Any]], object]
 
 
 class ReplayDevice:

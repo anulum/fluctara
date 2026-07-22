@@ -19,7 +19,7 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -43,7 +43,7 @@ class _FakeRoute:
 
 @dataclass
 class _FakeRouter:
-    routes: list[_FakeRoute]
+    routes: Sequence[Any]
 
 
 def _make_python_tree(root: Path) -> None:
@@ -154,7 +154,7 @@ def test_api_surface_counts_unique_operations_ignoring_head_options() -> None:
 
 
 def test_collect_uses_injected_registry(synthetic_repo: Path) -> None:
-    registry: tuple[Sequence[object], Sequence[object]] = (
+    registry: tuple[Sequence[Any], Sequence[Any]] = (
         [_FakeRouter([_FakeRoute("/a", {"GET"})])],
         [_FakeRouter([_FakeRoute("/ws/x")])],
     )

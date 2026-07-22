@@ -24,38 +24,38 @@ pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust extension not built"
 
 
 class TestPyO3PermutationEntropy:
-    def test_constant_signal(self):
+    def test_constant_signal(self) -> None:
         pe = fluctara_engine.py_permutation_entropy([5.0] * 50, 3, 1)
         assert pe < 0.01
 
-    def test_monotonic(self):
+    def test_monotonic(self) -> None:
         pe = fluctara_engine.py_permutation_entropy(list(range(50)), 3, 1)
         assert pe < 0.01
 
-    def test_sine_bounded(self):
+    def test_sine_bounded(self) -> None:
         signal = [math.sin(0.3 * i) for i in range(100)]
         pe = fluctara_engine.py_permutation_entropy(signal, 3, 1)
         assert 0 <= pe <= 1.0
 
-    def test_order_4(self):
+    def test_order_4(self) -> None:
         signal = [math.sin(0.37 * i) for i in range(200)]
         pe = fluctara_engine.py_permutation_entropy(signal, 4, 1)
         assert 0 <= pe <= 1.0
 
 
 class TestPyO3PhaseLockingValue:
-    def test_perfect_sync(self):
+    def test_perfect_sync(self) -> None:
         phase = [0.1 * i for i in range(100)]
         plv = fluctara_engine.py_phase_locking_value(phase, phase)
         assert abs(plv - 1.0) < 1e-6
 
-    def test_constant_offset(self):
+    def test_constant_offset(self) -> None:
         a = [0.1 * i for i in range(100)]
         b = [0.1 * i + 0.5 for i in range(100)]
         plv = fluctara_engine.py_phase_locking_value(a, b)
         assert abs(plv - 1.0) < 1e-6
 
-    def test_bounded(self):
+    def test_bounded(self) -> None:
         a = [float(i) for i in range(50)]
         b = [float(-i) for i in range(50)]
         plv = fluctara_engine.py_phase_locking_value(a, b)
@@ -63,17 +63,17 @@ class TestPyO3PhaseLockingValue:
 
 
 class TestPyO3HeartBrainCoherence:
-    def test_correlated_signals(self):
+    def test_correlated_signals(self) -> None:
         rr = [800 + 50 * math.sin(0.2 * i) for i in range(60)]
         alpha = [10 + 3 * math.sin(0.2 * i + 0.1) for i in range(60)]
         hbc = fluctara_engine.py_heart_brain_coherence(rr, alpha)
         assert hbc > 0.5
 
-    def test_insufficient_data(self):
+    def test_insufficient_data(self) -> None:
         hbc = fluctara_engine.py_heart_brain_coherence([800] * 5, [10] * 5)
         assert hbc == 0.0
 
-    def test_bounded(self):
+    def test_bounded(self) -> None:
         rr = [900 + i for i in range(30)]
         alpha = [5 - 0.1 * i for i in range(30)]
         hbc = fluctara_engine.py_heart_brain_coherence(rr, alpha)
@@ -81,12 +81,12 @@ class TestPyO3HeartBrainCoherence:
 
 
 class TestPyO3ClassifyArtifact:
-    def test_clean(self):
+    def test_clean(self) -> None:
         signal = [5 * math.sin(2 * math.pi * 10 * i / 256) for i in range(256)]
         result = fluctara_engine.py_classify_artifact(signal, 256.0)
         assert result == "Clean"
 
-    def test_movement(self):
+    def test_movement(self) -> None:
         signal = [0.0] * 64
         signal[31] = 300.0
         result = fluctara_engine.py_classify_artifact(signal, 256.0)
@@ -94,7 +94,7 @@ class TestPyO3ClassifyArtifact:
 
 
 class TestPyO3WelchPSD:
-    def test_basic_peak(self):
+    def test_basic_peak(self) -> None:
         sr = 256.0
         signal = [math.sin(2 * math.pi * 10 * i / sr) for i in range(1024)]
         freqs, psd = fluctara_engine.py_welch_psd(signal, sr, 256, 0.5)
@@ -104,20 +104,20 @@ class TestPyO3WelchPSD:
         peak_idx = max(range(1, len(psd)), key=lambda i: psd[i])
         assert abs(freqs[peak_idx] - 10.0) < 2.0
 
-    def test_all_nonnegative(self):
+    def test_all_nonnegative(self) -> None:
         signal = [math.sin(2 * math.pi * 15 * i / 256) for i in range(1024)]
         _, psd = fluctara_engine.py_welch_psd(signal, 256.0, 256, 0.5)
         assert all(p >= 0 for p in psd)
 
 
 class TestPyO3EEGProcessorExtended:
-    def test_spectral_entropy(self):
+    def test_spectral_entropy(self) -> None:
         proc = fluctara_engine.RustEEGProcessor(256.0, 256)
         signal = [math.sin(2 * math.pi * 10 * i / 256) for i in range(256)]
         se = proc.spectral_entropy(signal)
         assert se >= 0
 
-    def test_spectral_slope(self):
+    def test_spectral_slope(self) -> None:
         proc = fluctara_engine.RustEEGProcessor(256.0, 256)
         signal = [
             math.sin(2 * math.pi * 5 * i / 256) * 4

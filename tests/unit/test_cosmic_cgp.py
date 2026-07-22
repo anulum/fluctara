@@ -21,7 +21,7 @@ from __future__ import annotations
 from datetime import datetime
 
 
-def test_cgp_score():
+def test_cgp_score() -> None:
     from fluctara.cosmic.cgp import calculate_cgp
 
     score = calculate_cgp(datetime(2024, 6, 15, 12, 0))
@@ -30,14 +30,14 @@ def test_cgp_score():
     assert score.dominant_element in ("fire", "water", "air", "earth")
 
 
-def test_cgp_temporal():
+def test_cgp_temporal() -> None:
     from fluctara.cosmic.cgp import calculate_temporal_cgp
 
     scores = calculate_temporal_cgp(datetime(2024, 6, 15), hours=6, step_hours=2)
     assert len(scores) == 3
 
 
-def test_cgp_transits():
+def test_cgp_transits() -> None:
     from fluctara.cosmic.cgp import interpret_transits
 
     transits = interpret_transits(datetime(2024, 6, 15, 12, 0))

@@ -28,38 +28,38 @@ from fluctara.clinicalvalidation.export import (
 
 
 class TestEDFSignal:
-    def test_defaults(self):
+    def test_defaults(self) -> None:
         sig = EDFSignal(label="EEG Fp1")
         assert sig.physical_dimension == "uV"
         assert sig.digital_min == -32768
         assert sig.samples_per_record == 256
 
-    def test_custom_fields(self):
+    def test_custom_fields(self) -> None:
         sig = EDFSignal(label="ECG", physical_dimension="mV", samples_per_record=512)
         assert sig.physical_dimension == "mV"
         assert sig.samples_per_record == 512
 
 
 class TestEDFHeader:
-    def test_single_signal_length(self):
+    def test_single_signal_length(self) -> None:
         header = EDFHeader(signals=[EDFSignal(label="EEG")])
         raw = header.build_header_bytes()
         assert len(raw) == 512  # 256 main + 256 signal
 
-    def test_multi_signal_length(self):
+    def test_multi_signal_length(self) -> None:
         header = EDFHeader(signals=[EDFSignal(label="EEG Fp1"), EDFSignal(label="ECG")])
         raw = header.build_header_bytes()
         assert len(raw) == 768  # 256 main + 2 × 256
 
-    def test_version_prefix(self):
+    def test_version_prefix(self) -> None:
         raw = EDFHeader(signals=[EDFSignal(label="EEG")]).build_header_bytes()
         assert raw[:8] == b"0       "
 
-    def test_edf_plus_continuous_flag(self):
+    def test_edf_plus_continuous_flag(self) -> None:
         raw = EDFHeader(signals=[EDFSignal(label="EEG")]).build_header_bytes()
         assert b"EDF+C" in raw
 
-    def test_patient_and_signal_labels_encoded(self):
+    def test_patient_and_signal_labels_encoded(self) -> None:
         header = EDFHeader(
             patient_id="SUBJ_01", signals=[EDFSignal(label="EEG Fp1"), EDFSignal(label="ECG")]
         )
@@ -68,7 +68,7 @@ class TestEDFHeader:
         assert b"EEG Fp1" in raw
         assert b"ECG" in raw
 
-    def test_explicit_date_and_time(self):
+    def test_explicit_date_and_time(self) -> None:
         header = EDFHeader(
             start_date="01.01.26", start_time="12.00.00", signals=[EDFSignal(label="EEG")]
         )
@@ -78,7 +78,7 @@ class TestEDFHeader:
 
 
 class TestBIDSMetadata:
-    def test_minimal_json_omits_optional(self):
+    def test_minimal_json_omits_optional(self) -> None:
         meta = BIDSMetadata()
         parsed = json.loads(meta.to_json())
         assert parsed["TaskName"] == "entrainment"
@@ -88,7 +88,7 @@ class TestBIDSMetadata:
         assert "RecordingDuration" not in parsed
         assert "FluctuaraEVSGrade" not in parsed
 
-    def test_full_json_includes_every_optional(self):
+    def test_full_json_includes_every_optional(self) -> None:
         meta = BIDSMetadata(
             institution_name="Anulum Clinic",
             institution_address="Marbach SG",
@@ -107,47 +107,47 @@ class TestBIDSMetadata:
         assert parsed["FluctuaraEVSGrade"] == "A"
         assert parsed["FluctuaraEVSAvg"] == 82.5
 
-    def test_evs_avg_zero_is_included(self):
+    def test_evs_avg_zero_is_included(self) -> None:
         # 0.0 is not None, so the EVS average is still emitted.
         parsed = json.loads(BIDSMetadata(evs_avg=0.0).to_json())
         assert parsed["FluctuaraEVSAvg"] == 0.0
 
-    def test_participants_row_with_age(self):
+    def test_participants_row_with_age(self) -> None:
         row = BIDSMetadata().to_participants_row("sub-001", age=45)
         assert row["participant_id"] == "sub-001"
         assert row["age"] == 45
 
-    def test_participants_row_without_age(self):
+    def test_participants_row_without_age(self) -> None:
         row = BIDSMetadata().to_participants_row("sub-002")
         assert row == {"participant_id": "sub-002"}
 
 
 class TestConsentLedger:
-    def test_record_and_consented(self):
+    def test_record_and_consented(self) -> None:
         ledger = ConsentLedger()
         entry = ledger.record_consent("u1", "v2.0")
         assert entry.consent_version == "v2.0"
         assert ledger.is_consented("u1") is True
 
-    def test_withdraw(self):
+    def test_withdraw(self) -> None:
         ledger = ConsentLedger()
         ledger.record_consent("u1", "v2.0")
         assert ledger.withdraw_consent("u1") is True
         assert ledger.is_consented("u1") is False
 
-    def test_withdraw_without_consent_returns_false(self):
+    def test_withdraw_without_consent_returns_false(self) -> None:
         assert ConsentLedger().withdraw_consent("unknown") is False
 
-    def test_withdraw_twice_returns_false(self):
+    def test_withdraw_twice_returns_false(self) -> None:
         ledger = ConsentLedger()
         ledger.record_consent("u1", "v2.0")
         assert ledger.withdraw_consent("u1") is True
         assert ledger.withdraw_consent("u1") is False
 
-    def test_not_consented_by_default(self):
+    def test_not_consented_by_default(self) -> None:
         assert ConsentLedger().is_consented("nobody") is False
 
-    def test_history_tracks_all_versions(self):
+    def test_history_tracks_all_versions(self) -> None:
         ledger = ConsentLedger()
         ledger.record_consent("u1", "v1.0")
         ledger.record_consent("u1", "v2.0")
@@ -155,5 +155,5 @@ class TestConsentLedger:
         assert len(history) == 2
         assert [e.consent_version for e in history] == ["v1.0", "v2.0"]
 
-    def test_history_empty_for_unknown(self):
+    def test_history_empty_for_unknown(self) -> None:
         assert ConsentLedger().get_history("nobody") == []

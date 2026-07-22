@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import pytest
 
@@ -17,7 +18,7 @@ from fluctara.evs.scorer import _HAS_RUST
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 
-def _make(**kwargs):
+def _make(**kwargs: object) -> Any:
     from fluctara.evs.scorer import EVSScorer
 
     return EVSScorer(
@@ -28,11 +29,11 @@ def _make(**kwargs):
     )
 
 
-def _alpha_signal(n, sr=256.0, amplitude=30.0):
+def _alpha_signal(n: Any, sr: float = 256.0, amplitude: float = 30.0) -> Any:
     return [amplitude * math.sin(2 * math.pi * 10.0 * i / sr) for i in range(n)]
 
 
-def _noise_signal(n):
+def _noise_signal(n: Any) -> Any:
     state = 0xDEAD_BEEF
     result = []
     for _ in range(n):
@@ -43,20 +44,20 @@ def _noise_signal(n):
     return result
 
 
-def test_initial_state():
+def test_initial_state() -> None:
     eng = _make()
     assert eng.target_hz is None
     assert not eng.has_baseline
     assert eng.snapshot_count == 0
 
 
-def test_set_target():
+def test_set_target() -> None:
     eng = _make()
     eng.set_target(10.0)
     assert eng.target_hz == 10.0
 
 
-def test_baseline_collection():
+def test_baseline_collection() -> None:
     eng = _make()
     eng.start_baseline()
     for v in _alpha_signal(512):
@@ -67,7 +68,7 @@ def test_baseline_collection():
     assert bp["alpha"] > bp["delta"]
 
 
-def test_entrained_signal_produces_snapshots():
+def test_entrained_signal_produces_snapshots() -> None:
     eng = _make()
     eng.start_baseline()
     for v in _alpha_signal(256, amplitude=5.0):
@@ -85,7 +86,7 @@ def test_entrained_signal_produces_snapshots():
     assert snap["target_band"] == "alpha"
 
 
-def test_noise_produces_low_evs():
+def test_noise_produces_low_evs() -> None:
     eng = _make()
     eng.start_baseline()
     for v in _alpha_signal(256, amplitude=30.0):
@@ -101,7 +102,7 @@ def test_noise_produces_low_evs():
         assert snap["evs_score"] < 60.0
 
 
-def test_session_summary():
+def test_session_summary() -> None:
     eng = _make()
     eng.start_baseline()
     for v in _alpha_signal(256, amplitude=5.0):
@@ -118,14 +119,14 @@ def test_session_summary():
     assert summary["verification_grade"] in ("A", "B", "C", "D", "F")
 
 
-def test_session_summary_empty():
+def test_session_summary_empty() -> None:
     eng = _make()
     summary = eng.session_summary(0.0)
     assert summary["verification_grade"] == "F"
     assert summary["total_snapshots"] == 0
 
 
-def test_history():
+def test_history() -> None:
     eng = _make()
     eng.start_baseline()
     for v in _alpha_signal(256, amplitude=5.0):
@@ -142,7 +143,7 @@ def test_history():
         assert len(hist) == 2
 
 
-def test_reset():
+def test_reset() -> None:
     eng = _make()
     eng.set_target(10.0)
     eng.reset()
@@ -151,7 +152,7 @@ def test_reset():
     assert eng.snapshot_count == 0
 
 
-def test_artifact_count():
+def test_artifact_count() -> None:
     eng = _make()
     eng.set_target(10.0)
     # Signal with peak-to-peak > 150 uV
@@ -163,7 +164,7 @@ def test_artifact_count():
     assert eng.artifact_count > 0 or eng.snapshot_count == 0
 
 
-def test_band_powers_in_snapshot():
+def test_band_powers_in_snapshot() -> None:
     eng = _make()
     eng.start_baseline()
     for v in _alpha_signal(256, amplitude=5.0):
@@ -183,7 +184,7 @@ def test_band_powers_in_snapshot():
         assert abs(total - 1.0) < 0.01
 
 
-def test_baseline_during_add_sample():
+def test_baseline_during_add_sample() -> None:
     eng = _make()
     eng.set_target(10.0)
     eng.start_baseline()

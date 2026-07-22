@@ -21,6 +21,9 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -31,12 +34,12 @@ from tests.unit._edf_fixture import write_edf
 
 
 def _write_recording(
-    path,
+    path: Path,
     *,
-    samples_per_record,
-    n_records=2,
-    record_duration=1.0,
-):
+    samples_per_record: Sequence[int],
+    n_records: int = 2,
+    record_duration: float = 1.0,
+) -> Any:
     """Write a hermetic multi-channel EDF of detuned sine waves."""
     channels = []
     for i, spr in enumerate(samples_per_record):
@@ -52,17 +55,17 @@ def _write_recording(
     )
 
 
-def _even_reader(tmp_path):
+def _even_reader(tmp_path: Any) -> Any:
     """Two 256 Hz channels, 512 samples each (16 packets of 32 at 0.125 s)."""
     path = _write_recording(tmp_path / "even.edf", samples_per_record=[256, 256])
     return EdfReader(path)
 
 
 class TestDrain:
-    def test_packet_shape_and_count(self, tmp_path):
+    def test_packet_shape_and_count(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader, batch_seconds=0.125)
-            packets: list[dict] = []
+            packets: list[dict[str, Any]] = []
             emitted = device.drain(packets.append)
 
         assert emitted == device.batch_count == 16
@@ -75,22 +78,22 @@ class TestDrain:
         assert first["timestamp"] == 0.0
         assert packets[1]["timestamp"] == pytest.approx(0.125)
 
-    def test_final_short_batch(self, tmp_path):
+    def test_final_short_batch(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             # 512 samples, batch_size = round(256 * 0.1) = 26 -> 20 packets,
             # last carries 512 - 19*26 = 18 samples.
             device = ReplayDevice(reader, batch_seconds=0.1)
-            packets: list[dict] = []
+            packets: list[dict[str, Any]] = []
             device.drain(packets.append)
 
         assert device.batch_count == 20
         assert len(packets) == 20
         assert len(packets[-1]["eeg_channels"][0]) == 18
 
-    def test_explicit_single_channel(self, tmp_path):
+    def test_explicit_single_channel(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader, channels=(1,), batch_seconds=0.125)
-            packets: list[dict] = []
+            packets: list[dict[str, Any]] = []
             device.drain(packets.append)
 
         assert device.channels == (1,)
@@ -98,7 +101,7 @@ class TestDrain:
 
 
 class TestChannelResolution:
-    def test_auto_selects_shared_rate(self, tmp_path):
+    def test_auto_selects_shared_rate(self, tmp_path: Path) -> None:
         # Channel 0 at 256 Hz, channel 1 at 128 Hz — auto picks only channel 0.
         path = _write_recording(tmp_path / "mixed.edf", samples_per_record=[256, 128])
         with EdfReader(path) as reader:
@@ -106,12 +109,12 @@ class TestChannelResolution:
             assert device.channels == (0,)
             assert device.sample_rate == 256.0
 
-    def test_mismatched_rates_rejected(self, tmp_path):
+    def test_mismatched_rates_rejected(self, tmp_path: Path) -> None:
         path = _write_recording(tmp_path / "mixed.edf", samples_per_record=[256, 128])
         with EdfReader(path) as reader, pytest.raises(ValueError, match="share a sample rate"):
             ReplayDevice(reader, channels=(0, 1))
 
-    def test_empty_selection_rejected(self, tmp_path):
+    def test_empty_selection_rejected(self, tmp_path: Path) -> None:
         with (
             _even_reader(tmp_path) as reader,
             pytest.raises(ValueError, match="no channels selected"),
@@ -121,14 +124,14 @@ class TestChannelResolution:
 
 class TestConstructorGuards:
     @pytest.mark.parametrize("bad", [0.0, -0.5])
-    def test_batch_seconds_must_be_positive(self, tmp_path, bad):
+    def test_batch_seconds_must_be_positive(self, tmp_path: Any, bad: Any) -> None:
         with (
             _even_reader(tmp_path) as reader,
             pytest.raises(ValueError, match="batch_seconds must be positive"),
         ):
             ReplayDevice(reader, batch_seconds=bad)
 
-    def test_speed_must_be_non_negative(self, tmp_path):
+    def test_speed_must_be_non_negative(self, tmp_path: Path) -> None:
         with (
             _even_reader(tmp_path) as reader,
             pytest.raises(ValueError, match="speed must be non-negative"),
@@ -137,13 +140,13 @@ class TestConstructorGuards:
 
 
 class TestPacedReplay:
-    def test_start_emits_all_packets(self, tmp_path):
+    def test_start_emits_all_packets(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader, batch_seconds=0.125, speed=0.0)
             lock = threading.Lock()
-            packets: list[dict] = []
+            packets: list[dict[str, Any]] = []
 
-            def sink(packet):
+            def sink(packet: Any) -> Any:
                 with lock:
                     packets.append(packet)
 
@@ -157,14 +160,14 @@ class TestPacedReplay:
             with lock:
                 assert len(packets) == device.batch_count
 
-    def test_start_while_running_is_noop(self, tmp_path):
+    def test_start_while_running_is_noop(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader, batch_seconds=0.125, speed=1.0)
             gate = threading.Event()
             entered = threading.Event()
             count = {"n": 0}
 
-            def blocking_sink(_packet):
+            def blocking_sink(_packet: Any) -> Any:
                 count["n"] += 1
                 entered.set()
                 gate.wait(1.0)
@@ -177,15 +180,15 @@ class TestPacedReplay:
             device.stop()
             assert device.is_running is False
 
-    def test_stop_halts_mid_replay(self, tmp_path):
+    def test_stop_halts_mid_replay(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             # Real-time pacing at 0.5 s/packet: only the first packet emits
             # before stop fires.
             device = ReplayDevice(reader, batch_seconds=0.5, speed=1.0)
             lock = threading.Lock()
-            packets: list[dict] = []
+            packets: list[dict[str, Any]] = []
 
-            def sink(packet):
+            def sink(packet: Any) -> Any:
                 with lock:
                     packets.append(packet)
 
@@ -197,7 +200,7 @@ class TestPacedReplay:
             with lock:
                 assert 0 < len(packets) < device.batch_count
 
-    def test_stop_before_start_is_safe(self, tmp_path):
+    def test_stop_before_start_is_safe(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader)
             device.stop()
@@ -205,7 +208,7 @@ class TestPacedReplay:
 
 
 class TestPipelineDrive:
-    def test_drives_closed_loop_coordinator(self, tmp_path):
+    def test_drives_closed_loop_coordinator(self, tmp_path: Path) -> None:
         from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 
         coordinator = ClosedLoopCoordinator(base_frequency=10.0)

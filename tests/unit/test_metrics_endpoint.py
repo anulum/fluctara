@@ -23,7 +23,7 @@ from fluctara.telemetry.metrics import HAS_PROMETHEUS, REQUESTS_TOTAL
 
 
 @pytest.mark.skipif(not HAS_PROMETHEUS, reason="prometheus-client not installed")
-def test_metrics_exposed_and_records_requests(monkeypatch):
+def test_metrics_exposed_and_records_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLUCTARA_METRICS_ENABLED", "1")
     client = TestClient(create_app())
 
@@ -36,7 +36,7 @@ def test_metrics_exposed_and_records_requests(monkeypatch):
     assert 'route="/health"' in resp.text
 
 
-def test_metrics_absent_when_disabled(monkeypatch):
+def test_metrics_absent_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FLUCTARA_METRICS_ENABLED", raising=False)
     client = TestClient(create_app())
     assert client.get("/metrics").status_code == 404

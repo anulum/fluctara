@@ -16,6 +16,9 @@ application with a synchronous TestClient.
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -29,7 +32,7 @@ _SECRET = "test-secret-123"
 
 
 def _client() -> TestClient:
-    async def protected(request):
+    async def protected(request: Any) -> Any:
         return JSONResponse(
             {
                 "user_id": getattr(request.state, "user_id", None),
@@ -37,7 +40,7 @@ def _client() -> TestClient:
             }
         )
 
-    async def public(request):
+    async def public(request: Any) -> Any:
         return JSONResponse({"ok": True})
 
     app = Starlette(
@@ -52,22 +55,22 @@ def _client() -> TestClient:
 
 
 class TestAuthMiddleware:
-    def test_missing_bearer_returns_401(self):
+    def test_missing_bearer_returns_401(self) -> None:
         resp = _client().get("/api/v1/data")
         assert resp.status_code == 401
         assert resp.json()["detail"] == "Not authenticated"
 
-    def test_non_bearer_scheme_returns_401(self):
+    def test_non_bearer_scheme_returns_401(self) -> None:
         resp = _client().get("/api/v1/data", headers={"Authorization": "Basic abc"})
         assert resp.status_code == 401
         assert resp.json()["detail"] == "Not authenticated"
 
-    def test_invalid_token_returns_401(self):
+    def test_invalid_token_returns_401(self) -> None:
         resp = _client().get("/api/v1/data", headers={"Authorization": "Bearer not.a.real.token"})
         assert resp.status_code == 401
         assert "Invalid" in resp.json()["detail"]
 
-    def test_valid_token_passes_and_sets_state(self):
+    def test_valid_token_passes_and_sets_state(self) -> None:
         token = create_token("user42", _SECRET)
         resp = _client().get("/api/v1/data", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
@@ -75,7 +78,7 @@ class TestAuthMiddleware:
         assert body["user_id"] == "user42"
         assert body["tier"] == "free"
 
-    def test_mfa_challenge_token_is_rejected_as_a_session(self):
+    def test_mfa_challenge_token_is_rejected_as_a_session(self) -> None:
         # An ``mfa`` password-step challenge (issued before the second factor)
         # must not authenticate a protected route — token-type confusion would
         # otherwise turn a half-authenticated credential into a full session.
@@ -84,20 +87,20 @@ class TestAuthMiddleware:
         assert resp.status_code == 401
         assert "Invalid" in resp.json()["detail"]
 
-    def test_exempt_prefix_bypasses_auth(self):
+    def test_exempt_prefix_bypasses_auth(self) -> None:
         assert _client().get("/health").status_code == 200
 
-    def test_exempt_exact_root_bypasses_auth(self):
+    def test_exempt_exact_root_bypasses_auth(self) -> None:
         assert _client().get("/").status_code == 200
 
-    def test_billing_webhook_bypasses_auth(self):
+    def test_billing_webhook_bypasses_auth(self) -> None:
         # Stripe posts webhooks with no bearer token; the route is exempt and the
         # Stripe-Signature is verified inside the endpoint instead. Without the
         # exemption Stripe would be rejected with 401 before the handler runs.
         resp = _client().post("/api/v1/billing/webhook")
         assert resp.status_code == 200
 
-    def test_enterprise_tier_from_configured_set(self, monkeypatch):
+    def test_enterprise_tier_from_configured_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(auth_module, "_ENTERPRISE_IDS", frozenset({"vip"}))
         token = create_token("vip", _SECRET)
         resp = _client().get("/api/v1/data", headers={"Authorization": f"Bearer {token}"})
@@ -105,7 +108,7 @@ class TestAuthMiddleware:
         assert resp.json()["tier"] == "enterprise"
 
 
-def test_auth_secret_is_a_single_source(monkeypatch):
+def test_auth_secret_is_a_single_source(monkeypatch: pytest.MonkeyPatch) -> None:
     # Login/register mint tokens via api.v1.auth._secret(); the middleware
     # verifies them via platform.auth.get_auth_secret(). With the env var unset
     # both must derive the SAME key, or every authed request would be rejected.

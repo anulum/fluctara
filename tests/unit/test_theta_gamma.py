@@ -21,6 +21,7 @@ ceiling (the Rust-import success block stays uncovered without a compiled build)
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 import fluctara.protocols.theta_gamma as tg_mod
 from fluctara.protocols.theta_gamma import (
@@ -32,7 +33,7 @@ from fluctara.protocols.theta_gamma import (
 )
 
 
-def test_pac_synthetic_numpy_path():
+def test_pac_synthetic_numpy_path() -> None:
     sr = 256.0
     t = np.arange(0, 2, 1 / sr)
     theta = np.sin(2 * np.pi * 6 * t)
@@ -47,7 +48,7 @@ def test_pac_synthetic_numpy_path():
     assert result.gamma_power >= 0
 
 
-def test_measure_pac_delegates_to_rust(monkeypatch):
+def test_measure_pac_delegates_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     # With the Rust engine present the measurement is delegated to py_measure_pac;
     # force _HAS_RUST and inject a stand-in that pins the returned tuple mapping.
     monkeypatch.setattr(tg_mod, "_HAS_RUST", True)
@@ -65,7 +66,7 @@ def test_measure_pac_delegates_to_rust(monkeypatch):
     assert result.gamma_power == 4.0
 
 
-def test_coupling_configs_defined():
+def test_coupling_configs_defined() -> None:
     # Every coupling mode has a fully specified configuration.
     assert set(CONFIGS) == set(CouplingMode)
     for cfg in CONFIGS.values():
@@ -74,7 +75,7 @@ def test_coupling_configs_defined():
         assert 30.0 <= cfg["gamma_hz"] <= 100.0
 
 
-def test_get_config_returns_independent_copy():
+def test_get_config_returns_independent_copy() -> None:
     cfg = get_config(CouplingMode.MEMORY_ENCODING)
     assert cfg["theta_hz"] == 6.0
     cfg["theta_hz"] = 999.0  # mutating the copy must not affect the shared table

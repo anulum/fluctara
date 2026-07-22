@@ -10,17 +10,18 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from fluctara.platform.store import UserStore, _ensure_users_schema
 
 
-def _store():
+def _store() -> Any:
     return UserStore(":memory:")
 
 
-def test_create_user():
+def test_create_user() -> None:
     s = _store()
     u = s.create_user("a@b.com", "Alice", "password123")
     assert u.email == "a@b.com"
@@ -28,7 +29,7 @@ def test_create_user():
     assert len(u.id) == 16
 
 
-def test_get_by_id():
+def test_get_by_id() -> None:
     s = _store()
     u = s.create_user("a@b.com", "Alice", "pw")
     found = s.get_user(u.id)
@@ -36,7 +37,7 @@ def test_get_by_id():
     assert found.id == u.id
 
 
-def test_get_by_email():
+def test_get_by_email() -> None:
     s = _store()
     s.create_user("a@b.com", "Alice", "pw")
     found = s.get_by_email("a@b.com")
@@ -44,28 +45,28 @@ def test_get_by_email():
     assert found.email == "a@b.com"
 
 
-def test_duplicate_email_fails():
+def test_duplicate_email_fails() -> None:
     s = _store()
     s.create_user("a@b.com", "Alice", "pw")
     with pytest.raises(ValueError, match="already exists"):
         s.create_user("a@b.com", "Bob", "pw2")
 
 
-def test_update_preferences():
+def test_update_preferences() -> None:
     s = _store()
     u = s.create_user("a@b.com", "Alice", "pw")
     updated = s.update_preferences(u.id, {"theme": "dark"})
     assert updated.preferences == {"theme": "dark"}
 
 
-def test_delete_user():
+def test_delete_user() -> None:
     s = _store()
     u = s.create_user("a@b.com", "Alice", "pw")
     assert s.delete_user(u.id) is True
     assert s.get_user(u.id) is None
 
 
-def test_verify_password_correct():
+def test_verify_password_correct() -> None:
     s = _store()
     s.create_user("a@b.com", "Alice", "secret")
     user = s.verify_password("a@b.com", "secret")
@@ -73,13 +74,13 @@ def test_verify_password_correct():
     assert user.email == "a@b.com"
 
 
-def test_verify_password_incorrect():
+def test_verify_password_incorrect() -> None:
     s = _store()
     s.create_user("a@b.com", "Alice", "secret")
     assert s.verify_password("a@b.com", "wrong") is None
 
 
-def test_list_users():
+def test_list_users() -> None:
     s = _store()
     s.create_user("a@b.com", "Alice", "pw")
     s.create_user("b@c.com", "Bob", "pw")
@@ -90,14 +91,14 @@ def test_list_users():
 # --- Email normalisation (case-folding identity) ---
 
 
-def test_create_user_stores_canonical_email():
+def test_create_user_stores_canonical_email() -> None:
     """The stored email is trimmed and case-folded so identity is canonical."""
     s = _store()
     u = s.create_user("  Bob@Example.COM  ", "Bob", "pw123456")
     assert u.email == "bob@example.com"
 
 
-def test_login_succeeds_regardless_of_email_case():
+def test_login_succeeds_regardless_of_email_case() -> None:
     """A correct password with a different email case still authenticates.
 
     Regression: the store looked up email case-sensitively, so ``bob@…`` could
@@ -111,7 +112,7 @@ def test_login_succeeds_regardless_of_email_case():
     assert s.verify_password("bob@example.com", "wrong") is None
 
 
-def test_get_by_email_is_case_insensitive():
+def test_get_by_email_is_case_insensitive() -> None:
     s = _store()
     s.create_user("Bob@Example.com", "Bob", "pw")
     found = s.get_by_email("  BOB@example.com ")
@@ -119,7 +120,7 @@ def test_get_by_email_is_case_insensitive():
     assert found.email == "bob@example.com"
 
 
-def test_case_variant_is_the_same_account_not_a_duplicate():
+def test_case_variant_is_the_same_account_not_a_duplicate() -> None:
     """Registering a case variant collides on the canonical unique email.
 
     Regression: a case-sensitive unique index let ``bob@…`` and ``Bob@…``
@@ -131,7 +132,7 @@ def test_case_variant_is_the_same_account_not_a_duplicate():
         s.create_user("bob@example.com", "Bob2", "pw2")
 
 
-def test_casefold_collapses_non_ascii_case():
+def test_casefold_collapses_non_ascii_case() -> None:
     """Case folding (not str.lower) collapses non-ASCII case such as ß/ss."""
     s = _store()
     s.create_user("straße@x.com", "S", "pw")
@@ -139,7 +140,7 @@ def test_casefold_collapses_non_ascii_case():
         s.create_user("STRASSE@x.com", "S2", "pw")
 
 
-def test_schema_migration_folds_legacy_mixed_case_rows(tmp_path: Path):
+def test_schema_migration_folds_legacy_mixed_case_rows(tmp_path: Path) -> None:
     """A pre-normalisation row is folded to canonical form exactly once.
 
     A legacy database written before normalisation is simulated by inserting a
@@ -167,7 +168,7 @@ def test_schema_migration_folds_legacy_mixed_case_rows(tmp_path: Path):
         store.close()
 
 
-def test_schema_migration_runs_only_once_per_database(tmp_path: Path):
+def test_schema_migration_runs_only_once_per_database(tmp_path: Path) -> None:
     """Reopening a store over a migrated database skips the fold (user_version)."""
     db_path = tmp_path / "auth.db"
     first = UserStore(db_path=db_path)
@@ -184,7 +185,7 @@ def test_schema_migration_runs_only_once_per_database(tmp_path: Path):
         reopened.close()
 
 
-def test_update_password_folds_lookup_and_reverifies(tmp_path: Path):
+def test_update_password_folds_lookup_and_reverifies(tmp_path: Path) -> None:
     """update_password + a different-case verify still authenticate."""
     s = _store()
     u = s.create_user("Pwd@Example.com", "Pwd", "old-pass")
@@ -193,7 +194,7 @@ def test_update_password_folds_lookup_and_reverifies(tmp_path: Path):
     assert s.verify_password("pwd@example.com", "old-pass") is None
 
 
-def test_schema_migration_keeps_colliding_legacy_rows(tmp_path: Path):
+def test_schema_migration_keeps_colliding_legacy_rows(tmp_path: Path) -> None:
     """A legacy duplicate that would collide on folding is preserved, not lost."""
     db_path = tmp_path / "auth.db"
     raw = sqlite3.connect(str(db_path))

@@ -17,6 +17,7 @@ rule then scored a genuine improvement — a falling stress or arousal — as
 from __future__ import annotations
 
 import time
+from typing import Any, cast
 
 from fluctara.closedloop.compat import (
     AdaptationConfidence,
@@ -57,40 +58,42 @@ def _run_verification(
         expected_direction=expected_direction,
     )
     orch.pending_verifications.append(decision)
-    signature = ConsciousnessSignature(timestamp=time.time(), **{metric: metric_now})
+    signature = ConsciousnessSignature(
+        timestamp=time.time(), **cast("dict[str, Any]", {metric: metric_now})
+    )
     orch._verify_pending_adaptations(signature)
     return decision
 
 
-def test_reduce_rule_scores_a_real_drop_as_effective():
+def test_reduce_rule_scores_a_real_drop_as_effective() -> None:
     # stress fell 0.8 -> 0.5 exactly as a reduce rule intends.
     decision = _run_verification(expected_direction=-1, trigger_value=0.8, metric_now=0.5)
     assert decision.verification_result == "effective"
     assert decision.effectiveness_score == 1.0
 
 
-def test_reduce_rule_scores_a_rise_as_ineffective():
+def test_reduce_rule_scores_a_rise_as_ineffective() -> None:
     # stress rose 0.8 -> 0.95 — the adaptation did not help.
     decision = _run_verification(expected_direction=-1, trigger_value=0.8, metric_now=0.95)
     assert decision.verification_result == "ineffective"
     assert decision.effectiveness_score == 0.0
 
 
-def test_boost_rule_scores_a_real_rise_as_effective():
+def test_boost_rule_scores_a_real_rise_as_effective() -> None:
     decision = _run_verification(
         expected_direction=1, trigger_value=0.3, metric_now=0.6, metric="coherence_index"
     )
     assert decision.verification_result == "effective"
 
 
-def test_boost_rule_scores_a_drop_as_ineffective():
+def test_boost_rule_scores_a_drop_as_ineffective() -> None:
     decision = _run_verification(
         expected_direction=1, trigger_value=0.6, metric_now=0.3, metric="coherence_index"
     )
     assert decision.verification_result == "ineffective"
 
 
-def test_default_rules_carry_correct_verification_directions():
+def test_default_rules_carry_correct_verification_directions() -> None:
     orch = ClosedLoopCompatibilityOrchestrator()
     directions = {r.rule_id: r.expected_direction for r in orch.rules}
     # "reduce" rules must expect their metric to fall.
@@ -103,14 +106,14 @@ def test_default_rules_carry_correct_verification_directions():
     assert directions["hrv_low_coherence"] == 1
 
 
-def test_clone_preserves_expected_direction():
+def test_clone_preserves_expected_direction() -> None:
     orch = ClosedLoopCompatibilityOrchestrator()
     source = next(r for r in orch.DEFAULT_RULES if r.rule_id == "stress_high_reduce_freq")
     clone = orch._clone_rule(source)
     assert clone.expected_direction == source.expected_direction == -1
 
 
-def test_check_adaptations_propagates_rule_direction_to_decision():
+def test_check_adaptations_propagates_rule_direction_to_decision() -> None:
     # A high-stress signature triggers stress_high_reduce_freq; the emitted
     # decision must carry that rule's expected_direction (-1) for verification.
     orch = ClosedLoopCompatibilityOrchestrator()
@@ -133,7 +136,7 @@ def test_check_adaptations_propagates_rule_direction_to_decision():
     assert decision.expected_direction == -1
 
 
-def test_external_parameters_infer_direction_from_threshold_breach():
+def test_external_parameters_infer_direction_from_threshold_breach() -> None:
     orch = ClosedLoopCompatibilityOrchestrator()
     orch.start(EntrainmentParameters(primary_frequency=10.0))
     # Breach above threshold → the metric should be driven back down (-1).

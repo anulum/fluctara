@@ -13,9 +13,10 @@ deterministically without the WebSocket portal thread."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import fluctara.ws.devices as ws_devices
+from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.ws.devices import _handle_action
 
 
@@ -49,7 +50,8 @@ class _StubManager:
 
 
 def test_connect_returns_connected_and_requests_drain() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     owned: set[str] = set()
     responses, start_drain = _handle_action(
         mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, owned
@@ -58,11 +60,12 @@ def test_connect_returns_connected_and_requests_drain() -> None:
     assert start_drain is True
     assert owned == {"dev0"}
     # the caller identity is threaded through as the device owner
-    assert mgr.last_connect_kwargs["owner"] == "alice"
+    assert stub.last_connect_kwargs["owner"] == "alice"
 
 
 def test_connect_with_eeg_frequency_builds_config() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(
         mgr,
         "alice",
@@ -70,11 +73,12 @@ def test_connect_with_eeg_frequency_builds_config() -> None:
         set(),
     )
     assert responses[0]["type"] == "connected"
-    assert mgr.last_connect_kwargs["eeg_config"] is not None
+    assert stub.last_connect_kwargs["eeg_config"] is not None
 
 
 def test_connect_with_hr_bpm_builds_config() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(
         mgr,
         "alice",
@@ -82,11 +86,12 @@ def test_connect_with_hr_bpm_builds_config() -> None:
         set(),
     )
     assert responses[0]["type"] == "connected"
-    assert mgr.last_connect_kwargs["hr_config"] is not None
+    assert stub.last_connect_kwargs["hr_config"] is not None
 
 
 def test_connect_unknown_type_returns_error() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     responses, start_drain = _handle_action(
         mgr, "alice", {"action": "connect", "device_type": "nope"}, set()
     )
@@ -96,8 +101,9 @@ def test_connect_unknown_type_returns_error() -> None:
 
 
 def test_connect_manager_error_returns_error() -> None:
-    mgr = _StubManager()
-    mgr.raise_on_connect = ValueError("bad config")
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
+    stub.raise_on_connect = ValueError("bad config")
     responses, start_drain = _handle_action(
         mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, set()
     )
@@ -107,7 +113,8 @@ def test_connect_manager_error_returns_error() -> None:
 
 
 def test_disconnect_owned_device() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     owned: set[str] = set()
     _handle_action(mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, owned)
     responses, start_drain = _handle_action(
@@ -116,11 +123,12 @@ def test_disconnect_owned_device() -> None:
     assert responses[0] == {"type": "disconnected", "device_id": "dev0"}
     assert start_drain is False
     assert owned == set()
-    assert mgr.disconnected == [("dev0", "alice")]
+    assert stub.disconnected == [("dev0", "alice")]
 
 
 def test_disconnect_unknown_device_returns_error() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(
         mgr, "alice", {"action": "disconnect", "device_id": "ghost"}, set()
     )
@@ -129,15 +137,17 @@ def test_disconnect_unknown_device_returns_error() -> None:
 
 
 def test_status_is_owner_scoped() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     responses, start_drain = _handle_action(mgr, "alice", {"action": "status"}, set())
     assert responses[0]["type"] == "status"
     assert start_drain is False
-    assert mgr.status_owner == "alice"
+    assert stub.status_owner == "alice"
 
 
 def test_unknown_action_returns_error() -> None:
-    mgr = _StubManager()
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(mgr, "alice", {"action": "bogus"}, set())
     assert responses[0]["type"] == "error"
     assert "Unknown action" in responses[0]["msg"]

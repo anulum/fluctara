@@ -19,7 +19,7 @@ from __future__ import annotations
 from fluctara.platform.onboarding import OnboardingProfile, UserGoal, process_onboarding
 
 
-def test_onboarding_success():
+def test_onboarding_success() -> None:
     profile = OnboardingProfile(
         user_id="u1",
         goals=[UserGoal.SLEEP],
@@ -30,13 +30,13 @@ def test_onboarding_success():
     assert result.recommended_preset == "sleep_induction"
 
 
-def test_onboarding_rejected_without_terms():
+def test_onboarding_rejected_without_terms() -> None:
     profile = OnboardingProfile(user_id="u1", accepts_terms=False)
     result = process_onboarding(profile)
     assert not result.completed
 
 
-def test_onboarding_epilepsy_safety():
+def test_onboarding_epilepsy_safety() -> None:
     profile = OnboardingProfile(
         user_id="u1",
         goals=[UserGoal.PERFORMANCE],

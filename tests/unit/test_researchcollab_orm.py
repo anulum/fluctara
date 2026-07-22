@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
 from fluctara.researchcollab.orm_collaborations import ORMCollaborationStore
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
@@ -39,41 +40,41 @@ def _engine() -> ORMCollaborationStore:
 
 
 class TestORMResearchCollab:
-    def test_collaboration_workflow(self):
+    def test_collaboration_workflow(self) -> None:
         eng = _engine()
         c = eng.create_collaboration("Collab", "u1", "s1")
         assert c["owner_id"] == "u1"
-        assert eng.get_collaboration(c["collab_id"])["title"] == "Collab"
+        assert must(eng.get_collaboration(c["collab_id"]))["title"] == "Collab"
         updated = eng.add_member(c["collab_id"], "u2")
-        assert "u2" in updated["members"]
+        assert "u2" in must(updated)["members"]
         share = eng.share_data(c["collab_id"], "u1", "data1", {"values": [1, 2]})
         assert share["label"] == "data1"
         assert len(eng.list_collaborations()) == 1
         assert len(eng.list_shared_data()) == 1
 
-    def test_dsa_lifecycle(self):
+    def test_dsa_lifecycle(self) -> None:
         eng = _engine()
         dsa = eng.create_dsa("s1", "DSA", ["u1", "u2"], purpose="research")
         did = dsa["dsa_id"]
         assert dsa["status"] == "draft"
-        assert eng.get_dsa(did)["title"] == "DSA"
+        assert must(eng.get_dsa(did))["title"] == "DSA"
         assert [d["dsa_id"] for d in eng.list_dsas(study_id="s1")] == [did]
-        assert eng.activate_dsa(did)["status"] == "active"
+        assert must(eng.activate_dsa(did))["status"] == "active"
         req = eng.request_access(did, "u3", "need data")
         assert req["status"] == "pending"
         reqs = eng.list_access_requests(dsa_id=did)
         assert len(reqs) == 1
         reviewed = eng.review_access(reqs[0]["request_id"], approved=True)
         assert reviewed["status"] == "approved"
-        assert eng.revoke_dsa(did, actor="admin")["status"] == "revoked"
+        assert must(eng.revoke_dsa(did, actor="admin"))["status"] == "revoked"
 
-    def test_access_review_denied(self):
+    def test_access_review_denied(self) -> None:
         eng = _engine()
         dsa = eng.create_dsa("s1", "DSA", ["u1"])
         req = eng.request_access(dsa["dsa_id"], "u3", "j")
         assert eng.review_access(req["request_id"], approved=False)["status"] == "denied"
 
-    def test_comments_and_versions(self):
+    def test_comments_and_versions(self) -> None:
         eng = _engine()
         parent = eng.add_comment("s1", "u1", "hello")
         eng.add_comment("s1", "u2", "reply", parent_id=parent["comment_id"])
@@ -82,21 +83,21 @@ class TestORMResearchCollab:
         assert len(thread) == 1
         eng.publish_version("ds1", "v1.0")
         assert len(eng.list_versions("ds1")) == 1
-        assert eng.get_version("ds1", "v1.0")["version_tag"] == "v1.0"
+        assert must(eng.get_version("ds1", "v1.0"))["version_tag"] == "v1.0"
         assert eng.get_version("ds1", "v9.9") is None
 
-    def test_sites(self):
+    def test_sites(self) -> None:
         eng = _engine()
         site = eng.add_site("s1", "Site A", "MIT", pi_name="Dr X", target_enrollment=100)
         sid = site["site_id"]
         assert site["status"] == "active"
         assert [s["site_id"] for s in eng.list_sites(study_id="s1")] == [sid]
-        assert eng.get_site(sid)["institution"] == "MIT"
-        assert eng.update_site_status(sid, "paused")["status"] == "paused"
-        assert eng.update_enrollment(sid, 50)["current_enrollment"] == 50
+        assert must(eng.get_site(sid))["institution"] == "MIT"
+        assert must(eng.update_site_status(sid, "paused"))["status"] == "paused"
+        assert must(eng.update_enrollment(sid, 50))["current_enrollment"] == 50
         assert eng.get_activity_feed(study_id="s1") == []
 
-    def test_not_found_paths(self):
+    def test_not_found_paths(self) -> None:
         eng = _engine()
         assert eng.get_collaboration("bad") is None
         assert eng.add_member("bad", "u1") is None
@@ -108,19 +109,19 @@ class TestORMResearchCollab:
         assert eng.update_enrollment("bad", 0) is None
         assert eng.review_access("bad", True)["status"] == "not_found"
 
-    def test_list_filters_by_study(self):
+    def test_list_filters_by_study(self) -> None:
         eng = _engine()
         eng.create_dsa("s1", "A", ["u1"])
         eng.create_dsa("s2", "B", ["u1"])
         assert len(eng.list_dsas(study_id="s1")) == 1
         assert len(eng.list_dsas()) == 2
 
-    def test_unfiltered_lists_and_idempotent_member(self):
+    def test_unfiltered_lists_and_idempotent_member(self) -> None:
         eng = _engine()
         c = eng.create_collaboration("C", "u1")
         eng.add_member(c["collab_id"], "u2")
         again = eng.add_member(c["collab_id"], "u2")
-        assert again["members"].count("u2") == 1
+        assert must(again)["members"].count("u2") == 1
         dsa = eng.create_dsa("s1", "D", ["u1"])
         eng.request_access(dsa["dsa_id"], "u3", "j")
         assert len(eng.list_access_requests()) == 1
@@ -131,7 +132,7 @@ class TestORMResearchCollab:
 class TestORMResearchCollabPerformance:
     """Collaboration creation and lookup persist on the research-collaboration path."""
 
-    def test_create_and_list_budget(self):
+    def test_create_and_list_budget(self) -> None:
         eng = _engine()
         start = time.perf_counter()
         for i in range(300):

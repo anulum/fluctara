@@ -27,21 +27,21 @@ pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 
 class TestBiometricsAnalyzer:
-    def test_hrv_buffer_starts_empty(self):
+    def test_hrv_buffer_starts_empty(self) -> None:
         eng = BiometricsAnalyzer()
         assert eng.hrv_buffer_len() == 0
 
-    def test_add_rr_and_buffer_grows(self):
+    def test_add_rr_and_buffer_grows(self) -> None:
         eng = BiometricsAnalyzer()
         eng.add_rr_interval(800.0)
         eng.add_rr_interval(850.0)
         assert eng.hrv_buffer_len() == 2
 
-    def test_analyze_hrv_insufficient_data(self):
+    def test_analyze_hrv_insufficient_data(self) -> None:
         eng = BiometricsAnalyzer()
         assert eng.analyze_hrv() is None
 
-    def test_analyze_hrv_with_enough_data(self):
+    def test_analyze_hrv_with_enough_data(self) -> None:
         eng = BiometricsAnalyzer()
         for i in range(20):
             eng.add_rr_interval(900.0 + 20.0 * math.sin(i * 0.3))
@@ -52,7 +52,7 @@ class TestBiometricsAnalyzer:
         assert "stress_index" in result
         assert result["mean_hr_bpm"] > 0
 
-    def test_eeg_band_powers(self):
+    def test_eeg_band_powers(self) -> None:
         eng = BiometricsAnalyzer(eeg_sample_rate=256.0, eeg_window=256)
         signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
         bp = eng.eeg_band_powers(signal)
@@ -60,14 +60,14 @@ class TestBiometricsAnalyzer:
         assert "delta" in bp
         assert bp["dominant"] == "Alpha"
 
-    def test_eeg_peak_frequency(self):
+    def test_eeg_peak_frequency(self) -> None:
         eng = BiometricsAnalyzer(eeg_sample_rate=256.0, eeg_window=256)
         signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
         peak = eng.eeg_peak_frequency(signal)
         assert peak is not None
         assert abs(peak - 10.0) < 2.0
 
-    def test_eeg_artifact_detection(self):
+    def test_eeg_artifact_detection(self) -> None:
         eng = BiometricsAnalyzer()
         clean = [10.0] * 256
         assert not eng.eeg_has_artifact(clean)
@@ -76,24 +76,24 @@ class TestBiometricsAnalyzer:
         artifact[1] = 100.0
         assert eng.eeg_has_artifact(artifact)
 
-    def test_coherence_index_identical(self):
+    def test_coherence_index_identical(self) -> None:
         signal = [math.sin(2.0 * math.pi * 5.0 * i / 128.0) for i in range(128)]
         c = BiometricsAnalyzer.coherence_index(signal, signal)
         assert c > 0.9
 
-    def test_pearson_correlation(self):
-        x = list(range(50))
+    def test_pearson_correlation(self) -> None:
+        x = [float(v) for v in range(50)]
         y = [2.0 * v + 1.0 for v in x]
         r = BiometricsAnalyzer.pearson_correlation(x, y)
         assert abs(r - 1.0) < 1e-8
 
 
 class TestClosedLoopController:
-    def test_initial_state_idle(self):
+    def test_initial_state_idle(self) -> None:
         eng = ClosedLoopController()
         assert eng.session_state == "idle"
 
-    def test_start_and_stop(self):
+    def test_start_and_stop(self) -> None:
         eng = ClosedLoopController(calibration_s=0.0, cooldown_s=0.0)
         eng.start()
         eng.tick(1.0)
@@ -102,17 +102,17 @@ class TestClosedLoopController:
         eng.tick(1.0)
         assert eng.session_state == "idle"
 
-    def test_adaptation_rules_loaded(self):
+    def test_adaptation_rules_loaded(self) -> None:
         eng = ClosedLoopController()
         assert eng.rule_count() == 4
 
-    def test_evaluate_stress_rule(self):
+    def test_evaluate_stress_rule(self) -> None:
         eng = ClosedLoopController()
         outcomes = eng.evaluate_rules([0.9, 0.5, 0.5, 0.5], 0.0)
         assert len(outcomes) >= 1
         assert outcomes[0]["rule_name"] == "stress_high_reduce_freq"
 
-    def test_pid_controller(self):
+    def test_pid_controller(self) -> None:
         pid = ClosedLoopController.pid_controller(1.0, 0.0, 0.0)
         out = pid.update(5.0, 1.0)
         assert abs(out - 5.0) < 1e-10
@@ -121,39 +121,39 @@ class TestClosedLoopController:
 class TestBiometricsStaticMethods:
     """The Rust-delegating DSP static methods on BiometricsAnalyzer."""
 
-    def test_phi_approximation(self):
+    def test_phi_approximation(self) -> None:
         sig = [math.sin(i * 0.3) for i in range(64)]
         phi = BiometricsAnalyzer.phi_approximation([sig, [s * 0.9 for s in sig]])
         assert isinstance(phi, float)
         assert phi >= 0.0
 
-    def test_permutation_entropy_in_unit_range(self):
+    def test_permutation_entropy_in_unit_range(self) -> None:
         sig = [math.sin(i * 0.3) for i in range(64)]
         pe = BiometricsAnalyzer.permutation_entropy(sig, order=3, delay=1)
         assert 0.0 <= pe <= 1.0
 
-    def test_permutation_entropy_constant_signal_is_low(self):
+    def test_permutation_entropy_constant_signal_is_low(self) -> None:
         pe = BiometricsAnalyzer.permutation_entropy([5.0] * 64, order=3, delay=1)
         assert pe < 0.1
 
-    def test_classify_artifact_clean(self):
+    def test_classify_artifact_clean(self) -> None:
         sig = [math.sin(i * 0.3) for i in range(64)]
         assert BiometricsAnalyzer.classify_artifact(sig) == "Clean"
 
-    def test_classify_artifact_returns_label(self):
+    def test_classify_artifact_returns_label(self) -> None:
         spike = [0.0] * 64
         spike[10] = 5000.0
         label = BiometricsAnalyzer.classify_artifact(spike)
         assert isinstance(label, str)
         assert label
 
-    def test_heart_brain_coherence(self):
+    def test_heart_brain_coherence(self) -> None:
         sig = [math.sin(i * 0.3) for i in range(64)]
         coherence = BiometricsAnalyzer.heart_brain_coherence([800, 810, 790, 805] * 4, sig)
         assert isinstance(coherence, float)
         assert 0.0 <= coherence <= 1.0
 
-    def test_biquad_filter_processes_samples(self):
+    def test_biquad_filter_processes_samples(self) -> None:
         bq = BiometricsAnalyzer.biquad_filter("lowpass", 256.0, 40.0)
         out = bq.process_sample(1.0)
         assert isinstance(out, float)
@@ -166,7 +166,7 @@ class TestBiometricsStaticMethods:
 class TestClosedLoopLifecycle:
     """Session-state transitions beyond start/stop."""
 
-    def test_pause_and_resume(self):
+    def test_pause_and_resume(self) -> None:
         eng = ClosedLoopController(calibration_s=0.0, cooldown_s=0.0)
         eng.start()
         eng.tick(1.0)
@@ -176,7 +176,7 @@ class TestClosedLoopLifecycle:
         eng.resume()
         assert eng.session_state == "running"
 
-    def test_adaptation_cycle(self):
+    def test_adaptation_cycle(self) -> None:
         eng = ClosedLoopController(calibration_s=0.0, cooldown_s=0.0)
         eng.start()
         eng.tick(1.0)
@@ -185,7 +185,7 @@ class TestClosedLoopLifecycle:
         eng.finish_adaptation()
         assert eng.session_state == "running"
 
-    def test_reset_returns_to_idle(self):
+    def test_reset_returns_to_idle(self) -> None:
         eng = ClosedLoopController(calibration_s=0.0, cooldown_s=0.0)
         eng.start()
         eng.tick(1.0)
@@ -196,19 +196,19 @@ class TestClosedLoopLifecycle:
 class TestRequireRustGuard:
     """The Rust-availability guard raises with the offending name when absent."""
 
-    def test_require_rust_raises_when_unavailable(self, monkeypatch):
+    def test_require_rust_raises_when_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(biometrics_engine_module, "_HAS_RUST", False)
         with pytest.raises(RuntimeError, match="permutation_entropy requires the Rust engine"):
             _require_rust("permutation_entropy")
 
-    def test_require_rust_noop_when_available(self):
-        assert _require_rust("anything") is None
+    def test_require_rust_noop_when_available(self) -> None:
+        _require_rust("anything")  # must not raise when the extension is present
 
 
 class TestBiometricsPerformance:
     """HRV ingest and EEG band powers run on the streaming biometrics path."""
 
-    def test_hrv_ingest_and_eeg_budget(self):
+    def test_hrv_ingest_and_eeg_budget(self) -> None:
         eng = BiometricsAnalyzer(eeg_sample_rate=256.0, eeg_window=256)
         signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
         start = time.perf_counter()

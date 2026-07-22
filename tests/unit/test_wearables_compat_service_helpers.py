@@ -56,7 +56,7 @@ class TestModuleLevelHelpers:
         assert _masked_username("a@example.com") == "a***@example.com"
 
     @pytest.mark.parametrize("good", ["88", 72, 99.5, "120.5"])
-    def test_numeric_sample_value_valid(self, good: object) -> None:
+    def test_numeric_sample_value_valid(self, good: str | int | float) -> None:
         assert _numeric_sample_value(good, "hr_bpm") == float(good)
 
     @pytest.mark.parametrize("bad", ["abc", None, [1], {"x": 1}])

@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
@@ -21,11 +24,11 @@ class UserRepository(BaseRepository[User]):
 
 
 @pytest.fixture
-def db() -> Session:
+def db() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
 
     @event.listens_for(engine, "connect")
-    def _enable_fk(dbapi_conn, _):
+    def _enable_fk(dbapi_conn: Any, _: Any) -> Any:
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(engine)
@@ -34,7 +37,7 @@ def db() -> Session:
     session.close()
 
 
-def test_create_and_get(db: Session):
+def test_create_and_get(db: Session) -> None:
     repo = UserRepository(db)
     user = User(email="r@test.com", display_name="R", password_hash="h")
     created = repo.create(user)
@@ -44,7 +47,7 @@ def test_create_and_get(db: Session):
     assert found.email == "r@test.com"
 
 
-def test_list_all(db: Session):
+def test_list_all(db: Session) -> None:
     repo = UserRepository(db)
     repo.create(User(email="a@t.com", display_name="A", password_hash="h"))
     repo.create(User(email="b@t.com", display_name="B", password_hash="h"))
@@ -52,14 +55,14 @@ def test_list_all(db: Session):
     assert len(users) == 2
 
 
-def test_delete(db: Session):
+def test_delete(db: Session) -> None:
     repo = UserRepository(db)
     user = repo.create(User(email="d@t.com", display_name="D", password_hash="h"))
     assert repo.delete(user.id) is True
     assert repo.get(user.id) is None
 
 
-def test_failed_commit_rolls_back_and_keeps_session_usable(db: Session):
+def test_failed_commit_rolls_back_and_keeps_session_usable(db: Session) -> None:
     from sqlalchemy.exc import IntegrityError
 
     repo = UserRepository(db)
@@ -72,12 +75,12 @@ def test_failed_commit_rolls_back_and_keeps_session_usable(db: Session):
     assert repo.get(later.id) is not None
 
 
-def test_delete_nonexistent(db: Session):
+def test_delete_nonexistent(db: Session) -> None:
     repo = UserRepository(db)
     assert repo.delete("nope") is False
 
 
-def test_list_with_limit(db: Session):
+def test_list_with_limit(db: Session) -> None:
     repo = UserRepository(db)
     for i in range(5):
         repo.create(User(email=f"u{i}@t.com", display_name=f"U{i}", password_hash="h"))

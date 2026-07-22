@@ -16,6 +16,7 @@ verified against durable rows rather than a dict.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from sqlalchemy import create_engine, event
@@ -24,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from fluctara.db.models import Base, Profile, User
 from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.suite import AnonymizationLevel
+from tests.unit._optional import must
 
 
 @pytest.fixture
@@ -31,7 +33,7 @@ def db() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
 
     @event.listens_for(engine, "connect")
-    def _enable_fk(dbapi_conn, _):
+    def _enable_fk(dbapi_conn: Any, _: Any) -> Any:
         # ConsentRecord/Profile carry FKs to users.id; enforce them so tests
         # exercise the same integrity rules as production SQLite.
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
@@ -170,11 +172,11 @@ def test_export_includes_profile_pii_and_health_flags(db: Session) -> None:
     db.commit()
     export = _eng(db).export_user_data("u1")
     profile = export.sections["profile"]
-    assert profile["birth_date"] == "1990-05-01"
-    assert profile["birth_lat"] == 48.2
-    assert profile["has_epilepsy"] is True
-    assert profile["is_pregnant"] is True
-    assert profile["updated_at"]  # datetime rendered ISO-8601, JSON-serialisable
+    assert must(profile)["birth_date"] == "1990-05-01"
+    assert must(profile)["birth_lat"] == 48.2
+    assert must(profile)["has_epilepsy"] is True
+    assert must(profile)["is_pregnant"] is True
+    assert must(profile)["updated_at"]  # datetime rendered ISO-8601, JSON-serialisable
     assert "id" not in profile and "user_id" not in profile  # internal keys withheld
 
 

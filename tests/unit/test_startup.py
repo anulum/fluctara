@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 import time
+from typing import Any, cast
 
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
@@ -23,16 +24,16 @@ MIN_REST_ROUTER_REGISTRATIONS = 170
 MIN_WS_ROUTER_REGISTRATIONS = 15
 
 
-def _registered_paths(app) -> set:
+def _registered_paths(app: Any) -> set[str]:
     """All registered route paths, descending into nested router groups.
 
     Starlette >= 1.3 wraps included routers in `_IncludedRouter` objects whose
     children hang off `.original_router.routes`, so `app.routes` is no longer a
     flat list of `APIRoute`s; walk recursively for a version-stable count.
     """
-    paths: set = set()
+    paths: set[str] = set()
 
-    def walk(routes) -> None:
+    def walk(routes: Any) -> None:
         for route in routes:
             path = getattr(route, "path", None)
             if path is not None:
@@ -100,7 +101,7 @@ def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> No
     auth_limiter = next(
         middleware
         for middleware in app.user_middleware
-        if middleware.cls is RateLimiterMiddleware
+        if middleware.cls is cast(Any, RateLimiterMiddleware)
         and middleware.kwargs.get("path_prefix") == "/api/v1/auth"
     )
     assert auth_limiter.kwargs["requests_per_window"] == 1000
@@ -118,7 +119,7 @@ def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> No
     vote_limiter = next(
         middleware
         for middleware in app.user_middleware
-        if middleware.cls is RateLimiterMiddleware
+        if middleware.cls is cast(Any, RateLimiterMiddleware)
         and middleware.kwargs.get("path_prefix")
         == ("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews")
     )

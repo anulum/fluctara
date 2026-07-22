@@ -28,7 +28,7 @@ from tests.unit._perf_budget import perf_budget
 
 
 class TestCreateRoom:
-    def test_defaults(self):
+    def test_defaults(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert room.host_user_id == "host"
@@ -41,7 +41,7 @@ class TestCreateRoom:
         assert fetched == room
         assert fetched is not room  # a value snapshot from the store, not an alias
 
-    def test_explicit_protocol_and_capacity(self):
+    def test_explicit_protocol_and_capacity(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host", protocol_id="calm", max_participants=3)
         assert room.protocol_id == "calm"
@@ -49,7 +49,7 @@ class TestCreateRoom:
 
 
 class TestJoinRoom:
-    def test_join_success_records_participant(self):
+    def test_join_success_records_participant(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert mgr.join_room(room.room_id, "u2", "Bob") is True
@@ -60,23 +60,23 @@ class TestJoinRoom:
         assert participant.display_name == "Bob"
         assert participant.joined_at
 
-    def test_join_missing_room(self):
+    def test_join_missing_room(self) -> None:
         mgr = GroupRoomManager()
         assert mgr.join_room("nope", "u2", "Bob") is False
 
-    def test_join_ended_room(self):
+    def test_join_ended_room(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.end_room(room.room_id)
         assert mgr.join_room(room.room_id, "u2", "Bob") is False
 
-    def test_join_full_room(self):
+    def test_join_full_room(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host", max_participants=1)
         assert mgr.join_room(room.room_id, "u1", "Alice") is True
         assert mgr.join_room(room.room_id, "u2", "Bob") is False
 
-    def test_join_duplicate_user(self):
+    def test_join_duplicate_user(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert mgr.join_room(room.room_id, "u2", "Bob") is True
@@ -84,7 +84,7 @@ class TestJoinRoom:
 
 
 class TestStartRoom:
-    def test_start_success(self):
+    def test_start_success(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert mgr.start_room(room.room_id, "host") is True
@@ -93,16 +93,16 @@ class TestStartRoom:
         assert fetched.status == RoomStatus.ACTIVE
         assert fetched.started_at
 
-    def test_start_missing_room(self):
+    def test_start_missing_room(self) -> None:
         mgr = GroupRoomManager()
         assert mgr.start_room("nope", "host") is False
 
-    def test_start_wrong_host(self):
+    def test_start_wrong_host(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert mgr.start_room(room.room_id, "intruder") is False
 
-    def test_start_not_waiting(self):
+    def test_start_not_waiting(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.start_room(room.room_id, "host")
@@ -110,7 +110,7 @@ class TestStartRoom:
 
 
 class TestEndRoom:
-    def test_end_success(self):
+    def test_end_success(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         ended = mgr.end_room(room.room_id)
@@ -120,13 +120,13 @@ class TestEndRoom:
         # The returned snapshot is the persisted post-mutation state.
         assert mgr.get_room(room.room_id) == ended
 
-    def test_end_missing_room(self):
+    def test_end_missing_room(self) -> None:
         mgr = GroupRoomManager()
         assert mgr.end_room("nope") is None
 
 
 class TestUpdateEvs:
-    def test_update_success(self):
+    def test_update_success(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
@@ -135,11 +135,11 @@ class TestUpdateEvs:
         assert fetched is not None
         assert fetched.participants[0].evs_score == 75.0
 
-    def test_update_missing_room(self):
+    def test_update_missing_room(self) -> None:
         mgr = GroupRoomManager()
         assert mgr.update_evs("nope", "u1", 50.0) is False
 
-    def test_update_unknown_user(self):
+    def test_update_unknown_user(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
@@ -147,17 +147,17 @@ class TestUpdateEvs:
 
 
 class TestGroupEvsAvg:
-    def test_missing_room(self):
+    def test_missing_room(self) -> None:
         mgr = GroupRoomManager()
         assert mgr.group_evs_avg("nope") is None
 
-    def test_no_scores_yet(self):
+    def test_no_scores_yet(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
         assert mgr.group_evs_avg(room.room_id) is None
 
-    def test_average_of_scores(self):
+    def test_average_of_scores(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
@@ -166,7 +166,7 @@ class TestGroupEvsAvg:
         mgr.update_evs(room.room_id, "u2", 80.0)
         assert mgr.group_evs_avg(room.room_id) == 70.0
 
-    def test_average_ignores_unscored_participants(self):
+    def test_average_ignores_unscored_participants(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
@@ -176,25 +176,25 @@ class TestGroupEvsAvg:
 
 
 class TestGetRoom:
-    def test_get_existing(self):
+    def test_get_existing(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         fetched = mgr.get_room(room.room_id)
         assert fetched == room
         assert fetched is not room
 
-    def test_get_missing(self):
+    def test_get_missing(self) -> None:
         mgr = GroupRoomManager()
         assert mgr.get_room("nope") is None
 
 
 class TestHasMember:
-    def test_host_is_member(self):
+    def test_host_is_member(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert room.has_member("host") is True
 
-    def test_host_is_member_before_any_participant_joins(self):
+    def test_host_is_member_before_any_participant_joins(self) -> None:
         # create_room does not enrol the host into `participants`; the host
         # still holds the room and must read/end it.
         mgr = GroupRoomManager()
@@ -202,7 +202,7 @@ class TestHasMember:
         assert room.participants == []
         assert room.has_member("host") is True
 
-    def test_joined_participant_is_member(self):
+    def test_joined_participant_is_member(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
@@ -210,7 +210,7 @@ class TestHasMember:
         assert fetched is not None
         assert fetched.has_member("u1") is True
 
-    def test_outsider_is_not_member(self):
+    def test_outsider_is_not_member(self) -> None:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
@@ -220,7 +220,7 @@ class TestHasMember:
 
 
 class TestPerformance:
-    def test_bulk_create_and_join(self):
+    def test_bulk_create_and_join(self) -> None:
         mgr = GroupRoomManager()
         start = time.perf_counter()
         for i in range(1000):

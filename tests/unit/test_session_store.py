@@ -14,7 +14,7 @@ from pathlib import Path
 from fluctara.db.sessions import SessionStore
 
 
-def test_create_session():
+def test_create_session() -> None:
     store = SessionStore()
     s = store.create(protocol_id="instant_calm")
     assert s.id is not None
@@ -22,7 +22,7 @@ def test_create_session():
     assert s.duration_s == 0.0
 
 
-def test_get_session():
+def test_get_session() -> None:
     store = SessionStore()
     created = store.create(protocol_id="deep_sleep")
     fetched = store.get(created.id)
@@ -31,12 +31,12 @@ def test_get_session():
     assert fetched.protocol_id == "deep_sleep"
 
 
-def test_get_nonexistent():
+def test_get_nonexistent() -> None:
     store = SessionStore()
     assert store.get("nonexistent") is None
 
 
-def test_list_recent():
+def test_list_recent() -> None:
     store = SessionStore()
     for i in range(5):
         store.create(protocol_id=f"proto_{i}")
@@ -44,7 +44,7 @@ def test_list_recent():
     assert len(sessions) == 3
 
 
-def test_list_recent_for_user_scopes_to_owner():
+def test_list_recent_for_user_scopes_to_owner() -> None:
     store = SessionStore()
     store.create(protocol_id="a", user_id="alice")
     store.create(protocol_id="b", user_id="alice")
@@ -59,14 +59,14 @@ def test_list_recent_for_user_scopes_to_owner():
     assert store.list_recent_for_user("nobody") == []
 
 
-def test_list_recent_for_user_honours_limit():
+def test_list_recent_for_user_honours_limit() -> None:
     store = SessionStore()
     for i in range(5):
         store.create(protocol_id=f"p{i}", user_id="alice")
     assert len(store.list_recent_for_user("alice", limit=2)) == 2
 
 
-def test_update_session():
+def test_update_session() -> None:
     store = SessionStore()
     s = store.create(protocol_id="zen_meditation")
     updated = store.update(s.id, duration_s=300.0, evs_grade="B", evs_avg=72.5)
@@ -76,7 +76,7 @@ def test_update_session():
     assert updated.evs_avg == 72.5
 
 
-def test_update_state():
+def test_update_state() -> None:
     store = SessionStore()
     s = store.create()
     updated = store.update(s.id, state={"phase": "active", "step": 42})
@@ -85,24 +85,24 @@ def test_update_state():
     assert updated.state["step"] == 42
 
 
-def test_update_nonexistent():
+def test_update_nonexistent() -> None:
     store = SessionStore()
     assert store.update("nonexistent", duration_s=1.0) is None
 
 
-def test_delete_session():
+def test_delete_session() -> None:
     store = SessionStore()
     s = store.create()
     assert store.delete(s.id) is True
     assert store.get(s.id) is None
 
 
-def test_delete_nonexistent():
+def test_delete_nonexistent() -> None:
     store = SessionStore()
     assert store.delete("nonexistent") is False
 
 
-def test_to_dict():
+def test_to_dict() -> None:
     store = SessionStore()
     s = store.create(protocol_id="deep_focus", state={"key": "val"})
     d = store.to_dict(s)

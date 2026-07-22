@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.models import Base
+from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
@@ -37,18 +38,18 @@ def _engine() -> ORMValidationStudyStore:
 
 
 class TestORMClinicalValidation:
-    def test_study_and_participants(self):
+    def test_study_and_participants(self) -> None:
         eng = _engine()
         s = eng.create_study("Trial", "Dr PI", arm_count=3)
         sid = s["study_id"]
         assert s["status"] == "draft"
-        assert eng.get_study(sid)["arm_count"] == 3
+        assert must(eng.get_study(sid))["arm_count"] == 3
         assert len(eng.list_studies()) == 1
         part = eng.enroll_participant(sid, "u1", arm="active")
         assert part["arm"] == "active"
         assert len(eng.list_participants()) == 1
 
-    def test_adverse_events_and_assessments(self):
+    def test_adverse_events_and_assessments(self) -> None:
         eng = _engine()
         s = eng.create_study("T", "PI")
         eng.report_adverse_event(s["study_id"], "p1", "moderate", "dizziness")
@@ -56,27 +57,27 @@ class TestORMClinicalValidation:
         assessment = eng.record_assessment("p1", "phq9", [1, 2, 3])
         assert assessment["score"] == 6
 
-    def test_instruments(self):
+    def test_instruments(self) -> None:
         eng = _engine()
         # The catalogue is the shared clinical instrument library (PHQ-9, GAD-7, …).
         names = {i["instrument_id"] for i in eng.list_instruments()}
         assert {"PHQ-9", "GAD-7"} <= names
-        assert eng.get_instrument("PHQ-9")["instrument_id"] == "PHQ-9"
+        assert must(eng.get_instrument("PHQ-9"))["instrument_id"] == "PHQ-9"
         assert eng.get_instrument("nonexistent") is None
         assert eng.score_instrument("phq9", [1, 2, 3])["score"] == 6
 
-    def test_get_participant_direct_and_owned(self):
+    def test_get_participant_direct_and_owned(self) -> None:
         eng = _engine()
         s = eng.create_study("T", "PI", user_id="alice")
         p = eng.enroll_participant(s["study_id"], "alice")
         pid = p["participant_id"]
         # In-process read (no owner) and owner-scoped read both resolve the record.
-        assert eng.get_participant(pid)["participant_id"] == pid
-        assert eng.get_participant(pid, user_id="alice")["participant_id"] == pid
+        assert must(eng.get_participant(pid))["participant_id"] == pid
+        assert must(eng.get_participant(pid, user_id="alice"))["participant_id"] == pid
         # A foreign owner cannot resolve it.
         assert eng.get_participant(pid, user_id="bob") is None
 
-    def test_compliance(self):
+    def test_compliance(self) -> None:
         eng = _engine()
         s = eng.create_study("T", "PI")
         sid = s["study_id"]
@@ -87,14 +88,14 @@ class TestORMClinicalValidation:
         assert eng.get_compliance_report(sid)["status"] == "pending"
         assert eng.get_audit_trail(sid) == []
 
-    def test_get_study_not_found(self):
+    def test_get_study_not_found(self) -> None:
         assert _engine().get_study("bad") is None
 
 
 class TestORMClinicalValidationPerformance:
     """Participant enrolment persists on the clinical-trial path."""
 
-    def test_enrol_budget(self):
+    def test_enrol_budget(self) -> None:
         eng = _engine()
         s = eng.create_study("T", "PI")
         sid = s["study_id"]

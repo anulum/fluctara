@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -29,28 +31,28 @@ def _make_app(
     )
 
     @app.get("/test")
-    async def test_route():
+    async def test_route() -> dict[str, bool]:
         return {"ok": True}
 
     @app.get("/other")
-    async def other_route():
+    async def other_route() -> Any:
         return {"ok": True}
 
     @app.get("/free")
-    async def free_route():
+    async def free_route() -> Any:
         return {"ok": True}
 
     return app
 
 
-def test_allows_under_limit():
+def test_allows_under_limit() -> None:
     client = TestClient(_make_app(max_requests=5))
     for _ in range(5):
         resp = client.get("/test")
         assert resp.status_code == 200
 
 
-def test_blocks_over_limit():
+def test_blocks_over_limit() -> None:
     client = TestClient(_make_app(max_requests=3))
     for _ in range(3):
         client.get("/test")
@@ -59,7 +61,7 @@ def test_blocks_over_limit():
     assert "Rate limit" in resp.json()["detail"]
 
 
-def test_retry_after_header():
+def test_retry_after_header() -> None:
     client = TestClient(_make_app(max_requests=1))
     client.get("/test")
     resp = client.get("/test")
@@ -67,7 +69,7 @@ def test_retry_after_header():
     assert "Retry-After" in resp.headers
 
 
-def test_rate_limit_headers_present():
+def test_rate_limit_headers_present() -> None:
     client = TestClient(_make_app(max_requests=10))
     resp = client.get("/test")
     assert "X-RateLimit-Limit" in resp.headers
@@ -75,7 +77,7 @@ def test_rate_limit_headers_present():
     assert "X-RateLimit-Remaining" in resp.headers
 
 
-def test_prefix_filter_only_matches():
+def test_prefix_filter_only_matches() -> None:
     client = TestClient(_make_app(max_requests=2, prefix="/test"))
     for _ in range(2):
         client.get("/test")
@@ -87,7 +89,7 @@ def test_prefix_filter_only_matches():
     assert resp.status_code == 200
 
 
-def test_tuple_prefix_shares_one_budget_across_prefixes():
+def test_tuple_prefix_shares_one_budget_across_prefixes() -> None:
     """A tuple prefix limits every listed family from ONE shared per-IP budget."""
     client = TestClient(_make_app(max_requests=2, prefix=("/test", "/other")))
     # One hit on each family exhausts the shared budget of 2...
@@ -100,7 +102,7 @@ def test_tuple_prefix_shares_one_budget_across_prefixes():
     assert client.get("/free").status_code == 200
 
 
-def test_ignores_xff_from_untrusted_client():
+def test_ignores_xff_from_untrusted_client() -> None:
     """X-Forwarded-For from non-trusted IP must be ignored."""
     app = _make_app(max_requests=2, trusted_proxies=frozenset({"10.0.0.1"}))
     client = TestClient(app)
@@ -112,7 +114,7 @@ def test_ignores_xff_from_untrusted_client():
     assert resp.status_code == 429
 
 
-def test_trusts_xff_from_trusted_proxy():
+def test_trusts_xff_from_trusted_proxy() -> None:
     """X-Forwarded-For from trusted proxy IP should be used for rate limiting."""
     # TestClient connects from 'testclient' host
     app = _make_app(max_requests=2, trusted_proxies=frozenset({"testclient"}))
@@ -127,7 +129,7 @@ def test_trusts_xff_from_trusted_proxy():
     assert resp.status_code == 200
 
 
-def test_no_trusted_proxies_ignores_xff():
+def test_no_trusted_proxies_ignores_xff() -> None:
     """With no trusted proxies configured, XFF should always be ignored."""
     app = _make_app(max_requests=2)
     client = TestClient(app)
@@ -138,7 +140,7 @@ def test_no_trusted_proxies_ignores_xff():
     assert resp.status_code == 429
 
 
-def test_sweep_evicts_idle_ip_buckets():
+def test_sweep_evicts_idle_ip_buckets() -> None:
     # Idle clients must not accumulate forever: a bucket whose only hits have
     # aged out of the window is dropped, so memory tracks active IPs.
     mw = RateLimiterMiddleware(FastAPI(), window_seconds=60)

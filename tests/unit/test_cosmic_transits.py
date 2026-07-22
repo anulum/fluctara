@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 import pytest
 
 import fluctara.cosmic.transits as transits_mod
-from fluctara.cosmic.astrology import Planet, PlanetPosition, ZodiacSign
+from fluctara.cosmic.astrology import Planet, PlanetPosition, ZodiacSign, all_positions
 from fluctara.cosmic.transits import Transit, _separation, compute_transits
 
 _BASE = datetime(2026, 6, 30, 12, 0, tzinfo=UTC)
@@ -141,7 +141,7 @@ def test_orb_factor_widens_detection(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_real_ephemeris_smoke() -> None:
-    natal = transits_mod.all_positions(datetime(1990, 5, 15, 14, 30, tzinfo=UTC))
+    natal = all_positions(datetime(1990, 5, 15, 14, 30, tzinfo=UTC))
     result = compute_transits(natal, datetime(2026, 6, 30, 12, 0, tzinfo=UTC))
     assert result  # the moving Sun/Moon always aspect something natal
     assert all(isinstance(t, Transit) for t in result)

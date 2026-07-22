@@ -12,31 +12,31 @@ from __future__ import annotations
 from fluctara.scpn.knowledge import KnowledgeStore
 
 
-def test_default_facts_count():
+def test_default_facts_count() -> None:
     store = KnowledgeStore()
     assert store.fact_count == 7
 
 
-def test_retrieve_sky_color():
+def test_retrieve_sky_color() -> None:
     store = KnowledgeStore()
     result = store.retrieve("What color is the sky?")
     assert result is not None
     assert "blue" in result
 
 
-def test_retrieve_scpn_layers():
+def test_retrieve_scpn_layers() -> None:
     store = KnowledgeStore()
     result = store.retrieve("How many SCPN layers?")
     assert result is not None
     assert "16" in result
 
 
-def test_retrieve_no_match():
+def test_retrieve_no_match() -> None:
     store = KnowledgeStore()
     assert store.retrieve("xyzzy plugh") is None
 
 
-def test_add_fact():
+def test_add_fact() -> None:
     store = KnowledgeStore()
     store.add_fact("test topic", "test answer")
     result = store.retrieve("about topic")
@@ -45,7 +45,7 @@ def test_add_fact():
     assert store.fact_count == 8
 
 
-def test_custom_facts():
+def test_custom_facts() -> None:
     store = KnowledgeStore({"custom key": "custom value"})
     assert store.fact_count == 1
     result = store.retrieve("query with key")
@@ -53,7 +53,7 @@ def test_custom_facts():
     assert "custom value" in result
 
 
-def test_empty_store():
+def test_empty_store() -> None:
     store = KnowledgeStore({})
     assert store.fact_count == 0
     assert store.retrieve("anything") is None

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+from typing import cast
 
 import pytest
 
@@ -29,7 +30,7 @@ from fluctara.fnirs.suite import (
 # ---------------------------------------------------------------------------
 
 
-def test_hemodynamics_insufficient_channels():
+def test_hemodynamics_insufficient_channels() -> None:
     analyzer = HemodynamicAnalyzer()
     result = analyzer.calculate_hemodynamics([100.0], [200.0])
     assert result["hbo"] == 0.0
@@ -37,7 +38,7 @@ def test_hemodynamics_insufficient_channels():
     assert result["error"] == "insufficient_channels"
 
 
-def test_hemodynamics_default_wavelengths():
+def test_hemodynamics_default_wavelengths() -> None:
     analyzer = HemodynamicAnalyzer()
     raw = [900.0, 850.0]
     baseline = [1000.0, 1000.0]
@@ -50,7 +51,7 @@ def test_hemodynamics_default_wavelengths():
     assert result["hbt"] == pytest.approx(result["hbo"] + result["hbr"], abs=1e-3)
 
 
-def test_hemodynamics_no_change_when_equal():
+def test_hemodynamics_no_change_when_equal() -> None:
     analyzer = HemodynamicAnalyzer()
     intensities = [1000.0, 1000.0]
     result = analyzer.calculate_hemodynamics(intensities, intensities)
@@ -59,7 +60,7 @@ def test_hemodynamics_no_change_when_equal():
     assert result["hbt"] == pytest.approx(0.0, abs=1e-6)
 
 
-def test_hemodynamics_custom_wavelengths():
+def test_hemodynamics_custom_wavelengths() -> None:
     analyzer = HemodynamicAnalyzer()
     raw = [950.0, 920.0]
     baseline = [1000.0, 1000.0]
@@ -69,7 +70,7 @@ def test_hemodynamics_custom_wavelengths():
     assert math.isfinite(result["coe"])
 
 
-def test_signal_quality_excellent():
+def test_signal_quality_excellent() -> None:
     analyzer = HemodynamicAnalyzer()
     # Very low CV: stdev / mean < 0.02
     data = [1000.0, 1001.0, 999.0, 1000.5, 999.5, 1000.2, 999.8, 1000.1]
@@ -77,7 +78,7 @@ def test_signal_quality_excellent():
     assert quality == SignalQuality.EXCELLENT
 
 
-def test_signal_quality_poor_and_unusable():
+def test_signal_quality_poor_and_unusable() -> None:
     analyzer = HemodynamicAnalyzer()
     # High variance -> poor or unusable
     noisy = [100.0, 200.0, 50.0, 300.0, 10.0, 250.0, 400.0, 5.0]
@@ -89,7 +90,7 @@ def test_signal_quality_poor_and_unusable():
     assert quality_short == SignalQuality.UNUSABLE
 
 
-def test_detect_activation_positive():
+def test_detect_activation_positive() -> None:
     analyzer = HemodynamicAnalyzer()
     result = analyzer.detect_activation(baseline=5.0, current=8.0, threshold_sd=2.0)
     assert result["delta"] == pytest.approx(3.0, abs=1e-3)
@@ -98,7 +99,7 @@ def test_detect_activation_positive():
     assert result["deactivated"] is False
 
 
-def test_detect_activation_deactivated():
+def test_detect_activation_deactivated() -> None:
     analyzer = HemodynamicAnalyzer()
     result = analyzer.detect_activation(baseline=10.0, current=4.0, threshold_sd=2.0)
     assert result["delta"] < 0
@@ -106,14 +107,14 @@ def test_detect_activation_deactivated():
     assert result["activated"] is False
 
 
-def test_laterality_index_left_dominant():
+def test_laterality_index_left_dominant() -> None:
     analyzer = HemodynamicAnalyzer()
     result = analyzer.calculate_laterality_index(left=8.0, right=2.0)
     assert result["laterality_index"] > 0.2
     assert result["dominant"] == "left"
 
 
-def test_laterality_index_bilateral():
+def test_laterality_index_bilateral() -> None:
     analyzer = HemodynamicAnalyzer()
     result = analyzer.calculate_laterality_index(left=5.0, right=5.0)
     assert result["laterality_index"] == pytest.approx(0.0, abs=0.01)
@@ -125,7 +126,7 @@ def test_laterality_index_bilateral():
 # ---------------------------------------------------------------------------
 
 
-def test_neurofeedback_start_and_end_training():
+def test_neurofeedback_start_and_end_training() -> None:
     mgr = NeurofeedbackTrainer()
     info = mgr.start_training(
         session_id="sess01",
@@ -144,7 +145,7 @@ def test_neurofeedback_start_and_end_training():
     assert summary["samples_collected"] == 0
 
 
-def test_neurofeedback_process_feedback_builds_baseline():
+def test_neurofeedback_process_feedback_builds_baseline() -> None:
     mgr = NeurofeedbackTrainer()
     info = mgr.start_training(
         session_id="sess02",
@@ -165,7 +166,7 @@ def test_neurofeedback_process_feedback_builds_baseline():
     assert summary["samples_collected"] == 5
 
 
-def test_neurofeedback_score_increases_on_success():
+def test_neurofeedback_score_increases_on_success() -> None:
     mgr = NeurofeedbackTrainer()
     info = mgr.start_training(
         session_id="sess03",
@@ -187,7 +188,7 @@ def test_neurofeedback_score_increases_on_success():
     assert fb["visual"]["color"] == "#00ff88"
 
 
-def test_neurofeedback_end_nonexistent_raises():
+def test_neurofeedback_end_nonexistent_raises() -> None:
     mgr = NeurofeedbackTrainer()
     with pytest.raises(KeyError):
         mgr.end_training("nonexistent_id")
@@ -198,24 +199,24 @@ def test_neurofeedback_end_nonexistent_raises():
 # ---------------------------------------------------------------------------
 
 
-def test_brain_mapper_activation_map():
+def test_brain_mapper_activation_map() -> None:
     mapper = BrainMapper()
     values = {
         BrainRegion.LEFT_PFC: 8.0,
         BrainRegion.RIGHT_PFC: 3.0,
         BrainRegion.ACC: -2.0,
     }
-    result = mapper.create_activation_map(values)
+    result = mapper.create_activation_map(cast("dict[str, float]", values))
     assert result["peak_region"] == BrainRegion.LEFT_PFC
     regions = result["regions"]
     assert regions[BrainRegion.LEFT_PFC]["normalized"] == pytest.approx(0.8, abs=1e-6)
     assert regions[BrainRegion.ACC]["normalized"] == pytest.approx(-0.2, abs=1e-6)
 
 
-def test_brain_mapper_heatmap_resolution():
+def test_brain_mapper_heatmap_resolution() -> None:
     mapper = BrainMapper()
     values = {BrainRegion.LEFT_PFC: 5.0}
-    amap = mapper.create_activation_map(values)
+    amap = mapper.create_activation_map(cast("dict[str, float]", values))
     hmap = mapper.create_heatmap(amap, resolution=20)
     assert len(hmap["grid"]) == 20
     assert len(hmap["grid"][0]) == 20
@@ -230,7 +231,7 @@ def test_brain_mapper_heatmap_resolution():
 # ---------------------------------------------------------------------------
 
 
-def test_engine_connect_and_disconnect_device():
+def test_engine_connect_and_disconnect_device() -> None:
     engine = FNIRSSuite()
     info = engine.connect_device(FNIRSDevice.MENDI, user_id="u1")
     assert info["device"] == FNIRSDevice.MENDI
@@ -243,13 +244,13 @@ def test_engine_connect_and_disconnect_device():
     assert len(engine.list_devices()) == 0
 
 
-def test_engine_disconnect_unknown_raises():
+def test_engine_disconnect_unknown_raises() -> None:
     engine = FNIRSSuite()
     with pytest.raises(KeyError):
         engine.disconnect_device("no_such_device")
 
 
-def test_engine_start_stop_get_session():
+def test_engine_start_stop_get_session() -> None:
     engine = FNIRSSuite()
     sess = engine.start_session(user_id="u2", device=FNIRSDevice.NIRX)
     assert sess["user_id"] == "u2"
@@ -264,7 +265,7 @@ def test_engine_start_stop_get_session():
     assert stopped["ended_at"] is not None
 
 
-def test_engine_start_session_with_protocol():
+def test_engine_start_session_with_protocol() -> None:
     engine = FNIRSSuite()
     sess = engine.start_session(
         user_id="u3",
@@ -274,7 +275,7 @@ def test_engine_start_session_with_protocol():
     assert sess["protocol"] == NeurofeedbackProtocol.WORKING_MEMORY
 
 
-def test_engine_list_protocols():
+def test_engine_list_protocols() -> None:
     engine = FNIRSSuite()
     protos = engine.list_protocols()
     assert len(protos) == 8
@@ -286,7 +287,7 @@ def test_engine_list_protocols():
         assert "threshold_sd" not in p
 
 
-def test_engine_fuse_modalities_fnirs_only():
+def test_engine_fuse_modalities_fnirs_only() -> None:
     engine = FNIRSSuite()
     fusion = engine.fuse_modalities(fnirs={"hbo": 5.0, "hbr": -1.0, "hbt": 4.0})
     assert fusion["fnirs_state"]["hbo"] == 5.0
@@ -296,7 +297,7 @@ def test_engine_fuse_modalities_fnirs_only():
     assert fusion["confidence"] > 0
 
 
-def test_engine_fuse_modalities_all_three():
+def test_engine_fuse_modalities_all_three() -> None:
     engine = FNIRSSuite()
     fusion = engine.fuse_modalities(
         fnirs={"hbo": 5.0, "hbr": -1.0, "hbt": 4.0, "region": "dlpfc_left"},
@@ -310,7 +311,7 @@ def test_engine_fuse_modalities_all_three():
     assert fusion["unified_state"]["valence"] == pytest.approx(0.3, abs=1e-6)
 
 
-def test_engine_properties_return_sub_engines():
+def test_engine_properties_return_sub_engines() -> None:
     engine = FNIRSSuite()
     assert isinstance(engine.analyzer, HemodynamicAnalyzer)
     assert isinstance(engine.neurofeedback, NeurofeedbackTrainer)
@@ -322,7 +323,7 @@ def test_engine_properties_return_sub_engines():
 # ---------------------------------------------------------------------------
 
 
-def test_engine_disconnect_device_owner_confinement():
+def test_engine_disconnect_device_owner_confinement() -> None:
     engine = FNIRSSuite()
     did = engine.connect_device(FNIRSDevice.MENDI, user_id="alice")["id"]
     # A foreign owner is refused, identically to a missing device (no oracle).
@@ -335,7 +336,7 @@ def test_engine_disconnect_device_owner_confinement():
     assert len(engine.list_devices()) == 0
 
 
-def test_engine_list_devices_scopes_by_owner():
+def test_engine_list_devices_scopes_by_owner() -> None:
     engine = FNIRSSuite()
     engine.connect_device(FNIRSDevice.MENDI, user_id="alice")
     engine.connect_device(FNIRSDevice.NIRX, user_id="bob")
@@ -347,7 +348,7 @@ def test_engine_list_devices_scopes_by_owner():
     assert scoped[0]["user_id"] == "alice"
 
 
-def test_engine_get_session_owner_confinement():
+def test_engine_get_session_owner_confinement() -> None:
     engine = FNIRSSuite()
     sid = engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)["id"]
     # Owner reads own.
@@ -359,7 +360,7 @@ def test_engine_get_session_owner_confinement():
         engine.get_session("no_such_session", user_id="alice")
 
 
-def test_engine_stop_session_owner_confinement():
+def test_engine_stop_session_owner_confinement() -> None:
     engine = FNIRSSuite()
     sid = engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)["id"]
     with pytest.raises(KeyError):
@@ -369,7 +370,7 @@ def test_engine_stop_session_owner_confinement():
     assert engine.stop_session(sid, user_id="alice")["ended_at"] is not None
 
 
-def test_engine_list_sessions_scopes_by_owner():
+def test_engine_list_sessions_scopes_by_owner() -> None:
     engine = FNIRSSuite()
     engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)
     engine.start_session(user_id="bob", device=FNIRSDevice.MENDI)
@@ -383,7 +384,7 @@ def test_engine_list_sessions_scopes_by_owner():
     assert alice_sessions[0]["user_id"] == "alice"
 
 
-def test_neurofeedback_owner_confinement():
+def test_neurofeedback_owner_confinement() -> None:
     mgr = NeurofeedbackTrainer()
     tid = mgr.start_training(
         session_id="s1",
@@ -405,7 +406,7 @@ def test_neurofeedback_owner_confinement():
 # ---------------------------------------------------------------------------
 
 
-def test_signal_quality_good_acceptable_and_poor_bands():
+def test_signal_quality_good_acceptable_and_poor_bands() -> None:
     analyzer = HemodynamicAnalyzer()
     # cv in [0.02, 0.05) -> GOOD
     assert analyzer.assess_signal_quality([100.0, 100.0, 100.0, 106.0], 10.0) == SignalQuality.GOOD
@@ -418,13 +419,13 @@ def test_signal_quality_good_acceptable_and_poor_bands():
     assert analyzer.assess_signal_quality([100.0, 100.0, 100.0, 130.0], 10.0) == SignalQuality.POOR
 
 
-def test_signal_quality_non_positive_mean_is_unusable():
+def test_signal_quality_non_positive_mean_is_unusable() -> None:
     analyzer = HemodynamicAnalyzer()
     # Enough samples to pass the length gate but a non-positive mean is unusable.
     assert analyzer.assess_signal_quality([0.0, 0.0, 0.0, 0.0], 10.0) == SignalQuality.UNUSABLE
 
 
-def test_hemodynamics_singular_matrix_when_wavelengths_degenerate():
+def test_hemodynamics_singular_matrix_when_wavelengths_degenerate() -> None:
     analyzer = HemodynamicAnalyzer()
     # Identical wavelengths make the extinction matrix singular (det == 0).
     result = analyzer.calculate_hemodynamics(
@@ -434,7 +435,7 @@ def test_hemodynamics_singular_matrix_when_wavelengths_degenerate():
     assert result["hbo"] == 0.0
 
 
-def test_heatmap_skips_unknown_region_and_out_of_bounds_stamp():
+def test_heatmap_skips_unknown_region_and_out_of_bounds_stamp() -> None:
     mapper = BrainMapper()
     # An unknown region (no coordinates) is skipped without error.
     hmap = mapper.create_heatmap(

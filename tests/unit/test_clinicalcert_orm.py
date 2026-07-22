@@ -18,6 +18,7 @@ path.
 from __future__ import annotations
 
 from fluctara.clinicalcert.orm_store import ORMCertificationStore
+from tests.unit._optional import must
 
 
 def _eng() -> ORMCertificationStore:
@@ -25,59 +26,59 @@ def _eng() -> ORMCertificationStore:
 
 
 class TestSubmissions:
-    def test_create_get_list(self):
+    def test_create_get_list(self) -> None:
         eng = _eng()
         sub = eng.create_submission("u1", "p1", "body")
-        assert eng.get_submission(sub["submission_id"])["status"] == "pending"
+        assert must(eng.get_submission(sub["submission_id"]))["status"] == "pending"
         assert len(eng.list_submissions("u1")) == 1
         assert len(eng.list_all_submissions("u1")) == 1
 
-    def test_get_missing(self):
+    def test_get_missing(self) -> None:
         assert _eng().get_submission("nope") is None
 
 
 class TestTrials:
-    def test_register_get_list(self):
+    def test_register_get_list(self) -> None:
         eng = _eng()
         trial = eng.register_trial("Alpha Study", "Sponsor", phase=2)
-        assert eng.get_trial(trial["trial_id"])["phase"] == 2
+        assert must(eng.get_trial(trial["trial_id"]))["phase"] == 2
         assert len(eng.list_trials()) == 1
 
-    def test_get_missing(self):
+    def test_get_missing(self) -> None:
         assert _eng().get_trial("nope") is None
 
-    def test_enroll_participant(self):
+    def test_enroll_participant(self) -> None:
         eng = _eng()
         trial = eng.register_trial("Study", "Sponsor")
         rec = eng.enroll_participant(trial["trial_id"], {"name": "Alice"})
-        assert rec["trial_id"] == trial["trial_id"]
-        assert rec["name"] == "Alice"
+        assert must(rec)["trial_id"] == trial["trial_id"]
+        assert must(rec)["name"] == "Alice"
 
-    def test_enroll_missing_trial(self):
+    def test_enroll_missing_trial(self) -> None:
         assert _eng().enroll_participant("nope", {}) is None
 
-    def test_report_adverse_event(self):
+    def test_report_adverse_event(self) -> None:
         eng = _eng()
         trial = eng.register_trial("Study", "Sponsor")
         event = eng.report_adverse_event(trial["trial_id"], {"severity": "mild"})
-        assert event["severity"] == "mild"
-        assert "reported_at" in event
+        assert must(event)["severity"] == "mild"
+        assert "reported_at" in must(event)
 
-    def test_report_adverse_event_missing_trial(self):
+    def test_report_adverse_event_missing_trial(self) -> None:
         assert _eng().report_adverse_event("nope", {}) is None
 
-    def test_trial_metrics(self):
+    def test_trial_metrics(self) -> None:
         eng = _eng()
         trial = eng.register_trial("Study", "Sponsor")
         metrics = eng.get_trial_metrics(trial["trial_id"])
-        assert metrics["trial_id"] == trial["trial_id"]
+        assert must(metrics)["trial_id"] == trial["trial_id"]
 
-    def test_trial_metrics_missing(self):
+    def test_trial_metrics_missing(self) -> None:
         assert _eng().get_trial_metrics("nope") is None
 
 
 class TestInsuranceCodes:
-    def test_add_and_list(self):
+    def test_add_and_list(self) -> None:
         eng = _eng()
         eng.add_insurance_code("CPT-001", "Neurofeedback", "therapy")
         codes = eng.list_insurance_codes()
@@ -85,7 +86,7 @@ class TestInsuranceCodes:
 
 
 class TestRegulatoryHelpers:
-    def test_static_helpers(self):
+    def test_static_helpers(self) -> None:
         eng = _eng()
         assert eng.get_roadmap()["status"] == "in_progress"
         assert eng.get_510k_checklist() == []

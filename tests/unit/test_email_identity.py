@@ -40,6 +40,6 @@ def test_idempotent() -> None:
 
 def test_the_verification_store_uses_the_same_rule() -> None:
     """The token store's private alias resolves to this canonical function."""
-    from fluctara.platform.email_verification_store import _normalise_email
+    import fluctara.platform.email_verification_store as evs
 
-    assert _normalise_email is normalise_email
+    assert vars(evs)["_normalise_email"] is normalise_email

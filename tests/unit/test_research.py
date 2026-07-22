@@ -8,10 +8,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.research.suite import ResearchSuite
 
 
-def _setup():
+def _setup() -> Any:
     eng = ResearchSuite()
     inst = eng.register_institution("MIT", "US", irb_name="MIT IRB")
     researcher = eng.register_researcher(
@@ -22,21 +24,21 @@ def _setup():
     return eng, inst, researcher
 
 
-def test_register_institution():
+def test_register_institution() -> None:
     eng = ResearchSuite()
     inst = eng.register_institution("Stanford", "US")
     assert inst.institution_id
     assert inst.name == "Stanford"
 
 
-def test_list_institutions():
+def test_list_institutions() -> None:
     eng = ResearchSuite()
     eng.register_institution("A", "US")
     eng.register_institution("B", "UK")
     assert len(eng.list_institutions()) == 2
 
 
-def test_register_researcher():
+def test_register_researcher() -> None:
     eng, inst, _ = _setup()
     r = eng.register_researcher("Dr. Y", "y@mit.edu", inst.institution_id)
     assert r is not None
@@ -44,14 +46,14 @@ def test_register_researcher():
     assert eng.register_researcher("Dr. Z", "z@z.com", "bad_id") is None
 
 
-def test_list_researchers():
+def test_list_researchers() -> None:
     eng, inst, _ = _setup()
     eng.register_researcher("Dr. B", "b@mit.edu", inst.institution_id)
     result = eng.list_researchers(institution_id=inst.institution_id)
     assert len(result) == 2
 
 
-def test_create_study():
+def test_create_study() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study(
         "Sleep RCT",
@@ -64,7 +66,7 @@ def test_create_study():
     assert eng.create_study("T", "bad", inst.institution_id) is None
 
 
-def test_get_study():
+def test_get_study() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     result = eng.get_study(study.study_id)
@@ -72,7 +74,7 @@ def test_get_study():
     assert eng.get_study("nonexistent") is None
 
 
-def test_list_studies_by_status():
+def test_list_studies_by_status() -> None:
     eng, inst, researcher = _setup()
     eng.create_study("A", researcher.researcher_id, inst.institution_id)
     eng.create_study("B", researcher.researcher_id, inst.institution_id)
@@ -80,7 +82,7 @@ def test_list_studies_by_status():
     assert len(eng.list_studies(status="draft")) == 2
 
 
-def test_advance_study_status():
+def test_advance_study_status() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     advanced = eng.advance_study_status(study.study_id, "irb_pending")
@@ -89,7 +91,7 @@ def test_advance_study_status():
     assert eng.advance_study_status(study.study_id, "completed") is None
 
 
-def test_set_irb_approval():
+def test_set_irb_approval() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     irb = eng.set_irb_approval(study.study_id, "IRB-001", "2026-01-01", "2027-01-01")
@@ -98,7 +100,7 @@ def test_set_irb_approval():
     assert eng.set_irb_approval("bad", "X", "a", "b") is None
 
 
-def test_enroll_and_withdraw_participant():
+def test_enroll_and_withdraw_participant() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     p = eng.enroll_participant(study.study_id, "adult_18_30")
@@ -110,7 +112,7 @@ def test_enroll_and_withdraw_participant():
     assert eng.enroll_participant("bad_study") is None
 
 
-def test_record_adverse_event():
+def test_record_adverse_event() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     p = eng.enroll_participant(study.study_id)
@@ -120,7 +122,7 @@ def test_record_adverse_event():
     assert eng.record_adverse_event("bad", "X") is None
 
 
-def test_record_and_get_datapoints():
+def test_record_and_get_datapoints() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     p = eng.enroll_participant(study.study_id)
@@ -132,7 +134,7 @@ def test_record_and_get_datapoints():
     assert eng.record_datapoint("bad", "bad", "x", 0) is None
 
 
-def test_create_and_list_publications():
+def test_create_and_list_publications() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     pub = eng.create_publication(study.study_id, "Sleep Results", journal="Nature")
@@ -143,7 +145,7 @@ def test_create_and_list_publications():
     assert eng.create_publication("bad", "X") is None
 
 
-def test_list_templates():
+def test_list_templates() -> None:
     eng = ResearchSuite()
     templates = eng.list_templates()
     assert len(templates) == 3
@@ -152,7 +154,7 @@ def test_list_templates():
     assert eng.get_template("nonexistent") is None
 
 
-def test_export_study_data():
+def test_export_study_data() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     p = eng.enroll_participant(study.study_id)
@@ -161,7 +163,7 @@ def test_export_study_data():
     assert export["record_count"] == 1
 
 
-def test_study_statistics():
+def test_study_statistics() -> None:
     eng, inst, researcher = _setup()
     study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
     p = eng.enroll_participant(study.study_id)
@@ -174,7 +176,7 @@ def test_study_statistics():
     assert eng.get_study_statistics("bad") is None
 
 
-def test_dashboard():
+def test_dashboard() -> None:
     eng, inst, researcher = _setup()
     eng.create_study("A", researcher.researcher_id, inst.institution_id)
     eng.create_study("B", researcher.researcher_id, inst.institution_id)

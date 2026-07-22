@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from fluctara.privacy.suite import (
@@ -18,7 +20,7 @@ from fluctara.privacy.suite import (
 )
 
 
-def _eng():
+def _eng() -> Any:
     return PrivacySuite()
 
 
@@ -32,42 +34,42 @@ def test_default_hmac_key_falls_back_when_unset(monkeypatch: pytest.MonkeyPatch)
     assert _default_hmac_key() == b"fluctara-privacy-default-key-change-in-production"
 
 
-def test_record_consent():
+def test_record_consent() -> None:
     eng = _eng()
     s = eng.record_consent("u1", "data_processing", True, "I agree to...")
     assert s.granted is True
     assert s.consent_hash is not None
 
 
-def test_check_consent_granted():
+def test_check_consent_granted() -> None:
     eng = _eng()
     eng.record_consent("u1", "data_processing", True)
     assert eng.check_consent("u1", "data_processing") is True
 
 
-def test_check_consent_not_granted():
+def test_check_consent_not_granted() -> None:
     assert _eng().check_consent("u1", "data_processing") is False
 
 
-def test_withdraw_consent():
+def test_withdraw_consent() -> None:
     eng = _eng()
     eng.record_consent("u1", "marketing", True)
     assert eng.withdraw_consent("u1", "marketing") is True
     assert eng.check_consent("u1", "marketing") is False
 
 
-def test_withdraw_nonexistent():
+def test_withdraw_nonexistent() -> None:
     assert _eng().withdraw_consent("u1", "nope") is False
 
 
-def test_get_consents():
+def test_get_consents() -> None:
     eng = _eng()
     eng.record_consent("u1", "a", True)
     eng.record_consent("u1", "b", False)
     assert len(eng.get_consents("u1")) == 2
 
 
-def test_export_user_data():
+def test_export_user_data() -> None:
     eng = _eng()
     eng.record_consent("u1", "data_processing", True)
     export = eng.export_user_data("u1", profile={"name": "Test"})
@@ -76,7 +78,7 @@ def test_export_user_data():
     assert "profile" in export.sections
 
 
-def test_delete_user_data():
+def test_delete_user_data() -> None:
     eng = _eng()
     eng.record_consent("u1", "a", True)
     eng.record_consent("u1", "b", True)
@@ -85,7 +87,7 @@ def test_delete_user_data():
     assert eng.get_consents("u1") == []
 
 
-def test_delete_user_with_no_consents_still_purges_audit():
+def test_delete_user_with_no_consents_still_purges_audit() -> None:
     # A subject who only ever triggered an audit event (e.g. an export) but
     # never recorded a consent must still have the audit trail purged, and the
     # consent branch must be skipped without error.
@@ -97,7 +99,7 @@ def test_delete_user_with_no_consents_still_purges_audit():
     assert eng.get_audit_log("ghost") == []
 
 
-def test_get_audit_log_unfiltered_returns_all_users():
+def test_get_audit_log_unfiltered_returns_all_users() -> None:
     eng = _eng()
     eng.record_consent("u1", "a", True)
     eng.record_consent("u2", "b", True)
@@ -105,7 +107,7 @@ def test_get_audit_log_unfiltered_returns_all_users():
     assert {entry.user_id for entry in log} == {"u1", "u2"}
 
 
-def test_anonymize_pseudonymized():
+def test_anonymize_pseudonymized() -> None:
     eng = _eng()
     record = {"email": "test@x.com", "display_name": "Alice", "score": 85}
     anon = eng.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
@@ -114,7 +116,7 @@ def test_anonymize_pseudonymized():
     assert anon["score"] == 85
 
 
-def test_anonymize_full():
+def test_anonymize_full() -> None:
     eng = _eng()
     record = {"email": "test@x.com", "birth_date": "1990-01-01", "score": 85}
     anon = eng.anonymize_record(record, AnonymizationLevel.ANONYMIZED)
@@ -123,13 +125,13 @@ def test_anonymize_full():
     assert anon["score"] == 85
 
 
-def test_anonymize_identified():
+def test_anonymize_identified() -> None:
     eng = _eng()
     record = {"email": "test@x.com"}
     assert eng.anonymize_record(record, AnonymizationLevel.IDENTIFIED) == record
 
 
-def test_audit_log():
+def test_audit_log() -> None:
     eng = _eng()
     eng.record_consent("u1", "a", True)
     eng.export_user_data("u1")
@@ -139,23 +141,23 @@ def test_audit_log():
     assert log[1].action == "data_exported"
 
 
-def test_hmac_pseudonymize_deterministic():
+def test_hmac_pseudonymize_deterministic() -> None:
     key = b"test-key"
     assert _hmac_pseudonymize("alice@x.com", key) == _hmac_pseudonymize("alice@x.com", key)
 
 
-def test_hmac_pseudonymize_key_dependent():
+def test_hmac_pseudonymize_key_dependent() -> None:
     val = "alice@x.com"
     h1 = _hmac_pseudonymize(val, b"key-a")
     h2 = _hmac_pseudonymize(val, b"key-b")
     assert h1 != h2
 
 
-def test_hmac_pseudonymize_length():
+def test_hmac_pseudonymize_length() -> None:
     assert len(_hmac_pseudonymize("any-value", b"key")) == 12
 
 
-def test_pseudonymize_with_custom_key():
+def test_pseudonymize_with_custom_key() -> None:
     key = b"custom-secret-key"
     eng = PrivacySuite(hmac_key=key)
     record = {"email": "test@x.com", "score": 85}
@@ -164,7 +166,7 @@ def test_pseudonymize_with_custom_key():
     assert anon["score"] == 85
 
 
-def test_different_keys_produce_different_pseudonyms():
+def test_different_keys_produce_different_pseudonyms() -> None:
     record = {"email": "test@x.com"}
     eng1 = PrivacySuite(hmac_key=b"key-1")
     eng2 = PrivacySuite(hmac_key=b"key-2")

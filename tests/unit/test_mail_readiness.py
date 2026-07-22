@@ -9,13 +9,14 @@
 
 from __future__ import annotations
 
+import socket
+import ssl
 import subprocess
 from pathlib import Path
 from typing import Self
 
 import pytest
 
-from fluctara.ops import mail_readiness
 from fluctara.ops.mail_readiness import (
     DigDnsResolver,
     MailReadinessCheck,
@@ -372,9 +373,9 @@ class FakeSocket:
         """Return the fake socket."""
         return self
 
-    def __exit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         """Do not suppress exceptions."""
-        return False
+        return None
 
     def recv(self, size: int) -> bytes:
         """Return the next scripted response."""
@@ -400,9 +401,9 @@ class FakeTlsSocket:
         """Return the fake TLS socket."""
         return self
 
-    def __exit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         """Do not suppress exceptions."""
-        return False
+        return None
 
     def version(self) -> str:
         """Return a deterministic TLS version."""
@@ -448,7 +449,7 @@ def test_socket_tls_probe_verifies_smtp_starttls_and_imap(
         "create_connection",
         lambda address, timeout: sockets.pop(0),
     )
-    monkeypatch.setattr(mail_readiness.ssl, "create_default_context", lambda: context)
+    monkeypatch.setattr(ssl, "create_default_context", lambda: context)
 
     probe = SocketTlsProbe()
 
@@ -471,7 +472,7 @@ def test_socket_tls_probe_fails_when_starttls_is_refused(
     )
     monkeypatch.setattr(socket_module(), "create_connection", lambda address, timeout: smtp_socket)
     monkeypatch.setattr(
-        mail_readiness.ssl,
+        ssl,
         "create_default_context",
         lambda: FakeSslContext(FakeTlsSocket()),
     )
@@ -487,7 +488,7 @@ def test_socket_tls_probe_fails_when_smtp_closes_connection(
     smtp_socket = FakeSocket([b""])
     monkeypatch.setattr(socket_module(), "create_connection", lambda address, timeout: smtp_socket)
     monkeypatch.setattr(
-        mail_readiness.ssl,
+        ssl,
         "create_default_context",
         lambda: FakeSslContext(FakeTlsSocket()),
     )
@@ -501,7 +502,7 @@ def test_socket_tls_probe_reports_unknown_cipher(monkeypatch: pytest.MonkeyPatch
     imap_socket = FakeSocket([])
     monkeypatch.setattr(socket_module(), "create_connection", lambda address, timeout: imap_socket)
     monkeypatch.setattr(
-        mail_readiness.ssl,
+        ssl,
         "create_default_context",
         lambda: FakeSslContext(FakeTlsSocket(cipher=None)),
     )
@@ -511,7 +512,7 @@ def test_socket_tls_probe_reports_unknown_cipher(monkeypatch: pytest.MonkeyPatch
 
 def socket_module() -> object:
     """Return the socket module object used by the production adapter."""
-    return mail_readiness.socket
+    return socket
 
 
 def _check(report: MailReadinessReport, name: str) -> MailReadinessCheck:

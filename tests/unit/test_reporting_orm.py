@@ -20,6 +20,7 @@ backend (db=None); no Rust path.
 from __future__ import annotations
 
 from fluctara.reporting.orm_reports import ORMReportStore
+from tests.unit._optional import must
 
 
 def _eng() -> ORMReportStore:
@@ -27,7 +28,7 @@ def _eng() -> ORMReportStore:
 
 
 class TestReports:
-    def test_create_and_get(self):
+    def test_create_and_get(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "Quarterly", "body", "compliance")
         fetched = eng.get_report(report["report_id"], "u1")
@@ -35,79 +36,79 @@ class TestReports:
         assert fetched["title"] == "Quarterly"
         assert fetched["status"] == "draft"
 
-    def test_get_missing_returns_none(self):
+    def test_get_missing_returns_none(self) -> None:
         assert _eng().get_report("nope", "u1") is None
 
-    def test_get_foreign_owner_returns_none(self):
+    def test_get_foreign_owner_returns_none(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "Quarterly")
         # A foreign owner is folded into the same None a missing id gives.
         assert eng.get_report(report["report_id"], "u2") is None
 
-    def test_update_report(self):
+    def test_update_report(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "Draft")
         updated = eng.update_report(report["report_id"], "u1", status="final")
-        assert updated["status"] == "final"
-        assert "updated_at" in updated
+        assert must(updated)["status"] == "final"
+        assert "updated_at" in must(updated)
 
-    def test_update_missing_returns_none(self):
+    def test_update_missing_returns_none(self) -> None:
         assert _eng().update_report("nope", "u1", status="final") is None
 
-    def test_update_foreign_owner_returns_none(self):
+    def test_update_foreign_owner_returns_none(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "Draft")
         assert eng.update_report(report["report_id"], "u2", status="final") is None
         # The report was not mutated by the foreign attempt.
-        assert eng.get_report(report["report_id"], "u1")["status"] == "draft"
+        assert must(eng.get_report(report["report_id"], "u1"))["status"] == "draft"
 
-    def test_delete_report(self):
+    def test_delete_report(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "Temp")
         assert eng.delete_report(report["report_id"], "u1") is True
         assert eng.get_report(report["report_id"], "u1") is None
 
-    def test_delete_foreign_owner_returns_false(self):
+    def test_delete_foreign_owner_returns_false(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "Temp")
         assert eng.delete_report(report["report_id"], "u2") is False
         # Untouched — the owner still has it.
         assert eng.get_report(report["report_id"], "u1") is not None
 
-    def test_list_reports(self):
+    def test_list_reports(self) -> None:
         eng = _eng()
         eng.create_report("u1", "A")
         eng.create_report("u1", "B")
         assert len(eng.list_reports("u1")) == 2
 
-    def test_list_reports_scoped_to_owner(self):
+    def test_list_reports_scoped_to_owner(self) -> None:
         eng = _eng()
         eng.create_report("u1", "A")
         eng.create_report("u2", "B")
         assert len(eng.list_reports("u1")) == 1
         assert len(eng.list_reports("u2")) == 1
 
-    def test_list_reports_tenant_filter_within_owner(self):
+    def test_list_reports_tenant_filter_within_owner(self) -> None:
         eng = _eng()
         eng.generate_report("summary", tenant_id="t1", owner="u1")
         eng.generate_report("summary", tenant_id="t2", owner="u1")
         assert len(eng.list_reports("u1", tenant_id="t1")) == 1
         assert len(eng.list_reports("u1")) == 2
 
-    def test_available_types(self):
+    def test_available_types(self) -> None:
         assert "summary" in _eng().available_types()
 
-    def test_generate_with_defaults(self):
+    def test_generate_with_defaults(self) -> None:
         report = _eng().generate_report("operational", owner="u1")
         assert report["title"] == "operational report"
         assert report["status"] == "generated"
 
-    def test_generate_with_tenant_and_title(self):
+    def test_generate_with_tenant_and_title(self) -> None:
         report = _eng().generate_report("clinical", title="Q1", tenant_id="t1", owner="u1")
         assert report["title"] == "Q1"
         assert report["tenant_id"] == "t1"
 
-    def test_generate_owns_to_caller_not_tenant(self):
+    def test_generate_owns_to_caller_not_tenant(self) -> None:
         # tenant_id is only a label; ownership is the caller, so a party naming
         # that tenant string does not gain read access.
         eng = _eng()
@@ -117,19 +118,19 @@ class TestReports:
 
 
 class TestSchedules:
-    def test_create_and_get(self):
+    def test_create_and_get(self) -> None:
         eng = _eng()
         schedule = eng.create_schedule("summary", "weekly", "t1", "u1")
         fetched = eng.get_schedule(schedule["schedule_id"], "u1")
         assert fetched is not None
         assert fetched["active"] is True
 
-    def test_get_foreign_owner_returns_none(self):
+    def test_get_foreign_owner_returns_none(self) -> None:
         eng = _eng()
         schedule = eng.create_schedule("summary", "weekly", "t1", "u1")
         assert eng.get_schedule(schedule["schedule_id"], "u2") is None
 
-    def test_list_scoped_to_owner_with_tenant_filter(self):
+    def test_list_scoped_to_owner_with_tenant_filter(self) -> None:
         eng = _eng()
         eng.create_schedule("summary", "weekly", "t1", "u1")
         eng.create_schedule("summary", "daily", "t2", "u1")
@@ -137,28 +138,28 @@ class TestSchedules:
         assert len(eng.list_schedules("u1", tenant_id="t1")) == 1
         assert len(eng.list_schedules("u1")) == 2
 
-    def test_toggle(self):
+    def test_toggle(self) -> None:
         eng = _eng()
         schedule = eng.create_schedule("summary", "weekly", "t1", "u1")
         toggled = eng.toggle_schedule(schedule["schedule_id"], "u1")
-        assert toggled["active"] is False
+        assert must(toggled)["active"] is False
 
-    def test_toggle_missing_returns_none(self):
+    def test_toggle_missing_returns_none(self) -> None:
         assert _eng().toggle_schedule("nope", "u1") is None
 
-    def test_toggle_foreign_owner_returns_none(self):
+    def test_toggle_foreign_owner_returns_none(self) -> None:
         eng = _eng()
         schedule = eng.create_schedule("summary", "weekly", "t1", "u1")
         assert eng.toggle_schedule(schedule["schedule_id"], "u2") is None
         # Not toggled by the foreign attempt.
-        assert eng.get_schedule(schedule["schedule_id"], "u1")["active"] is True
+        assert must(eng.get_schedule(schedule["schedule_id"], "u1"))["active"] is True
 
-    def test_delete(self):
+    def test_delete(self) -> None:
         eng = _eng()
         schedule = eng.create_schedule("summary", "weekly", "t1", "u1")
         assert eng.delete_schedule(schedule["schedule_id"], "u1") is True
 
-    def test_delete_foreign_owner_returns_false(self):
+    def test_delete_foreign_owner_returns_false(self) -> None:
         eng = _eng()
         schedule = eng.create_schedule("summary", "weekly", "t1", "u1")
         assert eng.delete_schedule(schedule["schedule_id"], "u2") is False
@@ -166,63 +167,66 @@ class TestSchedules:
 
 
 class TestSubmissions:
-    def test_create_gated_on_report(self):
+    def test_create_gated_on_report(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", "notes", owner="u1")
         assert submission is not None
         assert submission["authority"] == "FDA"
 
-    def test_create_missing_report_returns_none(self):
+    def test_create_missing_report_returns_none(self) -> None:
         assert _eng().create_submission("nope", "FDA", owner="u1") is None
 
-    def test_create_foreign_report_returns_none(self):
+    def test_create_foreign_report_returns_none(self) -> None:
         # A caller cannot attach a submission to another account's report.
         eng = _eng()
         report = eng.create_report("u1", "R")
         assert eng.create_submission(report["report_id"], "FDA", owner="u2") is None
 
-    def test_submit(self):
+    def test_submit(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", owner="u1")
-        submitted = eng.submit(submission["submission_id"], "u1")
-        assert submitted["status"] == "submitted"
-        assert "submitted_at" in submitted
+        submitted = eng.submit(must(submission)["submission_id"], "u1")
+        assert must(submitted)["status"] == "submitted"
+        assert "submitted_at" in must(submitted)
 
-    def test_submit_missing_returns_none(self):
+    def test_submit_missing_returns_none(self) -> None:
         assert _eng().submit("nope", "u1") is None
 
-    def test_submit_foreign_owner_returns_none(self):
+    def test_submit_foreign_owner_returns_none(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", owner="u1")
-        assert eng.submit(submission["submission_id"], "u2") is None
+        assert eng.submit(must(submission)["submission_id"], "u2") is None
 
-    def test_update_status(self):
+    def test_update_status(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", owner="u1")
-        updated = eng.update_submission_status(submission["submission_id"], "accepted", "u1")
-        assert updated["status"] == "accepted"
+        updated = eng.update_submission_status(must(submission)["submission_id"], "accepted", "u1")
+        assert must(updated)["status"] == "accepted"
 
-    def test_update_status_missing_returns_none(self):
+    def test_update_status_missing_returns_none(self) -> None:
         assert _eng().update_submission_status("nope", "accepted", "u1") is None
 
-    def test_update_status_foreign_owner_returns_none(self):
+    def test_update_status_foreign_owner_returns_none(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", owner="u1")
-        assert eng.update_submission_status(submission["submission_id"], "accepted", "u2") is None
+        assert (
+            eng.update_submission_status(must(submission)["submission_id"], "accepted", "u2")
+            is None
+        )
 
-    def test_list_with_report_filter(self):
+    def test_list_with_report_filter(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         eng.create_submission(report["report_id"], "FDA", owner="u1")
         assert len(eng.list_submissions("u1", report["report_id"])) == 1
         assert len(eng.list_submissions("u1")) >= 1
 
-    def test_list_scoped_to_owner(self):
+    def test_list_scoped_to_owner(self) -> None:
         eng = _eng()
         r1 = eng.create_report("u1", "R1")
         r2 = eng.create_report("u2", "R2")
@@ -231,33 +235,33 @@ class TestSubmissions:
         assert len(eng.list_submissions("u1")) == 1
         assert len(eng.list_submissions("u2")) == 1
 
-    def test_get_submission(self):
+    def test_get_submission(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", owner="u1")
-        assert eng.get_submission(submission["submission_id"], "u1") is not None
+        assert eng.get_submission(must(submission)["submission_id"], "u1") is not None
 
-    def test_get_submission_foreign_owner_returns_none(self):
+    def test_get_submission_foreign_owner_returns_none(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", owner="u1")
-        assert eng.get_submission(submission["submission_id"], "u2") is None
+        assert eng.get_submission(must(submission)["submission_id"], "u2") is None
 
 
 class TestDashboard:
-    def test_metrics_all(self):
+    def test_metrics_all(self) -> None:
         eng = _eng()
         eng.create_report("u1", "A")
         metrics = eng.dashboard_metrics("u1")
         assert metrics["total_reports"] >= 1
 
-    def test_metrics_scoped_to_owner(self):
+    def test_metrics_scoped_to_owner(self) -> None:
         eng = _eng()
         eng.create_report("u1", "A")
         eng.create_report("u2", "B")
         assert eng.dashboard_metrics("u1")["total_reports"] == 1
 
-    def test_metrics_tenant_filter(self):
+    def test_metrics_tenant_filter(self) -> None:
         eng = _eng()
         eng.generate_report("summary", tenant_id="t1", owner="u1")
         metrics = eng.dashboard_metrics("u1", tenant_id="t1")

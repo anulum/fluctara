@@ -35,28 +35,28 @@ from fluctara.clinical.hl7 import (
 
 
 class TestMSH:
-    def test_msh_segment_defaults(self):
+    def test_msh_segment_defaults(self) -> None:
         msh = build_msh(sending_app="FLUCTARA", message_type="ORU^R01")
         assert msh.startswith("MSH|")
         assert "FLUCTARA" in msh
         assert "ORU^R01" in msh
         assert "2.5" in msh
 
-    def test_msh_explicit_control_id_is_used(self):
+    def test_msh_explicit_control_id_is_used(self) -> None:
         # An explicit control_id bypasses the timestamp default.
         msh = build_msh(control_id="CTRL-123")
         assert "CTRL-123" in msh
 
 
 class TestPID:
-    def test_pid_segment(self):
+    def test_pid_segment(self) -> None:
         patient = PatientInfo("P001", "Doe", "John", "19800115", "M")
         pid = build_pid(patient)
         assert "PID|" in pid
         assert "Doe^John" in pid
         assert "19800115" in pid
 
-    def test_pid_escapes_separator_injection(self):
+    def test_pid_escapes_separator_injection(self) -> None:
         # A name carrying HL7 separators must not forge new fields/components.
         pid = build_pid(PatientInfo("P001", "Smith|Jr", "A^B&C"))
         clean = build_pid(PatientInfo("P001", "Doe", "John"))
@@ -67,7 +67,7 @@ class TestPID:
 
 
 class TestOBR:
-    def test_obr_segment_with_explicit_order_and_time(self):
+    def test_obr_segment_with_explicit_order_and_time(self) -> None:
         obr = build_obr(
             "ORDER-9",
             procedure_code="ENTRAINMENT",
@@ -79,17 +79,17 @@ class TestOBR:
 
 
 class TestOBX:
-    def test_obx_numeric(self):
+    def test_obx_numeric(self) -> None:
         obx = build_obx(Observation("EVS_AVG", "EVS Average", "82.5", "%"))
         assert "OBX|" in obx
         assert "NM" in obx  # numeric type
         assert "82.5" in obx
 
-    def test_obx_string(self):
+    def test_obx_string(self) -> None:
         obx = build_obx(Observation("PROTOCOL", "Protocol ID", "gamma_40hz"))
         assert "ST" in obx  # string type
 
-    def test_obx_escapes_value_injection(self):
+    def test_obx_escapes_value_injection(self) -> None:
         obx = build_obx(Observation("X", "Disp", "val|with^seps"))
         clean = build_obx(Observation("X", "Disp", "clean"))
         assert len(obx.split("|")) == len(clean.split("|"))
@@ -97,7 +97,7 @@ class TestOBX:
 
 
 class TestORU:
-    def test_full_oru_message(self):
+    def test_full_oru_message(self) -> None:
         patient = PatientInfo("P001", "Smith", "Jane")
         observations = session_to_observations(
             evs_avg=75.3,
@@ -113,13 +113,13 @@ class TestORU:
         assert "OBR|" in msg
         assert "OBX|" in msg
 
-    def test_oru_explicit_order_id(self):
+    def test_oru_explicit_order_id(self) -> None:
         msg = build_oru_r01(PatientInfo("P002", "Roe", "Rex"), [], order_id="ORD-77")
         assert "ORD-77" in msg
 
 
 class TestSessionToObservations:
-    def test_full_set(self):
+    def test_full_set(self) -> None:
         obs = session_to_observations(
             evs_avg=80.0,
             evs_peak=95.0,
@@ -133,11 +133,11 @@ class TestSessionToObservations:
         assert "EVS_AVG" in codes
         assert "HRV_RMSSD" in codes
 
-    def test_all_none_yields_empty(self):
+    def test_all_none_yields_empty(self) -> None:
         # Every optional metric absent → no observations (each guard's skip side).
         assert session_to_observations(None, None, None, None, None) == []
 
-    def test_partial_subset(self):
+    def test_partial_subset(self) -> None:
         obs = session_to_observations(
             evs_avg=70.0,
             evs_peak=None,
@@ -150,14 +150,14 @@ class TestSessionToObservations:
 
 
 class TestHelpers:
-    def test_escape_replaces_escape_char_first(self):
+    def test_escape_replaces_escape_char_first(self) -> None:
         # The escape char is replaced before the others so it is not double-escaped.
         assert _escape("a\\b") == "a\\E\\b"
         assert _escape("a|b^c&d~e") == "a\\F\\b\\S\\c\\T\\d\\R\\e"
 
-    def test_ts_formats_explicit_datetime(self):
+    def test_ts_formats_explicit_datetime(self) -> None:
         assert _ts(datetime(2026, 7, 11, 8, 30, 15, tzinfo=UTC)) == "20260711083015"
 
-    def test_is_numeric(self):
+    def test_is_numeric(self) -> None:
         assert _is_numeric("82.5") is True
         assert _is_numeric("gamma") is False

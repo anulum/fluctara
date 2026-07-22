@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.dose_response_advisor import (
+    Advisory,
     AdvisoryKind,
     AdvisorySeverity,
     DoseResponseAdvisor,
@@ -20,13 +21,13 @@ from fluctara.intelligence.dose_response_advisor import (
 def _model(
     responses: list[float], *, duration_min: float = 20.0, **kwargs: float
 ) -> DoseResponseModel:
-    model = DoseResponseModel(**kwargs)  # type: ignore[arg-type]
+    model = DoseResponseModel(**kwargs)
     for evs in responses:
         model.add_session(evs_score=evs, duration_min=duration_min)
     return model
 
 
-def _kinds(advisories: list) -> set[AdvisoryKind]:
+def _kinds(advisories: list[Advisory]) -> set[AdvisoryKind]:
     return {advisory.kind for advisory in advisories}
 
 

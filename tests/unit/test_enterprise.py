@@ -22,7 +22,7 @@ import pytest
 from fluctara.enterprise.suite import EnterpriseSuite
 
 
-def test_create_organization():
+def test_create_organization() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("Clinic A", "clinic", "admin@a.com", True, 20)
     assert org.org_id
@@ -31,13 +31,13 @@ def test_create_organization():
     assert "ehr_integration" in org.features
 
 
-def test_create_org_no_baa():
+def test_create_org_no_baa() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("Lab B", "lab", "b@b.com", False)
     assert "ehr_integration" not in org.features
 
 
-def test_get_organization():
+def test_get_organization() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("X", "clinic", "x@x.com", False)
     result = eng.get_organization(org.org_id)
@@ -46,7 +46,7 @@ def test_get_organization():
     assert eng.get_organization("nonexistent") is None
 
 
-def test_create_provider():
+def test_create_provider() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", False)
     p = eng.create_provider(org.org_id, "Dr. Smith", "dr@c.com", ["MD"])
@@ -54,13 +54,13 @@ def test_create_provider():
     assert p.org_id == org.org_id
 
 
-def test_create_provider_invalid_org():
+def test_create_provider_invalid_org() -> None:
     eng = EnterpriseSuite()
     with pytest.raises(ValueError):
         eng.create_provider("bad", "Dr. X", "x@x.com", ["MD"])
 
 
-def test_create_telehealth_session():
+def test_create_telehealth_session() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", False)
     prov = eng.create_provider(org.org_id, "Dr. A", "a@c.com", ["MD"])
@@ -70,7 +70,7 @@ def test_create_telehealth_session():
     assert "telehealth.fluctara.io" in s.video_room_url
 
 
-def test_start_telehealth():
+def test_start_telehealth() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", False)
     prov = eng.create_provider(org.org_id, "Dr. A", "a@c.com", ["MD"])
@@ -80,7 +80,7 @@ def test_start_telehealth():
     assert started.started_at is not None
 
 
-def test_connect_ehr():
+def test_connect_ehr() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", True)
     conn = eng.connect_ehr(
@@ -95,21 +95,21 @@ def test_connect_ehr():
     assert "patient" in conn.capabilities
 
 
-def test_connect_ehr_no_baa():
+def test_connect_ehr_no_baa() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", False)
     with pytest.raises(PermissionError):
         eng.connect_ehr(org.org_id, "epic", "c", "s", "https://f.com")
 
 
-def test_connect_ehr_unsupported():
+def test_connect_ehr_unsupported() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", True)
     with pytest.raises(ValueError):
         eng.connect_ehr(org.org_id, "unknown_ehr", "c", "s", "https://f.com")
 
 
-def test_list_ehr_systems():
+def test_list_ehr_systems() -> None:
     eng = EnterpriseSuite()
     systems = eng.list_ehr_systems()
     names = [s["system"] for s in systems]
@@ -117,7 +117,7 @@ def test_list_ehr_systems():
     assert "cerner" in names
 
 
-def test_export_patient_data():
+def test_export_patient_data() -> None:
     eng = EnterpriseSuite()
     result = eng.export_patient_data("p1", "2026-01-01", "2026-02-01")
     assert result["patient_id"] == "p1"
@@ -127,13 +127,13 @@ def test_export_patient_data():
     assert result["download_url"] is None
 
 
-def test_export_invalid_format():
+def test_export_invalid_format() -> None:
     eng = EnterpriseSuite()
     with pytest.raises(ValueError):
         eng.export_patient_data("p1", "2026-01-01", "2026-02-01", fmt="xml")
 
 
-def test_hipaa_checklist():
+def test_hipaa_checklist() -> None:
     eng = EnterpriseSuite()
     checklist = eng.get_hipaa_checklist()
     assert "administrative" in checklist
@@ -141,7 +141,7 @@ def test_hipaa_checklist():
     assert len(checklist["administrative"]) >= 5
 
 
-def test_org_analytics():
+def test_org_analytics() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", True, seats=10)
     prov = eng.create_provider(org.org_id, "Dr. A", "a@c.com", ["MD"])
@@ -152,7 +152,7 @@ def test_org_analytics():
     assert stats["hipaa_compliant"] is True
 
 
-def test_get_provider():
+def test_get_provider() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", False)
     prov = eng.create_provider(org.org_id, "Dr. A", "a@c.com", ["MD"])
@@ -160,25 +160,25 @@ def test_get_provider():
     assert eng.get_provider("nonexistent") is None
 
 
-def test_create_telehealth_session_invalid_provider():
+def test_create_telehealth_session_invalid_provider() -> None:
     eng = EnterpriseSuite()
     with pytest.raises(ValueError):
         eng.create_telehealth_session("bad_provider", "p1", "initial")
 
 
-def test_start_telehealth_not_found():
+def test_start_telehealth_not_found() -> None:
     eng = EnterpriseSuite()
     with pytest.raises(ValueError):
         eng.start_telehealth("bad_session")
 
 
-def test_connect_ehr_org_not_found():
+def test_connect_ehr_org_not_found() -> None:
     eng = EnterpriseSuite()
     with pytest.raises(ValueError):
         eng.connect_ehr("bad_org", "epic", "c", "s", "https://f.com")
 
 
-def test_org_analytics_not_found():
+def test_org_analytics_not_found() -> None:
     eng = EnterpriseSuite()
     with pytest.raises(ValueError):
         eng.get_org_analytics("bad_org")

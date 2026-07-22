@@ -15,6 +15,8 @@ orchestrator — so the bridge's server-side automation never crosses tenants.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from fluctara.closedloop import compat as clc
@@ -22,7 +24,7 @@ from fluctara.intelligence import arsis_closedloop_compat as arc
 
 
 @pytest.fixture(autouse=True)
-def _reset_singletons():
+def _reset_singletons() -> Any:
     def clear() -> None:
         for bridge in list(arc._bridges.values()):
             bridge.stop()

@@ -11,7 +11,7 @@ from __future__ import annotations
 from fluctara.i18n.suite import I18nAccessibilitySuite
 
 
-def test_list_languages():
+def test_list_languages() -> None:
     eng = I18nAccessibilitySuite()
     langs = eng.list_languages()
     assert len(langs) == 30
@@ -20,7 +20,7 @@ def test_list_languages():
     assert "ar" in codes
 
 
-def test_get_language():
+def test_get_language() -> None:
     eng = I18nAccessibilitySuite()
     result = eng.get_language("ar")
     assert result is not None
@@ -28,7 +28,7 @@ def test_get_language():
     assert eng.get_language("nonexistent") is None
 
 
-def test_set_and_get_translation():
+def test_set_and_get_translation() -> None:
     eng = I18nAccessibilitySuite()
     eng.set_translation("nav.home", "en", "Home")
     eng.set_translation("nav.home", "de", "Startseite")
@@ -36,7 +36,7 @@ def test_set_and_get_translation():
     assert result["value"] == "Startseite"
 
 
-def test_get_translation_fallback():
+def test_get_translation_fallback() -> None:
     eng = I18nAccessibilitySuite()
     eng.set_translation("nav.home", "en", "Home")
     result = eng.get_translation("nav.home", "fr")
@@ -44,14 +44,14 @@ def test_get_translation_fallback():
     assert result.get("_fallback") is True
 
 
-def test_get_translation_missing():
+def test_get_translation_missing() -> None:
     eng = I18nAccessibilitySuite()
     result = eng.get_translation("missing.key", "en")
     assert result.get("_missing") is True
     assert result["value"] == "missing.key"
 
 
-def test_batch_get_translations():
+def test_batch_get_translations() -> None:
     eng = I18nAccessibilitySuite()
     eng.set_translation("a", "en", "A")
     eng.set_translation("b", "en", "B")
@@ -61,7 +61,7 @@ def test_batch_get_translations():
     assert results[2].get("_missing") is True
 
 
-def test_list_translations():
+def test_list_translations() -> None:
     eng = I18nAccessibilitySuite()
     eng.set_translation("x", "en", "X")
     eng.set_translation("y", "en", "Y")
@@ -69,7 +69,7 @@ def test_list_translations():
     assert len(result) == 2
 
 
-def test_translation_coverage():
+def test_translation_coverage() -> None:
     eng = I18nAccessibilitySuite()
     eng.set_translation("a", "en", "A")
     eng.set_translation("b", "en", "B")
@@ -81,7 +81,7 @@ def test_translation_coverage():
     assert "b" in cov["missing_keys"]
 
 
-def test_set_and_get_accessibility_profile():
+def test_set_and_get_accessibility_profile() -> None:
     eng = I18nAccessibilitySuite()
     p = eng.set_profile(
         "u1",
@@ -98,7 +98,7 @@ def test_set_and_get_accessibility_profile():
     assert result["high_contrast"] is True
 
 
-def test_update_accessibility_profile():
+def test_update_accessibility_profile() -> None:
     eng = I18nAccessibilitySuite()
     eng.set_profile("u1", {"screen_reader": True})
     updated = eng.set_profile("u1", {"reduced_motion": True})
@@ -116,7 +116,7 @@ def test_update_accessibility_profile_ignores_unknown_setting() -> None:
     assert not hasattr(updated, "not_a_real_field")
 
 
-def test_run_wcag_audit():
+def test_run_wcag_audit() -> None:
     eng = I18nAccessibilitySuite()
     result = eng.run_audit("AA")
     assert result.audit_id
@@ -124,7 +124,7 @@ def test_run_wcag_audit():
     assert 0 <= result.score <= 100
 
 
-def test_list_audits():
+def test_list_audits() -> None:
     eng = I18nAccessibilitySuite()
     eng.run_audit("A")
     eng.run_audit("AA")
@@ -132,14 +132,14 @@ def test_list_audits():
     assert len(audits) == 2
 
 
-def test_get_aria_config():
+def test_get_aria_config() -> None:
     eng = I18nAccessibilitySuite()
     config = eng.get_aria_config()
     assert config["live_regions"] is True
     assert config["skip_navigation"] is True
 
 
-def test_color_blind_modes():
+def test_color_blind_modes() -> None:
     eng = I18nAccessibilitySuite()
     modes = eng.get_color_blind_modes()
     assert len(modes) == 5
@@ -147,13 +147,13 @@ def test_color_blind_modes():
     assert "protanopia" in names
 
 
-def test_contrast_modes():
+def test_contrast_modes() -> None:
     eng = I18nAccessibilitySuite()
     modes = eng.get_contrast_modes()
     assert len(modes) == 3
 
 
-def test_compute_contrast_ratio():
+def test_compute_contrast_ratio() -> None:
     eng = I18nAccessibilitySuite()
     result = eng.compute_contrast_ratio("#000000", "#FFFFFF")
     assert result["ratio"] == 21.0
@@ -161,7 +161,7 @@ def test_compute_contrast_ratio():
     assert result["passes_aaa"] is True
 
 
-def test_low_contrast_fails():
+def test_low_contrast_fails() -> None:
     eng = I18nAccessibilitySuite()
     result = eng.compute_contrast_ratio("#777777", "#888888")
     assert result["passes_aa"] is False

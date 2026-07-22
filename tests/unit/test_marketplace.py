@@ -21,9 +21,10 @@ guard.
 from __future__ import annotations
 
 from fluctara.marketplace.plugins import PluginMarketplace
+from tests.unit._optional import must
 
 
-def test_register_developer():
+def test_register_developer() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev One")
     assert dev.developer_id
@@ -31,14 +32,14 @@ def test_register_developer():
     assert dev.revenue_share_pct == 70.0
 
 
-def test_register_verified_developer():
+def test_register_verified_developer() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Pro Dev", tier="verified")
     assert dev.verified is True
     assert dev.revenue_share_pct == 80.0
 
 
-def test_get_developer():
+def test_get_developer() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     result = eng.get_developer(dev.developer_id)
@@ -46,7 +47,7 @@ def test_get_developer():
     assert eng.get_developer("nonexistent") is None
 
 
-def test_publish_plugin():
+def test_publish_plugin() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "My Plugin", "A great plugin", category="audio")
@@ -55,30 +56,30 @@ def test_publish_plugin():
     assert plugin.slug == "my-plugin"
 
 
-def test_publish_requires_developer():
+def test_publish_requires_developer() -> None:
     eng = PluginMarketplace()
     result = eng.publish_plugin("nonexistent", "Plugin", "desc")
     assert result is None
 
 
-def test_slug_deduplication():
+def test_slug_deduplication() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     p1 = eng.publish_plugin(dev.developer_id, "Test Plugin", "d1")
     p2 = eng.publish_plugin(dev.developer_id, "Test Plugin", "d2")
-    assert p1.slug != p2.slug
+    assert must(p1).slug != must(p2).slug
 
 
-def test_get_plugin_by_slug():
+def test_get_plugin_by_slug() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "Audio FX", "desc")
-    result = eng.get_plugin_by_slug(plugin.slug)
+    result = eng.get_plugin_by_slug(must(plugin).slug)
     assert result is not None
     assert result["name"] == "Audio FX"
 
 
-def test_search_plugins():
+def test_search_plugins() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     eng.publish_plugin(dev.developer_id, "Alpha Tool", "desc", category="audio")
@@ -89,116 +90,116 @@ def test_search_plugins():
     assert len(audio_results) == 1
 
 
-def test_add_version():
+def test_add_version() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d", version="1.0.0")
-    ver = eng.add_version(plugin.plugin_id, "1.1.0", "Bug fixes")
+    ver = eng.add_version(must(plugin).plugin_id, "1.1.0", "Bug fixes")
     assert ver is not None
     assert ver.version == "1.1.0"
-    p = eng.get_plugin(plugin.plugin_id)
-    assert p["current_version"] == "1.1.0"
+    p = eng.get_plugin(must(plugin).plugin_id)
+    assert must(p)["current_version"] == "1.1.0"
 
 
-def test_install_plugin():
+def test_install_plugin() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    inst = eng.install_plugin(plugin.plugin_id, "u2")
+    inst = eng.install_plugin(must(plugin).plugin_id, "u2")
     assert inst is not None
     assert inst.user_id == "u2"
-    p = eng.get_plugin(plugin.plugin_id)
-    assert p["install_count"] == 1
+    p = eng.get_plugin(must(plugin).plugin_id)
+    assert must(p)["install_count"] == 1
 
 
-def test_install_idempotent():
+def test_install_idempotent() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    eng.install_plugin(plugin.plugin_id, "u2")
-    result = eng.install_plugin(plugin.plugin_id, "u2")
+    eng.install_plugin(must(plugin).plugin_id, "u2")
+    result = eng.install_plugin(must(plugin).plugin_id, "u2")
     assert result is None
 
 
-def test_uninstall_plugin():
+def test_uninstall_plugin() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    eng.install_plugin(plugin.plugin_id, "u2")
-    assert eng.uninstall_plugin(plugin.plugin_id, "u2") is True
+    eng.install_plugin(must(plugin).plugin_id, "u2")
+    assert eng.uninstall_plugin(must(plugin).plugin_id, "u2") is True
     installs = eng.list_user_installs("u2")
     assert len(installs) == 0
 
 
-def test_list_user_installs():
+def test_list_user_installs() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     p1 = eng.publish_plugin(dev.developer_id, "P1", "d1")
     p2 = eng.publish_plugin(dev.developer_id, "P2", "d2")
-    eng.install_plugin(p1.plugin_id, "u2")
-    eng.install_plugin(p2.plugin_id, "u2")
+    eng.install_plugin(must(p1).plugin_id, "u2")
+    eng.install_plugin(must(p2).plugin_id, "u2")
     installs = eng.list_user_installs("u2")
     assert len(installs) == 2
 
 
-def test_add_review():
+def test_add_review() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    review = eng.add_review(plugin.plugin_id, "u2", 4, "Good", "Works well")
+    review = eng.add_review(must(plugin).plugin_id, "u2", 4, "Good", "Works well")
     assert review is not None
     assert review.rating == 4
-    p = eng.get_plugin(plugin.plugin_id)
-    assert p["avg_rating"] == 4.0
+    p = eng.get_plugin(must(plugin).plugin_id)
+    assert must(p)["avg_rating"] == 4.0
 
 
-def test_review_clamps_rating():
+def test_review_clamps_rating() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    review = eng.add_review(plugin.plugin_id, "u2", 10)
-    assert review.rating == 5
+    review = eng.add_review(must(plugin).plugin_id, "u2", 10)
+    assert must(review).rating == 5
 
 
-def test_list_reviews():
+def test_list_reviews() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    eng.add_review(plugin.plugin_id, "u2", 5)
-    eng.add_review(plugin.plugin_id, "u3", 3)
-    reviews = eng.list_reviews(plugin.plugin_id)
+    eng.add_review(must(plugin).plugin_id, "u2", 5)
+    eng.add_review(must(plugin).plugin_id, "u3", 3)
+    reviews = eng.list_reviews(must(plugin).plugin_id)
     assert len(reviews) == 2
 
 
-def test_vote_helpful_dedups_per_voter():
+def test_vote_helpful_dedups_per_voter() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    review = eng.add_review(plugin.plugin_id, "u2", 5)
+    review = eng.add_review(must(plugin).plugin_id, "u2", 5)
     # First vote counts; the same voter's repeat is idempotent (False, no bump).
-    assert eng.vote_helpful(review.review_id, "u3") is True
-    assert eng.vote_helpful(review.review_id, "u3") is False
-    assert review.helpful_votes == 1
+    assert eng.vote_helpful(must(review).review_id, "u3") is True
+    assert eng.vote_helpful(must(review).review_id, "u3") is False
+    assert must(review).helpful_votes == 1
     # A different voter still counts; an unknown review is None (not-found).
-    assert eng.vote_helpful(review.review_id, "u4") is True
-    assert review.helpful_votes == 2
+    assert eng.vote_helpful(must(review).review_id, "u4") is True
+    assert must(review).helpful_votes == 2
     assert eng.vote_helpful("nonexistent", "u3") is None
 
 
-def test_vote_helpful_voters_never_leak_into_review_payloads():
+def test_vote_helpful_voters_never_leak_into_review_payloads() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    review = eng.add_review(plugin.plugin_id, "u2", 5)
-    eng.vote_helpful(review.review_id, "voter-secret")
-    (listed,) = eng.list_reviews(plugin.plugin_id)
+    review = eng.add_review(must(plugin).plugin_id, "u2", 5)
+    eng.vote_helpful(must(review).review_id, "voter-secret")
+    (listed,) = eng.list_reviews(must(plugin).plugin_id)
     # The voter registry lives outside the dataclass — asdict() payloads carry
     # only the count, never who voted.
     assert listed["helpful_votes"] == 1
     assert "voter-secret" not in repr(listed)
 
 
-def test_create_collection():
+def test_create_collection() -> None:
     eng = PluginMarketplace()
     col = eng.create_collection("Best Audio", "Top audio plugins")
     assert col.collection_id
@@ -206,14 +207,14 @@ def test_create_collection():
     assert result is not None
 
 
-def test_list_collections():
+def test_list_collections() -> None:
     eng = PluginMarketplace()
     eng.create_collection("A")
     eng.create_collection("B")
     assert len(eng.list_collections()) == 2
 
 
-def test_developer_revenue_stats():
+def test_developer_revenue_stats() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     eng.publish_plugin(dev.developer_id, "Paid Plugin", "d", pricing="one_time", price_cents=999)
@@ -222,31 +223,31 @@ def test_developer_revenue_stats():
     assert stats["developer_id"] == dev.developer_id
 
 
-def test_trending_plugins():
+def test_trending_plugins() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     p1 = eng.publish_plugin(dev.developer_id, "Popular", "d")
     eng.publish_plugin(dev.developer_id, "Niche", "d")
     for _ in range(5):
-        eng.install_plugin(p1.plugin_id, f"user_{_}")
+        eng.install_plugin(must(p1).plugin_id, f"user_{_}")
     trending = eng.trending_plugins(limit=5)
     assert len(trending) >= 1
     assert trending[0]["name"] == "Popular"
 
 
-def test_list_developers():
+def test_list_developers() -> None:
     eng = PluginMarketplace()
     eng.register_developer("u1", "Dev One")
     eng.register_developer("u2", "Dev Two")
     assert len(eng.list_developers()) == 2
 
 
-def test_add_version_plugin_not_found():
+def test_add_version_plugin_not_found() -> None:
     eng = PluginMarketplace()
     assert eng.add_version("bad_plugin", "2.0.0") is None
 
 
-def test_search_by_pricing():
+def test_search_by_pricing() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     eng.publish_plugin(dev.developer_id, "Free One", "d", pricing="free")
@@ -256,64 +257,64 @@ def test_search_by_pricing():
     assert paid[0]["name"] == "Paid One"
 
 
-def test_featured_plugins():
+def test_featured_plugins() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "Star", "d")
-    plugin.featured = True
+    must(plugin).featured = True
     featured = eng.featured_plugins()
     assert len(featured) == 1
     assert featured[0]["name"] == "Star"
 
 
-def test_install_plugin_not_found():
+def test_install_plugin_not_found() -> None:
     eng = PluginMarketplace()
     assert eng.install_plugin("bad_plugin", "u2") is None
 
 
-def test_uninstall_not_installed():
+def test_uninstall_not_installed() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    assert eng.uninstall_plugin(plugin.plugin_id, "never_installed") is False
+    assert eng.uninstall_plugin(must(plugin).plugin_id, "never_installed") is False
 
 
-def test_add_review_plugin_not_found():
+def test_add_review_plugin_not_found() -> None:
     eng = PluginMarketplace()
     assert eng.add_review("bad_plugin", "u2", 5) is None
 
 
-def test_recalc_rating_no_reviews_is_noop():
+def test_recalc_rating_no_reviews_is_noop() -> None:
     eng = PluginMarketplace()
     eng._recalc_rating("ghost")  # no reviews, no plugin → early return
     assert eng.get_plugin("ghost") is None
 
 
-def test_developer_revenue_stats_unknown():
+def test_developer_revenue_stats_unknown() -> None:
     eng = PluginMarketplace()
     assert eng.developer_revenue_stats("unknown") == {}
 
 
-def test_install_with_orphaned_developer_still_succeeds():
+def test_install_with_orphaned_developer_still_succeeds() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     del eng._developers[dev.developer_id]  # orphan the plugin's developer
-    assert eng.install_plugin(plugin.plugin_id, "u2") is not None
+    assert eng.install_plugin(must(plugin).plugin_id, "u2") is not None
 
 
-def test_uninstall_skips_other_users_install():
+def test_uninstall_skips_other_users_install() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    eng.install_plugin(plugin.plugin_id, "owner")
-    assert eng.uninstall_plugin(plugin.plugin_id, "someone_else") is False
+    eng.install_plugin(must(plugin).plugin_id, "owner")
+    assert eng.uninstall_plugin(must(plugin).plugin_id, "someone_else") is False
 
 
-def test_uninstall_after_plugin_removed():
+def test_uninstall_after_plugin_removed() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
-    eng.install_plugin(plugin.plugin_id, "u2")
-    del eng._plugins[plugin.plugin_id]  # install record outlives the plugin
-    assert eng.uninstall_plugin(plugin.plugin_id, "u2") is True
+    eng.install_plugin(must(plugin).plugin_id, "u2")
+    del eng._plugins[must(plugin).plugin_id]  # install record outlives the plugin
+    assert eng.uninstall_plugin(must(plugin).plugin_id, "u2") is True

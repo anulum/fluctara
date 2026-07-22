@@ -15,6 +15,7 @@ in-memory backend (db=None); no Rust path.
 from __future__ import annotations
 
 from fluctara.immersive.orm_scenes import ORMImmersiveSceneStore
+from tests.unit._optional import must
 
 
 def _eng() -> ORMImmersiveSceneStore:
@@ -22,25 +23,25 @@ def _eng() -> ORMImmersiveSceneStore:
 
 
 class TestScenes:
-    def test_create_get_list(self):
+    def test_create_get_list(self) -> None:
         eng = _eng()
         scene = eng.create_scene("Forest", "visual", {"fog": True})
-        assert eng.get_scene(scene["scene_id"])["name"] == "Forest"
+        assert must(eng.get_scene(scene["scene_id"]))["name"] == "Forest"
         assert len(eng.list_scenes()) == 1
 
-    def test_get_missing(self):
+    def test_get_missing(self) -> None:
         assert _eng().get_scene("nope") is None
 
 
 class TestSessions:
-    def test_start_end_list(self):
+    def test_start_end_list(self) -> None:
         eng = _eng()
         scene = eng.create_scene("Forest")
         session = eng.start_session("u1", scene["scene_id"])
         ended = eng.end_session(session["session_id"])
-        assert ended["status"] == "completed"
-        assert "ended_at" in ended
+        assert must(ended)["status"] == "completed"
+        assert "ended_at" in must(ended)
         assert len(eng.list_sessions("u1")) == 1
 
-    def test_end_missing(self):
+    def test_end_missing(self) -> None:
         assert _eng().end_session("nope") is None
