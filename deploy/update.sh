@@ -31,10 +31,27 @@ main() {
   # The env file is root-only readable; export it here and let runuser carry
   # the environment into the app user's processes (runuser without --login
   # preserves everything except HOME/SHELL/USER/LOGNAME).
-  set -a
-  # shellcheck source=/dev/null
-  source "${ENV_FILE}"
-  set +a
+  #
+  # It is a systemd EnvironmentFile: systemd reads KEY=VALUE lines LITERALLY,
+  # so credential values may contain $ ! ` * ~ and every other shell
+  # metacharacter. `source` would expand those (aborting under set -u, or
+  # silently mutating a password), so parse the file the way systemd does.
+  while IFS= read -r env_line; do
+    [[ "${env_line}" =~ ^[[:space:]]*(#|$) ]] && continue
+    env_key="${env_line%%=*}"
+    env_value="${env_line#*=}"
+    if ! [[ "${env_key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      echo "WARNING: skipping malformed env line (key ${env_key@Q})" >&2
+      continue
+    fi
+    # systemd strips one level of matching surrounding quotes.
+    if [[ "${env_value}" == \"*\" && ${#env_value} -ge 2 ]]; then
+      env_value="${env_value:1:${#env_value}-2}"
+    elif [[ "${env_value}" == \'*\' && ${#env_value} -ge 2 ]]; then
+      env_value="${env_value:1:${#env_value}-2}"
+    fi
+    export "${env_key}=${env_value}"
+  done < "${ENV_FILE}"
 
   APP_DB="${FLUCTARA_DB_PATH:?FLUCTARA_DB_PATH must be set}"
   AUTH_DB="${FLUCTARA_AUTH_DB_PATH:?FLUCTARA_AUTH_DB_PATH must be set}"

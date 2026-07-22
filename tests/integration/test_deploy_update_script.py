@@ -75,6 +75,11 @@ class DeployHarness:
             f"FLUCTARA_BILLING_DB_PATH={tmp_path}/db/billing.db\n"
             f"FLUCTARA_MAIL_DB_PATH={tmp_path}/db/mail.db\n"
             "FLUCTARA_TEST_SENTINEL=env-file-propagated\n"
+            # systemd EnvironmentFiles hold credentials LITERALLY — $ ! ` * ~
+            # must survive un-expanded (a real prod SMTP password aborted the
+            # sourcing-based loader under set -u via its literal `$!`).
+            "FLUCTARA_TEST_METACHAR=p?@ss~word*$!?`x`*\n"
+            'FLUCTARA_TEST_QUOTED="quoted value"\n'
         )
 
     def _seed_origin(self) -> None:
@@ -101,7 +106,9 @@ class DeployHarness:
         )
         logger = (
             f'echo "$(basename "$0") $* '
-            f'SENTINEL=${{FLUCTARA_TEST_SENTINEL:-unset}}" >> "{self.call_log}"\n'
+            f"SENTINEL=${{FLUCTARA_TEST_SENTINEL:-unset}} "
+            f"METACHAR=${{FLUCTARA_TEST_METACHAR:-unset}} "
+            f'QUOTED=${{FLUCTARA_TEST_QUOTED:-unset}}" >> "{self.call_log}"\n'
         )
         for name in ("pip", "python", "fluctara", "maturin", "alembic"):
             _write_stub(self.venv_bin / name, logger)
@@ -232,6 +239,19 @@ def test_env_file_propagates_through_runuser(tmp_path: Path) -> None:
     # The backup step runs the app user's binary with the root-sourced env.
     backup_line = next(line for line in harness.calls.splitlines() if "sqlite-backup" in line)
     assert "SENTINEL=env-file-propagated" in backup_line
+
+
+def test_env_values_with_shell_metacharacters_survive_literally(tmp_path: Path) -> None:
+    """The env file is read the way systemd reads it: literally, no expansion."""
+    harness = DeployHarness(tmp_path, split=True)
+    harness.commit_upstream("README.md", "docs only\n")
+
+    result = harness.run()
+
+    assert result.returncode == 0, result.stderr
+    backup_line = next(line for line in harness.calls.splitlines() if "sqlite-backup" in line)
+    assert "METACHAR=p?@ss~word*$!?`x`*" in backup_line
+    assert "QUOTED=quoted value" in backup_line
 
 
 def test_dry_run_failure_aborts_before_restart(tmp_path: Path) -> None:
