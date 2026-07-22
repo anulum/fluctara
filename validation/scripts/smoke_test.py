@@ -70,9 +70,9 @@ def test_server_health():
 
 
 def test_entrainment_engine():
-    from fluctara.entrainment.engine import EntrainmentEngine
+    from fluctara.entrainment.runner import ProtocolRunner
 
-    runner = EntrainmentEngine("instant_calm")
+    runner = ProtocolRunner("instant_calm")
     assert runner.protocol_id == "instant_calm"
     runner.start()
     runner.tick(0.1)
@@ -80,12 +80,12 @@ def test_entrainment_engine():
 
 
 def test_biometrics_engine():
-    from fluctara.biometrics.engine import BiometricsEngine
+    from fluctara.biometrics.processing import BiometricsAnalyzer
 
-    engine = BiometricsEngine()
-    engine.add_rr_interval(800.0)
-    engine.add_rr_interval(820.0)
-    assert engine.hrv_buffer_len() == 2
+    analyzer = BiometricsAnalyzer()
+    analyzer.add_rr_interval(800.0)
+    analyzer.add_rr_interval(820.0)
+    assert analyzer.hrv_buffer_len() == 2
 
 
 def main() -> int:
