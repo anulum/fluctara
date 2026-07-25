@@ -12,7 +12,7 @@
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)
 - 10,610 tests (10,000 Python + 610 Rust test functions), 96% coverage gate
 - Sphinx documentation (56 pages)
-- GitHub Pages deploy with OpenAPI spec
+- OpenAPI contract generation (public Pages/spec publication held until launch)
 
 ## Delivered since the April snapshot (2026-04 → 2026-07)
 

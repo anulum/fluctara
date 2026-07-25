@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -263,12 +264,17 @@ def hibp_range_url() -> str:
 
 
 def hibp_timeout_seconds() -> float:
-    """Return the bounded HIBP request timeout, defaulting to three seconds."""
+    """Return the bounded HIBP request timeout, defaulting to three seconds.
+
+    Non-finite, non-positive, and above-30-second values fall back to the safe
+    default so a configuration typo cannot turn password flows into an
+    effectively unbounded external wait.
+    """
     try:
         value = float(os.environ.get("FLUCTARA_HIBP_TIMEOUT_SECONDS", "3"))
     except ValueError:
         return 3.0
-    return value if value > 0 else 3.0
+    return value if math.isfinite(value) and 0 < value <= 30 else 3.0
 
 
 DEFAULT_CORS_ORIGINS = [

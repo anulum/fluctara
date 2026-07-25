@@ -194,6 +194,15 @@ def test_hibp_config_defaults_and_explicit_values(monkeypatch: pytest.MonkeyPatc
     assert cfg.hibp_timeout_seconds == 1.5
 
 
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "31", "not-a-number"])
+def test_hibp_timeout_rejects_unbounded_or_invalid_values(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_HIBP_TIMEOUT_SECONDS", value)
+    assert hibp_timeout_seconds() == 3.0
+
+
 def test_production_hibp_endpoint_requires_https(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
