@@ -21,6 +21,7 @@ from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import create_app
+from tests.fixtures.hibp_server import run_hibp_server
 
 
 @pytest.fixture
@@ -290,6 +291,51 @@ def test_password_reset_confirmation_changes_password_revokes_sessions_and_queue
     ]
     assert notices[2][1:3] == ("security", "queued")
     assert "known-password-reset-token" not in str(notices)
+
+
+def test_breached_password_is_rejected_without_consuming_reset_token(
+    recovery_client: tuple[TestClient, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _auth_db, _mail_db = recovery_client
+    _create_verified_user("breach-reset@example.test")
+    monkeypatch.setattr(
+        "fluctara.platform.email_verification_store.secrets.token_urlsafe",
+        lambda _size: "breach-reset-token-value",
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/password-reset/request",
+            json={"email": "breach-reset@example.test"},
+        ).status_code
+        == 202
+    )
+
+    with run_hibp_server("breached-new-secret") as server:
+        monkeypatch.setenv("FLUCTARA_HIBP_ENABLED", "true")
+        monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", server.range_url)
+        blocked = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": "breach-reset@example.test",
+                "token": "breach-reset-token-value",
+                "password": "breached-new-secret",
+            },
+        )
+
+    monkeypatch.delenv("FLUCTARA_HIBP_ENABLED", raising=False)
+    accepted = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "email": "breach-reset@example.test",
+            "token": "breach-reset-token-value",
+            "password": "safe-new-secret",
+        },
+    )
+
+    assert blocked.status_code == 400
+    assert blocked.json()["detail"] == "Choose a password not found in known breach data"
+    assert accepted.status_code == 200
 
 
 def test_password_reset_confirmation_rejects_context_mismatch(

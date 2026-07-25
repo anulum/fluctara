@@ -13,8 +13,10 @@ import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Any, cast
 
+import pytest
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
@@ -55,6 +57,23 @@ def test_create_app_succeeds() -> None:
     assert app is not None
 
 
+def test_create_app_fails_closed_without_production_auth_secret(
+    monkeypatch: MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from fluctara.server import create_app
+
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
+    monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
+
+    with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_SECRET"):
+        create_app()
+
+
 def test_create_app_has_routes() -> None:
     from fluctara.server import create_app
 
@@ -92,7 +111,7 @@ def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:
 
 def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> None:
     from fluctara.middleware.rate_limiter import RateLimiterMiddleware
-    from fluctara.server import create_app
+    from fluctara.server import _AUTH_RATE_LIMIT_PATHS, create_app
 
     monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
     monkeypatch.delenv("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", raising=False)
@@ -102,9 +121,27 @@ def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> No
         middleware
         for middleware in app.user_middleware
         if middleware.cls is cast(Any, RateLimiterMiddleware)
-        and middleware.kwargs.get("path_prefix") == "/api/v1/auth"
+        and middleware.kwargs.get("path_prefix") == _AUTH_RATE_LIMIT_PATHS
     )
     assert auth_limiter.kwargs["requests_per_window"] == 1000
+    assert auth_limiter.kwargs["global_requests_per_window"] == 10000
+
+
+def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPatch) -> None:
+    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+    from fluctara.server import _AUTH_RATE_LIMIT_PATHS, create_app
+
+    monkeypatch.delenv("FLUCTARA_DEV_MODE", raising=False)
+    monkeypatch.delenv("FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS", raising=False)
+    app = create_app()
+
+    auth_limiter = next(
+        middleware
+        for middleware in app.user_middleware
+        if middleware.cls is cast(Any, RateLimiterMiddleware)
+        and middleware.kwargs.get("path_prefix") == _AUTH_RATE_LIMIT_PATHS
+    )
+    assert auth_limiter.kwargs["global_requests_per_window"] == 100
 
 
 def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> None:

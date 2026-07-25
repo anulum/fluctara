@@ -17,6 +17,9 @@ from fluctara.config import (
     auth_secret,
     billing_db_path,
     db_path,
+    hibp_enabled,
+    hibp_range_url,
+    hibp_timeout_seconds,
     load_config,
     log_format_json,
     log_level,
@@ -157,7 +160,50 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
         load_config()
 
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     assert load_config().mail_db_path == "/var/lib/fluctara/mail.db"
+
+
+def test_production_mode_requires_explicit_auth_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "   ")
+
+    with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_SECRET"):
+        load_config()
+
+
+def test_hibp_config_defaults_and_explicit_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_HIBP_ENABLED", raising=False)
+    monkeypatch.delenv("FLUCTARA_HIBP_RANGE_URL", raising=False)
+    monkeypatch.delenv("FLUCTARA_HIBP_TIMEOUT_SECONDS", raising=False)
+    assert hibp_enabled() is False
+    assert hibp_range_url() == "https://api.pwnedpasswords.com/range"
+    assert hibp_timeout_seconds() == 3.0
+
+    monkeypatch.setenv("FLUCTARA_HIBP_ENABLED", "yes")
+    monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", "https://hibp-proxy.example/range/")
+    monkeypatch.setenv("FLUCTARA_HIBP_TIMEOUT_SECONDS", "1.5")
+    cfg = load_config()
+    assert cfg.hibp_enabled is True
+    assert cfg.hibp_range_url == "https://hibp-proxy.example/range"
+    assert cfg.hibp_timeout_seconds == 1.5
+
+
+def test_production_hibp_endpoint_requires_https(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
+    monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", "http://hibp-proxy.example/range")
+
+    with pytest.raises(RuntimeError, match="must use HTTPS"):
+        load_config()
 
 
 # --- Single-read-site field helpers (the os.environ-bypass fix) ------------------

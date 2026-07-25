@@ -63,6 +63,13 @@ _API_LICENSE = {
     "identifier": "AGPL-3.0-or-later",
 }
 
+_AUTH_RATE_LIMIT_PATHS = (
+    "/api/v1/auth/login",
+    "/api/v1/auth/register",
+    "/api/v1/auth/password-reset",
+    "/api/v1/auth/email/resend-verification",
+)
+
 
 class _AuthSecretProxy:
     """Legacy dynamic auth-secret adapter for older import sites."""
@@ -89,7 +96,7 @@ class _AuthSecretProxy:
 _AUTH_SECRET = cast(str, _AuthSecretProxy())
 
 
-if not _configured_auth_secret():
+if not _configured_auth_secret() and not is_production():
     import warnings
 
     warnings.warn(
@@ -189,6 +196,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.state.stream_token_ttl = cfg.stream_token_ttl_seconds
     dev_mode = os.environ.get("FLUCTARA_DEV_MODE", "") == "1"
     auth_rate_limit_default = 1000 if dev_mode else 10
+    auth_global_rate_limit_default = 10000 if dev_mode else 100
     auth_rate_window_default = 300
     # Review helpful-vote throttle: generous enough for any legitimate reader
     # (30 votes/min/IP), tight enough to make bulk vote-stuffing impractical.
@@ -209,10 +217,14 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(
         RateLimiterMiddleware,
         requests_per_window=_int_env("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", auth_rate_limit_default),
+        global_requests_per_window=_int_env(
+            "FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS",
+            auth_global_rate_limit_default,
+        ),
         window_seconds=_int_env(
             "FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS", auth_rate_window_default
         ),
-        path_prefix="/api/v1/auth",
+        path_prefix=_AUTH_RATE_LIMIT_PATHS,
         trusted_proxies=cfg.trusted_proxies,
     )
     app.add_middleware(

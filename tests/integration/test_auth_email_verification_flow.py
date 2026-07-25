@@ -22,6 +22,7 @@ from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
 from fluctara.platform.user_store_provider import reset_user_store
 from fluctara.server import create_app
+from tests.fixtures.hibp_server import run_hibp_server
 
 
 @pytest.fixture
@@ -57,6 +58,30 @@ def _register(client: TestClient, email: str = "verify@example.test") -> dict[st
     )
     assert response.status_code == 201
     return cast(dict[str, object], response.json())
+
+
+def test_registration_rejects_password_found_in_breach_data(
+    verification_client: tuple[TestClient, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, auth_db, _mail_db = verification_client
+    with run_hibp_server("supersecret1") as server:
+        monkeypatch.setenv("FLUCTARA_HIBP_ENABLED", "true")
+        monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", server.range_url)
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "breached@example.test",
+                "password": "supersecret1",
+                "display_name": "Blocked",
+            },
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Choose a password not found in known breach data"
+    if auth_db.exists():
+        with sqlite3.connect(auth_db) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
 
 
 def test_registration_queues_verification_mail_without_session(

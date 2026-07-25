@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-07-17 (v0.1.0). Codebase counts regenerated with
+> Last updated: 2026-07-26 (v0.2.0). Codebase counts regenerated with
 > `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -10,8 +10,8 @@
 - FastAPI server: 175 REST routers (2,084 operations), 15 WebSocket routers (25 endpoints)
 - 30 device integrations (EEG, HRV, fNIRS, CGM, wearables, biofeedback, haptics)
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)
-- 10,579 tests (9,969 Python + 610 Rust test functions), 90% coverage gate
-- Sphinx documentation (55 pages)
+- 10,610 tests (10,000 Python + 610 Rust test functions), 96% coverage gate
+- Sphinx documentation (56 pages)
 - GitHub Pages deploy with OpenAPI spec
 
 ## Delivered since the April snapshot (2026-04 → 2026-07)
@@ -28,19 +28,27 @@
 - Hardening: bandit medium+ CI gate, hash-locked CI dependency installs,
   token-scoped profile import and user-path isolation
 
-## v0.2.0 — Planned
+## v0.2.0 — Current
+
+Delivered:
+
+- Observability: OpenTelemetry traces, Prometheus metrics, and a Sentry-compatible error sink
+- Production transactional email
+- Production PostgreSQL support for the ORM layer
+- Redis-backed cross-worker WebSocket fan-out
+- Embeddable biometric-regulation SDK with raw-EEG stream observation
+
+Remaining:
 
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring
 - Performance benchmarks for all Rust crates
 - MkDocs migration (ecosystem consistency)
-- Observability: OpenTelemetry traces, Prometheus metrics, error sink
-- Transactional email on production
+- Auth hardening: asymmetric signing, persistent audit log, passkeys/WebAuthn, and OpenBao key storage
 
 ## v0.3.0 — Planned
 
-- Production PostgreSQL support
-- Horizontal scaling for WebSocket streams (Redis backplane)
-- Mobile SDK
+- TimescaleDB support for biometric time-series
+- Native iOS/Android SDK and client
 - FHIR R4 interoperability testing
 
 ---

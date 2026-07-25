@@ -81,7 +81,7 @@ class TestGateRoster:
 
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
         _, cmd, _ = preflight.COVERAGE_GATE
-        assert "--cov-fail-under=90" in " ".join(cmd)
+        assert "--cov-fail-under=96" in " ".join(cmd)
 
     def test_rust_gates_run_in_the_workspace(self) -> None:
         for _, _, cwd in preflight.RUST_GATES:
@@ -186,7 +186,7 @@ class TestMain:
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
         assert len(pytest_calls) == 1
-        assert "--cov-fail-under=90" in pytest_calls[0]
+        assert "--cov-fail-under=96" in pytest_calls[0]
 
     def test_cargo_present_appends_the_rust_gates(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

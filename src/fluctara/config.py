@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 def sibling_db_path(filename: str) -> str:
@@ -230,6 +231,46 @@ def redis_url() -> str | None:
     return os.environ.get("FLUCTARA_REDIS_URL")
 
 
+HIBP_RANGE_URL = "https://api.pwnedpasswords.com/range"
+
+
+def hibp_enabled() -> bool:
+    """Return whether password breach screening is enabled.
+
+    Screening is opt-in so development, tests, and offline deployments never
+    acquire an accidental network dependency.
+    """
+    return os.environ.get("FLUCTARA_HIBP_ENABLED", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+def hibp_range_url() -> str:
+    """Return the HIBP Pwned Passwords range endpoint.
+
+    A custom endpoint supports a controlled local protocol harness and an
+    operator-managed HTTPS proxy. Production refuses plaintext transport.
+    """
+    value = os.environ.get("FLUCTARA_HIBP_RANGE_URL", HIBP_RANGE_URL).rstrip("/")
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise RuntimeError("FLUCTARA_HIBP_RANGE_URL must be an absolute HTTP(S) URL")
+    if _production_mode() and parsed.scheme != "https":
+        raise RuntimeError("FLUCTARA_HIBP_RANGE_URL must use HTTPS in production")
+    return value
+
+
+def hibp_timeout_seconds() -> float:
+    """Return the bounded HIBP request timeout, defaulting to three seconds."""
+    try:
+        value = float(os.environ.get("FLUCTARA_HIBP_TIMEOUT_SECONDS", "3"))
+    except ValueError:
+        return 3.0
+    return value if value > 0 else 3.0
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -265,6 +306,9 @@ class FluctaraConfig:
     sentry_dsn: str | None = None
     otel_endpoint: str | None = None
     redis_url: str | None = None
+    hibp_enabled: bool = False
+    hibp_range_url: str = HIBP_RANGE_URL
+    hibp_timeout_seconds: float = 3.0
 
 
 def _default_origins() -> list[str]:
@@ -282,17 +326,27 @@ def load_config() -> FluctaraConfig:
     proxies_raw = os.environ.get("FLUCTARA_TRUSTED_PROXIES", "")
     proxies = frozenset(p.strip() for p in proxies_raw.split(",") if p.strip())
 
+    # Preserve the established production error order for auxiliary stores,
+    # then fail closed before any token secret can fall back to process-local
+    # ephemeral material.
+    configured_auth_db_path = auth_db_path()
+    configured_billing_db_path = billing_db_path()
+    configured_mail_db_path = mail_db_path()
+    configured_auth_secret = auth_secret()
+    if _production_mode() and not (configured_auth_secret and configured_auth_secret.strip()):
+        raise RuntimeError("FLUCTARA_AUTH_SECRET must be explicit in production")
+
     return FluctaraConfig(
         sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
         server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),  # nosec B104
         server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
         db_path=db_path(),
-        auth_db_path=auth_db_path(),
-        billing_db_path=billing_db_path(),
-        mail_db_path=mail_db_path(),
+        auth_db_path=configured_auth_db_path,
+        billing_db_path=configured_billing_db_path,
+        mail_db_path=configured_mail_db_path,
         log_level=log_level(),
         cors_origins=origins or _default_origins(),
-        auth_secret=auth_secret(),
+        auth_secret=configured_auth_secret,
         trusted_proxies=proxies,
         privacy_hmac_key=privacy_hmac_key(),
         phi_encryption_key=phi_encryption_key(),
@@ -302,4 +356,7 @@ def load_config() -> FluctaraConfig:
         sentry_dsn=sentry_dsn(),
         otel_endpoint=otel_endpoint(),
         redis_url=redis_url(),
+        hibp_enabled=hibp_enabled(),
+        hibp_range_url=hibp_range_url(),
+        hibp_timeout_seconds=hibp_timeout_seconds(),
     )

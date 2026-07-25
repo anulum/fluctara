@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import cast
 
+import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.platform.user_store_provider as provider
@@ -130,3 +131,27 @@ def test_health_not_blocked() -> None:
     client = _fresh_client()
     r = client.get("/health")
     assert r.status_code == 200
+
+
+def test_auth_aggregate_rate_limit_spans_client_ips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider.reset_user_store()
+    reset_mail_provider(close_store=True)
+    provider._store = UserStore(":memory:")
+    monkeypatch.setenv("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", "10")
+    monkeypatch.setenv("FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS", "2")
+    monkeypatch.setenv("FLUCTARA_TRUSTED_PROXIES", "testclient")
+    client = TestClient(create_app())
+    body = {"email": "missing@example.test", "password": "secret123"}
+
+    first = client.post("/api/v1/auth/login", json=body, headers={"X-Forwarded-For": "1.2.3.4"})
+    second = client.post("/api/v1/auth/login", json=body, headers={"X-Forwarded-For": "5.6.7.8"})
+    blocked = client.post(
+        "/api/v1/auth/login", json=body, headers={"X-Forwarded-For": "9.10.11.12"}
+    )
+
+    assert first.status_code == 401
+    assert second.status_code == 401
+    assert blocked.status_code == 429
+    assert blocked.headers["X-RateLimit-Scope"] == "global"

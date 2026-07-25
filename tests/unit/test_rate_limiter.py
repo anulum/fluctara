@@ -18,6 +18,7 @@ from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 
 def _make_app(
     max_requests: int = 5,
+    global_max_requests: int | None = None,
     prefix: str | tuple[str, ...] | None = None,
     trusted_proxies: frozenset[str] | None = None,
 ) -> FastAPI:
@@ -25,6 +26,7 @@ def _make_app(
     app.add_middleware(
         RateLimiterMiddleware,
         requests_per_window=max_requests,
+        global_requests_per_window=global_max_requests,
         window_seconds=60,
         path_prefix=prefix,
         trusted_proxies=trusted_proxies,
@@ -75,6 +77,36 @@ def test_rate_limit_headers_present() -> None:
     assert "X-RateLimit-Limit" in resp.headers
     assert resp.headers["X-RateLimit-Limit"] == "10"
     assert "X-RateLimit-Remaining" in resp.headers
+
+
+def test_aggregate_budget_is_shared_across_client_ips() -> None:
+    app = _make_app(
+        max_requests=10,
+        global_max_requests=2,
+        trusted_proxies=frozenset({"testclient"}),
+    )
+    client = TestClient(app)
+
+    assert client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 200
+    second = client.get("/test", headers={"X-Forwarded-For": "5.6.7.8"})
+    blocked = client.get("/test", headers={"X-Forwarded-For": "9.10.11.12"})
+
+    assert second.status_code == 200
+    assert second.headers["X-RateLimit-Global-Limit"] == "2"
+    assert second.headers["X-RateLimit-Global-Remaining"] == "0"
+    assert blocked.status_code == 429
+    assert blocked.headers["X-RateLimit-Scope"] == "global"
+
+
+def test_client_budget_reports_client_scope_before_aggregate_scope() -> None:
+    app = _make_app(max_requests=1, global_max_requests=10)
+    client = TestClient(app)
+    assert client.get("/test").status_code == 200
+
+    blocked = client.get("/test")
+
+    assert blocked.status_code == 429
+    assert blocked.headers["X-RateLimit-Scope"] == "client"
 
 
 def test_prefix_filter_only_matches() -> None:

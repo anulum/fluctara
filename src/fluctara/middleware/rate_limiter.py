@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Rate Limiter
-"""Per-IP rate limiting middleware with sliding window."""
+"""Per-IP and aggregate rate limiting middleware with sliding windows."""
 
 from __future__ import annotations
 
@@ -18,12 +18,17 @@ from starlette.responses import JSONResponse, Response
 
 
 class RateLimiterMiddleware(BaseHTTPMiddleware):
-    """Sliding-window rate limiter. Tracks per-IP request timestamps in memory.
+    """Sliding-window rate limiter with per-IP and optional aggregate budgets.
 
     ``path_prefix`` may be a single prefix or a tuple of prefixes; a tuple
     shares ONE per-IP budget across all its prefixes (one instance = one
     bucket map), which is the intent when several route families form a
     single abuse surface (e.g. the native and compat helpful-vote routes).
+
+    ``global_requests_per_window`` adds one budget shared by every client IP
+    reaching this middleware instance. Both budgets are in-memory and therefore
+    process-local; deployments with multiple API workers multiply the aggregate
+    capacity by their worker count.
     """
 
     def __init__(
@@ -31,16 +36,19 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         app: Any,
         *,
         requests_per_window: int = 120,
+        global_requests_per_window: int | None = None,
         window_seconds: int = 60,
         path_prefix: str | tuple[str, ...] | None = None,
         trusted_proxies: frozenset[str] | None = None,
     ) -> None:
         super().__init__(app)
         self._max = requests_per_window
+        self._global_max = global_requests_per_window
         self._window = window_seconds
         self._prefix = path_prefix
         self._trusted_proxies = trusted_proxies or frozenset()
         self._buckets: dict[str, list[float]] = {}
+        self._global_hits: list[float] = []
         self._last_sweep = 0.0
 
     def _sweep(self, now: float) -> None:
@@ -60,6 +68,17 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
             return forwarded.split(",")[0].strip()
         return direct_ip
 
+    def _limited_response(self, hits: list[float], now: float, scope: str) -> JSONResponse:
+        retry_after = int(self._window - (now - hits[0])) + 1
+        return JSONResponse(
+            {"detail": "Rate limit exceeded"},
+            status_code=429,
+            headers={
+                "Retry-After": str(retry_after),
+                "X-RateLimit-Scope": scope,
+            },
+        )
+
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if self._prefix and not request.url.path.startswith(self._prefix):
             return await call_next(request)
@@ -72,18 +91,23 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         hits = self._buckets.setdefault(ip, [])
         cutoff = now - self._window
         hits[:] = [t for t in hits if t > cutoff]
+        self._global_hits[:] = [t for t in self._global_hits if t > cutoff]
 
         if len(hits) >= self._max:
-            retry_after = int(self._window - (now - hits[0])) + 1
-            return JSONResponse(
-                {"detail": "Rate limit exceeded"},
-                status_code=429,
-                headers={"Retry-After": str(retry_after)},
-            )
+            return self._limited_response(hits, now, "client")
+        if self._global_max is not None and len(self._global_hits) >= self._global_max:
+            return self._limited_response(self._global_hits, now, "global")
 
         hits.append(now)
+        if self._global_max is not None:
+            self._global_hits.append(now)
         response: Response = await call_next(request)
         remaining = max(0, self._max - len(hits))
         response.headers["X-RateLimit-Limit"] = str(self._max)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
+        if self._global_max is not None:
+            response.headers["X-RateLimit-Global-Limit"] = str(self._global_max)
+            response.headers["X-RateLimit-Global-Remaining"] = str(
+                max(0, self._global_max - len(self._global_hits))
+            )
         return response

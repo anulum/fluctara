@@ -38,6 +38,7 @@ from fluctara.platform.auth import (
     new_refresh_token,
     verify_token,
 )
+from fluctara.platform.breach_check import BreachedPasswordError, ensure_password_not_breached
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.email_verification_service import EmailVerificationFlow
 from fluctara.platform.login_guard import LoginGuard
@@ -309,6 +310,10 @@ def _issue_session_with_login_alert(
 def register(req: RegisterRequest, response: Response) -> Any:
     """Create an unverified account and queue registration confirmation mail."""
     try:
+        ensure_password_not_breached(req.password)
+    except BreachedPasswordError:
+        raise HTTPException(400, "Choose a password not found in known breach data") from None
+    try:
         result = _verification_flow().register_user(
             email=req.email,
             display_name=req.display_name,
@@ -391,6 +396,10 @@ def request_password_reset(req: PasswordResetRequest) -> Any:
 @router.post("/password-reset/confirm")
 def confirm_password_reset(req: PasswordResetConfirmRequest, response: Response) -> Any:
     """Consume a password reset token, rotate the password, and clear sessions."""
+    try:
+        ensure_password_not_breached(req.password)
+    except BreachedPasswordError:
+        raise HTTPException(400, "Choose a password not found in known breach data") from None
     result = _account_recovery_flow().confirm_password_reset(
         email=req.email,
         raw_token=req.token,
