@@ -130,8 +130,15 @@ def _json_object(raw: bytes, *, label: str) -> dict[str, Any]:
             result[key] = value
         return result
 
+    def reject_non_finite(value: str) -> None:
+        raise ValueError(f"{label} contains non-finite number {value!r}")
+
     try:
-        value = json.loads(raw, object_pairs_hook=reject_duplicates)
+        value = json.loads(
+            raw,
+            object_pairs_hook=reject_duplicates,
+            parse_constant=reject_non_finite,
+        )
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"{label} must be a JSON object") from exc
     if not isinstance(value, dict):

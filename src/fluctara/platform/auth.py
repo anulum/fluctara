@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import secrets
 import time
 from typing import Any
@@ -20,6 +21,11 @@ from typing import Any
 from fluctara.config import auth_secret as _configured_auth_secret
 
 _EPHEMERAL_SECRET: str | None = None
+
+
+def _reject_non_finite_json(value: str) -> None:
+    """Reject the non-standard JSON NaN and infinity constants."""
+    raise ValueError(f"non-finite JSON number {value!r} is forbidden")
 
 
 def get_auth_secret() -> str:
@@ -156,7 +162,8 @@ def verify_token(
 
     parts = token.split(".")
     settings = load_token_signing_settings()
-    if len(parts) == 3:
+    is_v2 = len(parts) == 3
+    if is_v2:
         payload = verify_payload(token, settings)
         if payload is None:
             return None
@@ -169,7 +176,10 @@ def verify_token(
         if padding != 4:
             payload_b64 += "=" * padding
         try:
-            payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+            payload = json.loads(
+                base64.urlsafe_b64decode(payload_b64),
+                parse_constant=_reject_non_finite_json,
+            )
         except (ValueError, TypeError):
             # ValueError covers json.JSONDecodeError and base64 binascii.Error.
             return None
@@ -181,11 +191,18 @@ def verify_token(
     exp = payload.get("exp")
     # A signed-but-malformed payload (missing/wrong-typed claims) is rejected as
     # invalid (→ 401), never raised as a KeyError (→ 500).
-    if not isinstance(sub, str) or not isinstance(exp, int | float):
+    if (
+        not isinstance(sub, str)
+        or isinstance(exp, bool)
+        or not isinstance(exp, int | float)
+        or (isinstance(exp, float) and not math.isfinite(exp))
+    ):
         return None
     if exp < time.time():
         return None
     typ = payload.get("typ")
+    if is_v2 and not isinstance(typ, str):
+        return None
     typ_str = typ if isinstance(typ, str) else "access"
     # A token minted for a different purpose must not satisfy a typed request.
     if expected_type is not None and typ_str != expected_type:

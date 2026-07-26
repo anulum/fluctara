@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from fluctara.platform.token_signing import (
     TokenSigningConfigurationError,
+    TokenSigningSettings,
     load_token_signing_settings,
     sign_payload,
     validate_token_signing_configuration,
@@ -44,6 +45,27 @@ def _configure(
     return private, public
 
 
+def _manually_signed_payload(settings: TokenSigningSettings, payload_json: str) -> str:
+    """Sign exact payload JSON through the production Ed25519 key material."""
+    assert settings.private_key is not None
+    assert settings.active_kid is not None
+    header = _encoded(
+        json.dumps(
+            {
+                "alg": "EdDSA",
+                "kid": settings.active_kid,
+                "typ": "FLUCTARA",
+                "v": 2,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    )
+    payload = _encoded(payload_json.encode())
+    signature = _encoded(settings.private_key.sign(f"{header}.{payload}".encode()))
+    return f"{header}.{payload}.{signature}"
+
+
 def test_sign_and_verify_roundtrip_has_protected_kid(monkeypatch: pytest.MonkeyPatch) -> None:
     _configure(monkeypatch)
     settings = load_token_signing_settings()
@@ -54,6 +76,21 @@ def test_sign_and_verify_roundtrip_has_protected_kid(monkeypatch: pytest.MonkeyP
 
     assert header == {"alg": "EdDSA", "kid": "auth-2026-07", "typ": "FLUCTARA", "v": 2}
     assert verify_payload(token, settings) == {"sub": "user-1", "exp": 2_000_000_000}
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_correctly_signed_non_finite_payload_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+    constant: str,
+) -> None:
+    _configure(monkeypatch)
+    settings = load_token_signing_settings()
+    token = _manually_signed_payload(
+        settings,
+        f'{{"exp":{constant},"sub":"victim","typ":"access"}}',
+    )
+
+    assert verify_payload(token, settings) is None
 
 
 @pytest.mark.parametrize("part", [0, 1, 2])

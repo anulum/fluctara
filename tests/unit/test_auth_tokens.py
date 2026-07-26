@@ -24,6 +24,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from fluctara.platform.auth import create_token, verify_token
+from fluctara.platform.token_signing import load_token_signing_settings, sign_payload
 
 
 def _enable_ed25519(monkeypatch: pytest.MonkeyPatch, *, kid: str = "active") -> str:
@@ -87,6 +88,13 @@ def test_signed_payload_missing_or_wrong_claims_returns_none() -> None:
     assert verify_token(_signed(["not", "a", "dict"]), "secret") is None  # not an object
 
 
+@pytest.mark.parametrize("expiry", [float("nan"), float("inf"), float("-inf"), True])
+def test_legacy_signed_non_finite_or_boolean_expiry_is_rejected(expiry: float | bool) -> None:
+    token = _signed({"sub": "victim", "exp": expiry, "typ": "access"})
+
+    assert verify_token(token, "secret", expected_type="access") is None
+
+
 def test_expected_type_rejects_a_mismatched_token_type() -> None:
     # An ``mfa`` password-step challenge must not satisfy an ``access`` request
     # (token-type confusion), and vice versa.
@@ -148,6 +156,20 @@ def test_ed25519_roundtrip_uses_three_parts_and_ignores_hmac_secret(
     result = verify_token(token, "different-verifier-hmac-secret", expected_type="access")
     assert result is not None
     assert result["user_id"] == "asymmetric-user"
+
+
+@pytest.mark.parametrize("token_type", [None, 7, True])
+def test_ed25519_v2_requires_an_explicit_string_type(
+    monkeypatch: pytest.MonkeyPatch,
+    token_type: object,
+) -> None:
+    _enable_ed25519(monkeypatch)
+    payload: dict[str, object] = {"sub": "victim", "exp": int(time.time()) + 3600}
+    if token_type is not None:
+        payload["typ"] = token_type
+    token = sign_payload(payload, load_token_signing_settings())
+
+    assert verify_token(token, "unused", expected_type="access") is None
 
 
 def test_legacy_hmac_token_is_accepted_during_ed25519_window(
