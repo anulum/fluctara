@@ -9,12 +9,13 @@
 
 If its gate list drifts from ci.yml, or its fail-fast/flag logic breaks, a
 push discovers in CI what should have been caught locally. These tests pin
-the gate roster against the CI contract and exercise the runner logic with
-the subprocess boundary faked (the gates themselves are CI's job to run).
+the gate roster against the CI contract. Failure-order tests use controlled
+subprocess results; environment sanitisation crosses a real subprocess boundary.
 """
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -127,17 +128,28 @@ class TestRunGate:
         assert "FAIL  demo" in out
         assert "tail line" not in out
 
-    def test_session_db_vars_are_stripped_from_the_gate_env(
-        self, monkeypatch: pytest.MonkeyPatch
+    def test_session_vars_are_stripped_from_a_real_gate_subprocess(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ) -> None:
-        record: list[dict[str, Any]] = []
-        monkeypatch.setattr(subprocess, "run", _fake_run(record))
-        for var in preflight._SESSION_DB_VARS:
+        for var in preflight._SESSION_VARS:
             monkeypatch.setenv(var, "/tmp/leaked.db")
         monkeypatch.setenv("UNRELATED_VAR", "kept")
-        preflight.run_gate("demo", ["true"], preflight.ROOT)
-        env = record[0]["env"]
-        for var in preflight._SESSION_DB_VARS:
+        report = tmp_path / "subprocess-env.json"
+        script = (
+            "import json, os, pathlib, sys; "
+            "pathlib.Path(sys.argv[1]).write_text(json.dumps(dict(os.environ)))"
+        )
+
+        assert preflight.run_gate(
+            "environment sanitisation",
+            [sys.executable, "-c", script, str(report)],
+            preflight.ROOT,
+        )
+        env = json.loads(report.read_text())
+
+        for var in preflight._SESSION_VARS:
             assert var not in env
         assert env["UNRELATED_VAR"] == "kept"
 

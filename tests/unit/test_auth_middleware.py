@@ -16,9 +16,11 @@ application with a synchronous TestClient.
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -77,6 +79,20 @@ class TestAuthMiddleware:
         body = resp.json()
         assert body["user_id"] == "user42"
         assert body["tier"] == "free"
+
+    def test_ed25519_token_passes_with_public_verification(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        private = Ed25519PrivateKey.generate()
+        encoded = base64.urlsafe_b64encode(private.private_bytes_raw()).decode().rstrip("=")
+        monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", encoded)
+        monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_KID", "middleware")
+        token = create_token("ed-user", "not-used-for-ed25519")
+
+        resp = _client().get("/api/v1/data", headers={"Authorization": f"Bearer {token}"})
+
+        assert resp.status_code == 200
+        assert resp.json()["user_id"] == "ed-user"
 
     def test_mfa_challenge_token_is_rejected_as_a_session(self) -> None:
         # An ``mfa`` password-step challenge (issued before the second factor)

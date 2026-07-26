@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Auth Tokens
-"""Tests for HMAC-signed token creation and verification.
+"""Tests for auth token creation and verification during Ed25519 migration.
 
 Covers the create/verify round-trip, expiry rejection, signature tampering,
 wrong-secret rejection, the malformed-parts guard, and a payload that passes
@@ -20,7 +20,18 @@ import hmac
 import json
 import time
 
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 from fluctara.platform.auth import create_token, verify_token
+
+
+def _enable_ed25519(monkeypatch: pytest.MonkeyPatch, *, kid: str = "active") -> str:
+    private = Ed25519PrivateKey.generate()
+    encoded = base64.urlsafe_b64encode(private.private_bytes_raw()).decode().rstrip("=")
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", encoded)
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_KID", kid)
+    return encoded
 
 
 def test_roundtrip() -> None:
@@ -125,3 +136,65 @@ def test_payload_needing_no_base64_padding() -> None:
     result = verify_token(f"{payload_b64}.{sig}", secret)
     assert result is not None
     assert result["user_id"] in ("u", "us", "use", "user")
+
+
+def test_ed25519_roundtrip_uses_three_parts_and_ignores_hmac_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_ed25519(monkeypatch)
+    token = create_token("asymmetric-user", "mint-side-hmac-secret")
+
+    assert len(token.split(".")) == 3
+    result = verify_token(token, "different-verifier-hmac-secret", expected_type="access")
+    assert result is not None
+    assert result["user_id"] == "asymmetric-user"
+
+
+def test_legacy_hmac_token_is_accepted_during_ed25519_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_ed25519(monkeypatch)
+    legacy = _signed({"sub": "legacy-user", "exp": int(time.time()) + 3600})
+
+    assert verify_token(legacy, "secret", expected_type="access") is not None
+
+
+def test_legacy_hmac_token_is_rejected_after_window_closes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_ed25519(monkeypatch)
+    monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", "false")
+    legacy = _signed({"sub": "legacy-user", "exp": int(time.time()) + 3600})
+
+    assert verify_token(legacy, "secret", expected_type="access") is None
+
+
+def test_header_algorithm_cannot_redirect_into_hmac_verification(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    encoded_private = _enable_ed25519(monkeypatch)
+    token = create_token("user", "secret")
+    header_b64, payload_b64, _ = token.split(".")
+    header = json.loads(base64.urlsafe_b64decode(header_b64 + "=" * (-len(header_b64) % 4)))
+    header["alg"] = "HS256"
+    forged_header = (
+        base64.urlsafe_b64encode(json.dumps(header, sort_keys=True, separators=(",", ":")).encode())
+        .decode()
+        .rstrip("=")
+    )
+    private = Ed25519PrivateKey.from_private_bytes(
+        base64.urlsafe_b64decode(encoded_private + "=" * (-len(encoded_private) % 4))
+    )
+    signing_input = f"{forged_header}.{payload_b64}".encode()
+    valid_ed_signature = base64.urlsafe_b64encode(private.sign(signing_input)).decode().rstrip("=")
+
+    assert verify_token(f"{forged_header}.{payload_b64}.{valid_ed_signature}", "secret") is None
+
+
+def test_create_token_refuses_an_oversized_ed25519_subject(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_ed25519(monkeypatch)
+
+    with pytest.raises(ValueError, match="exceeds"):
+        create_token("x" * 4096, "secret")

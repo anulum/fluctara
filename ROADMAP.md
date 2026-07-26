@@ -43,7 +43,7 @@ Remaining:
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring
 - Performance benchmarks for all Rust crates
 - MkDocs migration (ecosystem consistency)
-- Auth hardening: asymmetric signing, persistent audit log, passkeys/WebAuthn, and OpenBao key storage
+- Auth hardening: persistent audit log, passkeys/WebAuthn, and OpenBao key storage
 
 ## v0.3.0 — Planned
 

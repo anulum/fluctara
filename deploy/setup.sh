@@ -61,6 +61,10 @@ chmod 750 "${LOG_DIR}"
 if [ ! -f "${ENV_FILE}" ]; then
     cat > "${ENV_FILE}" <<ENVEOF
 FLUCTARA_AUTH_SECRET=CHANGE_ME_GENERATE_WITH_openssl_rand_hex_32
+# Ed25519 rollout: add FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY and
+# FLUCTARA_TOKEN_SIGNING_KID after generating a protected key seed. Keep this
+# true until every legacy token has exceeded its maximum lifetime.
+FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC=true
 FLUCTARA_PRODUCTION=true
 FLUCTARA_DB_PATH=${DATA_DIR}/app.db
 FLUCTARA_DB_URL=sqlite:///${DATA_DIR}/app.db
@@ -77,7 +81,7 @@ FLUCTARA_PORT=8000
 ENVEOF
     chown root:fluctara "${ENV_FILE}"
     chmod 640 "${ENV_FILE}"
-    echo "!!! IMPORTANT: Edit ${ENV_FILE} and set FLUCTARA_AUTH_SECRET !!!"
+    echo "!!! IMPORTANT: Edit ${ENV_FILE}; set FLUCTARA_AUTH_SECRET and the Ed25519 token key !!!"
 fi
 
 # 9. Database migrations
@@ -195,7 +199,7 @@ echo ""
 echo "=== Setup Complete ==="
 echo ""
 echo "Next steps:"
-echo "  1. Edit ${ENV_FILE} — set FLUCTARA_AUTH_SECRET"
+echo "  1. Edit ${ENV_FILE} — set FLUCTARA_AUTH_SECRET and the Ed25519 token key"
 echo "  2. Run: systemctl restart fluctara"
 echo "  3. Point DNS: api.fluctara.com → $(curl -s ifconfig.me)"
 echo "  4. Run: certbot --nginx -d api.fluctara.com"

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Auth
-"""HMAC-signed token creation and verification."""
+"""Auth token creation and verification across the Ed25519 migration."""
 
 from __future__ import annotations
 
@@ -23,13 +23,18 @@ _EPHEMERAL_SECRET: str | None = None
 
 
 def get_auth_secret() -> str:
-    """The single auth-signing secret for the whole process.
+    """The shared legacy-token and MFA-encryption secret for the process.
 
     Returns ``FLUCTARA_AUTH_SECRET`` when set; otherwise one process-wide
-    ephemeral secret generated on first use. Because token minting
-    (login/register) and token verification (the auth middleware) both call
-    this, they always agree on the key — even with the env var unset in dev
-    (where tokens simply do not survive a restart).
+    ephemeral secret generated on first use. During the migration window,
+    HMAC token minting and verification agree on this key when Ed25519 is not
+    configured. MFA secret sealing also derives from it, so production keeps
+    this value explicit even after asymmetric token signing is enabled.
+
+    Returns
+    -------
+    str
+        Stable configured or process-ephemeral auth secret.
     """
     global _EPHEMERAL_SECRET
     env = _configured_auth_secret()
@@ -60,7 +65,39 @@ def create_token(
     ttl_s: int = 86400,
     token_type: str = "access",
 ) -> str:
+    """Mint an Ed25519 token, or a legacy HMAC token before activation.
+
+    Parameters
+    ----------
+    user_id
+        Subject identifier written to the signed payload.
+    secret
+        HMAC secret used only when no Ed25519 private key is configured.
+    ttl_s
+        Lifetime in seconds from the current wall-clock time.
+    token_type
+        Exact purpose claim, normally ``access`` or ``mfa``.
+
+    Returns
+    -------
+    str
+        Compact signed token.
+
+    Raises
+    ------
+    TokenSigningConfigurationError
+        If asymmetric signing configuration is malformed.
+    RuntimeError
+        If the legacy-HMAC migration flag is not a recognised boolean.
+    ValueError
+        If the signed payload cannot be represented within format limits.
+    """
+    from fluctara.platform.token_signing import load_token_signing_settings, sign_payload
+
     payload = {"sub": user_id, "exp": int(time.time()) + ttl_s, "typ": token_type}
+    settings = load_token_signing_settings()
+    if settings.signing_enabled:
+        return sign_payload(payload, settings)
     payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
     sig = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
     return f"{payload_b64}.{sig}"
@@ -85,28 +122,58 @@ def new_csrf_token() -> str:
 def verify_token(
     token: str, secret: str, expected_type: str | None = None
 ) -> dict[str, Any] | None:
-    """Verify an HMAC-signed token; optionally require an exact ``typ``.
+    """Verify an Ed25519 or migration-window HMAC token.
 
     ``expected_type`` closes token-type confusion: a token minted for one purpose
     (e.g. the short-lived ``mfa`` password-step challenge) must not be accepted
     where a full ``access`` session is required. Session consumers pass
     ``expected_type="access"``; the MFA challenge check passes ``"mfa"``. When it
     is ``None`` the type is unconstrained (the caller inspects ``typ`` itself).
+
+    Parameters
+    ----------
+    token
+        Compact token received from a request.
+    secret
+        Shared secret for legacy two-part HMAC verification.
+    expected_type
+        Required exact purpose claim, or ``None`` to leave it unconstrained.
+
+    Returns
+    -------
+    dict or None
+        Normalised ``user_id``, ``exp``, and ``typ`` claims when valid;
+        otherwise ``None``.
+
+    Raises
+    ------
+    TokenSigningConfigurationError
+        If asymmetric verification configuration is malformed.
+    RuntimeError
+        If the legacy-HMAC migration flag is not a recognised boolean.
     """
+    from fluctara.platform.token_signing import load_token_signing_settings, verify_payload
+
     parts = token.split(".")
-    if len(parts) != 2:
-        return None
-    payload_b64, sig = parts
-    expected = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig, expected):
-        return None
-    padding = 4 - len(payload_b64) % 4
-    if padding != 4:
-        payload_b64 += "=" * padding
-    try:
-        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-    except (ValueError, TypeError):
-        # ValueError covers json.JSONDecodeError and base64 binascii.Error.
+    settings = load_token_signing_settings()
+    if len(parts) == 3:
+        payload = verify_payload(token, settings)
+        if payload is None:
+            return None
+    elif len(parts) == 2 and settings.accept_legacy_hmac:
+        payload_b64, sig = parts
+        expected = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        padding = 4 - len(payload_b64) % 4
+        if padding != 4:
+            payload_b64 += "=" * padding
+        try:
+            payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+        except (ValueError, TypeError):
+            # ValueError covers json.JSONDecodeError and base64 binascii.Error.
+            return None
+    else:
         return None
     if not isinstance(payload, dict):
         return None

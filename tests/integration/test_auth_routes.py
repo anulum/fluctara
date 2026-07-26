@@ -8,9 +8,11 @@
 
 from __future__ import annotations
 
+import base64
 from typing import cast
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 import fluctara.platform.user_store_provider as provider
@@ -70,6 +72,25 @@ def test_login_returns_token() -> None:
     client = _fresh_client()
     _create_verified_user()
     assert "token" in _login(client)
+
+
+def test_login_mints_ed25519_token_consumed_by_authenticated_route(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    private = Ed25519PrivateKey.generate()
+    encoded = base64.urlsafe_b64encode(private.private_bytes_raw()).decode().rstrip("=")
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", encoded)
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_KID", "integration")
+    client = _fresh_client()
+    _create_verified_user()
+
+    login = _login(client)
+    token = cast(str, login["token"])
+    response = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert len(token.split(".")) == 3
+    assert response.status_code == 200
+    assert response.json()["email"] == "a@b.com"
 
 
 def test_unverified_login_requires_email_verification() -> None:

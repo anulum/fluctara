@@ -101,7 +101,8 @@ if not _configured_auth_secret() and not is_production():
 
     warnings.warn(
         "FLUCTARA_AUTH_SECRET not set — generating ephemeral secret. "
-        "Tokens will NOT survive restarts. Set this env var in production.",
+        "Legacy tokens and MFA secrets will NOT survive restarts. "
+        "Set this env var in production.",
         stacklevel=1,
     )
 
@@ -138,9 +139,29 @@ def _int_env(name: str, default: int) -> int:
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
+    """Build the configured Fluctara ASGI application.
+
+    Parameters
+    ----------
+    cors_origins
+        Optional explicit CORS origins overriding environment configuration.
+
+    Returns
+    -------
+    FastAPI
+        Fully wired application with routes, middleware, and lifespan hooks.
+
+    Raises
+    ------
+    RuntimeError
+        If production storage/auth configuration or token-signing configuration
+        fails closed during startup.
+    """
     from fluctara.logging import configure_logging
+    from fluctara.platform.token_signing import validate_token_signing_configuration
 
     cfg = load_config()
+    validate_token_signing_configuration()
     # Honour the configured level (FLUCTARA_LOG_LEVEL) instead of the hard default.
     configure_logging(level=cfg.log_level)
     # Error tracking — only imported and initialised when a DSN is configured, so

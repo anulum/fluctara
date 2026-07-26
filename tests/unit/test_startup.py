@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
@@ -71,6 +73,47 @@ def test_create_app_fails_closed_without_production_auth_secret(
     monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
 
     with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_SECRET"):
+        create_app()
+
+
+def test_create_app_fails_closed_on_partial_token_signing_config(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    from fluctara.server import create_app
+
+    private = Ed25519PrivateKey.generate()
+    encoded = base64.urlsafe_b64encode(private.private_bytes_raw()).decode().rstrip("=")
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", encoded)
+    monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_KID", raising=False)
+
+    with pytest.raises(RuntimeError, match="FLUCTARA_TOKEN_SIGNING_KID"):
+        create_app()
+
+
+def test_create_app_accepts_ed25519_with_legacy_window_closed(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    from fluctara.server import create_app
+
+    private = Ed25519PrivateKey.generate()
+    encoded = base64.urlsafe_b64encode(private.private_bytes_raw()).decode().rstrip("=")
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", encoded)
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_KID", "startup")
+    monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", "false")
+
+    assert create_app() is not None
+
+
+def test_create_app_rejects_closed_legacy_window_without_ed25519(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    from fluctara.server import create_app
+
+    monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", raising=False)
+    monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_KID", raising=False)
+    monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", "false")
+
+    with pytest.raises(RuntimeError, match="requires an active Ed25519"):
         create_app()
 
 

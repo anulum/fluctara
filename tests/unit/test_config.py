@@ -26,6 +26,10 @@ from fluctara.config import (
     mail_db_path,
     privacy_hmac_key,
     sibling_db_path,
+    token_accept_legacy_hmac,
+    token_signing_kid,
+    token_signing_private_key,
+    token_verify_keys,
 )
 
 
@@ -235,6 +239,44 @@ def test_auth_secret_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> No
     assert auth_secret() is None
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "s3cret")
     assert auth_secret() == "s3cret"
+
+
+def test_token_signing_helpers_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", raising=False)
+    monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_KID", raising=False)
+    monkeypatch.delenv("FLUCTARA_TOKEN_VERIFY_KEYS", raising=False)
+    assert token_signing_private_key() is None
+    assert token_signing_kid() is None
+    assert token_verify_keys() is None
+
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", "private")
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_KID", "active")
+    monkeypatch.setenv("FLUCTARA_TOKEN_VERIFY_KEYS", '{"old":"public"}')
+    assert token_signing_private_key() == "private"
+    assert token_signing_kid() == "active"
+    assert token_verify_keys() == '{"old":"public"}'
+
+
+@pytest.mark.parametrize("value", ["1", "true", "yes", "on", "TRUE"])
+def test_legacy_hmac_flag_true_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", value)
+    assert token_accept_legacy_hmac() is True
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no", "off", "FALSE"])
+def test_legacy_hmac_flag_false_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", value)
+    assert token_accept_legacy_hmac() is False
+
+
+def test_legacy_hmac_flag_defaults_true_and_rejects_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", raising=False)
+    assert token_accept_legacy_hmac() is True
+    monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", "sometimes")
+    with pytest.raises(RuntimeError, match="must be a boolean"):
+        token_accept_legacy_hmac()
 
 
 def test_privacy_hmac_key_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:

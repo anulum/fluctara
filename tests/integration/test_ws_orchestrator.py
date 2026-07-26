@@ -8,6 +8,10 @@
 
 from __future__ import annotations
 
+import base64
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 import fluctara.ws.orchestrator as ws_orch_mod
@@ -42,6 +46,23 @@ def test_ws_status() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "status"
         assert resp["state"] == "idle"
+
+
+def test_ws_status_accepts_ed25519_token_through_real_upgrade(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    private = Ed25519PrivateKey.generate()
+    encoded = base64.urlsafe_b64encode(private.private_bytes_raw()).decode().rstrip("=")
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", encoded)
+    monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_KID", "ws-integration")
+    token = create_token("ws-ed-user", "not-used-for-ed25519")
+
+    with _fresh_client().websocket_connect(f"/ws/orchestrator?token={token}") as ws:
+        ws.send_json({"action": "status"})
+        response = ws.receive_json()
+
+    assert response["type"] == "status"
+    assert response["state"] == "idle"
 
 
 def test_ws_start() -> None:

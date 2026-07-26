@@ -38,8 +38,24 @@ Environment Variables
      - Server bind port.
    * - ``FLUCTARA_AUTH_SECRET``
      - ephemeral dev secret
-     - Required in production so access, refresh, and MFA challenge tokens
-       survive restarts.
+     - Required in production for MFA-secret encryption and verification of
+       legacy HMAC auth tokens during the migration window.
+   * - ``FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY``
+     - unset (legacy HMAC minting)
+     - Raw 32-byte Ed25519 private seed encoded as unpadded URL-safe base64.
+       When set with a key ID, new access and MFA challenge tokens use Ed25519.
+   * - ``FLUCTARA_TOKEN_SIGNING_KID``
+     - unset
+     - Active key identifier (1--64 letters, digits, ``.``, ``_``, or ``-``)
+       placed in each protected token header.
+   * - ``FLUCTARA_TOKEN_VERIFY_KEYS``
+     - active public key derived locally
+     - Optional JSON object mapping retired or verify-only ``kid`` values to
+       raw 32-byte Ed25519 public keys in unpadded URL-safe base64.
+   * - ``FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC``
+     - ``true``
+     - Accept old two-part HMAC tokens during the bounded rotation window.
+       Set to ``false`` only after their maximum lifetime has elapsed.
 
 Database Configuration
 -----------------------
@@ -73,6 +89,45 @@ Auth state follows ``FLUCTARA_AUTH_DB_PATH``. When ``FLUCTARA_PRODUCTION=true``,
 ``FLUCTARA_AUTH_DB_PATH``, ``FLUCTARA_BILLING_DB_PATH``, and
 ``FLUCTARA_MAIL_DB_PATH`` must all be explicit; the service refuses implicit
 sibling database paths.
+
+Auth Token Signing and Rotation
+-------------------------------
+
+With no Ed25519 private key configured, Fluctara preserves legacy HMAC minting
+so an upgrade does not invalidate live sessions before an operator coordinates
+the fleet. Configure the private seed and ``kid`` together to begin minting the
+new three-part format. Startup rejects partial keys, malformed key maps, a
+public key that conflicts with the active private key, and disabling legacy
+verification before an Ed25519 signer exists.
+
+Generate the raw key material into a root-readable file rather than terminal or
+shell history output:
+
+.. code-block:: bash
+
+   umask 077
+   /opt/fluctara/app/.venv/bin/python - <<'PY' > /root/fluctara-token-key.env
+   import base64
+   from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+   key = Ed25519PrivateKey.generate()
+   encode = lambda raw: base64.urlsafe_b64encode(raw).decode().rstrip("=")
+   print("FLUCTARA_TOKEN_SIGNING_KID=auth-2026-07")
+   print("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY=" + encode(key.private_bytes_raw()))
+   print("PUBLIC_KEY=" + encode(key.public_key().public_bytes_raw()))
+   PY
+
+Copy the two ``FLUCTARA_*`` lines into the protected service environment. The
+``PUBLIC_KEY`` line is distribution material, not a service variable by itself;
+verification-only adapters receive it in a quoted map such as
+``FLUCTARA_TOKEN_VERIFY_KEYS='{"auth-2026-07":"<PUBLIC_KEY>"}'``.
+
+For rotation, retain the previous public key in ``FLUCTARA_TOKEN_VERIFY_KEYS``,
+install a new private seed and ``kid`` on minting services, distribute the new
+public key to verification-only adapters, and restart the coordinated fleet.
+Leave legacy HMAC acceptance enabled until at least the maximum old access/MFA
+token lifetime has passed; then set it to ``false`` and restart. Never distribute
+the private seed to verification-only adapters.
 
 Billing state follows ``FLUCTARA_BILLING_DB_PATH`` when it is set. When it is
 not set, checkout sessions, local subscriptions, invoices, granted-access

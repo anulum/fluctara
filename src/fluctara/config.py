@@ -109,13 +109,13 @@ def db_path() -> str:
 
 
 def auth_secret() -> str | None:
-    """Return the configured token-signing secret (``FLUCTARA_AUTH_SECRET``).
+    """Return the shared auth secret (``FLUCTARA_AUTH_SECRET``).
 
-    This is the single read site for the Bearer/token-signing secret. The
-    process-wide ephemeral fallback used when the variable is unset lives in
-    :func:`fluctara.platform.auth.get_auth_secret`, which delegates here; keeping the
-    environment read in one place stops the config object and the auth layer from
-    drifting onto two different sources.
+    This secret remains the key-derivation input for stored MFA secrets and the
+    verifier for migration-window HMAC tokens. New auth tokens use the separate
+    Ed25519 configuration when it is present. The process-wide ephemeral fallback
+    used when this variable is unset lives in
+    :func:`fluctara.platform.auth.get_auth_secret`.
 
     Returns
     -------
@@ -124,6 +124,64 @@ def auth_secret() -> str | None:
         layer substitutes a per-process ephemeral secret).
     """
     return os.environ.get("FLUCTARA_AUTH_SECRET")
+
+
+def token_signing_private_key() -> str | None:
+    """Return the raw-base64 Ed25519 private seed used to mint auth tokens.
+
+    Returns
+    -------
+    str or None
+        Configured private seed, or ``None`` when asymmetric minting is disabled.
+    """
+    return os.environ.get("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY")
+
+
+def token_signing_kid() -> str | None:
+    """Return the active Ed25519 key identifier placed in protected headers.
+
+    Returns
+    -------
+    str or None
+        Configured active key identifier, or ``None`` when absent.
+    """
+    return os.environ.get("FLUCTARA_TOKEN_SIGNING_KID")
+
+
+def token_verify_keys() -> str | None:
+    """Return the JSON ``kid`` to Ed25519-public-key verification map.
+
+    Returns
+    -------
+    str or None
+        Raw JSON configuration, or ``None`` when no additional keys are set.
+    """
+    return os.environ.get("FLUCTARA_TOKEN_VERIFY_KEYS")
+
+
+def token_accept_legacy_hmac() -> bool:
+    """Return whether legacy two-part HMAC auth tokens remain accepted.
+
+    The migration window defaults open so deploying the asymmetric-capable
+    release does not invalidate existing sessions. Operators close it
+    explicitly after the maximum old-token lifetime has elapsed.
+
+    Returns
+    -------
+    bool
+        Whether the legacy HMAC verifier is enabled.
+
+    Raises
+    ------
+    RuntimeError
+        If the environment value is not a recognised boolean.
+    """
+    raw = os.environ.get("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", "true").strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise RuntimeError("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC must be a boolean (true/false)")
 
 
 def privacy_hmac_key() -> str | None:

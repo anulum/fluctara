@@ -30,13 +30,21 @@ ROOT = Path(__file__).resolve().parent.parent
 _PY = sys.executable
 _RUST_WORKSPACE = ROOT / "fluctara-rs"
 
-# Test-scoped database paths leaking in from an interactive session make
-# suite runs stateful; the CI runners never have them set.
-_SESSION_DB_VARS = (
+# Host database and token-signing settings leaking from an interactive service
+# shell make suite runs stateful or silently change the token format; CI runners
+# never have them set.
+_SESSION_VARS = (
     "FLUCTARA_AUTH_DB_PATH",
     "FLUCTARA_ORM_DB_PATH",
     "FLUCTARA_MAIL_DB_PATH",
     "FLUCTARA_DB_PATH",
+    # Token-format tests pin both migration branches. An operator's active
+    # signing environment must not silently switch the whole local suite to
+    # Ed25519 or close the legacy window underneath legacy-format fixtures.
+    "FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY",
+    "FLUCTARA_TOKEN_SIGNING_KID",
+    "FLUCTARA_TOKEN_VERIFY_KEYS",
+    "FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC",
 )
 
 STATIC_GATES: list[tuple[str, list[str], Path]] = [
@@ -107,7 +115,7 @@ RUST_GATES: list[tuple[str, list[str], Path]] = [
 def run_gate(name: str, cmd: list[str], cwd: Path) -> bool:
     """Run one gate command, print PASS/FAIL with timing, return success."""
     env = os.environ.copy()
-    for var in _SESSION_DB_VARS:
+    for var in _SESSION_VARS:
         env.pop(var, None)
 
     t0 = time.monotonic()
