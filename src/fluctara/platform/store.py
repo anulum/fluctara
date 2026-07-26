@@ -22,6 +22,10 @@ from typing import Any, cast
 
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
+from fluctara.platform.passkey_records import (
+    ensure_passkey_schema,
+    rotate_passkey_security_epoch,
+)
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 _CREATE_USERS = """
@@ -202,15 +206,29 @@ class UserStore:
         return self.get_user(user_id)
 
     def update_password(self, user_id: str, password: str) -> User | None:
-        """Replace a user's password hash and return the updated account."""
+        """Replace a password and revoke pending credential registrations.
+
+        The password hash, passkey security epoch, and deletion of every
+        outstanding registration challenge share one immediate SQLite
+        transaction. Any failure rolls the whole recovery boundary back.
+        """
+        password_hash = hash_password(password)
         conn = self._get_conn()
-        cur = conn.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            (hash_password(password), user_id),
-        )
-        conn.commit()
-        if cur.rowcount == 0:
-            return None
+        ensure_passkey_schema(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                (password_hash, user_id),
+            )
+            if cur.rowcount == 0:
+                conn.rollback()
+                return None
+            rotate_passkey_security_epoch(conn, user_id)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         return self.get_user(user_id)
 
     def mark_email_verified(self, user_id: str, verified_at: str | None = None) -> User | None:

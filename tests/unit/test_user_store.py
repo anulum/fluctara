@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from fluctara.platform.passkey_store import PasskeyStore
 from fluctara.platform.store import UserStore, _ensure_users_schema
 
 
@@ -192,6 +193,44 @@ def test_update_password_folds_lookup_and_reverifies(tmp_path: Path) -> None:
     assert s.update_password(u.id, "new-pass") is not None
     assert s.verify_password("PWD@example.com", "new-pass") is not None
     assert s.verify_password("pwd@example.com", "old-pass") is None
+
+
+def test_update_password_atomically_rotates_passkey_epoch(tmp_path: Path) -> None:
+    """Password mutation and registration revocation share one SQLite commit."""
+    db_path = tmp_path / "auth.db"
+    users = UserStore(db_path)
+    passkeys = PasskeyStore(db_path)
+    user = users.create_user("epoch@example.test", "Epoch", "old-pass")
+    ceremony_token, _ = passkeys.begin_challenge("registration", user.id, now=100)
+
+    assert users.update_password(user.id, "new-pass") is not None
+
+    assert users.verify_password(user.email, "old-pass") is None
+    assert users.verify_password(user.email, "new-pass") is not None
+    assert passkeys.security_epoch(user.id) == 1
+    assert passkeys.consume_challenge(ceremony_token, "registration", now=101) is None
+
+
+def test_epoch_write_failure_rolls_password_and_challenge_back(tmp_path: Path) -> None:
+    """An epoch-store outage cannot leave a changed password with a live ceremony."""
+    db_path = tmp_path / "auth.db"
+    users = UserStore(db_path)
+    passkeys = PasskeyStore(db_path)
+    user = users.create_user("rollback@example.test", "Rollback", "old-pass")
+    ceremony_token, _ = passkeys.begin_challenge("registration", user.id, now=100)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER abort_epoch_insert BEFORE INSERT ON passkey_security_epochs "
+            "BEGIN SELECT RAISE(ABORT, 'epoch unavailable'); END"
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="epoch unavailable"):
+        users.update_password(user.id, "new-pass")
+
+    assert users.verify_password(user.email, "old-pass") is not None
+    assert users.verify_password(user.email, "new-pass") is None
+    assert passkeys.security_epoch(user.id) == 0
+    assert passkeys.consume_challenge(ceremony_token, "registration", now=101) is not None
 
 
 def test_schema_migration_keeps_colliding_legacy_rows(tmp_path: Path) -> None:

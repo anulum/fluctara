@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 import fluctara.platform.user_store_provider as provider
 from fluctara.config import load_config, webauthn_origin, webauthn_rp_id, webauthn_rp_name
 from fluctara.mail.provider import reset_mail_provider
+from fluctara.platform.account_recovery_service import PASSWORD_RESET_PURPOSE
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 
@@ -221,6 +222,76 @@ def test_real_registration_list_and_owner_scoped_delete() -> None:
     assert client.get(
         "/api/v1/auth/passkeys", headers={"Authorization": f"Bearer {token}"}
     ).json() == {"passkeys": []}
+
+
+def test_password_reset_revokes_started_real_registration_ceremony(tmp_path: Path) -> None:
+    """A pre-reset P-256 ceremony cannot establish durable post-reset access."""
+    user_id = _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    compromised_access = _login(client)
+    started = client.post(
+        "/api/v1/auth/passkeys/registration/options",
+        headers={"Authorization": f"Bearer {compromised_access}"},
+        json={"password": "secret123"},
+    )
+    assert started.status_code == 200
+    credential_id = b"must-not-survive-reset"
+    credential = _registration_credential(
+        started.json()["options"],
+        ec.generate_private_key(ec.SECP256R1()),
+        credential_id,
+    )
+    issued = provider.get_email_verification_store().issue(
+        user_id=user_id,
+        email="alice@example.test",
+        purpose=PASSWORD_RESET_PURPOSE,
+    )
+
+    reset = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "email": "alice@example.test",
+            "token": issued.raw_token,
+            "password": "new-secret-456",
+        },
+    )
+    assert reset.status_code == 200, reset.text
+    rejected = client.post(
+        "/api/v1/auth/passkeys/registration/verify",
+        headers={"Authorization": f"Bearer {compromised_access}"},
+        json={
+            "ceremony_token": started.json()["ceremony_token"],
+            "credential": credential,
+            "label": "Attacker credential",
+        },
+    )
+
+    assert rejected.status_code == 400
+    assert rejected.json()["detail"] == "Invalid or expired passkey ceremony"
+    with sqlite3.connect(tmp_path / "auth.db") as conn:
+        credential_count = conn.execute(
+            "SELECT COUNT(*) FROM passkey_credentials WHERE credential_id = ?",
+            (credential_id,),
+        ).fetchone()[0]
+        challenge_count = conn.execute(
+            "SELECT COUNT(*) FROM passkey_challenges "
+            "WHERE user_id = ? AND purpose = 'registration'",
+            (user_id,),
+        ).fetchone()[0]
+        epoch = conn.execute(
+            "SELECT security_epoch FROM passkey_security_epochs WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()[0]
+    assert credential_count == 0
+    assert challenge_count == 0
+    assert epoch == 1
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "alice@example.test", "password": "new-secret-456"},
+        ).status_code
+        == 200
+    )
 
 
 def test_real_passwordless_passkey_issues_session_consumed_by_me() -> None:

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -46,6 +47,7 @@ def test_challenge_is_random_purpose_bound_and_one_use() -> None:
     assert consumed is not None
     assert consumed.user_id == "user-1"
     assert consumed.challenge == challenge
+    assert consumed.security_epoch == 0
     assert store.consume_challenge(token, "registration", now=101) is None
 
 
@@ -81,11 +83,131 @@ def test_concurrent_challenge_consumers_have_exactly_one_winner() -> None:
 
 @pytest.mark.parametrize(
     ("purpose", "user_id"),
-    [("unknown", "user-1"), ("registration", ""), ("registration", "x" * 129)],
+    [
+        ("unknown", "user-1"),
+        ("registration", None),
+        ("registration", ""),
+        ("registration", "x" * 129),
+    ],
 )
-def test_invalid_challenge_inputs_are_rejected(purpose: str, user_id: str) -> None:
+def test_invalid_challenge_inputs_are_rejected(purpose: str, user_id: str | None) -> None:
     with pytest.raises(ValueError):
         PasskeyStore().begin_challenge(purpose, user_id)
+
+
+def test_security_epoch_rotation_invalidates_only_owned_registration_challenges() -> None:
+    store = PasskeyStore()
+    owned, _ = store.begin_challenge("registration", "user-1", now=100)
+    foreign, _ = store.begin_challenge("registration", "user-2", now=100)
+    authentication, _ = store.begin_challenge("authentication", "user-1", now=100)
+
+    assert store.security_epoch("user-1") == 0
+    assert store.rotate_security_epoch("user-1") == 1
+    assert store.security_epoch("user-1") == 1
+    assert store.consume_challenge(owned, "registration", now=101) is None
+    assert store.consume_challenge(foreign, "registration", now=101) is not None
+    auth_result = store.consume_challenge(authentication, "authentication", now=101)
+    assert auth_result is not None
+    assert auth_result.security_epoch is None
+
+    replacement, _ = store.begin_challenge(
+        "registration",
+        "user-1",
+        now=102,
+        expected_security_epoch=1,
+    )
+    replacement_result = store.consume_challenge(replacement, "registration", now=103)
+    assert replacement_result is not None
+    assert replacement_result.security_epoch == 1
+
+
+def test_registration_start_rejects_an_intervening_epoch_rotation() -> None:
+    store = PasskeyStore()
+    observed = store.security_epoch("user-1")
+    store.rotate_security_epoch("user-1")
+
+    with pytest.raises(ValueError, match="epoch changed"):
+        store.begin_challenge(
+            "registration",
+            "user-1",
+            expected_security_epoch=observed,
+        )
+    with pytest.raises(ValueError, match="invalid expected"):
+        store.begin_challenge(
+            "registration",
+            "user-1",
+            expected_security_epoch=-1,
+        )
+
+
+@pytest.mark.parametrize("user_id", ["", "x" * 129])
+def test_invalid_security_epoch_user_is_rejected(user_id: str) -> None:
+    store = PasskeyStore()
+    with pytest.raises(ValueError, match="security-epoch user"):
+        store.security_epoch(user_id)
+    with pytest.raises(ValueError, match="security-epoch user"):
+        store.rotate_security_epoch(user_id)
+
+
+def test_epoch_rotation_rolls_back_without_losing_challenge() -> None:
+    store = PasskeyStore()
+    token, _ = store.begin_challenge("registration", "user-1", now=100)
+    store._conn().execute(
+        "CREATE TRIGGER abort_epoch_insert BEFORE INSERT ON passkey_security_epochs "
+        "BEGIN SELECT RAISE(ABORT, 'epoch-stop'); END"
+    )
+    store._conn().commit()
+
+    with pytest.raises(sqlite3.IntegrityError, match="epoch-stop"):
+        store.rotate_security_epoch("user-1")
+
+    store._conn().execute("DROP TRIGGER abort_epoch_insert")
+    store._conn().commit()
+    assert store.security_epoch("user-1") == 0
+    assert store.consume_challenge(token, "registration", now=101) is not None
+
+
+@pytest.mark.parametrize("stored", ["corrupt", -1])
+def test_corrupt_security_epoch_fails_closed(stored: object) -> None:
+    store = PasskeyStore()
+    store._conn().execute(
+        "INSERT INTO passkey_security_epochs (user_id, security_epoch) VALUES ('user-1', ?)",
+        (stored,),
+    )
+    store._conn().commit()
+
+    with pytest.raises(RuntimeError, match="stored passkey security epoch"):
+        store.security_epoch("user-1")
+
+
+def test_security_epoch_refuses_sqlite_integer_overflow() -> None:
+    store = PasskeyStore()
+    store._conn().execute(
+        "INSERT INTO passkey_security_epochs (user_id, security_epoch) VALUES ('user-1', ?)",
+        ((1 << 63) - 1,),
+    )
+    store._conn().commit()
+
+    with pytest.raises(OverflowError, match="epoch exhausted"):
+        store.rotate_security_epoch("user-1")
+
+
+def test_legacy_unbound_registration_challenge_fails_closed(tmp_path: Path) -> None:
+    db_path = tmp_path / "legacy-auth.db"
+    token = "legacy-registration-token"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE passkey_challenges ("
+            "token_hash BLOB PRIMARY KEY, purpose TEXT NOT NULL, user_id TEXT, "
+            "challenge BLOB NOT NULL, expires_at INTEGER NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO passkey_challenges VALUES (?, 'registration', 'user-1', ?, 500)",
+            (hashlib.sha256(token.encode("utf-8")).digest(), b"legacy-challenge"),
+        )
+
+    store = PasskeyStore(db_path)
+    assert store.consume_challenge(token, "registration", now=100) is None
 
 
 def test_invalid_consume_inputs_do_not_raise() -> None:

@@ -47,7 +47,8 @@ from fluctara.api.v1.auth import (
 )
 from fluctara.config import webauthn_origin, webauthn_rp_id, webauthn_rp_name
 from fluctara.platform.email_identity import normalise_email
-from fluctara.platform.passkey_store import PasskeyCredential, PasskeyStore
+from fluctara.platform.passkey_records import PasskeyCredential
+from fluctara.platform.passkey_store import PasskeyStore
 from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import get_passkey_store, get_user_store
 
@@ -131,6 +132,7 @@ def registration_options(req: PasskeyRegistrationOptionsRequest, request: Reques
         raise HTTPException(404, "User not found") from None
     if user.email_verified_at is None:
         raise HTTPException(403, "Email verification required") from None
+    security_epoch = _passkeys().security_epoch(user_id)
     if _users().verify_password(user.email, req.password) is None:
         _audit_event(
             request,
@@ -140,7 +142,21 @@ def registration_options(req: PasskeyRegistrationOptionsRequest, request: Reques
             metadata={"reason": "reauthentication_failed"},
         )
         raise HTTPException(401, "Password reauthentication failed") from None
-    token, challenge = _passkeys().begin_challenge("registration", user_id)
+    try:
+        token, challenge = _passkeys().begin_challenge(
+            "registration",
+            user_id,
+            expected_security_epoch=security_epoch,
+        )
+    except ValueError:
+        _audit_event(
+            request,
+            "passkey_registration_failed",
+            "denied",
+            user_id=user_id,
+            metadata={"reason": "security_epoch_changed"},
+        )
+        raise HTTPException(409, "Account security state changed; reauthenticate") from None
     options = generate_registration_options(
         rp_id=webauthn_rp_id(),
         rp_name=webauthn_rp_name(),

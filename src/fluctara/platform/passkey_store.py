@@ -23,6 +23,8 @@ from fluctara.platform.passkey_records import (
     PasskeyCredential,
     credential_from_row,
     ensure_passkey_schema,
+    passkey_security_epoch,
+    rotate_passkey_security_epoch,
 )
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
@@ -64,30 +66,57 @@ class PasskeyStore:
         user_id: str | None,
         *,
         now: int | None = None,
+        expected_security_epoch: int | None = None,
     ) -> tuple[str, bytes]:
-        """Persist and return an opaque one-use ceremony token plus challenge."""
+        """Persist and return an opaque one-use ceremony token plus challenge.
+
+        Registration callers may provide the epoch observed before fresh
+        password verification. The transaction rejects an intervening password
+        reset rather than binding the ceremony to the newly rotated epoch.
+        """
         if purpose not in _PURPOSES:
             raise ValueError("unknown passkey challenge purpose")
         if user_id is not None and (not user_id or len(user_id) > 128):
             raise ValueError("invalid passkey challenge user")
+        if purpose == "registration" and user_id is None:
+            raise ValueError("registration challenge requires a user")
+        if expected_security_epoch is not None and expected_security_epoch < 0:
+            raise ValueError("invalid expected passkey security epoch")
         issued_at = int(time.time()) if now is None else now
         token = secrets.token_urlsafe(32)
         challenge = os.urandom(32)
         with self._lock:
             conn = self._conn()
-            conn.execute("DELETE FROM passkey_challenges WHERE expires_at < ?", (issued_at,))
-            conn.execute(
-                "INSERT INTO passkey_challenges "
-                "(token_hash, purpose, user_id, challenge, expires_at) VALUES (?, ?, ?, ?, ?)",
-                (
-                    hashlib.sha256(token.encode("ascii")).digest(),
-                    purpose,
-                    user_id,
-                    challenge,
-                    issued_at + PASSKEY_CHALLENGE_TTL_S,
-                ),
-            )
-            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                security_epoch = (
+                    passkey_security_epoch(conn, user_id)
+                    if purpose == "registration" and user_id is not None
+                    else None
+                )
+                if (
+                    expected_security_epoch is not None
+                    and security_epoch != expected_security_epoch
+                ):
+                    raise ValueError("passkey security epoch changed")
+                conn.execute("DELETE FROM passkey_challenges WHERE expires_at < ?", (issued_at,))
+                conn.execute(
+                    "INSERT INTO passkey_challenges "
+                    "(token_hash, purpose, user_id, challenge, expires_at, security_epoch) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        hashlib.sha256(token.encode("ascii")).digest(),
+                        purpose,
+                        user_id,
+                        challenge,
+                        issued_at + PASSKEY_CHALLENGE_TTL_S,
+                        security_epoch,
+                    ),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
         return token, challenge
 
     def consume_challenge(
@@ -101,30 +130,72 @@ class PasskeyStore:
         if purpose not in _PURPOSES or not token or len(token) > 256:
             return None
         checked_at = int(time.time()) if now is None else now
+        token_hash = hashlib.sha256(token.encode("utf-8")).digest()
         with self._lock:
             conn = self._conn()
             conn.execute("BEGIN IMMEDIATE")
             try:
                 row = conn.execute(
-                    "SELECT purpose, user_id, challenge, expires_at FROM passkey_challenges "
+                    "SELECT purpose, user_id, challenge, expires_at, security_epoch "
+                    "FROM passkey_challenges "
                     "WHERE token_hash = ?",
-                    (hashlib.sha256(token.encode("utf-8")).digest(),),
+                    (token_hash,),
                 ).fetchone()
                 conn.execute(
                     "DELETE FROM passkey_challenges WHERE token_hash = ?",
-                    (hashlib.sha256(token.encode("utf-8")).digest(),),
+                    (token_hash,),
                 )
+                valid_epoch = True
+                if row is not None and row["purpose"] == "registration":
+                    stored_user = row["user_id"]
+                    stored_epoch = row["security_epoch"]
+                    valid_epoch = (
+                        isinstance(stored_user, str)
+                        and isinstance(stored_epoch, int)
+                        and not isinstance(stored_epoch, bool)
+                        and stored_epoch == passkey_security_epoch(conn, stored_user)
+                    )
                 conn.commit()
             except Exception:
                 conn.rollback()
                 raise
-        if row is None or row["purpose"] != purpose or int(row["expires_at"]) < checked_at:
+        if (
+            row is None
+            or row["purpose"] != purpose
+            or int(row["expires_at"]) < checked_at
+            or not valid_epoch
+        ):
             return None
         return PasskeyChallenge(
             purpose=str(row["purpose"]),
             user_id=str(row["user_id"]) if row["user_id"] is not None else None,
             challenge=bytes(row["challenge"]),
+            security_epoch=(
+                int(row["security_epoch"]) if row["security_epoch"] is not None else None
+            ),
         )
+
+    def security_epoch(self, user_id: str) -> int:
+        """Return the epoch that binds new registration ceremonies."""
+        if not user_id or len(user_id) > 128:
+            raise ValueError("invalid passkey security-epoch user")
+        with self._lock:
+            return passkey_security_epoch(self._conn(), user_id)
+
+    def rotate_security_epoch(self, user_id: str) -> int:
+        """Atomically rotate an epoch and invalidate registration ceremonies."""
+        if not user_id or len(user_id) > 128:
+            raise ValueError("invalid passkey security-epoch user")
+        with self._lock:
+            conn = self._conn()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                rotated = rotate_passkey_security_epoch(conn, user_id)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return rotated
 
     def add_credential(
         self,

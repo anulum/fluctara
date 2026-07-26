@@ -49,8 +49,9 @@ Endpoints
      - ``/password-reset/confirm``
      - ``PasswordResetConfirmRequest``
      - Consume a single-use password reset token, update the password, revoke
-       stored refresh sessions, queue a password-changed security notice, and
-       clear browser session cookies.
+       stored refresh sessions, atomically rotate the passkey-registration
+       security epoch and invalidate pending registration ceremonies, queue a
+       password-changed security notice, and clear browser session cookies.
    * - GET
      - ``/me``
      - —
@@ -168,6 +169,14 @@ label—never an authenticator private key. Signature-counter updates use a
 compare-and-swap write so racing non-zero-counter assertions cannot both
 advance the stored state. Passkey registration and authentication endpoints
 share the existing per-IP and process-aggregate authentication throttle.
+
+Registration ceremonies also capture the account's revocable security epoch.
+Fresh password verification observes that epoch before issuing options, and
+the final ceremony transaction requires it to remain current. Password changes
+advance the epoch and delete all outstanding registration challenges in the
+same immediate SQLite transaction as the password-hash update. Consequently, a
+ceremony started with a compromised pre-reset session cannot add a credential
+after account recovery; an epoch-store failure rolls the password update back.
 
 ``FLUCTARA_WEBAUTHN_RP_ID`` and ``FLUCTARA_WEBAUTHN_ORIGIN`` define the trust
 boundary and are mandatory in production. Outside local development the origin
