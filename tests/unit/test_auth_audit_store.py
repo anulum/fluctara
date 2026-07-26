@@ -118,6 +118,56 @@ def test_deleting_an_event_breaks_the_next_chain_link(tmp_path: Path) -> None:
     assert integrity.first_invalid_sequence == second.sequence
 
 
+def test_negative_sequence_renumbering_is_detected(tmp_path: Path) -> None:
+    db_path = tmp_path / "auth.db"
+    store = _store(db_path)
+    store.append("login_failed", "failure")
+    store.append("login_failed", "locked")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE auth_audit_events SET sequence = sequence - 3")
+        conn.commit()
+
+    integrity = store.verify_integrity()
+
+    assert integrity.valid is False
+    assert integrity.verified_events == 0
+    assert integrity.first_invalid_sequence == -2
+
+
+def test_sequence_gap_is_detected_and_blocks_further_appends(tmp_path: Path) -> None:
+    db_path = tmp_path / "auth.db"
+    store = _store(db_path)
+    store.append("login_failed", "failure")
+    store.append("login_failed", "locked")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE auth_audit_events SET sequence = 4 WHERE sequence = 2")
+        conn.commit()
+
+    integrity = store.verify_integrity()
+
+    assert integrity.valid is False
+    assert integrity.verified_events == 1
+    assert integrity.first_invalid_sequence == 4
+    with pytest.raises(RuntimeError, match="positive and contiguous"):
+        store.append("login_failed", "failure")
+
+
+def test_positive_sequence_shift_is_detected(tmp_path: Path) -> None:
+    db_path = tmp_path / "auth.db"
+    store = _store(db_path)
+    store.append("login_failed", "failure")
+    store.append("login_failed", "locked")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE auth_audit_events SET sequence = sequence + 10")
+        conn.commit()
+
+    integrity = store.verify_integrity()
+
+    assert integrity.valid is False
+    assert integrity.verified_events == 0
+    assert integrity.first_invalid_sequence == 11
+
+
 def test_login_record_atomically_marks_only_first_seen_clients(tmp_path: Path) -> None:
     store = _store(tmp_path / "auth.db")
     context = {

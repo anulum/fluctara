@@ -127,8 +127,9 @@ Authentication Audit Trail
 
 Login outcomes, first-seen client fingerprints, MFA lifecycle events, and
 password-reset events are appended to ``FLUCTARA_AUTH_DB_PATH``. Each record
-authenticates the preceding record with a domain-separated HMAC-SHA256 chain,
-so mutation, insertion, reordering, and deletion within the chain are detected
+authenticates its positive contiguous SQLite sequence, event fields, and the
+preceding record with a domain-separated HMAC-SHA256 chain, so mutation,
+insertion, renumbering, reordering, and deletion within the chain are detected
 by the operator query. If the chain is invalid, the endpoint returns no events
 and identifies the first invalid sequence. Detecting truncation of the newest
 records requires the operator to checkpoint the latest ``event_mac`` outside
@@ -141,6 +142,12 @@ account and client-context correlation. A new fingerprint is a source-address
 plus user-agent heuristic, not hardware device attestation. Passwords, MFA
 codes, recovery codes, cookies, bearer tokens, and other credentials are
 rejected from event metadata.
+
+For password reset, session revocation and the mandatory password-change notice
+complete before the success event is appended, so a selective audit-write
+failure cannot leave an old refresh session usable. MFA enrollment, enablement,
+and disablement append their mandatory audit event before mutating MFA state;
+an audit outage therefore leaves the prior MFA state intact.
 
 WebAuthn Passkeys
 -----------------

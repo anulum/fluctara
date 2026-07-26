@@ -535,13 +535,6 @@ def confirm_password_reset(
             metadata={"reason": "invalid_or_expired"},
         )
         raise HTTPException(400, "Invalid or expired password reset token") from None
-    _audit_event(
-        request,
-        "password_reset_succeeded",
-        "success",
-        user_id=result.user.id,
-        subject=result.user.email,
-    )
     _refresh_store().revoke_user(result.user.id)
     _security_notification_flow().queue_password_changed(
         user=result.user,
@@ -549,6 +542,13 @@ def confirm_password_reset(
         reason="password_reset",
     )
     _clear_session_cookies(response)
+    _audit_event(
+        request,
+        "password_reset_succeeded",
+        "success",
+        user_id=result.user.id,
+        subject=result.user.email,
+    )
     # Response field name, not a secret.
     return {"password_reset": True}  # nosec B105
 
@@ -657,8 +657,8 @@ def mfa_enroll(request: Request) -> Any:
     if user is None:
         raise HTTPException(404, "User not found") from None
     secret = pyotp.random_base32()
-    _mfa().start_enrollment(user_id, secret)
     _audit_event(request, "mfa_enrollment_started", "success", user_id=user_id)
+    _mfa().start_enrollment(user_id, secret)
     uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name=_TOTP_ISSUER)
     return {"secret": secret, "provisioning_uri": uri}
 
@@ -686,13 +686,13 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
     if not pyotp.TOTP(pending).verify(req.code, valid_window=1):
         _record_bad_mfa_code(request, attempt_guard, user_id, "enable")
     recovery = _new_recovery_codes()
-    _mfa().confirm_enrollment(user_id, recovery)
-    attempt_guard.record_success(user_id, "enable")
     _audit_event(request, "mfa_enabled", "success", user_id=user_id)
     _security_notification_flow().queue_mfa_enabled(
         user=user,
         event_id=_security_event_id(),
     )
+    _mfa().confirm_enrollment(user_id, recovery)
+    attempt_guard.record_success(user_id, "enable")
     return {"enabled": True, "recovery_codes": recovery}
 
 
@@ -751,13 +751,13 @@ def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "disable")
     if not pyotp.TOTP(secret).verify(req.code, valid_window=1):
         _record_bad_mfa_code(request, attempt_guard, user_id, "disable")
-    _mfa().disable(user_id)
-    attempt_guard.record_success(user_id, "disable")
     _audit_event(request, "mfa_disabled", "success", user_id=user_id)
     _security_notification_flow().queue_mfa_disabled(
         user=user,
         event_id=_security_event_id(),
     )
+    _mfa().disable(user_id)
+    attempt_guard.record_success(user_id, "disable")
     return {"enabled": False}
 
 

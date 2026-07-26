@@ -332,8 +332,10 @@ credential rows contain only verifier material and authenticator metadata; the
 private key remains inside the user's authenticator. Opaque ceremony tokens are
 stored as SHA-256 hashes, expire after five minutes, and are atomically consumed.
 Audit records retain user IDs plus keyed subject/client fingerprints, never raw
-email, source-address, user-agent, token, cookie, code, or password values. If
-the variable is unset, the code falls back to ``auth.db`` beside
+email, source-address, user-agent, token, cookie, code, or password values. The
+positive contiguous sequence is included in each event MAC, so negative,
+gapped, or renumbered sequences fail integrity verification. If the variable
+is unset, the code falls back to ``auth.db`` beside
 ``FLUCTARA_DB_PATH`` for backward compatibility.
 
 ``FLUCTARA_BILLING_DB_PATH`` is the configured billing store location reserved

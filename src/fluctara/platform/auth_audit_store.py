@@ -35,7 +35,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
@@ -205,6 +205,7 @@ def _validate_metadata(
 
 def _canonical_record(
     *,
+    sequence: int,
     event_id: str,
     occurred_at: str,
     event_type: str,
@@ -227,6 +228,7 @@ def _canonical_record(
         "outcome": outcome,
         "previous_mac": previous_mac,
         "request_id": request_id,
+        "sequence": sequence,
         "subject_hash": subject_hash,
         "user_id": user_id,
     }
@@ -332,12 +334,17 @@ class AuthAuditStore:
         self._validate_event_fields(event_type, outcome, user_id, request_id)
         metadata_values, metadata_json = _validate_metadata(metadata)
         previous_row = conn.execute(
-            "SELECT event_mac FROM auth_audit_events ORDER BY sequence DESC LIMIT 1"
+            "SELECT sequence, event_mac FROM auth_audit_events ORDER BY sequence DESC LIMIT 1"
         ).fetchone()
+        event_count = int(conn.execute("SELECT COUNT(*) FROM auth_audit_events").fetchone()[0])
+        if previous_row is not None and int(previous_row["sequence"]) != event_count:
+            raise RuntimeError("auth audit sequence is not positive and contiguous")
         previous_mac = str(previous_row["event_mac"]) if previous_row else _GENESIS_MAC
+        sequence = event_count + 1
         event_id = uuid.uuid4().hex
         occurred_at = datetime.now(UTC).isoformat()
         canonical = _canonical_record(
+            sequence=sequence,
             event_id=event_id,
             occurred_at=occurred_at,
             event_type=event_type,
@@ -351,15 +358,16 @@ class AuthAuditStore:
             integrity_key_id=self._integrity_key_id,
         )
         event_mac = hmac.new(self._integrity_key, canonical, hashlib.sha256).hexdigest()
-        cursor = conn.execute(
+        conn.execute(
             """
             INSERT INTO auth_audit_events (
-                event_id, occurred_at, event_type, outcome, user_id,
+                sequence, event_id, occurred_at, event_type, outcome, user_id,
                 subject_hash, client_hash, request_id, metadata_json,
                 previous_mac, event_mac, integrity_key_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                sequence,
                 event_id,
                 occurred_at,
                 event_type,
@@ -374,7 +382,6 @@ class AuthAuditStore:
                 self._integrity_key_id,
             ),
         )
-        sequence = cast(int, cursor.lastrowid)
         return AuthAuditEvent(
             sequence=sequence,
             event_id=event_id,
@@ -548,8 +555,11 @@ class AuthAuditStore:
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         values.append(limit)
         with self._lock, self._connection() as conn:
+            # ``where`` contains only the fixed clauses above; every caller value
+            # remains a bound parameter in ``values``.
             rows = conn.execute(
-                f"SELECT * FROM auth_audit_events{where} ORDER BY sequence DESC LIMIT ?",
+                f"SELECT * FROM auth_audit_events{where} "  # nosec B608
+                "ORDER BY sequence DESC LIMIT ?",
                 values,
             ).fetchall()
         return [self._event_from_row(row) for row in rows]
@@ -564,7 +574,11 @@ class AuthAuditStore:
         for row in rows:
             sequence = int(row["sequence"])
             key = self._verification_keys.get(str(row["integrity_key_id"]))
-            if key is None or not hmac.compare_digest(str(row["previous_mac"]), previous_mac):
+            if (
+                sequence != verified + 1
+                or key is None
+                or not hmac.compare_digest(str(row["previous_mac"]), previous_mac)
+            ):
                 return AuthAuditIntegrity(
                     False,
                     verified,
@@ -573,6 +587,7 @@ class AuthAuditStore:
                     previous_mac if head_sequence is not None else None,
                 )
             canonical = _canonical_record(
+                sequence=sequence,
                 event_id=str(row["event_id"]),
                 occurred_at=str(row["occurred_at"]),
                 event_type=str(row["event_type"]),

@@ -20,8 +20,10 @@ from fastapi.testclient import TestClient
 
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.account_recovery_service import PASSWORD_RESET_PURPOSE
+from fluctara.platform.auth import REFRESH_COOKIE
 from fluctara.platform.user_store_provider import (
     get_email_verification_store,
+    get_mfa_store,
     get_user_store,
     reset_user_store,
 )
@@ -44,7 +46,11 @@ def audit_client(
     monkeypatch.delenv("FLUCTARA_OPERATOR_USERS", raising=False)
     reset_user_store()
     reset_mail_provider(close_store=True)
-    client = TestClient(create_app(), base_url="https://testserver")
+    client = TestClient(
+        create_app(),
+        base_url="https://testserver",
+        raise_server_exceptions=False,
+    )
     yield client, auth_db
     reset_user_store()
     reset_mail_provider(close_store=True)
@@ -101,6 +107,21 @@ def _audit_rows(db_path: Path) -> list[tuple[Any, ...]]:
             ORDER BY sequence
             """
         ).fetchall()
+
+
+def _reject_audit_event(db_path: Path, event_type: str) -> None:
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            f"""
+            CREATE TRIGGER reject_selected_audit
+            BEFORE INSERT ON auth_audit_events
+            WHEN NEW.event_type = '{event_type}'
+            BEGIN
+                SELECT RAISE(ABORT, 'forced selective audit outage');
+            END
+            """
+        )
+        conn.commit()
 
 
 def test_login_audit_is_persistent_private_and_operator_queryable(
@@ -312,3 +333,116 @@ def test_password_reset_success_failure_and_request_use_the_real_audit_store(
     assert issued.raw_token not in audit_rows
     assert "new-password-2" not in audit_rows
     assert "new-password-3" not in audit_rows
+
+
+def test_password_reset_audit_outage_cannot_leave_refresh_sessions_active(
+    audit_client: tuple[TestClient, Path],
+    tmp_path: Path,
+) -> None:
+    client, auth_db = audit_client
+    user_id = _create_verified_user("reset-outage@example.test")
+    _login(client, email="reset-outage@example.test")
+    refresh_token = client.cookies.get(REFRESH_COOKIE)
+    assert refresh_token is not None
+    issued = get_email_verification_store().issue(
+        user_id=user_id,
+        email="reset-outage@example.test",
+        purpose=PASSWORD_RESET_PURPOSE,
+    )
+    _reject_audit_event(auth_db, "password_reset_succeeded")
+
+    failed = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "email": "reset-outage@example.test",
+            "token": issued.raw_token,
+            "password": "new-password-2",
+        },
+    )
+
+    assert failed.status_code == 500
+    assert get_user_store().verify_password("reset-outage@example.test", "old-password-1") is None
+    assert (
+        get_user_store().verify_password("reset-outage@example.test", "new-password-2") is not None
+    )
+    replay = TestClient(client.app, base_url="https://testserver")
+    replay.cookies.set(REFRESH_COOKIE, refresh_token)
+    assert replay.post("/api/v1/auth/refresh").status_code == 401
+    with sqlite3.connect(tmp_path / "mail" / "mail.db") as conn:
+        notices = conn.execute(
+            "SELECT template_key FROM mail_outbox WHERE user_id = ? ORDER BY rowid",
+            (user_id,),
+        ).fetchall()
+    assert ("security.password_changed",) in notices
+
+
+def test_mfa_enrollment_audit_outage_leaves_no_pending_secret(
+    audit_client: tuple[TestClient, Path],
+) -> None:
+    client, auth_db = audit_client
+    user_id = _create_verified_user("enroll-outage@example.test")
+    login = _login(client, email="enroll-outage@example.test")
+    _reject_audit_event(auth_db, "mfa_enrollment_started")
+
+    failed = client.post(
+        "/api/v1/auth/mfa/enroll",
+        headers={"Authorization": f"Bearer {login['token']}"},
+    )
+
+    assert failed.status_code == 500
+    assert get_mfa_store().pending_secret(user_id) is None
+    assert get_mfa_store().is_enabled(user_id) is False
+
+
+def test_mfa_enable_audit_outage_preserves_pending_disabled_state(
+    audit_client: tuple[TestClient, Path],
+) -> None:
+    client, auth_db = audit_client
+    user_id = _create_verified_user("enable-outage@example.test")
+    login = _login(client, email="enable-outage@example.test")
+    enrolled = client.post(
+        "/api/v1/auth/mfa/enroll",
+        headers={"Authorization": f"Bearer {login['token']}"},
+    )
+    secret = enrolled.json()["secret"]
+    _reject_audit_event(auth_db, "mfa_enabled")
+
+    failed = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={"code": pyotp.TOTP(secret).now()},
+        headers={"Authorization": f"Bearer {login['token']}"},
+    )
+
+    assert failed.status_code == 500
+    assert get_mfa_store().is_enabled(user_id) is False
+    assert get_mfa_store().pending_secret(user_id) == secret
+
+
+def test_mfa_disable_audit_outage_preserves_enabled_state(
+    audit_client: tuple[TestClient, Path],
+) -> None:
+    client, auth_db = audit_client
+    user_id = _create_verified_user("disable-outage@example.test")
+    login = _login(client, email="disable-outage@example.test")
+    enrolled = client.post(
+        "/api/v1/auth/mfa/enroll",
+        headers={"Authorization": f"Bearer {login['token']}"},
+    )
+    secret = enrolled.json()["secret"]
+    enabled = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={"code": pyotp.TOTP(secret).now()},
+        headers={"Authorization": f"Bearer {login['token']}"},
+    )
+    assert enabled.status_code == 200
+    _reject_audit_event(auth_db, "mfa_disabled")
+
+    failed = client.post(
+        "/api/v1/auth/mfa/disable",
+        json={"code": pyotp.TOTP(secret).now()},
+        headers={"Authorization": f"Bearer {login['token']}"},
+    )
+
+    assert failed.status_code == 500
+    assert get_mfa_store().is_enabled(user_id) is True
+    assert get_mfa_store().active_secret(user_id) == secret
