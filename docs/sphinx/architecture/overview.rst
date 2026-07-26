@@ -10,11 +10,11 @@ orchestration logic. The two are bridged via PyO3/maturin.
    :widths: 30 70
 
    * - Python files
-     - 589 modules across 79 domain packages
+     - 596 modules across 79 domain packages
    * - Rust crates
      - 16 (workspace in ``fluctara-rs/``)
    * - API routers
-     - 175 REST (2,084 operations) + 15 WebSocket (25 endpoints)
+     - 176 REST (2,091 operations) + 15 WebSocket (25 endpoints)
    * - Engines
      - 79 domain packages, 54 ORM-backed persistent stores
    * - Database models
@@ -22,7 +22,7 @@ orchestration logic. The two are bridged via PyO3/maturin.
    * - Device adapters
      - 30+ (EEG, HRV, fNIRS, CGM, wearables)
    * - Test files
-     - 170 (4,952 tests passing)
+     - 613 (10,102 Python test definitions)
 
 Boundary Principle
 -------------------
@@ -48,7 +48,7 @@ A typical API request flows through:
 
 1. **FastAPI middleware stack** (security headers → input validation →
    rate limiting → CORS → access logging → request ID injection)
-2. **Route handler** in ``src/fluctura/api/v1/<domain>.py`` — validates
+2. **Route handler** in ``src/fluctara/api/v1/<domain>.py`` — validates
    Pydantic request model, calls the appropriate engine
 3. **Engine** — either in-memory (``<domain>/engine.py``) or
    ORM-backed (``<domain>/orm_engine.py``). May invoke Rust via the
@@ -79,7 +79,7 @@ Package Layout
 ---------------
 
 The Python package follows domain-driven design. Each domain gets its
-own package under ``src/fluctura/``:
+own package under ``src/fluctara/``:
 
 ::
 
@@ -87,8 +87,8 @@ own package under ``src/fluctura/``:
    ├── server.py              # FastAPI app factory
    ├── config.py              # Runtime configuration
    ├── cli.py                 # CLI entry point
-   ├── api/v1/                # Route handlers (69 files)
-   │   ├── registry.py        # LazyRouter registry (175 REST + 15 WS)
+   ├── api/v1/                # API modules (174 Python files)
+   │   ├── registry.py        # LazyRouter registry (176 REST + 15 WS)
    │   ├── auth.py
    │   ├── audio.py
    │   └── ...

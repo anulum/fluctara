@@ -21,13 +21,13 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    * - **Rust**
      - 2024 edition, 16 crates, 610 tests
    * - **API routers**
-     - 175 REST (2,084 operations) + 15 WebSocket (25 endpoints)
+     - 176 REST (2,091 operations) + 15 WebSocket (25 endpoints)
    * - **Engines**
      - 79 domain packages, 54 ORM-backed persistent stores
    * - **Device adapters**
      - 30 (EEG, HRV, fNIRS, CGM, wearables)
    * - **Tests**
-     - 10,579 (9,969 Python + 610 Rust), 90 % coverage gate
+     - 10,712 (10,102 Python + 610 Rust), 96 % coverage gate
 
 .. toctree::
    :maxdepth: 2

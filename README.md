@@ -12,12 +12,12 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 
-> **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,084 REST operations across 175 routers, 25 WebSocket endpoints) are functional and deployed at [api.fluctara.com](https://api.fluctara.com); the Next.js web platform runs at [app.fluctara.com](https://app.fluctara.com). Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
+> **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are functional and deployed at [api.fluctara.com](https://api.fluctara.com); the Next.js web platform runs at [app.fluctara.com](https://app.fluctara.com). Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.2.0
-**Status:** 9,969 Python tests + 610 Rust tests | 16 Rust crates | 589 Python modules across 79 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
+**Status:** 10,102 Python tests + 610 Rust tests | 16 Rust crates | 596 Python modules across 79 packages | 176 REST routers + 15 WebSocket routers | 56 Sphinx documentation pages | 30 device integrations
 
-_Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-21)._
+_Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-26)._
 
 ## What is Fluctara?
 
@@ -62,9 +62,9 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device �
 | **EVS Scoring** | Evoked Vibrational State — composite entrainment depth metric from spectral analysis |
 | **Device Integrations** | 30 devices: EEG (Muse, OpenBCI, Emotiv), HR (Polar, Oura, Whoop), fNIRS (Mendi), metabolic (Dexcom, Libre) |
 | **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
-| **API Surface** | 175 REST routers, 15 WebSocket routers, Pydantic request/response models |
+| **API Surface** | 176 REST routers, 15 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | 10,579 tests (9,969 Python + 610 Rust), 90% coverage gate in CI |
+| **Test Coverage** | 10,712 tests (10,102 Python + 610 Rust), 96% coverage gate in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -94,7 +94,7 @@ graph TD
     end
 
     subgraph "Python Package (src/fluctara/) — Orchestration"
-        M --> N[FastAPI Server<br/>2,084 REST + 25 WS endpoints]
+        M --> N[FastAPI Server<br/>2,091 REST + 25 WS endpoints]
         N --> O[54 Persistent Stores<br/>ORM-backed · In-memory fallback]
         N --> P[30 Device Adapters<br/>EEG · HR · fNIRS · Metabolic]
         N --> Q[Clinical Stack<br/>PHQ-9 · GAD-7 · FHIR R4]
@@ -111,8 +111,8 @@ graph TD
 | Tier | Contents | Notes |
 |------|----------|-------|
 | **Rust Crates** (16) | Audio synthesis, SCPN physics, signal processing, closed-loop control, EVS, SSGF, consciousness metrics, protocols, analytics, stochastic computing, WASM, LLM | All computation. PyO3 bindings via `fluctara-python`. |
-| **Python Core** (589 modules across 79 packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
-| **API Layer** | 175 REST routers, 15 WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
+| **Python Core** (596 modules across 79 packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
+| **API Layer** | 176 REST routers, 15 WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
 | **Database** | SQLAlchemy ORM, Alembic migrations, repository pattern | 20 models, lazy imports, deferred startup. |
 
 ### Rust Crates
@@ -236,34 +236,34 @@ docker compose up
 
 ## Test Suite
 
-10,579 tests across two languages:
+10,712 tests across two languages:
 
 | Layer | Count | Framework |
 |-------|------:|-----------|
 | Rust unit + doc tests | 610 | `cargo test` |
-| Python unit tests | 4,596 | pytest |
-| Python integration | 5,222 | pytest |
+| Python unit tests | 4,690 | pytest |
+| Python integration | 5,261 | pytest |
 | Python e2e | 151 | pytest (+ Playwright browser smoke; self-skips without it) |
-| **Total** | **10,579** | |
+| **Total** | **10,712** | |
 
 Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
 collects more instances because many are parametrised.
 
 CI runs the unit + integration suite as a plain full-suite pass on Python 3.11
 and 3.13, and on 3.12 as a three-way sharded coverage run whose partials are
-combined and gated at 90 %; the whole suite runs once more on 3.12 against the
+combined and gated at 96 %; the whole suite runs once more on 3.12 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 ## Documentation
 
-55 Sphinx RST pages (54 topic pages below, plus the root index) organised by topic:
+56 Sphinx RST pages (55 topic pages below, plus the root index) organised by topic:
 
 | Section | Pages | Covers |
 |---------|------:|--------|
-| Getting Started | 3 | Installation, quickstart, first session |
+| Getting Started | 4 | Overview, installation, quickstart, first session |
 | Theory & Science | 7 | SCPN, clinical protocols, EVS, SSGF, consciousness gates, audio synthesis, feature reference |
 | Architecture | 6 | Overview, Rust crates, Python packages, database, middleware, lazy registry |
-| API Reference | 28 | 175 REST routers + 15 WebSocket routers |
+| API Reference | 28 | 176 REST routers + 15 WebSocket routers |
 | User Guides | 4 | CLI, configuration, devices, protocols |
 | Tutorials | 4 | Binaural session, closed-loop, clinical protocol, SCPN exploration |
 | Benchmarks | 2 | Startup profiling, audio generation |
@@ -272,7 +272,7 @@ Build docs: `cd docs/sphinx && make html`
 
 ## API Overview
 
-REST endpoints under `/api/v1/` across 175 routers (2,084 operations). Key domains (approximate, representative sample):
+REST endpoints under `/api/v1/` across 176 routers (2,091 operations). Key domains (approximate, representative sample):
 
 | Domain | Endpoints | Purpose |
 |--------|----------:|---------|
@@ -298,7 +298,7 @@ Health check: `GET /health`
 |-----|---------------|
 | `python (3.11/3.13)` | ruff lint, ruff format, plain full-suite pass (no coverage) |
 | `coverage (0/1/2)` | full suite on 3.12, sharded three ways, each writing a partial coverage file |
-| `coverage-gate` | combines the shard partials and enforces the 90% coverage floor on the union |
+| `coverage-gate` | combines the shard partials and enforces the 96% coverage floor on the union |
 | `python-with-rust` | full suite against the maturin-built Rust extension |
 | `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
 | `mypy` | strict type checking |

@@ -7,12 +7,12 @@ registry enforces.
 
 | Claim (where) | Source of truth | Verify with | Last verified |
 | --- | --- | --- | --- |
-| "9,674 tests (9,129 Python + 545 Rust)" (README status line + badge) | live test tree | `python tools/repo_metrics.py` | 2026-07-12 (stamped in README) |
+| "10,712 tests (10,102 Python + 610 Rust)" (README) | live test tree | `python tools/repo_metrics.py` | 2026-07-26 |
 | "16 Rust crates" (README) | `fluctara-rs/crates/` | `ls fluctara-rs/crates \| wc -l` | 2026-07-12 |
-| "175 REST routers + 15 WebSocket routers" (README) | live router registry | `python tools/repo_metrics.py` (introspects the registry, not grep) | 2026-07-12 |
-| "2,150 versioned REST operations" (README) | OpenAPI schema | `python -c "from fluctara.server import create_app; print(sum(len(m) for m in [[k for k in p if k in ('get','post','put','delete','patch')] for p in create_app().openapi()['paths'].values()]))"` | 2026-07-12 |
-| "90% coverage gate in CI" (README) | `.github/workflows/ci.yml` | `grep cov-fail-under .github/workflows/ci.yml` | 2026-07-12 |
-| "555 Python modules across 75 packages" (README) | source tree | `python tools/repo_metrics.py` | 2026-07-12 |
+| "176 REST routers + 15 WebSocket routers" (README) | live router registry | `python tools/repo_metrics.py` (introspects the registry, not grep) | 2026-07-26 |
+| "2,091 REST operations" (README) | live router registry | `python tools/repo_metrics.py` | 2026-07-26 |
+| "96% coverage gate in CI" (README) | `.github/workflows/ci.yml` | `grep fail-under .github/workflows/ci.yml` | 2026-07-26 |
+| "596 Python modules across 79 packages" (README) | source tree | `python tools/repo_metrics.py` | 2026-07-26 |
 | "30+ device integrations" (README) | `src/fluctara/devices/` adapters | `python tools/repo_metrics.py` | 2026-07-12 |
 | "not FDA-cleared, CE-marked, or intended to diagnose/treat" (README Disclaimer) | regulatory fact | standing disclaimer — no clearance has been sought or granted | standing |
 | Scientific/physiological method claims (docs/sphinx/theory) | cited literature + `VALIDATION.md` | per-feature references in `feature-reference.rst`; validation oracles in `validation/` | rolling |

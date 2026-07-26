@@ -7,10 +7,10 @@
 
 - 16-layer SCPN physics engine (Rust)
 - 16 Rust crates (152 modules, 610 tests): audio, physics, signal, EVS, SSGF, consciousness, closed-loop, protocols, analytics, stochastic computing, WASM, LLM
-- FastAPI server: 175 REST routers (2,085 operations), 15 WebSocket routers (25 endpoints)
+- FastAPI server: 176 REST routers (2,091 operations), 15 WebSocket routers (25 endpoints)
 - 30 device integrations (EEG, HRV, fNIRS, CGM, wearables, biofeedback, haptics)
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)
-- 10,664 tests (10,054 Python + 610 Rust test functions), 96% coverage gate
+- 10,712 tests (10,102 Python + 610 Rust test functions), 96% coverage gate
 - Sphinx documentation (56 pages)
 - OpenAPI contract generation (public Pages/spec publication held until launch)
 
@@ -26,7 +26,8 @@
 - Live NOAA SWPC space-weather feed (opt-in, cached, labelled data source,
   simulator fallback — never fabricates a reading)
 - Hardening: bandit medium+ CI gate, hash-locked CI dependency installs,
-  token-scoped profile import and user-path isolation
+  token-scoped profile import and user-path isolation; password reset atomically
+  revokes pending passkey-registration ceremonies
 
 ## v0.2.0 — Current
 
