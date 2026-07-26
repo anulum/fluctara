@@ -43,7 +43,8 @@ Remaining:
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring
 - Performance benchmarks for all Rust crates
 - MkDocs migration (ecosystem consistency)
-- Auth hardening: passkeys/WebAuthn and OpenBao key storage
+- Auth hardening: browser passkey portal controls and OpenBao key storage
+  (server-side WebAuthn registration/passwordless/second-factor ceremonies implemented)
 
 ## v0.3.0 — Planned
 

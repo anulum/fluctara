@@ -1,0 +1,247 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — WebAuthn passkey store
+"""Persistent one-use WebAuthn ceremonies and registered public credentials."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+from fluctara.platform.passkey_records import (
+    PasskeyChallenge,
+    PasskeyCredential,
+    credential_from_row,
+    ensure_passkey_schema,
+)
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+
+PASSKEY_CHALLENGE_TTL_S = 300
+_PURPOSES = frozenset({"authentication", "registration"})
+_TRANSPORTS = frozenset({"ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb"})
+
+
+class PasskeyStore:
+    """SQLite-backed credential and ceremony state sharing the auth database."""
+
+    def __init__(self, db_path: str | Path = ":memory:"):
+        self._db_path = str(db_path)
+        self._in_memory = self._db_path == ":memory:"
+        self._local = threading.local()
+        self._lock = threading.RLock()
+        if self._in_memory:
+            self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            self._shared.row_factory = sqlite3.Row
+            ensure_passkey_schema(self._shared)
+        else:
+            ensure_sqlite_parent(self._db_path)
+            ensure_passkey_schema(self._conn())
+
+    def _conn(self) -> sqlite3.Connection:
+        if self._in_memory:
+            return self._shared
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self._db_path, timeout=5.0)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout = 5000")
+            self._local.conn = conn
+        return conn
+
+    def begin_challenge(
+        self,
+        purpose: str,
+        user_id: str | None,
+        *,
+        now: int | None = None,
+    ) -> tuple[str, bytes]:
+        """Persist and return an opaque one-use ceremony token plus challenge."""
+        if purpose not in _PURPOSES:
+            raise ValueError("unknown passkey challenge purpose")
+        if user_id is not None and (not user_id or len(user_id) > 128):
+            raise ValueError("invalid passkey challenge user")
+        issued_at = int(time.time()) if now is None else now
+        token = secrets.token_urlsafe(32)
+        challenge = os.urandom(32)
+        with self._lock:
+            conn = self._conn()
+            conn.execute("DELETE FROM passkey_challenges WHERE expires_at < ?", (issued_at,))
+            conn.execute(
+                "INSERT INTO passkey_challenges "
+                "(token_hash, purpose, user_id, challenge, expires_at) VALUES (?, ?, ?, ?, ?)",
+                (
+                    hashlib.sha256(token.encode("ascii")).digest(),
+                    purpose,
+                    user_id,
+                    challenge,
+                    issued_at + PASSKEY_CHALLENGE_TTL_S,
+                ),
+            )
+            conn.commit()
+        return token, challenge
+
+    def consume_challenge(
+        self,
+        token: str,
+        purpose: str,
+        *,
+        now: int | None = None,
+    ) -> PasskeyChallenge | None:
+        """Atomically consume a non-expired challenge bound to ``purpose``."""
+        if purpose not in _PURPOSES or not token or len(token) > 256:
+            return None
+        checked_at = int(time.time()) if now is None else now
+        with self._lock:
+            conn = self._conn()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT purpose, user_id, challenge, expires_at FROM passkey_challenges "
+                    "WHERE token_hash = ?",
+                    (hashlib.sha256(token.encode("utf-8")).digest(),),
+                ).fetchone()
+                conn.execute(
+                    "DELETE FROM passkey_challenges WHERE token_hash = ?",
+                    (hashlib.sha256(token.encode("utf-8")).digest(),),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        if row is None or row["purpose"] != purpose or int(row["expires_at"]) < checked_at:
+            return None
+        return PasskeyChallenge(
+            purpose=str(row["purpose"]),
+            user_id=str(row["user_id"]) if row["user_id"] is not None else None,
+            challenge=bytes(row["challenge"]),
+        )
+
+    def add_credential(
+        self,
+        *,
+        credential_id: bytes,
+        user_id: str,
+        public_key: bytes,
+        sign_count: int,
+        device_type: str,
+        backed_up: bool,
+        transports: list[str],
+        label: str,
+        now: int | None = None,
+    ) -> None:
+        """Persist one verified credential, rejecting invalid or duplicate state."""
+        if not credential_id or len(credential_id) > 1024:
+            raise ValueError("invalid credential ID")
+        if not public_key or len(public_key) > 4096:
+            raise ValueError("invalid credential public key")
+        if not user_id or len(user_id) > 128 or sign_count < 0:
+            raise ValueError("invalid credential owner or sign count")
+        if not device_type or len(device_type) > 64:
+            raise ValueError("invalid credential device type")
+        clean_transports = sorted(set(transports))
+        if any(item not in _TRANSPORTS for item in clean_transports):
+            raise ValueError("invalid credential transports")
+        clean_label = label.strip()
+        if not clean_label or len(clean_label) > 64:
+            raise ValueError("passkey label must contain 1 to 64 characters")
+        created_at = int(time.time()) if now is None else now
+        with self._lock:
+            conn = self._conn()
+            conn.execute(
+                "INSERT INTO passkey_credentials "
+                "(credential_id, user_id, public_key, sign_count, device_type, backed_up, "
+                "transports_json, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    credential_id,
+                    user_id,
+                    public_key,
+                    sign_count,
+                    device_type,
+                    int(backed_up),
+                    json.dumps(clean_transports, separators=(",", ":")),
+                    clean_label,
+                    created_at,
+                ),
+            )
+            conn.commit()
+
+    def get_credential(self, credential_id: bytes) -> PasskeyCredential | None:
+        row = (
+            self._conn()
+            .execute("SELECT * FROM passkey_credentials WHERE credential_id = ?", (credential_id,))
+            .fetchone()
+        )
+        return credential_from_row(row) if row else None
+
+    def list_credentials(self, user_id: str) -> list[PasskeyCredential]:
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT * FROM passkey_credentials WHERE user_id = ? "
+                "ORDER BY created_at, credential_id",
+                (user_id,),
+            )
+            .fetchall()
+        )
+        return [credential_from_row(row) for row in rows]
+
+    def has_credentials(self, user_id: str) -> bool:
+        row = (
+            self._conn()
+            .execute("SELECT 1 FROM passkey_credentials WHERE user_id = ? LIMIT 1", (user_id,))
+            .fetchone()
+        )
+        return row is not None
+
+    def mark_authenticated(
+        self,
+        credential_id: bytes,
+        *,
+        expected_sign_count: int,
+        new_sign_count: int,
+        backed_up: bool,
+        now: int | None = None,
+    ) -> bool:
+        """Atomically advance verified authenticator state, rejecting races/replay."""
+        if expected_sign_count < 0 or new_sign_count < 0:
+            return False
+        used_at = int(time.time()) if now is None else now
+        with self._lock:
+            conn = self._conn()
+            cur = conn.execute(
+                "UPDATE passkey_credentials SET sign_count = ?, backed_up = ?, last_used_at = ? "
+                "WHERE credential_id = ? AND sign_count = ?",
+                (new_sign_count, int(backed_up), used_at, credential_id, expected_sign_count),
+            )
+            conn.commit()
+        return cur.rowcount == 1
+
+    def delete_credential(self, user_id: str, credential_id: bytes) -> bool:
+        with self._lock:
+            conn = self._conn()
+            cur = conn.execute(
+                "DELETE FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
+                (user_id, credential_id),
+            )
+            conn.commit()
+        return cur.rowcount == 1
+
+    def close(self) -> None:
+        with self._lock:
+            if self._in_memory:
+                self._shared.close()
+                return
+            conn = getattr(self._local, "conn", None)
+            if conn is not None:
+                conn.close()
+                self._local.conn = None

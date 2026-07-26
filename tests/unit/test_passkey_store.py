@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Passkey store tests
+"""Real SQLite tests for one-use ceremonies and credential state."""
+
+from __future__ import annotations
+
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from fluctara.platform.passkey_store import PASSKEY_CHALLENGE_TTL_S, PasskeyStore
+
+
+def _add(store: PasskeyStore, credential_id: bytes = b"credential-1", **overrides: object) -> None:
+    values: dict[str, object] = {
+        "credential_id": credential_id,
+        "user_id": "user-1",
+        "public_key": b"cose-public-key",
+        "sign_count": 0,
+        "device_type": "single_device",
+        "backed_up": False,
+        "transports": ["internal", "usb"],
+        "label": "Laptop",
+        "now": 100,
+    }
+    values.update(overrides)
+    store.add_credential(**values)  # type: ignore[arg-type]  # deliberate invalid variants below
+
+
+def test_challenge_is_random_purpose_bound_and_one_use() -> None:
+    store = PasskeyStore()
+    token, challenge = store.begin_challenge("registration", "user-1", now=100)
+    second_token, second_challenge = store.begin_challenge("registration", "user-1", now=100)
+
+    assert token != second_token
+    assert challenge != second_challenge
+    assert len(challenge) == 32
+    consumed = store.consume_challenge(token, "registration", now=101)
+    assert consumed is not None
+    assert consumed.user_id == "user-1"
+    assert consumed.challenge == challenge
+    assert store.consume_challenge(token, "registration", now=101) is None
+
+
+def test_wrong_purpose_consumes_challenge_and_expiry_is_fail_closed() -> None:
+    store = PasskeyStore()
+    wrong_token, _ = store.begin_challenge("registration", "user-1", now=100)
+    assert store.consume_challenge(wrong_token, "authentication", now=101) is None
+    assert store.consume_challenge(wrong_token, "registration", now=101) is None
+
+    expired_token, _ = store.begin_challenge("authentication", None, now=100)
+    assert (
+        store.consume_challenge(
+            expired_token,
+            "authentication",
+            now=100 + PASSKEY_CHALLENGE_TTL_S + 1,
+        )
+        is None
+    )
+
+
+def test_concurrent_challenge_consumers_have_exactly_one_winner() -> None:
+    store = PasskeyStore()
+    token, _ = store.begin_challenge("authentication", "user-1", now=100)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(
+            pool.map(
+                lambda _index: store.consume_challenge(token, "authentication", now=101),
+                range(8),
+            )
+        )
+    assert sum(result is not None for result in results) == 1
+
+
+@pytest.mark.parametrize(
+    ("purpose", "user_id"),
+    [("unknown", "user-1"), ("registration", ""), ("registration", "x" * 129)],
+)
+def test_invalid_challenge_inputs_are_rejected(purpose: str, user_id: str) -> None:
+    with pytest.raises(ValueError):
+        PasskeyStore().begin_challenge(purpose, user_id)
+
+
+def test_invalid_consume_inputs_do_not_raise() -> None:
+    store = PasskeyStore()
+    assert store.consume_challenge("", "registration") is None
+    assert store.consume_challenge("x" * 257, "registration") is None
+    assert store.consume_challenge("present", "unknown") is None
+
+
+def test_credentials_persist_without_private_key_material(tmp_path: Path) -> None:
+    db_path = tmp_path / "auth.db"
+    first = PasskeyStore(db_path)
+    _add(first)
+    first.close()
+
+    restarted = PasskeyStore(db_path)
+    item = restarted.get_credential(b"credential-1")
+    assert item is not None
+    assert item.user_id == "user-1"
+    assert item.public_key == b"cose-public-key"
+    assert item.transports == ("internal", "usb")
+    assert item.label == "Laptop"
+    assert item.last_used_at is None
+    assert restarted.has_credentials("user-1") is True
+    assert restarted.has_credentials("other") is False
+
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute("SELECT credential_id, public_key FROM passkey_credentials").fetchone()
+    assert row == (b"credential-1", b"cose-public-key")
+
+
+def test_list_is_owner_scoped_and_delete_checks_owner() -> None:
+    store = PasskeyStore()
+    _add(store, b"second", now=200, label="Phone")
+    _add(store, b"first", now=100)
+    _add(store, b"foreign", user_id="user-2")
+
+    assert [item.credential_id for item in store.list_credentials("user-1")] == [
+        b"first",
+        b"second",
+    ]
+    assert store.delete_credential("user-2", b"first") is False
+    assert store.delete_credential("user-1", b"first") is True
+    assert store.get_credential(b"first") is None
+
+
+def test_duplicate_credential_id_is_rejected() -> None:
+    store = PasskeyStore()
+    _add(store)
+    with pytest.raises(sqlite3.IntegrityError):
+        _add(store)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"credential_id": b""},
+        {"credential_id": b"x" * 1025},
+        {"public_key": b""},
+        {"public_key": b"x" * 4097},
+        {"user_id": ""},
+        {"user_id": "x" * 129},
+        {"sign_count": -1},
+        {"device_type": ""},
+        {"device_type": "x" * 65},
+        {"transports": ["telepathy"]},
+        {"label": ""},
+        {"label": "x" * 65},
+    ],
+)
+def test_invalid_credential_state_is_rejected(overrides: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        _add(PasskeyStore(), **overrides)
+
+
+def test_transports_are_deduplicated_and_sorted() -> None:
+    store = PasskeyStore()
+    _add(store, transports=["usb", "internal", "usb"])
+    item = store.get_credential(b"credential-1")
+    assert item is not None
+    assert item.transports == ("internal", "usb")
+
+
+def test_authentication_counter_update_is_compare_and_swap() -> None:
+    store = PasskeyStore()
+    _add(store, sign_count=4)
+    assert store.mark_authenticated(
+        b"credential-1",
+        expected_sign_count=4,
+        new_sign_count=5,
+        backed_up=True,
+        now=300,
+    )
+    assert not store.mark_authenticated(
+        b"credential-1",
+        expected_sign_count=4,
+        new_sign_count=6,
+        backed_up=False,
+    )
+    assert not store.mark_authenticated(
+        b"credential-1",
+        expected_sign_count=-1,
+        new_sign_count=6,
+        backed_up=False,
+    )
+    item = store.get_credential(b"credential-1")
+    assert item is not None
+    assert item.sign_count == 5
+    assert item.backed_up is True
+    assert item.last_used_at == 300
+
+
+def test_challenge_consume_rolls_back_when_sqlite_aborts() -> None:
+    store = PasskeyStore()
+    token, _ = store.begin_challenge("registration", "user-1", now=100)
+    store._conn().execute(
+        "CREATE TRIGGER abort_challenge_delete BEFORE DELETE ON passkey_challenges "
+        "BEGIN SELECT RAISE(ABORT, 'stop'); END"
+    )
+    store._conn().commit()
+    with pytest.raises(sqlite3.IntegrityError, match="stop"):
+        store.consume_challenge(token, "registration", now=101)
+    store._conn().execute("DROP TRIGGER abort_challenge_delete")
+    store._conn().commit()
+    assert store.consume_challenge(token, "registration", now=101) is not None
+
+
+def test_corrupted_transport_shape_is_detected() -> None:
+    store = PasskeyStore()
+    _add(store)
+    store._conn().execute(
+        "UPDATE passkey_credentials SET transports_json = ? WHERE credential_id = ?",
+        ('{"not":"a-list"}', b"credential-1"),
+    )
+    store._conn().commit()
+    with pytest.raises(RuntimeError, match="transports"):
+        store.get_credential(b"credential-1")
+
+
+def test_close_handles_memory_and_file_connections(tmp_path: Path) -> None:
+    PasskeyStore().close()
+    file_store = PasskeyStore(tmp_path / "auth.db")
+    file_store.close()
+    file_store.close()

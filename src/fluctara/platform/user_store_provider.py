@@ -23,6 +23,7 @@ from fluctara.platform.email_verification_store import EmailVerificationStore
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_attempt_guard import MFAAttemptGuard
 from fluctara.platform.mfa_store import MFAStore
+from fluctara.platform.passkey_store import PasskeyStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
 
@@ -33,6 +34,7 @@ _mfa_attempt_guard: MFAAttemptGuard | None = None
 _mfa_store: MFAStore | None = None
 _email_verification_store: EmailVerificationStore | None = None
 _auth_audit_store: AuthAuditStore | None = None
+_passkey_store: PasskeyStore | None = None
 
 
 def _resolve_db_path() -> str:
@@ -99,13 +101,21 @@ def get_auth_audit_store() -> AuthAuditStore:
     return _auth_audit_store
 
 
+def get_passkey_store() -> PasskeyStore:
+    """Return the process-wide WebAuthn credential and ceremony store."""
+    global _passkey_store
+    if _passkey_store is None:
+        _passkey_store = PasskeyStore(db_path=_resolve_db_path())
+    return _passkey_store
+
+
 def reset_user_store() -> None:
     """Drop the cached stores so the next getter rebuilds them.
 
     Test hook only — lets a test isolate its own in-memory auth stores.
     """
     global _store, _refresh_store, _login_guard, _mfa_attempt_guard, _mfa_store
-    global _email_verification_store, _auth_audit_store
+    global _email_verification_store, _auth_audit_store, _passkey_store
     _store = None
     _refresh_store = None
     _login_guard = None
@@ -113,3 +123,4 @@ def reset_user_store() -> None:
     _mfa_store = None
     _email_verification_store = None
     _auth_audit_store = None
+    _passkey_store = None

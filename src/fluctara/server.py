@@ -68,6 +68,8 @@ _AUTH_RATE_LIMIT_PATHS = (
     "/api/v1/auth/register",
     "/api/v1/auth/password-reset",
     "/api/v1/auth/email/resend-verification",
+    "/api/v1/auth/passkeys/authentication",
+    "/api/v1/auth/passkeys/registration",
 )
 
 

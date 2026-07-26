@@ -326,7 +326,11 @@ The production environment file must define the separated SQLite paths:
 
 The auth API and account-security stores use ``FLUCTARA_AUTH_DB_PATH`` when it is
 set. That file owns users, password hashes, MFA state, refresh-token rotation
-rows, login lockout rows, and the chained authentication security-event stream.
+rows, login lockout rows, WebAuthn public credentials and one-use ceremony
+challenges, and the chained authentication security-event stream. WebAuthn
+credential rows contain only verifier material and authenticator metadata; the
+private key remains inside the user's authenticator. Opaque ceremony tokens are
+stored as SHA-256 hashes, expire after five minutes, and are atomically consumed.
 Audit records retain user IDs plus keyed subject/client fingerprints, never raw
 email, source-address, user-agent, token, cookie, code, or password values. If
 the variable is unset, the code falls back to ``auth.db`` beside

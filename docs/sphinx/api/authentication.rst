@@ -1,7 +1,8 @@
 Authentication & User Management
 ==================================
 
-**Module:** ``src/fluctara/api/v1/auth.py``
+**Modules:** ``src/fluctara/api/v1/auth.py`` and
+``src/fluctara/api/v1/auth_passkeys.py``
 **Prefix:** ``/api/v1/auth``
 
 Endpoints
@@ -81,6 +82,39 @@ Endpoints
      - Disable TOTP after proving current-code possession and queue a
        mandatory MFA-disabled security notice.
    * - GET
+     - ``/passkeys``
+     - —
+     - List the authenticated account's credential IDs, labels, authenticator
+       properties, transports, and timestamps. Public keys are not returned.
+   * - POST
+     - ``/passkeys/registration/options``
+     - ``PasskeyRegistrationOptionsRequest``
+     - Begin registration after access-token authentication and fresh password
+       reauthentication. The server requires a resident credential and
+       authenticator user verification.
+   * - POST
+     - ``/passkeys/registration/verify``
+     - ``PasskeyRegistrationVerifyRequest``
+     - Consume the one-use ceremony and verify the browser attestation against
+       the configured RP ID, exact origin, challenge, presence, and user
+       verification before storing the public credential.
+   * - POST
+     - ``/passkeys/authentication/options``
+     - ``PasskeyAuthenticationOptionsRequest``
+     - Begin passwordless authentication using an optional email hint, or
+       continue the password-step challenge cookie. Options are intentionally
+       non-enumerating and use discoverable resident credentials.
+   * - POST
+     - ``/passkeys/authentication/verify``
+     - ``PasskeyAuthenticationVerifyRequest``
+     - Verify the authenticator signature, RP ID, exact origin, challenge,
+       user verification, credential ownership, and signature counter before
+       issuing the normal session.
+   * - DELETE
+     - ``/passkeys/{credential_id}``
+     - —
+     - Delete one credential owned by the authenticated account.
+   * - GET
      - ``/audit/events``
      - Query parameters
      - Query the newest verified authentication security events. The caller
@@ -107,6 +141,32 @@ account and client-context correlation. A new fingerprint is a source-address
 plus user-agent heuristic, not hardware device attestation. Passwords, MFA
 codes, recovery codes, cookies, bearer tokens, and other credentials are
 rejected from event metadata.
+
+WebAuthn Passkeys
+-----------------
+
+The server uses the maintained ``webauthn`` package to verify FIDO2 browser
+ceremonies. Registration is restricted to verified accounts with a current
+session plus fresh password proof; requested credentials are resident and
+require authenticator user verification. Authentication works both without a
+password and after the existing password step, making a passkey a
+phishing-resistant alternative to TOTP for that challenge.
+
+Authentication options do not disclose whether the optional email exists or
+how many credentials it owns. Ceremony tokens are opaque, stored only as
+SHA-256 hashes, expire after five minutes, are purpose/account bound, and are
+consumed before verification. Stored state contains the credential ID, COSE
+public key, signature counter, transport and backup metadata, and operator
+label—never an authenticator private key. Signature-counter updates use a
+compare-and-swap write so racing non-zero-counter assertions cannot both
+advance the stored state. Passkey registration and authentication endpoints
+share the existing per-IP and process-aggregate authentication throttle.
+
+``FLUCTARA_WEBAUTHN_RP_ID`` and ``FLUCTARA_WEBAUTHN_ORIGIN`` define the trust
+boundary and are mandatory in production. Outside local development the origin
+must use HTTPS, and its host must equal or be a subdomain of the RP ID. This
+server slice supplies the browser-ready JSON ceremony API; interactive portal
+controls still need a separate browser-UX lane.
 
 Request Models
 --------------

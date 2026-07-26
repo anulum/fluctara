@@ -22,8 +22,9 @@ Environment Variables
    * - ``FLUCTARA_AUTH_DB_PATH``
      - ``auth.db`` beside ``FLUCTARA_DB_PATH``
      - Auth and account-security SQLite database path. Users, password hashes,
-       MFA state, refresh tokens, login guard rows, and tamper-evident auth
-       audit events are stored here.
+       MFA state, WebAuthn public credentials and one-use challenges, refresh
+       tokens, login guard rows, and tamper-evident auth audit events are stored
+       here.
    * - ``FLUCTARA_BILLING_DB_PATH``
      - ``billing.db`` beside ``FLUCTARA_DB_PATH``
      - Dedicated billing SQLite database path for subscriptions, checkout
@@ -62,6 +63,19 @@ Environment Variables
      - Comma-separated user IDs permitted to query the authentication audit
        endpoint and other operator-only surfaces. The empty default fails
        closed.
+   * - ``FLUCTARA_WEBAUTHN_RP_ID``
+     - ``localhost`` in development; required in production
+     - Bare relying-party domain bound into passkey credentials, for example
+       ``fluctara.com``. Do not include a scheme, port, or path.
+   * - ``FLUCTARA_WEBAUTHN_ORIGIN``
+     - ``http://localhost`` in development; required in production
+     - Exact browser origin accepted during passkey verification, for example
+       ``https://app.fluctara.com``. HTTPS is mandatory outside localhost; the
+       host must equal or be below the RP ID.
+   * - ``FLUCTARA_WEBAUTHN_RP_NAME``
+     - ``Fluctara``
+     - Human-readable relying-party name shown by browsers and authenticators
+       during passkey registration.
 
 Database Configuration
 -----------------------

@@ -165,6 +165,8 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
 
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.com")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://fluctara.com")
     assert load_config().mail_db_path == "/var/lib/fluctara/mail.db"
 
 

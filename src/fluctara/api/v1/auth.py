@@ -47,6 +47,7 @@ from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_attempt_guard import MFAAttemptGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.models import User
+from fluctara.platform.passkey_store import PasskeyStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.roles import is_operator
 from fluctara.platform.security_notification_service import SecurityNotificationFlow
@@ -57,6 +58,7 @@ from fluctara.platform.user_store_provider import (
     get_login_guard,
     get_mfa_attempt_guard,
     get_mfa_store,
+    get_passkey_store,
     get_refresh_store,
     get_user_store,
 )
@@ -106,6 +108,10 @@ def _mfa_attempts() -> MFAAttemptGuard:
 
 def _audit() -> AuthAuditStore:
     return get_auth_audit_store()
+
+
+def _passkeys() -> PasskeyStore:
+    return get_passkey_store()
 
 
 def _set_mfa_cookie(response: Response, user_id: str) -> None:
@@ -459,7 +465,7 @@ def login(req: LoginRequest, request: Request, response: Response) -> Any:
         ) from None
     # If the account has a second factor, the password alone does not grant a
     # session — issue a short-lived challenge and require the TOTP step.
-    if _mfa().is_enabled(user.id):
+    if _mfa().is_enabled(user.id) or _passkeys().has_credentials(user.id):
         _audit_event(
             request,
             "login_mfa_challenged",

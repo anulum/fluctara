@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -335,6 +336,67 @@ def hibp_timeout_seconds() -> float:
     return value if math.isfinite(value) and 0 < value <= 30 else 3.0
 
 
+def webauthn_rp_id() -> str:
+    """Return the WebAuthn relying-party identifier.
+
+    Production must name the deployed registrable domain explicitly. Development
+    uses ``localhost`` so local browser ceremonies remain possible.
+    """
+    value = os.environ.get("FLUCTARA_WEBAUTHN_RP_ID", "").strip().lower()
+    if not value:
+        if _production_mode():
+            raise RuntimeError("FLUCTARA_WEBAUTHN_RP_ID must be explicit in production")
+        return "localhost"
+    domain_pattern = (
+        r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+        r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*"
+    )
+    if len(value) > 253 or re.fullmatch(domain_pattern, value) is None:
+        raise RuntimeError("FLUCTARA_WEBAUTHN_RP_ID must be a bare domain name")
+    if _production_mode() and value == "localhost":
+        raise RuntimeError("FLUCTARA_WEBAUTHN_RP_ID cannot be localhost in production")
+    return value
+
+
+def webauthn_origin() -> str:
+    """Return and validate the exact browser origin accepted by WebAuthn."""
+    value = os.environ.get("FLUCTARA_WEBAUTHN_ORIGIN", "").strip().rstrip("/")
+    if not value:
+        if _production_mode():
+            raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN must be explicit in production")
+        return "http://localhost"
+    parsed = urlsplit(value)
+    try:
+        _port = parsed.port
+    except ValueError:
+        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN contains an invalid port") from None
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN must be an absolute origin without a path")
+    rp_id = webauthn_rp_id()
+    hostname = parsed.hostname.lower()
+    if hostname != rp_id and not hostname.endswith(f".{rp_id}"):
+        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN host must equal or be below the RP ID")
+    if parsed.scheme != "https" and hostname != "localhost":
+        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN must use HTTPS outside localhost")
+    return value
+
+
+def webauthn_rp_name() -> str:
+    """Return the human-readable WebAuthn relying-party name."""
+    value = os.environ.get("FLUCTARA_WEBAUTHN_RP_NAME", "Fluctara").strip()
+    if not value or len(value) > 128:
+        raise RuntimeError("FLUCTARA_WEBAUTHN_RP_NAME must contain 1 to 128 characters")
+    return value
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -373,6 +435,9 @@ class FluctaraConfig:
     hibp_enabled: bool = False
     hibp_range_url: str = HIBP_RANGE_URL
     hibp_timeout_seconds: float = 3.0
+    webauthn_rp_id: str = "localhost"
+    webauthn_origin: str = "http://localhost"
+    webauthn_rp_name: str = "Fluctara"
 
 
 def _default_origins() -> list[str]:
@@ -423,4 +488,7 @@ def load_config() -> FluctaraConfig:
         hibp_enabled=hibp_enabled(),
         hibp_range_url=hibp_range_url(),
         hibp_timeout_seconds=hibp_timeout_seconds(),
+        webauthn_rp_id=webauthn_rp_id(),
+        webauthn_origin=webauthn_origin(),
+        webauthn_rp_name=webauthn_rp_name(),
     )
