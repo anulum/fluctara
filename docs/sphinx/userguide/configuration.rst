@@ -22,7 +22,8 @@ Environment Variables
    * - ``FLUCTARA_AUTH_DB_PATH``
      - ``auth.db`` beside ``FLUCTARA_DB_PATH``
      - Auth and account-security SQLite database path. Users, password hashes,
-       MFA state, refresh tokens, and login guard rows are stored here.
+       MFA state, refresh tokens, login guard rows, and tamper-evident auth
+       audit events are stored here.
    * - ``FLUCTARA_BILLING_DB_PATH``
      - ``billing.db`` beside ``FLUCTARA_DB_PATH``
      - Dedicated billing SQLite database path for subscriptions, checkout
@@ -56,6 +57,11 @@ Environment Variables
      - ``true``
      - Accept old two-part HMAC tokens during the bounded rotation window.
        Set to ``false`` only after their maximum lifetime has elapsed.
+   * - ``FLUCTARA_OPERATOR_USERS``
+     - unset (no operators)
+     - Comma-separated user IDs permitted to query the authentication audit
+       endpoint and other operator-only surfaces. The empty default fails
+       closed.
 
 Database Configuration
 -----------------------

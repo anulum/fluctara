@@ -16,12 +16,13 @@ the access token is also returned in the response body for them.
 
 from __future__ import annotations
 
+import hashlib
 import secrets
 import uuid
-from typing import Any
+from typing import Any, TypedDict
 
 import pyotp
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from fluctara.mail.provider import get_mail_service, get_mail_store
@@ -38,6 +39,7 @@ from fluctara.platform.auth import (
     new_refresh_token,
     verify_token,
 )
+from fluctara.platform.auth_audit_store import AuthAuditStore
 from fluctara.platform.breach_check import BreachedPasswordError, ensure_password_not_breached
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.email_verification_service import EmailVerificationFlow
@@ -46,9 +48,11 @@ from fluctara.platform.mfa_attempt_guard import MFAAttemptGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.models import User
 from fluctara.platform.refresh_store import RefreshTokenStore
+from fluctara.platform.roles import is_operator
 from fluctara.platform.security_notification_service import SecurityNotificationFlow
 from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import (
+    get_auth_audit_store,
     get_email_verification_store,
     get_login_guard,
     get_mfa_attempt_guard,
@@ -67,6 +71,12 @@ _REFRESH_PATH = "/api/v1/auth"
 MFA_COOKIE = "fl_mfa"
 MFA_TTL_S = 300  # 5 minutes to enter the code
 _TOTP_ISSUER = "Fluctara"
+
+
+class _AuditRequestContext(TypedDict):
+    source_ip: str | None
+    user_agent: str | None
+    request_id: str | None
 
 
 def _new_recovery_codes(n: int = 10) -> list[str]:
@@ -92,6 +102,10 @@ def _mfa() -> MFAStore:
 
 def _mfa_attempts() -> MFAAttemptGuard:
     return get_mfa_attempt_guard()
+
+
+def _audit() -> AuthAuditStore:
+    return get_auth_audit_store()
 
 
 def _set_mfa_cookie(response: Response, user_id: str) -> None:
@@ -268,7 +282,56 @@ def _security_event_id() -> str:
     return uuid.uuid4().hex
 
 
-def _raise_mfa_locked(retry_after: int) -> None:
+def _audit_request_context(request: Request) -> _AuditRequestContext:
+    """Return bounded request correlation inputs for pseudonymous audit storage."""
+    request_id = str(getattr(request.state, "request_id", "") or "")
+    if len(request_id) > 128:
+        request_id = hashlib.sha256(request_id.encode("utf-8")).hexdigest()
+    return {
+        "source_ip": request.client.host if request.client else None,
+        "user_agent": request.headers.get("user-agent"),
+        "request_id": request_id or None,
+    }
+
+
+def _audit_event(
+    request: Request,
+    event_type: str,
+    outcome: str,
+    *,
+    user_id: str | None = None,
+    subject: str | None = None,
+    metadata: dict[str, bool | int | str] | None = None,
+) -> None:
+    """Persist one event without retaining raw account or source identity."""
+    _audit().append(
+        event_type,
+        outcome,
+        user_id=user_id,
+        subject=subject,
+        metadata=metadata,
+        **_audit_request_context(request),
+    )
+
+
+def _audit_login_success(request: Request, user: User, *, mfa_satisfied: bool) -> None:
+    """Persist a successful login and atomic first-seen-client detection."""
+    _audit().record_login_success(
+        user_id=user.id,
+        subject=user.email,
+        mfa_satisfied=mfa_satisfied,
+        **_audit_request_context(request),
+    )
+
+
+def _raise_mfa_locked(request: Request, user_id: str, action: str, retry_after: int) -> None:
+    _audit_event(
+        request,
+        f"mfa_{action}_failed",
+        "locked",
+        user_id=user_id,
+        metadata={"reason": "attempt_limit"},
+    )
     raise HTTPException(
         429,
         "Too many failed MFA attempts; the action is temporarily locked.",
@@ -276,18 +339,30 @@ def _raise_mfa_locked(retry_after: int) -> None:
     ) from None
 
 
-def _check_mfa_attempt_gate(user_id: str, action: str) -> MFAAttemptGuard:
+def _check_mfa_attempt_gate(request: Request, user_id: str, action: str) -> MFAAttemptGuard:
     guard = _mfa_attempts()
     retry = guard.retry_after(user_id, action)
     if retry > 0:
-        _raise_mfa_locked(retry)
+        _raise_mfa_locked(request, user_id, action, retry)
     return guard
 
 
-def _record_bad_mfa_code(guard: MFAAttemptGuard, user_id: str, action: str) -> None:
+def _record_bad_mfa_code(
+    request: Request,
+    guard: MFAAttemptGuard,
+    user_id: str,
+    action: str,
+) -> None:
     retry = guard.record_failure(user_id, action)
     if retry > 0:
-        _raise_mfa_locked(retry)
+        _raise_mfa_locked(request, user_id, action, retry)
+    _audit_event(
+        request,
+        f"mfa_{action}_failed",
+        "failure",
+        user_id=user_id,
+        metadata={"reason": "invalid_factor"},
+    )
     raise HTTPException(401, "Invalid code") from None
 
 
@@ -326,7 +401,7 @@ def register(req: RegisterRequest, response: Response) -> Any:
 
 
 @router.post("/login")
-def login(req: LoginRequest, response: Response) -> Any:
+def login(req: LoginRequest, request: Request, response: Response) -> Any:
     """Authenticate a verified account and issue a session."""
     # Key the lockout guard and the user lookup off the same canonical email so
     # a case variant cannot open a separate lockout bucket or dodge the account.
@@ -334,6 +409,13 @@ def login(req: LoginRequest, response: Response) -> Any:
     guard = _guard()
     retry = guard.retry_after(email)
     if retry > 0:
+        _audit_event(
+            request,
+            "login_failed",
+            "locked",
+            subject=email,
+            metadata={"reason": "account_lockout"},
+        )
         raise HTTPException(
             429,
             "Too many failed attempts; the account is temporarily locked.",
@@ -343,6 +425,13 @@ def login(req: LoginRequest, response: Response) -> Any:
     user = store.verify_password(email, req.password)
     if user is None:
         locked_for = guard.record_failure(email)
+        _audit_event(
+            request,
+            "login_failed",
+            "locked" if locked_for else "failure",
+            subject=email,
+            metadata={"reason": "invalid_credentials"},
+        )
         if locked_for:
             raise HTTPException(
                 429,
@@ -352,6 +441,14 @@ def login(req: LoginRequest, response: Response) -> Any:
         raise HTTPException(401, "Invalid credentials") from None
     guard.record_success(email)
     if user.email_verified_at is None:
+        _audit_event(
+            request,
+            "login_failed",
+            "denied",
+            user_id=user.id,
+            subject=email,
+            metadata={"reason": "email_unverified"},
+        )
         _clear_session_cookies(response)
         raise HTTPException(
             403,
@@ -363,8 +460,16 @@ def login(req: LoginRequest, response: Response) -> Any:
     # If the account has a second factor, the password alone does not grant a
     # session — issue a short-lived challenge and require the TOTP step.
     if _mfa().is_enabled(user.id):
+        _audit_event(
+            request,
+            "login_mfa_challenged",
+            "challenge",
+            user_id=user.id,
+            subject=email,
+        )
         _set_mfa_cookie(response, user.id)
         return {"mfa_required": True}
+    _audit_login_success(request, user, mfa_satisfied=False)
     return {
         **_issue_session_with_login_alert(response, user, mfa_satisfied=False),
         "user": _user_dict(user),
@@ -387,14 +492,24 @@ def resend_verification_email(req: ResendEmailVerificationRequest) -> Any:
 
 
 @router.post("/password-reset/request", status_code=202)
-def request_password_reset(req: PasswordResetRequest) -> Any:
+def request_password_reset(req: PasswordResetRequest, request: Request) -> Any:
     """Queue password reset mail when safe without revealing account existence."""
     _account_recovery_flow().request_password_reset(email=req.email)
+    _audit_event(
+        request,
+        "password_reset_requested",
+        "accepted",
+        subject=normalise_email(req.email),
+    )
     return {"status": "reset_if_needed"}
 
 
 @router.post("/password-reset/confirm")
-def confirm_password_reset(req: PasswordResetConfirmRequest, response: Response) -> Any:
+def confirm_password_reset(
+    req: PasswordResetConfirmRequest,
+    request: Request,
+    response: Response,
+) -> Any:
     """Consume a password reset token, rotate the password, and clear sessions."""
     try:
         ensure_password_not_breached(req.password)
@@ -406,7 +521,21 @@ def confirm_password_reset(req: PasswordResetConfirmRequest, response: Response)
         new_password=req.password,
     )
     if result is None:
+        _audit_event(
+            request,
+            "password_reset_failed",
+            "failure",
+            subject=normalise_email(req.email),
+            metadata={"reason": "invalid_or_expired"},
+        )
         raise HTTPException(400, "Invalid or expired password reset token") from None
+    _audit_event(
+        request,
+        "password_reset_succeeded",
+        "success",
+        user_id=result.user.id,
+        subject=result.user.email,
+    )
     _refresh_store().revoke_user(result.user.id)
     _security_notification_flow().queue_password_changed(
         user=result.user,
@@ -523,6 +652,7 @@ def mfa_enroll(request: Request) -> Any:
         raise HTTPException(404, "User not found") from None
     secret = pyotp.random_base32()
     _mfa().start_enrollment(user_id, secret)
+    _audit_event(request, "mfa_enrollment_started", "success", user_id=user_id)
     uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name=_TOTP_ISSUER)
     return {"secret": secret, "provisioning_uri": uri}
 
@@ -538,13 +668,21 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
         raise HTTPException(404, "User not found") from None
     pending = _mfa().pending_secret(user_id)
     if pending is None:
+        _audit_event(
+            request,
+            "mfa_enable_failed",
+            "denied",
+            user_id=user_id,
+            metadata={"reason": "no_pending_enrollment"},
+        )
         raise HTTPException(400, "No enrollment in progress") from None
-    attempt_guard = _check_mfa_attempt_gate(user_id, "enable")
+    attempt_guard = _check_mfa_attempt_gate(request, user_id, "enable")
     if not pyotp.TOTP(pending).verify(req.code, valid_window=1):
-        _record_bad_mfa_code(attempt_guard, user_id, "enable")
+        _record_bad_mfa_code(request, attempt_guard, user_id, "enable")
     recovery = _new_recovery_codes()
     _mfa().confirm_enrollment(user_id, recovery)
     attempt_guard.record_success(user_id, "enable")
+    _audit_event(request, "mfa_enabled", "success", user_id=user_id)
     _security_notification_flow().queue_mfa_enabled(
         user=user,
         event_id=_security_event_id(),
@@ -558,20 +696,28 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
     code for a real session."""
     user_id = _mfa_challenge_user(request)
     if user_id is None:
+        _audit_event(
+            request,
+            "mfa_verify_failed",
+            "denied",
+            metadata={"reason": "missing_or_expired_challenge"},
+        )
         raise HTTPException(401, "No or expired MFA challenge") from None
-    attempt_guard = _check_mfa_attempt_gate(user_id, "verify")
+    attempt_guard = _check_mfa_attempt_gate(request, user_id, "verify")
     secret = _mfa().active_secret(user_id)
     ok = secret is not None and pyotp.TOTP(secret).verify(req.code, valid_window=1)
     if not ok:
         ok = _mfa().consume_recovery(user_id, req.code)
     if not ok:
-        _record_bad_mfa_code(attempt_guard, user_id, "verify")
+        _record_bad_mfa_code(request, attempt_guard, user_id, "verify")
     attempt_guard.record_success(user_id, "verify")
     response.delete_cookie(MFA_COOKIE, path=_REFRESH_PATH)
     store = _lazy_store()
     user = store.get_user(user_id)
     if user is None:
         raise HTTPException(404, "User not found") from None
+    _audit_event(request, "mfa_verified", "success", user_id=user_id)
+    _audit_login_success(request, user, mfa_satisfied=True)
     return {
         **_issue_session_with_login_alert(response, user, mfa_satisfied=True),
         "user": _user_dict(user),
@@ -588,14 +734,68 @@ def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
         raise HTTPException(404, "User not found") from None
     secret = _mfa().active_secret(user_id)
     if secret is None:
+        _audit_event(
+            request,
+            "mfa_disable_failed",
+            "denied",
+            user_id=user_id,
+            metadata={"reason": "mfa_not_enabled"},
+        )
         raise HTTPException(400, "MFA is not enabled") from None
-    attempt_guard = _check_mfa_attempt_gate(user_id, "disable")
+    attempt_guard = _check_mfa_attempt_gate(request, user_id, "disable")
     if not pyotp.TOTP(secret).verify(req.code, valid_window=1):
-        _record_bad_mfa_code(attempt_guard, user_id, "disable")
+        _record_bad_mfa_code(request, attempt_guard, user_id, "disable")
     _mfa().disable(user_id)
     attempt_guard.record_success(user_id, "disable")
+    _audit_event(request, "mfa_disabled", "success", user_id=user_id)
     _security_notification_flow().queue_mfa_disabled(
         user=user,
         event_id=_security_event_id(),
     )
     return {"enabled": False}
+
+
+@router.get("/audit/events")
+def get_auth_audit_events(
+    request: Request,
+    user_id: str | None = None,
+    event_type: str | None = None,
+    before_sequence: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=100, ge=1, le=200),
+) -> dict[str, Any]:
+    """Query verified authentication events as an explicitly configured operator."""
+    operator_id = _extract_user_id(request)
+    if not is_operator(operator_id):
+        raise HTTPException(403, "Operator role required") from None
+    store = _audit()
+    integrity = store.verify_integrity()
+    if not integrity.valid:
+        return {
+            "events": [],
+            "integrity": {
+                "valid": False,
+                "verified_events": integrity.verified_events,
+                "first_invalid_sequence": integrity.first_invalid_sequence,
+                "head_sequence": integrity.head_sequence,
+                "head_event_mac": integrity.head_event_mac,
+            },
+        }
+    try:
+        events = store.list_events(
+            user_id=user_id,
+            event_type=event_type,
+            before_sequence=before_sequence,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {
+        "events": [event.to_dict() for event in events],
+        "integrity": {
+            "valid": True,
+            "verified_events": integrity.verified_events,
+            "first_invalid_sequence": None,
+            "head_sequence": integrity.head_sequence,
+            "head_event_mac": integrity.head_event_mac,
+        },
+    }

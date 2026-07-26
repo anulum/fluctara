@@ -326,8 +326,11 @@ The production environment file must define the separated SQLite paths:
 
 The auth API and account-security stores use ``FLUCTARA_AUTH_DB_PATH`` when it is
 set. That file owns users, password hashes, MFA state, refresh-token rotation
-rows, and login lockout rows. If the variable is unset, the code falls back to
-``auth.db`` beside ``FLUCTARA_DB_PATH`` for backward compatibility.
+rows, login lockout rows, and the chained authentication security-event stream.
+Audit records retain user IDs plus keyed subject/client fingerprints, never raw
+email, source-address, user-agent, token, cookie, code, or password values. If
+the variable is unset, the code falls back to ``auth.db`` beside
+``FLUCTARA_DB_PATH`` for backward compatibility.
 
 ``FLUCTARA_BILLING_DB_PATH`` is the configured billing store location reserved
 for durable billing records. Live billing remains blocked until the billing

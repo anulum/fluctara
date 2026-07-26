@@ -17,6 +17,8 @@ module owns that single instance and the env-derived path resolution.
 from __future__ import annotations
 
 from fluctara.config import auth_db_path
+from fluctara.platform.auth import get_auth_secret
+from fluctara.platform.auth_audit_store import AuthAuditStore, derive_auth_audit_key
 from fluctara.platform.email_verification_store import EmailVerificationStore
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_attempt_guard import MFAAttemptGuard
@@ -30,6 +32,7 @@ _login_guard: LoginGuard | None = None
 _mfa_attempt_guard: MFAAttemptGuard | None = None
 _mfa_store: MFAStore | None = None
 _email_verification_store: EmailVerificationStore | None = None
+_auth_audit_store: AuthAuditStore | None = None
 
 
 def _resolve_db_path() -> str:
@@ -85,16 +88,28 @@ def get_email_verification_store() -> EmailVerificationStore:
     return _email_verification_store
 
 
+def get_auth_audit_store() -> AuthAuditStore:
+    """Return the process-wide tamper-evident authentication audit store."""
+    global _auth_audit_store
+    if _auth_audit_store is None:
+        _auth_audit_store = AuthAuditStore(
+            db_path=_resolve_db_path(),
+            integrity_key=derive_auth_audit_key(get_auth_secret()),
+        )
+    return _auth_audit_store
+
+
 def reset_user_store() -> None:
     """Drop the cached stores so the next getter rebuilds them.
 
     Test hook only — lets a test isolate its own in-memory auth stores.
     """
     global _store, _refresh_store, _login_guard, _mfa_attempt_guard, _mfa_store
-    global _email_verification_store
+    global _email_verification_store, _auth_audit_store
     _store = None
     _refresh_store = None
     _login_guard = None
     _mfa_attempt_guard = None
     _mfa_store = None
     _email_verification_store = None
+    _auth_audit_store = None
