@@ -62,6 +62,7 @@ impl Rng {
 }
 
 pub struct NoiseGenerator {
+    initial_seed: u64,
     rng: Rng,
     // Pink noise state (Paul Kellet 3-tap IIR)
     pink_b0: f32,
@@ -77,6 +78,7 @@ pub struct NoiseGenerator {
 impl NoiseGenerator {
     pub fn new(seed: u64) -> Self {
         Self {
+            initial_seed: seed,
             rng: Rng::new(seed),
             pink_b0: 0.0f32,
             pink_b1: 0.0f32,
@@ -97,8 +99,9 @@ impl NoiseGenerator {
         Self::new(seed)
     }
 
-    /// Reset filter state (call between unrelated generations).
+    /// Reset RNG and filter state to deterministic construction state.
     pub fn reset(&mut self) {
+        self.rng = Rng::new(self.initial_seed);
         self.pink_b0 = 0.0;
         self.pink_b1 = 0.0;
         self.pink_b2 = 0.0;
@@ -284,6 +287,33 @@ mod tests {
         let b1 = g1.generate(NoiseColor::Pink, 0.8, 1000);
         let b2 = g2.generate(NoiseColor::Pink, 0.8, 1000);
         assert_eq!(b1, b2);
+    }
+
+    #[test]
+    fn chunked_generation_matches_one_continuous_render_for_every_color() {
+        for color in [
+            NoiseColor::White,
+            NoiseColor::Pink,
+            NoiseColor::Brown,
+            NoiseColor::Blue,
+            NoiseColor::Violet,
+        ] {
+            let mut chunked = NoiseGenerator::new(42);
+            let mut chunks = chunked.generate(color, 0.3, 4_096);
+            chunks.extend(chunked.generate(color, 0.3, 8_192));
+
+            let mut whole = NoiseGenerator::new(42);
+            assert_eq!(chunks, whole.generate(color, 0.3, 12_288), "{color:?}");
+        }
+    }
+
+    #[test]
+    fn reset_replays_rng_and_filter_state_exactly() {
+        let mut generator = NoiseGenerator::new(73);
+        let first = generator.generate(NoiseColor::Pink, 0.4, 8_192);
+        let _advanced = generator.generate(NoiseColor::Pink, 0.4, 1_024);
+        generator.reset();
+        assert_eq!(first, generator.generate(NoiseColor::Pink, 0.4, 8_192));
     }
 
     #[test]

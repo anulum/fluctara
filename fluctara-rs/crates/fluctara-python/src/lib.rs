@@ -1256,9 +1256,15 @@ impl PyNoiseGenerator {
 
     /// Generate colored noise. `color` is one of: "white", "pink", "brown", "blue", "violet".
     #[pyo3(signature = (color, amplitude, num_samples))]
-    fn generate(&mut self, color: &str, amplitude: f32, num_samples: usize) -> PyResult<Vec<f32>> {
+    fn generate(
+        &mut self,
+        py: Python<'_>,
+        color: &str,
+        amplitude: f32,
+        num_samples: usize,
+    ) -> PyResult<Vec<f32>> {
         let nc = parse_noise_color(color)?;
-        Ok(self.inner.generate(nc, amplitude, num_samples))
+        Ok(py.detach(|| self.inner.generate(nc, amplitude, num_samples)))
     }
 
     fn reset(&mut self) {

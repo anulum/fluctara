@@ -161,33 +161,82 @@ def _python_isochronic(
     return (float(np.clip(params.amplitude, 0.0, 1.0)) * carrier * pulse).astype(np.float32)
 
 
-def _python_noise(params: NoiseParams, n_samples: int) -> npt.NDArray[np.float32]:
-    rng = np.random.default_rng(params.seed if params.seed != 0 else 0xDEADBEEFCAFEBABE)
-    white = rng.uniform(-1.0, 1.0, n_samples).astype(np.float64)
+class _PythonNoiseGenerator:
+    """Stateful NumPy floor matching the Rust generator's stream lifetime."""
 
-    if params.color == "white":
-        shaped = white
-    elif params.color == "pink":
-        b0 = 0.0
-        b1 = 0.0
-        b2 = 0.0
+    def __init__(self, seed: int):
+        self._seed = seed if seed != 0 else 0xDEADBEEFCAFEBABE
+        self.reset()
+
+    def reset(self) -> None:
+        """Replay RNG and every colour-filter state from construction."""
+        self._rng = np.random.default_rng(self._seed)
+        self._pink_b0 = 0.0
+        self._pink_b1 = 0.0
+        self._pink_b2 = 0.0
+        self._brown_acc = 0.0
+        self._prev_white = 0.0
+        self._prev_blue = 0.0
+
+    def generate(
+        self, color: NoiseColorName, amplitude: float, n_samples: int
+    ) -> npt.NDArray[np.float32]:
+        if n_samples < 0:
+            raise ValueError("n_samples must be non-negative")
+        amp = float(np.clip(amplitude, 0.0, 1.0))
+        white = self._rng.uniform(-1.0, 1.0, n_samples).astype(np.float64)
         shaped = np.empty_like(white)
-        for i, sample in enumerate(white):
-            b0 = 0.99765 * b0 + sample * 0.0990460
-            b1 = 0.96300 * b1 + sample * 0.2965164
-            b2 = 0.57000 * b2 + sample * 1.0526913
-            shaped[i] = (b0 + b1 + b2 + sample * 0.1848) * 0.11
-    elif params.color == "brown":
-        shaped = np.clip(np.cumsum(white * 0.02), -1.0, 1.0)
-    elif params.color == "blue":
-        shaped = np.diff(np.concatenate(([0.0], white))) * 0.5
-    elif params.color == "violet":
-        blue = np.diff(np.concatenate(([0.0], white)))
-        shaped = np.diff(np.concatenate(([0.0], blue))) * 0.25
-    else:
-        raise ValueError(f"unsupported noise color: {params.color}")
+        if color == "white":
+            shaped[:] = white
+        elif color == "pink":
+            for i, sample in enumerate(white):
+                self._pink_b0 = 0.99765 * self._pink_b0 + sample * 0.0990460
+                self._pink_b1 = 0.96300 * self._pink_b1 + sample * 0.2965164
+                self._pink_b2 = 0.57000 * self._pink_b2 + sample * 1.0526913
+                shaped[i] = (self._pink_b0 + self._pink_b1 + self._pink_b2 + sample * 0.1848) * 0.11
+        elif color == "brown":
+            for i, sample in enumerate(white):
+                self._brown_acc = float(np.clip(self._brown_acc + sample * 0.02, -1.0, 1.0))
+                shaped[i] = self._brown_acc
+        elif color == "blue":
+            for i, sample in enumerate(white):
+                shaped[i] = (sample - self._prev_white) * 0.5
+                self._prev_white = sample
+        elif color == "violet":
+            for i, sample in enumerate(white):
+                blue = sample - self._prev_white
+                shaped[i] = (blue - self._prev_blue) * 0.25
+                self._prev_white = sample
+                self._prev_blue = blue
+        else:
+            raise ValueError(f"unsupported noise color: {color}")
+        return (shaped * amp).astype(np.float32)
 
-    return _normalize_to_amplitude(shaped, params.amplitude)
+
+def _python_noise(params: NoiseParams, n_samples: int) -> npt.NDArray[np.float32]:
+    """Compatibility one-shot backed by the same explicit stream primitive."""
+    return _PythonNoiseGenerator(params.seed).generate(params.color, params.amplitude, n_samples)
+
+
+class NoiseStream:
+    """Explicit continuous stochastic state with deterministic reset/replay."""
+
+    def __init__(self, params: NoiseParams):
+        self.params = params
+        self._generator = (
+            RustNoiseGenerator(params.seed) if _HAS_RUST else _PythonNoiseGenerator(params.seed)
+        )
+
+    def generate(self, n_samples: int) -> npt.NDArray[np.float32]:
+        """Advance the stream by exactly ``n_samples`` without normalising chunks."""
+        if n_samples < 0:
+            raise ValueError("n_samples must be non-negative")
+        values = self._generator.generate(self.params.color, self.params.amplitude, n_samples)
+        return np.asarray(values, dtype=np.float32)
+
+    def reset(self) -> None:
+        """Reset RNG and filters so the next samples exactly replay."""
+        self._generator.reset()
 
 
 def _python_spatialize(
@@ -289,12 +338,7 @@ class AudioSynthesizer:
 
     def noise(self, params: NoiseParams, duration_s: float) -> npt.NDArray[np.float32]:
         n = self._num_samples(duration_s)
-        if _HAS_RUST:
-            gen = RustNoiseGenerator(params.seed)
-            buf = gen.generate(params.color, params.amplitude, n)
-            return np.asarray(buf, dtype=np.float32)
-
-        return _python_noise(params, n)
+        return NoiseStream(params).generate(n)
 
     def spatialize(
         self, mono: npt.NDArray[np.floating[Any]], params: SpatialParams
