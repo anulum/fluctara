@@ -20,6 +20,7 @@ pub mod generative;
 pub mod isochronic;
 pub mod mixer;
 pub mod noise;
+pub mod quality;
 pub mod sacred_geometry;
 pub mod somatic;
 pub mod soundscape;
@@ -33,6 +34,9 @@ pub use generative::{GenerativeConfig, GenerativeEngine};
 pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};
+pub use quality::{
+    ChannelObservation, SeamObservation, cycle_alignment_error, observe_channel, observe_seam,
+};
 pub use sacred_geometry::{VisualSyncResult, sync_with_entrainment};
 pub use somatic::{HapticPattern, SomaticEngine, SomaticNode};
 pub use soundscape::{SoundscapeType, generate_soundscape};

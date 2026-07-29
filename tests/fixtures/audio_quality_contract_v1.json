@@ -1,0 +1,69 @@
+{
+  "authority": "Detection and exact regression only; no automatic inaudibility or efficacy threshold.",
+  "codec_matrix": [
+    {
+      "format": "PCM16 WAVE",
+      "state": "shipping_and_checked"
+    },
+    {
+      "format": "PCM24 WAVE",
+      "state": "shipping_and_decode_checked"
+    },
+    {
+      "format": "IEEE float32 WAVE",
+      "state": "shipping_and_decode_checked"
+    },
+    {
+      "format": "MP3/AAC/Opus",
+      "state": "not_in_current_production_plan_path"
+    }
+  ],
+  "fixture": {
+    "bit_depth": 16,
+    "channel_order": [
+      "left",
+      "right"
+    ],
+    "channels": 2,
+    "duration_s": 3.0,
+    "frames": 132300,
+    "phase_boundaries": [
+      39690,
+      105840
+    ],
+    "protocol_id": "instant_calm",
+    "sample_rate": 44100,
+    "sha256": "c19c631e6209b4e8ca82c305a2831685689eb9be7e88cbae87ebe9791dd98abc"
+  },
+  "regression_limits": {
+    "absolute_sample_jump_max": 1e-07,
+    "channel_count_exact": 2,
+    "channel_order_exact": [
+      "left",
+      "right"
+    ],
+    "duration_frames_exact": 132300,
+    "known_defect_template_edge_to_shoulder_rms_max": 0.75,
+    "sample_peak_max": 1.0
+  },
+  "stochastic_loop_fixture": {
+    "absolute_sample_jump_min": 0.001,
+    "amplitude": 0.3,
+    "color": "pink",
+    "duration_s": 5.0,
+    "interpretation": "Known endpoint defect detector, not an acceptable release threshold.",
+    "sample_rate": 44100,
+    "seed": 42
+  },
+  "schema_version": "fluctara.audio-quality-contract.v1",
+  "standards": [
+    {
+      "id": "ITU-R-BS.1770-5",
+      "scope": "loudness and true-peak algorithm; true peak is intentionally pending"
+    },
+    {
+      "id": "ITU-R-BS.1116-3",
+      "scope": "controlled subjective assessment required for small-impairment audibility claims"
+    }
+  ]
+}
