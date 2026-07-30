@@ -1,0 +1,50 @@
+{
+  "graph": {
+    "causal_conclusion": "not_inferred",
+    "correction_reason": null,
+    "graph_id": "graph-fixture-1",
+    "objects": [
+      {"digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "kind": "profile", "metadata": {"source_class": "owner_record"}, "object_id": "profile-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "kind": "context", "metadata": {"source_class": "owner_record"}, "object_id": "context-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333", "kind": "programme", "metadata": {"source_class": "owner_record"}, "object_id": "programme-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444", "kind": "protocol_package", "metadata": {"source_class": "owner_record"}, "object_id": "protocol_package-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555", "kind": "compiler_run", "metadata": {"source_class": "owner_record"}, "object_id": "compiler_run-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666", "kind": "setup_qualification", "metadata": {"source_class": "owner_record"}, "object_id": "setup_qualification-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777", "kind": "delivery_receipt", "metadata": {"source_class": "owner_record"}, "object_id": "delivery_receipt-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": null, "kind": "measure", "metadata": {"source_class": "owner_record"}, "object_id": "measure-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "missing", "version": "v1"},
+      {"digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999", "kind": "outcome", "metadata": {"source_class": "owner_record"}, "object_id": "outcome-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "withdrawn", "version": "v1"},
+      {"digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "kind": "adverse_event", "metadata": {"source_class": "owner_record"}, "object_id": "adverse_event-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "kind": "consent", "metadata": {"source_class": "owner_record"}, "object_id": "consent-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"},
+      {"digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "kind": "claim_state", "metadata": {"source_class": "owner_record"}, "object_id": "claim_state-1", "recorded_at": "2026-07-30T20:00:00+00:00", "state": "present", "version": "v1"}
+    ],
+    "previous_revision_digest": null,
+    "purpose_id": "self-regulation-session",
+    "recorded_at": "2026-07-30T20:00:00+00:00",
+    "relations": [
+      {"relation_id": "profile-subject", "relation_type": "profile_describes_subject", "source_object_id": "profile-1", "target_object_id": "context-1"},
+      {"relation_id": "context-programme", "relation_type": "context_applies_to", "source_object_id": "context-1", "target_object_id": "programme-1"},
+      {"relation_id": "programme-package", "relation_type": "programme_uses_package", "source_object_id": "programme-1", "target_object_id": "protocol_package-1"},
+      {"relation_id": "compiler-package", "relation_type": "compiler_consumed", "source_object_id": "compiler_run-1", "target_object_id": "protocol_package-1"},
+      {"relation_id": "setup-compiler", "relation_type": "setup_qualified", "source_object_id": "setup_qualification-1", "target_object_id": "compiler_run-1"},
+      {"relation_id": "receipt-compiler", "relation_type": "receipt_delivered", "source_object_id": "delivery_receipt-1", "target_object_id": "compiler_run-1"},
+      {"relation_id": "measure-receipt", "relation_type": "measure_observed_during", "source_object_id": "measure-1", "target_object_id": "delivery_receipt-1"},
+      {"relation_id": "outcome-programme", "relation_type": "outcome_reported_for", "source_object_id": "outcome-1", "target_object_id": "programme-1"},
+      {"relation_id": "adverse-programme", "relation_type": "adverse_event_reported_for", "source_object_id": "adverse_event-1", "target_object_id": "programme-1"},
+      {"relation_id": "consent-programme", "relation_type": "consent_authorizes", "source_object_id": "consent-1", "target_object_id": "programme-1"},
+      {"relation_id": "receipt-supports", "relation_type": "supports_claim", "source_object_id": "delivery_receipt-1", "target_object_id": "claim_state-1"},
+      {"relation_id": "outcome-contradicts", "relation_type": "contradicts_claim", "source_object_id": "outcome-1", "target_object_id": "claim_state-1"}
+    ],
+    "revision": 1,
+    "schema": "fluctara.evidence-graph.v1",
+    "subject_ref": "subject:0123456789abcdef0123456789abcdef"
+  },
+  "revision_digest": "sha256:9668c4943653c1627c1ae0634d1e6ab7d9741b2f6d07d4dae67bc521ee2e1187",
+  "summary": {
+    "causal_conclusion": "not_inferred",
+    "contradictory_claim_ids": ["claim_state-1"],
+    "graph_id": "graph-fixture-1",
+    "missing_object_ids": ["measure-1"],
+    "revision": 1,
+    "withdrawn_object_ids": ["outcome-1"]
+  }
+}

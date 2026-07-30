@@ -85,14 +85,16 @@ override the skips), dry-imports the app **before** touching the service, then
 restarts and polls `/health` through the ~40 s cold start.
 
 The protected database set includes `delivery.db`, the append-only
-DeliveryReceipt authority. Restore rehearsals must keep it aligned with the
-application, auth, billing, mail and rights databases.
+DeliveryReceipt authority, and `evidence-graph.db`, the pseudonymous immutable
+intervention evidence history. Restore rehearsals must keep both aligned with
+the application, auth, billing, mail and rights databases.
 
-Before the first update that contains delivery receipts, existing installations
-must add `FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db` (or their
-equivalent protected data path) to `/etc/fluctara/fluctara.env`. The update
-fails closed when it is absent and materializes an empty SQLite file before the
-first six-database backup.
+Before the first update that contains either authority, existing installations
+must add `FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db` and
+`FLUCTARA_EVIDENCE_GRAPH_DB_PATH=/var/lib/fluctara/evidence-graph.db` (or their
+equivalent protected data paths) to `/etc/fluctara/fluctara.env`. The update
+fails closed when either is absent and materializes empty SQLite files before
+the first seven-database backup.
 
 ## Mail Outbox Delivery
 

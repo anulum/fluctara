@@ -37,6 +37,10 @@ Environment Variables
      - ``delivery.db`` beside ``FLUCTARA_DB_PATH``
      - Owner-scoped append-only delivery receipts, synchronisation evidence and
        authenticated chain-head checkpoints.
+   * - ``FLUCTARA_EVIDENCE_GRAPH_DB_PATH``
+     - ``evidence-graph.db`` beside ``FLUCTARA_DB_PATH``
+     - Pseudonymous immutable intervention graph revisions, corrections,
+       exports, subject mappings and authenticated chain heads.
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
      - Comma-separated list of allowed CORS origins.
@@ -113,6 +117,7 @@ Production must set explicit file paths.
    export FLUCTARA_MAIL_DB_PATH="/var/lib/fluctara/mail.db"
    export FLUCTARA_RIGHTS_DB_PATH="/var/lib/fluctara/rights.db"
    export FLUCTARA_DELIVERY_DB_PATH="/var/lib/fluctara/delivery.db"
+   export FLUCTARA_EVIDENCE_GRAPH_DB_PATH="/var/lib/fluctara/evidence-graph.db"
    export FLUCTARA_PRIVACY_HMAC_KEY="<at-least-32-random-bytes>"
    export FLUCTARA_PRODUCTION="true"
    export FLUCTARA_MAIL_TRANSPORT="sink"
@@ -122,11 +127,12 @@ Production must set explicit file paths.
 
 Auth state follows ``FLUCTARA_AUTH_DB_PATH``. When ``FLUCTARA_PRODUCTION=true``,
 ``FLUCTARA_AUTH_DB_PATH``, ``FLUCTARA_BILLING_DB_PATH``,
-``FLUCTARA_MAIL_DB_PATH``, ``FLUCTARA_RIGHTS_DB_PATH``, and
-``FLUCTARA_DELIVERY_DB_PATH`` must all be explicit;
+``FLUCTARA_MAIL_DB_PATH``, ``FLUCTARA_RIGHTS_DB_PATH``,
+``FLUCTARA_DELIVERY_DB_PATH`` and ``FLUCTARA_EVIDENCE_GRAPH_DB_PATH`` must all
+be explicit;
 the service refuses implicit sibling database paths. Production also refuses a
 missing or shorter-than-32-byte ``FLUCTARA_PRIVACY_HMAC_KEY`` when the rights
-or delivery-evidence authority is initialized.
+or either evidence authority is initialized.
 
 Auth Token Signing and Rotation
 -------------------------------

@@ -72,6 +72,10 @@ def test_create_app_fails_closed_without_production_auth_secret(
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", str(tmp_path / "delivery.db"))
+    monkeypatch.setenv(
+        "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
+        str(tmp_path / "evidence-graph.db"),
+    )
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
     monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
 
@@ -102,6 +106,14 @@ def test_create_app_fails_closed_without_production_rights_configuration(
         create_app()
 
     monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", str(tmp_path / "delivery.db"))
+    monkeypatch.delenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", raising=False)
+    with pytest.raises(RuntimeError, match="FLUCTARA_EVIDENCE_GRAPH_DB_PATH"):
+        create_app()
+
+    monkeypatch.setenv(
+        "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
+        str(tmp_path / "evidence-graph.db"),
+    )
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
     with pytest.raises(RuntimeError, match="FLUCTARA_PRIVACY_HMAC_KEY"):
         create_app()

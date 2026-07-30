@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.evidence-graph.v1.schema.json",
+  "title": "Fluctara Intervention Evidence Graph Revision v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "graph_id",
+    "revision",
+    "subject_ref",
+    "purpose_id",
+    "recorded_at",
+    "previous_revision_digest",
+    "correction_reason",
+    "causal_conclusion",
+    "objects",
+    "relations"
+  ],
+  "properties": {
+    "schema": {"const": "fluctara.evidence-graph.v1"},
+    "graph_id": {"$ref": "#/$defs/identifier"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "subject_ref": {"type": "string", "pattern": "^subject:[0-9a-f]{32}$"},
+    "purpose_id": {"$ref": "#/$defs/identifier"},
+    "recorded_at": {"$ref": "#/$defs/recordedAt"},
+    "previous_revision_digest": {
+      "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+    },
+    "correction_reason": {
+      "oneOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]
+    },
+    "causal_conclusion": {"const": "not_inferred"},
+    "objects": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {"$ref": "#/$defs/evidenceObject"}
+    },
+    "relations": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {"$ref": "#/$defs/evidenceRelation"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"revision": {"const": 1}}, "required": ["revision"]},
+      "then": {
+        "properties": {
+          "previous_revision_digest": {"type": "null"},
+          "correction_reason": {"type": "null"}
+        }
+      },
+      "else": {
+        "properties": {
+          "previous_revision_digest": {"$ref": "#/$defs/digest"},
+          "correction_reason": {"$ref": "#/$defs/identifier"}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "recordedAt": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 40,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "metadataValue": {
+      "oneOf": [
+        {"type": "boolean"},
+        {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        }
+      ]
+    },
+    "evidenceObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_id",
+        "kind",
+        "version",
+        "state",
+        "digest",
+        "recorded_at",
+        "metadata"
+      ],
+      "properties": {
+        "object_id": {"$ref": "#/$defs/identifier"},
+        "kind": {
+          "enum": [
+            "profile",
+            "context",
+            "programme",
+            "protocol_package",
+            "compiler_run",
+            "setup_qualification",
+            "delivery_receipt",
+            "measure",
+            "outcome",
+            "adverse_event",
+            "consent",
+            "claim_state"
+          ]
+        },
+        "version": {"$ref": "#/$defs/identifier"},
+        "state": {"enum": ["present", "missing", "withdrawn"]},
+        "digest": {
+          "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+        },
+        "recorded_at": {"$ref": "#/$defs/recordedAt"},
+        "metadata": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "allOf": [
+              {"pattern": "^[a-z][a-z0-9_]{0,63}$"},
+              {
+                "not": {
+                  "pattern": "authorization|cookie|credential|email|name|password|phone|sample|secret|subject|token|waveform"
+                }
+              }
+            ]
+          },
+          "additionalProperties": {"$ref": "#/$defs/metadataValue"}
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {"state": {"const": "missing"}},
+            "required": ["state"]
+          },
+          "then": {"properties": {"digest": {"type": "null"}}},
+          "else": {"properties": {"digest": {"$ref": "#/$defs/digest"}}}
+        }
+      ]
+    },
+    "evidenceRelation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "relation_id",
+        "source_object_id",
+        "target_object_id",
+        "relation_type"
+      ],
+      "properties": {
+        "relation_id": {"$ref": "#/$defs/identifier"},
+        "source_object_id": {"$ref": "#/$defs/identifier"},
+        "target_object_id": {"$ref": "#/$defs/identifier"},
+        "relation_type": {
+          "enum": [
+            "profile_describes_subject",
+            "context_applies_to",
+            "programme_uses_package",
+            "compiler_consumed",
+            "setup_qualified",
+            "receipt_delivered",
+            "measure_observed_during",
+            "outcome_reported_for",
+            "adverse_event_reported_for",
+            "consent_authorizes",
+            "supports_claim",
+            "contradicts_claim"
+          ]
+        }
+      }
+    }
+  }
+}

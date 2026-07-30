@@ -209,6 +209,24 @@ separately. Unavailable device telemetry never advances reconciled delivery
 state. Production derives a domain-separated receipt key from
 ``FLUCTARA_PRIVACY_HMAC_KEY`` and requires an explicit database path.
 
+Dedicated Intervention Evidence Graph Authority
+------------------------------------------------
+
+``FLUCTARA_EVIDENCE_GRAPH_DB_PATH`` isolates immutable intervention evidence
+graphs from application, account, billing, mail, rights and delivery records.
+The graph links exact pseudonymous profile, context, programme, package,
+compiler, qualification, receipt, measure, outcome, adverse-event, consent and
+claim-state references. Explicit absence, withdrawal, support and contradiction
+remain visible; the relation vocabulary has no causal edge and every graph
+declares ``causal_conclusion=not_inferred``.
+
+Raw subject identifiers exist only as keyed lookup material in a separate
+owner-scoped mapping table. Graph revisions contain random 128-bit subject
+pseudonyms. Pseudonymisation deletes the mapping but retains immutable evidence;
+later use of the same raw subject receives a new pseudonym. Whole-graph
+revisions bind the previous digest and an HMAC-authenticated chain head, making
+mutation, insertion, reordering, deletion and truncation detectable.
+
 Migrations
 ----------
 
@@ -257,6 +275,7 @@ Create a pre-deploy backup:
      --database mail=/var/lib/fluctara/mail.db \
      --database rights=/var/lib/fluctara/rights.db \
      --database delivery=/var/lib/fluctara/delivery.db \
+     --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
      --database app=/var/lib/fluctara/app.db
 
 Verify the manifest before continuing:
@@ -290,6 +309,7 @@ Restore drills must use explicit targets:
      --target mail=/tmp/fluctara-restore/mail.db \
      --target rights=/tmp/fluctara-restore/rights.db \
      --target delivery=/tmp/fluctara-restore/delivery.db \
+     --target evidence-graph=/tmp/fluctara-restore/evidence-graph.db \
      --target app=/tmp/fluctara-restore/app.db
 
 The restore command refuses to overwrite an existing target unless
@@ -314,14 +334,15 @@ must run the safety gate first:
      --database mail=/var/lib/fluctara/mail.db \
      --database rights=/var/lib/fluctara/rights.db \
      --database delivery=/var/lib/fluctara/delivery.db \
+     --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
      --database app=/var/lib/fluctara/app.db \
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"
 
 The gate restores the latest backup into staging files; maps the application,
-auth, billing, mail, rights, and delivery environment variables to those restored files;
-and runs migration rehearsal there. A failed rehearsal blocks the live
-migration and leaves the source databases untouched.
+auth, billing, mail, rights, delivery, and evidence-graph environment variables
+to those restored files; and runs migration rehearsal there. A failed rehearsal
+blocks the live migration and leaves the source databases untouched.
 
 Rollback and Restore Reconciliation
 -----------------------------------
@@ -330,7 +351,7 @@ The rights schema uses additive tables and nullable columns. A code rollback may
 leave newer schema objects in place; older code must ignore them rather than
 attempting a destructive down-migration. Restore a pre-deploy snapshot only as a
 deliberate recovery action after verifying its manifest and rehearsing the exact
-six-database set through ``sqlite-safety-gate``.
+seven-database set through ``sqlite-safety-gate``.
 
 Before restored application or auxiliary data becomes available to users, run
 backup-tombstone reconciliation from the restored rights authority. The
@@ -375,6 +396,8 @@ The production environment file must define the separated SQLite paths:
    FLUCTARA_BILLING_DB_PATH=/var/lib/fluctara/billing.db
    FLUCTARA_MAIL_DB_PATH=/var/lib/fluctara/mail.db
    FLUCTARA_RIGHTS_DB_PATH=/var/lib/fluctara/rights.db
+   FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db
+   FLUCTARA_EVIDENCE_GRAPH_DB_PATH=/var/lib/fluctara/evidence-graph.db
    FLUCTARA_PRIVACY_HMAC_KEY=<at-least-32-random-bytes>
 
 The auth API and account-security stores use ``FLUCTARA_AUTH_DB_PATH`` when it is
@@ -413,3 +436,9 @@ implicit path, and rights initialization refuses a missing or weak privacy HMAC
 key. The store must participate in every production backup, restore drill, and
 migration safety gate; copying only the main application database loses consent,
 restriction, receipt, hold, and tombstone authority.
+
+``FLUCTARA_DELIVERY_DB_PATH`` is the append-only delivery and synchronisation
+evidence authority. ``FLUCTARA_EVIDENCE_GRAPH_DB_PATH`` is the pseudonymous
+intervention lineage authority. Production refuses implicit paths for either,
+and both must participate in every backup, restore drill and migration safety
+gate. Copying only one evidence database breaks the exact provenance chain.

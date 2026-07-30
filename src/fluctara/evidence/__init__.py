@@ -13,10 +13,24 @@ from fluctara.evidence.delivery import (
     IdempotencyConflict,
     derive_delivery_integrity_key,
 )
+from fluctara.evidence.graph import (
+    EvidenceGraphIntegrity,
+    EvidenceGraphStore,
+    EvidenceIdempotencyConflict,
+    EvidenceIntegrityError,
+    EvidenceRevisionConflict,
+    derive_evidence_graph_integrity_key,
+)
 
 __all__ = [
     "DeliveryIntegrity",
     "DeliveryReceiptStore",
+    "EvidenceGraphIntegrity",
+    "EvidenceGraphStore",
+    "EvidenceIdempotencyConflict",
+    "EvidenceIntegrityError",
+    "EvidenceRevisionConflict",
     "IdempotencyConflict",
     "derive_delivery_integrity_key",
+    "derive_evidence_graph_integrity_key",
 ]

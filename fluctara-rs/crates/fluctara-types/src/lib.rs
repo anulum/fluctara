@@ -8,8 +8,9 @@
 
 //! Shared actuation, delivery, configuration, error, score, frame, and time contracts.
 //!
-//! [`actuation`], [`capability`], [`delivery`], [`frame`], [`protocol_package`],
-//! [`qualification`], and [`time`] define versioned interchange data; the
+//! [`actuation`], [`capability`], [`delivery`], [`evidence_graph`], [`frame`],
+//! [`protocol_package`], [`qualification`], and [`time`] define versioned
+//! interchange data; the
 //! older score/session types remain compatibility contracts for the text engine.
 //! Validation enforces structural invariants, bounds, finite values, declared
 //! time/source relationships, deterministic actuation schedules, and fail-closed
@@ -28,6 +29,8 @@ pub mod config;
 /// Versioned per-channel delivery and synchronisation evidence.
 pub mod delivery;
 pub mod error;
+/// Versioned non-causal intervention evidence graph revisions.
+pub mod evidence_graph;
 pub mod frame;
 /// Versioned protocol packages and deterministic compilation records.
 pub mod protocol_package;

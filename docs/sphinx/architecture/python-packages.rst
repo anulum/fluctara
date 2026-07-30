@@ -75,6 +75,21 @@ cannot build. Standalone packages cannot claim carrier preservation; programme
 packages fail closed unless an exact passing AUD-009 environmental-mix receipt
 binds the same source ID, generator version, seed, and PCM hash.
 
+Intervention Evidence Graph
+---------------------------
+
+``fluctara.contracts.evidence_graph`` mirrors the Rust-owned immutable graph
+revision, object, relation and summary contract. ``fluctara.evidence.graph``
+owns the isolated SQLite authority. It maps raw owner-scoped subject IDs to
+random pseudonyms outside graph revisions, appends whole-graph corrections,
+authenticates the revision chain and head, and exports no raw subject identity.
+
+Typed objects retain exact versions and distinguish present, missing and
+withdrawn evidence. Typed relationships preserve provenance, delivery,
+observation, authorization, support and contradiction. The vocabulary cannot
+express causation; every graph, query and export declares
+``causal_conclusion=not_inferred``.
+
 Core Infrastructure
 --------------------
 

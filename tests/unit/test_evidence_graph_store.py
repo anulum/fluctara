@@ -1,0 +1,510 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Evidence Graph Store Tests
+"""Restart, subprocess, correction, privacy, query, concurrency, and tamper proof."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+import fluctara.evidence.graph as evidence_graph_module
+from fluctara.contracts.evidence_graph import (
+    EvidenceObject,
+    EvidenceObjectKind,
+    EvidenceObjectState,
+    EvidenceRelation,
+    EvidenceRelationType,
+)
+from fluctara.evidence.graph import (
+    EvidenceGraphStore,
+    EvidenceIdempotencyConflict,
+    EvidenceIntegrityError,
+    EvidenceRevisionConflict,
+    derive_evidence_graph_integrity_key,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURE_PATH = ROOT / "tests/fixtures/evidence_graph_v1_examples.json"
+
+
+def _fixture() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(FIXTURE_PATH.read_text(encoding="utf-8")))
+
+
+def _objects() -> list[EvidenceObject]:
+    return [EvidenceObject.model_validate(item) for item in _fixture()["graph"]["objects"]]
+
+
+def _relations() -> list[EvidenceRelation]:
+    return [EvidenceRelation.model_validate(item) for item in _fixture()["graph"]["relations"]]
+
+
+def _create(
+    store: EvidenceGraphStore,
+    owner: str = "owner",
+    subject: str = "private-subject-1",
+    idempotency: str = "graph-request-1",
+) -> dict[str, Any]:
+    return store.create_graph(
+        owner,
+        subject,
+        idempotency,
+        "self-regulation-session",
+        _objects(),
+        _relations(),
+    )
+
+
+def _corrected_objects() -> list[EvidenceObject]:
+    objects = _objects()
+    measure = objects[7].model_copy(
+        update={
+            "state": EvidenceObjectState.PRESENT,
+            "digest": f"sha256:{'d' * 64}",
+        }
+    )
+    return [*objects[:7], measure, *objects[8:]]
+
+
+def test_integrity_key_policy_and_in_memory_lifecycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Production key policy and shared in-memory lifecycle fail closed."""
+    monkeypatch.setattr(evidence_graph_module, "is_production", lambda: True)
+    monkeypatch.setattr(evidence_graph_module, "privacy_hmac_key", lambda: None)
+    with pytest.raises(RuntimeError, match="must be explicit"):
+        derive_evidence_graph_integrity_key()
+    with pytest.raises(RuntimeError, match="at least 32 bytes"):
+        derive_evidence_graph_integrity_key("short")
+    assert len(derive_evidence_graph_integrity_key("k" * 32)) == 32
+
+    monkeypatch.setattr(evidence_graph_module, "is_production", lambda: False)
+    assert len(derive_evidence_graph_integrity_key()) == 32
+    with pytest.raises(RuntimeError, match="at least 32 bytes"):
+        EvidenceGraphStore(":memory:", integrity_key=b"short")
+
+    store = EvidenceGraphStore(":memory:", integrity_key=b"k" * 32)
+    first = _create(store)
+    second = _create(store, idempotency="graph-request-2")
+    assert first["graph"]["subject_ref"] == second["graph"]["subject_ref"]
+    with pytest.raises(ValueError):
+        store.create_graph(
+            "owner",
+            "subject",
+            "invalid-purpose-request",
+            "",
+            _objects(),
+            _relations(),
+        )
+    assert _create(store, idempotency="graph-request-3")["graph"]["revision"] == 1
+    store.close()
+    store.close()
+
+
+@pytest.mark.parametrize("value", ["", "control\x00value", "x" * 257])
+def test_private_identifiers_are_bounded(tmp_path: Path, value: str) -> None:
+    """Private lookup inputs reject empty, control, and oversized text."""
+    store = EvidenceGraphStore(tmp_path / "evidence.db")
+    with pytest.raises(ValueError, match="subject_id"):
+        _create(store, subject=value)
+
+
+def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
+    tmp_path: Path,
+) -> None:
+    """Absent heads, missing current rows, and invalid scans do not mutate."""
+    path = tmp_path / "evidence.db"
+    store = EvidenceGraphStore(path)
+    assert (
+        store.correct_graph(
+            "owner",
+            "absent",
+            1,
+            "correction",
+            _objects(),
+            _relations(),
+        )
+        is None
+    )
+    for limit in (0, 201):
+        with pytest.raises(ValueError, match="between 1 and 200"):
+            store.query_graphs("owner", limit=limit)
+
+    graph_id = _create(store)["graph"]["graph_id"]
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "DELETE FROM evidence_graph_revisions WHERE graph_id=?",
+            (graph_id,),
+        )
+    with pytest.raises(EvidenceIntegrityError, match="revision is missing"):
+        store.correct_graph(
+            "owner",
+            graph_id,
+            1,
+            "correction",
+            _corrected_objects(),
+            _relations(),
+        )
+
+
+def test_query_filters_limit_and_scan_bound(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exact provenance filters skip mismatches and stop at the requested bound."""
+    store = EvidenceGraphStore(tmp_path / "evidence.db")
+    profile = _objects()[0]
+    first = store.create_graph(
+        "owner",
+        "subject-1",
+        "request-1",
+        "purpose",
+        [profile],
+        [],
+    )
+    store.create_graph(
+        "owner",
+        "subject-2",
+        "request-2",
+        "purpose",
+        [profile],
+        [],
+    )
+    assert len(store.query_graphs("owner", limit=1)) == 1
+    assert store.query_graphs("owner", object_kind=EvidenceObjectKind.OUTCOME) == []
+    assert store.query_graphs("owner", object_id="absent") == []
+    assert store.query_graphs("owner", object_state=EvidenceObjectState.MISSING) == []
+    assert (
+        store.query_graphs(
+            "owner",
+            relation_type=EvidenceRelationType.SUPPORTS_CLAIM,
+        )
+        == []
+    )
+    assert first["graph"]["subject_ref"] != ""
+
+    monkeypatch.setattr(evidence_graph_module, "_MAX_QUERY_SCAN", 0)
+    with pytest.raises(ValueError, match="scan exceeds"):
+        store.query_graphs("owner")
+
+
+def test_graph_survives_restart_and_never_stores_raw_subject(tmp_path: Path) -> None:
+    """File-backed history survives while raw subject identity stays absent."""
+    path = tmp_path / "evidence.db"
+    first = EvidenceGraphStore(path)
+    created = _create(first)
+    graph_id = created["graph"]["graph_id"]
+    first.close()
+
+    reopened = EvidenceGraphStore(path)
+    loaded = reopened.get_graph("owner", graph_id)
+    assert loaded is not None
+    assert loaded["graph"]["subject_ref"].startswith("subject:")
+    assert loaded["summary"]["missing_object_ids"] == ["measure-1"]
+    integrity = reopened.verify_integrity("owner", graph_id)
+    assert integrity is not None and integrity.valid is True
+    assert b"private-subject-1" not in path.read_bytes()
+
+
+def test_real_subprocess_correction_is_visible_after_restart(tmp_path: Path) -> None:
+    """A fresh Python process appends an exact correction to the same authority."""
+    path = tmp_path / "evidence.db"
+    store = EvidenceGraphStore(path)
+    graph_id = _create(store)["graph"]["graph_id"]
+    store.close()
+    payload = json.dumps(
+        {
+            "objects": [item.model_dump(mode="json") for item in _corrected_objects()],
+            "relations": [item.model_dump(mode="json") for item in _relations()],
+        },
+        separators=(",", ":"),
+    )
+    code = (
+        "import json,sys;"
+        "from fluctara.contracts.evidence_graph import EvidenceObject,EvidenceRelation;"
+        "from fluctara.evidence.graph import EvidenceGraphStore;"
+        "p=json.loads(sys.argv[3]);s=EvidenceGraphStore(sys.argv[1]);"
+        "r=s.correct_graph('owner',sys.argv[2],1,'measure-recovered',"
+        "[EvidenceObject.model_validate(x) for x in p['objects']],"
+        "[EvidenceRelation.model_validate(x) for x in p['relations']]);"
+        "assert r and r['graph']['revision']==2"
+    )
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT / "src")
+    subprocess.run(
+        [sys.executable, "-c", code, str(path), graph_id, payload],
+        check=True,
+        env=env,
+    )
+
+    reopened = EvidenceGraphStore(path)
+    loaded = reopened.get_graph("owner", graph_id)
+    assert loaded is not None
+    assert loaded["graph"]["revision"] == 2
+    assert loaded["summary"]["missing_object_ids"] == []
+
+
+def test_owner_scope_idempotency_and_exact_correction_fail_closed(tmp_path: Path) -> None:
+    """Foreign IDs and stale or empty corrections reveal no mutable path."""
+    store = EvidenceGraphStore(tmp_path / "evidence.db")
+    created = _create(store)
+    graph_id = created["graph"]["graph_id"]
+    assert _create(store)["graph"]["graph_id"] == graph_id
+    assert store.get_graph("attacker", graph_id) is None
+    assert store.verify_integrity("attacker", graph_id) is None
+    with pytest.raises(EvidenceIdempotencyConflict):
+        _create(store, subject="different-private-subject")
+    with pytest.raises(EvidenceRevisionConflict, match="must change"):
+        store.correct_graph(
+            "owner",
+            graph_id,
+            1,
+            "no-change",
+            _objects(),
+            _relations(),
+        )
+    corrected = store.correct_graph(
+        "owner",
+        graph_id,
+        1,
+        "measure-recovered",
+        _corrected_objects(),
+        _relations(),
+    )
+    assert corrected is not None and corrected["graph"]["revision"] == 2
+    with pytest.raises(EvidenceRevisionConflict, match="current revision is 2"):
+        store.correct_graph(
+            "owner",
+            graph_id,
+            1,
+            "stale-writer",
+            _objects(),
+            _relations(),
+        )
+
+
+def test_history_export_query_and_pseudonymisation_preserve_boundaries(
+    tmp_path: Path,
+) -> None:
+    """Queries retain nulls while mapping deletion prevents subject relinking."""
+    path = tmp_path / "evidence.db"
+    store = EvidenceGraphStore(path)
+    created = _create(store)
+    graph_id = created["graph"]["graph_id"]
+    old_subject_ref = created["graph"]["subject_ref"]
+    store.correct_graph(
+        "owner",
+        graph_id,
+        1,
+        "measure-recovered",
+        _corrected_objects(),
+        _relations(),
+    )
+    history = store.list_history("owner", graph_id)
+    assert history is not None and [item["graph"]["revision"] for item in history] == [1, 2]
+    exported = store.export_graph("owner", graph_id)
+    assert exported is not None
+    assert exported["subject_identity_included"] is False
+    assert "private-subject-1" not in json.dumps(exported)
+    assert (
+        len(
+            store.query_graphs(
+                "owner",
+                object_kind=EvidenceObjectKind.CLAIM_STATE,
+                relation_type=EvidenceRelationType.CONTRADICTS_CLAIM,
+            )
+        )
+        == 1
+    )
+    assert (
+        store.query_graphs(
+            "owner",
+            object_state=EvidenceObjectState.MISSING,
+        )
+        == []
+    )
+    deletion = store.pseudonymise_subject("owner", "private-subject-1")
+    assert deletion == {"mapping_deleted": True, "retained_graphs": 1}
+    assert store.pseudonymise_subject("owner", "private-subject-1") == {
+        "mapping_deleted": False,
+        "retained_graphs": 0,
+    }
+    replacement = _create(store, idempotency="graph-request-2")
+    assert replacement["graph"]["subject_ref"] != old_subject_ref
+    assert b"private-subject-1" not in path.read_bytes()
+
+
+def test_concurrent_corrections_accept_exactly_one_writer(tmp_path: Path) -> None:
+    """Two writers targeting one revision cannot both append."""
+    store = EvidenceGraphStore(tmp_path / "evidence.db")
+    graph_id = _create(store)["graph"]["graph_id"]
+    outcomes: list[str] = []
+
+    def write(reason: str) -> None:
+        try:
+            store.correct_graph(
+                "owner",
+                graph_id,
+                1,
+                reason,
+                _corrected_objects(),
+                _relations(),
+            )
+            outcomes.append("created")
+        except EvidenceRevisionConflict:
+            outcomes.append("conflict")
+
+    first = threading.Thread(target=write, args=("writer-one",))
+    second = threading.Thread(target=write, args=("writer-two",))
+    first.start()
+    second.start()
+    first.join()
+    second.join()
+    assert sorted(outcomes) == ["conflict", "created"]
+
+
+def test_head_owner_tampering_cannot_reassign_graph(tmp_path: Path) -> None:
+    """Authenticated owner metadata prevents storage-level graph reassignment."""
+    path = tmp_path / "evidence.db"
+    store = EvidenceGraphStore(path)
+    graph_id = _create(store)["graph"]["graph_id"]
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "UPDATE evidence_graph_heads SET owner_id='attacker' WHERE graph_id=?",
+            (graph_id,),
+        )
+    assert store.verify_integrity("owner", graph_id) is None
+    integrity = store.verify_integrity("attacker", graph_id)
+    assert integrity is not None and integrity.valid is False
+    with pytest.raises(EvidenceIntegrityError):
+        store.get_graph("attacker", graph_id)
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        "head",
+        "head-key",
+        "mutate",
+        "digest",
+        "revision-key",
+        "revision-mac",
+        "insert",
+        "reorder",
+        "delete",
+        "truncate",
+    ],
+)
+def test_revision_and_head_tampering_is_detected(tmp_path: Path, tamper: str) -> None:
+    """Header, revision-chain, order, deletion and truncation attacks fail closed."""
+    path = tmp_path / "evidence.db"
+    store = EvidenceGraphStore(path)
+    graph_id = _create(store)["graph"]["graph_id"]
+    store.correct_graph(
+        "owner",
+        graph_id,
+        1,
+        "measure-recovered",
+        _corrected_objects(),
+        _relations(),
+    )
+    with sqlite3.connect(path) as conn:
+        if tamper == "head":
+            conn.execute(
+                "UPDATE evidence_graph_heads SET head_digest=? WHERE graph_id=?",
+                (f"sha256:{'0' * 64}", graph_id),
+            )
+        elif tamper == "head-key":
+            conn.execute(
+                "UPDATE evidence_graph_heads SET integrity_key_id='foreign' WHERE graph_id=?",
+                (graph_id,),
+            )
+        elif tamper == "mutate":
+            conn.execute(
+                """
+                UPDATE evidence_graph_revisions SET revision_json='{}'
+                WHERE graph_id=? AND revision=1
+                """,
+                (graph_id,),
+            )
+        elif tamper == "digest":
+            conn.execute(
+                """
+                UPDATE evidence_graph_revisions SET revision_digest=?
+                WHERE graph_id=? AND revision=1
+                """,
+                (f"sha256:{'0' * 64}", graph_id),
+            )
+        elif tamper == "revision-key":
+            conn.execute(
+                """
+                UPDATE evidence_graph_revisions SET integrity_key_id='foreign'
+                WHERE graph_id=? AND revision=1
+                """,
+                (graph_id,),
+            )
+        elif tamper == "revision-mac":
+            conn.execute(
+                """
+                UPDATE evidence_graph_revisions SET revision_mac='invalid'
+                WHERE graph_id=? AND revision=1
+                """,
+                (graph_id,),
+            )
+        elif tamper == "insert":
+            conn.execute(
+                """
+                INSERT INTO evidence_graph_revisions(
+                    graph_id, revision, revision_json, revision_digest,
+                    previous_digest, previous_mac, revision_mac, integrity_key_id,
+                    recorded_at
+                )
+                SELECT graph_id, 3, revision_json, revision_digest,
+                       previous_digest, previous_mac, revision_mac, integrity_key_id,
+                       recorded_at
+                FROM evidence_graph_revisions WHERE graph_id=? AND revision=2
+                """,
+                (graph_id,),
+            )
+        elif tamper == "reorder":
+            conn.execute(
+                """
+                UPDATE evidence_graph_revisions SET revision=revision+10
+                WHERE graph_id=?
+                """,
+                (graph_id,),
+            )
+            conn.execute(
+                """
+                UPDATE evidence_graph_revisions SET revision=13-revision
+                WHERE graph_id=?
+                """,
+                (graph_id,),
+            )
+        elif tamper == "delete":
+            conn.execute(
+                "DELETE FROM evidence_graph_revisions WHERE graph_id=? AND revision=1",
+                (graph_id,),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM evidence_graph_revisions WHERE graph_id=? AND revision=2",
+                (graph_id,),
+            )
+    integrity = store.verify_integrity("owner", graph_id)
+    assert integrity is not None and integrity.valid is False
+    with pytest.raises(EvidenceIntegrityError):
+        store.get_graph("owner", graph_id)

@@ -90,6 +90,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/research
    api/privacy
    api/delivery
+   api/evidence_graph
    api/mail
    api/billing
    api/spaceweather
