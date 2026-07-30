@@ -41,6 +41,7 @@ docs/sphinx/_build/
 
 # Internal docs (private plans, not for public repo)
 docs/internal/
+docs/internal/**
 
 # Runtime data
 *.db
