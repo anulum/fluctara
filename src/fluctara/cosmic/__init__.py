@@ -9,5 +9,22 @@
 from fluctara.cosmic.astrology import AstrologyCalculator
 from fluctara.cosmic.catalogue import CosmicCatalogue, get_catalogue
 from fluctara.cosmic.geometry import CosmicGeometry
+from fluctara.cosmic.provenance import (
+    CosmicDataLayer,
+    CosmicRecord,
+    CosmicRecordStore,
+    CosmicSource,
+    get_cosmic_record_store,
+)
 
-__all__ = ["AstrologyCalculator", "CosmicCatalogue", "CosmicGeometry", "get_catalogue"]
+__all__ = [
+    "AstrologyCalculator",
+    "CosmicCatalogue",
+    "CosmicDataLayer",
+    "CosmicGeometry",
+    "CosmicRecord",
+    "CosmicRecordStore",
+    "CosmicSource",
+    "get_catalogue",
+    "get_cosmic_record_store",
+]

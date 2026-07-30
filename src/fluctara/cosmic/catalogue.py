@@ -19,10 +19,11 @@ Rust path when the engine is built. This is the substantive difference
 from the static ``/api/v3/cosmic`` compatibility shim, whose longitudes are
 tabulated constants with no astronomical derivation.
 
-The frequency mappings assign a brainwave-or-audible-range Hz value to each
-body for entrainment programming, and the pulsar timings drive the cosmic
-metronome (rotation fundamentals and the harmonics that land inside the
-0.5–100 Hz brainwave band).
+The legacy frequency mappings assign an experimental audio-design value to
+each body. They are not measured celestial emissions and do not establish an
+entrainment or biological effect. The pulsar timing table is physically
+distinct: it drives a cosmic-metronome view of rotation fundamentals and the
+harmonics that land inside the 0.5–100 Hz display band.
 
 Astrological interpretation is cultural tradition, not evidence-based
 science. The catalogue is provided for the cosmic-map experience and the
@@ -92,7 +93,8 @@ class CatalogueBody:
     magnitude
         Apparent visual magnitude, when known.
     frequency_hz
-        Entrainment frequency assigned to the body, in hertz.
+        Legacy experimental audio-design value assigned to the body, in hertz;
+        not a measured celestial emission or validated effect.
     description
         Short prose description.
     properties
@@ -904,8 +906,9 @@ class CosmicCatalogue:
 
         For each pulsar the rotation fundamental and its first twelve harmonics
         (``k · f``) are taken, and those landing within 0.5–100 Hz are kept. The
-        result is sorted and de-duplicated, giving a set of cosmic timing
-        references usable for entrainment.
+        result is sorted and de-duplicated, giving a set of physical timing
+        references for exploration or experimental audio design. This
+        transformation does not establish a biological effect.
         """
         frequencies: set[float] = set()
         for pulsar in self._pulsars.values():

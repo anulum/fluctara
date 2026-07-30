@@ -18,8 +18,19 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 from fluctara.cosmic.astrology import AstrologyCalculator
-from fluctara.cosmic.catalogue import CosmicBodyType, CosmicCatalogue, get_catalogue
+from fluctara.cosmic.catalogue import (
+    CatalogueBody,
+    CosmicBodyType,
+    CosmicCatalogue,
+    get_catalogue,
+)
 from fluctara.cosmic.geometry import CosmicGeometry, CosmicScale
+from fluctara.cosmic.provenance import (
+    CosmicDataLayer,
+    CosmicRecordStore,
+    cosmic_schema_bundle,
+    get_cosmic_record_store,
+)
 
 _DISCLAIMER = (
     "Experimental/entertainment. Astrological interpretations are cultural tradition, "
@@ -43,11 +54,25 @@ def _lazy_catalogue() -> CosmicCatalogue:
     return get_catalogue()
 
 
+def _lazy_provenance_store() -> CosmicRecordStore:
+    return get_cosmic_record_store()
+
+
 def _lazy_astro() -> AstrologyCalculator:
     global _astro
     if _astro is None:
         _astro = AstrologyCalculator()
     return _astro
+
+
+def _catalogue_body_payload(body: CatalogueBody) -> dict[str, Any]:
+    payload = body.to_dict()
+    payload["provenance_record_refs"] = _lazy_provenance_store().record_refs_for_subject(body.key)
+    payload["legacy_mixed_fields"] = {
+        "frequency_hz": "deprecated compatibility field; use the speculative_mapping record",
+        "properties": "deprecated mixed field; use typed provenance records",
+    }
+    return payload
 
 
 def _birth_moment(year: int, month: int, day: int, hour: float) -> datetime:
@@ -125,8 +150,14 @@ def get_alignments(ecliptic_lon: float = 0.0, orb: float = 5.0) -> Any:
 
 @router.get("/frequencies")
 def get_frequency_mappings() -> Any:
-    """The lean catalogue's ``body → frequency_hz`` entrainment table."""
-    return {"mappings": _lazy_geo().get_frequency_mappings()}
+    """Legacy experimental ``body → frequency_hz`` audio-design assignments."""
+    return {
+        "mappings": _lazy_geo().get_frequency_mappings(),
+        "data_layer": CosmicDataLayer.SPECULATIVE_MAPPING,
+        "disclaimer": (
+            "Assigned design values; not measured celestial emissions or evidence of effect."
+        ),
+    }
 
 
 @router.get("/pulsars/brainwave")
@@ -260,7 +291,7 @@ def catalogue_bodies(body_type: str | None = None, scale: str | None = None) -> 
         bodies = [b for b in bodies if b.scale == wanted_scale]
     return {
         "count": len(bodies),
-        "bodies": [b.to_dict() for b in bodies],
+        "bodies": [_catalogue_body_payload(b) for b in bodies],
         "disclaimer": _DISCLAIMER,
     }
 
@@ -271,13 +302,54 @@ def catalogue_body(key: str) -> Any:
     body = _lazy_catalogue().get_body(key)
     if body is None:
         raise HTTPException(404, f"Unknown cosmic body: {key}")
-    return body.to_dict()
+    return _catalogue_body_payload(body)
+
+
+@router.get("/catalogue/provenance/schema")
+def catalogue_provenance_schema() -> Any:
+    """Versioned JSON Schemas for typed cosmic sources and records."""
+    return cosmic_schema_bundle()
+
+
+@router.get("/catalogue/provenance/sources")
+def catalogue_provenance_sources(layer: CosmicDataLayer | None = None) -> Any:
+    """Cosmic source custody, licence, freshness, and evidence-layer declarations."""
+    sources = _lazy_provenance_store().list_sources(layer)
+    return {
+        "count": len(sources),
+        "sources": [source.model_dump(mode="json") for source in sources],
+    }
+
+
+@router.get("/catalogue/provenance/records")
+def catalogue_provenance_records(
+    layer: CosmicDataLayer | None = None, subject_id: str | None = None
+) -> Any:
+    """Typed cosmic records filtered by evidence layer and/or catalogue subject."""
+    records = _lazy_provenance_store().list_records(layer=layer, subject_id=subject_id)
+    return {
+        "count": len(records),
+        "records": [record.model_dump(mode="json") for record in records],
+    }
+
+
+@router.get("/catalogue/provenance/records/{record_id}")
+def catalogue_provenance_record(record_id: str) -> Any:
+    """One typed cosmic record by stable identifier, or HTTP 404 when absent."""
+    record = _lazy_provenance_store().get_record(record_id)
+    if record is None:
+        raise HTTPException(404, f"Unknown cosmic provenance record: {record_id}")
+    return record.model_dump(mode="json")
 
 
 @router.get("/catalogue/metronome")
 def catalogue_metronome() -> Any:
-    """Pulsar rotation frequencies and harmonics inside the brainwave band."""
-    return {"frequencies": _lazy_catalogue().get_cosmic_metronome_frequencies()}
+    """Pulsar rotation frequencies and harmonics inside the 0.5–100 Hz display band."""
+    return {
+        "frequencies": _lazy_catalogue().get_cosmic_metronome_frequencies(),
+        "data_layer": CosmicDataLayer.ASTRONOMICAL_CATALOGUE,
+        "disclaimer": "Physical timing references; no biological effect is implied.",
+    }
 
 
 @router.get("/catalogue/zodiac")
