@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.fluctara.com/fluctara.actuation.v1.schema.json",
+  "title": "Fluctara Actuation Intent and Intervention IR v1",
+  "description": "Discovery schema for bounded ActuationIntent and deterministic InterventionIR records. Rust, Python, and TypeScript runtime validators enforce cross-reference, live-route, physical-limit, schedule, coupling, unsupported-modality, and recursive extension invariants.",
+  "x-fluctara-schemas": [
+    "fluctara.actuation-intent.v1",
+    "fluctara.intervention-ir.v1"
+  ],
+  "x-supported-modalities-v1": [
+    "audio_air",
+    "audio_bone",
+    "visual_display",
+    "optical_emitter",
+    "tactile_local",
+    "vibration_hand_arm",
+    "vibration_whole_body",
+    "vestibular_motion",
+    "thermal_contact",
+    "electrical_surface",
+    "ultrasound_active",
+    "rf_active",
+    "active_sensing"
+  ],
+  "x-unsupported-live-output": "reject",
+  "x-maximum-exact-integer": 9007199254740991,
+  "x-boundary": "schema support does not imply hardware support, delivery, human safety, clinical evidence, regulatory clearance, deployment, publication, sale, or release",
+  "x-maximums": {
+    "channels": 256,
+    "constraints": 256,
+    "policy_references": 32,
+    "policy_items": 64,
+    "envelope_points": 4096,
+    "segments": 4096,
+    "limits": 64,
+    "physical_route_channels": 64,
+    "coupling_groups": 256,
+    "extensions": 64,
+    "extension_depth": 8,
+    "extension_nodes": 4096
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "digest": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "timePoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "role",
+        "origin",
+        "domain_id",
+        "epoch_id",
+        "ticks",
+        "sequence",
+        "uncertainty_ns"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.scientific-time.v1"},
+        "role": {"enum": ["source_device", "host_receive", "experiment_corrected", "utc_wall", "synthetic_simulation"]},
+        "origin": {"enum": ["device_measured", "host_observed", "corrected_estimate", "wall_clock_observed", "synthetic"]},
+        "domain_id": {"$ref": "#/$defs/identifier"},
+        "epoch_id": {"$ref": "#/$defs/identifier"},
+        "ticks": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "sequence": {"type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991},
+        "uncertainty_ns": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "policyReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference_id", "policy_id", "policy_version", "policy_digest", "rule_ids"],
+      "properties": {
+        "reference_id": {"$ref": "#/$defs/identifier"},
+        "policy_id": {"$ref": "#/$defs/identifier"},
+        "policy_version": {"$ref": "#/$defs/identifier"},
+        "policy_digest": {"$ref": "#/$defs/digest"},
+        "rule_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        }
+      }
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["site_id", "laterality", "placement", "reference_frame"],
+      "properties": {
+        "site_id": {"$ref": "#/$defs/identifier"},
+        "laterality": {"anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "placement": {"anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "reference_frame": {"anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]}
+      }
+    },
+    "quantity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unit_ucum"],
+      "properties": {
+        "value": {"type": "number"},
+        "unit_ucum": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "intensityRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minimum", "nominal", "maximum"],
+      "properties": {
+        "minimum": {"$ref": "#/$defs/quantity"},
+        "nominal": {"$ref": "#/$defs/quantity"},
+        "maximum": {"$ref": "#/$defs/quantity"}
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["interpolation", "points"],
+      "properties": {
+        "interpolation": {"enum": ["step", "linear"]},
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["offset_ns", "scale"],
+            "properties": {
+              "offset_ns": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+              "scale": {"type": "number", "minimum": 0, "maximum": 1}
+            }
+          }
+        }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["constraint_id", "quantity_id", "unit_ucum", "minimum", "maximum", "policy_ref_id"],
+      "properties": {
+        "constraint_id": {"$ref": "#/$defs/identifier"},
+        "quantity_id": {"$ref": "#/$defs/identifier"},
+        "unit_ucum": {"$ref": "#/$defs/identifier"},
+        "minimum": {"type": ["number", "null"]},
+        "maximum": {"type": ["number", "null"]},
+        "policy_ref_id": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "intentChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel_id", "modality_id", "emitted_energy_modality_id", "site", "intensity", "envelope", "constraint_refs"],
+      "properties": {
+        "channel_id": {"$ref": "#/$defs/identifier"},
+        "modality_id": {"$ref": "#/$defs/identifier"},
+        "emitted_energy_modality_id": {"anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "site": {"$ref": "#/$defs/site"},
+        "intensity": {"$ref": "#/$defs/intensityRange"},
+        "envelope": {"$ref": "#/$defs/envelope"},
+        "constraint_refs": {"type": "array", "maxItems": 256, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}}
+      }
+    },
+    "compiler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["compiler_id", "compiler_version", "configuration_digest", "source_intent_digest"],
+      "properties": {
+        "compiler_id": {"$ref": "#/$defs/identifier"},
+        "compiler_version": {"$ref": "#/$defs/identifier"},
+        "configuration_digest": {"$ref": "#/$defs/digest"},
+        "source_intent_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "duration_ns"],
+      "properties": {
+        "start": {"$ref": "#/$defs/timePoint"},
+        "duration_ns": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      }
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device_profile_id", "setup_profile_id", "actuator_id", "physical_channel_ids", "calibration_ref"],
+      "properties": {
+        "device_profile_id": {"$ref": "#/$defs/identifier"},
+        "setup_profile_id": {"$ref": "#/$defs/identifier"},
+        "actuator_id": {"$ref": "#/$defs/identifier"},
+        "physical_channel_ids": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}},
+        "calibration_ref": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit_id", "quantity_id", "unit_ucum", "minimum", "maximum", "certainty", "policy_ref_id", "source_refs"],
+      "properties": {
+        "limit_id": {"$ref": "#/$defs/identifier"},
+        "quantity_id": {"$ref": "#/$defs/identifier"},
+        "unit_ucum": {"$ref": "#/$defs/identifier"},
+        "minimum": {"type": ["number", "null"]},
+        "maximum": {"type": ["number", "null"]},
+        "certainty": {"enum": ["normative_limit", "external_reference_not_product_limit", "qualified_device_profile", "empirical_local_bound", "unknown"]},
+        "policy_ref_id": {"$ref": "#/$defs/identifier"},
+        "source_refs": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}}
+      }
+    },
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "offset_ns", "duration_ns", "quantity_id", "target"],
+      "properties": {
+        "segment_id": {"$ref": "#/$defs/identifier"},
+        "offset_ns": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "duration_ns": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "quantity_id": {"$ref": "#/$defs/identifier"},
+        "target": {"$ref": "#/$defs/quantity"}
+      }
+    },
+    "irChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel_id", "modality_id", "emitted_energy_modality_id", "site", "delivery_mode", "qualification_state", "route", "command_ttl_ns", "stop_group_id", "safety_policy_ref_ids", "limits", "segments"],
+      "properties": {
+        "channel_id": {"$ref": "#/$defs/identifier"},
+        "modality_id": {"$ref": "#/$defs/identifier"},
+        "emitted_energy_modality_id": {"anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "site": {"$ref": "#/$defs/site"},
+        "delivery_mode": {"enum": ["live_output", "non_actuating_artifact"]},
+        "qualification_state": {"enum": ["passive_read_only", "qualified_output", "constrained_output", "unqualified_output"]},
+        "route": {"anyOf": [{"$ref": "#/$defs/route"}, {"type": "null"}]},
+        "command_ttl_ns": {"type": ["integer", "null"], "minimum": 1, "maximum": 9007199254740991},
+        "stop_group_id": {"$ref": "#/$defs/identifier"},
+        "safety_policy_ref_ids": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}},
+        "limits": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/limit"}},
+        "segments": {"type": "array", "minItems": 1, "maxItems": 4096, "items": {"$ref": "#/$defs/segment"}}
+      }
+    },
+    "couplingGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group_id", "channel_ids", "combination_profile_id", "stop_together"],
+      "properties": {
+        "group_id": {"$ref": "#/$defs/identifier"},
+        "channel_ids": {"type": "array", "minItems": 1, "maxItems": 256, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}},
+        "combination_profile_id": {"anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "stop_together": {"type": "boolean"}
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "title": "ActuationIntent",
+      "type": "object",
+      "maxProperties": 74,
+      "required": ["contract_type", "schema", "intent_id", "programme_id", "requested_start", "duration_ns", "unsupported_modality_behavior", "policy_refs", "channels", "constraints"],
+      "properties": {
+        "contract_type": {"const": "actuation_intent"},
+        "schema": {"const": "fluctara.actuation-intent.v1"},
+        "intent_id": {"$ref": "#/$defs/identifier"},
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "requested_start": {"$ref": "#/$defs/timePoint"},
+        "duration_ns": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "unsupported_modality_behavior": {"enum": ["reject", "non_actuating_artifact"]},
+        "policy_refs": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/policyReference"}},
+        "channels": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/intentChannel"}},
+        "constraints": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/constraint"}}
+      },
+      "additionalProperties": true
+    },
+    {
+      "title": "InterventionIR",
+      "type": "object",
+      "maxProperties": 73,
+      "required": ["contract_type", "schema", "ir_id", "source_intent_id", "timing", "compiler", "policy_refs", "channels", "coupling_groups"],
+      "properties": {
+        "contract_type": {"const": "intervention_ir"},
+        "schema": {"const": "fluctara.intervention-ir.v1"},
+        "ir_id": {"$ref": "#/$defs/identifier"},
+        "source_intent_id": {"$ref": "#/$defs/identifier"},
+        "timing": {"$ref": "#/$defs/timing"},
+        "compiler": {"$ref": "#/$defs/compiler"},
+        "policy_refs": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/policyReference"}},
+        "channels": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/irChannel"}},
+        "coupling_groups": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/couplingGroup"}}
+      },
+      "additionalProperties": true
+    }
+  ]
+}

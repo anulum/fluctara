@@ -7,6 +7,14 @@
 # Fluctara — Shared Contracts
 """Versioned cross-runtime contracts owned by the Fluctara core."""
 
+from fluctara.contracts.actuation import (
+    ACTUATION_INTENT_SCHEMA_V1,
+    INTERVENTION_IR_SCHEMA_V1,
+    ActuationIntent,
+    InterventionIR,
+    canonical_contract_json,
+    parse_actuation_contract,
+)
 from fluctara.contracts.frames import (
     FRAME_SCHEMA_V1,
     EventFrame,
@@ -17,10 +25,16 @@ from fluctara.contracts.frames import (
 )
 
 __all__ = [
+    "ACTUATION_INTENT_SCHEMA_V1",
     "FRAME_SCHEMA_V1",
+    "INTERVENTION_IR_SCHEMA_V1",
+    "ActuationIntent",
     "EventFrame",
     "FeatureFrame",
+    "InterventionIR",
     "SignalFrame",
     "adapt_legacy_sensor_reading",
+    "canonical_contract_json",
+    "parse_actuation_contract",
     "parse_frame",
 ]

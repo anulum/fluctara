@@ -6,18 +6,21 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Fluctara Engine Types
 
-//! Shared configuration, error, score, frame, and scientific-time contracts.
+//! Shared actuation, configuration, error, score, frame, and scientific-time contracts.
 //!
-//! [`frame`] and [`time`] define versioned provenance-bearing interchange data;
-//! the older score/session types remain compatibility contracts for the text
-//! engine. Validation enforces structural invariants, bounds, finite values, and
-//! declared time/source relationships. It does not qualify the originating
-//! sensor, calibration, consent, inference, or scientific interpretation.
+//! [`actuation`], [`frame`], and [`time`] define versioned interchange data; the
+//! older score/session types remain compatibility contracts for the text engine.
+//! Validation enforces structural invariants, bounds, finite values, declared
+//! time/source relationships, deterministic actuation schedules, and fail-closed
+//! unsupported-modality handling. It does not qualify a sensor, actuator,
+//! calibration, consent, inference, human effect, or scientific interpretation.
 //!
 //! Fallible APIs use [`FluctaraResult`] and [`FluctaraError`]. Serialized schema
 //! identifiers and conservative legacy adapters are the compatibility boundary;
 //! synthetic timestamps cannot be relabelled as device measurements.
 
+/// Versioned actuation-intent and deterministic intervention-IR contracts.
+pub mod actuation;
 pub mod config;
 pub mod error;
 pub mod frame;

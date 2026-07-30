@@ -1,0 +1,323 @@
+[
+  {
+    "contract_type": "actuation_intent",
+    "schema": "fluctara.actuation-intent.v1",
+    "intent_id": "intent-multimodal-1",
+    "programme_id": "programme-contract-fixture-1",
+    "requested_start": {
+      "schema": "fluctara.scientific-time.v1",
+      "role": "host_receive",
+      "origin": "host_observed",
+      "domain_id": "host-monotonic",
+      "epoch_id": "host-boot-1",
+      "ticks": 1000000000,
+      "sequence": 1,
+      "uncertainty_ns": 1000000
+    },
+    "duration_ns": 10000000000,
+    "unsupported_modality_behavior": "non_actuating_artifact",
+    "policy_refs": [
+      {
+        "reference_id": "safety-v1",
+        "policy_id": "CO1-GOV-006",
+        "policy_version": "2026-07-30",
+        "policy_digest": "sha256:1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+        "rule_ids": [
+          "SAFE-CMP-001",
+          "SAFE-CMP-002",
+          "SAFE-CMP-008",
+          "SAFE-CMP-009",
+          "SAFE-CMP-011",
+          "SAFE-CMP-012"
+        ]
+      }
+    ],
+    "channels": [
+      {
+        "channel_id": "audio-main",
+        "modality_id": "audio_air",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "ears", "laterality": "bilateral", "placement": "headphones", "reference_frame": "subject"},
+        "intensity": {
+          "minimum": {"value": 0.0, "unit_ucum": "Pa"},
+          "nominal": {"value": 0.02, "unit_ucum": "Pa"},
+          "maximum": {"value": 0.04, "unit_ucum": "Pa"}
+        },
+        "envelope": {"interpolation": "linear", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      },
+      {
+        "channel_id": "visual-main",
+        "modality_id": "visual_display",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "visual_field", "laterality": null, "placement": "desktop_display", "reference_frame": "display"},
+        "intensity": {
+          "minimum": {"value": 0.0, "unit_ucum": "cd/m2"},
+          "nominal": {"value": 20.0, "unit_ucum": "cd/m2"},
+          "maximum": {"value": 40.0, "unit_ucum": "cd/m2"}
+        },
+        "envelope": {"interpolation": "step", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      },
+      {
+        "channel_id": "tactile-left",
+        "modality_id": "tactile_local",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "forearm", "laterality": "left", "placement": "dorsal", "reference_frame": "subject"},
+        "intensity": {
+          "minimum": {"value": 0.0, "unit_ucum": "m/s2"},
+          "nominal": {"value": 0.5, "unit_ucum": "m/s2"},
+          "maximum": {"value": 1.0, "unit_ucum": "m/s2"}
+        },
+        "envelope": {"interpolation": "linear", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      },
+      {
+        "channel_id": "vestibular-chair",
+        "modality_id": "vestibular_motion",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "whole_body", "laterality": null, "placement": "motion_platform", "reference_frame": "platform"},
+        "intensity": {
+          "minimum": {"value": -0.1, "unit_ucum": "rad/s2"},
+          "nominal": {"value": 0.0, "unit_ucum": "rad/s2"},
+          "maximum": {"value": 0.1, "unit_ucum": "rad/s2"}
+        },
+        "envelope": {"interpolation": "linear", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      },
+      {
+        "channel_id": "thermal-left",
+        "modality_id": "thermal_contact",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "forearm", "laterality": "left", "placement": "ventral", "reference_frame": "subject"},
+        "intensity": {
+          "minimum": {"value": 30.0, "unit_ucum": "Cel"},
+          "nominal": {"value": 32.0, "unit_ucum": "Cel"},
+          "maximum": {"value": 34.0, "unit_ucum": "Cel"}
+        },
+        "envelope": {"interpolation": "linear", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      },
+      {
+        "channel_id": "electrical-left",
+        "modality_id": "electrical_surface",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "forearm", "laterality": "left", "placement": "paired_surface_electrodes", "reference_frame": "subject"},
+        "intensity": {
+          "minimum": {"value": 0.0, "unit_ucum": "mA"},
+          "nominal": {"value": 0.2, "unit_ucum": "mA"},
+          "maximum": {"value": 0.4, "unit_ucum": "mA"}
+        },
+        "envelope": {"interpolation": "linear", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      },
+      {
+        "channel_id": "active-optical",
+        "modality_id": "active_sensing",
+        "emitted_energy_modality_id": "optical_emitter",
+        "site": {"site_id": "wrist", "laterality": "left", "placement": "dorsal", "reference_frame": "subject"},
+        "intensity": {
+          "minimum": {"value": 0.0, "unit_ucum": "mW"},
+          "nominal": {"value": 0.5, "unit_ucum": "mW"},
+          "maximum": {"value": 1.0, "unit_ucum": "mW"}
+        },
+        "envelope": {"interpolation": "step", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      },
+      {
+        "channel_id": "future-artifact",
+        "modality_id": "olfactory_future",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "environment", "laterality": null, "placement": "virtual_only", "reference_frame": "room"},
+        "intensity": {
+          "minimum": {"value": 0.0, "unit_ucum": "1"},
+          "nominal": {"value": 0.5, "unit_ucum": "1"},
+          "maximum": {"value": 1.0, "unit_ucum": "1"}
+        },
+        "envelope": {"interpolation": "linear", "points": [{"offset_ns": 0, "scale": 0.0}, {"offset_ns": 1000000000, "scale": 1.0}, {"offset_ns": 10000000000, "scale": 0.0}]},
+        "constraint_refs": ["session-duration"]
+      }
+    ],
+    "constraints": [
+      {
+        "constraint_id": "session-duration",
+        "quantity_id": "duration",
+        "unit_ucum": "ns",
+        "minimum": 1.0,
+        "maximum": 10000000000.0,
+        "policy_ref_id": "safety-v1"
+      }
+    ],
+    "fixture_revision": 1
+  },
+  {
+    "contract_type": "intervention_ir",
+    "schema": "fluctara.intervention-ir.v1",
+    "ir_id": "ir-multimodal-1",
+    "source_intent_id": "intent-multimodal-1",
+    "timing": {
+      "start": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "host-boot-1",
+        "ticks": 1000000000,
+        "sequence": 1,
+        "uncertainty_ns": 1000000
+      },
+      "duration_ns": 10000000000
+    },
+    "compiler": {
+      "compiler_id": "fluctara-intervention-compiler",
+      "compiler_version": "1.0.0",
+      "configuration_digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "source_intent_digest": "sha256:64f2e5c86052d952de0d13dbd20bae45c45ab36509a1fab1a2840bd9b5c3833b"
+    },
+    "policy_refs": [
+      {
+        "reference_id": "safety-v1",
+        "policy_id": "CO1-GOV-006",
+        "policy_version": "2026-07-30",
+        "policy_digest": "sha256:1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+        "rule_ids": [
+          "SAFE-CMP-001",
+          "SAFE-CMP-002",
+          "SAFE-CMP-008",
+          "SAFE-CMP-009",
+          "SAFE-CMP-011",
+          "SAFE-CMP-012"
+        ]
+      }
+    ],
+    "channels": [
+      {
+        "channel_id": "audio-main",
+        "modality_id": "audio_air",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "ears", "laterality": "bilateral", "placement": "headphones", "reference_frame": "subject"},
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {"device_profile_id": "device-audio-1", "setup_profile_id": "setup-audio-1", "actuator_id": "headphones", "physical_channel_ids": ["left", "right"], "calibration_ref": "cal-audio-1"},
+        "command_ttl_ns": 500000000,
+        "stop_group_id": "multimodal-main",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "audio-pressure", "quantity_id": "pressure", "unit_ucum": "Pa", "minimum": 0.0, "maximum": 0.04, "certainty": "qualified_device_profile", "policy_ref_id": "safety-v1", "source_refs": ["SRC-ITU-H870"]}],
+        "segments": [{"segment_id": "audio-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "pressure", "target": {"value": 0.02, "unit_ucum": "Pa"}}]
+      },
+      {
+        "channel_id": "visual-main",
+        "modality_id": "visual_display",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "visual_field", "laterality": null, "placement": "desktop_display", "reference_frame": "display"},
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {"device_profile_id": "device-display-1", "setup_profile_id": "setup-display-1", "actuator_id": "panel", "physical_channel_ids": ["panel-main"], "calibration_ref": "cal-display-1"},
+        "command_ttl_ns": 500000000,
+        "stop_group_id": "multimodal-main",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "visual-luminance", "quantity_id": "luminance", "unit_ucum": "cd/m2", "minimum": 0.0, "maximum": 40.0, "certainty": "qualified_device_profile", "policy_ref_id": "safety-v1", "source_refs": ["SRC-WCAG-2.3.1"]}],
+        "segments": [{"segment_id": "visual-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "luminance", "target": {"value": 20.0, "unit_ucum": "cd/m2"}}]
+      },
+      {
+        "channel_id": "tactile-left",
+        "modality_id": "tactile_local",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "forearm", "laterality": "left", "placement": "dorsal", "reference_frame": "subject"},
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {"device_profile_id": "device-tactile-1", "setup_profile_id": "setup-tactile-1", "actuator_id": "tactor-left", "physical_channel_ids": ["tactor-0"], "calibration_ref": "cal-tactile-1"},
+        "command_ttl_ns": 500000000,
+        "stop_group_id": "multimodal-main",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "tactile-acceleration", "quantity_id": "acceleration", "unit_ucum": "m/s2", "minimum": 0.0, "maximum": 1.0, "certainty": "empirical_local_bound", "policy_ref_id": "safety-v1", "source_refs": ["SRC-EU-VIBRATION"]}],
+        "segments": [{"segment_id": "tactile-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "acceleration", "target": {"value": 0.5, "unit_ucum": "m/s2"}}]
+      },
+      {
+        "channel_id": "vestibular-chair",
+        "modality_id": "vestibular_motion",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "whole_body", "laterality": null, "placement": "motion_platform", "reference_frame": "platform"},
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {"device_profile_id": "device-motion-1", "setup_profile_id": "setup-motion-1", "actuator_id": "yaw-axis", "physical_channel_ids": ["yaw"], "calibration_ref": "cal-motion-1"},
+        "command_ttl_ns": 500000000,
+        "stop_group_id": "multimodal-main",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "vestibular-angular-acceleration", "quantity_id": "angular_acceleration", "unit_ucum": "rad/s2", "minimum": -0.1, "maximum": 0.1, "certainty": "qualified_device_profile", "policy_ref_id": "safety-v1", "source_refs": ["SRC-ISO-2631-1"]}],
+        "segments": [{"segment_id": "vestibular-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "angular_acceleration", "target": {"value": 0.0, "unit_ucum": "rad/s2"}}]
+      },
+      {
+        "channel_id": "thermal-left",
+        "modality_id": "thermal_contact",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "forearm", "laterality": "left", "placement": "ventral", "reference_frame": "subject"},
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {"device_profile_id": "device-thermal-1", "setup_profile_id": "setup-thermal-1", "actuator_id": "thermal-pad", "physical_channel_ids": ["pad-0"], "calibration_ref": "cal-thermal-1"},
+        "command_ttl_ns": 500000000,
+        "stop_group_id": "multimodal-main",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "thermal-temperature", "quantity_id": "temperature", "unit_ucum": "Cel", "minimum": 30.0, "maximum": 34.0, "certainty": "qualified_device_profile", "policy_ref_id": "safety-v1", "source_refs": ["SRC-ISO-13732-1"]}],
+        "segments": [{"segment_id": "thermal-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "temperature", "target": {"value": 32.0, "unit_ucum": "Cel"}}]
+      },
+      {
+        "channel_id": "electrical-left",
+        "modality_id": "electrical_surface",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "forearm", "laterality": "left", "placement": "paired_surface_electrodes", "reference_frame": "subject"},
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {"device_profile_id": "device-electrical-1", "setup_profile_id": "setup-electrical-1", "actuator_id": "stim-channel-a", "physical_channel_ids": ["electrode-pair-a"], "calibration_ref": "cal-electrical-1"},
+        "command_ttl_ns": 500000000,
+        "stop_group_id": "multimodal-main",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "electrical-current", "quantity_id": "current", "unit_ucum": "mA", "minimum": 0.0, "maximum": 0.4, "certainty": "qualified_device_profile", "policy_ref_id": "safety-v1", "source_refs": ["SRC-IEC-60601-2-10"]}],
+        "segments": [{"segment_id": "electrical-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "current", "target": {"value": 0.2, "unit_ucum": "mA"}}]
+      },
+      {
+        "channel_id": "active-optical",
+        "modality_id": "active_sensing",
+        "emitted_energy_modality_id": "optical_emitter",
+        "site": {"site_id": "wrist", "laterality": "left", "placement": "dorsal", "reference_frame": "subject"},
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {"device_profile_id": "device-optical-1", "setup_profile_id": "setup-optical-1", "actuator_id": "ppg-led", "physical_channel_ids": ["green-led"], "calibration_ref": "cal-optical-1"},
+        "command_ttl_ns": 500000000,
+        "stop_group_id": "multimodal-main",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "optical-power", "quantity_id": "optical_power", "unit_ucum": "mW", "minimum": 0.0, "maximum": 1.0, "certainty": "qualified_device_profile", "policy_ref_id": "safety-v1", "source_refs": ["SRC-IEC-62471"]}],
+        "segments": [{"segment_id": "active-optical-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "optical_power", "target": {"value": 0.5, "unit_ucum": "mW"}}]
+      },
+      {
+        "channel_id": "future-artifact",
+        "modality_id": "olfactory_future",
+        "emitted_energy_modality_id": null,
+        "site": {"site_id": "environment", "laterality": null, "placement": "virtual_only", "reference_frame": "room"},
+        "delivery_mode": "non_actuating_artifact",
+        "qualification_state": "unqualified_output",
+        "route": null,
+        "command_ttl_ns": null,
+        "stop_group_id": "future-artifact-only",
+        "safety_policy_ref_ids": ["safety-v1"],
+        "limits": [{"limit_id": "future-scalar", "quantity_id": "render_scalar", "unit_ucum": "1", "minimum": 0.0, "maximum": 1.0, "certainty": "unknown", "policy_ref_id": "safety-v1", "source_refs": []}],
+        "segments": [{"segment_id": "future-segment-1", "offset_ns": 0, "duration_ns": 10000000000, "quantity_id": "render_scalar", "target": {"value": 0.5, "unit_ucum": "1"}}]
+      }
+    ],
+    "coupling_groups": [
+      {
+        "group_id": "multimodal-main",
+        "channel_ids": ["audio-main", "visual-main", "tactile-left", "vestibular-chair", "thermal-left", "electrical-left", "active-optical"],
+        "combination_profile_id": "combination-profile-fixture-1",
+        "stop_together": true
+      },
+      {
+        "group_id": "future-artifact-only",
+        "channel_ids": ["future-artifact"],
+        "combination_profile_id": null,
+        "stop_together": true
+      }
+    ],
+    "fixture_revision": 1
+  }
+]
