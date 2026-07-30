@@ -8,11 +8,9 @@
 """Lab Streaming Layer (LSL) inlet adapter with graceful degradation.
 
 Ingests any LSL stream — Muse via muse-lsl / BlueMuse, OpenBCI, the Neurable
-MW75 through the Arctop streamer, and the wider LSL research ecosystem — into the
-same batched ``{"eeg_channels", "sample_rate", "timestamp"}`` device-data
-contract the on-board :class:`~fluctara.devices.neuro.brainflow_adapter.BrainFlowAdapter`
-emits, so a resolved stream drives the ingestion path through any sink (e.g.
-``coordinator.on_data``). ``pylsl`` wraps the native ``liblsl`` library; when
+MW75 through the Arctop streamer, and the wider LSL research ecosystem — into
+canonical :class:`~fluctara.contracts.frames.SignalFrame` values shared with
+BrainFlow and replay. ``pylsl`` wraps the native ``liblsl`` library; when
 either is missing the adapter degrades to the same "not installed" contract as
 the BrainFlow path, so importing this module never fails.
 """
@@ -23,9 +21,10 @@ import threading
 import time
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 try:
-    import pylsl
+    import pylsl  # type: ignore[import-untyped]
 
     HAS_PYLSL = True
 except (ImportError, RuntimeError, OSError):
@@ -34,7 +33,14 @@ except (ImportError, RuntimeError, OSError):
     # pylsl degrades to the same contract as "not installed".
     HAS_PYLSL = False
 
-DeviceSink = Callable[[dict[str, Any]], None]
+from fluctara.contracts.frames import (
+    QualityAnnotation,
+    QualitySeverity,
+    SignalFrame,
+)
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+
+DeviceSink = Callable[[SignalFrame], None]
 
 #: Default seconds to wait for a matching LSL stream to appear.
 _DEFAULT_RESOLVE_TIMEOUT_S = 5.0
@@ -75,6 +81,11 @@ class LslAdapter:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._samples_received = 0
+        self._session = 0
+        self._sequence = 0
+        self._frame_factory: SignalFrameFactory | None = None
+        self._resolved_name = name or stream_type
+        self._resolved_source_id = f"lsl:{self._resolved_name}"
 
     @property
     def is_connected(self) -> bool:
@@ -115,8 +126,19 @@ class LslAdapter:
             raise RuntimeError(
                 f"no LSL stream found for type={self._stream_type!r} name={self._name!r}"
             )
-        self._inlet = pylsl.StreamInlet(matches[0])
-        self._sample_rate = float(self._inlet.info().nominal_srate())
+        matched = matches[0]
+        self._inlet = pylsl.StreamInlet(matched)
+        info = self._inlet.info()
+        self._sample_rate = float(info.nominal_srate())
+        self._resolved_name = _metadata_text(matched, "name", self._resolved_name)
+        self._resolved_source_id = _metadata_text(
+            matched,
+            "source_id",
+            f"lsl:{self._resolved_name}",
+        )
+        self._session += 1
+        self._sequence = 0
+        self._frame_factory = None
         self._connected = True
 
     def disconnect(self) -> None:
@@ -158,12 +180,42 @@ class LslAdapter:
             chunk, _timestamps = inlet.pull_chunk(timeout=_PULL_TIMEOUT_S)
             if chunk:
                 self._samples_received += len(chunk)
+                channels = _to_channel_major(chunk)
+                factory = self._frame_factory
+                if factory is None:
+                    factory = SignalFrameFactory(
+                        stream_id=f"lsl:{self._resolved_name}",
+                        source_id=self._resolved_source_id,
+                        source_kind=f"lsl.{self._stream_type.lower()}",
+                        channels=[
+                            SignalChannel(
+                                channel_id=f"lsl.channel.{index}",
+                                measure_id=f"{self._stream_type.lower()}.sample",
+                                unit_ucum="1",
+                            )
+                            for index in range(len(channels))
+                        ],
+                        sample_rate_hz=self._sample_rate,
+                        epoch_id=f"lsl-session-{self._session}-{uuid4().hex}",
+                        simulated=False,
+                        model=self._resolved_name,
+                    )
+                    self._frame_factory = factory
+                self._sequence += 1
                 callback(
-                    {
-                        "eeg_channels": _to_channel_major(chunk),
-                        "sample_rate": self._sample_rate,
-                        "timestamp": time.time(),
-                    }
+                    factory.build(
+                        channels,
+                        ticks=time.monotonic_ns(),
+                        sequence=self._sequence,
+                        quality=[
+                            QualityAnnotation(
+                                code="lsl_source_clock_unverified",
+                                severity=QualitySeverity.WARNING,
+                                channel_index=None,
+                                detail="LSL timestamps retained outside device-time authority",
+                            )
+                        ],
+                    )
                 )
             self._stop_event.wait(_POLL_INTERVAL_S)
 
@@ -171,3 +223,12 @@ class LslAdapter:
 def _to_channel_major(chunk: list[list[float]]) -> list[list[float]]:
     """Transpose an LSL sample-major chunk to the channel-major device shape."""
     return [list(channel) for channel in zip(*chunk, strict=True)]
+
+
+def _metadata_text(info: Any, accessor: str, fallback: str) -> str:
+    """Read bounded stream metadata without trusting optional SDK values."""
+
+    value = getattr(info, accessor, lambda: fallback)()
+    if not isinstance(value, str) or not value or len(value) > 96:
+        return fallback
+    return value

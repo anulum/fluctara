@@ -1,0 +1,438 @@
+{
+  "schema": "fluctara.adapter-conformance-suite.v1",
+  "suite_id": "adapter.replay.reference.v1",
+  "suite_version": 1,
+  "authority": "replay",
+  "adapter_id": "reference.recorded-stream",
+  "adapter_version": "1.0.0",
+  "capability": {
+    "schema": "fluctara.capability-descriptor.v1",
+    "descriptor_id": "replay.device.alpha",
+    "revision": 1,
+    "observed_at_ns": 1700000000000000000,
+    "identity": {
+      "runtime_device_id": "replay.device.alpha",
+      "manufacturer": null,
+      "model_name": "Vendor-neutral replay fixture",
+      "hardware_revision": null,
+      "firmware_version": "fixture-1",
+      "application_version": "1.0.0",
+      "catalogue_type": null,
+      "unknown_device": false
+    },
+    "state": "present",
+    "authority": "replay",
+    "permissions": [
+      {
+        "permission_id": "biosignal.read",
+        "state": "granted",
+        "scope": "fixture replay input",
+        "observed_at_ns": 1700000000000000000
+      }
+    ],
+    "transports": [
+      {
+        "transport_id": "replay.file",
+        "kind": "replay",
+        "protocol": "fluctara-frame-v1",
+        "bidirectional": false,
+        "encrypted": false,
+        "authority": "replay"
+      }
+    ],
+    "channels": [
+      {
+        "channel_id": "eeg.raw",
+        "role": "sensor",
+        "modality_id": "eeg",
+        "site_ids": [
+          "fixture.scalp"
+        ],
+        "rate": {
+          "minimum_hz": 256.0,
+          "maximum_hz": 256.0,
+          "preferred_hz": 256.0,
+          "supported_hz": [
+            256.0
+          ]
+        },
+        "formats": [
+          {
+            "format_id": "frame.float64.channel-major",
+            "media_type": "application/vnd.fluctara.frame+json",
+            "sample_type": "float64",
+            "channel_count": 2,
+            "byte_order": "not_applicable",
+            "layout": "channel_major"
+          }
+        ],
+        "clock": {
+          "clock_id": "clock.replay",
+          "domain": "simulation",
+          "synchronization": "host_aligned",
+          "resolution_ns": 1,
+          "maximum_error_ns": 0,
+          "drift_ppm": 0.0,
+          "authority": "replay"
+        },
+        "transport_ids": [
+          "replay.file"
+        ],
+        "permission_ids": [
+          "biosignal.read"
+        ],
+        "telemetry": [],
+        "calibration": {
+          "state": "not_applicable",
+          "calibration_id": null,
+          "observed_at_ns": null,
+          "expires_at_ns": null,
+          "authority": "replay",
+          "source_ref": "fixture:vendor-neutral-v1"
+        },
+        "limits": [],
+        "qualification_state": "passive_read_only",
+        "degraded_mode_ids": []
+      }
+    ],
+    "degraded_modes": []
+  },
+  "frames": [
+    {
+      "schema": "fluctara.frame.v1",
+      "frame_type": "signal",
+      "frame_id": "replay.frame.1",
+      "stream_id": "replay.stream.alpha",
+      "source": {
+        "source_id": "replay.device.alpha",
+        "source_kind": "replay.recorded_signal",
+        "manufacturer": null,
+        "model": "Vendor-neutral replay fixture",
+        "firmware": "fixture-1",
+        "hardware_id_hash": null,
+        "simulated": true
+      },
+      "time": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "synthetic_simulation",
+        "origin": "synthetic",
+        "domain_id": "simulation:replay.stream.alpha",
+        "epoch_id": "fixture-epoch-1",
+        "ticks": 0,
+        "sequence": 1,
+        "uncertainty_ns": 0
+      },
+      "privacy_class": "research_restricted",
+      "authorization_refs": [],
+      "quality": [],
+      "calibration_refs": [],
+      "transformation_refs": [],
+      "sampling_rate": {
+        "numerator_hz": 256,
+        "denominator": 1
+      },
+      "sample_count": 4,
+      "layout": "channel_major",
+      "channels": [
+        {
+          "index": 0,
+          "channel_id": "Fp1",
+          "measure_id": "eeg.potential",
+          "unit_ucum": "uV",
+          "axes": [],
+          "body_site": null
+        },
+        {
+          "index": 1,
+          "channel_id": "Fp2",
+          "measure_id": "eeg.potential",
+          "unit_ucum": "uV",
+          "axes": [],
+          "body_site": null
+        }
+      ],
+      "samples": {
+        "encoding": "float64",
+        "values": [
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0
+        ]
+      },
+      "missing": []
+    },
+    {
+      "schema": "fluctara.frame.v1",
+      "frame_type": "signal",
+      "frame_id": "replay.frame.2",
+      "stream_id": "replay.stream.alpha",
+      "source": {
+        "source_id": "replay.device.alpha",
+        "source_kind": "replay.recorded_signal",
+        "manufacturer": null,
+        "model": "Vendor-neutral replay fixture",
+        "firmware": "fixture-1",
+        "hardware_id_hash": null,
+        "simulated": true
+      },
+      "time": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "synthetic_simulation",
+        "origin": "synthetic",
+        "domain_id": "simulation:replay.stream.alpha",
+        "epoch_id": "fixture-epoch-1",
+        "ticks": 15625000,
+        "sequence": 2,
+        "uncertainty_ns": 0
+      },
+      "privacy_class": "research_restricted",
+      "authorization_refs": [],
+      "quality": [],
+      "calibration_refs": [],
+      "transformation_refs": [],
+      "sampling_rate": {
+        "numerator_hz": 256,
+        "denominator": 1
+      },
+      "sample_count": 4,
+      "layout": "channel_major",
+      "channels": [
+        {
+          "index": 0,
+          "channel_id": "Fp1",
+          "measure_id": "eeg.potential",
+          "unit_ucum": "uV",
+          "axes": [],
+          "body_site": null
+        },
+        {
+          "index": 1,
+          "channel_id": "Fp2",
+          "measure_id": "eeg.potential",
+          "unit_ucum": "uV",
+          "axes": [],
+          "body_site": null
+        }
+      ],
+      "samples": {
+        "encoding": "float64",
+        "values": [
+          9.0,
+          10.0,
+          11.0,
+          12.0,
+          13.0,
+          14.0,
+          15.0,
+          16.0
+        ]
+      },
+      "missing": []
+    }
+  ],
+  "lifecycle_events": [
+    {
+      "schema": "fluctara.capability-event.v1",
+      "event_id": "fixture.permission-lost.2",
+      "device_id": "replay.device.alpha",
+      "revision": 2,
+      "observed_at_ns": 1700000000000000002,
+      "event_type": "permission_lost",
+      "permission_id": "biosignal.read",
+      "firmware_version": null,
+      "reason": null,
+      "descriptor": null
+    },
+    {
+      "schema": "fluctara.capability-event.v1",
+      "event_id": "fixture.disconnected.3",
+      "device_id": "replay.device.alpha",
+      "revision": 3,
+      "observed_at_ns": 1700000000000000003,
+      "event_type": "disconnected",
+      "permission_id": null,
+      "firmware_version": null,
+      "reason": "fixture transport interruption",
+      "descriptor": null
+    },
+    {
+      "schema": "fluctara.capability-event.v1",
+      "event_id": "fixture.reconnected.4",
+      "device_id": "replay.device.alpha",
+      "revision": 4,
+      "observed_at_ns": 1700000000000000004,
+      "event_type": "reconnected",
+      "permission_id": null,
+      "firmware_version": null,
+      "reason": null,
+      "descriptor": {
+        "schema": "fluctara.capability-descriptor.v1",
+        "descriptor_id": "replay.device.alpha",
+        "revision": 4,
+        "observed_at_ns": 1700000000000000004,
+        "identity": {
+          "runtime_device_id": "replay.device.alpha",
+          "manufacturer": null,
+          "model_name": "Vendor-neutral replay fixture",
+          "hardware_revision": null,
+          "firmware_version": "fixture-1",
+          "application_version": "1.0.0",
+          "catalogue_type": null,
+          "unknown_device": false
+        },
+        "state": "present",
+        "authority": "replay",
+        "permissions": [
+          {
+            "permission_id": "biosignal.read",
+            "state": "granted",
+            "scope": "fixture replay input",
+            "observed_at_ns": 1700000000000000004
+          }
+        ],
+        "transports": [
+          {
+            "transport_id": "replay.file",
+            "kind": "replay",
+            "protocol": "fluctara-frame-v1",
+            "bidirectional": false,
+            "encrypted": false,
+            "authority": "replay"
+          }
+        ],
+        "channels": [
+          {
+            "channel_id": "eeg.raw",
+            "role": "sensor",
+            "modality_id": "eeg",
+            "site_ids": [
+              "fixture.scalp"
+            ],
+            "rate": {
+              "minimum_hz": 256.0,
+              "maximum_hz": 256.0,
+              "preferred_hz": 256.0,
+              "supported_hz": [
+                256.0
+              ]
+            },
+            "formats": [
+              {
+                "format_id": "frame.float64.channel-major",
+                "media_type": "application/vnd.fluctara.frame+json",
+                "sample_type": "float64",
+                "channel_count": 2,
+                "byte_order": "not_applicable",
+                "layout": "channel_major"
+              }
+            ],
+            "clock": {
+              "clock_id": "clock.replay",
+              "domain": "simulation",
+              "synchronization": "host_aligned",
+              "resolution_ns": 1,
+              "maximum_error_ns": 0,
+              "drift_ppm": 0.0,
+              "authority": "replay"
+            },
+            "transport_ids": [
+              "replay.file"
+            ],
+            "permission_ids": [
+              "biosignal.read"
+            ],
+            "telemetry": [],
+            "calibration": {
+              "state": "not_applicable",
+              "calibration_id": null,
+              "observed_at_ns": null,
+              "expires_at_ns": null,
+              "authority": "replay",
+              "source_ref": "fixture:vendor-neutral-v1"
+            },
+            "limits": [],
+            "qualification_state": "passive_read_only",
+            "degraded_mode_ids": []
+          }
+        ],
+        "degraded_modes": []
+      }
+    }
+  ],
+  "delivery_receipts": [
+    {
+      "schema": "fluctara.delivery-receipt.v1",
+      "receipt_id": "fixture.measurement.receipt.1",
+      "ir_id": "fixture.replay.ir.1",
+      "ir_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected_channel_ids": [
+        "eeg.raw"
+      ],
+      "events": [
+        {
+          "event_id": "fixture.measurement.event.1",
+          "idempotency_key": "fixture.measurement.idempotency.1",
+          "channel_id": "eeg.raw",
+          "device_ref": "replay.device.alpha",
+          "checkpoint": "measured",
+          "availability": "observed",
+          "observation_layer": "device_telemetry",
+          "observed_at": {
+            "schema": "fluctara.scientific-time.v1",
+            "role": "synthetic_simulation",
+            "origin": "synthetic",
+            "domain_id": "simulation:replay.stream.alpha",
+            "epoch_id": "fixture-epoch-1",
+            "ticks": 15625000,
+            "sequence": 2,
+            "uncertainty_ns": 0
+          },
+          "clock_alignment": {
+            "state": "unaligned",
+            "correction_ref": null,
+            "residual_uncertainty_ns": 0
+          },
+          "reason_code": null,
+          "delay_ns": null,
+          "clipped_samples": null,
+          "delivery_fraction": 1.0,
+          "metadata": {
+            "authority": "replay"
+          }
+        }
+      ]
+    }
+  ],
+  "expectations": [
+    {
+      "scenario_id": "pathology.corrupt",
+      "pathology": "corrupt_payload",
+      "expected_outcome": "rejected"
+    },
+    {
+      "scenario_id": "pathology.rate-drift",
+      "pathology": "rate_drift",
+      "expected_outcome": "detected"
+    },
+    {
+      "scenario_id": "pathology.gap",
+      "pathology": "gap",
+      "expected_outcome": "accepted_explicit"
+    },
+    {
+      "scenario_id": "pathology.reorder",
+      "pathology": "reorder",
+      "expected_outcome": "detected"
+    },
+    {
+      "scenario_id": "pathology.clock-reset",
+      "pathology": "clock_reset",
+      "expected_outcome": "accepted_explicit"
+    }
+  ]
+}

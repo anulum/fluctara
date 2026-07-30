@@ -23,6 +23,12 @@ and WebSocket connections require an owner-scoped descriptor recorded through
 the :doc:`capabilities` API. Synthetic devices remain explicitly
 ``simulated_unqualified``.
 
+Replay, BrainFlow and LSL adapters emit canonical ``fluctara.frame.v1`` signal
+frames. The orchestrator's compatibility projection retains that record under
+``frame`` while exposing the older channel-major fields. Adapter replay
+certification is documented in :doc:`device_conformance`; it is not physical
+device qualification.
+
 REST Endpoints
 ^^^^^^^^^^^^^^
 
@@ -61,8 +67,9 @@ REST Endpoints
      - ``/data``
      - ---
      - Return the latest data frame from all connected devices. Fields
-       include ``eeg_channels``, ``hr_rr_ms``, and ``timestamp``. Returns
-       nulls when no device is streaming.
+       include canonical ``frame`` plus compatibility ``eeg_channels``,
+       ``sample_rate``, ``hr_rr_ms``, and ``timestamp`` values. Returns nulls
+       when no device is streaming.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -233,11 +240,18 @@ Data Stream
 ^^^^^^^^^^^
 
 After a successful ``connect``, the server pushes data frames at the
-device's native sample rate:
+device's native sample rate. New clients consume the canonical ``frame``;
+legacy fields remain a compatibility projection:
 
 .. code-block:: text
 
-   {"type": "eeg_data", "channels": [0.12, -0.34, ...], "timestamp": 1711234567.89}
+   {
+     "type": "eeg_data",
+     "frame": {"schema": "fluctara.frame.v1", "frame_type": "signal", "...": "..."},
+     "eeg_channels": [[0.12, -0.34]],
+     "sample_rate": 256.0,
+     "timestamp": 1711234567.89
+   }
 
 The stream is managed by an internal listener queue (capacity 100).
 Disconnecting the WebSocket automatically removes the listener and

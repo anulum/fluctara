@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from tests.unit._optional import must
 
 
@@ -57,6 +58,26 @@ def test_on_data_routes_to_evs() -> None:
     c.configure(evs=mock_evs)
     c.start()
     c.on_data({"eeg_channels": [[0.5, 0.6, 0.7]]})
+    assert mock_evs.add_sample.call_count == 3
+
+
+def test_on_data_accepts_canonical_signal_frame() -> None:
+    coordinator = ClosedLoopCoordinator()
+    mock_evs = MagicMock()
+    mock_evs.add_sample = MagicMock(return_value=None)
+    coordinator.configure(evs=mock_evs)
+    coordinator.start()
+    frame = SignalFrameFactory(
+        stream_id="replay.stream",
+        source_id="replay.source",
+        source_kind="replay.fixture",
+        channels=[SignalChannel("eeg", "eeg.potential", "uV")],
+        sample_rate_hz=256,
+        epoch_id="replay-epoch",
+        simulated=True,
+        uncertainty_ns=0,
+    ).build([[0.1, 0.2, 0.3]], ticks=0, sequence=1)
+    coordinator.on_data(frame)
     assert mock_evs.add_sample.call_count == 3
 
 

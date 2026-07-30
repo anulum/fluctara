@@ -2,7 +2,8 @@ CLI Reference
 =============
 
 Fluctara provides a command-line interface for server management, audio
-generation, and device calibration. The entry point is the ``fluctara``
+generation, device calibration, and deterministic adapter replay conformance.
+The entry point is the ``fluctara``
 command (installed via ``pip install -e .``).
 
 Global Options
@@ -103,6 +104,25 @@ Run EEG baseline calibration:
 
 The calibration records resting-state EEG and computes per-band power
 baselines used by the EVS scoring engine.
+
+conformance
+^^^^^^^^^^^
+
+Run a versioned vendor-neutral adapter replay suite and optionally write its
+canonical hash-bound receipt:
+
+.. code-block:: bash
+
+   fluctara conformance \
+     --fixture tests/fixtures/conformance_suite_v1.json \
+     --output replay-conformance-receipt.json
+
+``--json`` prints canonical receipt JSON. The command exits non-zero when the
+suite is malformed, a lifecycle transition fails, a pathology outcome differs
+from its expectation, or receipt construction fails. A passing result is
+``replay`` evidence only. It cannot qualify physical hardware, firmware, a
+site, calibration, protocol, safety or human effect. See
+:doc:`../api/device_conformance`.
 
 ops sqlite-backup
 ^^^^^^^^^^^^^^^^^

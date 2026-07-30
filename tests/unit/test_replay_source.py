@@ -28,6 +28,8 @@ from typing import Any
 import numpy as np
 import pytest
 
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro.replay_source import ReplayDevice
 from fluctara.replay.edf import EdfReader
 from tests.unit._edf_fixture import write_edf
@@ -65,39 +67,40 @@ class TestDrain:
     def test_packet_shape_and_count(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader, batch_seconds=0.125)
-            packets: list[dict[str, Any]] = []
+            packets: list[SignalFrame] = []
             emitted = device.drain(packets.append)
 
         assert emitted == device.batch_count == 16
         assert len(packets) == 16
         first = packets[0]
-        assert set(first) == {"timestamp", "eeg_channels", "sample_rate"}
-        assert first["sample_rate"] == 256.0
-        assert len(first["eeg_channels"]) == 2
-        assert len(first["eeg_channels"][0]) == 32
-        assert first["timestamp"] == 0.0
-        assert packets[1]["timestamp"] == pytest.approx(0.125)
+        assert first.frame_type == "signal"
+        assert first.source.simulated is True
+        assert first.sampling_rate.numerator_hz == 256
+        assert len(first.channels) == 2
+        assert len(signal_frame_channels(first)[0]) == 32
+        assert first.time.ticks == 0
+        assert packets[1].time.ticks == 125_000_000
 
     def test_final_short_batch(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             # 512 samples, batch_size = round(256 * 0.1) = 26 -> 20 packets,
             # last carries 512 - 19*26 = 18 samples.
             device = ReplayDevice(reader, batch_seconds=0.1)
-            packets: list[dict[str, Any]] = []
+            packets: list[SignalFrame] = []
             device.drain(packets.append)
 
         assert device.batch_count == 20
         assert len(packets) == 20
-        assert len(packets[-1]["eeg_channels"][0]) == 18
+        assert len(signal_frame_channels(packets[-1])[0]) == 18
 
     def test_explicit_single_channel(self, tmp_path: Path) -> None:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader, channels=(1,), batch_seconds=0.125)
-            packets: list[dict[str, Any]] = []
+            packets: list[SignalFrame] = []
             device.drain(packets.append)
 
         assert device.channels == (1,)
-        assert all(len(p["eeg_channels"]) == 1 for p in packets)
+        assert all(len(p.channels) == 1 for p in packets)
 
 
 class TestChannelResolution:
@@ -144,7 +147,7 @@ class TestPacedReplay:
         with _even_reader(tmp_path) as reader:
             device = ReplayDevice(reader, batch_seconds=0.125, speed=0.0)
             lock = threading.Lock()
-            packets: list[dict[str, Any]] = []
+            packets: list[SignalFrame] = []
 
             def sink(packet: Any) -> Any:
                 with lock:
@@ -186,7 +189,7 @@ class TestPacedReplay:
             # before stop fires.
             device = ReplayDevice(reader, batch_seconds=0.5, speed=1.0)
             lock = threading.Lock()
-            packets: list[dict[str, Any]] = []
+            packets: list[SignalFrame] = []
 
             def sink(packet: Any) -> Any:
                 with lock:

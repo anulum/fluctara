@@ -56,3 +56,8 @@ permission denied; firmware drift blocks negotiation until a fresh reconnect
 descriptor is supplied; disconnect and reconnect preserve an auditable event
 history. Replaying the same event identifier with identical content is
 idempotent, while conflicting reuse fails closed.
+
+The :doc:`device_conformance` reference suite replays permission loss,
+disconnect and reconnect through this same service. Its descriptor authority
+remains ``replay``; passing those transitions does not create a qualification
+claim.

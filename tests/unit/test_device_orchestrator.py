@@ -16,6 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
 from tests.unit._optional import must
 
@@ -200,6 +201,31 @@ def test_on_device_data_full_window_drives_band_powers() -> None:
     # a channel with >= 256 samples triggers the band-power window
     mgr._on_device_data("dev_x", {"eeg_channels": [[0.1] * 300]})
     mock_bio.eeg_band_powers.assert_called_once()
+
+
+def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
+    mgr = DeviceOrchestrator()
+    _insert(mgr, "dev_frame", owner="alice")
+    coordinator = MagicMock()
+    mgr.set_coordinator(coordinator)
+    frame = SignalFrameFactory(
+        stream_id="replay.stream",
+        source_id="replay.source",
+        source_kind="replay.fixture",
+        channels=[SignalChannel("eeg", "eeg.potential", "uV")],
+        sample_rate_hz=256,
+        epoch_id="replay-epoch",
+        simulated=True,
+        uncertainty_ns=0,
+    ).build([[1.0, 2.0]], ticks=0, sequence=1)
+
+    mgr._on_device_data("dev_frame", frame)
+
+    latest = must(mgr.latest_data(owner="alice"))
+    assert latest["frame"]["schema"] == "fluctara.frame.v1"
+    assert latest["eeg_channels"] == [[1.0, 2.0]]
+    assert latest["device_id"] == "dev_frame"
+    coordinator.on_data.assert_called_once_with(frame)
 
 
 def test_on_device_data_listener_full_then_inner_error_is_swallowed() -> None:

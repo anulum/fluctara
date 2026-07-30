@@ -18,11 +18,13 @@ from functools import partial
 from queue import Full, Queue
 from typing import Any
 
+from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceInfo,
     DeviceType,
 )
+from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 from fluctara.devices.neuro.synthetic import (
     SyntheticDevice,
@@ -206,21 +208,29 @@ class DeviceOrchestrator:
             conn = self._connections.get(device_id)
             return conn.owner if conn is not None else None
 
-    def _on_device_data(self, device_id: str, data: dict[str, Any]) -> None:
+    def _on_device_data(self, device_id: str, data: dict[str, Any] | SignalFrame) -> None:
+        canonical: SignalFrame | None
+        projected: dict[str, Any]
+        if isinstance(data, SignalFrame):
+            canonical = data
+            projected = signal_frame_to_device_data(data)
+        else:
+            canonical = None
+            projected = data
         with self._lock:
             conn = self._connections.get(device_id)
             if conn is None:
                 return
-            eeg = data.get("eeg_channels")
+            eeg = projected.get("eeg_channels")
             n = len(eeg[0]) if eeg else 0
             conn.samples_received += n
             conn.last_sample_time = time.time()
             owner = conn.owner
 
-        data["device_id"] = device_id
-        self._latest_data = data
+        projected["device_id"] = device_id
+        self._latest_data = projected
         if owner is not None:
-            self._owner_latest[owner] = data
+            self._owner_latest[owner] = projected
 
         if eeg and self._evs_engine is not None:
             for voltage in eeg[0]:
@@ -231,21 +241,21 @@ class DeviceOrchestrator:
                 if len(ch_data) >= 256:
                     self._biometrics_engine.eeg_band_powers(ch_data[:256])
 
-        hr_rr = data.get("hr_rr_ms")
+        hr_rr = projected.get("hr_rr_ms")
         if hr_rr is not None and self._biometrics_engine is not None:
             self._biometrics_engine.add_rr_interval(hr_rr)
 
         if self._coordinator is not None:
-            self._coordinator.on_data(data)
+            self._coordinator.on_data(canonical if canonical is not None else projected)
 
         with self._lock:
             listeners = list(self._listeners)
         for q in listeners:
             try:
-                q.put_nowait(data)
+                q.put_nowait(projected)
             except Full:
                 try:
                     q.get_nowait()
-                    q.put_nowait(data)
+                    q.put_nowait(projected)
                 except Exception:
                     pass

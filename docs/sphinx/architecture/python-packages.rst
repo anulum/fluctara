@@ -38,6 +38,16 @@ negotiation-result wire contracts. ``fluctara.devices.capability`` provides
 owner-scoped lifecycle persistence and deterministic negotiation through
 ``GenericStore`` under the ``device_capability`` engine.
 
+Adapter Replay Conformance
+--------------------------
+
+``fluctara.contracts.conformance`` mirrors the Rust-owned replay suite and
+hash-bound receipt records. ``fluctara.devices.conformance`` owns deterministic
+pathology and lifecycle replay plus the vendor-neutral plug-in protocol.
+``fluctara.devices.frames`` constructs canonical signal frames and isolates the
+legacy device-data projection. A passing receipt remains replay evidence and
+cannot create a qualification claim.
+
 Qualification Registry
 ----------------------
 
@@ -104,7 +114,8 @@ Core Infrastructure
    * - ``config``
      - Runtime configuration management
    * - ``cli``
-     - Command-line interface (``serve``, ``generate``, ``calibrate``)
+     - Command-line interface (``serve``, ``generate``, ``calibrate``,
+       ``conformance`` and production operations)
    * - ``db``
      - SQLAlchemy ORM: 16 models, Alembic migrations, ``GenericStore``
    * - ``middleware``
@@ -207,7 +218,8 @@ Devices & Hardware
    * - Package
      - Description
    * - ``devices``
-     - 30+ device adapters, device manager, discovery. Supports:
+     - Device adapters, canonical frame construction, deterministic replay
+       conformance, device manager and discovery. Supports:
        Muse 2/S, OpenBCI Cyton, Neurosity Crown, Emotiv EPOC X/Insight,
        FocusCalm (EEG); Polar H10/Verity, Oura Ring, WHOOP, Apple Watch,
        Fitbit, Garmin, Samsung, Huawei, Withings, Eight Sleep (HR/HRV);

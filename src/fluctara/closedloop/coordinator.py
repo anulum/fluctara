@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from fluctara.closedloop.frequency_controller import FrequencyController
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.frames import signal_frame_to_device_data
 
 
 @dataclass
@@ -102,8 +104,10 @@ class ClosedLoopCoordinator:
         """Return whether the coordinator is accepting device data."""
         return self._running
 
-    def on_data(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+    def on_data(self, device_data: dict[str, Any] | SignalFrame) -> dict[str, Any] | None:
         """Process one device-data packet through EVS, biometrics, and rules."""
+        if isinstance(device_data, SignalFrame):
+            device_data = signal_frame_to_device_data(device_data)
         with self._lock:
             if not self._running:
                 return None

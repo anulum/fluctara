@@ -215,7 +215,10 @@ class TestBrainFlowAdapter:
         adapter.stop_stream()
 
         assert len(received) > 0
-        assert "eeg_channels" in received[0]
+        assert received[0].frame_type == "signal"
+        assert received[0].source.simulated is False
+        assert received[0].sample_count == 10
+        assert len(received[0].channels) == 2
         assert adapter.samples_received > 0
 
     def test_poll_loop_no_samples(self) -> None:

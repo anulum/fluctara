@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fluctara.devices.frames import signal_frame_channels
 from fluctara.replay.edf import EdfReader
 from fluctara.replay.stream import SignalReplay, window_starts
 from tests.unit._edf_fixture import write_edf
@@ -67,6 +68,19 @@ def test_replay_properties() -> None:
     assert replay.window_size == 8
 
 
+def test_frames_are_canonical_deterministic_replay() -> None:
+    replay = SignalReplay.from_array(
+        np.arange(8.0),
+        sample_rate=4.0,
+        window_size=4,
+    )
+    frames = list(replay.frames())
+    assert [frame.time.sequence for frame in frames] == [1, 2]
+    assert [frame.time.ticks for frame in frames] == [0, 1_000_000_000]
+    assert all(frame.source.simulated for frame in frames)
+    assert signal_frame_channels(frames[1]) == [[4.0, 5.0, 6.0, 7.0]]
+
+
 def test_from_edf_matches_direct_read(tmp_path: Path) -> None:
     channel = np.linspace(-60.0, 60.0, 512)
     path = write_edf(tmp_path / "s.edf", [channel], [256], 2)
@@ -77,3 +91,6 @@ def test_from_edf_matches_direct_read(tmp_path: Path) -> None:
         windows = list(replay.windows())
         assert np.allclose(windows[0], reader.read_physical(0, 0, 128))
         assert np.allclose(windows[3], reader.read_physical(0, 384, 128))
+        frames = list(replay.frames())
+        assert frames[0].channels[0].channel_id
+        assert frames[0].samples.encoding == "float64"

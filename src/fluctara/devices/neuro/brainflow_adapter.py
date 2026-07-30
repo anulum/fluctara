@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from uuid import uuid4
 
 try:
     from brainflow.board_shim import BoardShim, BrainFlowInputParams
@@ -21,7 +21,11 @@ try:
 except ImportError:
     HAS_BRAINFLOW = False
 
+from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+
+FrameSink = Callable[[SignalFrame], None]
 
 
 class BrainFlowAdapter:
@@ -34,6 +38,9 @@ class BrainFlowAdapter:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._samples_received = 0
+        self._session = 0
+        self._frame_factory = self._new_frame_factory()
+        self._sequence = 0
 
     @property
     def is_connected(self) -> bool:
@@ -71,6 +78,9 @@ class BrainFlowAdapter:
             # device failure keeps propagating.
             self._board = None
             raise RuntimeError(f"brainflow unusable in this environment: {exc}") from exc
+        self._session += 1
+        self._frame_factory = self._new_frame_factory()
+        self._sequence = 0
         self._connected = True
 
     def disconnect(self) -> None:
@@ -80,7 +90,14 @@ class BrainFlowAdapter:
         self._connected = False
         self._board = None
 
-    def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
+    def start_stream(self, callback: FrameSink) -> None:
+        """Begin delivering canonical frames on a background polling thread.
+
+        Raises
+        ------
+        RuntimeError
+            If called before a successful :meth:`connect`.
+        """
         if not self._connected or self._board is None:
             raise RuntimeError("Not connected")
         self._board.start_stream()
@@ -98,7 +115,7 @@ class BrainFlowAdapter:
             self._board.stop_stream()
         self._streaming = False
 
-    def _poll_loop(self, callback: Callable[[dict[str, Any]], None]) -> None:
+    def _poll_loop(self, callback: FrameSink) -> None:
         eeg_ch = list(self._info.eeg_channels)
         board = self._board
         assert board is not None
@@ -108,11 +125,35 @@ class BrainFlowAdapter:
             if n_samples > 0:
                 self._samples_received += n_samples
                 channels = [data[ch].tolist() for ch in eeg_ch if ch < data.shape[0]]
-                callback(
-                    {
-                        "eeg_channels": channels,
-                        "sample_rate": self._info.sample_rate,
-                        "timestamp": time.time(),
-                    }
-                )
+                factory = self._frame_factory
+                if channels and factory is not None:
+                    self._sequence += 1
+                    callback(
+                        factory.build(
+                            channels,
+                            ticks=time.monotonic_ns(),
+                            sequence=self._sequence,
+                        )
+                    )
             self._stop_event.wait(0.1)
+
+    def _new_frame_factory(self) -> SignalFrameFactory | None:
+        if not self._info.eeg_channels:
+            return None
+        return SignalFrameFactory(
+            stream_id=f"brainflow:{self._info.device_type.value}",
+            source_id=f"brainflow:{self._info.device_type.value}",
+            source_kind="brainflow.eeg",
+            channels=[
+                SignalChannel(
+                    channel_id=f"eeg.channel.{channel}",
+                    measure_id="eeg.potential",
+                    unit_ucum="uV",
+                )
+                for channel in self._info.eeg_channels
+            ],
+            sample_rate_hz=self._info.sample_rate,
+            epoch_id=f"brainflow-session-{self._session}-{uuid4().hex}",
+            simulated=False,
+            model=self._info.display_name,
+        )

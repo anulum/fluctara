@@ -9,9 +9,8 @@
 
 The offline validators in :mod:`fluctara.replay` drive the entrainment
 controller directly from a recording. This source instead reproduces the
-*device ingestion* contract — the same batched
-``{"eeg_channels", "sample_rate", "timestamp"}`` packets a live board emits (see
-:class:`~fluctara.devices.neuro.synthetic.SyntheticDevice`) — so the whole
+*device ingestion* contract — canonical
+:class:`~fluctara.contracts.frames.SignalFrame` values — so the whole
 ingestion path (EVS sampling, band-power extraction, closed-loop rules) can be
 exercised end-to-end against a real recording without hardware. The packets are
 delivered to any sink, so a recording can drive the closed-loop coordinator::
@@ -30,7 +29,10 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterator
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
 if TYPE_CHECKING:
     from fluctara.replay.edf import EdfReader
@@ -38,7 +40,7 @@ if TYPE_CHECKING:
 #: Seconds :meth:`ReplayDevice.stop` waits for the paced thread to finish.
 _JOIN_TIMEOUT_S = 2.0
 
-DeviceSink = Callable[[dict[str, Any]], object]
+DeviceSink = Callable[[SignalFrame], object]
 
 
 class ReplayDevice:
@@ -87,6 +89,24 @@ class ReplayDevice:
         self._n_samples = min(reader.n_samples(ch) for ch in self._channels)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._frame_factory = SignalFrameFactory(
+            stream_id="replay:edf",
+            source_id="replay:edf",
+            source_kind="replay.edf",
+            channels=[
+                SignalChannel(
+                    channel_id=reader.header.signals[channel].label or f"edf.channel.{channel}",
+                    measure_id="eeg.potential",
+                    unit_ucum=reader.header.signals[channel].physical_dimension or "1",
+                )
+                for channel in self._channels
+            ],
+            sample_rate_hz=self._sample_rate,
+            epoch_id="replay-epoch-1",
+            simulated=True,
+            model="EDF recording",
+            uncertainty_ns=0,
+        )
 
     @property
     def sample_rate(self) -> float:
@@ -156,19 +176,19 @@ class ReplayDevice:
             if self._stop.wait(interval):
                 break
 
-    def _packets(self) -> Iterator[dict[str, Any]]:
-        """Yield the recording as batched device-data packets."""
+    def _packets(self) -> Iterator[SignalFrame]:
+        """Yield the recording as canonical signal frames."""
         for index, start in enumerate(range(0, self._n_samples, self._batch_size)):
             count = min(self._batch_size, self._n_samples - start)
             channels = [
                 self._reader.read_physical(ch, start=start, count=count).tolist()
                 for ch in self._channels
             ]
-            yield {
-                "timestamp": round(index * self._batch_seconds, 6),
-                "eeg_channels": channels,
-                "sample_rate": self._sample_rate,
-            }
+            yield self._frame_factory.build(
+                channels,
+                ticks=round(start * 1_000_000_000 / self._sample_rate),
+                sequence=index + 1,
+            )
 
 
 def _resolve_channels(

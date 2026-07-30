@@ -20,8 +20,8 @@ Crate Map
      - Purpose
    * - ``fluctara-types``
      - Shared types, error definitions, and configuration structs used by
-       all other crates. Defines ``FluctuaraError``, ``BandPowers``,
-       ``Position3D``, and protocol-level configuration types.
+       all other crates. Owns frame, capability, qualification, delivery,
+       evidence-graph and adapter replay-conformance wire contracts.
    * - ``fluctara-core``
      - Scoring engine, token gating, and safety kernel. Provides the
        foundational computation primitives that other crates depend on.
@@ -98,6 +98,9 @@ Dependency Graph
                        └── fluctara-types
 
 All crates depend on ``fluctara-types`` for shared type definitions.
+The ``conformance`` module validates replay-only suites and hash-bound receipts
+against the shared Python fixture; it cannot promote replay evidence into
+hardware qualification.
 The ``fluctara-python`` crate aggregates the entire workspace for the
 Python bridge. The ``fluctara-wasm`` crate provides browser-side
 bindings via ``wasm-bindgen``.

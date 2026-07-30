@@ -21,6 +21,8 @@ from collections.abc import Callable, Iterator, Sequence
 import numpy as np
 import numpy.typing as npt
 
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.replay.edf import EdfReader
 
 ReadWindow = Callable[[int, int], npt.NDArray[np.float64]]
@@ -82,6 +84,10 @@ class SignalReplay:
         sample_rate: float,
         window_size: int,
         hop: int | None = None,
+        *,
+        channel_id: str = "recorded.signal",
+        measure_id: str = "biosignal.sample",
+        unit_ucum: str = "1",
     ) -> None:
         self._read = read
         self._n_samples = n_samples
@@ -89,6 +95,22 @@ class SignalReplay:
         self._window_size = window_size
         self._hop = window_size if hop is None else hop
         self._starts = window_starts(n_samples, self._window_size, self._hop)
+        self._frame_factory = SignalFrameFactory(
+            stream_id="replay:signal",
+            source_id="replay:signal",
+            source_kind="replay.recorded_signal",
+            channels=[
+                SignalChannel(
+                    channel_id=channel_id,
+                    measure_id=measure_id,
+                    unit_ucum=unit_ucum,
+                )
+            ],
+            sample_rate_hz=sample_rate,
+            epoch_id="replay-epoch-1",
+            simulated=True,
+            uncertainty_ns=0,
+        )
 
     @classmethod
     def from_array(
@@ -125,6 +147,9 @@ class SignalReplay:
             reader.sample_rate(signal),
             window_size,
             hop,
+            channel_id=reader.header.signals[signal].label or f"edf.channel.{signal}",
+            measure_id="biosignal.sample",
+            unit_ucum=reader.header.signals[signal].physical_dimension or "1",
         )
 
     @property
@@ -141,7 +166,16 @@ class SignalReplay:
         """Number of full windows this replay will emit."""
         return len(self._starts)
 
+    def frames(self) -> Iterator[SignalFrame]:
+        """Yield each full window as a canonical replay frame."""
+        for sequence, start in enumerate(self._starts, start=1):
+            yield self._frame_factory.build(
+                [self._read(start, self._window_size).tolist()],
+                ticks=round(start * 1_000_000_000 / self._sample_rate),
+                sequence=sequence,
+            )
+
     def windows(self) -> Iterator[npt.NDArray[np.float64]]:
-        """Yield each full window in order."""
+        """Yield raw windows for low-level DSP compatibility."""
         for start in self._starts:
             yield self._read(start, self._window_size)

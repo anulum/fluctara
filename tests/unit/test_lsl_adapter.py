@@ -25,6 +25,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro import lsl_adapter
 from fluctara.devices.neuro.lsl_adapter import LslAdapter, _to_channel_major
 
@@ -117,7 +119,7 @@ class TestStreaming:
         adapter.connect()
 
         got = threading.Event()
-        packets: list[dict[str, Any]] = []
+        packets: list[SignalFrame] = []
         lock = threading.Lock()
 
         def sink(packet: Any) -> Any:
@@ -132,8 +134,10 @@ class TestStreaming:
         assert adapter.is_streaming is False
         with lock:
             first = packets[0]
-        assert first["eeg_channels"] == [[1.0, 3.0], [2.0, 4.0]]
-        assert first["sample_rate"] == 128.0
+        assert signal_frame_channels(first) == [[1.0, 3.0], [2.0, 4.0]]
+        assert first.sampling_rate.numerator_hz == 128
+        assert first.quality[0].code == "lsl_source_clock_unverified"
+        assert first.source.simulated is False
         assert adapter.samples_received >= 2
 
     def test_skips_empty_chunks(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -141,7 +145,7 @@ class TestStreaming:
         adapter = LslAdapter()
         adapter.connect()
 
-        packets: list[dict[str, Any]] = []
+        packets: list[SignalFrame] = []
         adapter.start_stream(packets.append)
         time.sleep(0.05)
         adapter.stop_stream()

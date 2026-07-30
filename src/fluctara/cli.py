@@ -170,6 +170,18 @@ def main(argv: list[str] | None = None) -> int:
     cal.add_argument("--duration", type=float, default=10.0, help="Calibration duration in seconds")
     cal.add_argument("--sample-rate", type=float, default=256.0, help="EEG sample rate Hz")
 
+    conformance = sub.add_parser(
+        "conformance",
+        help="Run deterministic replay conformance for a device adapter fixture",
+    )
+    conformance.add_argument("--fixture", required=True, help="Conformance suite JSON path")
+    conformance.add_argument("--output", help="Write the canonical receipt JSON")
+    conformance.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the canonical receipt instead of a concise summary",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "serve":
@@ -180,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
         return _generate(args)
     elif args.command == "calibrate":
         return _calibrate(args)
+    elif args.command == "conformance":
+        return _conformance(args)
     else:
         parser.print_help()
         return 0
@@ -426,6 +440,42 @@ def _calibrate(args: argparse.Namespace) -> int:
     for band, power in sorted(avg_powers.items()):
         print(f"  {band:>10}: {power:.4f}")
     return 0
+
+
+def _conformance(args: argparse.Namespace) -> int:
+    from fluctara.contracts.conformance import (
+        AdapterConformanceSuite,
+        canonical_conformance_json,
+        parse_conformance_contract,
+    )
+    from fluctara.devices.conformance import run_conformance_suite
+
+    try:
+        fixture = Path(args.fixture)
+        contract = parse_conformance_contract(fixture.read_text(encoding="utf-8"))
+        if not isinstance(contract, AdapterConformanceSuite):
+            raise ValueError("fixture must contain a conformance suite")
+        receipt = run_conformance_suite(contract)
+        rendered = canonical_conformance_json(receipt)
+        if args.output is not None:
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(rendered + "\n", encoding="utf-8")
+        if args.json:
+            print(rendered)
+        else:
+            print(
+                "Replay conformance "
+                f"{'passed' if receipt.passed else 'failed'}: "
+                f"suite={receipt.suite_id} receipt={receipt.receipt_sha256}"
+            )
+            print(f"Boundary: {receipt.qualification_boundary}")
+            if args.output is not None:
+                print(f"Receipt: {args.output}")
+        return 0 if receipt.passed else 1
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
 
 def _version() -> str:

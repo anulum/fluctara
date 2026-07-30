@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anulum.li/schemas/fluctara.conformance.v1.schema.json",
+  "title": "Fluctara adapter replay conformance v1",
+  "description": "Deterministic adapter replay suites and receipts. Passing is replay evidence only, never physical-device or setup qualification.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/suite"
+    },
+    {
+      "$ref": "#/$defs/receipt"
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "pathology": {
+      "enum": [
+        "corrupt_payload",
+        "rate_drift",
+        "gap",
+        "reorder",
+        "clock_reset"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "rejected",
+        "detected",
+        "accepted_explicit"
+      ]
+    },
+    "expectation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "pathology",
+        "expected_outcome"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "pathology": {
+          "$ref": "#/$defs/pathology"
+        },
+        "expected_outcome": {
+          "$ref": "#/$defs/outcome"
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "pathology",
+        "expected_outcome",
+        "observed_outcome",
+        "passed",
+        "detail"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "pathology": {
+          "$ref": "#/$defs/pathology"
+        },
+        "expected_outcome": {
+          "$ref": "#/$defs/outcome"
+        },
+        "observed_outcome": {
+          "$ref": "#/$defs/outcome"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "lifecycleFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "revision",
+        "resulting_state",
+        "passed"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "resulting_state": {
+          "$ref": "#/$defs/identifier"
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "suite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "suite_id",
+        "suite_version",
+        "authority",
+        "adapter_id",
+        "adapter_version",
+        "capability",
+        "frames",
+        "lifecycle_events",
+        "delivery_receipts",
+        "expectations"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.adapter-conformance-suite.v1"
+        },
+        "suite_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "suite_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "authority": {
+          "const": "replay"
+        },
+        "adapter_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "adapter_version": {
+          "$ref": "#/$defs/identifier"
+        },
+        "capability": {
+          "$ref": "https://fluctara.com/schemas/fluctara.capability.v1.schema.json"
+        },
+        "frames": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "https://schemas.fluctara.com/fluctara.frame.v1.schema.json"
+          }
+        },
+        "lifecycle_events": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "https://fluctara.com/schemas/fluctara.capability.v1.schema.json"
+          }
+        },
+        "delivery_receipts": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "https://schemas.fluctara.com/fluctara.delivery.v1.schema.json"
+          }
+        },
+        "expectations": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/expectation"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "frames": {
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "delivery_receipts": {
+              "minItems": 1
+            }
+          }
+        }
+      ],
+      "if": {
+        "properties": {
+          "frames": {
+            "minItems": 1
+          }
+        },
+        "required": [
+          "frames"
+        ]
+      },
+      "then": {
+        "properties": {
+          "expectations": {
+            "minItems": 5,
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "pathology": {
+                      "const": "corrupt_payload"
+                    }
+                  },
+                  "required": [
+                    "pathology"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "pathology": {
+                      "const": "rate_drift"
+                    }
+                  },
+                  "required": [
+                    "pathology"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "pathology": {
+                      "const": "gap"
+                    }
+                  },
+                  "required": [
+                    "pathology"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "pathology": {
+                      "const": "reorder"
+                    }
+                  },
+                  "required": [
+                    "pathology"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "pathology": {
+                      "const": "clock_reset"
+                    }
+                  },
+                  "required": [
+                    "pathology"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "expectations": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "receipt_id",
+        "suite_id",
+        "authority",
+        "qualification_boundary",
+        "suite_sha256",
+        "capability_sha256",
+        "frame_sha256",
+        "delivery_receipt_sha256",
+        "lifecycle",
+        "findings",
+        "passed",
+        "limitations",
+        "receipt_sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.adapter-conformance-receipt.v1"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "suite_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "authority": {
+          "const": "replay"
+        },
+        "qualification_boundary": {
+          "const": "replay_conformance_only_not_hardware_qualification"
+        },
+        "suite_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "capability_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "frame_sha256": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/digest"
+          }
+        },
+        "delivery_receipt_sha256": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/digest"
+          }
+        },
+        "lifecycle": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/lifecycleFinding"
+          }
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "limitations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "receipt_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    }
+  },
+  "x-fluctara-boundary": "Replay conformance cannot qualify physical hardware, firmware, site, calibration, protocol, safety, efficacy, human effect, deployment, publication or release."
+}

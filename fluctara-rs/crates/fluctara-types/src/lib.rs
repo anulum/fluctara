@@ -26,6 +26,8 @@ pub mod actuation;
 /// Versioned device-capability discovery and negotiation contracts.
 pub mod capability;
 pub mod config;
+/// Deterministic adapter replay-conformance suites and receipts.
+pub mod conformance;
 /// Versioned per-channel delivery and synchronisation evidence.
 pub mod delivery;
 pub mod error;
