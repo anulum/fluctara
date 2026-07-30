@@ -9,6 +9,7 @@
 pub mod config;
 pub mod error;
 pub mod score;
+pub mod time;
 
 pub use config::FluctaraConfig;
 pub use error::{FluctaraError, FluctaraResult};
