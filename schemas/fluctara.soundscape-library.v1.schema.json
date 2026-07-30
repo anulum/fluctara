@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anulum.li/schemas/fluctara.soundscape-library.v1.schema.json",
+  "title": "FLUCTARA procedural soundscape library fixture",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fixture_schema_version",
+    "library_version",
+    "catalogue",
+    "build_example",
+    "claim_boundary"
+  ],
+  "properties": {
+    "fixture_schema_version": {
+      "const": "fluctara.soundscape-library-fixture.v1"
+    },
+    "library_version": {
+      "const": "2026.07.30"
+    },
+    "catalogue": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/catalogueRecord"
+      }
+    },
+    "build_example": {
+      "$ref": "#/$defs/buildExample"
+    },
+    "claim_boundary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "catalogueRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "version",
+        "lifecycle",
+        "kind",
+        "seed"
+      ],
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/identifier"
+        },
+        "lifecycle": {
+          "enum": [
+            "active",
+            "withdrawn",
+            "superseded"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "rain",
+            "forest",
+            "stream",
+            "ocean",
+            "wind",
+            "fire",
+            "night"
+          ]
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      }
+    },
+    "buildRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "source_id",
+        "source_version",
+        "sample_rate_hz",
+        "start_frame",
+        "frame_count",
+        "purpose"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "fluctara.soundscape-build.v1"
+        },
+        "source_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "source_version": {
+          "$ref": "#/$defs/identifier"
+        },
+        "sample_rate_hz": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 192000
+        },
+        "start_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "purpose": {
+          "enum": [
+            "standalone_asset",
+            "programme_mix"
+          ]
+        }
+      }
+    },
+    "repetition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "block_frames",
+        "complete_blocks_observed",
+        "repeated_block_pairs",
+        "passed",
+        "authority"
+      ],
+      "properties": {
+        "block_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "complete_blocks_observed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repeated_block_pairs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "authority": {
+          "const": "exact_one_second_pcm_block_identity_only_not_audible_repetition"
+        }
+      }
+    },
+    "qualityObservations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "integrated_lufs",
+        "true_peak_dbtp",
+        "spectral_centroid_hz",
+        "high_band_fraction"
+      ],
+      "properties": {
+        "integrated_lufs": {
+          "type": "number"
+        },
+        "true_peak_dbtp": {
+          "type": "number"
+        },
+        "spectral_centroid_hz": {
+          "type": "number",
+          "minimum": 0
+        },
+        "high_band_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "buildExample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request",
+        "source_record_sha256",
+        "request_sha256",
+        "source_pcm_sha256",
+        "manifest_sha256",
+        "quality_audio_sha256",
+        "quality_configuration_sha256",
+        "quality_receipt_sha256",
+        "passport_sha256",
+        "archive_sha256",
+        "quality_observations",
+        "repetition",
+        "codec_ids",
+        "carrier_integrity_status"
+      ],
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/buildRequest"
+        },
+        "source_record_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "request_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_pcm_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "quality_audio_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "quality_configuration_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "quality_receipt_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "passport_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "archive_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "quality_observations": {
+          "$ref": "#/$defs/qualityObservations"
+        },
+        "repetition": {
+          "$ref": "#/$defs/repetition"
+        },
+        "codec_ids": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "wav_pcm_s16le"
+            },
+            {
+              "const": "wav_pcm_s24le"
+            },
+            {
+              "const": "wav_ieee_float32le"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "carrier_integrity_status": {
+          "enum": [
+            "not_assessed_standalone_asset",
+            "verified_objective_signal_preservation_only"
+          ]
+        }
+      }
+    }
+  }
+}

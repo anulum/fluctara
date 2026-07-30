@@ -57,6 +57,24 @@ profile/context digests, capability revisions, and active qualification
 claims. It can substitute only named scalar segment targets inside package
 safety limits; generated proposals cannot change constraints or structure.
 
+Procedural Soundscape Library
+-----------------------------
+
+``fluctara.audio.soundscape_library`` mirrors the Rust-owned versioned
+procedural-source catalogue and builds deterministic, hash-bound asset
+packages. Rust owns source identity, lifecycle, provenance, absolute-frame
+rendering, repetition/transient observations, and the source PCM manifest.
+Python verifies that evidence, applies the v2 Audio Quality Kernel, encodes
+bounded mono PCM16/PCM24/float32 WAVE variants, records decoded codec
+observations, and writes a deterministic passport archive.
+
+The first library is repository-owned and procedural-only. It cannot accept an
+asset path or infer a field recording, location, microphone, natural capture,
+wildlife event, or third-party licence. Withdrawn versions remain visible but
+cannot build. Standalone packages cannot claim carrier preservation; programme
+packages fail closed unless an exact passing AUD-009 environmental-mix receipt
+binds the same source ID, generator version, seed, and PCM hash.
+
 Core Infrastructure
 --------------------
 
@@ -89,7 +107,8 @@ Signal Processing & Physics
    * - Package
      - Description
    * - ``audio``
-     - Audio synthesis facade (wraps Rust binaural/isochronic/noise)
+     - Audio synthesis facade, v2 quality kernel, carrier-preserving
+       environmental mixer, and governed procedural-source package pipeline
    * - ``biometrics``
      - HRV analysis, EEG band powers, coherence metrics, closed-loop engine
    * - ``closedloop``

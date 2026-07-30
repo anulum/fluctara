@@ -1,0 +1,521 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Governed procedural soundscape packages
+"""Deterministic packaging for the Rust-owned procedural soundscape library."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import struct
+import zipfile
+from dataclasses import dataclass
+from typing import Any, Literal
+
+import numpy as np
+import numpy.typing as npt
+
+from fluctara.audio.quality import (
+    AudioQualityViolation,
+    QualityConfig,
+    analyze_pcm,
+    decode_wav,
+    observe_codec_survival,
+    require_quality,
+)
+from fluctara.audio.synthesizer import (
+    AudioSynthesizer,
+    ProceduralSoundscapeAssetParams,
+)
+
+FloatArray = npt.NDArray[np.float64]
+BuildPurpose = Literal["standalone_asset", "programme_mix"]
+
+SOUNDSCAPE_LIBRARY_SCHEMA = "fluctara.soundscape-library.v1"
+SOUNDSCAPE_LIBRARY_VERSION = "2026.07.30"
+SOUNDSCAPE_PASSPORT_SCHEMA = "fluctara.soundscape-passport.v1"
+ACTIVE_SOURCE_VERSION = "1.0.0"
+GENERATOR_VERSION = "fluctara-procedural-environment-v1"
+MAX_PACKAGE_SAMPLES = 2_000_000
+MAX_RECEIPT_BYTES = 65_536
+APPROVED_USE_WINDOW_SECONDS = 1_800
+_CODEC_VARIANTS: tuple[tuple[Literal[16, 24, 32], str], ...] = (
+    (16, "wav_pcm_s16le"),
+    (24, "wav_pcm_s24le"),
+    (32, "wav_ieee_float32le"),
+)
+
+
+@dataclass(frozen=True)
+class CatalogueRecord:
+    """Python mirror of one immutable source-version identity."""
+
+    source_id: str
+    version: str
+    lifecycle: Literal["active", "withdrawn", "superseded"]
+    kind: Literal["rain", "forest", "stream", "ocean", "wind", "fire", "night"]
+    title: str
+    seed: int
+    supersedes: str | None = None
+    superseded_by: str | None = None
+
+    def public_dict(self) -> dict[str, Any]:
+        """Return truthful catalogue metadata without inventing capture claims."""
+        return {
+            "schema_version": SOUNDSCAPE_LIBRARY_SCHEMA,
+            "library_version": SOUNDSCAPE_LIBRARY_VERSION,
+            "source_id": self.source_id,
+            "version": self.version,
+            "lifecycle": self.lifecycle,
+            "supersedes": self.supersedes,
+            "superseded_by": self.superseded_by,
+            "kind": self.kind,
+            "title": self.title,
+            "source_class": "procedural_synthetic",
+            "generator_algorithm": GENERATOR_VERSION,
+            "seed": self.seed,
+            "third_party_assets": False,
+            "field_recording": False,
+            "capture_location": None,
+            "microphone": None,
+            "approved_use_window_seconds": APPROVED_USE_WINDOW_SECONDS,
+            "loop_points": None,
+            "loop_strategy": "absolute_frame_continuation_without_loop",
+            "default_exclusions": [
+                "sudden_thunder",
+                "alarms",
+                "voices",
+                "wildlife_distress",
+                "startling_events",
+            ],
+            "codec_variants": [
+                "wav_pcm_s16le",
+                "wav_pcm_s24le",
+                "wav_ieee_float32le",
+            ],
+        }
+
+
+@dataclass(frozen=True)
+class SoundscapePackageRequest:
+    """Bounded deterministic package request."""
+
+    source_id: str
+    source_version: str = ACTIVE_SOURCE_VERSION
+    sample_rate_hz: int = 48_000
+    start_frame: int = 0
+    frame_count: int = 48_000
+    purpose: BuildPurpose = "standalone_asset"
+
+
+@dataclass(frozen=True)
+class SoundscapePackage:
+    """Deterministic archive plus its parsed passport."""
+
+    archive: bytes
+    passport: dict[str, Any]
+    archive_sha256: str
+
+
+_ACTIVE_SOURCES = (
+    CatalogueRecord(
+        "procedural-gentle-rain",
+        ACTIVE_SOURCE_VERSION,
+        "active",
+        "rain",
+        "Gentle procedural rain",
+        0xA11CE001,
+        supersedes="0.9.0",
+    ),
+    CatalogueRecord(
+        "procedural-gentle-forest",
+        ACTIVE_SOURCE_VERSION,
+        "active",
+        "forest",
+        "Gentle procedural forest texture",
+        0xA11CE002,
+    ),
+    CatalogueRecord(
+        "procedural-gentle-stream",
+        ACTIVE_SOURCE_VERSION,
+        "active",
+        "stream",
+        "Gentle procedural stream",
+        0xA11CE003,
+    ),
+    CatalogueRecord(
+        "procedural-gentle-ocean",
+        ACTIVE_SOURCE_VERSION,
+        "active",
+        "ocean",
+        "Gentle procedural ocean swell",
+        0xA11CE004,
+    ),
+    CatalogueRecord(
+        "procedural-gentle-wind",
+        ACTIVE_SOURCE_VERSION,
+        "active",
+        "wind",
+        "Gentle procedural wind",
+        0xA11CE005,
+    ),
+    CatalogueRecord(
+        "procedural-gentle-fire",
+        ACTIVE_SOURCE_VERSION,
+        "active",
+        "fire",
+        "Gentle procedural hearth texture",
+        0xA11CE006,
+    ),
+    CatalogueRecord(
+        "procedural-gentle-night",
+        ACTIVE_SOURCE_VERSION,
+        "active",
+        "night",
+        "Gentle procedural night texture",
+        0xA11CE007,
+    ),
+)
+_CATALOGUE = (
+    CatalogueRecord(
+        "procedural-gentle-rain",
+        "0.9.0",
+        "withdrawn",
+        "rain",
+        "Gentle procedural rain",
+        0xA11CE001,
+        superseded_by=ACTIVE_SOURCE_VERSION,
+    ),
+    *_ACTIVE_SOURCES,
+)
+
+
+def list_soundscape_sources(*, include_withdrawn: bool = False) -> list[dict[str, Any]]:
+    """List active source versions and optionally historical withdrawn records."""
+    return [
+        record.public_dict()
+        for record in _CATALOGUE
+        if include_withdrawn or record.lifecycle == "active"
+    ]
+
+
+def get_soundscape_source(source_id: str, version: str) -> dict[str, Any]:
+    """Return one exact version without silently following supersession."""
+    record = _find_record(source_id, version)
+    return record.public_dict()
+
+
+def build_soundscape_package(
+    request: SoundscapePackageRequest,
+    *,
+    environmental_mix_receipt: dict[str, Any] | None = None,
+) -> SoundscapePackage:
+    """Build, quality-gate, and package one deterministic procedural source."""
+    source = _find_record(request.source_id, request.source_version)
+    _validate_request(request, source)
+    pcm, rust_manifest = AudioSynthesizer(request.sample_rate_hz).procedural_soundscape_asset(
+        ProceduralSoundscapeAssetParams(
+            source_id=request.source_id,
+            source_version=request.source_version,
+            start_frame=request.start_frame,
+            frame_count=request.frame_count,
+        )
+    )
+    _verify_rust_build(request, source, pcm, rust_manifest)
+
+    frame_major = pcm.astype(np.float64).reshape(-1, 1)
+    quality_config = QualityConfig(
+        sample_rate_hz=request.sample_rate_hz,
+        high_band_hz=min(16_000.0, request.sample_rate_hz * 0.45),
+        max_true_peak_dbtp=-1.0,
+        max_abs_dc_linear=0.125,
+        max_silence_fraction=0.99,
+        reject_polarity_warning=False,
+        expected_audio_sha256=_plain_pcm_sha256(pcm),
+    )
+    quality_report = analyze_pcm(frame_major, quality_config)
+    require_quality(quality_report)
+
+    carrier_integrity = _carrier_integrity(
+        request,
+        rust_manifest,
+        environmental_mix_receipt,
+    )
+    audio_files: dict[str, bytes] = {}
+    codec_observations: list[dict[str, Any]] = []
+    for bit_depth, codec_id in _CODEC_VARIANTS:
+        name = f"{request.source_id}-{request.source_version}-{bit_depth}bit.wav"
+        payload = encode_mono_wav(pcm, request.sample_rate_hz, bit_depth)
+        decoded, fmt = decode_wav(payload)
+        observation = observe_codec_survival(frame_major, decoded)
+        codec_observations.append(
+            {
+                "codec_id": codec_id,
+                "file_name": name,
+                "container_sha256": hashlib.sha256(payload).hexdigest(),
+                "audio_format": fmt["audio_format"],
+                "bit_depth": fmt["bit_depth"],
+                "channels": fmt["channels"],
+                "sample_rate_hz": fmt["sample_rate"],
+                "survival_observation": observation,
+                "authority": "decoded_pcm_difference_only_not_perceptual_transparency",
+            }
+        )
+        audio_files[name] = payload
+
+    passport_core: dict[str, Any] = {
+        "schema_version": SOUNDSCAPE_PASSPORT_SCHEMA,
+        "library_version": SOUNDSCAPE_LIBRARY_VERSION,
+        "authority": (
+            "objective procedural asset evidence; not field-recording, audibility, "
+            "comfort, non-interference, safety, or therapeutic evidence"
+        ),
+        "request": {
+            "source_id": request.source_id,
+            "source_version": request.source_version,
+            "sample_rate_hz": request.sample_rate_hz,
+            "start_frame": request.start_frame,
+            "frame_count": request.frame_count,
+            "purpose": request.purpose,
+        },
+        "rust_build_manifest": rust_manifest,
+        "quality_report": quality_report,
+        "codec_variants": codec_observations,
+        "carrier_integrity": carrier_integrity,
+        "files": [
+            {
+                "name": name,
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "size_bytes": len(payload),
+            }
+            for name, payload in sorted(audio_files.items())
+        ],
+        "passed": True,
+        "violations": [],
+    }
+    passport = passport_core | {"passport_sha256": _canonical_digest(passport_core)}
+    passport_bytes = _canonical_json(passport)
+    archive = _deterministic_zip(audio_files | {"soundscape_passport.json": passport_bytes})
+    return SoundscapePackage(
+        archive=archive,
+        passport=passport,
+        archive_sha256=hashlib.sha256(archive).hexdigest(),
+    )
+
+
+def encode_mono_wav(
+    samples: npt.NDArray[np.floating[Any]],
+    sample_rate_hz: int,
+    bit_depth: Literal[16, 24, 32],
+) -> bytes:
+    """Encode bounded mono PCM to deterministic little-endian RIFF/WAVE."""
+    pcm = np.asarray(samples, dtype=np.float32)
+    if pcm.ndim != 1 or not pcm.size or pcm.size > MAX_PACKAGE_SAMPLES:
+        raise ValueError("samples must be a non-empty bounded mono array")
+    if not np.isfinite(pcm).all():
+        raise ValueError("samples must contain only finite values")
+    if not 8_000 <= sample_rate_hz <= 192_000:
+        raise ValueError("sample_rate_hz must be in 8000..=192000")
+    if bit_depth == 16:
+        audio_format = 1
+        data = np.clip(pcm * 32767.0, -32768.0, 32767.0).astype("<i2").tobytes()
+    elif bit_depth == 24:
+        audio_format = 1
+        quantized = np.clip(pcm * 8_388_607.0, -8_388_608.0, 8_388_607.0).astype(np.int32)
+        raw = quantized.astype(np.uint32) & 0xFFFFFF
+        packed = np.empty((raw.size, 3), dtype=np.uint8)
+        packed[:, 0] = (raw & 0xFF).astype(np.uint8)
+        packed[:, 1] = ((raw >> 8) & 0xFF).astype(np.uint8)
+        packed[:, 2] = ((raw >> 16) & 0xFF).astype(np.uint8)
+        data = packed.reshape(-1).tobytes()
+    elif bit_depth == 32:
+        audio_format = 3
+        data = pcm.astype("<f4").tobytes()
+    else:
+        raise ValueError("bit_depth must be 16, 24, or 32")
+    bytes_per_sample = bit_depth // 8
+    byte_rate = sample_rate_hz * bytes_per_sample
+    fmt = struct.pack(
+        "<HHIIHH",
+        audio_format,
+        1,
+        sample_rate_hz,
+        byte_rate,
+        bytes_per_sample,
+        bit_depth,
+    )
+    return (
+        b"RIFF"
+        + struct.pack("<I", 36 + len(data))
+        + b"WAVEfmt "
+        + struct.pack("<I", len(fmt))
+        + fmt
+        + b"data"
+        + struct.pack("<I", len(data))
+        + data
+    )
+
+
+def _find_record(source_id: str, version: str) -> CatalogueRecord:
+    if (
+        not source_id
+        or len(source_id) > 128
+        or any(
+            not (character.isascii() and (character.isalnum() or character in "-_."))
+            for character in source_id
+        )
+    ):
+        raise ValueError("invalid source_id")
+    if (
+        not version
+        or len(version) > 128
+        or any(
+            not (character.isascii() and (character.isalnum() or character in "-_."))
+            for character in version
+        )
+    ):
+        raise ValueError("invalid source_version")
+    for record in _CATALOGUE:
+        if record.source_id == source_id and record.version == version:
+            return record
+    raise KeyError("soundscape source version not found")
+
+
+def _validate_request(request: SoundscapePackageRequest, source: CatalogueRecord) -> None:
+    if source.lifecycle != "active":
+        raise ValueError(f"soundscape source version is {source.lifecycle}")
+    if not 8_000 <= request.sample_rate_hz <= 192_000:
+        raise ValueError("sample_rate_hz must be in 8000..=192000")
+    if request.start_frame < 0:
+        raise ValueError("start_frame must be non-negative")
+    if not 1 <= request.frame_count <= MAX_PACKAGE_SAMPLES:
+        raise ValueError("frame_count must be in 1..=2,000,000")
+    end_frame = request.start_frame + request.frame_count
+    if end_frame > APPROVED_USE_WINDOW_SECONDS * request.sample_rate_hz:
+        raise ValueError("render exceeds the approved use window")
+
+
+def _verify_rust_build(
+    request: SoundscapePackageRequest,
+    source: CatalogueRecord,
+    pcm: npt.NDArray[np.float32],
+    manifest: dict[str, Any],
+) -> None:
+    rust_source = manifest.get("source")
+    provenance = rust_source.get("provenance") if isinstance(rust_source, dict) else None
+    safety = rust_source.get("safety") if isinstance(rust_source, dict) else None
+    expected_digest = _rust_pcm_sha256(pcm)
+    unsafe = not isinstance(safety, dict) or any(
+        safety.get(label) is not False
+        for label in (
+            "sudden_thunder",
+            "alarms",
+            "voices",
+            "wildlife_distress",
+            "startling_events",
+        )
+    )
+    if (
+        manifest.get("schema_version") != "fluctara.soundscape-build-manifest.v1"
+        or manifest.get("passed") is not True
+        or manifest.get("violations") != []
+        or manifest.get("source_pcm_sha256") != expected_digest
+        or manifest.get("sample_rate_hz") != request.sample_rate_hz
+        or manifest.get("start_frame") != request.start_frame
+        or manifest.get("frame_count") != request.frame_count
+        or not isinstance(rust_source, dict)
+        or rust_source.get("source_id") != source.source_id
+        or rust_source.get("version") != source.version
+        or rust_source.get("seed") != source.seed
+        or rust_source.get("lifecycle") != "active"
+        or not isinstance(provenance, dict)
+        or provenance.get("source_class") != "procedural_synthetic"
+        or provenance.get("field_recording") is not False
+        or provenance.get("third_party_assets") is not False
+        or unsafe
+    ):
+        raise RuntimeError("authoritative soundscape build evidence mismatch")
+
+
+def _carrier_integrity(
+    request: SoundscapePackageRequest,
+    rust_manifest: dict[str, Any],
+    receipt: dict[str, Any] | None,
+) -> dict[str, Any]:
+    if request.purpose == "standalone_asset":
+        if receipt is not None:
+            raise ValueError("standalone_asset requests must not attach a carrier receipt")
+        return {
+            "required_for_programme_mix": True,
+            "status": "not_assessed_standalone_asset",
+            "receipt_sha256": None,
+            "boundary": "package_is_not_qualified_for_programme_mix_or_unchanged_impact",
+        }
+    if receipt is None:
+        raise ValueError("programme_mix requires an environmental mix receipt")
+    encoded = _canonical_json(receipt)
+    if len(encoded) > MAX_RECEIPT_BYTES:
+        raise ValueError("environmental mix receipt exceeds 65,536 bytes")
+    try:
+        from fluctara_engine import py_verify_environmental_mix_receipt
+    except ImportError as exc:
+        raise RuntimeError("environmental mix receipt verifier unavailable") from exc
+    source = rust_manifest["source"]
+    if (
+        py_verify_environmental_mix_receipt(encoded.decode("utf-8")) is not True
+        or receipt.get("passed") is not True
+        or not isinstance(receipt.get("source"), dict)
+        or receipt["source"].get("source_id") != request.source_id
+        or receipt["source"].get("source_version") != source.get("generator_algorithm")
+        or receipt["source"].get("seed") != source.get("seed")
+        or receipt.get("current_source_sha256") != rust_manifest.get("source_pcm_sha256")
+    ):
+        raise AudioQualityViolation("carrier integrity receipt does not bind this source build")
+    return {
+        "required_for_programme_mix": True,
+        "status": "verified_objective_signal_preservation_only",
+        "receipt_sha256": receipt.get("receipt_sha256"),
+        "boundary": "not_audibility_unchanged_impact_hardware_or_therapeutic_evidence",
+    }
+
+
+def _rust_pcm_sha256(samples: npt.NDArray[np.float32]) -> str:
+    hasher = hashlib.sha256()
+    hasher.update(struct.pack("<Q", int(samples.size)))
+    hasher.update(np.asarray(samples, dtype="<f4", order="C").tobytes(order="C"))
+    return hasher.hexdigest()
+
+
+def _plain_pcm_sha256(samples: npt.NDArray[np.float32]) -> str:
+    return hashlib.sha256(
+        np.asarray(samples, dtype="<f4", order="C").tobytes(order="C")
+    ).hexdigest()
+
+
+def _canonical_json(value: Any) -> bytes:
+    return json.dumps(
+        value,
+        allow_nan=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+
+
+def _canonical_digest(value: Any) -> str:
+    return hashlib.sha256(_canonical_json(value)).hexdigest()
+
+
+def _deterministic_zip(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, payload in sorted(files.items()):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, payload)
+    return buffer.getvalue()

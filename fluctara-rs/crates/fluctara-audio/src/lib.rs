@@ -51,6 +51,8 @@ pub mod quality;
 pub mod sacred_geometry;
 pub mod somatic;
 pub mod soundscape;
+/// Governed procedural source catalogue and deterministic asset builds.
+pub mod soundscape_library;
 pub mod spatial;
 pub mod webxr;
 
@@ -76,6 +78,14 @@ pub use soundscape::{
     IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType,
     StemReceipt, generate_soundscape, mix_environmental_soundscape,
     verify_environmental_mix_receipt,
+};
+pub use soundscape_library::{
+    ACTIVE_SOURCE_VERSION, RepetitionObservation, SOUNDSCAPE_BUILD_MANIFEST_SCHEMA,
+    SOUNDSCAPE_BUILD_SCHEMA, SOUNDSCAPE_LIBRARY_SCHEMA, SOUNDSCAPE_LIBRARY_VERSION,
+    SoundscapeAccessibility, SoundscapeBuildManifest, SoundscapeBuildOutcome,
+    SoundscapeBuildRequest, SoundscapeLifecycle, SoundscapeProvenance, SoundscapeSafetyLabels,
+    SoundscapeSourceClass, SoundscapeSourceVersion, build_procedural_soundscape_asset,
+    get_soundscape_source, soundscape_catalogue, verify_soundscape_build_manifest,
 };
 pub use spatial::{Position3D, SpatialProcessor};
 pub use webxr::{XRMapper, XRNode};

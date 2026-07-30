@@ -152,6 +152,16 @@ class EnvironmentalMixParams:
     crossfade: dict[str, Any] | None = None
 
 
+@dataclass(frozen=True)
+class ProceduralSoundscapeAssetParams:
+    """Exact source-version segment requested from the Rust library."""
+
+    source_id: str
+    source_version: str = "1.0.0"
+    start_frame: int = 0
+    frame_count: int = 48_000
+
+
 def _require_rust() -> None:
     if not _HAS_RUST:
         raise RuntimeError(
@@ -659,6 +669,38 @@ class AudioSynthesizer:
             [np.asarray(channel, dtype=np.float32) for channel in environmental],
             cast(dict[str, Any], receipt),
         )
+
+    def procedural_soundscape_asset(
+        self, params: ProceduralSoundscapeAssetParams
+    ) -> tuple[npt.NDArray[np.float32], dict[str, Any]]:
+        """Build one governed procedural asset through the authoritative Rust seam."""
+        if params.start_frame < 0:
+            raise ValueError("start_frame must be non-negative")
+        if params.frame_count <= 0 or params.frame_count > 2_000_000:
+            raise ValueError("frame_count must be in 1..=2,000,000")
+        try:
+            from fluctara_engine import py_build_procedural_soundscape_asset
+        except ImportError as exc:
+            raise RuntimeError(
+                "authoritative procedural soundscape library unavailable; rebuild fluctara_engine"
+            ) from exc
+        request = {
+            "schema_version": "fluctara.soundscape-build.v1",
+            "source_id": params.source_id,
+            "source_version": params.source_version,
+            "sample_rate_hz": self.sample_rate,
+            "start_frame": params.start_frame,
+            "frame_count": params.frame_count,
+        }
+        request_json = json.dumps(request, allow_nan=False, separators=(",", ":"), sort_keys=True)
+        samples, manifest_json = py_build_procedural_soundscape_asset(request_json)
+        pcm = np.asarray(samples, dtype=np.float32)
+        if pcm.ndim != 1 or pcm.size != params.frame_count or not np.isfinite(pcm).all():
+            raise RuntimeError("authoritative soundscape build returned invalid PCM")
+        manifest = json.loads(manifest_json)
+        if not isinstance(manifest, dict):
+            raise RuntimeError("authoritative soundscape build returned invalid manifest")
+        return pcm, cast(dict[str, Any], manifest)
 
 
 def _pack_pcm24(samples: npt.NDArray[np.floating[Any]]) -> bytes:

@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Soundscape library API contract
+"""Authenticated route tests for catalogue, exact version, and package export."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import zipfile
+from typing import Any, cast
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+
+def test_catalogue_and_exact_version_routes_are_authenticated(
+    client: TestClient,
+) -> None:
+    response = client.get("/api/v1/audio/soundscape-library")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["schema_version"] == "fluctara.soundscape-library.v1"
+    assert len(body["sources"]) == 7
+    assert all(source["source_class"] == "procedural_synthetic" for source in body["sources"])
+
+    version = client.get("/api/v1/audio/soundscape-library/procedural-gentle-rain/versions/1.0.0")
+    assert version.status_code == 200
+    assert version.json()["lifecycle"] == "active"
+    history = client.get("/api/v1/audio/soundscape-library?include_withdrawn=true")
+    assert len(history.json()["sources"]) == 8
+
+    anonymous = TestClient(cast(FastAPI, client.app))
+    assert anonymous.get("/api/v1/audio/soundscape-library").status_code == 401
+    assert (
+        anonymous.post(
+            "/api/v1/audio/soundscape-library/build",
+            json={"duration_seconds": 0.1, "sample_rate_hz": 8_000},
+        ).status_code
+        == 401
+    )
+
+
+def test_build_route_exports_deterministic_hash_bound_package(client: TestClient) -> None:
+    request = {
+        "source_id": "procedural-gentle-rain",
+        "source_version": "1.0.0",
+        "sample_rate_hz": 8_000,
+        "duration_seconds": 0.1,
+    }
+    first = client.post("/api/v1/audio/soundscape-library/build", json=request)
+    second = client.post("/api/v1/audio/soundscape-library/build", json=request)
+    assert first.status_code == 200
+    assert first.content == second.content
+    assert first.headers["content-type"] == "application/zip"
+    assert (
+        first.headers["x-fluctara-soundscape-package-sha256"]
+        == hashlib.sha256(first.content).hexdigest()
+    )
+    with zipfile.ZipFile(io.BytesIO(first.content)) as archive:
+        passport = json.loads(archive.read("soundscape_passport.json"))
+        assert passport["passed"] is True
+        assert passport["rust_build_manifest"]["source"]["provenance"]["field_recording"] is False
+        assert passport["carrier_integrity"]["status"] == "not_assessed_standalone_asset"
+        assert first.headers["x-fluctara-soundscape-passport-sha256"] == passport["passport_sha256"]
+
+
+def test_environmental_receipt_qualifies_exact_library_package(
+    client: TestClient,
+) -> None:
+    mix = client.post(
+        "/api/v1/audio/environmental-mix",
+        json={
+            "soundscape_source_id": "procedural-gentle-rain",
+            "sample_rate": 8_000,
+            "duration_s": 0.1,
+            "bit_depth": 16,
+            "carrier_hz": 400.0,
+            "modulation_hz": 10.0,
+            "bed_gain_db": -36.0,
+        },
+    )
+    assert mix.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(mix.content)) as archive:
+        receipt = json.loads(archive.read("environmental_mix_receipt.json"))
+    package = client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-rain",
+            "source_version": "1.0.0",
+            "sample_rate_hz": 8_000,
+            "duration_seconds": 0.1,
+            "purpose": "programme_mix",
+            "environmental_mix_receipt": receipt,
+        },
+    )
+    assert package.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        passport = json.loads(archive.read("soundscape_passport.json"))
+    assert passport["carrier_integrity"]["status"] == "verified_objective_signal_preservation_only"
+    assert passport["carrier_integrity"]["receipt_sha256"] == receipt["receipt_sha256"]
+    assert passport["rust_build_manifest"]["source_pcm_sha256"] == receipt["current_source_sha256"]
+
+
+def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
+    client: TestClient,
+) -> None:
+    unknown = client.get(
+        "/api/v1/audio/soundscape-library/procedural-gentle-thunder/versions/1.0.0"
+    )
+    assert unknown.status_code == 404
+    assert client.get("/api/v1/audio/soundscape-library/bad!/versions/1.0.0").status_code == 422
+    unknown_build = client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-thunder",
+            "sample_rate_hz": 8_000,
+            "duration_seconds": 0.1,
+        },
+    )
+    assert unknown_build.status_code == 404
+    withdrawn = client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-rain",
+            "source_version": "0.9.0",
+            "sample_rate_hz": 8_000,
+            "duration_seconds": 0.1,
+        },
+    )
+    assert withdrawn.status_code == 422
+    assert "withdrawn" in withdrawn.json()["detail"]
+    assert (
+        client.post(
+            "/api/v1/audio/soundscape-library/build",
+            json={
+                "source_id": "procedural-gentle-rain",
+                "duration_seconds": 30.0,
+                "sample_rate_hz": 192_000,
+            },
+        ).status_code
+        == 422
+    )
+
+
+def test_build_route_maps_native_unavailability_to_503(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import fluctara.audio.soundscape_library as library
+
+    def unavailable(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("native unavailable")
+
+    monkeypatch.setattr(library, "build_soundscape_package", unavailable)
+    response = client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-rain",
+            "sample_rate_hz": 8_000,
+            "duration_seconds": 0.1,
+        },
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "native unavailable"
+    assert (
+        client.post(
+            "/api/v1/audio/soundscape-library/build",
+            json={
+                "source_id": "procedural-gentle-rain",
+                "duration_seconds": 0.1,
+                "sample_rate_hz": 8_000,
+                "asset_path": "/tmp/untrusted.wav",
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/v1/audio/soundscape-library/build",
+            json={
+                "source_id": "procedural-gentle-rain",
+                "duration_seconds": 0.1,
+                "sample_rate_hz": 8_000,
+                "purpose": "programme_mix",
+            },
+        ).status_code
+        == 422
+    )

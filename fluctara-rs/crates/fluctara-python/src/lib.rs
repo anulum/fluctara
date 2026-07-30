@@ -2812,6 +2812,29 @@ fn py_verify_environmental_mix_receipt(receipt_json: &str) -> PyResult<bool> {
     Ok(fluctara_audio::verify_environmental_mix_receipt(&receipt))
 }
 
+/// Build one bounded, active procedural source and return PCM plus its canonical
+/// Rust manifest. Withdrawn, unknown, malformed, oversized, or failed builds
+/// never return publishable PCM.
+#[pyfunction]
+fn py_build_procedural_soundscape_asset(
+    py: Python<'_>,
+    request_json: &str,
+) -> PyResult<(Vec<f32>, String)> {
+    let request = serde_json::from_str::<fluctara_audio::SoundscapeBuildRequest>(request_json)
+        .map_err(|error| {
+            PyValueError::new_err(format!("invalid soundscape build request: {error}"))
+        })?;
+    let outcome = py
+        .detach(|| fluctara_audio::build_procedural_soundscape_asset(&request))
+        .map_err(PyValueError::new_err)?;
+    let manifest = serde_json::to_string(&outcome.manifest).map_err(|error| {
+        PyValueError::new_err(format!(
+            "soundscape build manifest serialization failed: {error}"
+        ))
+    })?;
+    Ok((outcome.samples, manifest))
+}
+
 // ─── Temporal Intelligence ─────────────────────────────────────────
 
 #[pyfunction]
@@ -3280,6 +3303,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_generate_soundscape, m)?)?;
     m.add_function(wrap_pyfunction!(py_mix_environmental_soundscape, m)?)?;
     m.add_function(wrap_pyfunction!(py_verify_environmental_mix_receipt, m)?)?;
+    m.add_function(wrap_pyfunction!(py_build_procedural_soundscape_asset, m)?)?;
     // Temporal intelligence
     m.add_function(wrap_pyfunction!(py_detect_cycles, m)?)?;
     m.add_function(wrap_pyfunction!(py_detect_trend, m)?)?;

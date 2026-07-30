@@ -794,7 +794,7 @@ fn observe_probe(
     }
 }
 
-fn render_environmental(
+pub(crate) fn render_environmental(
     kind: EnvironmentalKind,
     sample_rate_hz: u32,
     start_frame: u64,
@@ -1041,7 +1041,7 @@ fn stem_receipt(channels: &[Vec<f32>]) -> StemReceipt {
     }
 }
 
-fn samples_sha256(samples: &[f32]) -> String {
+pub(crate) fn samples_sha256(samples: &[f32]) -> String {
     let mut hasher = Sha256::new();
     hasher.update((samples.len() as u64).to_le_bytes());
     for sample in samples {
@@ -1062,7 +1062,7 @@ fn channels_sha256(channels: &[Vec<f32>]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-fn canonical_sha256<T: Serialize>(value: &T) -> Result<String, String> {
+pub(crate) fn canonical_sha256<T: Serialize>(value: &T) -> Result<String, String> {
     let mut json = serde_json::to_value(value)
         .map_err(|error| format!("canonical_serialization_failed:{error}"))?;
     canonicalize(&mut json);

@@ -1,0 +1,102 @@
+{
+  "build_example": {
+    "archive_sha256": "c69e7b0974d2c7cb2f2df15a92f424ac227b09ce29a5c7b7304f6311ac16b798",
+    "carrier_integrity_status": "not_assessed_standalone_asset",
+    "codec_ids": [
+      "wav_pcm_s16le",
+      "wav_pcm_s24le",
+      "wav_ieee_float32le"
+    ],
+    "manifest_sha256": "a469c3d0529f2fd4fdf4993d799cd5f0d4bd04f96488f2365fa001b4eb08dcab",
+    "passport_sha256": "fb50f4af4909afce46ec3119857b87c70ecd0ef0cd55e2dcbfe9b9dcd4ef6ef8",
+    "quality_audio_sha256": "588bb0980c639a8ab55fc707ad923dcf93407e422a8ed2738bae181b6bcc0d2b",
+    "quality_configuration_sha256": "8af01d7467393acc20bed89bf6f5fbb1fdd564ad705e9bdf909be70bcd9f511a",
+    "quality_observations": {
+      "high_band_fraction": 0.00607520260116248,
+      "integrated_lufs": -20.00894101219361,
+      "spectral_centroid_hz": 176.1634183263215,
+      "true_peak_dbtp": -5.298233695491853
+    },
+    "quality_receipt_sha256": "29e440bc2c0240ed7950d4a4f7123dd2a94b55837e592d57e3dd93b5a7009106",
+    "repetition": {
+      "authority": "exact_one_second_pcm_block_identity_only_not_audible_repetition",
+      "block_frames": 8000,
+      "complete_blocks_observed": 1,
+      "passed": true,
+      "repeated_block_pairs": 0
+    },
+    "request": {
+      "frame_count": 8000,
+      "purpose": "standalone_asset",
+      "sample_rate_hz": 8000,
+      "schema_version": "fluctara.soundscape-build.v1",
+      "source_id": "procedural-gentle-rain",
+      "source_version": "1.0.0",
+      "start_frame": 0
+    },
+    "request_sha256": "6b8ce9f7a8bb125197f6e216f5aa01ec2a3a0c9eabe10e8d5b745bde14373eb4",
+    "source_pcm_sha256": "b1d54693aeb33daba499f1e956eb1f247c92fb2e4add630c95751ba7347fa075",
+    "source_record_sha256": "440a65608a664ed241fb6c4d02f4e13c996a2e92bb3a3aed918cb7bfe4a5ccd2"
+  },
+  "catalogue": [
+    {
+      "kind": "rain",
+      "lifecycle": "withdrawn",
+      "seed": 2703024129,
+      "source_id": "procedural-gentle-rain",
+      "version": "0.9.0"
+    },
+    {
+      "kind": "rain",
+      "lifecycle": "active",
+      "seed": 2703024129,
+      "source_id": "procedural-gentle-rain",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "forest",
+      "lifecycle": "active",
+      "seed": 2703024130,
+      "source_id": "procedural-gentle-forest",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "stream",
+      "lifecycle": "active",
+      "seed": 2703024131,
+      "source_id": "procedural-gentle-stream",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "ocean",
+      "lifecycle": "active",
+      "seed": 2703024132,
+      "source_id": "procedural-gentle-ocean",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "wind",
+      "lifecycle": "active",
+      "seed": 2703024133,
+      "source_id": "procedural-gentle-wind",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "fire",
+      "lifecycle": "active",
+      "seed": 2703024134,
+      "source_id": "procedural-gentle-fire",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "night",
+      "lifecycle": "active",
+      "seed": 2703024135,
+      "source_id": "procedural-gentle-night",
+      "version": "1.0.0"
+    }
+  ],
+  "claim_boundary": "objective procedural asset evidence only; not field-recording, audible-repetition, comfort, non-interference, safety, hardware, or therapeutic evidence",
+  "fixture_schema_version": "fluctara.soundscape-library-fixture.v1",
+  "library_version": "2026.07.30"
+}

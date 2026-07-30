@@ -21,6 +21,10 @@ use fluctara_audio::soundscape::{
     EnvironmentalSource, IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind,
     mix_environmental_soundscape,
 };
+use fluctara_audio::soundscape_library::{
+    ACTIVE_SOURCE_VERSION, SOUNDSCAPE_BUILD_SCHEMA, SoundscapeBuildRequest,
+    build_procedural_soundscape_asset,
+};
 use fluctara_audio::spatial::{Position3D, SpatialProcessor};
 
 fn bench_binaural_1s(c: &mut Criterion) {
@@ -195,6 +199,20 @@ fn bench_environmental_mix_1s_48000(c: &mut Criterion) {
     });
 }
 
+fn bench_soundscape_library_build_1s_48000(c: &mut Criterion) {
+    let request = SoundscapeBuildRequest {
+        schema_version: SOUNDSCAPE_BUILD_SCHEMA.into(),
+        source_id: "procedural-gentle-rain".into(),
+        source_version: ACTIVE_SOURCE_VERSION.into(),
+        sample_rate_hz: 48_000,
+        start_frame: 0,
+        frame_count: 48_000,
+    };
+    c.bench_function("soundscape_library_build_1s_48000", |b| {
+        b.iter(|| build_procedural_soundscape_asset(&request).unwrap())
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -208,5 +226,6 @@ criterion_group!(
     bench_cymatics_chladni_256,
     bench_audio_quality_1s_48000,
     bench_environmental_mix_1s_48000,
+    bench_soundscape_library_build_1s_48000,
 );
 criterion_main!(benches);

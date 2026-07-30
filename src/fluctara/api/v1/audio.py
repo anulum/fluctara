@@ -5,9 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Audio
-"""FastAPI routes for audio generation.
+"""FastAPI routes for audio generation and governed asset packages.
 
-All endpoints return WAV audio as binary response.
+Direct generators return WAV. Environmental and library builds return
+deterministic ZIP archives with hash-bound evidence.
 """
 
 from __future__ import annotations
@@ -16,14 +17,17 @@ import io
 import json
 import os
 import zipfile
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fluctara.api.v1.deps import get_current_user_id
+
 router = APIRouter(prefix="/api/v1/audio", tags=["audio"])
+UserId = Annotated[str, Depends(get_current_user_id)]
 
 
 class BinauralRequest(BaseModel):
@@ -125,6 +129,17 @@ class MixRequest(BaseModel):
     bit_depth: Literal[16, 24, 32] = 16
 
 
+SoundscapeLibrarySourceId = Literal[
+    "procedural-gentle-rain",
+    "procedural-gentle-forest",
+    "procedural-gentle-stream",
+    "procedural-gentle-ocean",
+    "procedural-gentle-wind",
+    "procedural-gentle-fire",
+    "procedural-gentle-night",
+]
+
+
 class EnvironmentalMixRequest(BaseModel):
     """Bounded production request for a separable stereo environmental mix."""
 
@@ -137,6 +152,7 @@ class EnvironmentalMixRequest(BaseModel):
     duty_cycle: float = Field(0.5, gt=0.0, le=1.0)
     edge_samples: int = Field(220, ge=0, le=4410)
     soundscape_kind: Literal["rain", "forest", "stream", "ocean", "wind", "fire", "night"] = "rain"
+    soundscape_source_id: SoundscapeLibrarySourceId | None = None
     seed: int = Field(42, ge=0, le=18446744073709551615)
     bed_gain_db: float = Field(-30.0, ge=-120.0, le=0.0)
     true_peak_ceiling_dbtp: float = Field(-1.0, ge=-60.0, le=0.0)
@@ -154,6 +170,54 @@ class EnvironmentalMixRequest(BaseModel):
             raise ValueError("stereo render exceeds the 2,000,000-sample request budget")
         if self.carrier_hz + self.modulation_hz >= self.sample_rate / 2:
             raise ValueError("carrier plus modulation must remain below Nyquist")
+        return self
+
+
+class SoundscapeLibraryBuildRequest(BaseModel):
+    """Bounded export request for one exact procedural source version."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    source_id: str = Field(
+        "procedural-gentle-rain",
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9_.-]+$",
+    )
+    source_version: str = Field(
+        "1.0.0",
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9_.-]+$",
+    )
+    sample_rate_hz: int = Field(48_000, ge=8_000, le=192_000)
+    start_frame: int = Field(0, ge=0)
+    duration_seconds: float = Field(1.0, gt=0.0, le=30.0)
+    purpose: Literal["standalone_asset", "programme_mix"] = "standalone_asset"
+    environmental_mix_receipt: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def validate_package_budget(self) -> SoundscapeLibraryBuildRequest:
+        """Reject allocation and receipt-parser abuse before native execution."""
+        frame_count = int(self.duration_seconds * self.sample_rate_hz)
+        if frame_count <= 0 or frame_count > 2_000_000:
+            raise ValueError("soundscape package exceeds the 2,000,000-sample budget")
+        if (
+            self.environmental_mix_receipt is not None
+            and len(
+                json.dumps(
+                    self.environmental_mix_receipt,
+                    allow_nan=False,
+                    separators=(",", ":"),
+                    sort_keys=True,
+                ).encode("utf-8")
+            )
+            > 65_536
+        ):
+            raise ValueError("environmental mix receipt exceeds 65,536 bytes")
+        if self.purpose == "programme_mix" and self.environmental_mix_receipt is None:
+            raise ValueError("programme_mix requires an environmental mix receipt")
+        if self.purpose == "standalone_asset" and self.environmental_mix_receipt is not None:
+            raise ValueError("standalone_asset must not attach an environmental mix receipt")
         return self
 
 
@@ -275,6 +339,22 @@ def generate_environmental_mix(req: EnvironmentalMixRequest) -> Response:
     )
 
     engine = _lazy_engine(req.sample_rate)
+    source_kind = req.soundscape_kind
+    source_id = f"procedural-{source_kind}"
+    source_seed = req.seed
+    if req.soundscape_source_id is not None:
+        from fluctara.audio.soundscape_library import (
+            ACTIVE_SOURCE_VERSION,
+            get_soundscape_source,
+        )
+
+        library_source = get_soundscape_source(
+            req.soundscape_source_id,
+            ACTIVE_SOURCE_VERSION,
+        )
+        source_kind = library_source["kind"]
+        source_id = library_source["source_id"]
+        source_seed = library_source["seed"]
     if req.protocol_type == "binaural":
         left, right = engine.binaural(
             BinauralParams(
@@ -319,10 +399,10 @@ def generate_environmental_mix(req: EnvironmentalMixRequest) -> Response:
 
     params = EnvironmentalMixParams(
         source=EnvironmentalSourceParams(
-            kind=req.soundscape_kind,
-            source_id=f"procedural-{req.soundscape_kind}",
+            kind=source_kind,
+            source_id=source_id,
             source_version="fluctara-procedural-environment-v1",
-            seed=req.seed,
+            seed=source_seed,
         ),
         channel_map=["left_ear", "right_ear"],
         bed_routes=[
@@ -367,6 +447,98 @@ def generate_environmental_mix(req: EnvironmentalMixRequest) -> Response:
         headers={
             "Content-Disposition": "attachment; filename=environmental-mix.zip",
             "X-Fluctara-Environmental-Receipt-SHA256": str(receipt["receipt_sha256"]),
+        },
+    )
+
+
+@router.get(
+    "/soundscape-library",
+    summary="List governed procedural soundscape source versions",
+)
+def list_soundscape_library(
+    user_id: UserId,
+    include_withdrawn: bool = False,
+) -> dict[str, Any]:
+    """Return truthful procedural metadata; no field-recording claims are inferred."""
+    del user_id
+    from fluctara.audio.soundscape_library import (
+        SOUNDSCAPE_LIBRARY_SCHEMA,
+        SOUNDSCAPE_LIBRARY_VERSION,
+        list_soundscape_sources,
+    )
+
+    return {
+        "schema_version": SOUNDSCAPE_LIBRARY_SCHEMA,
+        "library_version": SOUNDSCAPE_LIBRARY_VERSION,
+        "sources": list_soundscape_sources(include_withdrawn=include_withdrawn),
+    }
+
+
+@router.get(
+    "/soundscape-library/{source_id}/versions/{source_version}",
+    summary="Get one exact soundscape source version",
+)
+def get_soundscape_library_version(
+    source_id: str,
+    source_version: str,
+    user_id: UserId,
+) -> dict[str, Any]:
+    """Resolve an exact version without following supersession silently."""
+    del user_id
+    from fluctara.audio.soundscape_library import get_soundscape_source
+
+    try:
+        return get_soundscape_source(source_id, source_version)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.post(
+    "/soundscape-library/build",
+    summary="Build and export a quality-gated procedural soundscape package",
+)
+def build_soundscape_library_package(
+    req: SoundscapeLibraryBuildRequest,
+    user_id: UserId,
+) -> Response:
+    """Return deterministic WAV variants and a hash-bound source passport."""
+    del user_id
+    from fluctara.audio.quality import AudioQualityViolation
+    from fluctara.audio.soundscape_library import (
+        SoundscapePackageRequest,
+        build_soundscape_package,
+    )
+
+    frame_count = int(req.duration_seconds * req.sample_rate_hz)
+    try:
+        package = build_soundscape_package(
+            SoundscapePackageRequest(
+                source_id=req.source_id,
+                source_version=req.source_version,
+                sample_rate_hz=req.sample_rate_hz,
+                start_frame=req.start_frame,
+                frame_count=frame_count,
+                purpose=req.purpose,
+            ),
+            environmental_mix_receipt=req.environmental_mix_receipt,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except (ValueError, AudioQualityViolation) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return Response(
+        content=package.archive,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename={req.source_id}-{req.source_version}.zip"
+            ),
+            "X-Fluctara-Soundscape-Passport-SHA256": str(package.passport["passport_sha256"]),
+            "X-Fluctara-Soundscape-Package-SHA256": package.archive_sha256,
         },
     )
 
