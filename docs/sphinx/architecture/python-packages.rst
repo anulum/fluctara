@@ -38,6 +38,15 @@ negotiation-result wire contracts. ``fluctara.devices.capability`` provides
 owner-scoped lifecycle persistence and deterministic negotiation through
 ``GenericStore`` under the ``device_capability`` engine.
 
+Qualification Registry
+----------------------
+
+``fluctara.contracts.qualification`` mirrors the Rust-owned exact-tuple claim,
+evidence, status, and audit contracts. ``fluctara.qualification.registry``
+stores immutable owner-scoped versions and hash-chained operator events in the
+dedicated qualification tables. Capability discovery remains an input and
+never promotes connection to qualification.
+
 Core Infrastructure
 --------------------
 

@@ -1,0 +1,111 @@
+{
+  "draft_claim": {
+    "schema": "fluctara.qualification-claim.v1",
+    "qualification_id": "qualification.alpha",
+    "version": 1,
+    "target": {
+      "device_id": "device.alpha",
+      "firmware_version": "1.2.3",
+      "operating_system": "linux",
+      "operating_system_version": "6.8",
+      "application_id": "fluctara",
+      "application_version": "0.1.0",
+      "site_ids": [
+        "head"
+      ],
+      "protocol_id": "protocol.alpha",
+      "protocol_version": "1.0.0",
+      "measure_ids": [
+        "eeg.raw"
+      ],
+      "actuator_ids": [
+        "audio.left"
+      ]
+    },
+    "status": "draft",
+    "evidence": [
+      {
+        "evidence_id": "evidence.dataset.1",
+        "kind": "dataset",
+        "result": "positive",
+        "artifact_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "observed_at": "2026-07-30T18:00:00Z",
+        "expires_at": null,
+        "dataset_id": "dataset.alpha",
+        "calibration_id": null,
+        "severity": null,
+        "resolves_evidence_ids": [],
+        "signature": null,
+        "source_uri": "urn:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "notes": null
+      }
+    ],
+    "limitations": [],
+    "expires_at": "2027-07-30T18:01:00Z",
+    "created_at": "2026-07-30T18:01:00Z",
+    "operator_id": "operator.alpha",
+    "previous_claim_sha256": null,
+    "claim_sha256": "0526a6aeff979b8afb9bee78db9ab83c57b9e3ffecd0f723587953236317eef9"
+  },
+  "create_request": {
+    "qualification_id": "qualification.alpha",
+    "target": {
+      "device_id": "device.alpha",
+      "firmware_version": "1.2.3",
+      "operating_system": "linux",
+      "operating_system_version": "6.8",
+      "application_id": "fluctara",
+      "application_version": "0.1.0",
+      "site_ids": [
+        "head"
+      ],
+      "protocol_id": "protocol.alpha",
+      "protocol_version": "1.0.0",
+      "measure_ids": [
+        "eeg.raw"
+      ],
+      "actuator_ids": [
+        "audio.left"
+      ]
+    },
+    "evidence": [
+      {
+        "evidence_id": "evidence.dataset.1",
+        "kind": "dataset",
+        "result": "positive",
+        "artifact_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "observed_at": "2026-07-30T18:00:00Z",
+        "dataset_id": "dataset.alpha",
+        "source_uri": "urn:sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    ],
+    "limitations": [],
+    "expires_at": "2027-07-30T18:01:00Z"
+  },
+  "negative_evidence": {
+    "evidence_id": "evidence.negative.1",
+    "kind": "negative_result",
+    "result": "negative",
+    "artifact_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "observed_at": "2026-07-31T18:00:00Z",
+    "dataset_id": "dataset.negative"
+  },
+  "adverse_evidence": {
+    "evidence_id": "evidence.adverse.1",
+    "kind": "adverse_event",
+    "result": "negative",
+    "artifact_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "observed_at": "2026-07-31T18:00:00Z",
+    "severity": "severe"
+  },
+  "corrective_evidence": {
+    "evidence_id": "evidence.corrective.1",
+    "kind": "corrective_action",
+    "result": "positive",
+    "artifact_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "observed_at": "2026-08-01T18:00:00Z",
+    "resolves_evidence_ids": [
+      "evidence.negative.1"
+    ]
+  }
+}

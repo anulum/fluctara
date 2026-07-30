@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Qualification Route Tests
+"""Authenticated qualification lifecycle, query, and BOLA route tests."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+FIXTURE = Path("tests/fixtures/qualification_claim_v1_examples.json")
+API = "/api/v1/qualification"
+
+_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_Session = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_db() -> Iterator[Any]:
+    with _Session() as db:
+        yield db
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    Base.metadata.drop_all(_engine)
+    Base.metadata.create_all(_engine)
+    yield
+
+
+@pytest.fixture(scope="module")
+def examples() -> dict[str, Any]:
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def _as(user_id: str) -> TestClient:
+    client = TestClient(_app)
+    client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return client
+
+
+def test_claim_query_transition_and_history_round_trip(examples: dict[str, Any]) -> None:
+    alice = _as("alice-qualification")
+    created = alice.post(f"{API}/claims", json=examples["create_request"])
+    assert created.status_code == 201
+    draft = created.json()
+    claim_id = draft["qualification_id"]
+    assert draft["status"] == "draft"
+    assert alice.get(f"{API}/claims/{claim_id}").json() == draft
+    assert alice.get(f"{API}/claims?device_id=device.alpha").json() == [draft]
+    assert alice.get(f"{API}/claims?measure_id=missing").json() == []
+
+    review = alice.post(
+        f"{API}/claims/{claim_id}/transitions",
+        json={
+            "expected_version": 1,
+            "target_status": "under_review",
+            "reason_code": "operator.review",
+            "evidence_ids": ["evidence.dataset.1"],
+        },
+    )
+    assert review.status_code == 200
+    qualified = alice.post(
+        f"{API}/claims/{claim_id}/transitions",
+        json={
+            "expected_version": 2,
+            "target_status": "qualified",
+            "reason_code": "evidence.accepted",
+            "evidence_ids": ["evidence.dataset.1"],
+        },
+    )
+    assert qualified.status_code == 200
+    assert qualified.json()["status"] == "qualified"
+    assert len(alice.get(f"{API}/claims/{claim_id}/versions").json()) == 3
+    audit = alice.get(f"{API}/claims/{claim_id}/audit").json()
+    assert [event["action"] for event in audit] == [
+        "claim_created",
+        "status_transition",
+        "status_transition",
+    ]
+
+
+def test_adverse_evidence_quarantines_qualified_claim(examples: dict[str, Any]) -> None:
+    alice = _as("alice-qualification")
+    claim_id = alice.post(f"{API}/claims", json=examples["create_request"]).json()[
+        "qualification_id"
+    ]
+    for version, target in ((1, "under_review"), (2, "qualified")):
+        response = alice.post(
+            f"{API}/claims/{claim_id}/transitions",
+            json={
+                "expected_version": version,
+                "target_status": target,
+                "reason_code": f"move.{target}",
+                "evidence_ids": ["evidence.dataset.1"],
+            },
+        )
+        assert response.status_code == 200
+    suspended = alice.post(
+        f"{API}/claims/{claim_id}/evidence",
+        json={
+            "expected_version": 3,
+            "evidence": [examples["adverse_evidence"]],
+        },
+    )
+    assert suspended.status_code == 200
+    assert suspended.json()["status"] == "suspended"
+    assert suspended.json()["version"] == 4
+
+
+def test_foreign_owner_and_missing_claims_are_indistinguishable(
+    examples: dict[str, Any],
+) -> None:
+    alice = _as("alice-qualification")
+    claim_id = alice.post(f"{API}/claims", json=examples["create_request"]).json()[
+        "qualification_id"
+    ]
+    bob = _as("bob-qualification")
+    assert bob.get(f"{API}/claims/{claim_id}").status_code == 404
+    assert bob.get(f"{API}/claims/qualification.missing").status_code == 404
+    assert bob.get(f"{API}/claims").json() == []
+
+
+def test_stale_version_and_unsupported_escalation_fail_closed(
+    examples: dict[str, Any],
+) -> None:
+    alice = _as("alice-qualification")
+    claim_id = alice.post(f"{API}/claims", json=examples["create_request"]).json()[
+        "qualification_id"
+    ]
+    stale = alice.post(
+        f"{API}/claims/{claim_id}/transitions",
+        json={
+            "expected_version": 99,
+            "target_status": "under_review",
+            "reason_code": "stale",
+            "evidence_ids": ["evidence.dataset.1"],
+        },
+    )
+    assert stale.status_code == 409
+    direct = alice.post(
+        f"{API}/claims/{claim_id}/transitions",
+        json={
+            "expected_version": 1,
+            "target_status": "qualified",
+            "reason_code": "skip.review",
+            "evidence_ids": ["evidence.dataset.1"],
+        },
+    )
+    assert direct.status_code == 422
+
+
+def test_routes_require_authentication(examples: dict[str, Any]) -> None:
+    client = TestClient(_app)
+    assert client.post(f"{API}/claims", json=examples["create_request"]).status_code == 401

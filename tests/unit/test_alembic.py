@@ -35,6 +35,8 @@ def test_upgrade_creates_tables() -> None:
     assert "ent_sessions" in tables
     assert "biometric_records" in tables
     assert "notification_escalation_policies" in tables
+    assert "qualification_claims" in tables
+    assert "qualification_audit_events" in tables
     assert "alembic_version" in tables
 
 
@@ -136,3 +138,37 @@ def test_questionnaire_session_fk_dropped_but_user_fk_kept() -> None:
     assert before == {"ent_sessions", "users"}
     assert after == {"users"}  # ent_sessions FK gone, user_id FK retained
     assert "ix_qr_session" in indexes  # the session_id index survives the rebuild
+
+
+def test_qualification_registry_migration_is_reversible() -> None:
+    """The qualification revision creates and cleanly removes only its two tables."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(cfg, "a7b8c9d0e1f2")
+    engine = create_engine(db_url)
+    assert "qualification_claims" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    assert {
+        "qualification_claims",
+        "qualification_audit_events",
+    } <= set(inspector.get_table_names())
+    claim_indexes = {item["name"] for item in inspector.get_indexes("qualification_claims")}
+    assert "uq_qualification_owner_id_version" in claim_indexes
+    engine.dispose()
+
+    command.downgrade(cfg, "a7b8c9d0e1f2")
+    engine = create_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+    assert "qualification_claims" not in tables
+    assert "qualification_audit_events" not in tables
+    assert "users" in tables

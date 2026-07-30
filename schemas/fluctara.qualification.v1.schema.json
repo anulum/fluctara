@@ -1,0 +1,375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anulum.li/schemas/fluctara.qualification.v1.schema.json",
+  "title": "Fluctara Qualification Claim v1",
+  "description": "Immutable qualification claim for one exact device, software, site, protocol, measure, and actuator tuple. Connection and capability discovery are not qualification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "qualification_id",
+    "version",
+    "target",
+    "status",
+    "evidence",
+    "limitations",
+    "expires_at",
+    "created_at",
+    "operator_id",
+    "previous_claim_sha256",
+    "claim_sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.qualification-claim.v1"
+    },
+    "qualification_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "target": {
+      "$ref": "#/$defs/target"
+    },
+    "status": {
+      "$ref": "#/$defs/status"
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/evidence"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    },
+    "expires_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "operator_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "previous_claim_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "claim_sha256": {
+      "$ref": "#/$defs/digest"
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+\\-]*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "under_review",
+        "qualified",
+        "limited",
+        "suspended",
+        "rejected",
+        "revoked",
+        "expired"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "firmware_version",
+        "operating_system",
+        "operating_system_version",
+        "application_id",
+        "application_version",
+        "site_ids",
+        "protocol_id",
+        "protocol_version",
+        "measure_ids",
+        "actuator_ids"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "firmware_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "operating_system": {
+          "$ref": "#/$defs/identifier"
+        },
+        "operating_system_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "application_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "application_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "site_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "protocol_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "protocol_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "measure_ids": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "actuator_ids": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "measure_ids": {
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "actuator_ids": {
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "public_key_b64",
+        "signature_b64",
+        "signed_sha256"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ed25519"
+        },
+        "key_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "public_key_b64": {
+          "type": "string",
+          "minLength": 44,
+          "maxLength": 44,
+          "contentEncoding": "base64"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 88,
+          "maxLength": 88,
+          "contentEncoding": "base64"
+        },
+        "signed_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_id",
+        "kind",
+        "result",
+        "artifact_sha256",
+        "observed_at",
+        "expires_at",
+        "dataset_id",
+        "calibration_id",
+        "severity",
+        "resolves_evidence_ids",
+        "signature",
+        "source_uri",
+        "notes"
+      ],
+      "properties": {
+        "evidence_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "kind": {
+          "enum": [
+            "calibration",
+            "dataset",
+            "verification",
+            "validation",
+            "negative_result",
+            "adverse_event",
+            "corrective_action"
+          ]
+        },
+        "result": {
+          "enum": [
+            "positive",
+            "negative",
+            "inconclusive"
+          ]
+        },
+        "artifact_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dataset_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calibration_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "severity": {
+          "oneOf": [
+            {
+              "enum": [
+                "unspecified",
+                "mild",
+                "moderate",
+                "severe",
+                "urgent_help_suggested"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolves_evidence_ids": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "signature": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/signature"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_uri": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

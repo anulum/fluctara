@@ -42,6 +42,16 @@ from fluctara.contracts.frames import (
     adapt_legacy_sensor_reading,
     parse_frame,
 )
+from fluctara.contracts.qualification import (
+    QUALIFICATION_AUDIT_SCHEMA_V1,
+    QUALIFICATION_CLAIM_SCHEMA_V1,
+    QualificationAuditEvent,
+    QualificationClaim,
+    QualificationEvidence,
+    QualificationStatus,
+    QualificationTarget,
+    canonical_qualification_json,
+)
 
 __all__ = [
     "ACTUATION_INTENT_SCHEMA_V1",
@@ -52,6 +62,8 @@ __all__ = [
     "DELIVERY_RECEIPT_SCHEMA_V1",
     "FRAME_SCHEMA_V1",
     "INTERVENTION_IR_SCHEMA_V1",
+    "QUALIFICATION_AUDIT_SCHEMA_V1",
+    "QUALIFICATION_CLAIM_SCHEMA_V1",
     "ActuationIntent",
     "CapabilityDescriptor",
     "CapabilityNegotiationRequest",
@@ -62,11 +74,17 @@ __all__ = [
     "EventFrame",
     "FeatureFrame",
     "InterventionIR",
+    "QualificationAuditEvent",
+    "QualificationClaim",
+    "QualificationEvidence",
+    "QualificationStatus",
+    "QualificationTarget",
     "SignalFrame",
     "adapt_legacy_sensor_reading",
     "canonical_contract_json",
     "canonical_capability_json",
     "canonical_delivery_json",
+    "canonical_qualification_json",
     "parse_actuation_contract",
     "parse_capability_contract",
     "parse_delivery_receipt",
