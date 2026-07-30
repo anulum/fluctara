@@ -2768,6 +2768,50 @@ fn py_generate_soundscape(
     )
 }
 
+/// Mix planar carrier PCM with a deterministic, separately receipted
+/// environmental bus.
+///
+/// The JSON request is parsed directly into the Rust contract. A valid request
+/// that fails an integrity or true-peak gate returns empty composite channels
+/// and a failed receipt; malformed requests raise `ValueError`.
+type PyEnvironmentalMixResult = (Vec<Vec<f32>>, Vec<Vec<f32>>, String);
+
+#[pyfunction]
+fn py_mix_environmental_soundscape(
+    py: Python<'_>,
+    carrier_channels: Vec<Vec<f32>>,
+    config_json: &str,
+) -> PyResult<PyEnvironmentalMixResult> {
+    let config = serde_json::from_str::<fluctara_audio::EnvironmentalMixConfig>(config_json)
+        .map_err(|error| {
+            PyValueError::new_err(format!("invalid environmental mix config: {error}"))
+        })?;
+    let outcome = py
+        .detach(|| fluctara_audio::mix_environmental_soundscape(&carrier_channels, &config))
+        .map_err(PyValueError::new_err)?;
+    let receipt = serde_json::to_string(&outcome.receipt).map_err(|error| {
+        PyValueError::new_err(format!(
+            "environmental receipt serialization failed: {error}"
+        ))
+    })?;
+    Ok((
+        outcome.output_channels,
+        outcome.environmental_channels,
+        receipt,
+    ))
+}
+
+/// Verify the canonical digest and decision invariants of an environmental
+/// component receipt without accepting any audio or user-controlled path.
+#[pyfunction]
+fn py_verify_environmental_mix_receipt(receipt_json: &str) -> PyResult<bool> {
+    let receipt = serde_json::from_str::<fluctara_audio::EnvironmentalMixReceipt>(receipt_json)
+        .map_err(|error| {
+            PyValueError::new_err(format!("invalid environmental receipt: {error}"))
+        })?;
+    Ok(fluctara_audio::verify_environmental_mix_receipt(&receipt))
+}
+
 // ─── Temporal Intelligence ─────────────────────────────────────────
 
 #[pyfunction]
@@ -3234,6 +3278,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_metatron_cube, m)?)?;
     // Soundscape generation
     m.add_function(wrap_pyfunction!(py_generate_soundscape, m)?)?;
+    m.add_function(wrap_pyfunction!(py_mix_environmental_soundscape, m)?)?;
+    m.add_function(wrap_pyfunction!(py_verify_environmental_mix_receipt, m)?)?;
     // Temporal intelligence
     m.add_function(wrap_pyfunction!(py_detect_cycles, m)?)?;
     m.add_function(wrap_pyfunction!(py_detect_trend, m)?)?;

@@ -13,6 +13,7 @@ All endpoints return WAV audio as binary response.
 from __future__ import annotations
 
 import io
+import json
 import os
 import zipfile
 from typing import Any, Literal
@@ -20,7 +21,7 @@ from typing import Any, Literal
 import numpy as np
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 router = APIRouter(prefix="/api/v1/audio", tags=["audio"])
 
@@ -124,6 +125,38 @@ class MixRequest(BaseModel):
     bit_depth: Literal[16, 24, 32] = 16
 
 
+class EnvironmentalMixRequest(BaseModel):
+    """Bounded production request for a separable stereo environmental mix."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    protocol_type: Literal["binaural", "isochronic"] = "binaural"
+    carrier_hz: float = Field(400.0, ge=20.0, le=20000.0)
+    modulation_hz: float = Field(10.0, ge=0.1, le=100.0)
+    carrier_amplitude: float = Field(0.25, gt=0.0, le=0.8)
+    phase_offset: float = Field(0.0, ge=-6.283185307179586, le=6.283185307179586)
+    duty_cycle: float = Field(0.5, gt=0.0, le=1.0)
+    edge_samples: int = Field(220, ge=0, le=4410)
+    soundscape_kind: Literal["rain", "forest", "stream", "ocean", "wind", "fire", "night"] = "rain"
+    seed: int = Field(42, ge=0, le=18446744073709551615)
+    bed_gain_db: float = Field(-30.0, ge=-120.0, le=0.0)
+    true_peak_ceiling_dbtp: float = Field(-1.0, ge=-60.0, le=0.0)
+    min_spectral_margin_db: float = Field(6.0, ge=-60.0, le=120.0)
+    min_temporal_margin_db: float = Field(6.0, ge=-60.0, le=120.0)
+    spectral_half_width_hz: float = Field(1.0, ge=0.0, le=100.0)
+    duration_s: float = Field(5.0, ge=0.1, le=30.0)
+    sample_rate: int = Field(48000, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 24
+
+    @model_validator(mode="after")
+    def validate_render_budget(self) -> EnvironmentalMixRequest:
+        frames = int(self.duration_s * self.sample_rate)
+        if frames * 2 > 2_000_000:
+            raise ValueError("stereo render exceeds the 2,000,000-sample request budget")
+        if self.carrier_hz + self.modulation_hz >= self.sample_rate / 2:
+            raise ValueError("carrier plus modulation must remain below Nyquist")
+        return self
+
+
 def _lazy_engine(sample_rate: int) -> Any:
     """Lazy import to avoid startup crash when Rust module is not built."""
     try:
@@ -219,6 +252,123 @@ async def generate_mix(req: MixRequest) -> Response:
     )
     left, right = engine.mix(params, req.duration_s)
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
+
+
+@router.post(
+    "/environmental-mix",
+    summary="Render a carrier-preserving environmental mix and component receipt",
+)
+def generate_environmental_mix(req: EnvironmentalMixRequest) -> Response:
+    """Return carrier, environmental, and composite WAV stems plus JSON receipt.
+
+    A passing receipt is objective signal-preservation evidence only. It is not
+    evidence of audibility, unchanged biological impact, hardware fidelity, or
+    therapeutic efficacy.
+    """
+    from fluctara.audio.synthesizer import (
+        BinauralParams,
+        EnvironmentalMixParams,
+        EnvironmentalProbeParams,
+        EnvironmentalSourceParams,
+        IsochronicParams,
+        stereo_to_wav_bytes,
+    )
+
+    engine = _lazy_engine(req.sample_rate)
+    if req.protocol_type == "binaural":
+        left, right = engine.binaural(
+            BinauralParams(
+                carrier_hz=req.carrier_hz,
+                beat_hz=req.modulation_hz,
+                amplitude=req.carrier_amplitude,
+                phase_offset=req.phase_offset,
+            ),
+            req.duration_s,
+        )
+        probe = EnvironmentalProbeParams(
+            probe_id="api-binaural-carrier",
+            kind="binaural",
+            channels=[0, 1],
+            carrier_hz=req.carrier_hz,
+            secondary_carrier_hz=req.carrier_hz + req.modulation_hz,
+            spectral_half_width_hz=req.spectral_half_width_hz,
+            min_spectral_margin_db=req.min_spectral_margin_db,
+        )
+    else:
+        mono = engine.isochronic(
+            IsochronicParams(
+                carrier_hz=req.carrier_hz,
+                pulse_hz=req.modulation_hz,
+                amplitude=req.carrier_amplitude,
+                duty_cycle=req.duty_cycle,
+                edge_samples=req.edge_samples,
+            ),
+            req.duration_s,
+        )
+        left = right = mono
+        probe = EnvironmentalProbeParams(
+            probe_id="api-isochronic-carrier",
+            kind="isochronic",
+            channels=[0, 1],
+            carrier_hz=req.carrier_hz,
+            modulation_hz=req.modulation_hz,
+            spectral_half_width_hz=req.spectral_half_width_hz,
+            min_spectral_margin_db=req.min_spectral_margin_db,
+            min_temporal_margin_db=req.min_temporal_margin_db,
+        )
+
+    params = EnvironmentalMixParams(
+        source=EnvironmentalSourceParams(
+            kind=req.soundscape_kind,
+            source_id=f"procedural-{req.soundscape_kind}",
+            source_version="fluctara-procedural-environment-v1",
+            seed=req.seed,
+        ),
+        channel_map=["left_ear", "right_ear"],
+        bed_routes=[
+            {"source_channel": 0, "output_channel": 0, "gain_db": 0.0},
+            {"source_channel": 0, "output_channel": 1, "gain_db": 0.0},
+        ],
+        probes=[probe],
+        bed_gain_db=req.bed_gain_db,
+        true_peak_ceiling_dbtp=req.true_peak_ceiling_dbtp,
+    )
+    try:
+        composite, environmental, receipt = engine.environmental_mix([left, right], params)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise _rust_unavailable(exc) from exc
+    if not receipt.get("passed") or len(composite) != 2:
+        raise HTTPException(status_code=422, detail={"environmental_mix_receipt": receipt})
+
+    carrier_wav = stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth)
+    environmental_wav = stereo_to_wav_bytes(
+        environmental[0], environmental[1], req.sample_rate, req.bit_depth
+    )
+    composite_wav = stereo_to_wav_bytes(composite[0], composite[1], req.sample_rate, req.bit_depth)
+    receipt_bytes = json.dumps(
+        receipt, allow_nan=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, payload in (
+            ("carrier.wav", carrier_wav),
+            ("environmental.wav", environmental_wav),
+            ("composite.wav", composite_wav),
+            ("environmental_mix_receipt.json", receipt_bytes),
+        ):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED
+            archive.writestr(info, payload)
+    return Response(
+        content=zip_buf.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": "attachment; filename=environmental-mix.zip",
+            "X-Fluctara-Environmental-Receipt-SHA256": str(receipt["receipt_sha256"]),
+        },
+    )
 
 
 @router.post("/chaos", summary="Generate a strange-attractor modulation")

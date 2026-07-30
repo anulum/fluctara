@@ -10,6 +10,9 @@
 from fluctara.audio.synthesizer import (
     AudioSynthesizer,
     BinauralParams,
+    EnvironmentalMixParams,
+    EnvironmentalProbeParams,
+    EnvironmentalSourceParams,
     IsochronicParams,
     MixerParams,
     NoiseParams,
@@ -19,6 +22,9 @@ from fluctara.audio.synthesizer import (
 __all__ = [
     "AudioSynthesizer",
     "BinauralParams",
+    "EnvironmentalMixParams",
+    "EnvironmentalProbeParams",
+    "EnvironmentalSourceParams",
     "IsochronicParams",
     "MixerParams",
     "NoiseParams",

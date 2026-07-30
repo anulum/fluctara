@@ -69,7 +69,14 @@ pub use quality::{
 };
 pub use sacred_geometry::{VisualSyncResult, sync_with_entrainment};
 pub use somatic::{HapticPattern, SomaticEngine, SomaticNode};
-pub use soundscape::{SoundscapeType, generate_soundscape};
+pub use soundscape::{
+    BedRoute, ENVIRONMENTAL_INTEGRITY_ALGORITHM, ENVIRONMENTAL_MIX_SCHEMA,
+    ENVIRONMENTAL_RECEIPT_SCHEMA, EnvironmentalCrossfade, EnvironmentalKind,
+    EnvironmentalMixConfig, EnvironmentalMixOutcome, EnvironmentalMixReceipt, EnvironmentalSource,
+    IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType,
+    StemReceipt, generate_soundscape, mix_environmental_soundscape,
+    verify_environmental_mix_receipt,
+};
 pub use spatial::{Position3D, SpatialProcessor};
 pub use webxr::{XRMapper, XRNode};
 

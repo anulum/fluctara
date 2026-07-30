@@ -53,6 +53,7 @@ def test_audio_routes_registered(client: TestClient) -> None:
     assert "/api/v1/audio/isochronic" in routes
     assert "/api/v1/audio/noise" in routes
     assert "/api/v1/audio/mix" in routes
+    assert "/api/v1/audio/environmental-mix" in routes
 
 
 def _assert_wav(resp: Response) -> None:
@@ -93,6 +94,92 @@ def test_noise_returns_wav_without_rust(client: TestClient) -> None:
 def test_mix_returns_wav_without_rust(client: TestClient) -> None:
     resp = client.post("/api/v1/audio/mix", json={})
     _assert_wav(resp)
+
+
+def test_environmental_mix_returns_separable_package(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+    import json
+    import zipfile
+
+    import numpy as np
+
+    from fluctara.audio.synthesizer import AudioSynthesizer
+
+    def fake_environmental_mix(
+        self: AudioSynthesizer, carrier_channels: list[np.ndarray[Any, Any]], params: object
+    ) -> tuple[list[np.ndarray[Any, Any]], list[np.ndarray[Any, Any]], dict[str, Any]]:
+        environment = [np.zeros_like(channel) for channel in carrier_channels]
+        return (
+            carrier_channels,
+            environment,
+            {
+                "schema_version": "fluctara.environmental_mix_receipt.v1",
+                "passed": True,
+                "receipt_sha256": "b" * 64,
+                "boundary": "not_audibility_efficacy_unchanged_impact_or_hardware_evidence",
+            },
+        )
+
+    monkeypatch.setattr(AudioSynthesizer, "environmental_mix", fake_environmental_mix)
+    request = {"duration_s": 0.1, "sample_rate": 8000, "bit_depth": 16}
+    first = client.post("/api/v1/audio/environmental-mix", json=request)
+    assert first.status_code == 200
+    assert first.headers["content-type"] == "application/zip"
+    assert first.headers["x-fluctara-environmental-receipt-sha256"] == "b" * 64
+    with zipfile.ZipFile(io.BytesIO(first.content)) as archive:
+        assert set(archive.namelist()) == {
+            "carrier.wav",
+            "environmental.wav",
+            "composite.wav",
+            "environmental_mix_receipt.json",
+        }
+        assert archive.read("carrier.wav")[:4] == b"RIFF"
+        assert archive.read("environmental.wav")[:4] == b"RIFF"
+        receipt = json.loads(archive.read("environmental_mix_receipt.json"))
+        assert receipt["passed"] is True
+
+
+def test_environmental_mix_gate_failure_returns_receipt_without_audio(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import numpy as np
+
+    from fluctara.audio.synthesizer import AudioSynthesizer
+
+    def reject(
+        self: AudioSynthesizer, carrier_channels: list[np.ndarray[Any, Any]], params: object
+    ) -> tuple[list[np.ndarray[Any, Any]], list[np.ndarray[Any, Any]], dict[str, Any]]:
+        return [], [], {"passed": False, "violations": ["probe_failed:api-binaural-carrier"]}
+
+    monkeypatch.setattr(AudioSynthesizer, "environmental_mix", reject)
+    response = client.post(
+        "/api/v1/audio/environmental-mix", json={"duration_s": 0.1, "sample_rate": 8000}
+    )
+    assert response.status_code == 422
+    receipt = response.json()["detail"]["environmental_mix_receipt"]
+    assert receipt["passed"] is False
+    assert receipt["violations"] == ["probe_failed:api-binaural-carrier"]
+
+
+def test_environmental_mix_rejects_unapproved_or_unknown_fields() -> None:
+    from pydantic import ValidationError
+
+    from fluctara.api.v1.audio import EnvironmentalMixRequest
+
+    with pytest.raises(ValidationError):
+        EnvironmentalMixRequest.model_validate({"soundscape_kind": "thunder"})
+    with pytest.raises(ValidationError):
+        EnvironmentalMixRequest.model_validate({"asset_path": "/tmp/untrusted.wav"})
+    with pytest.raises(ValidationError):
+        EnvironmentalMixRequest.model_validate({"source_id": "client-chosen-provenance"})
+    with pytest.raises(ValidationError):
+        EnvironmentalMixRequest.model_validate({"duration_s": 30.0, "sample_rate": 192000})
+    with pytest.raises(ValidationError):
+        EnvironmentalMixRequest.model_validate(
+            {"carrier_hz": 7_999.0, "modulation_hz": 10.0, "sample_rate": 8_000}
+        )
 
 
 def test_binaural_validates_carrier_hz(client: TestClient) -> None:

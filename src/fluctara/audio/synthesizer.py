@@ -14,10 +14,11 @@ produce real audio instead of a disabled API surface.
 
 from __future__ import annotations
 
+import json
 import struct
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -101,6 +102,54 @@ class MixerParams:
     carriers: list[dict[str, Any]] = field(default_factory=list)
     master_amplitude: float = 0.85
     ramp_seconds: float = 2.0
+
+
+EnvironmentalKindName = Literal["rain", "forest", "stream", "ocean", "wind", "fire", "night"]
+ProbeKindName = Literal["binaural", "isochronic", "generic"]
+
+
+@dataclass(frozen=True)
+class EnvironmentalSourceParams:
+    """Immutable identity for one approved deterministic environment source."""
+
+    kind: EnvironmentalKindName = "rain"
+    source_id: str = "rain-default"
+    source_version: str = "fluctara-procedural-environment-v1"
+    seed: int = 42
+
+
+@dataclass(frozen=True)
+class EnvironmentalProbeParams:
+    """Protocol-specific carrier and masking observation contract."""
+
+    probe_id: str
+    kind: ProbeKindName
+    channels: list[int]
+    carrier_hz: float
+    secondary_carrier_hz: float | None = None
+    modulation_hz: float | None = None
+    spectral_half_width_hz: float = 1.0
+    min_spectral_margin_db: float = 6.0
+    min_temporal_margin_db: float | None = None
+
+
+@dataclass(frozen=True)
+class EnvironmentalMixParams:
+    """Independent environmental-bus configuration.
+
+    Passing signal observations do not establish audibility, unchanged impact,
+    hardware fidelity, or therapeutic efficacy.
+    """
+
+    source: EnvironmentalSourceParams
+    channel_map: list[str]
+    bed_routes: list[dict[str, int | float]]
+    probes: list[EnvironmentalProbeParams]
+    start_frame: int = 0
+    carrier_gain_db: float = 0.0
+    bed_gain_db: float = -30.0
+    true_peak_ceiling_dbtp: float = -1.0
+    crossfade: dict[str, Any] | None = None
 
 
 def _require_rust() -> None:
@@ -535,6 +584,80 @@ class AudioSynthesizer:
         return (
             (left * scale * envelope).astype(np.float32),
             (right * scale * envelope).astype(np.float32),
+        )
+
+    def environmental_mix(
+        self,
+        carrier_channels: list[npt.NDArray[np.floating[Any]]],
+        params: EnvironmentalMixParams,
+    ) -> tuple[list[npt.NDArray[np.float32]], list[npt.NDArray[np.float32]], dict[str, Any]]:
+        """Apply the authoritative Rust environmental bus and return its receipt.
+
+        There is intentionally no NumPy substitute: the receipt identifies one
+        exact DSP implementation, and silently falling back would make its
+        algorithm/version claim false.
+        """
+        if not carrier_channels:
+            raise ValueError("at least one carrier channel is required")
+        planar = [np.asarray(channel, dtype=np.float32) for channel in carrier_channels]
+        frame_count = int(planar[0].size)
+        if frame_count <= 0 or any(channel.ndim != 1 for channel in planar):
+            raise ValueError("carrier channels must be non-empty one-dimensional arrays")
+        if any(channel.size != frame_count for channel in planar):
+            raise ValueError("carrier channels must have identical frame counts")
+        if frame_count * len(planar) > 2_000_000:
+            raise ValueError("environmental mix exceeds the Python boundary sample budget")
+        if any(not np.isfinite(channel).all() for channel in planar):
+            raise ValueError("carrier channels must contain only finite samples")
+
+        try:
+            from fluctara_engine import py_mix_environmental_soundscape
+        except ImportError as exc:
+            raise RuntimeError(
+                "authoritative environmental mixer unavailable; rebuild fluctara_engine"
+            ) from exc
+
+        config = {
+            "schema_version": "fluctara.environmental_mix.v1",
+            "source": {
+                "kind": params.source.kind,
+                "source_id": params.source.source_id,
+                "source_version": params.source.source_version,
+                "seed": params.source.seed,
+            },
+            "sample_rate_hz": self.sample_rate,
+            "start_frame": params.start_frame,
+            "frame_count": frame_count,
+            "carrier_gain_db": params.carrier_gain_db,
+            "bed_gain_db": params.bed_gain_db,
+            "true_peak_ceiling_dbtp": params.true_peak_ceiling_dbtp,
+            "channel_map": params.channel_map,
+            "bed_routes": params.bed_routes,
+            "probes": [
+                {
+                    "probe_id": probe.probe_id,
+                    "kind": probe.kind,
+                    "channels": probe.channels,
+                    "carrier_hz": probe.carrier_hz,
+                    "secondary_carrier_hz": probe.secondary_carrier_hz,
+                    "modulation_hz": probe.modulation_hz,
+                    "spectral_half_width_hz": probe.spectral_half_width_hz,
+                    "min_spectral_margin_db": probe.min_spectral_margin_db,
+                    "min_temporal_margin_db": probe.min_temporal_margin_db,
+                }
+                for probe in params.probes
+            ],
+            "crossfade": params.crossfade,
+        }
+        config_json = json.dumps(config, allow_nan=False, separators=(",", ":"), sort_keys=True)
+        output, environmental, receipt_json = py_mix_environmental_soundscape(
+            [channel.tolist() for channel in planar], config_json
+        )
+        receipt = json.loads(receipt_json)
+        return (
+            [np.asarray(channel, dtype=np.float32) for channel in output],
+            [np.asarray(channel, dtype=np.float32) for channel in environmental],
+            cast(dict[str, Any], receipt),
         )
 
 

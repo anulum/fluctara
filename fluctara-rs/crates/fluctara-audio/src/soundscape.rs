@@ -4,23 +4,56 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Soundscape Generator
+// Fluctara — Carrier-preserving environmental soundscape mixer
 
-//! Seeded procedural ambience: rain, ocean, forest, wind, drone, and bowls.
+//! Deterministic procedural ambience and a fail-closed, carrier-preserving mix.
 //!
-//! These previews are synthesized from noise and tones; no model inference or
-//! field recording is involved. They are comfort/masking layers, not proof that
-//! an independently mixed carrier remains perceptible or functionally intact.
+//! The carrier and environmental buses stay independent until one final sum.
+//! The mixer applies only declared constant gains: it never normalises, limits,
+//! compresses, retunes, phase-rotates, or implicitly remaps channels. A passing
+//! receipt is objective sample-domain evidence, not evidence of audibility,
+//! unchanged biological impact, entrainment, safety at a physical transducer,
+//! or therapeutic efficacy.
 
-use std::f64::consts::PI;
+use std::collections::HashSet;
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-/// Soundscape types.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::quality::{QualityConfig, analyze_quality};
+
+/// Request contract understood by this implementation.
+pub const ENVIRONMENTAL_MIX_SCHEMA: &str = "fluctara.environmental_mix.v1";
+/// Separate component-receipt contract emitted by this implementation.
+pub const ENVIRONMENTAL_RECEIPT_SCHEMA: &str = "fluctara.environmental_mix_receipt.v1";
+/// Procedural generator identity. Algorithm changes require a new version.
+pub const PROCEDURAL_SOURCE_VERSION: &str = "fluctara-procedural-environment-v1";
+/// Integrity-observation algorithm identity.
+pub const ENVIRONMENTAL_INTEGRITY_ALGORITHM: &str = "fluctara-environmental-integrity-v1";
+
+const MAX_CHANNELS: usize = 32;
+const MAX_PROBES: usize = 64;
+const MAX_ROUTES: usize = 256;
+const MAX_IDENTIFIER_BYTES: usize = 128;
+const MAX_TOTAL_SAMPLES: usize = 12_000_000;
+const MIN_GAIN_DB: f64 = -120.0;
+const RECONSTRUCTION_ERROR_LIMIT: f64 = 2.0e-6;
+const GAIN_ERROR_LIMIT_DB: f64 = 0.001;
+const PHASE_DRIFT_LIMIT_RAD: f64 = 0.001;
+const MODULATION_DEPTH_ERROR_LIMIT: f64 = 0.005;
+
+/// Compatibility preview types retained for existing callers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SoundscapeType {
     Rain,
     Ocean,
     Forest,
+    Stream,
     Wind,
+    Fire,
+    Night,
     Fireplace,
     SingingBowls,
     Drone,
@@ -28,12 +61,16 @@ pub enum SoundscapeType {
 }
 
 impl SoundscapeType {
-    pub fn parse(s: &str) -> Self {
-        match s {
+    /// Parse a compatibility preview name. Unknown names remain `Custom`.
+    pub fn parse(value: &str) -> Self {
+        match value {
             "rain" => Self::Rain,
             "ocean" => Self::Ocean,
             "forest" => Self::Forest,
+            "stream" => Self::Stream,
             "wind" => Self::Wind,
+            "fire" => Self::Fire,
+            "night" => Self::Night,
             "fireplace" => Self::Fireplace,
             "singing_bowls" => Self::SingingBowls,
             "drone" => Self::Drone,
@@ -42,8 +79,178 @@ impl SoundscapeType {
     }
 }
 
-/// Generate a soundscape preview (mono, float32 samples).
-/// Returns (samples, rms).
+/// Approved procedural kinds for governed environmental mixing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnvironmentalKind {
+    Rain,
+    Forest,
+    Stream,
+    Ocean,
+    Wind,
+    Fire,
+    Night,
+}
+
+impl TryFrom<SoundscapeType> for EnvironmentalKind {
+    type Error = String;
+
+    fn try_from(value: SoundscapeType) -> Result<Self, Self::Error> {
+        match value {
+            SoundscapeType::Rain => Ok(Self::Rain),
+            SoundscapeType::Forest => Ok(Self::Forest),
+            SoundscapeType::Stream => Ok(Self::Stream),
+            SoundscapeType::Ocean => Ok(Self::Ocean),
+            SoundscapeType::Wind => Ok(Self::Wind),
+            SoundscapeType::Fire | SoundscapeType::Fireplace => Ok(Self::Fire),
+            SoundscapeType::Night => Ok(Self::Night),
+            SoundscapeType::SingingBowls | SoundscapeType::Drone | SoundscapeType::Custom => {
+                Err("source kind is not approved for environmental mixing".into())
+            }
+        }
+    }
+}
+
+/// Immutable source identity used by deterministic rendering and receipts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentalSource {
+    pub kind: EnvironmentalKind,
+    pub source_id: String,
+    pub source_version: String,
+    pub seed: u64,
+}
+
+/// One explicit mono-source-to-output-channel route.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BedRoute {
+    pub source_channel: usize,
+    pub output_channel: usize,
+    pub gain_db: f64,
+}
+
+/// Carrier-specific observation strategy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeKind {
+    Binaural,
+    Isochronic,
+    Generic,
+}
+
+/// One declared carrier-protection band and its engineering margins.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntegrityProbe {
+    pub probe_id: String,
+    pub kind: ProbeKind,
+    pub channels: Vec<usize>,
+    pub carrier_hz: f64,
+    pub secondary_carrier_hz: Option<f64>,
+    pub modulation_hz: Option<f64>,
+    pub spectral_half_width_hz: f64,
+    pub min_spectral_margin_db: f64,
+    pub min_temporal_margin_db: Option<f64>,
+}
+
+/// Optional absolute-frame equal-power transition between environmental beds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentalCrossfade {
+    pub previous_source: EnvironmentalSource,
+    pub start_frame: u64,
+    pub frame_count: u64,
+}
+
+/// Versioned mix request. All channel conversion is explicit in `bed_routes`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentalMixConfig {
+    pub schema_version: String,
+    pub source: EnvironmentalSource,
+    pub sample_rate_hz: u32,
+    pub start_frame: u64,
+    pub frame_count: usize,
+    pub carrier_gain_db: f64,
+    pub bed_gain_db: f64,
+    pub true_peak_ceiling_dbtp: f64,
+    pub channel_map: Vec<String>,
+    pub bed_routes: Vec<BedRoute>,
+    pub probes: Vec<IntegrityProbe>,
+    pub crossfade: Option<EnvironmentalCrossfade>,
+}
+
+/// Objective facts for one protocol-specific integrity probe.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProbeObservation {
+    pub probe_id: String,
+    pub kind: ProbeKind,
+    pub reconstruction_max_abs_error: f64,
+    pub carrier_gain_error_db: f64,
+    pub carrier_frequency_drift_hz: f64,
+    pub beat_frequency_drift_hz: Option<f64>,
+    pub interaural_phase_drift_rad: Option<f64>,
+    pub modulation_rate_drift_hz: Option<f64>,
+    pub modulation_depth_relative_error: Option<f64>,
+    pub spectral_margin_db: f64,
+    pub required_spectral_margin_db: f64,
+    pub temporal_margin_db: Option<f64>,
+    pub required_temporal_margin_db: Option<f64>,
+    pub passed: bool,
+}
+
+/// Hashes and levels for an independently inspectable stem.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StemReceipt {
+    pub sha256: String,
+    pub channel_sha256: Vec<String>,
+    pub sample_peak_linear: f64,
+}
+
+/// Hash-bound receipt for the optional environmental component.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnvironmentalMixReceipt {
+    pub schema_version: String,
+    pub algorithm: String,
+    pub authority: String,
+    pub request_sha256: String,
+    pub source: EnvironmentalSource,
+    pub current_source_sha256: String,
+    pub previous_source_sha256: Option<String>,
+    pub sample_rate_hz: u32,
+    pub start_frame: u64,
+    pub frame_count: usize,
+    pub channel_map: Vec<String>,
+    pub bed_routes: Vec<BedRoute>,
+    pub crossfade: Option<EnvironmentalCrossfade>,
+    pub carrier_gain_db: f64,
+    pub bed_gain_db: f64,
+    pub true_peak_ceiling_dbtp: f64,
+    pub observed_true_peak_dbtp: Option<f64>,
+    pub quality_receipt_sha256: String,
+    pub carrier: StemReceipt,
+    pub environmental: StemReceipt,
+    pub composite: StemReceipt,
+    pub probes: Vec<ProbeObservation>,
+    pub violations: Vec<String>,
+    pub passed: bool,
+    pub boundary: String,
+    pub receipt_sha256: String,
+}
+
+/// Successful or rejected mix. Rejected outcomes never carry composite audio.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnvironmentalMixOutcome {
+    pub output_channels: Vec<Vec<f32>>,
+    pub environmental_channels: Vec<Vec<f32>>,
+    pub receipt: EnvironmentalMixReceipt,
+}
+
+/// Generate a compatibility soundscape preview (mono, float32 samples).
+///
+/// Returns `(samples, rms)`. Unlike the former preview implementation, this
+/// function applies no content-dependent peak normalisation.
 pub fn generate_soundscape(
     soundscape_type: SoundscapeType,
     sample_rate: u32,
@@ -51,104 +258,1173 @@ pub fn generate_soundscape(
     intensity: f64,
     seed: u64,
 ) -> (Vec<f32>, f32) {
-    let n = (sample_rate as f64 * duration_s) as usize;
-    let mut rng = SimpleRng(seed.wrapping_add(1));
-    let mut samples = vec![0.0f32; n];
-
-    // Generate white noise base
-    for s in &mut samples {
-        *s = rng.next_normal_fast() * intensity as f32;
+    if sample_rate == 0 || !duration_s.is_finite() || duration_s <= 0.0 {
+        return (Vec::new(), 0.0);
     }
-
-    match soundscape_type {
-        SoundscapeType::Rain | SoundscapeType::Ocean => {
-            // Pink noise filter (Paul Kellet 3-tap IIR)
-            let mut b0 = 0.0f32;
-            let mut b1 = 0.0f32;
-            let mut b2 = 0.0f32;
-            for s in &mut samples {
-                b0 = 0.99886 * b0 + *s * 0.0555179;
-                b1 = 0.99332 * b1 + *s * 0.0750759;
-                b2 = 0.96900 * b2 + *s * 0.153_852;
-                *s = b0 + b1 + b2 + *s * 0.5362;
-            }
-        }
-        SoundscapeType::Drone => {
-            let sr = sample_rate as f64;
-            for (i, s) in samples.iter_mut().enumerate() {
-                let t = i as f64 / sr;
-                *s = (intensity as f32)
-                    * crate::fast_sin(2.0 * PI * 60.0 * t)
-                    * (1.0f32 + 0.3f32 * crate::fast_sin(2.0 * PI * 0.1 * t));
-            }
-        }
-        SoundscapeType::SingingBowls => {
-            let sr = sample_rate as f64;
-            let freqs = [174.0, 285.0, 396.0, 528.0];
-            for (i, s) in samples.iter_mut().enumerate() {
-                let t = i as f64 / sr;
-                let mut val = 0.0;
-                for &f in &freqs {
-                    val += crate::fast_sin(2.0 * PI * f * t) as f64 * (-0.5 * t).exp();
-                }
-                *s = (val * intensity / freqs.len() as f64) as f32;
-            }
-        }
-        _ => {}
-    }
-
-    // Normalise
-    let peak = samples.iter().fold(0.0f32, |mx, &v| mx.max(v.abs()));
-    if peak > 1e-12 {
-        let scale = intensity as f32 / peak;
-        for s in &mut samples {
-            *s *= scale;
-        }
-    }
-
-    let rms = (samples.iter().map(|&s| (s * s) as f64).sum::<f64>() / n as f64).sqrt() as f32;
+    let frames = (f64::from(sample_rate) * duration_s).max(0.0) as usize;
+    let amplitude = intensity.clamp(0.0, 1.0) as f32;
+    let samples = match EnvironmentalKind::try_from(soundscape_type) {
+        Ok(kind) => render_environmental(kind, sample_rate, 0, frames, seed)
+            .into_iter()
+            .map(|sample| sample * amplitude)
+            .collect(),
+        Err(_) => render_legacy_preview(soundscape_type, sample_rate, frames, amplitude, seed),
+    };
+    let rms = if samples.is_empty() {
+        0.0
+    } else {
+        (samples
+            .iter()
+            .map(|&sample| f64::from(sample).powi(2))
+            .sum::<f64>()
+            / samples.len() as f64)
+            .sqrt() as f32
+    };
     (samples, rms)
 }
 
-struct SimpleRng(u64);
+/// Mix a carrier with a deterministic environmental bed and emit a receipt.
+///
+/// Structural request errors return `Err`. A valid request that breaches an
+/// integrity or true-peak gate returns `Ok` with `passed = false` and no output
+/// samples, preserving the rejection evidence without exposing unsafe audio.
+pub fn mix_environmental_soundscape(
+    carrier_channels: &[Vec<f32>],
+    config: &EnvironmentalMixConfig,
+) -> Result<EnvironmentalMixOutcome, String> {
+    validate_mix_request(carrier_channels, config)?;
 
-impl SimpleRng {
-    fn next_u64(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
+    let carrier_gain = db_to_linear(config.carrier_gain_db);
+    let bed_gain = db_to_linear(config.bed_gain_db);
+    let mono_bed = render_environmental(
+        config.source.kind,
+        config.sample_rate_hz,
+        config.start_frame,
+        config.frame_count,
+        config.source.seed,
+    );
+    let previous_bed = config.crossfade.as_ref().map(|crossfade| {
+        render_environmental(
+            crossfade.previous_source.kind,
+            config.sample_rate_hz,
+            config.start_frame,
+            config.frame_count,
+            crossfade.previous_source.seed,
+        )
+    });
+
+    let mut routed_bed = vec![vec![0.0_f32; config.frame_count]; carrier_channels.len()];
+    for route in &config.bed_routes {
+        let route_gain = db_to_linear(route.gain_db);
+        let output = &mut routed_bed[route.output_channel];
+        for frame in 0..config.frame_count {
+            let source = crossfaded_sample(
+                mono_bed[frame],
+                previous_bed.as_ref().map(|samples| samples[frame]),
+                config.start_frame + frame as u64,
+                config.crossfade.as_ref(),
+            );
+            output[frame] += (f64::from(source) * bed_gain * route_gain) as f32;
+        }
     }
 
-    fn next_f32(&mut self) -> f32 {
-        (self.next_u64() >> 40) as f32 / 16777216.0
+    let mut composite = vec![vec![0.0_f32; config.frame_count]; carrier_channels.len()];
+    for channel in 0..carrier_channels.len() {
+        for frame in 0..config.frame_count {
+            composite[channel][frame] = (f64::from(carrier_channels[channel][frame]) * carrier_gain
+                + f64::from(routed_bed[channel][frame]))
+                as f32;
+        }
     }
 
-    fn next_normal_fast(&mut self) -> f32 {
-        let sum: f32 = self.next_f32() + self.next_f32() + self.next_f32() + self.next_f32();
-        (sum - 2.0) * 1.73205
+    let reconstructed: Vec<Vec<f32>> = composite
+        .iter()
+        .zip(&routed_bed)
+        .map(|(mixed, bed)| {
+            mixed
+                .iter()
+                .zip(bed)
+                .map(|(&sample, &bed_sample)| {
+                    ((f64::from(sample) - f64::from(bed_sample)) / carrier_gain) as f32
+                })
+                .collect()
+        })
+        .collect();
+
+    let probes: Vec<ProbeObservation> = config
+        .probes
+        .iter()
+        .map(|probe| {
+            observe_probe(
+                probe,
+                carrier_channels,
+                &reconstructed,
+                &routed_bed,
+                config.sample_rate_hz,
+            )
+        })
+        .collect();
+
+    let quality_config = QualityConfig {
+        sample_rate_hz: config.sample_rate_hz,
+        high_band_hz: (f64::from(config.sample_rate_hz) * 0.45).min(16_000.0),
+        max_sample_peak_linear: 1.0,
+        max_true_peak_dbtp: config.true_peak_ceiling_dbtp,
+        max_abs_dc_linear: 1.0,
+        max_silence_fraction: 1.0,
+        max_seam_jump_linear: 2.0,
+        max_seam_jump_over_derivative_rms: f64::MAX,
+        polarity_warning_correlation: -1.0,
+        reject_polarity_warning: false,
+        ..QualityConfig::default()
+    };
+    let quality = analyze_quality(&composite, &[], &quality_config)?;
+    let mut violations: Vec<String> = probes
+        .iter()
+        .filter(|observation| !observation.passed)
+        .map(|observation| format!("probe_failed:{}", observation.probe_id))
+        .collect();
+    violations.extend(
+        quality
+            .violations
+            .iter()
+            .filter(|violation| {
+                violation.metric == "sample_peak_linear" || violation.metric == "true_peak_dbtp"
+            })
+            .map(|violation| format!("quality_failed:{}", violation.metric)),
+    );
+    let passed = violations.is_empty();
+
+    let request_sha256 = canonical_sha256(config)?;
+    let mut receipt = EnvironmentalMixReceipt {
+        schema_version: ENVIRONMENTAL_RECEIPT_SCHEMA.into(),
+        algorithm: ENVIRONMENTAL_INTEGRITY_ALGORITHM.into(),
+        authority: "objective_signal_preservation_only".into(),
+        request_sha256,
+        source: config.source.clone(),
+        current_source_sha256: samples_sha256(&mono_bed),
+        previous_source_sha256: previous_bed.as_ref().map(|samples| samples_sha256(samples)),
+        sample_rate_hz: config.sample_rate_hz,
+        start_frame: config.start_frame,
+        frame_count: config.frame_count,
+        channel_map: config.channel_map.clone(),
+        bed_routes: config.bed_routes.clone(),
+        crossfade: config.crossfade.clone(),
+        carrier_gain_db: config.carrier_gain_db,
+        bed_gain_db: config.bed_gain_db,
+        true_peak_ceiling_dbtp: config.true_peak_ceiling_dbtp,
+        observed_true_peak_dbtp: quality.true_peak_dbtp,
+        quality_receipt_sha256: quality.receipt_sha256,
+        carrier: stem_receipt(carrier_channels),
+        environmental: stem_receipt(&routed_bed),
+        composite: stem_receipt(&composite),
+        probes,
+        violations,
+        passed,
+        boundary: "not_audibility_efficacy_unchanged_impact_or_hardware_evidence".into(),
+        receipt_sha256: String::new(),
+    };
+    receipt.receipt_sha256 = receipt_sha256(&receipt)?;
+
+    Ok(EnvironmentalMixOutcome {
+        output_channels: if passed { composite } else { Vec::new() },
+        environmental_channels: if passed { routed_bed } else { Vec::new() },
+        receipt,
+    })
+}
+
+/// Verify that a receipt's declared decision and canonical digest still agree.
+pub fn verify_environmental_mix_receipt(receipt: &EnvironmentalMixReceipt) -> bool {
+    receipt.schema_version == ENVIRONMENTAL_RECEIPT_SCHEMA
+        && receipt.algorithm == ENVIRONMENTAL_INTEGRITY_ALGORITHM
+        && receipt.authority == "objective_signal_preservation_only"
+        && receipt.passed == receipt.violations.is_empty()
+        && receipt_sha256(receipt).is_ok_and(|digest| digest == receipt.receipt_sha256)
+}
+
+fn validate_mix_request(
+    carrier_channels: &[Vec<f32>],
+    config: &EnvironmentalMixConfig,
+) -> Result<(), String> {
+    if config.schema_version != ENVIRONMENTAL_MIX_SCHEMA {
+        return Err(format!(
+            "unsupported_schema_version:{}",
+            config.schema_version
+        ));
     }
+    if config.source.source_version != PROCEDURAL_SOURCE_VERSION {
+        return Err(format!(
+            "unsupported_source_version:{}",
+            config.source.source_version
+        ));
+    }
+    validate_identifier("source_id", &config.source.source_id)?;
+    if !(8_000..=192_000).contains(&config.sample_rate_hz) {
+        return Err("sample_rate_hz_out_of_range".into());
+    }
+    if carrier_channels.is_empty() || carrier_channels.len() > MAX_CHANNELS {
+        return Err("channel_count_out_of_range".into());
+    }
+    if config.channel_map.len() != carrier_channels.len() {
+        return Err("channel_map_length_mismatch".into());
+    }
+    let unique_channels: HashSet<&str> = config.channel_map.iter().map(String::as_str).collect();
+    if unique_channels.len() != config.channel_map.len() {
+        return Err("duplicate_channel_label".into());
+    }
+    for label in &config.channel_map {
+        validate_identifier("channel_label", label)?;
+    }
+    if config.frame_count == 0
+        || carrier_channels
+            .len()
+            .checked_mul(config.frame_count)
+            .is_none_or(|samples| samples > MAX_TOTAL_SAMPLES)
+    {
+        return Err("frame_allocation_out_of_range".into());
+    }
+    if carrier_channels
+        .iter()
+        .any(|channel| channel.len() != config.frame_count)
+    {
+        return Err("carrier_frame_count_mismatch".into());
+    }
+    if carrier_channels
+        .iter()
+        .flatten()
+        .any(|sample| !sample.is_finite())
+    {
+        return Err("carrier_contains_non_finite_sample".into());
+    }
+    validate_gain("carrier_gain_db", config.carrier_gain_db, true)?;
+    if config.carrier_gain_db.abs() > f64::EPSILON {
+        return Err("carrier_gain_db_must_be_zero_in_v1".into());
+    }
+    validate_gain("bed_gain_db", config.bed_gain_db, true)?;
+    if !config.true_peak_ceiling_dbtp.is_finite()
+        || !(-60.0..=0.0).contains(&config.true_peak_ceiling_dbtp)
+    {
+        return Err("true_peak_ceiling_dbtp_out_of_range".into());
+    }
+    if config.bed_routes.is_empty() || config.bed_routes.len() > MAX_ROUTES {
+        return Err("bed_route_count_out_of_range".into());
+    }
+    for route in &config.bed_routes {
+        if route.source_channel != 0 || route.output_channel >= carrier_channels.len() {
+            return Err("bed_route_channel_out_of_range".into());
+        }
+        validate_gain("bed_route_gain_db", route.gain_db, true)?;
+    }
+    if config.probes.is_empty() || config.probes.len() > MAX_PROBES {
+        return Err("probe_count_out_of_range".into());
+    }
+    let nyquist = f64::from(config.sample_rate_hz) / 2.0;
+    let mut probe_ids = HashSet::new();
+    let mut protected_channels = HashSet::new();
+    for probe in &config.probes {
+        validate_identifier("probe_id", &probe.probe_id)?;
+        if !probe_ids.insert(probe.probe_id.as_str()) {
+            return Err("duplicate_probe_id".into());
+        }
+        if probe.channels.is_empty()
+            || probe
+                .channels
+                .iter()
+                .any(|&channel| channel >= carrier_channels.len())
+        {
+            return Err(format!("probe_channel_out_of_range:{}", probe.probe_id));
+        }
+        let unique_probe_channels: HashSet<usize> = probe.channels.iter().copied().collect();
+        if unique_probe_channels.len() != probe.channels.len() {
+            return Err(format!("duplicate_probe_channel:{}", probe.probe_id));
+        }
+        protected_channels.extend(unique_probe_channels);
+        if !probe.carrier_hz.is_finite()
+            || !(1.0..nyquist).contains(&probe.carrier_hz)
+            || !probe.spectral_half_width_hz.is_finite()
+            || !(0.0..=100.0).contains(&probe.spectral_half_width_hz)
+            || !probe.min_spectral_margin_db.is_finite()
+            || !(-60.0..=120.0).contains(&probe.min_spectral_margin_db)
+        {
+            return Err(format!(
+                "invalid_probe_frequency_or_margin:{}",
+                probe.probe_id
+            ));
+        }
+        if probe.carrier_hz + probe.spectral_half_width_hz >= nyquist {
+            return Err(format!("probe_band_exceeds_nyquist:{}", probe.probe_id));
+        }
+        for frequency in [probe.secondary_carrier_hz, probe.modulation_hz]
+            .into_iter()
+            .flatten()
+        {
+            if !frequency.is_finite() || !(0.0..nyquist).contains(&frequency) {
+                return Err(format!(
+                    "invalid_optional_probe_frequency:{}",
+                    probe.probe_id
+                ));
+            }
+        }
+        if probe
+            .secondary_carrier_hz
+            .is_some_and(|frequency| frequency + probe.spectral_half_width_hz >= nyquist)
+        {
+            return Err(format!(
+                "secondary_probe_band_exceeds_nyquist:{}",
+                probe.probe_id
+            ));
+        }
+        if probe
+            .min_temporal_margin_db
+            .is_some_and(|margin| !margin.is_finite() || !(-60.0..=120.0).contains(&margin))
+        {
+            return Err(format!("invalid_temporal_margin:{}", probe.probe_id));
+        }
+        match probe.kind {
+            ProbeKind::Binaural
+                if probe.channels.len() != 2 || probe.secondary_carrier_hz.is_none() =>
+            {
+                return Err(format!("invalid_binaural_probe:{}", probe.probe_id));
+            }
+            ProbeKind::Isochronic
+                if probe.modulation_hz.is_none() || probe.min_temporal_margin_db.is_none() =>
+            {
+                return Err(format!("invalid_isochronic_probe:{}", probe.probe_id));
+            }
+            _ => {}
+        }
+    }
+    if carrier_channels
+        .iter()
+        .enumerate()
+        .any(|(channel, samples)| {
+            samples.iter().any(|sample| sample.abs() > 1.0e-12)
+                && !protected_channels.contains(&channel)
+        })
+    {
+        return Err("non_silent_carrier_channel_without_probe".into());
+    }
+    if let Some(crossfade) = &config.crossfade {
+        validate_identifier("previous_source_id", &crossfade.previous_source.source_id)?;
+        if crossfade.previous_source.source_version != PROCEDURAL_SOURCE_VERSION {
+            return Err("unsupported_previous_source_version".into());
+        }
+        if crossfade.frame_count == 0 {
+            return Err("crossfade_frame_count_must_be_positive".into());
+        }
+        crossfade
+            .start_frame
+            .checked_add(crossfade.frame_count)
+            .ok_or_else(|| "crossfade_frame_interval_overflow".to_string())?;
+    }
+    config
+        .start_frame
+        .checked_add(config.frame_count as u64)
+        .ok_or_else(|| "render_frame_interval_overflow".to_string())?;
+    Ok(())
+}
+
+fn validate_identifier(field: &str, value: &str) -> Result<(), String> {
+    if value.is_empty()
+        || value.len() > MAX_IDENTIFIER_BYTES
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
+    {
+        return Err(format!("invalid_{field}"));
+    }
+    Ok(())
+}
+
+fn validate_gain(field: &str, value: f64, non_positive: bool) -> Result<(), String> {
+    if !value.is_finite() || value < MIN_GAIN_DB || (non_positive && value > 0.0) {
+        return Err(format!("{field}_out_of_range"));
+    }
+    Ok(())
+}
+
+fn observe_probe(
+    probe: &IntegrityProbe,
+    carrier: &[Vec<f32>],
+    reconstructed: &[Vec<f32>],
+    bed: &[Vec<f32>],
+    sample_rate_hz: u32,
+) -> ProbeObservation {
+    let reconstruction_max_abs_error = probe
+        .channels
+        .iter()
+        .flat_map(|&channel| carrier[channel].iter().zip(&reconstructed[channel]))
+        .map(|(&expected, &observed)| (f64::from(expected) - f64::from(observed)).abs())
+        .fold(0.0, f64::max);
+    let expected_power = channel_power(carrier, &probe.channels);
+    let reconstructed_power = channel_power(reconstructed, &probe.channels);
+    let measured_gain = (reconstructed_power / expected_power.max(1.0e-30)).sqrt();
+    let carrier_gain_error_db = linear_to_db(measured_gain);
+
+    let frequency_before = dominant_near(
+        &carrier[probe.channels[0]],
+        probe.carrier_hz,
+        probe.spectral_half_width_hz,
+        sample_rate_hz,
+    );
+    let frequency_after = dominant_near(
+        &reconstructed[probe.channels[0]],
+        probe.carrier_hz,
+        probe.spectral_half_width_hz,
+        sample_rate_hz,
+    );
+    let carrier_frequency_drift_hz = (frequency_after - frequency_before).abs();
+
+    let protected_frequencies: Vec<f64> = if probe.kind == ProbeKind::Binaural {
+        vec![
+            probe.carrier_hz,
+            probe.secondary_carrier_hz.unwrap_or(probe.carrier_hz),
+        ]
+    } else {
+        vec![probe.carrier_hz; probe.channels.len()]
+    };
+    let spectral_margin_db = probe
+        .channels
+        .iter()
+        .zip(&protected_frequencies)
+        .map(|(&channel, &frequency)| {
+            let carrier_power = band_power(
+                &carrier[channel],
+                frequency,
+                probe.spectral_half_width_hz,
+                sample_rate_hz,
+            );
+            let bed_power = band_power(
+                &bed[channel],
+                frequency,
+                probe.spectral_half_width_hz,
+                sample_rate_hz,
+            );
+            power_margin_db(carrier_power, bed_power)
+        })
+        .fold(f64::INFINITY, f64::min);
+
+    let mut beat_frequency_drift_hz = None;
+    let mut interaural_phase_drift_rad = None;
+    if probe.kind == ProbeKind::Binaural {
+        let right_frequency = probe.secondary_carrier_hz.unwrap_or(probe.carrier_hz);
+        let left = probe.channels[0];
+        let right = probe.channels[1];
+        let right_before = dominant_near(
+            &carrier[right],
+            right_frequency,
+            probe.spectral_half_width_hz,
+            sample_rate_hz,
+        );
+        let right_after = dominant_near(
+            &reconstructed[right],
+            right_frequency,
+            probe.spectral_half_width_hz,
+            sample_rate_hz,
+        );
+        beat_frequency_drift_hz =
+            Some(((right_after - frequency_after) - (right_before - frequency_before)).abs());
+        let phase_before = phase_at(&carrier[left], probe.carrier_hz, sample_rate_hz)
+            - phase_at(&carrier[right], right_frequency, sample_rate_hz);
+        let phase_after = phase_at(&reconstructed[left], probe.carrier_hz, sample_rate_hz)
+            - phase_at(&reconstructed[right], right_frequency, sample_rate_hz);
+        interaural_phase_drift_rad = Some(wrapped_phase_difference(phase_after, phase_before));
+    }
+
+    let mut modulation_rate_drift_hz = None;
+    let mut modulation_depth_relative_error = None;
+    let mut temporal_margin_db = None;
+    if let Some(modulation_hz) = probe.modulation_hz {
+        let carrier_envelope = combined_square_envelope(carrier, &probe.channels);
+        let reconstructed_envelope = combined_square_envelope(reconstructed, &probe.channels);
+        let bed_envelope = combined_square_envelope(bed, &probe.channels);
+        let before_rate = dominant_near(
+            &carrier_envelope,
+            modulation_hz,
+            probe.spectral_half_width_hz.max(0.25),
+            sample_rate_hz,
+        );
+        let after_rate = dominant_near(
+            &reconstructed_envelope,
+            modulation_hz,
+            probe.spectral_half_width_hz.max(0.25),
+            sample_rate_hz,
+        );
+        modulation_rate_drift_hz = Some((after_rate - before_rate).abs());
+        let before_depth = modulation_depth(&carrier_envelope, modulation_hz, sample_rate_hz);
+        let after_depth = modulation_depth(&reconstructed_envelope, modulation_hz, sample_rate_hz);
+        modulation_depth_relative_error =
+            Some((after_depth - before_depth).abs() / before_depth.abs().max(1.0e-12));
+        temporal_margin_db = Some(power_margin_db(
+            tone_power(&carrier_envelope, modulation_hz, sample_rate_hz),
+            tone_power(&bed_envelope, modulation_hz, sample_rate_hz),
+        ));
+    }
+
+    let frequency_limit = (f64::from(sample_rate_hz) / carrier[0].len() as f64).max(0.25);
+    let modulation_limit = (f64::from(sample_rate_hz) / carrier[0].len() as f64).max(0.05);
+    let passed = reconstruction_max_abs_error <= RECONSTRUCTION_ERROR_LIMIT
+        && carrier_gain_error_db.abs() <= GAIN_ERROR_LIMIT_DB
+        && carrier_frequency_drift_hz <= frequency_limit
+        && beat_frequency_drift_hz.is_none_or(|drift| drift <= modulation_limit)
+        && interaural_phase_drift_rad.is_none_or(|drift| drift <= PHASE_DRIFT_LIMIT_RAD)
+        && modulation_rate_drift_hz.is_none_or(|drift| drift <= modulation_limit)
+        && modulation_depth_relative_error
+            .is_none_or(|error| error <= MODULATION_DEPTH_ERROR_LIMIT)
+        && spectral_margin_db >= probe.min_spectral_margin_db
+        && temporal_margin_db
+            .zip(probe.min_temporal_margin_db)
+            .is_none_or(|(observed, required)| observed >= required);
+
+    ProbeObservation {
+        probe_id: probe.probe_id.clone(),
+        kind: probe.kind,
+        reconstruction_max_abs_error,
+        carrier_gain_error_db,
+        carrier_frequency_drift_hz,
+        beat_frequency_drift_hz,
+        interaural_phase_drift_rad,
+        modulation_rate_drift_hz,
+        modulation_depth_relative_error,
+        spectral_margin_db,
+        required_spectral_margin_db: probe.min_spectral_margin_db,
+        temporal_margin_db,
+        required_temporal_margin_db: probe.min_temporal_margin_db,
+        passed,
+    }
+}
+
+fn render_environmental(
+    kind: EnvironmentalKind,
+    sample_rate_hz: u32,
+    start_frame: u64,
+    frame_count: usize,
+    seed: u64,
+) -> Vec<f32> {
+    (0..frame_count)
+        .map(|offset| {
+            let frame = start_frame + offset as u64;
+            let t = frame as f64 / f64::from(sample_rate_hz);
+            let low = value_noise(seed, frame, sample_rate_hz as u64 / 3 + 1, 0);
+            let mid = value_noise(seed, frame, sample_rate_hz as u64 / 37 + 1, 1);
+            let fast = value_noise(seed, frame, sample_rate_hz as u64 / 997 + 1, 2);
+            let white = hash_noise(seed, frame, 3);
+            let sample = match kind {
+                EnvironmentalKind::Rain => 0.12 * low + 0.22 * mid + 0.20 * fast + 0.08 * white,
+                EnvironmentalKind::Forest => {
+                    0.18 * low + 0.12 * mid + 0.025 * (TAU * 3_100.0 * t).sin() * fast.abs()
+                }
+                EnvironmentalKind::Stream => 0.14 * low + 0.28 * mid + 0.16 * fast,
+                EnvironmentalKind::Ocean => {
+                    let swell = 0.35 + 0.65 * (0.5 + 0.5 * (TAU * 0.09 * t).sin());
+                    swell * (0.28 * low + 0.16 * mid + 0.04 * white)
+                }
+                EnvironmentalKind::Wind => {
+                    let gust = 0.3
+                        + 0.7
+                            * (0.5
+                                + 0.5 * value_noise(seed, frame, sample_rate_hz as u64 * 2 + 1, 4));
+                    gust * (0.31 * low + 0.09 * mid)
+                }
+                EnvironmentalKind::Fire => {
+                    let impulse = if hash_unit(seed, frame / 64, 5) > 0.992 {
+                        hash_noise(seed, frame / 64, 6).abs()
+                    } else {
+                        0.0
+                    };
+                    0.09 * low + 0.13 * fast + 0.28 * impulse
+                }
+                EnvironmentalKind::Night => {
+                    let insects =
+                        (TAU * 4_100.0 * t).sin() * (0.5 + 0.5 * (TAU * 6.7 * t).sin()) * 0.025;
+                    0.16 * low + 0.06 * mid + insects
+                }
+            };
+            sample.clamp(-0.85, 0.85) as f32
+        })
+        .collect()
+}
+
+fn render_legacy_preview(
+    kind: SoundscapeType,
+    sample_rate_hz: u32,
+    frames: usize,
+    amplitude: f32,
+    seed: u64,
+) -> Vec<f32> {
+    let rate = f64::from(sample_rate_hz);
+    (0..frames)
+        .map(|frame| {
+            let t = frame as f64 / rate;
+            let sample = match kind {
+                SoundscapeType::Drone => {
+                    (TAU * 60.0 * t).sin() * (1.0 + 0.3 * (TAU * 0.1 * t).sin()) * 0.5
+                }
+                SoundscapeType::SingingBowls => {
+                    [174.0, 285.0, 396.0, 528.0]
+                        .iter()
+                        .map(|frequency| (TAU * frequency * t).sin() * (-0.5 * t).exp())
+                        .sum::<f64>()
+                        / 4.0
+                }
+                _ => hash_noise(seed, frame as u64, 9) * 0.25,
+            };
+            (sample as f32 * amplitude).clamp(-1.0, 1.0)
+        })
+        .collect()
+}
+
+fn crossfaded_sample(
+    current: f32,
+    previous: Option<f32>,
+    absolute_frame: u64,
+    crossfade: Option<&EnvironmentalCrossfade>,
+) -> f32 {
+    let (Some(previous), Some(crossfade)) = (previous, crossfade) else {
+        return current;
+    };
+    if absolute_frame < crossfade.start_frame {
+        return previous;
+    }
+    let end = crossfade.start_frame.saturating_add(crossfade.frame_count);
+    if absolute_frame >= end {
+        return current;
+    }
+    let position = (absolute_frame - crossfade.start_frame) as f64 / crossfade.frame_count as f64;
+    let previous_gain = (position * FRAC_PI_2).cos();
+    let current_gain = (position * FRAC_PI_2).sin();
+    (f64::from(previous) * previous_gain + f64::from(current) * current_gain) as f32
+}
+
+fn value_noise(seed: u64, frame: u64, period: u64, lane: u64) -> f64 {
+    let lattice = frame / period;
+    let fraction = (frame % period) as f64 / period as f64;
+    let smooth = fraction * fraction * (3.0 - 2.0 * fraction);
+    let left = hash_noise(seed, lattice, lane);
+    let right = hash_noise(seed, lattice.saturating_add(1), lane);
+    left + (right - left) * smooth
+}
+
+fn hash_unit(seed: u64, frame: u64, lane: u64) -> f64 {
+    let mut value = seed
+        .wrapping_add(frame.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        .wrapping_add(lane.wrapping_mul(0xD1B5_4A32_D192_ED03));
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^= value >> 31;
+    (value >> 11) as f64 / ((1_u64 << 53) as f64)
+}
+
+fn hash_noise(seed: u64, frame: u64, lane: u64) -> f64 {
+    hash_unit(seed, frame, lane) * 2.0 - 1.0
+}
+
+fn channel_power(channels: &[Vec<f32>], indices: &[usize]) -> f64 {
+    let samples = indices
+        .iter()
+        .map(|&index| channels[index].len())
+        .sum::<usize>();
+    if samples == 0 {
+        return 0.0;
+    }
+    indices
+        .iter()
+        .flat_map(|&index| &channels[index])
+        .map(|&sample| f64::from(sample).powi(2))
+        .sum::<f64>()
+        / samples as f64
+}
+
+fn combined_square_envelope(channels: &[Vec<f32>], indices: &[usize]) -> Vec<f32> {
+    let frames = channels[indices[0]].len();
+    (0..frames)
+        .map(|frame| {
+            (indices
+                .iter()
+                .map(|&channel| f64::from(channels[channel][frame]).powi(2))
+                .sum::<f64>()
+                / indices.len() as f64) as f32
+        })
+        .collect()
+}
+
+fn complex_projection(samples: &[f32], frequency_hz: f64, sample_rate_hz: u32) -> (f64, f64) {
+    if samples.is_empty() {
+        return (0.0, 0.0);
+    }
+    let rate = f64::from(sample_rate_hz);
+    let (real, imaginary) =
+        samples
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(real, imaginary), (frame, &sample)| {
+                let phase = TAU * frequency_hz * frame as f64 / rate;
+                (
+                    real + f64::from(sample) * phase.cos(),
+                    imaginary - f64::from(sample) * phase.sin(),
+                )
+            });
+    let scale = 2.0 / samples.len() as f64;
+    (real * scale, imaginary * scale)
+}
+
+fn tone_power(samples: &[f32], frequency_hz: f64, sample_rate_hz: u32) -> f64 {
+    let (real, imaginary) = complex_projection(samples, frequency_hz, sample_rate_hz);
+    real * real + imaginary * imaginary
+}
+
+fn band_power(samples: &[f32], center_hz: f64, half_width_hz: f64, rate: u32) -> f64 {
+    let width = half_width_hz.max(f64::from(rate) / samples.len().max(1) as f64);
+    [-1.0, -0.5, 0.0, 0.5, 1.0]
+        .iter()
+        .map(|offset| tone_power(samples, (center_hz + offset * width).max(0.0), rate))
+        .sum::<f64>()
+        / 5.0
+}
+
+fn dominant_near(samples: &[f32], center_hz: f64, half_width_hz: f64, rate: u32) -> f64 {
+    let width = half_width_hz.max(f64::from(rate) / samples.len().max(1) as f64);
+    (0..=16)
+        .map(|step| center_hz - width + 2.0 * width * step as f64 / 16.0)
+        .filter(|frequency| *frequency > 0.0)
+        .max_by(|left, right| {
+            tone_power(samples, *left, rate).total_cmp(&tone_power(samples, *right, rate))
+        })
+        .unwrap_or(center_hz)
+}
+
+fn phase_at(samples: &[f32], frequency_hz: f64, rate: u32) -> f64 {
+    let (real, imaginary) = complex_projection(samples, frequency_hz, rate);
+    imaginary.atan2(real)
+}
+
+fn wrapped_phase_difference(left: f64, right: f64) -> f64 {
+    ((left - right + PI).rem_euclid(TAU) - PI).abs()
+}
+
+fn modulation_depth(envelope: &[f32], frequency_hz: f64, rate: u32) -> f64 {
+    let dc = envelope
+        .iter()
+        .map(|&sample| f64::from(sample))
+        .sum::<f64>()
+        / envelope.len().max(1) as f64;
+    tone_power(envelope, frequency_hz, rate).sqrt() / dc.abs().max(1.0e-30)
+}
+
+fn power_margin_db(signal: f64, masker: f64) -> f64 {
+    10.0 * (signal.max(1.0e-30) / masker.max(1.0e-30)).log10()
+}
+
+fn db_to_linear(db: f64) -> f64 {
+    10.0_f64.powf(db / 20.0)
+}
+
+fn linear_to_db(linear: f64) -> f64 {
+    20.0 * linear.max(1.0e-30).log10()
+}
+
+fn stem_receipt(channels: &[Vec<f32>]) -> StemReceipt {
+    let channel_sha256 = channels
+        .iter()
+        .map(|channel| samples_sha256(channel))
+        .collect();
+    StemReceipt {
+        sha256: channels_sha256(channels),
+        channel_sha256,
+        sample_peak_linear: channels
+            .iter()
+            .flatten()
+            .map(|sample| f64::from(sample.abs()))
+            .fold(0.0, f64::max),
+    }
+}
+
+fn samples_sha256(samples: &[f32]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update((samples.len() as u64).to_le_bytes());
+    for sample in samples {
+        hasher.update(sample.to_bits().to_le_bytes());
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+fn channels_sha256(channels: &[Vec<f32>]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update((channels.len() as u64).to_le_bytes());
+    for channel in channels {
+        hasher.update((channel.len() as u64).to_le_bytes());
+        for sample in channel {
+            hasher.update(sample.to_bits().to_le_bytes());
+        }
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+fn canonical_sha256<T: Serialize>(value: &T) -> Result<String, String> {
+    let mut json = serde_json::to_value(value)
+        .map_err(|error| format!("canonical_serialization_failed:{error}"))?;
+    canonicalize(&mut json);
+    let bytes = serde_json::to_vec(&json)
+        .map_err(|error| format!("canonical_serialization_failed:{error}"))?;
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn canonicalize(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Number(number) if number.is_f64() => {
+            if let Some(number) = number.as_f64() {
+                *value = serde_json::Value::String(format!("{number:.9}"));
+            }
+        }
+        serde_json::Value::Array(values) => values.iter_mut().for_each(canonicalize),
+        serde_json::Value::Object(values) => values.values_mut().for_each(canonicalize),
+        _ => {}
+    }
+}
+
+fn receipt_sha256(receipt: &EnvironmentalMixReceipt) -> Result<String, String> {
+    let mut unsigned = receipt.clone();
+    unsigned.receipt_sha256.clear();
+    canonical_sha256(&unsigned)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_rain_length() {
-        let (samples, _) = generate_soundscape(SoundscapeType::Rain, 44100, 1.0, 0.5, 42);
-        assert_eq!(samples.len(), 44100);
+    fn sine(frequency: f64, amplitude: f64, rate: u32, frames: usize, phase: f64) -> Vec<f32> {
+        (0..frames)
+            .map(|frame| {
+                (amplitude * (TAU * frequency * frame as f64 / f64::from(rate) + phase).sin())
+                    as f32
+            })
+            .collect()
+    }
+
+    fn binaural_config(frames: usize) -> EnvironmentalMixConfig {
+        EnvironmentalMixConfig {
+            schema_version: ENVIRONMENTAL_MIX_SCHEMA.into(),
+            source: EnvironmentalSource {
+                kind: EnvironmentalKind::Rain,
+                source_id: "rain-default".into(),
+                source_version: PROCEDURAL_SOURCE_VERSION.into(),
+                seed: 42,
+            },
+            sample_rate_hz: 48_000,
+            start_frame: 0,
+            frame_count: frames,
+            carrier_gain_db: 0.0,
+            bed_gain_db: -30.0,
+            true_peak_ceiling_dbtp: -1.0,
+            channel_map: vec!["left_ear".into(), "right_ear".into()],
+            bed_routes: vec![
+                BedRoute {
+                    source_channel: 0,
+                    output_channel: 0,
+                    gain_db: 0.0,
+                },
+                BedRoute {
+                    source_channel: 0,
+                    output_channel: 1,
+                    gain_db: 0.0,
+                },
+            ],
+            probes: vec![IntegrityProbe {
+                probe_id: "alpha-binaural".into(),
+                kind: ProbeKind::Binaural,
+                channels: vec![0, 1],
+                carrier_hz: 400.0,
+                secondary_carrier_hz: Some(410.0),
+                modulation_hz: None,
+                spectral_half_width_hz: 1.0,
+                min_spectral_margin_db: 6.0,
+                min_temporal_margin_db: None,
+            }],
+            crossfade: None,
+        }
     }
 
     #[test]
-    fn test_drone_not_silent() {
-        let (_, rms) = generate_soundscape(SoundscapeType::Drone, 44100, 1.0, 0.8, 42);
-        assert!(rms > 0.01);
+    fn procedural_render_is_pause_seek_and_chunk_invariant() {
+        let whole = render_environmental(EnvironmentalKind::Forest, 48_000, 0, 4096, 17);
+        let mut chunked = render_environmental(EnvironmentalKind::Forest, 48_000, 0, 1537, 17);
+        chunked.extend(render_environmental(
+            EnvironmentalKind::Forest,
+            48_000,
+            1537,
+            2559,
+            17,
+        ));
+        assert_eq!(whole, chunked);
+        assert_eq!(
+            &whole[2048..],
+            render_environmental(EnvironmentalKind::Forest, 48_000, 2048, 2048, 17)
+        );
     }
 
     #[test]
-    fn test_singing_bowls() {
-        let (samples, _) = generate_soundscape(SoundscapeType::SingingBowls, 44100, 0.5, 0.5, 42);
-        assert!(!samples.is_empty());
+    fn all_approved_kinds_are_deterministic_and_distinct() {
+        let kinds = [
+            EnvironmentalKind::Rain,
+            EnvironmentalKind::Forest,
+            EnvironmentalKind::Stream,
+            EnvironmentalKind::Ocean,
+            EnvironmentalKind::Wind,
+            EnvironmentalKind::Fire,
+            EnvironmentalKind::Night,
+        ];
+        let hashes: HashSet<_> = kinds
+            .iter()
+            .map(|&kind| {
+                let first = render_environmental(kind, 48_000, 123, 512, 99);
+                let second = render_environmental(kind, 48_000, 123, 512, 99);
+                assert_eq!(first, second);
+                samples_sha256(&first)
+            })
+            .collect();
+        assert_eq!(hashes.len(), kinds.len());
+    }
+
+    #[test]
+    fn binaural_mix_preserves_carrier_and_emits_replayable_receipt() {
+        let frames = 48_000;
+        let carrier = vec![
+            sine(400.0, 0.25, 48_000, frames, 0.2),
+            sine(410.0, 0.25, 48_000, frames, 0.2),
+        ];
+        let config = binaural_config(frames);
+        let first = mix_environmental_soundscape(&carrier, &config).unwrap();
+        let second = mix_environmental_soundscape(&carrier, &config).unwrap();
+        assert!(first.receipt.passed, "{:?}", first.receipt.violations);
+        assert!(verify_environmental_mix_receipt(&first.receipt));
+        assert_eq!(first.output_channels, second.output_channels);
+        assert_eq!(first.receipt, second.receipt);
+        assert_eq!(first.receipt.probes[0].carrier_frequency_drift_hz, 0.0);
+        assert!(first.receipt.probes[0].interaural_phase_drift_rad.unwrap() < 1.0e-6);
+        assert_eq!(
+            first.receipt.boundary,
+            "not_audibility_efficacy_unchanged_impact_or_hardware_evidence"
+        );
+    }
+
+    #[test]
+    fn isochronic_modulation_survives_separate_bus_sum() {
+        let rate = 48_000;
+        let frames = rate as usize;
+        let carrier: Vec<f32> = (0..frames)
+            .map(|frame| {
+                let t = frame as f64 / f64::from(rate);
+                (0.22 * (TAU * 340.0 * t).sin() * (0.5 + 0.5 * (TAU * 10.0 * t).sin())) as f32
+            })
+            .collect();
+        let mut config = binaural_config(frames);
+        config.channel_map = vec!["mono".into()];
+        config.bed_routes.truncate(1);
+        config.probes = vec![IntegrityProbe {
+            probe_id: "alpha-isochronic".into(),
+            kind: ProbeKind::Isochronic,
+            channels: vec![0],
+            carrier_hz: 340.0,
+            secondary_carrier_hz: None,
+            modulation_hz: Some(10.0),
+            spectral_half_width_hz: 1.0,
+            min_spectral_margin_db: 6.0,
+            min_temporal_margin_db: Some(6.0),
+        }];
+        let outcome = mix_environmental_soundscape(&[carrier], &config).unwrap();
+        assert!(outcome.receipt.passed, "{:?}", outcome.receipt.probes);
+        let observation = &outcome.receipt.probes[0];
+        assert_eq!(observation.modulation_rate_drift_hz, Some(0.0));
+        assert!(observation.modulation_depth_relative_error.unwrap() < 1.0e-5);
+    }
+
+    #[test]
+    fn peak_or_masking_failure_returns_no_composite() {
+        let frames = 48_000;
+        let carrier = vec![
+            sine(400.0, 0.7, 48_000, frames, 0.0),
+            sine(410.0, 0.7, 48_000, frames, 0.0),
+        ];
+        let mut config = binaural_config(frames);
+        config.bed_gain_db = 0.0;
+        config.true_peak_ceiling_dbtp = -6.0;
+        let outcome = mix_environmental_soundscape(&carrier, &config).unwrap();
+        assert!(!outcome.receipt.passed);
+        assert!(outcome.output_channels.is_empty());
+        assert!(outcome.environmental_channels.is_empty());
+        assert!(!outcome.receipt.violations.is_empty());
+        assert!(verify_environmental_mix_receipt(&outcome.receipt));
+    }
+
+    #[test]
+    fn explicit_multichannel_routes_do_not_change_unrouted_channels() {
+        let frames = 4096;
+        let carrier = vec![
+            sine(220.0, 0.1, 48_000, frames, 0.0),
+            sine(230.0, 0.1, 48_000, frames, 0.1),
+            sine(240.0, 0.1, 48_000, frames, 0.2),
+            sine(250.0, 0.1, 48_000, frames, 0.3),
+        ];
+        let mut config = binaural_config(frames);
+        config.channel_map = vec![
+            "fl".into(),
+            "fr".into(),
+            "body_left".into(),
+            "body_right".into(),
+        ];
+        config.bed_routes = vec![BedRoute {
+            source_channel: 0,
+            output_channel: 2,
+            gain_db: -12.0,
+        }];
+        config.probes = [220.0, 230.0, 240.0, 250.0]
+            .into_iter()
+            .enumerate()
+            .map(|(channel, frequency)| IntegrityProbe {
+                probe_id: format!("generic-channel-{channel}"),
+                kind: ProbeKind::Generic,
+                channels: vec![channel],
+                carrier_hz: frequency,
+                secondary_carrier_hz: None,
+                modulation_hz: None,
+                spectral_half_width_hz: 4.0,
+                min_spectral_margin_db: 6.0,
+                min_temporal_margin_db: None,
+            })
+            .collect();
+        let outcome = mix_environmental_soundscape(&carrier, &config).unwrap();
+        assert!(outcome.receipt.passed, "{:?}", outcome.receipt.violations);
+        assert_eq!(outcome.output_channels[0], carrier[0]);
+        assert_eq!(outcome.output_channels[1], carrier[1]);
+        assert_eq!(outcome.output_channels[3], carrier[3]);
+        assert!(
+            outcome.environmental_channels[0]
+                .iter()
+                .all(|sample| *sample == 0.0)
+        );
+    }
+
+    #[test]
+    fn crossfade_is_absolute_frame_deterministic() {
+        let frames = 8192;
+        let carrier = vec![sine(300.0, 0.1, 48_000, frames, 0.0)];
+        let mut config = binaural_config(frames);
+        config.channel_map = vec!["mono".into()];
+        config.bed_routes.truncate(1);
+        config.probes = vec![IntegrityProbe {
+            probe_id: "generic".into(),
+            kind: ProbeKind::Generic,
+            channels: vec![0],
+            carrier_hz: 300.0,
+            secondary_carrier_hz: None,
+            modulation_hz: None,
+            spectral_half_width_hz: 4.0,
+            min_spectral_margin_db: 0.0,
+            min_temporal_margin_db: None,
+        }];
+        config.crossfade = Some(EnvironmentalCrossfade {
+            previous_source: EnvironmentalSource {
+                kind: EnvironmentalKind::Ocean,
+                source_id: "ocean-default".into(),
+                source_version: PROCEDURAL_SOURCE_VERSION.into(),
+                seed: 3,
+            },
+            start_frame: 1024,
+            frame_count: 4096,
+        });
+        let first = mix_environmental_soundscape(&carrier, &config).unwrap();
+        let second = mix_environmental_soundscape(&carrier, &config).unwrap();
+        assert_eq!(first.environmental_channels, second.environmental_channels);
+        assert_eq!(first.receipt.environmental, second.receipt.environmental);
+        assert_ne!(
+            first.receipt.current_source_sha256,
+            first.receipt.previous_source_sha256.clone().unwrap()
+        );
+
+        let mut first_segment_config = config.clone();
+        first_segment_config.frame_count = 4096;
+        let first_segment =
+            mix_environmental_soundscape(&[carrier[0][..4096].to_vec()], &first_segment_config)
+                .unwrap();
+        let mut resumed_config = config;
+        resumed_config.start_frame = 4096;
+        resumed_config.frame_count = 4096;
+        let resumed =
+            mix_environmental_soundscape(&[carrier[0][4096..].to_vec()], &resumed_config).unwrap();
+        assert!(first_segment.receipt.passed && resumed.receipt.passed);
+        let mut chunked_bed = first_segment.environmental_channels[0].clone();
+        chunked_bed.extend(&resumed.environmental_channels[0]);
+        assert_eq!(first.environmental_channels[0], chunked_bed);
+    }
+
+    #[test]
+    fn malformed_or_non_finite_requests_fail_before_output() {
+        let mut config = binaural_config(128);
+        config.channel_map[1] = "left_ear".into();
+        let error =
+            mix_environmental_soundscape(&[vec![0.0; 128], vec![0.0; 128]], &config).unwrap_err();
+        assert_eq!(error, "duplicate_channel_label");
+
+        let mut config = binaural_config(128);
+        let mut carrier = vec![vec![0.0; 128], vec![0.0; 128]];
+        carrier[0][4] = f32::NAN;
+        let error = mix_environmental_soundscape(&carrier, &config).unwrap_err();
+        assert_eq!(error, "carrier_contains_non_finite_sample");
+
+        config.source.source_version = "unknown".into();
+        let error =
+            mix_environmental_soundscape(&[vec![0.0; 128], vec![0.0; 128]], &config).unwrap_err();
+        assert!(error.starts_with("unsupported_source_version:"));
+
+        let mut config = binaural_config(128);
+        config.carrier_gain_db = -3.0;
+        let error =
+            mix_environmental_soundscape(&[vec![0.1; 128], vec![0.1; 128]], &config).unwrap_err();
+        assert_eq!(error, "carrier_gain_db_must_be_zero_in_v1");
+    }
+
+    #[test]
+    fn compatibility_preview_has_no_hidden_peak_normalisation() {
+        let (quiet, quiet_rms) = generate_soundscape(SoundscapeType::Rain, 48_000, 0.25, 0.2, 42);
+        let (loud, loud_rms) = generate_soundscape(SoundscapeType::Rain, 48_000, 0.25, 0.4, 42);
+        assert_eq!(quiet.len(), 12_000);
+        assert!(loud_rms > quiet_rms * 1.99);
+        for (&quiet_sample, &loud_sample) in quiet.iter().zip(&loud) {
+            assert!((f64::from(loud_sample) - 2.0 * f64::from(quiet_sample)).abs() < 1.0e-7);
+        }
+    }
+
+    #[test]
+    fn matrix_of_rates_kinds_seeds_and_levels_preserves_declared_carriers() {
+        for rate in [8_000_u32, 44_100, 48_000, 96_000] {
+            let frames = (rate / 4) as usize;
+            let carrier = vec![
+                sine(400.0, 0.15, rate, frames, 0.4),
+                sine(410.0, 0.15, rate, frames, 0.4),
+            ];
+            for (kind, seed, bed_gain_db) in [
+                (EnvironmentalKind::Rain, 0, -42.0),
+                (EnvironmentalKind::Stream, 42, -36.0),
+                (EnvironmentalKind::Night, u64::MAX, -30.0),
+            ] {
+                let mut config = binaural_config(frames);
+                config.sample_rate_hz = rate;
+                config.source.kind = kind;
+                config.source.seed = seed;
+                config.bed_gain_db = bed_gain_db;
+                config.probes[0].spectral_half_width_hz = 4.0;
+                let outcome = mix_environmental_soundscape(&carrier, &config).unwrap();
+                assert!(
+                    outcome.receipt.passed,
+                    "rate={rate} kind={kind:?} seed={seed} violations={:?}",
+                    outcome.receipt.violations
+                );
+                assert!(verify_environmental_mix_receipt(&outcome.receipt));
+            }
+        }
     }
 }

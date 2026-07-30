@@ -16,6 +16,11 @@ use fluctara_audio::isochronic::IsochronicGenerator;
 use fluctara_audio::mixer::{CarrierConfig, MixerConfig, MultiCarrierMixer};
 use fluctara_audio::noise::{NoiseColor, NoiseGenerator};
 use fluctara_audio::quality::{QualityConfig, analyze_quality};
+use fluctara_audio::soundscape::{
+    BedRoute, ENVIRONMENTAL_MIX_SCHEMA, EnvironmentalKind, EnvironmentalMixConfig,
+    EnvironmentalSource, IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind,
+    mix_environmental_soundscape,
+};
 use fluctara_audio::spatial::{Position3D, SpatialProcessor};
 
 fn bench_binaural_1s(c: &mut Criterion) {
@@ -130,6 +135,66 @@ fn bench_audio_quality_1s_48000(c: &mut Criterion) {
     });
 }
 
+fn bench_environmental_mix_1s_48000(c: &mut Criterion) {
+    let sample_rate = 48_000;
+    let frames = sample_rate as usize;
+    let carrier = vec![
+        (0..frames)
+            .map(|frame| {
+                (0.2 * (std::f64::consts::TAU * 400.0 * frame as f64 / 48_000.0).sin()) as f32
+            })
+            .collect::<Vec<_>>(),
+        (0..frames)
+            .map(|frame| {
+                (0.2 * (std::f64::consts::TAU * 410.0 * frame as f64 / 48_000.0).sin()) as f32
+            })
+            .collect::<Vec<_>>(),
+    ];
+    let config = EnvironmentalMixConfig {
+        schema_version: ENVIRONMENTAL_MIX_SCHEMA.into(),
+        source: EnvironmentalSource {
+            kind: EnvironmentalKind::Rain,
+            source_id: "benchmark-rain".into(),
+            source_version: PROCEDURAL_SOURCE_VERSION.into(),
+            seed: 42,
+        },
+        sample_rate_hz: sample_rate,
+        start_frame: 0,
+        frame_count: frames,
+        carrier_gain_db: 0.0,
+        bed_gain_db: -36.0,
+        true_peak_ceiling_dbtp: -1.0,
+        channel_map: vec!["left_ear".into(), "right_ear".into()],
+        bed_routes: vec![
+            BedRoute {
+                source_channel: 0,
+                output_channel: 0,
+                gain_db: 0.0,
+            },
+            BedRoute {
+                source_channel: 0,
+                output_channel: 1,
+                gain_db: 0.0,
+            },
+        ],
+        probes: vec![IntegrityProbe {
+            probe_id: "benchmark-binaural".into(),
+            kind: ProbeKind::Binaural,
+            channels: vec![0, 1],
+            carrier_hz: 400.0,
+            secondary_carrier_hz: Some(410.0),
+            modulation_hz: None,
+            spectral_half_width_hz: 1.0,
+            min_spectral_margin_db: 6.0,
+            min_temporal_margin_db: None,
+        }],
+        crossfade: None,
+    };
+    c.bench_function("environmental_mix_1s_48000", |b| {
+        b.iter(|| mix_environmental_soundscape(&carrier, &config).unwrap())
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -142,5 +207,6 @@ criterion_group!(
     bench_chaos_modulated_1s,
     bench_cymatics_chladni_256,
     bench_audio_quality_1s_48000,
+    bench_environmental_mix_1s_48000,
 );
 criterion_main!(benches);
