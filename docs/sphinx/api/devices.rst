@@ -17,6 +17,12 @@ Manages the lifecycle of biometric input devices (EEG headsets, HR
 monitors, fNIRS sensors, synthetic test sources). The ``DeviceOrchestrator``
 singleton maintains active connections and streams data to consumers.
 
+The catalogue selects adapter implementations only and is returned with
+``authority: catalogue_only``. It is not capability evidence. Physical REST
+and WebSocket connections require an owner-scoped descriptor recorded through
+the :doc:`capabilities` API. Synthetic devices remain explicitly
+``simulated_unqualified``.
+
 REST Endpoints
 ^^^^^^^^^^^^^^
 

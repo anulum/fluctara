@@ -29,6 +29,15 @@ The ``PersistentEngineMixin`` provides:
 This pattern lets the API layer choose between ephemeral and persistent
 operation based on whether a database is configured.
 
+Capability Discovery
+--------------------
+
+``fluctara.contracts.capability`` is the strict Python mirror of the
+Rust-owned descriptor, discovery-event, negotiation-request, and
+negotiation-result wire contracts. ``fluctara.devices.capability`` provides
+owner-scoped lifecycle persistence and deterministic negotiation through
+``GenericStore`` under the ``device_capability`` engine.
+
 Core Infrastructure
 --------------------
 

@@ -34,6 +34,8 @@ def test_get_catalog() -> None:
     assert len(devices) >= 6
     types = {d["device_type"] for d in devices}
     assert "synthetic_eeg" in types
+    assert r.json()["authority"] == "catalogue_only"
+    assert r.json()["negotiation_required_for_physical"] is True
 
 
 def test_connect_synthetic_eeg() -> None:
@@ -42,6 +44,8 @@ def test_connect_synthetic_eeg() -> None:
     assert r.status_code == 200
     assert r.json()["status"] == "connected"
     assert "device_id" in r.json()
+    assert r.json()["qualification"] == "simulated_unqualified"
+    assert r.json()["capability_device_id"] is None
     mgr = devices_mod._manager
     assert mgr is not None
     mgr.disconnect(r.json()["device_id"])
@@ -51,6 +55,13 @@ def test_connect_unknown_device_returns_400() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/devices/connect", json={"device_type": "nonexistent"})
     assert r.status_code == 400
+
+
+def test_connect_physical_requires_discovered_descriptor() -> None:
+    client = _fresh_client()
+    r = client.post("/api/v1/devices/connect", json={"device_type": "muse_2"})
+    assert r.status_code == 409
+    assert "discovered capability descriptor" in r.json()["detail"]
 
 
 def test_disconnect_returns_200() -> None:

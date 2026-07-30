@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.devices.orchestrator import DeviceOrchestrator
@@ -40,6 +41,8 @@ class ConnectRequest(BaseModel):
     mac_address: str | None = None
     eeg_frequency_hz: float | None = None
     hr_bpm: float | None = None
+    discovery_device_id: str | None = None
+    allow_unqualified_device: bool = False
 
 
 class DisconnectRequest(BaseModel):
@@ -48,14 +51,21 @@ class DisconnectRequest(BaseModel):
 
 @router.get("/catalog")
 def get_catalog() -> Any:
-    return {"devices": _lazy_manager().list_catalog()}
+    return {
+        "authority": "catalogue_only",
+        "negotiation_required_for_physical": True,
+        "devices": _lazy_manager().list_catalog(),
+    }
 
 
 @router.post("/connect")
 def connect_device(
     req: ConnectRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> Any:
+    """Connect a synthetic source or a capability-discovered physical device."""
+
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
@@ -63,6 +73,33 @@ def connect_device(
         dt = DeviceType(req.device_type)
     except ValueError:
         raise HTTPException(400, f"Unknown device type: {req.device_type}") from None
+
+    synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
+    capability_device_id = None
+    if not synthetic:
+        from fluctara.devices.capability import (
+            CapabilityDiscoveryService,
+            CapabilityNotFoundError,
+            CapabilityUnavailableError,
+        )
+
+        if req.discovery_device_id is None:
+            raise HTTPException(
+                status_code=409,
+                detail="physical devices require a discovered capability descriptor",
+            )
+        try:
+            descriptor = CapabilityDiscoveryService(db).require_connectable(
+                user_id,
+                req.discovery_device_id,
+                dt.value,
+                allow_unqualified_device=req.allow_unqualified_device,
+            )
+        except CapabilityNotFoundError:
+            raise HTTPException(status_code=404, detail="capability device not found") from None
+        except CapabilityUnavailableError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        capability_device_id = descriptor.descriptor_id
 
     eeg_cfg = None
     if req.eeg_frequency_hz is not None:
@@ -80,6 +117,7 @@ def connect_device(
             eeg_config=eeg_cfg,
             hr_config=hr_cfg,
             owner=user_id,
+            capability_device_id=capability_device_id,
         )
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from None

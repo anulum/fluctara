@@ -76,6 +76,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/evs
    api/scpn
    api/devices
+   api/capabilities
    api/sessions
    api/analytics
    api/intelligence

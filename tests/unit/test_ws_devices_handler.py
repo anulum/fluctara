@@ -100,6 +100,20 @@ def test_connect_unknown_type_returns_error() -> None:
     assert start_drain is False
 
 
+def test_connect_physical_requires_discovered_descriptor() -> None:
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
+    responses, start_drain = _handle_action(
+        mgr,
+        "alice",
+        {"action": "connect", "device_type": "muse_2"},
+        set(),
+    )
+    assert responses[0]["type"] == "error"
+    assert "discovered capability descriptor" in responses[0]["msg"]
+    assert start_drain is False
+
+
 def test_connect_manager_error_returns_error() -> None:
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)

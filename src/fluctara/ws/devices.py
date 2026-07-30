@@ -40,6 +40,7 @@ def _handle_action(
     user_id: str,
     msg: dict[str, Any],
     owned_device_ids: set[str],
+    capability_service: object | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Dispatch one client message to the (owner-scoped) manager.
 
@@ -61,6 +62,35 @@ def _handle_action(
             dt = DeviceType(raw_type)
         except ValueError:
             return [{"type": "error", "msg": f"Unknown device: {raw_type}"}], False
+        synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
+        capability_device_id = None
+        if not synthetic:
+            from fluctara.devices.capability import (
+                CapabilityDiscoveryService,
+                CapabilityNotFoundError,
+                CapabilityUnavailableError,
+            )
+
+            discovery_device_id = msg.get("discovery_device_id")
+            if not isinstance(discovery_device_id, str) or not discovery_device_id:
+                return [
+                    {
+                        "type": "error",
+                        "msg": "physical devices require a discovered capability descriptor",
+                    }
+                ], False
+            if not isinstance(capability_service, CapabilityDiscoveryService):
+                return [{"type": "error", "msg": "capability service unavailable"}], False
+            try:
+                descriptor = capability_service.require_connectable(
+                    user_id,
+                    discovery_device_id,
+                    dt.value,
+                    allow_unqualified_device=bool(msg.get("allow_unqualified_device", False)),
+                )
+            except (CapabilityNotFoundError, CapabilityUnavailableError) as exc:
+                return [{"type": "error", "msg": str(exc)}], False
+            capability_device_id = descriptor.descriptor_id
         eeg_cfg = (
             SyntheticEEGConfig(frequency_hz=msg["eeg_frequency_hz"])
             if msg.get("eeg_frequency_hz") is not None
@@ -75,6 +105,7 @@ def _handle_action(
                 eeg_config=eeg_cfg,
                 hr_config=hr_cfg,
                 owner=user_id,
+                capability_device_id=capability_device_id,
             )
         except (RuntimeError, ValueError) as exc:
             return [{"type": "error", "msg": str(exc)}], False
@@ -127,7 +158,20 @@ async def devices_stream(ws: WebSocket) -> None:
     try:
         while True:
             msg = await ws.receive_json()
-            responses, start_drain = _handle_action(mgr, user_id, msg, owned_device_ids)
+            from fluctara.db.engine import get_session
+            from fluctara.devices.capability import CapabilityDiscoveryService
+
+            db = get_session()
+            try:
+                responses, start_drain = _handle_action(
+                    mgr,
+                    user_id,
+                    msg,
+                    owned_device_ids,
+                    CapabilityDiscoveryService(db),
+                )
+            finally:
+                db.close()
             for response in responses:
                 await ws.send_json(response)
             if start_drain and (drain_task is None or drain_task.done()):

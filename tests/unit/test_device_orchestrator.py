@@ -34,6 +34,7 @@ def test_list_catalog_returns_all() -> None:
     types = {d["device_type"] for d in catalog}
     for dt in DeviceType:
         assert dt.value in types
+    assert all(item["authority"] == "catalogue_only" for item in catalog)
 
 
 def test_connect_disconnect_synthetic() -> None:
@@ -41,6 +42,8 @@ def test_connect_disconnect_synthetic() -> None:
     result = mgr.connect(DeviceType.SYNTHETIC_EEG)
     assert result["status"] == "connected"
     assert "device_id" in result
+    assert result["qualification"] == "simulated_unqualified"
+    assert result["capability_device_id"] is None
 
     mgr.disconnect(result["device_id"])
     assert result["device_id"] not in mgr.status()["connections"]
@@ -171,8 +174,15 @@ def test_connect_disconnect_hardware_adapter(monkeypatch: pytest.MonkeyPatch) ->
         "fluctara.devices.orchestrator.BrainFlowAdapter",
         MagicMock(return_value=fake_adapter),
     )
-    result = mgr.connect(DeviceType.MUSE_2, serial_port="/dev/ttyUSB0", owner="alice")
+    result = mgr.connect(
+        DeviceType.MUSE_2,
+        serial_port="/dev/ttyUSB0",
+        owner="alice",
+        capability_device_id="device_alpha",
+    )
     assert result["status"] == "connected"
+    assert result["qualification"] == "discovered"
+    assert result["capability_device_id"] == "device_alpha"
     fake_adapter.connect.assert_called_once()
     fake_adapter.start_stream.assert_called_once()
 

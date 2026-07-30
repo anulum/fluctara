@@ -8,7 +8,7 @@
 
 //! Shared actuation, delivery, configuration, error, score, frame, and time contracts.
 //!
-//! [`actuation`], [`delivery`], [`frame`], and [`time`] define versioned interchange data; the
+//! [`actuation`], [`capability`], [`delivery`], [`frame`], and [`time`] define versioned interchange data; the
 //! older score/session types remain compatibility contracts for the text engine.
 //! Validation enforces structural invariants, bounds, finite values, declared
 //! time/source relationships, deterministic actuation schedules, and fail-closed
@@ -21,6 +21,8 @@
 
 /// Versioned actuation-intent and deterministic intervention-IR contracts.
 pub mod actuation;
+/// Versioned device-capability discovery and negotiation contracts.
+pub mod capability;
 pub mod config;
 /// Versioned per-channel delivery and synchronisation evidence.
 pub mod delivery;

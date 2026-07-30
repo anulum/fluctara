@@ -41,6 +41,7 @@ class DeviceConnection:
     samples_received: int = 0
     last_sample_time: float | None = None
     owner: str | None = None
+    capability_device_id: str | None = None
 
 
 class DeviceOrchestrator:
@@ -80,6 +81,7 @@ class DeviceOrchestrator:
                 "eeg_channels": list(info.eeg_channels),
                 "sample_rate": info.sample_rate,
                 "display_name": info.display_name,
+                "authority": "catalogue_only",
             }
             for info in DEVICE_CATALOG.values()
         ]
@@ -92,6 +94,7 @@ class DeviceOrchestrator:
         eeg_config: SyntheticEEGConfig | None = None,
         hr_config: SyntheticHRConfig | None = None,
         owner: str | None = None,
+        capability_device_id: str | None = None,
     ) -> dict[str, Any]:
         """Connect a device and route its stream into the pipelines.
 
@@ -107,7 +110,11 @@ class DeviceOrchestrator:
         if info is None:
             raise ValueError(f"Unknown device type: {device_type}")
 
-        conn = DeviceConnection(device_info=info, owner=owner)
+        conn = DeviceConnection(
+            device_info=info,
+            owner=owner,
+            capability_device_id=capability_device_id,
+        )
 
         if device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR):
             if device_type == DeviceType.SYNTHETIC_EEG:
@@ -132,6 +139,12 @@ class DeviceOrchestrator:
             "device_id": conn.device_id,
             "device_type": device_type.value,
             "status": "connected",
+            "capability_device_id": capability_device_id,
+            "qualification": (
+                "simulated_unqualified"
+                if device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
+                else "discovered"
+            ),
         }
 
     def disconnect(self, device_id: str, owner: str | None = None) -> None:
@@ -172,6 +185,7 @@ class DeviceOrchestrator:
                     "samples_received": conn.samples_received,
                     "last_sample_time": conn.last_sample_time,
                     "connected_at": conn.connected_at,
+                    "capability_device_id": conn.capability_device_id,
                 }
         return {"connections": connections}
 

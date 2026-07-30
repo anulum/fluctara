@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.capability.v1.schema.json",
+  "title": "Fluctara Capability Discovery v1",
+  "description": "Observed device descriptors, discovery events, negotiation requests, and negotiation results. Model names are metadata, not capability authority.",
+  "oneOf": [
+    {"$ref": "#/$defs/descriptor"},
+    {"$ref": "#/$defs/event"},
+    {"$ref": "#/$defs/request"},
+    {"$ref": "#/$defs/result"}
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$"
+    },
+    "timestamp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "authority": {
+      "enum": [
+        "measured",
+        "device_reported",
+        "adapter_reported",
+        "replay",
+        "simulated",
+        "unavailable"
+      ]
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime_device_id", "unknown_device"],
+      "properties": {
+        "runtime_device_id": {"$ref": "#/$defs/identifier"},
+        "manufacturer": {"type": ["string", "null"], "minLength": 1, "maxLength": 128},
+        "model_name": {"type": ["string", "null"], "minLength": 1, "maxLength": 128},
+        "hardware_revision": {"type": ["string", "null"]},
+        "firmware_version": {"type": ["string", "null"]},
+        "application_version": {"type": ["string", "null"]},
+        "catalogue_type": {
+          "anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]
+        },
+        "unknown_device": {"type": "boolean"}
+      }
+    },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["permission_id", "state", "scope", "observed_at_ns"],
+      "properties": {
+        "permission_id": {"$ref": "#/$defs/identifier"},
+        "state": {"enum": ["granted", "denied", "prompt_required", "unavailable"]},
+        "scope": {"type": "string", "minLength": 1, "maxLength": 128},
+        "observed_at_ns": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transport_id",
+        "kind",
+        "protocol",
+        "bidirectional",
+        "encrypted",
+        "authority"
+      ],
+      "properties": {
+        "transport_id": {"$ref": "#/$defs/identifier"},
+        "kind": {
+          "enum": [
+            "usb",
+            "serial",
+            "ble",
+            "wifi",
+            "local_api",
+            "cloud_api",
+            "file",
+            "replay",
+            "synthetic",
+            "other"
+          ]
+        },
+        "protocol": {"type": "string", "minLength": 1, "maxLength": 128},
+        "bidirectional": {"type": "boolean"},
+        "encrypted": {"type": "boolean"},
+        "authority": {"$ref": "#/$defs/authority"}
+      }
+    },
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channel_id",
+        "role",
+        "modality_id",
+        "site_ids",
+        "rate",
+        "formats",
+        "clock",
+        "transport_ids",
+        "permission_ids",
+        "telemetry",
+        "calibration",
+        "limits",
+        "qualification_state",
+        "degraded_mode_ids"
+      ],
+      "properties": {
+        "channel_id": {"$ref": "#/$defs/identifier"},
+        "role": {"enum": ["sensor", "actuator"]},
+        "modality_id": {"$ref": "#/$defs/identifier"},
+        "site_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "rate": {"type": "object"},
+        "formats": {"type": "array", "minItems": 1, "maxItems": 32},
+        "clock": {"type": "object"},
+        "transport_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "permission_ids": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "telemetry": {"type": "array", "maxItems": 64},
+        "calibration": {"type": "object"},
+        "limits": {"type": "array", "maxItems": 64},
+        "qualification_state": {
+          "enum": [
+            "passive_read_only",
+            "qualified_output",
+            "constrained_output",
+            "unqualified_output"
+          ]
+        },
+        "degraded_mode_ids": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        }
+      }
+    },
+    "descriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "descriptor_id",
+        "revision",
+        "observed_at_ns",
+        "identity",
+        "state",
+        "authority",
+        "permissions",
+        "transports",
+        "channels",
+        "degraded_modes"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.capability-descriptor.v1"},
+        "descriptor_id": {"$ref": "#/$defs/identifier"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "observed_at_ns": {"$ref": "#/$defs/timestamp"},
+        "identity": {"$ref": "#/$defs/identity"},
+        "state": {
+          "enum": [
+            "present",
+            "degraded",
+            "permission_lost",
+            "firmware_drift",
+            "disconnected",
+            "unavailable"
+          ]
+        },
+        "authority": {"$ref": "#/$defs/authority"},
+        "permissions": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/permission"}
+        },
+        "transports": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {"$ref": "#/$defs/transport"}
+        },
+        "channels": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {"$ref": "#/$defs/channel"}
+        },
+        "degraded_modes": {"type": "array", "maxItems": 64}
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "event_id",
+        "device_id",
+        "revision",
+        "observed_at_ns",
+        "event_type"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.capability-event.v1"},
+        "event_id": {"$ref": "#/$defs/identifier"},
+        "device_id": {"$ref": "#/$defs/identifier"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "observed_at_ns": {"$ref": "#/$defs/timestamp"},
+        "event_type": {
+          "enum": [
+            "hot_plugged",
+            "permission_lost",
+            "firmware_drift",
+            "disconnected",
+            "reconnected"
+          ]
+        },
+        "permission_id": {
+          "anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]
+        },
+        "firmware_version": {"type": ["string", "null"]},
+        "reason": {"type": ["string", "null"], "minLength": 1, "maxLength": 512},
+        "descriptor": {
+          "anyOf": [{"$ref": "#/$defs/descriptor"}, {"type": "null"}]
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "request_id",
+        "device_id",
+        "descriptor_revision",
+        "allow_partial",
+        "requirements"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.capability-negotiation-request.v1"},
+        "request_id": {"$ref": "#/$defs/identifier"},
+        "device_id": {"$ref": "#/$defs/identifier"},
+        "descriptor_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "allow_partial": {"type": "boolean"},
+        "requirements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {"type": "object"}
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "negotiation_id",
+        "request_id",
+        "device_id",
+        "descriptor_id",
+        "descriptor_revision",
+        "descriptor_sha256",
+        "negotiated_at_ns",
+        "complete",
+        "selections",
+        "rejections"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.capability-negotiation-result.v1"},
+        "negotiation_id": {"$ref": "#/$defs/identifier"},
+        "request_id": {"$ref": "#/$defs/identifier"},
+        "device_id": {"$ref": "#/$defs/identifier"},
+        "descriptor_id": {"$ref": "#/$defs/identifier"},
+        "descriptor_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "descriptor_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "negotiated_at_ns": {"$ref": "#/$defs/timestamp"},
+        "complete": {"type": "boolean"},
+        "selections": {"type": "array", "maxItems": 256},
+        "rejections": {"type": "array", "maxItems": 256}
+      }
+    }
+  }
+}

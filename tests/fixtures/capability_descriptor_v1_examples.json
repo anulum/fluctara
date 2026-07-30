@@ -1,0 +1,347 @@
+{
+  "known": {
+    "schema": "fluctara.capability-descriptor.v1",
+    "descriptor_id": "device_alpha",
+    "revision": 1,
+    "observed_at_ns": 1700000000000000000,
+    "identity": {
+      "runtime_device_id": "device_alpha",
+      "manufacturer": "Example Instruments",
+      "model_name": "Marketing SuperDevice 9000",
+      "hardware_revision": "A1",
+      "firmware_version": "1.2.3",
+      "application_version": "2.0.0",
+      "catalogue_type": "muse_2",
+      "unknown_device": false
+    },
+    "state": "present",
+    "authority": "measured",
+    "permissions": [
+      {
+        "permission_id": "eeg.read",
+        "state": "granted",
+        "scope": "bluetooth sensor input",
+        "observed_at_ns": 1700000000000000000
+      },
+      {
+        "permission_id": "haptic.write",
+        "state": "granted",
+        "scope": "bounded haptic output",
+        "observed_at_ns": 1700000000000000000
+      }
+    ],
+    "transports": [
+      {
+        "transport_id": "ble.primary",
+        "kind": "ble",
+        "protocol": "gatt-v1",
+        "bidirectional": true,
+        "encrypted": true,
+        "authority": "adapter_reported"
+      }
+    ],
+    "channels": [
+      {
+        "channel_id": "eeg.raw",
+        "role": "sensor",
+        "modality_id": "eeg",
+        "site_ids": ["forehead"],
+        "rate": {
+          "minimum_hz": 128.0,
+          "maximum_hz": 256.0,
+          "preferred_hz": 256.0,
+          "supported_hz": [128.0, 256.0]
+        },
+        "formats": [
+          {
+            "format_id": "f32.le",
+            "media_type": "application/vnd.fluctara.samples",
+            "sample_type": "float32",
+            "channel_count": 4,
+            "byte_order": "little_endian",
+            "layout": "channel-major"
+          }
+        ],
+        "clock": {
+          "clock_id": "clock.device",
+          "domain": "device.monotonic",
+          "synchronization": "host_aligned",
+          "resolution_ns": 1000,
+          "maximum_error_ns": 5000000,
+          "drift_ppm": 20.0,
+          "authority": "measured"
+        },
+        "transport_ids": ["ble.primary"],
+        "permission_ids": ["eeg.read"],
+        "telemetry": [
+          {
+            "telemetry_id": "battery.percent",
+            "quantity": "battery_fraction",
+            "unit": "percent",
+            "available": true,
+            "authority": "device_reported",
+            "rate": {
+              "minimum_hz": 0.1,
+              "maximum_hz": 1.0,
+              "preferred_hz": 0.2,
+              "supported_hz": [0.2]
+            }
+          }
+        ],
+        "calibration": {
+          "state": "current",
+          "calibration_id": "cal.eeg.2026",
+          "observed_at_ns": 1699999999000000000,
+          "expires_at_ns": 1800000000000000000,
+          "authority": "measured",
+          "source_ref": "local-calibration-record:alpha"
+        },
+        "limits": [
+          {
+            "limit_id": "eeg.input",
+            "quantity": "input_voltage",
+            "unit": "microvolt",
+            "minimum": -500.0,
+            "maximum": 500.0,
+            "certainty": "empirical_local_bound",
+            "source_ref": "bench:alpha-2026"
+          }
+        ],
+        "qualification_state": "passive_read_only",
+        "degraded_mode_ids": []
+      },
+      {
+        "channel_id": "haptic.amplitude",
+        "role": "actuator",
+        "modality_id": "haptic",
+        "site_ids": ["wrist"],
+        "rate": {
+          "minimum_hz": 1.0,
+          "maximum_hz": 50.0,
+          "preferred_hz": 20.0,
+          "supported_hz": [10.0, 20.0, 50.0]
+        },
+        "formats": [
+          {
+            "format_id": "u8.scalar",
+            "media_type": "application/octet-stream",
+            "sample_type": "uint8",
+            "channel_count": 1,
+            "byte_order": "not_applicable",
+            "layout": "amplitude"
+          }
+        ],
+        "clock": {
+          "clock_id": "clock.host",
+          "domain": "host.monotonic",
+          "synchronization": "host_aligned",
+          "resolution_ns": 1000,
+          "maximum_error_ns": 1000000,
+          "drift_ppm": 2.0,
+          "authority": "measured"
+        },
+        "transport_ids": ["ble.primary"],
+        "permission_ids": ["haptic.write"],
+        "telemetry": [],
+        "calibration": {
+          "state": "not_applicable",
+          "calibration_id": null,
+          "observed_at_ns": null,
+          "expires_at_ns": null,
+          "authority": "device_reported",
+          "source_ref": null
+        },
+        "limits": [
+          {
+            "limit_id": "haptic.command",
+            "quantity": "normalized_amplitude",
+            "unit": "ratio",
+            "minimum": 0.0,
+            "maximum": 0.5,
+            "certainty": "qualified_device_profile",
+            "source_ref": "profile:alpha-haptic-v1"
+          }
+        ],
+        "qualification_state": "constrained_output",
+        "degraded_mode_ids": []
+      }
+    ],
+    "degraded_modes": []
+  },
+  "unknown": {
+    "schema": "fluctara.capability-descriptor.v1",
+    "descriptor_id": "device_unknown",
+    "revision": 1,
+    "observed_at_ns": 1700000000000000000,
+    "identity": {
+      "runtime_device_id": "device_unknown",
+      "manufacturer": null,
+      "model_name": "Claimed Qualified Model",
+      "hardware_revision": null,
+      "firmware_version": "0.0.1",
+      "application_version": "2.0.0",
+      "catalogue_type": "muse_2",
+      "unknown_device": true
+    },
+    "state": "present",
+    "authority": "adapter_reported",
+    "permissions": [],
+    "transports": [
+      {
+        "transport_id": "usb.unknown",
+        "kind": "usb",
+        "protocol": "opaque",
+        "bidirectional": true,
+        "encrypted": false,
+        "authority": "adapter_reported"
+      }
+    ],
+    "channels": [
+      {
+        "channel_id": "unknown.output",
+        "role": "actuator",
+        "modality_id": "haptic",
+        "site_ids": ["unknown_site"],
+        "rate": {
+          "minimum_hz": 1.0,
+          "maximum_hz": 10.0,
+          "preferred_hz": null,
+          "supported_hz": []
+        },
+        "formats": [
+          {
+            "format_id": "u8.opaque",
+            "media_type": "application/octet-stream",
+            "sample_type": "uint8",
+            "channel_count": 1,
+            "byte_order": "not_applicable",
+            "layout": null
+          }
+        ],
+        "clock": {
+          "clock_id": "clock.unknown",
+          "domain": "device.unknown",
+          "synchronization": "unknown",
+          "resolution_ns": 1000000,
+          "maximum_error_ns": 9007199254740991,
+          "drift_ppm": 1000000.0,
+          "authority": "adapter_reported"
+        },
+        "transport_ids": ["usb.unknown"],
+        "permission_ids": [],
+        "telemetry": [],
+        "calibration": {
+          "state": "unknown",
+          "calibration_id": null,
+          "observed_at_ns": null,
+          "expires_at_ns": null,
+          "authority": "adapter_reported",
+          "source_ref": null
+        },
+        "limits": [
+          {
+            "limit_id": "unknown.bound",
+            "quantity": "command_value",
+            "unit": "unknown",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "certainty": "unknown",
+            "source_ref": null
+          }
+        ],
+        "qualification_state": "unqualified_output",
+        "degraded_mode_ids": []
+      }
+    ],
+    "degraded_modes": []
+  },
+  "requests": {
+    "complete": {
+      "schema": "fluctara.capability-negotiation-request.v1",
+      "request_id": "request.complete",
+      "device_id": "device_alpha",
+      "descriptor_revision": 1,
+      "allow_partial": false,
+      "requirements": [
+        {
+          "requirement_id": "eeg.required",
+          "role": "sensor",
+          "modality_id": "eeg",
+          "acceptable_format_ids": ["f32.le"],
+          "minimum_rate_hz": 200.0,
+          "maximum_rate_hz": 256.0,
+          "site_ids": ["forehead"],
+          "transport_kinds": ["ble"],
+          "required_permission_ids": ["eeg.read"],
+          "required_telemetry_ids": ["battery.percent"],
+          "maximum_clock_error_ns": 5000000,
+          "require_current_calibration": true,
+          "allow_unqualified": false
+        }
+      ]
+    },
+    "partial": {
+      "schema": "fluctara.capability-negotiation-request.v1",
+      "request_id": "request.partial",
+      "device_id": "device_alpha",
+      "descriptor_revision": 1,
+      "allow_partial": true,
+      "requirements": [
+        {
+          "requirement_id": "eeg.required",
+          "role": "sensor",
+          "modality_id": "eeg",
+          "acceptable_format_ids": ["f32.le"],
+          "minimum_rate_hz": 128.0,
+          "maximum_rate_hz": 256.0,
+          "site_ids": [],
+          "transport_kinds": [],
+          "required_permission_ids": [],
+          "required_telemetry_ids": [],
+          "maximum_clock_error_ns": 5000000,
+          "require_current_calibration": false,
+          "allow_unqualified": false
+        },
+        {
+          "requirement_id": "light.missing",
+          "role": "actuator",
+          "modality_id": "light",
+          "acceptable_format_ids": ["u8.scalar"],
+          "minimum_rate_hz": 1.0,
+          "maximum_rate_hz": 10.0,
+          "site_ids": [],
+          "transport_kinds": [],
+          "required_permission_ids": [],
+          "required_telemetry_ids": [],
+          "maximum_clock_error_ns": 5000000,
+          "require_current_calibration": false,
+          "allow_unqualified": false
+        }
+      ]
+    },
+    "unknown_denied": {
+      "schema": "fluctara.capability-negotiation-request.v1",
+      "request_id": "request.unknown.denied",
+      "device_id": "device_unknown",
+      "descriptor_revision": 1,
+      "allow_partial": false,
+      "requirements": [
+        {
+          "requirement_id": "unknown.output",
+          "role": "actuator",
+          "modality_id": "haptic",
+          "acceptable_format_ids": ["u8.opaque"],
+          "minimum_rate_hz": 1.0,
+          "maximum_rate_hz": 10.0,
+          "site_ids": [],
+          "transport_kinds": [],
+          "required_permission_ids": [],
+          "required_telemetry_ids": [],
+          "maximum_clock_error_ns": 9007199254740991,
+          "require_current_calibration": false,
+          "allow_unqualified": false
+        }
+      ]
+    }
+  }
+}

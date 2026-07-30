@@ -6,6 +6,12 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+from fluctara.devices.capability import (
+    CapabilityConflictError,
+    CapabilityDiscoveryService,
+    CapabilityNotFoundError,
+    CapabilityUnavailableError,
+)
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceCategory,
@@ -16,6 +22,10 @@ from fluctara.devices.orchestrator import DeviceOrchestrator
 
 __all__ = [
     "DEVICE_CATALOG",
+    "CapabilityConflictError",
+    "CapabilityDiscoveryService",
+    "CapabilityNotFoundError",
+    "CapabilityUnavailableError",
     "DeviceCategory",
     "DeviceInfo",
     "DeviceOrchestrator",
