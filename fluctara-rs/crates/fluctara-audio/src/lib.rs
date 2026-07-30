@@ -35,7 +35,10 @@ pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};
 pub use quality::{
-    ChannelObservation, SeamObservation, cycle_alignment_error, observe_channel, observe_seam,
+    ChannelObservation, ChannelPairObservation, CodecSurvivalObservation, MasteringPlan,
+    QualityConfig, QualityReport, QualityViolation, SeamObservation, SpectralObservation,
+    analyze_quality, apply_mastering_gain, cycle_alignment_error, observe_channel,
+    observe_codec_survival, observe_seam, plan_mastering_gain, verify_quality_report,
 };
 pub use sacred_geometry::{VisualSyncResult, sync_with_entrainment};
 pub use somatic::{HapticPattern, SomaticEngine, SomaticNode};

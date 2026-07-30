@@ -15,6 +15,7 @@ use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 use fluctara_audio::isochronic::IsochronicGenerator;
 use fluctara_audio::mixer::{CarrierConfig, MixerConfig, MultiCarrierMixer};
 use fluctara_audio::noise::{NoiseColor, NoiseGenerator};
+use fluctara_audio::quality::{QualityConfig, analyze_quality};
 use fluctara_audio::spatial::{Position3D, SpatialProcessor};
 
 fn bench_binaural_1s(c: &mut Criterion) {
@@ -105,6 +106,30 @@ fn bench_cymatics_chladni_256(c: &mut Criterion) {
     });
 }
 
+fn bench_audio_quality_1s_48000(c: &mut Criterion) {
+    let sample_rate = 48_000;
+    let channels = vec![
+        (0..sample_rate)
+            .map(|frame| {
+                (0.1 * (std::f64::consts::TAU * 997.0 * f64::from(frame) / 48_000.0).sin()) as f32
+            })
+            .collect::<Vec<_>>(),
+        (0..sample_rate)
+            .map(|frame| {
+                (0.1 * (std::f64::consts::TAU * 1_013.0 * f64::from(frame) / 48_000.0 + 0.4).sin())
+                    as f32
+            })
+            .collect::<Vec<_>>(),
+    ];
+    let config = QualityConfig {
+        max_true_peak_dbtp: 0.0,
+        ..QualityConfig::default()
+    };
+    c.bench_function("audio_quality_1s_48000", |b| {
+        b.iter(|| analyze_quality(&channels, &[24_000], &config))
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -116,5 +141,6 @@ criterion_group!(
     bench_binaural_30min,
     bench_chaos_modulated_1s,
     bench_cymatics_chladni_256,
+    bench_audio_quality_1s_48000,
 );
 criterion_main!(benches);

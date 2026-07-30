@@ -10,13 +10,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.audio.quality import decode_wav, inspect_wav, observe_channel, observe_seam
+from fluctara.audio.quality import (
+    QualityConfig,
+    analyze_pcm,
+    decode_wav,
+    inspect_wav,
+    observe_channel,
+    observe_seam,
+)
 from fluctara.protocols.stream_cache import render_to_cache
 from fluctara.protocols.templates import render_protocol_template_wav
 
@@ -125,3 +133,54 @@ def test_rust_and_numpy_binaural_paths_share_quality_semantics(
         assert rust_seam.jump_over_derivative_rms == pytest.approx(
             numpy_seam.jump_over_derivative_rms, abs=3.0e-3
         )
+
+
+def test_native_and_numpy_quality_kernels_share_v2_metrics() -> None:
+    rust = pytest.importorskip("fluctara_engine")
+    sample_rate = 48_000
+    time = np.arange(sample_rate, dtype=np.float64) / sample_rate
+    samples = np.column_stack(
+        [
+            0.1 * np.sin(2.0 * np.pi * 997.0 * time),
+            0.1 * np.sin(2.0 * np.pi * 1_013.0 * time + 0.4),
+        ]
+    )
+    config = QualityConfig(max_true_peak_dbtp=0.0)
+    numpy_report = analyze_pcm(samples, config, boundaries=[24_000])
+    native_report = json.loads(
+        rust.py_analyze_audio_quality(
+            samples.T.astype(np.float32).tolist(),
+            sample_rate,
+            [24_000],
+            json.dumps(asdict(config), separators=(",", ":")),
+        )
+    )
+    fixture = json.loads(CONTRACT.read_text(encoding="utf-8"))["quality_kernel_v2_fixture"]
+    assert native_report["schema_version"] == numpy_report["schema_version"]
+    assert native_report["algorithm"] == numpy_report["algorithm"]
+    assert native_report["audio_sha256"] == numpy_report["audio_sha256"]
+    assert native_report["audio_sha256"] == fixture["audio_sha256"]
+    assert native_report["configuration_sha256"] == numpy_report["configuration_sha256"]
+    assert native_report["integrated_lufs"] == pytest.approx(
+        numpy_report["integrated_lufs"], abs=2.0e-6
+    )
+    assert native_report["integrated_lufs"] == pytest.approx(
+        fixture["native_integrated_lufs"], abs=1.0e-12
+    )
+    assert native_report["true_peak_dbtp"] == pytest.approx(
+        numpy_report["true_peak_dbtp"], abs=2.0e-6
+    )
+    assert native_report["true_peak_dbtp"] == pytest.approx(
+        fixture["native_true_peak_dbtp"], abs=1.0e-12
+    )
+    assert native_report["spectral"]["centroid_hz"] == pytest.approx(
+        numpy_report["spectral"]["centroid_hz"], abs=2.0e-6
+    )
+    assert native_report["spectral"]["centroid_hz"] == pytest.approx(
+        fixture["native_spectral_centroid_hz"], abs=1.0e-9
+    )
+    assert native_report["channel_pair_observations"][0]["correlation"] == pytest.approx(
+        numpy_report["channel_pair_observations"][0]["correlation"], abs=2.0e-6
+    )
+    native_plan = json.loads(rust.py_plan_audio_mastering(json.dumps(native_report), -14.0, -1.0))
+    assert native_plan["phase_and_channel_transform"] == "none; uniform gain only"

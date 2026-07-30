@@ -21,8 +21,9 @@ use fluctara_types::{FluctaraConfig, StreamSession};
 use fluctara_audio::{
     AttractorType, BinauralGenerator, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine,
     HapticPattern, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator, Position3D,
-    SomaticEngine, SpatialProcessor, XRMapper,
+    QualityConfig, QualityReport, SomaticEngine, SpatialProcessor, XRMapper, analyze_quality,
     mixer::{CarrierConfig, MixerConfig},
+    observe_codec_survival, plan_mastering_gain,
 };
 use fluctara_consciousness::{
     PGBOConfig, PGBOEngine, TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver,
@@ -3040,6 +3041,73 @@ impl PyArcaneSapienceEngine {
     }
 }
 
+// ─── Audio Quality Kernel ───────────────────────────────────────────
+
+/// Analyze planar PCM with the versioned native quality kernel.
+///
+/// The potentially long DSP pass detaches from the Python interpreter. The
+/// return value is canonical JSON so Python build tooling can persist the exact
+/// native receipt without reconstructing Rust structs through untyped objects.
+#[pyfunction]
+#[pyo3(signature = (channels, sample_rate_hz, boundaries = Vec::new(), config_json = None))]
+fn py_analyze_audio_quality(
+    py: Python<'_>,
+    channels: Vec<Vec<f32>>,
+    sample_rate_hz: u32,
+    boundaries: Vec<usize>,
+    config_json: Option<String>,
+) -> PyResult<String> {
+    let mut config = match config_json.as_ref() {
+        Some(json) => serde_json::from_str::<QualityConfig>(json)
+            .map_err(|error| PyValueError::new_err(format!("invalid quality config: {error}")))?,
+        None => QualityConfig::default(),
+    };
+    if config_json.is_none() {
+        config.sample_rate_hz = sample_rate_hz;
+    } else if config.sample_rate_hz != sample_rate_hz {
+        return Err(PyValueError::new_err(
+            "sample_rate_hz must match the versioned quality configuration",
+        ));
+    }
+    let report = py
+        .detach(|| analyze_quality(&channels, &boundaries, &config))
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&report).map_err(|error| {
+        PyValueError::new_err(format!("quality report serialization failed: {error}"))
+    })
+}
+
+/// Compare an aligned decoded codec round-trip with its planar PCM reference.
+#[pyfunction]
+fn py_observe_codec_survival(
+    py: Python<'_>,
+    reference: Vec<Vec<f32>>,
+    decoded: Vec<Vec<f32>>,
+) -> PyResult<String> {
+    let observation = py
+        .detach(|| observe_codec_survival(&reference, &decoded))
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&observation).map_err(|error| {
+        PyValueError::new_err(format!("codec observation serialization failed: {error}"))
+    })
+}
+
+/// Produce a uniform-gain mastering plan from an exact native report.
+#[pyfunction]
+fn py_plan_audio_mastering(
+    report_json: &str,
+    target_integrated_lufs: f64,
+    true_peak_ceiling_dbtp: f64,
+) -> PyResult<String> {
+    let report: QualityReport = serde_json::from_str(report_json)
+        .map_err(|error| PyValueError::new_err(format!("invalid quality report: {error}")))?;
+    let plan = plan_mastering_gain(&report, target_integrated_lufs, true_peak_ceiling_dbtp)
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&plan).map_err(|error| {
+        PyValueError::new_err(format!("mastering plan serialization failed: {error}"))
+    })
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -3071,6 +3139,9 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyChaosEngine>()?;
     m.add_class::<PyGenerativeEngine>()?;
     m.add_class::<PySomaticEngine>()?;
+    m.add_function(wrap_pyfunction!(py_analyze_audio_quality, m)?)?;
+    m.add_function(wrap_pyfunction!(py_observe_codec_survival, m)?)?;
+    m.add_function(wrap_pyfunction!(py_plan_audio_mastering, m)?)?;
     // Signal processing
     m.add_class::<PyHRVAnalyzer>()?;
     m.add_class::<PyEEGProcessor>()?;

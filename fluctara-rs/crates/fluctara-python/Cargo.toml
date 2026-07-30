@@ -26,3 +26,4 @@ fluctara-protocols = { workspace = true }
 fluctara-analytics = { workspace = true }
 pyo3 = { workspace = true }
 regex = { workspace = true }
+serde_json = { workspace = true }

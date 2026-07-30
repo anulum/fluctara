@@ -8,10 +8,22 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
-from fluctara.audio.quality import cycle_alignment_error, inspect_wav, observe_seam
+from fluctara.audio.quality import (
+    AudioQualityViolation,
+    QualityConfig,
+    analyze_pcm,
+    cycle_alignment_error,
+    inspect_wav,
+    observe_codec_survival,
+    observe_seam,
+    plan_mastering_gain,
+    require_quality,
+)
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 
 
@@ -47,3 +59,100 @@ def test_inspect_wav_rejects_ambiguous_channel_order() -> None:
     wav = stereo_to_wav_bytes(samples, samples, 8_000, 16)
     with pytest.raises(ValueError, match="one unique label"):
         inspect_wav(wav, channel_order=["same", "same"])
+
+
+def _quality_fixture(sample_rate: int = 48_000, seconds: float = 1.0) -> np.ndarray:
+    frames = round(sample_rate * seconds)
+    time = np.arange(frames, dtype=np.float64) / sample_rate
+    return np.column_stack(
+        [
+            0.1 * np.sin(2.0 * np.pi * 997.0 * time),
+            0.1 * np.sin(2.0 * np.pi * 1_013.0 * time + 0.4),
+        ]
+    )
+
+
+def test_v2_report_is_deterministic_hash_bound_and_unit_explicit() -> None:
+    config = QualityConfig(max_true_peak_dbtp=0.0)
+    samples = _quality_fixture()
+    first = analyze_pcm(samples, config, boundaries=[24_000])
+    second = analyze_pcm(samples, config, boundaries=[24_000])
+    assert first == second
+    assert first["schema_version"] == "fluctara.audio-quality-report.v2"
+    assert first["algorithm"] == "fluctara-aqk-bs1770-5-v1"
+    assert len(first["audio_sha256"]) == 64
+    assert len(first["configuration_sha256"]) == 64
+    assert len(first["receipt_sha256"]) == 64
+    assert first["integrated_lufs"] is not None
+    assert first["true_peak_dbtp"] is not None
+    assert first["spectral"]["window_frames"] == 2_048
+
+
+def test_quality_gate_fails_closed_on_threshold_and_fingerprint() -> None:
+    report = analyze_pcm(
+        _quality_fixture(seconds=0.5) * 8.0,
+        QualityConfig(
+            max_sample_peak_linear=0.5,
+            max_true_peak_dbtp=-6.0,
+            expected_audio_sha256="00" * 32,
+        ),
+    )
+    assert not report["passed"]
+    metrics = {item["metric"] for item in report["violations"]}
+    assert {"sample_peak_linear", "true_peak_dbtp", "audio_sha256"} <= metrics
+    with pytest.raises(AudioQualityViolation, match="audio quality gate failed"):
+        require_quality(report)
+    with pytest.raises(AudioQualityViolation, match="modified quality receipt"):
+        require_quality({"passed": True})
+
+
+def test_quality_receipt_rejects_metric_or_decision_tampering() -> None:
+    report = analyze_pcm(_quality_fixture(), QualityConfig(max_true_peak_dbtp=0.0))
+    require_quality(json.loads(json.dumps(report)))
+    tampered_metric = report | {"sample_peak_linear": 0.0}
+    with pytest.raises(AudioQualityViolation, match="modified quality receipt"):
+        require_quality(tampered_metric)
+    tampered_decision = report | {"passed": False}
+    with pytest.raises(ValueError, match="modified"):
+        plan_mastering_gain(tampered_decision, -14.0, -1.0)
+
+
+def test_uniform_gain_mastering_plan_respects_true_peak_ceiling() -> None:
+    report = analyze_pcm(_quality_fixture(), QualityConfig(max_true_peak_dbtp=0.0))
+    plan = plan_mastering_gain(report, -5.0, -3.0)
+    assert plan["phase_and_channel_transform"] == "none; uniform gain only"
+    assert plan["predicted_true_peak_dbtp"] <= -3.0 + 1.0e-12
+
+
+def test_codec_survival_detects_stereo_channel_swap() -> None:
+    reference = _quality_fixture(seconds=0.1)
+    observation = observe_codec_survival(reference, reference[:, ::-1])
+    assert observation["suspected_channel_swap"]
+    assert observation["frames_compared"] == 4_800
+
+
+def test_multichannel_quality_keeps_every_route_and_pair_visible() -> None:
+    stereo = _quality_fixture(seconds=0.1)
+    four_channel = np.column_stack([stereo, stereo[:, 0] * 0.5, stereo[:, 1] * -0.5])
+    report = analyze_pcm(
+        four_channel,
+        QualityConfig(max_true_peak_dbtp=0.0, reject_polarity_warning=False),
+    )
+    assert report["channels"] == 4
+    assert len(report["channel_observations"]) == 4
+    assert len(report["channel_pair_observations"]) == 6
+    assert report["integrated_lufs"] is None
+    assert "mono/stereo only" in report["loudness_method"]
+    assert any(pair["polarity_warning"] for pair in report["channel_pair_observations"])
+    assert report["passed"]
+
+
+def test_v2_quality_rejects_invalid_shape_samples_and_config() -> None:
+    with pytest.raises(ValueError, match="frame-by-channel"):
+        analyze_pcm(np.zeros(10, dtype=np.float64), QualityConfig())
+    invalid = _quality_fixture(seconds=0.1)
+    invalid[0, 0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        analyze_pcm(invalid, QualityConfig())
+    with pytest.raises(ValueError, match="Nyquist"):
+        analyze_pcm(_quality_fixture(), QualityConfig(high_band_hz=30_000.0))

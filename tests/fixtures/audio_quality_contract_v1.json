@@ -46,6 +46,23 @@
     "known_defect_template_edge_to_shoulder_rms_max": 0.75,
     "sample_peak_max": 1.0
   },
+  "quality_kernel_v2_fixture": {
+    "algorithm": "fluctara-aqk-bs1770-5-v1",
+    "amplitude_linear": 0.1,
+    "audio_sha256": "c510951aaca610c3863aca4f5dc77f010f1786a79929deb934cb501646e23ea4",
+    "channels": 2,
+    "duration_s": 1.0,
+    "frequencies_hz": [
+      997.0,
+      1013.0
+    ],
+    "interpretation": "Cross-runtime deterministic regression vector, not an independent ITU conformance vector.",
+    "native_integrated_lufs": -20.2445391304008,
+    "native_spectral_centroid_hz": 1005.0000000140657,
+    "native_true_peak_dbtp": -19.991151250685125,
+    "sample_rate_hz": 48000,
+    "schema_version": "fluctara.audio-quality-report.v2"
+  },
   "stochastic_loop_fixture": {
     "absolute_sample_jump_min": 0.001,
     "amplitude": 0.3,
@@ -59,7 +76,11 @@
   "standards": [
     {
       "id": "ITU-R-BS.1770-5",
-      "scope": "loudness and true-peak algorithm; true peak is intentionally pending"
+      "scope": "K-weighting, 400 ms gated integrated loudness and Annex 2 four-phase true-peak foundation; independent conformance vectors remain required before a standards-compliance claim"
+    },
+    {
+      "id": "EBU-R128",
+      "scope": "programme-loudness and maximum-permitted-true-peak policy context; each product profile must version its own target and ceiling"
     },
     {
       "id": "ITU-R-BS.1116-3",
