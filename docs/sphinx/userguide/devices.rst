@@ -210,6 +210,30 @@ wearable integrations:
    # Get WHOOP recovery
    curl http://localhost:8000/api/v1/hardwarev2/whoop/recovery
 
+Smartwatch Edge Nodes
+---------------------
+
+Do not treat every wearable as a uniform live sensor. Apple HealthKit, Wear OS
+Health Services/Health Connect, Samsung Health, Garmin, Fitbit, Oura and Polar
+expose different combinations of direct, platform-store and cloud paths.
+Permissions, background policy, user synchronisation and provider approval can
+change the available path.
+
+Use the deterministic edge-sync fixture to verify local state and recovery
+semantics without credentials or hardware:
+
+.. code-block:: bash
+
+   fluctara edge-sync \
+     --fixture tests/fixtures/edge_sync_suite_v1.json \
+     --output edge-sync-receipt.json
+
+The replay retains digest-only simulated metadata in a bounded buffer until
+explicit acknowledgement. It tests duplicate suppression, adjacent
+corrections, clock epochs, cursor reset and expiry. It does not qualify any
+watch, phone, account, firmware or provider integration. See
+:doc:`../api/edge_sync`.
+
 Dependencies
 -------------
 

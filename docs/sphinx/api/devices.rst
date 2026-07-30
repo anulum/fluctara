@@ -29,6 +29,10 @@ frames. The orchestrator's compatibility projection retains that record under
 certification is documented in :doc:`device_conformance`; it is not physical
 device qualification.
 
+Smartwatch acquisition and recovery constraints differ by platform and mode.
+The vendor-neutral edge-node contract, official-source matrix, bounded offline
+buffer and cursor replay are documented in :doc:`edge_sync`.
+
 REST Endpoints
 ^^^^^^^^^^^^^^
 

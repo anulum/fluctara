@@ -2,7 +2,8 @@ CLI Reference
 =============
 
 Fluctara provides a command-line interface for server management, audio
-generation, device calibration, and deterministic adapter replay conformance.
+generation, device calibration, deterministic adapter replay conformance, and
+smartwatch edge-sync replay.
 The entry point is the ``fluctara``
 command (installed via ``pip install -e .``).
 
@@ -123,6 +124,23 @@ from its expectation, or receipt construction fails. A passing result is
 ``replay`` evidence only. It cannot qualify physical hardware, firmware, a
 site, calibration, protocol, safety or human effect. See
 :doc:`../api/device_conformance`.
+
+edge-sync
+^^^^^^^^^
+
+Replay the versioned smartwatch edge-node sync fixture and optionally write its
+canonical hash-bound receipt:
+
+.. code-block:: bash
+
+   fluctara edge-sync \
+     --fixture tests/fixtures/edge_sync_suite_v1.json \
+     --output edge-sync-receipt.json
+
+``--json`` prints canonical receipt JSON. The replay covers permissions,
+bounded offline buffering, relay acknowledgements, duplicates, corrections,
+clock epochs, retention and cursor reset. A passing receipt remains documented
+architecture and replay evidence only; see :doc:`../api/edge_sync`.
 
 ops sqlite-backup
 ^^^^^^^^^^^^^^^^^

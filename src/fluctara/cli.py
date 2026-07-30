@@ -181,6 +181,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print the canonical receipt instead of a concise summary",
     )
+    edge_sync = sub.add_parser(
+        "edge-sync",
+        help="Replay a smartwatch edge-node sync fixture",
+    )
+    edge_sync.add_argument("--fixture", required=True, help="Edge-sync suite JSON path")
+    edge_sync.add_argument("--output", help="Write the canonical receipt JSON")
+    edge_sync.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the canonical receipt instead of a concise summary",
+    )
 
     args = parser.parse_args(argv)
 
@@ -194,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
         return _calibrate(args)
     elif args.command == "conformance":
         return _conformance(args)
+    elif args.command == "edge-sync":
+        return _edge_sync(args)
     else:
         parser.print_help()
         return 0
@@ -466,6 +479,42 @@ def _conformance(args: argparse.Namespace) -> int:
         else:
             print(
                 "Replay conformance "
+                f"{'passed' if receipt.passed else 'failed'}: "
+                f"suite={receipt.suite_id} receipt={receipt.receipt_sha256}"
+            )
+            print(f"Boundary: {receipt.qualification_boundary}")
+            if args.output is not None:
+                print(f"Receipt: {args.output}")
+        return 0 if receipt.passed else 1
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _edge_sync(args: argparse.Namespace) -> int:
+    from fluctara.contracts.edge_sync import (
+        EdgeSyncSuite,
+        canonical_edge_sync_json,
+        parse_edge_sync_contract,
+    )
+    from fluctara.devices.edge_sync import run_edge_sync_suite
+
+    try:
+        fixture = Path(args.fixture)
+        contract = parse_edge_sync_contract(fixture.read_text(encoding="utf-8"))
+        if not isinstance(contract, EdgeSyncSuite):
+            raise ValueError("fixture must contain an edge-sync suite")
+        receipt = run_edge_sync_suite(contract)
+        rendered = canonical_edge_sync_json(receipt)
+        if args.output is not None:
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(rendered + "\n", encoding="utf-8")
+        if args.json:
+            print(rendered)
+        else:
+            print(
+                "Edge-sync replay "
                 f"{'passed' if receipt.passed else 'failed'}: "
                 f"suite={receipt.suite_id} receipt={receipt.receipt_sha256}"
             )

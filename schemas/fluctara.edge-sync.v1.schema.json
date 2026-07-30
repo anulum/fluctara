@@ -1,0 +1,698 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anulum.li/schemas/fluctara.edge-sync.v1.schema.json",
+  "title": "Fluctara smartwatch edge sync v1",
+  "description": "Documented platform feasibility, deterministic replay suites and hash-bound receipts. This schema never represents physical-device qualification.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/suite"
+    },
+    {
+      "$ref": "#/$defs/receipt"
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+:-]*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "wireInteger": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "mode": {
+      "enum": [
+        "direct_live",
+        "platform_store",
+        "vendor_cloud",
+        "file_import"
+      ]
+    },
+    "nodeState": {
+      "enum": [
+        "idle",
+        "ready",
+        "buffering",
+        "offline",
+        "relay_pending",
+        "syncing",
+        "permission_lost",
+        "degraded"
+      ]
+    },
+    "eventKind": {
+      "enum": [
+        "grant_permission",
+        "revoke_permission",
+        "connect",
+        "disconnect",
+        "ingest",
+        "begin_relay",
+        "acknowledge",
+        "reset_cursor",
+        "expire_buffer"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "permission_granted",
+        "permission_revoked",
+        "connected",
+        "disconnected",
+        "buffered",
+        "buffered_offline",
+        "duplicate_ignored",
+        "correction_buffered",
+        "clock_epoch_changed",
+        "rejected_permission",
+        "rejected_reorder",
+        "rejected_stale_revision",
+        "rejected_capacity",
+        "rejected_acknowledgement",
+        "relay_started",
+        "acknowledged",
+        "cursor_reset_required",
+        "buffer_expired"
+      ]
+    },
+    "modeFeasibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "availability",
+        "requirements",
+        "limitations"
+      ],
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "availability": {
+          "enum": [
+            "documented",
+            "conditional",
+            "unavailable"
+          ]
+        },
+        "requirements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform_id",
+        "as_of_date",
+        "official_sources",
+        "modes",
+        "emulator_available",
+        "uniform_raw_access",
+        "exact_hardware_qualified"
+      ],
+      "properties": {
+        "platform_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "as_of_date": {
+          "type": "string",
+          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"
+        },
+        "official_sources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 512,
+            "pattern": "^https://"
+          }
+        },
+        "modes": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/modeFeasibility"
+          }
+        },
+        "emulator_available": {
+          "type": "boolean"
+        },
+        "uniform_raw_access": {
+          "const": false
+        },
+        "exact_hardware_qualified": {
+          "const": false
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "platform_id",
+        "runtime_version",
+        "application_version",
+        "supported_modes",
+        "permission_ids",
+        "background_policy",
+        "phone_relay_required",
+        "buffer_capacity_records",
+        "buffer_retention_ns",
+        "constraints",
+        "exact_hardware_qualified"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "platform_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "runtime_version": {
+          "$ref": "#/$defs/version"
+        },
+        "application_version": {
+          "$ref": "#/$defs/version"
+        },
+        "supported_modes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/mode"
+          }
+        },
+        "permission_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "background_policy": {
+          "enum": [
+            "foreground_only",
+            "user_session",
+            "permission_gated",
+            "provider_managed",
+            "not_applicable"
+          ]
+        },
+        "phone_relay_required": {
+          "type": "boolean"
+        },
+        "buffer_capacity_records": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "buffer_retention_ns": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "constraints": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "exact_hardware_qualified": {
+          "const": false
+        }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_domain",
+        "source_epoch",
+        "target_domain",
+        "offset_ns",
+        "drift_ppb",
+        "uncertainty_ns",
+        "authority"
+      ],
+      "properties": {
+        "source_domain": {
+          "$ref": "#/$defs/identifier"
+        },
+        "source_epoch": {
+          "$ref": "#/$defs/identifier"
+        },
+        "target_domain": {
+          "$ref": "#/$defs/identifier"
+        },
+        "offset_ns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "drift_ppb": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -1000000000,
+          "maximum": 1000000000
+        },
+        "uncertainty_ns": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "authority": {
+          "enum": [
+            "measured",
+            "provider_reported",
+            "replay",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "cursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cursor_id",
+        "mode",
+        "position_sha256",
+        "generation",
+        "issued_at_ns",
+        "expires_at_ns"
+      ],
+      "properties": {
+        "cursor_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "position_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "issued_at_ns": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "expires_at_ns": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/wireInteger"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_id",
+        "stream_id",
+        "source_record_id",
+        "revision",
+        "supersedes_revision",
+        "operation",
+        "payload_schema",
+        "payload_sha256",
+        "source_ticks",
+        "source_sequence",
+        "clock",
+        "observed_at_ns",
+        "simulated"
+      ],
+      "properties": {
+        "record_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "stream_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "source_record_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "supersedes_revision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "operation": {
+          "enum": [
+            "upsert",
+            "delete"
+          ]
+        },
+        "payload_schema": {
+          "$ref": "#/$defs/identifier"
+        },
+        "payload_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "source_ticks": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "source_sequence": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "clock": {
+          "$ref": "#/$defs/clock"
+        },
+        "observed_at_ns": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "simulated": {
+          "const": true
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "sequence",
+        "kind",
+        "occurred_at_ns",
+        "permission_id",
+        "record",
+        "record_ids",
+        "cursor",
+        "expected_outcome"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "kind": {
+          "$ref": "#/$defs/eventKind"
+        },
+        "occurred_at_ns": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "permission_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "record": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/record"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "record_ids": {
+          "type": "array",
+          "maxItems": 4096,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_outcome": {
+          "$ref": "#/$defs/outcome"
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "sequence",
+        "expected_outcome",
+        "observed_outcome",
+        "resulting_state",
+        "passed",
+        "detail"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "expected_outcome": {
+          "$ref": "#/$defs/outcome"
+        },
+        "observed_outcome": {
+          "$ref": "#/$defs/outcome"
+        },
+        "resulting_state": {
+          "$ref": "#/$defs/nodeState"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "detail": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "suite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "suite_id",
+        "suite_version",
+        "authority",
+        "qualification_boundary",
+        "node",
+        "platforms",
+        "events"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.edge-sync-suite.v1"
+        },
+        "suite_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "suite_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "authority": {
+          "const": "replay"
+        },
+        "qualification_boundary": {
+          "const": "documented_architecture_and_replay_only"
+        },
+        "node": {
+          "$ref": "#/$defs/node"
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/platform"
+          }
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/event"
+          }
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "receipt_id",
+        "suite_id",
+        "authority",
+        "qualification_boundary",
+        "suite_sha256",
+        "platform_matrix_sha256",
+        "findings",
+        "final_state",
+        "buffered_record_ids",
+        "cursor_position_sha256",
+        "accepted_records",
+        "duplicate_records",
+        "corrected_records",
+        "rejected_records",
+        "expired_records",
+        "passed",
+        "limitations",
+        "receipt_sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.edge-sync-receipt.v1"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "suite_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "authority": {
+          "const": "replay"
+        },
+        "qualification_boundary": {
+          "const": "documented_architecture_and_replay_only"
+        },
+        "suite_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "platform_matrix_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "findings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
+        "final_state": {
+          "$ref": "#/$defs/nodeState"
+        },
+        "buffered_record_ids": {
+          "type": "array",
+          "maxItems": 4096,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "cursor_position_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accepted_records": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "duplicate_records": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "corrected_records": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "rejected_records": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "expired_records": {
+          "$ref": "#/$defs/wireInteger"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "limitations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "receipt_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    }
+  }
+}

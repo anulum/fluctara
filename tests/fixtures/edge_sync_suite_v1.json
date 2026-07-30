@@ -1,0 +1,857 @@
+{
+  "schema": "fluctara.edge-sync-suite.v1",
+  "suite_id": "smartwatch.edge-sync.reference.v1",
+  "suite_version": 1,
+  "authority": "replay",
+  "qualification_boundary": "documented_architecture_and_replay_only",
+  "node": {
+    "node_id": "edge.watch.reference",
+    "platform_id": "wear_os",
+    "runtime_version": "6.0",
+    "application_version": "1.0.0",
+    "supported_modes": [
+      "direct_live",
+      "platform_store",
+      "file_import"
+    ],
+    "permission_ids": [
+      "health.read",
+      "health.background"
+    ],
+    "background_policy": "permission_gated",
+    "phone_relay_required": true,
+    "buffer_capacity_records": 8,
+    "buffer_retention_ns": 1000,
+    "constraints": [
+      "Replay node represents no exact watch, phone, firmware or account.",
+      "Background access remains permission and operating-system specific."
+    ],
+    "exact_hardware_qualified": false
+  },
+  "platforms": [
+    {
+      "platform_id": "apple_watch",
+      "as_of_date": "2026-07-31",
+      "official_sources": [
+        "https://developer.apple.com/documentation/healthkit/running-workout-sessions",
+        "https://developer.apple.com/documentation/healthkit/executing-observer-queries",
+        "https://developer.apple.com/documentation/healthkit/queries"
+      ],
+      "modes": [
+        {
+          "mode": "direct_live",
+          "availability": "conditional",
+          "requirements": [
+            "A watchOS application must request the exact HealthKit types it reads or writes.",
+            "Continuous background workout data requires an active workout session and workout-processing mode."
+          ],
+          "limitations": [
+            "Sensor cadence depends on workout type and platform behavior.",
+            "watchOS may suspend applications that perform excessive background work."
+          ]
+        },
+        {
+          "mode": "platform_store",
+          "availability": "documented",
+          "requirements": [
+            "HealthKit authorization is per data type and remains user controlled.",
+            "Incremental reads use HealthKit queries and persisted query anchors."
+          ],
+          "limitations": [
+            "Observer delivery reports that a change occurred and requires a separate query for changed data.",
+            "Background observer queries are not supported on the Simulator."
+          ]
+        },
+        {
+          "mode": "vendor_cloud",
+          "availability": "unavailable",
+          "requirements": [
+            "A separate officially documented provider interface would be required."
+          ],
+          "limitations": [
+            "The cited HealthKit documentation establishes local application and store access, not a direct Apple health cloud API."
+          ]
+        },
+        {
+          "mode": "file_import",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately specified export format and user-authorized import path would be required."
+          ],
+          "limitations": [
+            "The cited HealthKit query documentation does not establish a canonical incremental file-import contract."
+          ]
+        }
+      ],
+      "emulator_available": false,
+      "uniform_raw_access": false,
+      "exact_hardware_qualified": false
+    },
+    {
+      "platform_id": "wear_os",
+      "as_of_date": "2026-07-31",
+      "official_sources": [
+        "https://developer.android.com/health-and-fitness/health-services",
+        "https://developer.android.com/health-and-fitness/health-services/permissions",
+        "https://developer.android.com/health-and-fitness/health-connect/sync-data"
+      ],
+      "modes": [
+        {
+          "mode": "direct_live",
+          "availability": "conditional",
+          "requirements": [
+            "Health Services requires Wear OS 3 or later and exact data-type permissions.",
+            "Background body-sensor access requires the operating-system-specific background health permission."
+          ],
+          "limitations": [
+            "MeasureClient is intended for short-lived foreground measurements, not background capture.",
+            "Passive and exercise data availability varies by device capability and granted permission."
+          ]
+        },
+        {
+          "mode": "platform_store",
+          "availability": "conditional",
+          "requirements": [
+            "Health Connect runs on a compatible Android phone and requires exact read permissions.",
+            "Changes tokens must be persisted per data type and consumed before expiry."
+          ],
+          "limitations": [
+            "Unused Health Connect changes tokens expire after 30 days.",
+            "Background reads require an additional user-granted permission and sync may be interrupted."
+          ]
+        },
+        {
+          "mode": "vendor_cloud",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented vendor-cloud service and agreement would be required."
+          ],
+          "limitations": [
+            "Health Services and Health Connect are device and phone platform interfaces, not one uniform Wear OS cloud."
+          ]
+        },
+        {
+          "mode": "file_import",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately versioned file format and parser would be required."
+          ],
+          "limitations": [
+            "The cited Android interfaces do not define a portable Wear OS export file."
+          ]
+        }
+      ],
+      "emulator_available": false,
+      "uniform_raw_access": false,
+      "exact_hardware_qualified": false
+    },
+    {
+      "platform_id": "samsung_health",
+      "as_of_date": "2026-07-31",
+      "official_sources": [
+        "https://developer.samsung.com/health/sensor/guide/introduction.html",
+        "https://developer.samsung.com/health/data/overview.html",
+        "https://developer.samsung.com/health/data/guide/features/data-access.html"
+      ],
+      "modes": [
+        {
+          "mode": "direct_live",
+          "availability": "conditional",
+          "requirements": [
+            "Samsung Health Sensor SDK requires a Galaxy Watch4 series or later running Wear OS powered by Samsung.",
+            "The watch application must hold the permissions required by each tracker type."
+          ],
+          "limitations": [
+            "Tracker type determines whether data is continuous or on demand.",
+            "Samsung Health Sensor SDK does not support an emulator."
+          ]
+        },
+        {
+          "mode": "platform_store",
+          "availability": "conditional",
+          "requirements": [
+            "Samsung Health Data SDK requires Samsung Health 6.30.2 or later, Android 10 or later and user permission.",
+            "Incremental sync uses changed-data requests and retains UPSERT and DELETE state."
+          ],
+          "limitations": [
+            "Available operations differ by data type.",
+            "Distribution and write testing require Samsung partnership; the SDK does not support emulators."
+          ]
+        },
+        {
+          "mode": "vendor_cloud",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately approved Samsung cloud interface would be required."
+          ],
+          "limitations": [
+            "The cited SDKs describe watch and Samsung Health store access, not a generic cloud feed."
+          ]
+        },
+        {
+          "mode": "file_import",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately versioned export file and parser would be required."
+          ],
+          "limitations": [
+            "The cited Samsung SDK documentation does not define a portable incremental export file."
+          ]
+        }
+      ],
+      "emulator_available": false,
+      "uniform_raw_access": false,
+      "exact_hardware_qualified": false
+    },
+    {
+      "platform_id": "garmin_connect",
+      "as_of_date": "2026-07-31",
+      "official_sources": [
+        "https://developer.garmin.com/gc-developer-program/health-api/",
+        "https://developer.garmin.com/gc-developer-program/overview/"
+      ],
+      "modes": [
+        {
+          "mode": "direct_live",
+          "availability": "conditional",
+          "requirements": [
+            "A separate Garmin Health SDK agreement and exact supported-device path are required."
+          ],
+          "limitations": [
+            "Garmin identifies Health SDKs as the separate route for real-time mobile-to-wearable data.",
+            "No uniform direct-live capability follows from Health API approval."
+          ]
+        },
+        {
+          "mode": "platform_store",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented local platform store would be required."
+          ],
+          "limitations": [
+            "The cited Garmin Connect programme documentation describes cloud and SDK paths, not a generic local health store."
+          ]
+        },
+        {
+          "mode": "vendor_cloud",
+          "availability": "conditional",
+          "requirements": [
+            "Garmin Connect Developer Program approval and end-user consent are required.",
+            "Commercial use requires the applicable licence."
+          ],
+          "limitations": [
+            "Data becomes available after the user syncs a supported device to Garmin Connect.",
+            "Feeds and available metrics depend on the approved programme configuration."
+          ]
+        },
+        {
+          "mode": "file_import",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately specified export format and user-authorized parser would be required."
+          ],
+          "limitations": [
+            "The cited Health API page establishes JSON service delivery, not a portable user-file sync contract."
+          ]
+        }
+      ],
+      "emulator_available": false,
+      "uniform_raw_access": false,
+      "exact_hardware_qualified": false
+    },
+    {
+      "platform_id": "fitbit_web",
+      "as_of_date": "2026-07-31",
+      "official_sources": [
+        "https://dev.fitbit.com/build/reference/web-api/intraday/get-heartrate-intraday-by-date-range/",
+        "https://dev.fitbit.com/build/reference/web-api/intraday/get-activity-intraday-by-date-range/",
+        "https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/"
+      ],
+      "modes": [
+        {
+          "mode": "direct_live",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented device-runtime interface would be required."
+          ],
+          "limitations": [
+            "The cited Fitbit Web API endpoints are cloud queries, not direct watch sensor streams."
+          ]
+        },
+        {
+          "mode": "platform_store",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented local platform store would be required."
+          ],
+          "limitations": [
+            "The cited Fitbit Web API documentation does not define a phone-local health store."
+          ]
+        },
+        {
+          "mode": "vendor_cloud",
+          "availability": "conditional",
+          "requirements": [
+            "OAuth authorization and exact scopes are required.",
+            "Third-party access to other users' intraday data requires an approved request."
+          ],
+          "limitations": [
+            "Intraday availability differs between personal and third-party applications.",
+            "Clients must honor response rate-limit headers and provider revocation."
+          ]
+        },
+        {
+          "mode": "file_import",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately specified user export and parser would be required."
+          ],
+          "limitations": [
+            "The cited intraday endpoints establish authenticated service responses, not a canonical import file."
+          ]
+        }
+      ],
+      "emulator_available": false,
+      "uniform_raw_access": false,
+      "exact_hardware_qualified": false
+    },
+    {
+      "platform_id": "oura_cloud",
+      "as_of_date": "2026-07-31",
+      "official_sources": [
+        "https://cloud.ouraring.com/v2/docs",
+        "https://cloud.ouraring.com/docs/authentication"
+      ],
+      "modes": [
+        {
+          "mode": "direct_live",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented ring-to-application live interface would be required."
+          ],
+          "limitations": [
+            "Oura API V2 exposes data after ring-to-mobile-to-cloud synchronization, not a direct raw stream."
+          ]
+        },
+        {
+          "mode": "platform_store",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented phone-local store interface would be required."
+          ],
+          "limitations": [
+            "The cited Oura documentation establishes cloud API access rather than a generic local store."
+          ]
+        },
+        {
+          "mode": "vendor_cloud",
+          "availability": "conditional",
+          "requirements": [
+            "A registered OAuth2 application and user-granted data scopes are required.",
+            "Applications serving more than ten users require Oura approval."
+          ],
+          "limitations": [
+            "Data freshness depends on ring and mobile-app synchronization; sleep data requires the user to open the app.",
+            "Ongoing sync should use signed webhooks, pagination and provider rate-limit guidance."
+          ]
+        },
+        {
+          "mode": "file_import",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately specified user export and parser would be required."
+          ],
+          "limitations": [
+            "The current Oura V2 documentation establishes OAuth API and webhook delivery, not a canonical import file."
+          ]
+        }
+      ],
+      "emulator_available": false,
+      "uniform_raw_access": false,
+      "exact_hardware_qualified": false
+    },
+    {
+      "platform_id": "polar_accesslink",
+      "as_of_date": "2026-07-31",
+      "official_sources": [
+        "https://www.polar.com/accesslink-api/"
+      ],
+      "modes": [
+        {
+          "mode": "direct_live",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented Polar device SDK and exact hardware path would be required."
+          ],
+          "limitations": [
+            "The cited AccessLink contract is a cloud service and does not establish direct sensor streaming."
+          ]
+        },
+        {
+          "mode": "platform_store",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately documented phone-local store would be required."
+          ],
+          "limitations": [
+            "AccessLink exposes Polar Flow data rather than a generic local health store."
+          ]
+        },
+        {
+          "mode": "vendor_cloud",
+          "availability": "documented",
+          "requirements": [
+            "An AccessLink client, OAuth2 authorization, user registration and all mandatory consents are required.",
+            "Webhook receivers must verify the HMAC SHA-256 signature."
+          ],
+          "limitations": [
+            "Dynamic short-term and daily rate limits must be honored.",
+            "A webhook is automatically deactivated after seven days of unsuccessful delivery."
+          ]
+        },
+        {
+          "mode": "file_import",
+          "availability": "unavailable",
+          "requirements": [
+            "A separately specified user export and parser would be required."
+          ],
+          "limitations": [
+            "JSON and XML AccessLink responses are service formats and do not establish an offline user-file contract."
+          ]
+        }
+      ],
+      "emulator_available": false,
+      "uniform_raw_access": false,
+      "exact_hardware_qualified": false
+    }
+  ],
+  "events": [
+    {
+      "event_id": "event.permission.health",
+      "sequence": 1,
+      "kind": "grant_permission",
+      "occurred_at_ns": 1,
+      "permission_id": "health.read",
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "permission_granted"
+    },
+    {
+      "event_id": "event.permission.background",
+      "sequence": 2,
+      "kind": "grant_permission",
+      "occurred_at_ns": 2,
+      "permission_id": "health.background",
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "permission_granted"
+    },
+    {
+      "event_id": "event.connect.initial",
+      "sequence": 3,
+      "kind": "connect",
+      "occurred_at_ns": 3,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "connected"
+    },
+    {
+      "event_id": "event.ingest.initial",
+      "sequence": 4,
+      "kind": "ingest",
+      "occurred_at_ns": 100,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.alpha.r1",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.alpha",
+        "revision": 1,
+        "supersedes_revision": null,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "source_ticks": 100,
+        "source_sequence": 1,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-1",
+          "target_domain": "host.monotonic",
+          "offset_ns": 0,
+          "drift_ppb": 0,
+          "uncertainty_ns": 10,
+          "authority": "replay"
+        },
+        "observed_at_ns": 100,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "buffered"
+    },
+    {
+      "event_id": "event.ingest.duplicate",
+      "sequence": 5,
+      "kind": "ingest",
+      "occurred_at_ns": 101,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.alpha.r1",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.alpha",
+        "revision": 1,
+        "supersedes_revision": null,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "source_ticks": 100,
+        "source_sequence": 1,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-1",
+          "target_domain": "host.monotonic",
+          "offset_ns": 0,
+          "drift_ppb": 0,
+          "uncertainty_ns": 10,
+          "authority": "replay"
+        },
+        "observed_at_ns": 100,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "duplicate_ignored"
+    },
+    {
+      "event_id": "event.disconnect",
+      "sequence": 6,
+      "kind": "disconnect",
+      "occurred_at_ns": 110,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "disconnected"
+    },
+    {
+      "event_id": "event.ingest.offline",
+      "sequence": 7,
+      "kind": "ingest",
+      "occurred_at_ns": 200,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.beta.r1",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.beta",
+        "revision": 1,
+        "supersedes_revision": null,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "source_ticks": 200,
+        "source_sequence": 2,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-1",
+          "target_domain": "host.monotonic",
+          "offset_ns": 0,
+          "drift_ppb": 0,
+          "uncertainty_ns": 10,
+          "authority": "replay"
+        },
+        "observed_at_ns": 200,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "buffered_offline"
+    },
+    {
+      "event_id": "event.ingest.correction",
+      "sequence": 8,
+      "kind": "ingest",
+      "occurred_at_ns": 210,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.beta.r2",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.beta",
+        "revision": 2,
+        "supersedes_revision": 1,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "source_ticks": 200,
+        "source_sequence": 2,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-1",
+          "target_domain": "host.monotonic",
+          "offset_ns": 0,
+          "drift_ppb": 0,
+          "uncertainty_ns": 10,
+          "authority": "replay"
+        },
+        "observed_at_ns": 210,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "correction_buffered"
+    },
+    {
+      "event_id": "event.ingest.reorder",
+      "sequence": 9,
+      "kind": "ingest",
+      "occurred_at_ns": 220,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.gamma.r1",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.gamma",
+        "revision": 1,
+        "supersedes_revision": null,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "source_ticks": 150,
+        "source_sequence": 3,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-1",
+          "target_domain": "host.monotonic",
+          "offset_ns": 0,
+          "drift_ppb": 0,
+          "uncertainty_ns": 10,
+          "authority": "replay"
+        },
+        "observed_at_ns": 220,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "rejected_reorder"
+    },
+    {
+      "event_id": "event.ingest.new-epoch",
+      "sequence": 10,
+      "kind": "ingest",
+      "occurred_at_ns": 230,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.delta.r1",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.delta",
+        "revision": 1,
+        "supersedes_revision": null,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "source_ticks": 10,
+        "source_sequence": 1,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-2",
+          "target_domain": "host.monotonic",
+          "offset_ns": 1000,
+          "drift_ppb": 5,
+          "uncertainty_ns": 20,
+          "authority": "replay"
+        },
+        "observed_at_ns": 230,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "clock_epoch_changed"
+    },
+    {
+      "event_id": "event.reconnect",
+      "sequence": 11,
+      "kind": "connect",
+      "occurred_at_ns": 240,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "connected"
+    },
+    {
+      "event_id": "event.relay.first",
+      "sequence": 12,
+      "kind": "begin_relay",
+      "occurred_at_ns": 250,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "relay_started"
+    },
+    {
+      "event_id": "event.ack.partial",
+      "sequence": 13,
+      "kind": "acknowledge",
+      "occurred_at_ns": 260,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [
+        "record.alpha.r1",
+        "record.beta.r1",
+        "record.beta.r2"
+      ],
+      "cursor": {
+        "cursor_id": "cursor.direct.1",
+        "mode": "direct_live",
+        "position_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "generation": 1,
+        "issued_at_ns": 260,
+        "expires_at_ns": 10000
+      },
+      "expected_outcome": "acknowledged"
+    },
+    {
+      "event_id": "event.relay.second",
+      "sequence": 14,
+      "kind": "begin_relay",
+      "occurred_at_ns": 270,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "relay_started"
+    },
+    {
+      "event_id": "event.ack.complete",
+      "sequence": 15,
+      "kind": "acknowledge",
+      "occurred_at_ns": 280,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [
+        "record.delta.r1"
+      ],
+      "cursor": {
+        "cursor_id": "cursor.direct.2",
+        "mode": "direct_live",
+        "position_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "generation": 2,
+        "issued_at_ns": 280,
+        "expires_at_ns": 10000
+      },
+      "expected_outcome": "acknowledged"
+    },
+    {
+      "event_id": "event.cursor.reset",
+      "sequence": 16,
+      "kind": "reset_cursor",
+      "occurred_at_ns": 300,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "cursor_reset_required"
+    },
+    {
+      "event_id": "event.ingest.expiring",
+      "sequence": 17,
+      "kind": "ingest",
+      "occurred_at_ns": 1000,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.epsilon.r1",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.epsilon",
+        "revision": 1,
+        "supersedes_revision": null,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+        "source_ticks": 20,
+        "source_sequence": 2,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-2",
+          "target_domain": "host.monotonic",
+          "offset_ns": 1000,
+          "drift_ppb": 5,
+          "uncertainty_ns": 20,
+          "authority": "replay"
+        },
+        "observed_at_ns": 1000,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "buffered"
+    },
+    {
+      "event_id": "event.buffer.expire",
+      "sequence": 18,
+      "kind": "expire_buffer",
+      "occurred_at_ns": 3001,
+      "permission_id": null,
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "buffer_expired"
+    },
+    {
+      "event_id": "event.permission.revoke",
+      "sequence": 19,
+      "kind": "revoke_permission",
+      "occurred_at_ns": 3010,
+      "permission_id": "health.background",
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "permission_revoked"
+    },
+    {
+      "event_id": "event.ingest.denied",
+      "sequence": 20,
+      "kind": "ingest",
+      "occurred_at_ns": 3020,
+      "permission_id": null,
+      "record": {
+        "record_id": "record.zeta.r1",
+        "stream_id": "stream.heart-rate",
+        "source_record_id": "source.zeta",
+        "revision": 1,
+        "supersedes_revision": null,
+        "operation": "upsert",
+        "payload_schema": "fluctara.frame.v1",
+        "payload_sha256": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+        "source_ticks": 30,
+        "source_sequence": 3,
+        "clock": {
+          "source_domain": "watch.monotonic",
+          "source_epoch": "watch-epoch-2",
+          "target_domain": "host.monotonic",
+          "offset_ns": 1000,
+          "drift_ppb": 5,
+          "uncertainty_ns": 20,
+          "authority": "replay"
+        },
+        "observed_at_ns": 3020,
+        "simulated": true
+      },
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "rejected_permission"
+    },
+    {
+      "event_id": "event.permission.restore",
+      "sequence": 21,
+      "kind": "grant_permission",
+      "occurred_at_ns": 3030,
+      "permission_id": "health.background",
+      "record": null,
+      "record_ids": [],
+      "cursor": null,
+      "expected_outcome": "permission_granted"
+    }
+  ]
+}

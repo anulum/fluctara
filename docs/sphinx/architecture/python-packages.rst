@@ -48,6 +48,15 @@ pathology and lifecycle replay plus the vendor-neutral plug-in protocol.
 legacy device-data projection. A passing receipt remains replay evidence and
 cannot create a qualification claim.
 
+Smartwatch Edge Sync
+--------------------
+
+``fluctara.contracts.edge_sync`` mirrors the Rust-owned platform evidence,
+edge-node, event and hash-bound receipt records.
+``fluctara.devices.edge_sync`` owns deterministic permission, bounded-buffer,
+relay, acknowledgement, correction, ordering, clock-epoch and cursor-recovery
+replay. Neither module connects to a provider or qualifies physical hardware.
+
 Qualification Registry
 ----------------------
 
@@ -115,7 +124,7 @@ Core Infrastructure
      - Runtime configuration management
    * - ``cli``
      - Command-line interface (``serve``, ``generate``, ``calibrate``,
-       ``conformance`` and production operations)
+       ``conformance``, ``edge-sync`` and production operations)
    * - ``db``
      - SQLAlchemy ORM: 16 models, Alembic migrations, ``GenericStore``
    * - ``middleware``

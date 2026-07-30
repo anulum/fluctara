@@ -30,6 +30,8 @@ pub mod config;
 pub mod conformance;
 /// Versioned per-channel delivery and synchronisation evidence.
 pub mod delivery;
+/// Versioned smartwatch edge-node and deterministic sync contracts.
+pub mod edge_sync;
 pub mod error;
 /// Versioned non-causal intervention evidence graph revisions.
 pub mod evidence_graph;
