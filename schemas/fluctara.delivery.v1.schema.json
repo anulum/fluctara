@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.fluctara.com/fluctara.delivery.v1.schema.json",
+  "title": "Fluctara DeliveryReceipt v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "receipt_id", "ir_id", "ir_digest", "expected_channel_ids", "events"],
+  "properties": {
+    "schema": {"const": "fluctara.delivery-receipt.v1"},
+    "receipt_id": {"$ref": "#/$defs/id"},
+    "ir_id": {"$ref": "#/$defs/id"},
+    "ir_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "expected_channel_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/id"}
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {"$ref": "#/$defs/event"}
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "role", "origin", "domain_id", "epoch_id", "ticks", "sequence", "uncertainty_ns"],
+      "properties": {
+        "schema": {"const": "fluctara.scientific-time.v1"},
+        "role": {"enum": ["source_device", "host_receive", "experiment_corrected", "utc_wall", "synthetic_simulation"]},
+        "origin": {"enum": ["device_measured", "host_observed", "corrected_estimate", "wall_clock_observed", "synthetic"]},
+        "domain_id": {"$ref": "#/$defs/id"},
+        "epoch_id": {"$ref": "#/$defs/id"},
+        "ticks": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "sequence": {"type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991},
+        "uncertainty_ns": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "correction_ref", "residual_uncertainty_ns"],
+      "properties": {
+        "state": {"enum": ["aligned", "unaligned", "unavailable"]},
+        "correction_ref": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "residual_uncertainty_ns": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id", "idempotency_key", "channel_id", "device_ref", "checkpoint",
+        "availability", "observation_layer", "observed_at", "clock_alignment",
+        "reason_code", "delay_ns", "clipped_samples", "delivery_fraction", "metadata"
+      ],
+      "properties": {
+        "event_id": {"$ref": "#/$defs/id"},
+        "idempotency_key": {"$ref": "#/$defs/id"},
+        "channel_id": {"$ref": "#/$defs/id"},
+        "device_ref": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "checkpoint": {"enum": ["requested", "compiled", "scheduled", "acknowledged", "delivered", "measured", "dropped", "clipped", "delayed", "stopped"]},
+        "availability": {"enum": ["declared", "observed", "unavailable"]},
+        "observation_layer": {"enum": ["compiler", "scheduler", "executor", "device_telemetry", "host_observer"]},
+        "observed_at": {"$ref": "#/$defs/time"},
+        "clock_alignment": {"$ref": "#/$defs/alignment"},
+        "reason_code": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "delay_ns": {"type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991},
+        "clipped_samples": {"type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991},
+        "delivery_fraction": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "metadata": {
+          "type": "object",
+          "maxProperties": 16,
+          "additionalProperties": {
+            "anyOf": [
+              {"type": "boolean"},
+              {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+              {"type": "string", "minLength": 1, "maxLength": 256}
+            ]
+          },
+          "propertyNames": {
+            "pattern": "^(?!.*(authorization|cookie|credential|password|sample|secret|signal|token|waveform))[a-z][a-z0-9_]{0,63}$"
+          }
+        }
+      }
+    }
+  },
+  "x-fluctara-boundary": "receipt evidence does not establish physical effect, efficacy, qualification, human safety, or release",
+  "x-unavailable-promotes-state": false
+}

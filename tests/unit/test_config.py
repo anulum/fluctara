@@ -17,6 +17,7 @@ from fluctara.config import (
     auth_secret,
     billing_db_path,
     db_path,
+    delivery_db_path,
     hibp_enabled,
     hibp_range_url,
     hibp_timeout_seconds,
@@ -43,6 +44,7 @@ def test_defaults() -> None:
     assert cfg.billing_db_path == "billing.db"
     assert cfg.mail_db_path == "mail.db"
     assert cfg.rights_db_path == "rights.db"
+    assert cfg.delivery_db_path == "delivery.db"
     assert cfg.log_level == "INFO"
     assert cfg.cors_origins == DEFAULT_CORS_ORIGINS
 
@@ -54,6 +56,7 @@ def test_load_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FLUCTARA_BILLING_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_MAIL_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_RIGHTS_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_DELIVERY_DB_PATH", raising=False)
     cfg = load_config()
     assert cfg.server_port == 8000
     assert cfg.db_path == "fluctara.db"
@@ -61,6 +64,7 @@ def test_load_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cfg.billing_db_path == ":memory:"
     assert cfg.mail_db_path == ":memory:"
     assert cfg.rights_db_path == ":memory:"
+    assert cfg.delivery_db_path == ":memory:"
 
 
 def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -70,6 +74,7 @@ def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/secure/billing.db")
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/secure/mail.db")
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", "/secure/rights.db")
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/secure/delivery.db")
     monkeypatch.setenv("FLUCTARA_SAMPLE_RATE", "48000")
     monkeypatch.setenv("FLUCTARA_LOG_LEVEL", "DEBUG")
     cfg = load_config()
@@ -79,6 +84,7 @@ def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cfg.billing_db_path == "/secure/billing.db"
     assert cfg.mail_db_path == "/secure/mail.db"
     assert cfg.rights_db_path == "/secure/rights.db"
+    assert cfg.delivery_db_path == "/secure/delivery.db"
     assert cfg.sample_rate == 48000
     assert cfg.log_level == "DEBUG"
 
@@ -130,11 +136,13 @@ def test_auth_and_billing_db_paths_prefer_explicit_env(
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", "/var/lib/fluctara/rights.db")
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/var/lib/fluctara/delivery.db")
 
     assert auth_db_path() == "/var/lib/fluctara/auth.db"
     assert billing_db_path() == "/var/lib/fluctara/billing.db"
     assert mail_db_path() == "/var/lib/fluctara/mail.db"
     assert rights_db_path() == "/var/lib/fluctara/rights.db"
+    assert delivery_db_path() == "/var/lib/fluctara/delivery.db"
 
 
 def test_auth_and_billing_db_paths_fall_back_beside_app_db(
@@ -145,11 +153,13 @@ def test_auth_and_billing_db_paths_fall_back_beside_app_db(
     monkeypatch.delenv("FLUCTARA_BILLING_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_MAIL_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_RIGHTS_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_DELIVERY_DB_PATH", raising=False)
 
     assert auth_db_path() == "/var/lib/fluctara/auth.db"
     assert billing_db_path() == "/var/lib/fluctara/billing.db"
     assert mail_db_path() == "/var/lib/fluctara/mail.db"
     assert rights_db_path() == "/var/lib/fluctara/rights.db"
+    assert delivery_db_path() == "/var/lib/fluctara/delivery.db"
 
 
 def test_production_mode_requires_explicit_auxiliary_db_paths(
@@ -162,6 +172,7 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
     monkeypatch.delenv("FLUCTARA_BILLING_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_MAIL_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_RIGHTS_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_DELIVERY_DB_PATH", raising=False)
 
     with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_DB_PATH"):
         load_config()
@@ -179,12 +190,17 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
         load_config()
 
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", "/var/lib/fluctara/rights.db")
+    with pytest.raises(RuntimeError, match="FLUCTARA_DELIVERY_DB_PATH"):
+        load_config()
+
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/var/lib/fluctara/delivery.db")
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.com")
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://fluctara.com")
     assert load_config().mail_db_path == "/var/lib/fluctara/mail.db"
     assert load_config().rights_db_path == "/var/lib/fluctara/rights.db"
+    assert load_config().delivery_db_path == "/var/lib/fluctara/delivery.db"
 
 
 def test_production_mode_requires_explicit_auth_secret(
@@ -195,6 +211,7 @@ def test_production_mode_requires_explicit_auth_secret(
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", "/var/lib/fluctara/rights.db")
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/var/lib/fluctara/delivery.db")
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "   ")
 
     with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_SECRET"):
@@ -209,6 +226,7 @@ def test_production_mode_requires_strong_privacy_hmac_key(
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", "/var/lib/fluctara/rights.db")
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/var/lib/fluctara/delivery.db")
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
 
@@ -252,6 +270,7 @@ def test_production_hibp_endpoint_requires_https(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", "/var/lib/fluctara/rights.db")
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/var/lib/fluctara/delivery.db")
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
     monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", "http://hibp-proxy.example/range")

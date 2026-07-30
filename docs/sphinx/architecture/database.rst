@@ -195,8 +195,22 @@ component has a terminal status. Receipts are value-free. Access and portability
 artifacts are rehydrated only if they reproduce the digest stored at first
 completion.
 
+Dedicated Delivery Evidence Authority
+-------------------------------------
+
+``FLUCTARA_DELIVERY_DB_PATH`` isolates CTX-EVIDENCE delivery receipts from
+application, account, billing, mail and rights records. Each immutable receipt
+header starts an HMAC-SHA256 event chain. A separate authenticated checkpoint
+binds the current event count and head, making mutation, insertion, reordering,
+deletion and truncation detectable without storing waveform data.
+
+Events retain declared, observed and explicitly unavailable evidence
+separately. Unavailable device telemetry never advances reconciled delivery
+state. Production derives a domain-separated receipt key from
+``FLUCTARA_PRIVACY_HMAC_KEY`` and requires an explicit database path.
+
 Migrations
------------
+----------
 
 Alembic migrations live in ``src/fluctara/db/migrations/``. To generate
 a new migration after modifying models:
@@ -242,6 +256,7 @@ Create a pre-deploy backup:
      --database billing=/var/lib/fluctara/billing.db \
      --database mail=/var/lib/fluctara/mail.db \
      --database rights=/var/lib/fluctara/rights.db \
+     --database delivery=/var/lib/fluctara/delivery.db \
      --database app=/var/lib/fluctara/app.db
 
 Verify the manifest before continuing:
@@ -274,6 +289,7 @@ Restore drills must use explicit targets:
      --target billing=/tmp/fluctara-restore/billing.db \
      --target mail=/tmp/fluctara-restore/mail.db \
      --target rights=/tmp/fluctara-restore/rights.db \
+     --target delivery=/tmp/fluctara-restore/delivery.db \
      --target app=/tmp/fluctara-restore/app.db
 
 The restore command refuses to overwrite an existing target unless
@@ -297,12 +313,13 @@ must run the safety gate first:
      --database billing=/var/lib/fluctara/billing.db \
      --database mail=/var/lib/fluctara/mail.db \
      --database rights=/var/lib/fluctara/rights.db \
+     --database delivery=/var/lib/fluctara/delivery.db \
      --database app=/var/lib/fluctara/app.db \
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"
 
 The gate restores the latest backup into staging files; maps the application,
-auth, billing, mail, and rights environment variables to those restored files;
+auth, billing, mail, rights, and delivery environment variables to those restored files;
 and runs migration rehearsal there. A failed rehearsal blocks the live
 migration and leaves the source databases untouched.
 
@@ -313,7 +330,7 @@ The rights schema uses additive tables and nullable columns. A code rollback may
 leave newer schema objects in place; older code must ignore them rather than
 attempting a destructive down-migration. Restore a pre-deploy snapshot only as a
 deliberate recovery action after verifying its manifest and rehearsing the exact
-five-database set through ``sqlite-safety-gate``.
+six-database set through ``sqlite-safety-gate``.
 
 Before restored application or auxiliary data becomes available to users, run
 backup-tombstone reconciliation from the restored rights authority. The

@@ -149,6 +149,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.collab"),
     LazyRouter("fluctara.api.v1.predictive"),
     LazyRouter("fluctara.api.v1.privacy"),
+    LazyRouter("fluctara.api.v1.delivery"),
     LazyRouter("fluctara.api.v1.cgp", "cgp_router"),
     LazyRouter("fluctara.api.v1.chakrafreq"),
     LazyRouter("fluctara.api.v1.lif"),

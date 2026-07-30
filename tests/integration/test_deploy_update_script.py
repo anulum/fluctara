@@ -75,6 +75,7 @@ class DeployHarness:
             f"FLUCTARA_BILLING_DB_PATH={tmp_path}/db/billing.db\n"
             f"FLUCTARA_MAIL_DB_PATH={tmp_path}/db/mail.db\n"
             f"FLUCTARA_RIGHTS_DB_PATH={tmp_path}/db/rights.db\n"
+            f"FLUCTARA_DELIVERY_DB_PATH={tmp_path}/db/delivery.db\n"
             "FLUCTARA_TEST_SENTINEL=env-file-propagated\n"
             # systemd EnvironmentFiles hold credentials LITERALLY — $ ! ` * ~
             # must survive un-expanded (a real prod SMTP password aborted the
@@ -179,6 +180,7 @@ def test_split_layout_docs_change_skips_rust_and_migrations(tmp_path: Path) -> N
     calls = harness.calls
     assert "fluctara ops sqlite-backup" in calls
     assert "--database rights=" in calls
+    assert "--database delivery=" in calls
     assert "pip install -e .[all]" in calls
     assert "maturin" not in calls
     assert "sqlite-safety-gate" not in calls
@@ -200,6 +202,7 @@ def test_split_layout_rust_and_migration_change_runs_full_path(tmp_path: Path) -
     assert "maturin develop --release" in calls
     assert "fluctara ops sqlite-safety-gate" in calls
     assert "--database rights=" in calls
+    assert "--database delivery=" in calls
     assert "alembic upgrade head" in calls
     # Rehearsal gates the live migration; both precede the restart.
     gate = calls.index("sqlite-safety-gate")

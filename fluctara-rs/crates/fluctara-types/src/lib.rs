@@ -6,9 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Fluctara Engine Types
 
-//! Shared actuation, configuration, error, score, frame, and scientific-time contracts.
+//! Shared actuation, delivery, configuration, error, score, frame, and time contracts.
 //!
-//! [`actuation`], [`frame`], and [`time`] define versioned interchange data; the
+//! [`actuation`], [`delivery`], [`frame`], and [`time`] define versioned interchange data; the
 //! older score/session types remain compatibility contracts for the text engine.
 //! Validation enforces structural invariants, bounds, finite values, declared
 //! time/source relationships, deterministic actuation schedules, and fail-closed
@@ -22,6 +22,8 @@
 /// Versioned actuation-intent and deterministic intervention-IR contracts.
 pub mod actuation;
 pub mod config;
+/// Versioned per-channel delivery and synchronisation evidence.
+pub mod delivery;
 pub mod error;
 pub mod frame;
 pub mod score;

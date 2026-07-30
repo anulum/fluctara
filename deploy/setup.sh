@@ -75,6 +75,7 @@ FLUCTARA_AUTH_DB_PATH=${DATA_DIR}/auth.db
 FLUCTARA_BILLING_DB_PATH=${DATA_DIR}/billing.db
 FLUCTARA_MAIL_DB_PATH=${DATA_DIR}/mail.db
 FLUCTARA_RIGHTS_DB_PATH=${DATA_DIR}/rights.db
+FLUCTARA_DELIVERY_DB_PATH=${DATA_DIR}/delivery.db
 FLUCTARA_MAIL_TRANSPORT=sink
 FLUCTARA_MAIL_ALLOW_REAL_SEND=false
 FLUCTARA_IMAP_ALLOW_REAL_POLL=false
@@ -89,6 +90,10 @@ ENVEOF
     echo "Generated distinct auth and privacy HMAC secrets in ${ENV_FILE}."
     echo "!!! IMPORTANT: add the protected Ed25519 token key before closing the legacy-token window !!!"
 fi
+
+# 8b. Materialize the empty delivery authority so the first backup can include it
+sudo -u fluctara python3.12 -c \
+    "import sqlite3; sqlite3.connect('${DATA_DIR}/delivery.db').close()"
 
 # 9. Database migrations
 sudo -u fluctara bash -c "source '${APP_DIR}/.venv/bin/activate' && cd '${APP_DIR}' && set -a && source '${ENV_FILE}' && set +a && alembic upgrade head"

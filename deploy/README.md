@@ -34,7 +34,8 @@ Or manually copy `deploy/setup.sh` and run it.
 ``setup.sh`` generates distinct 32-byte random auth and privacy-HMAC secrets
 directly into the root-owned environment file. Verify the file mode and add the
 protected Ed25519 signing seed and key ID described in the configuration guide;
-never reuse either generated HMAC secret as the Ed25519 seed.
+never reuse either generated HMAC secret as the Ed25519 seed. Delivery-receipt
+integrity uses a domain-separated key derived from the privacy HMAC key.
 
 ```bash
 ssh root@<server-ip>
@@ -82,6 +83,16 @@ changed, rehearses Alembic migration against restored staging copies under
 migration tree changed (`FLUCTARA_FORCE_RUST=1` / `FLUCTARA_FORCE_MIGRATE=1`
 override the skips), dry-imports the app **before** touching the service, then
 restarts and polls `/health` through the ~40 s cold start.
+
+The protected database set includes `delivery.db`, the append-only
+DeliveryReceipt authority. Restore rehearsals must keep it aligned with the
+application, auth, billing, mail and rights databases.
+
+Before the first update that contains delivery receipts, existing installations
+must add `FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db` (or their
+equivalent protected data path) to `/etc/fluctara/fluctara.env`. The update
+fails closed when it is absent and materializes an empty SQLite file before the
+first six-database backup.
 
 ## Mail Outbox Delivery
 

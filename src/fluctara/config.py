@@ -91,6 +91,20 @@ def rights_db_path() -> str:
     return explicit if explicit else sibling_db_path("rights.db")
 
 
+def delivery_db_path() -> str:
+    """Return the isolated CTX-EVIDENCE delivery receipt database path.
+
+    Production must name the path explicitly so delivery and synchronisation
+    evidence cannot silently disappear into a process-local database.
+    """
+    explicit = os.environ.get("FLUCTARA_DELIVERY_DB_PATH")
+    if _production_mode() and not explicit:
+        raise RuntimeError(
+            "FLUCTARA_DELIVERY_DB_PATH must be explicit when FLUCTARA_PRODUCTION=true"
+        )
+    return explicit if explicit else sibling_db_path("delivery.db")
+
+
 def _production_mode() -> bool:
     return os.environ.get("FLUCTARA_PRODUCTION", "").strip().lower() in {"1", "true", "yes"}
 
@@ -437,6 +451,7 @@ class FluctaraConfig:
     billing_db_path: str = "billing.db"
     mail_db_path: str = "mail.db"
     rights_db_path: str = "rights.db"
+    delivery_db_path: str = "delivery.db"
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     auth_secret: str | None = None
@@ -479,6 +494,7 @@ def load_config() -> FluctaraConfig:
     configured_billing_db_path = billing_db_path()
     configured_mail_db_path = mail_db_path()
     configured_rights_db_path = rights_db_path()
+    configured_delivery_db_path = delivery_db_path()
     configured_auth_secret = auth_secret()
     if _production_mode() and not (configured_auth_secret and configured_auth_secret.strip()):
         raise RuntimeError("FLUCTARA_AUTH_SECRET must be explicit in production")
@@ -501,6 +517,7 @@ def load_config() -> FluctaraConfig:
         billing_db_path=configured_billing_db_path,
         mail_db_path=configured_mail_db_path,
         rights_db_path=configured_rights_db_path,
+        delivery_db_path=configured_delivery_db_path,
         log_level=log_level(),
         cors_origins=origins or _default_origins(),
         auth_secret=configured_auth_secret,

@@ -58,10 +58,16 @@ main() {
   BILLING_DB="${FLUCTARA_BILLING_DB_PATH:?FLUCTARA_BILLING_DB_PATH must be set}"
   MAIL_DB="${FLUCTARA_MAIL_DB_PATH:?FLUCTARA_MAIL_DB_PATH must be set}"
   RIGHTS_DB="${FLUCTARA_RIGHTS_DB_PATH:?FLUCTARA_RIGHTS_DB_PATH must be set}"
+  DELIVERY_DB="${FLUCTARA_DELIVERY_DB_PATH:?FLUCTARA_DELIVERY_DB_PATH must be set}"
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
   PREDEPLOY_BACKUP="${BACKUP_BASE}/predeploy/${STAMP}"
   GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"
   GATE_STAGING="${STAGING_BASE}/${STAMP}"
+
+  # The receipt store is lazy. Materialize an empty SQLite file before backup
+  # so a deployment with no receipt traffic still protects the exact DB set.
+  run_as_app "${VENV}/bin/python" -c \
+    "import sqlite3; sqlite3.connect('${DELIVERY_DB}').close()"
 
   # Backup before code changes touch the checkout.
   run_as_app "${VENV}/bin/fluctara" ops sqlite-backup \
@@ -71,6 +77,7 @@ main() {
     --database "billing=${BILLING_DB}" \
     --database "mail=${MAIL_DB}" \
     --database "rights=${RIGHTS_DB}" \
+    --database "delivery=${DELIVERY_DB}" \
     --database "app=${APP_DB}"
 
   # Pull latest (fast-forward only — anything else on prod is a red flag).
@@ -107,6 +114,7 @@ main() {
       --database 'billing=${BILLING_DB}' \
       --database 'mail=${MAIL_DB}' \
       --database 'rights=${RIGHTS_DB}' \
+      --database 'delivery=${DELIVERY_DB}' \
       --database 'app=${APP_DB}' \
       --migration-command 'alembic upgrade head' \
       --smoke-command 'python validation/scripts/smoke_test.py'"

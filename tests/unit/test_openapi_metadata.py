@@ -69,6 +69,7 @@ def _production_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", str(tmp_path / "delivery.db"))
     monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(tmp_path / "orm.db"))
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "unit-test-auth-secret")

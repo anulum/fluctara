@@ -1,0 +1,299 @@
+{
+  "schema": "fluctara.delivery-receipt.v1",
+  "receipt_id": "receipt-fixture-001",
+  "ir_id": "ir-multimodal-001",
+  "ir_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "expected_channel_ids": ["audio-left", "visual-main", "tactile-wrist"],
+  "events": [
+    {
+      "event_id": "event-001",
+      "idempotency_key": "audio-requested",
+      "channel_id": "audio-left",
+      "device_ref": null,
+      "checkpoint": "requested",
+      "availability": "declared",
+      "observation_layer": "compiler",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 100,
+        "sequence": 1,
+        "uncertainty_ns": 1000
+      },
+      "clock_alignment": {
+        "state": "unaligned",
+        "correction_ref": null,
+        "residual_uncertainty_ns": 1000
+      },
+      "reason_code": null,
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {"compiler_pass": 1}
+    },
+    {
+      "event_id": "event-002",
+      "idempotency_key": "audio-scheduled",
+      "channel_id": "audio-left",
+      "device_ref": "device-profile-audio-001",
+      "checkpoint": "scheduled",
+      "availability": "declared",
+      "observation_layer": "scheduler",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 200,
+        "sequence": 2,
+        "uncertainty_ns": 1000
+      },
+      "clock_alignment": {
+        "state": "aligned",
+        "correction_ref": "clock-correction-001",
+        "residual_uncertainty_ns": 800
+      },
+      "reason_code": null,
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {}
+    },
+    {
+      "event_id": "event-003",
+      "idempotency_key": "audio-delivered",
+      "channel_id": "audio-left",
+      "device_ref": "device-profile-audio-001",
+      "checkpoint": "delivered",
+      "availability": "observed",
+      "observation_layer": "executor",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 300,
+        "sequence": 3,
+        "uncertainty_ns": 1200
+      },
+      "clock_alignment": {
+        "state": "aligned",
+        "correction_ref": "clock-correction-001",
+        "residual_uncertainty_ns": 1200
+      },
+      "reason_code": null,
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": 1.0,
+      "metadata": {"executor_buffer": 2}
+    },
+    {
+      "event_id": "event-004",
+      "idempotency_key": "audio-measurement-unavailable",
+      "channel_id": "audio-left",
+      "device_ref": "device-profile-audio-001",
+      "checkpoint": "measured",
+      "availability": "unavailable",
+      "observation_layer": "device_telemetry",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 310,
+        "sequence": 4,
+        "uncertainty_ns": 5000
+      },
+      "clock_alignment": {
+        "state": "unavailable",
+        "correction_ref": null,
+        "residual_uncertainty_ns": 5000
+      },
+      "reason_code": "device.telemetry_unavailable",
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {}
+    },
+    {
+      "event_id": "event-005",
+      "idempotency_key": "visual-dropped",
+      "channel_id": "visual-main",
+      "device_ref": "device-profile-display-001",
+      "checkpoint": "dropped",
+      "availability": "observed",
+      "observation_layer": "executor",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 320,
+        "sequence": 5,
+        "uncertainty_ns": 2000
+      },
+      "clock_alignment": {
+        "state": "unaligned",
+        "correction_ref": null,
+        "residual_uncertainty_ns": 2000
+      },
+      "reason_code": "executor.deadline_missed",
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {}
+    },
+    {
+      "event_id": "event-006",
+      "idempotency_key": "audio-compiled",
+      "channel_id": "audio-left",
+      "device_ref": null,
+      "checkpoint": "compiled",
+      "availability": "declared",
+      "observation_layer": "compiler",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 150,
+        "sequence": 6,
+        "uncertainty_ns": 1000
+      },
+      "clock_alignment": {
+        "state": "unaligned",
+        "correction_ref": null,
+        "residual_uncertainty_ns": 1000
+      },
+      "reason_code": null,
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {}
+    },
+    {
+      "event_id": "event-007",
+      "idempotency_key": "audio-acknowledged",
+      "channel_id": "audio-left",
+      "device_ref": "device-profile-audio-001",
+      "checkpoint": "acknowledged",
+      "availability": "observed",
+      "observation_layer": "executor",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 250,
+        "sequence": 7,
+        "uncertainty_ns": 1100
+      },
+      "clock_alignment": {
+        "state": "aligned",
+        "correction_ref": "clock-correction-001",
+        "residual_uncertainty_ns": 1100
+      },
+      "reason_code": null,
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {}
+    },
+    {
+      "event_id": "event-008",
+      "idempotency_key": "audio-clipped",
+      "channel_id": "audio-left",
+      "device_ref": "device-profile-audio-001",
+      "checkpoint": "clipped",
+      "availability": "observed",
+      "observation_layer": "executor",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 330,
+        "sequence": 8,
+        "uncertainty_ns": 1200
+      },
+      "clock_alignment": {
+        "state": "aligned",
+        "correction_ref": "clock-correction-001",
+        "residual_uncertainty_ns": 1200
+      },
+      "reason_code": "executor.output_clamped",
+      "delay_ns": null,
+      "clipped_samples": 12,
+      "delivery_fraction": null,
+      "metadata": {}
+    },
+    {
+      "event_id": "event-009",
+      "idempotency_key": "audio-delayed",
+      "channel_id": "audio-left",
+      "device_ref": "device-profile-audio-001",
+      "checkpoint": "delayed",
+      "availability": "observed",
+      "observation_layer": "executor",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 340,
+        "sequence": 9,
+        "uncertainty_ns": 1300
+      },
+      "clock_alignment": {
+        "state": "aligned",
+        "correction_ref": "clock-correction-001",
+        "residual_uncertainty_ns": 1300
+      },
+      "reason_code": "executor.buffer_backpressure",
+      "delay_ns": 4000000,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {}
+    },
+    {
+      "event_id": "event-010",
+      "idempotency_key": "audio-stopped",
+      "channel_id": "audio-left",
+      "device_ref": "device-profile-audio-001",
+      "checkpoint": "stopped",
+      "availability": "observed",
+      "observation_layer": "executor",
+      "observed_at": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host-monotonic",
+        "epoch_id": "boot-001",
+        "ticks": 400,
+        "sequence": 10,
+        "uncertainty_ns": 1400
+      },
+      "clock_alignment": {
+        "state": "aligned",
+        "correction_ref": "clock-correction-001",
+        "residual_uncertainty_ns": 1400
+      },
+      "reason_code": "executor.requested_stop",
+      "delay_ns": null,
+      "clipped_samples": null,
+      "delivery_fraction": null,
+      "metadata": {}
+    }
+  ]
+}
