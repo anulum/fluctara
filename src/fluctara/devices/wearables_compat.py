@@ -104,6 +104,47 @@ def _masked_username(username: str) -> str:
     return f"{prefix}***@{domain}"
 
 
+_RIGHTS_SECRET_KEYS = frozenset(
+    {
+        "access_token",
+        "api_key",
+        "authorization",
+        "challenge",
+        "client_secret",
+        "credential",
+        "credential_id",
+        "failure_url",
+        "lookup_hash",
+        "oauth_token",
+        "password",
+        "refresh_token",
+        "secret",
+        "signature",
+        "success_url",
+        "token",
+        "token_hash",
+        "url",
+    }
+)
+
+
+def _rights_value(value: Any) -> Any:
+    """Recursively remove credential-like fields from an authenticated export."""
+
+    if isinstance(value, dict):
+        return {
+            str(key): _rights_value(nested)
+            for key, nested in value.items()
+            if str(key).lower() not in _RIGHTS_SECRET_KEYS
+            and not str(key).lower().endswith(("_secret", "_token", "_sealed"))
+        }
+    if isinstance(value, (list, tuple)):
+        return [_rights_value(item) for item in value]
+    if isinstance(value, datetime):
+        return _iso(value)
+    return value
+
+
 TERRA_SUPPORTED_PROVIDERS = (
     "GARMIN",
     "FITBIT",
@@ -1183,6 +1224,212 @@ class WearablesCompatibilityService:
         self._terra_users.pop(terra_user_id, None)
         self._terra_webhooks.pop(terra_user_id, None)
         return {"status": "disconnected", "user_id": terra_user_id}
+
+    def rights_process(
+        self,
+        operation: str,
+        subject_id: str,
+        job_id: str,
+    ) -> dict[str, Any]:
+        """Export owned sensor data or revoke process-local device state.
+
+        Known measurements and connection metadata are included for access and
+        portability, while clients, adapters, tokens, secrets and callback URLs
+        never cross this boundary.
+        """
+
+        del job_id
+        terra_ids = {
+            terra_id
+            for terra_id, record in self._terra_users.items()
+            if record.reference_id == subject_id
+        }
+        apple_session_ids = {
+            session_id
+            for session_id, record in self._apple_sessions.items()
+            if record.user_id == subject_id
+        }
+        widget_session_ids = {
+            session_id
+            for session_id, record in self._terra_widget_sessions.items()
+            if record.get("reference_id") == subject_id
+        }
+        provider_names = {
+            record.provider for record in self._wearables.get(subject_id, {}).values()
+        }
+        provider_names.update(self._terra_users[terra_id].provider for terra_id in terra_ids)
+        if subject_id in self._huawei:
+            provider_names.add("HUAWEI")
+        if subject_id in self._emotibit:
+            provider_names.add("EMOTIBIT")
+        if subject_id in self._dexcom:
+            provider_names.add("DEXCOM")
+        if subject_id in self._apple_adapters or subject_id in self._apple_devices:
+            provider_names.add("APPLE")
+
+        counts = {
+            "apple_adapters": int(subject_id in self._apple_adapters),
+            "apple_devices": len(self._apple_devices.get(subject_id, [])),
+            "apple_sessions": len(apple_session_ids),
+            "apple_sample_groups": sum(
+                len(samples) for samples in self._apple_samples.get(subject_id, {}).values()
+            ),
+            "wearable_connections": len(self._wearables.get(subject_id, {})),
+            "huawei_connections": int(subject_id in self._huawei),
+            "emotibit_connections": int(subject_id in self._emotibit),
+            "dexcom_connections": int(subject_id in self._dexcom),
+            "terra_connections": len(terra_ids),
+            "terra_webhook_events": sum(
+                len(self._terra_webhooks.get(terra_id, [])) for terra_id in terra_ids
+            ),
+            "terra_widget_sessions": len(widget_session_ids),
+        }
+        record_count = sum(counts.values())
+        provider_reconciliation_required = (
+            subject_id in self._apple_adapters
+            or any(
+                not getattr(record, "simulated", False)
+                for record in self._wearables.get(subject_id, {}).values()
+            )
+            or any(
+                not getattr(record, "simulated", False)
+                for record in self._apple_devices.get(subject_id, [])
+            )
+        )
+        huawei_record = self._huawei.get(subject_id)
+        provider_reconciliation_required = provider_reconciliation_required or (
+            huawei_record is not None and not getattr(huawei_record, "simulated", False)
+        )
+        provider_reconciliation_required = provider_reconciliation_required or (
+            subject_id in self._dexcom
+        )
+        provider_reconciliation_required = provider_reconciliation_required or any(
+            not terra_id.startswith("sim_") for terra_id in terra_ids
+        )
+
+        if operation in {"access", "portability"}:
+            apple_devices = [
+                _rights_value(record.to_dict())
+                for record in self._apple_devices.get(subject_id, [])
+                if hasattr(record, "to_dict")
+            ]
+            apple_sessions = [
+                _rights_value(self._apple_sessions[session_id].to_dict())
+                for session_id in sorted(apple_session_ids)
+                if hasattr(self._apple_sessions[session_id], "to_dict")
+            ]
+            wearable_connections = [
+                {
+                    "provider": record.provider,
+                    "simulated": record.simulated,
+                    "auth_state": record.auth_state,
+                    "connected_at": _iso(record.connected_at),
+                }
+                for record in self._wearables.get(subject_id, {}).values()
+                if all(
+                    hasattr(record, field_name)
+                    for field_name in ("provider", "simulated", "auth_state", "connected_at")
+                )
+            ]
+            huawei = self._huawei.get(subject_id)
+            emotibit = self._emotibit.get(subject_id)
+            dexcom = self._dexcom.get(subject_id)
+            artifact = {
+                "providers": sorted(provider_names),
+                "counts": counts,
+                "apple_devices": apple_devices,
+                "apple_sessions": apple_sessions,
+                "apple_samples": _rights_value(self._apple_samples.get(subject_id, {})),
+                "wearable_connections": wearable_connections,
+                "huawei": _rights_value(huawei.device_payload())
+                if huawei is not None and hasattr(huawei, "device_payload")
+                else None,
+                "emotibit": _rights_value(
+                    {
+                        "simulated": getattr(emotibit, "simulated", None),
+                        "connected": getattr(emotibit, "connected", None),
+                        "streaming": getattr(emotibit, "streaming", None),
+                        "snapshots": getattr(emotibit, "snapshots", []),
+                        "ppg": getattr(emotibit, "ppg", []),
+                        "eda": getattr(emotibit, "eda", []),
+                        "heart_rate": getattr(emotibit, "heart_rate", []),
+                        "stress": getattr(emotibit, "stress", []),
+                        "current_values": getattr(emotibit, "current_values", {}),
+                    }
+                )
+                if emotibit is not None
+                else None,
+                "dexcom": _rights_value(
+                    {
+                        "username_masked": getattr(dexcom, "username_masked", None),
+                        "region": getattr(dexcom, "region", None),
+                        "connected_at": getattr(dexcom, "connected_at", None),
+                        "polling": getattr(dexcom, "polling", None),
+                        "polling_interval": getattr(dexcom, "polling_interval", None),
+                        "readings": getattr(dexcom, "readings", []),
+                    }
+                )
+                if dexcom is not None
+                else None,
+                "terra_users": [
+                    _rights_value(self._terra_users[terra_id].to_dict())
+                    for terra_id in sorted(terra_ids)
+                ],
+                "terra_webhooks": _rights_value(
+                    {
+                        terra_id: self._terra_webhooks.get(terra_id, [])
+                        for terra_id in sorted(terra_ids)
+                    }
+                ),
+                "terra_widget_sessions": _rights_value(
+                    [
+                        self._terra_widget_sessions[session_id]
+                        for session_id in sorted(widget_session_ids)
+                    ]
+                ),
+            }
+            return {
+                "status": "completed",
+                "action_code": "device.data_exported",
+                "record_count": record_count,
+                "artifact": artifact,
+            }
+
+        if operation in {"erasure", "withdrawal", "restriction", "objection"}:
+            self._apple_adapters.pop(subject_id, None)
+            self._apple_devices.pop(subject_id, None)
+            self._apple_samples.pop(subject_id, None)
+            self._wearables.pop(subject_id, None)
+            self._huawei.pop(subject_id, None)
+            self._emotibit.pop(subject_id, None)
+            self._dexcom.pop(subject_id, None)
+            for session_id in apple_session_ids:
+                self._apple_sessions.pop(session_id, None)
+            for terra_id in terra_ids:
+                self._terra_users.pop(terra_id, None)
+                self._terra_webhooks.pop(terra_id, None)
+            for session_id in widget_session_ids:
+                self._terra_widget_sessions.pop(session_id, None)
+            return {
+                "status": "delayed"
+                if provider_reconciliation_required
+                else ("completed" if record_count else "not_applicable"),
+                "action_code": "device.local_purge_provider_reconciliation_required"
+                if provider_reconciliation_required
+                else (
+                    "device.local_credentials_purged" if record_count else "device.no_subject_state"
+                ),
+                "record_count": record_count,
+                "next_review_at": "provider_contract_or_token_expiry"
+                if provider_reconciliation_required
+                else None,
+            }
+
+        return {
+            "status": "not_applicable",
+            "action_code": "device.operation_not_supported",
+            "record_count": record_count,
+        }
 
     def terra_sleep(
         self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None

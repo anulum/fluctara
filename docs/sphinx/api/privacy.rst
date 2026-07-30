@@ -1,8 +1,9 @@
 Privacy & Notifications
 =======================
 
-This page covers the GDPR/privacy compliance API and the notification
-delivery system.
+This page covers the privacy-rights API and the notification delivery system.
+The controls described here support privacy operations; they are not, by
+themselves, a certification of legal compliance.
 
 Privacy & Consent Management
 -----------------------------
@@ -10,10 +11,13 @@ Privacy & Consent Management
 **Module:** ``src/fluctara/api/v1/privacy.py``
 **Prefix:** ``/api/v1/privacy``
 
-The privacy API implements GDPR-style consent management, data export
-(right of access), data deletion (right to erasure), record
-anonymization, and a per-user audit log. All endpoints are ORM-backed
-via ``ORMPrivacyStore``.
+The privacy API is owner-scoped by the authenticated user. A versioned registry
+declares purposes, authority modes, recipients, allowed processing actions,
+retention profiles, and the complete cross-store component manifest. A durable
+CTX-RIGHTS coordinator executes access, portability, erasure, withdrawal,
+restriction, objection, and allowlisted rectification jobs across application,
+auth, mail, billing, generic, device, telemetry, rights-authority, and backup
+surfaces.
 
 .. list-table::
    :header-rows: 1
@@ -23,36 +27,63 @@ via ``ORMPrivacyStore``.
      - Path
      - Request Model
      - Description
+   * - GET
+     - ``/registry``
+     - ---
+     - Return the machine-readable purpose, retention, and component registry.
+   * - GET
+     - ``/privacy-copy``
+     - ---
+     - Return user-facing copy generated from the same versioned registry.
    * - POST
      - ``/consent``
      - ``ConsentRequest``
-     - Record a consent decision. Accepts user ID, purpose string,
-       granted boolean, and optional consent text. Creates a
-       timestamped, immutable consent record.
+     - Append the authenticated user's explicit grant or decline. Stale notice
+       versions and unknown purposes are rejected.
    * - GET
-     - ``/consent/{user_id}``
+     - ``/consent``
      - ---
-     - Retrieve all consent records for a user, ordered by timestamp.
-       Returns an array of consent objects.
+     - Return the authenticated user's latest decision for each purpose.
    * - POST
-     - ``/consent/{user_id}/withdraw/{purpose}``
+     - ``/consent/withdraw/{purpose}``
      - ---
-     - Withdraw consent for a specific purpose. The original grant
-       record is preserved; a new withdrawal record is appended.
-       Returns ``{"withdrawn": true}`` on success or
-       ``{"withdrawn": false}`` if no matching consent was found.
+     - Append a withdrawal without deleting the earlier evidence record.
+   * - POST
+     - ``/restrictions``
+     - ``RestrictionRequest``
+     - Activate or release an owner-scoped restriction or objection for one
+       purpose or ``*``.
+   * - POST
+     - ``/processing/check``
+     - ``ProcessingCheckRequest``
+     - Evaluate purpose, notice, action, grant, retention, and restriction state
+       before a server processing action.
+   * - POST
+     - ``/rights/jobs``
+     - ``RightsJobRequest``
+     - Create or replay an idempotent access, portability, or erasure job.
+       Purpose-specific and operator operations are rejected in favour of
+       dedicated or future reviewed workflows.
+   * - GET/POST/GET
+     - ``/rights/jobs/{job_id}``, ``.../run``, ``.../receipt``
+     - ---
+     - Inspect, execute, or retrieve the value-free receipt for an owned job.
+       Another user receives 404 rather than cross-account state.
    * - GET
-     - ``/export/{user_id}``
+     - ``/export``
      - ---
-     - Export all user data as a structured JSON bundle (right of
-       access). Includes profile, session history, biometric data,
-       preferences, and consent records.
+     - Execute an access export. Replays rehydrate current artifacts only when
+       their SHA-256 digests match the originally completed job.
    * - DELETE
-     - ``/data/{user_id}``
+     - ``/data?idempotency_key=...``
      - ---
-     - Delete all personally identifiable data for a user (right to
-       erasure). Anonymizes or removes records across all tables.
-       Returns a summary of affected record counts.
+     - Execute cross-store erasure. A controlled idempotency key is mandatory.
+       Backup copies receive a tombstone for restore-time reconciliation.
+   * - PATCH
+     - ``/rectification/profile``
+     - ``ProfileRectificationRequest``
+     - Change only allowlisted profile fields and retain field names plus
+       before/after digests, never the corrected values, as evidence.
    * - POST
      - ``/anonymize``
      - ``AnonymizeRequest``
@@ -60,9 +91,9 @@ via ``ORMPrivacyStore``.
        ``pseudonymized`` (replace identifiers with tokens) and
        ``anonymized`` (irreversible removal of all identifiers).
    * - GET
-     - ``/audit/{user_id}``
+     - ``/audit``
      - ---
-     - Retrieve the privacy audit log for a user. Lists all
+     - Retrieve the authenticated user's legacy privacy audit log. Lists
        privacy-relevant operations (consent changes, exports,
        deletions, access events). Accepts optional ``limit`` query
        parameter (default 100).
@@ -75,14 +106,32 @@ Privacy Request Models
 .. code-block:: json
 
    {
-     "user_id": "usr_abc123",
      "purpose": "biometric_processing",
      "granted": true,
-     "consent_text": "I agree to the processing of my EEG data for personalized entrainment."
+     "notice_version": "2026-07-30.1"
    }
 
-Typical ``purpose`` values: ``biometric_processing``, ``research_use``,
-``analytics``, ``marketing``, ``third_party_sharing``.
+Clients must obtain purpose identifiers and the current notice version from
+``/registry``. Idempotency keys are opaque identifiers of 1--128 characters
+using letters, digits, ``.``, ``_``, ``:``, or ``-``; do not place names,
+email addresses, tokens, or health data in them.
+
+Receipts and Exceptional States
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Receipts contain component status, controlled reason codes, schema/registry
+versions, timestamps, and digests. They deliberately exclude personal values.
+An access or portability replay returns HTTP 409 if a component can no longer
+reproduce the original artifact digest.
+
+A reviewed legal hold may retain an affected live component and records the
+hold code and next review time in the receipt. Backups do not use legal holds:
+erasure records a subject tombstone, and every restore must reconcile those
+tombstones before restored data is made available. Device erasure removes local
+credentials and cached state; it may return ``delayed`` with
+``device.local_purge_provider_reconciliation_required`` until a verified
+upstream provider-revocation contract exists. A local receipt must not be read
+as proof of provider-side deletion.
 
 **AnonymizeRequest:**
 

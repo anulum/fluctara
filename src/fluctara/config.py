@@ -75,6 +75,22 @@ def mail_db_path() -> str:
     return explicit if explicit else sibling_db_path("mail.db")
 
 
+def rights_db_path() -> str:
+    """Return the isolated CTX-RIGHTS journal database path.
+
+    Rights jobs, purpose grants, restrictions, and backup tombstones form a
+    security and privacy authority distinct from the application, auth, mail,
+    and billing stores. Production must name its path explicitly so a deploy
+    cannot silently create a process-local or relative journal that loses
+    restart/reconciliation evidence.
+    """
+
+    explicit = os.environ.get("FLUCTARA_RIGHTS_DB_PATH")
+    if _production_mode() and not explicit:
+        raise RuntimeError("FLUCTARA_RIGHTS_DB_PATH must be explicit when FLUCTARA_PRODUCTION=true")
+    return explicit if explicit else sibling_db_path("rights.db")
+
+
 def _production_mode() -> bool:
     return os.environ.get("FLUCTARA_PRODUCTION", "").strip().lower() in {"1", "true", "yes"}
 
@@ -420,6 +436,7 @@ class FluctaraConfig:
     auth_db_path: str = "auth.db"
     billing_db_path: str = "billing.db"
     mail_db_path: str = "mail.db"
+    rights_db_path: str = "rights.db"
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     auth_secret: str | None = None
@@ -461,9 +478,19 @@ def load_config() -> FluctaraConfig:
     configured_auth_db_path = auth_db_path()
     configured_billing_db_path = billing_db_path()
     configured_mail_db_path = mail_db_path()
+    configured_rights_db_path = rights_db_path()
     configured_auth_secret = auth_secret()
     if _production_mode() and not (configured_auth_secret and configured_auth_secret.strip()):
         raise RuntimeError("FLUCTARA_AUTH_SECRET must be explicit in production")
+    configured_privacy_hmac_key = privacy_hmac_key()
+    if _production_mode() and not configured_privacy_hmac_key:
+        raise RuntimeError("FLUCTARA_PRIVACY_HMAC_KEY must be explicit in production")
+    if (
+        _production_mode()
+        and configured_privacy_hmac_key is not None
+        and len(configured_privacy_hmac_key.encode()) < 32
+    ):
+        raise RuntimeError("FLUCTARA_PRIVACY_HMAC_KEY must contain at least 32 bytes")
 
     return FluctaraConfig(
         sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
@@ -473,11 +500,12 @@ def load_config() -> FluctaraConfig:
         auth_db_path=configured_auth_db_path,
         billing_db_path=configured_billing_db_path,
         mail_db_path=configured_mail_db_path,
+        rights_db_path=configured_rights_db_path,
         log_level=log_level(),
         cors_origins=origins or _default_origins(),
         auth_secret=configured_auth_secret,
         trusted_proxies=proxies,
-        privacy_hmac_key=privacy_hmac_key(),
+        privacy_hmac_key=configured_privacy_hmac_key,
         phi_encryption_key=phi_encryption_key(),
         stream_token_secret=os.environ.get("FLUCTARA_STREAM_TOKEN_SECRET"),
         stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),

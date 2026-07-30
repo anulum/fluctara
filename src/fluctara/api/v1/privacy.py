@@ -5,32 +5,131 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Privacy
-"""Privacy API: consent management, data export, deletion, audit log — ORM-backed."""
+"""Owner-scoped consent, processing and cross-store data-subject rights API."""
 
 from __future__ import annotations
 
+import threading
+import uuid
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.config import rights_db_path
 from fluctara.db.deps import Session, get_db
+from fluctara.db.models import Profile
+from fluctara.privacy.adapters import build_default_adapters
 from fluctara.privacy.orm_store import ORMPrivacyStore
+from fluctara.privacy.registry import (
+    PURPOSE_REGISTRY_VERSION,
+    PURPOSES,
+    ProcessingAction,
+    generate_privacy_copy,
+    registry_projection,
+)
+from fluctara.privacy.rights import (
+    ArtifactRehydrationError,
+    ProcessingGate,
+    RightsCoordinator,
+    RightsJobStore,
+    RightsOperation,
+)
 from fluctara.privacy.suite import AnonymizationLevel
 
 router = APIRouter(prefix="/api/v1/privacy", tags=["privacy"])
 
+_store_lock = threading.Lock()
+_rights_store: RightsJobStore | None = None
+_rights_store_path: str | None = None
 
-def _engine(db: Session = Depends(get_db)) -> ORMPrivacyStore:
+
+def get_rights_store() -> RightsJobStore:
+    """Return the process authority, rotating only when test/config path changes."""
+
+    global _rights_store, _rights_store_path
+    path = rights_db_path()
+    with _store_lock:
+        if _rights_store is None or _rights_store_path != path:
+            if _rights_store is not None:
+                _rights_store.close()
+            _rights_store = RightsJobStore(path)
+            _rights_store_path = path
+        return _rights_store
+
+
+def reset_rights_store() -> None:
+    """Close the lazy authority; intended for isolated app/test lifecycles."""
+
+    global _rights_store, _rights_store_path
+    with _store_lock:
+        if _rights_store is not None:
+            _rights_store.close()
+        _rights_store = None
+        _rights_store_path = None
+
+
+def _legacy_engine(db: Session = Depends(get_db)) -> ORMPrivacyStore:
     return ORMPrivacyStore(db=db)
+
+
+def _coordinator(
+    db: Session = Depends(get_db),
+    store: RightsJobStore = Depends(get_rights_store),
+) -> RightsCoordinator:
+    return RightsCoordinator(store, build_default_adapters(db, store))
 
 
 class ConsentRequest(BaseModel):
     purpose: str
     granted: bool
-    consent_text: str | None = None
+    notice_version: str = PURPOSE_REGISTRY_VERSION
+
+
+class RestrictionRequest(BaseModel):
+    purpose: str = "*"
+    kind: Literal["restriction", "objection"]
+    active: bool = True
+
+
+class ProcessingCheckRequest(BaseModel):
+    purpose: str
+    notice_version: str = PURPOSE_REGISTRY_VERSION
+    action: ProcessingAction
+
+
+class RightsJobRequest(BaseModel):
+    operation: RightsOperation
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+    )
+
+
+class ProfileRectificationRequest(BaseModel):
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+    )
+    birth_date: str | None = Field(None, max_length=10)
+    birth_time: str | None = Field(None, max_length=8)
+    birth_lat: float | None = Field(None, ge=-90, le=90)
+    birth_lon: float | None = Field(None, ge=-180, le=180)
+    iaf_hz: float | None = Field(None, ge=4, le=20)
+    chronotype: str | None = Field(None, max_length=32)
+    dosha: str | None = Field(None, max_length=32)
+    experience_level: str | None = Field(None, max_length=32)
+    sound_sensitivity: float | None = Field(None, ge=0, le=1)
+    has_epilepsy: bool | None = None
+    has_pacemaker: bool | None = None
+    has_heart_condition: bool | None = None
+    is_pregnant: bool | None = None
+    has_psychiatric_condition: bool | None = None
 
 
 class AnonymizeRequest(BaseModel):
@@ -38,53 +137,265 @@ class AnonymizeRequest(BaseModel):
     level: str = "pseudonymized"
 
 
+def _require_purpose(purpose: str) -> str:
+    if purpose not in PURPOSES:
+        raise HTTPException(422, "Unknown purpose identifier")
+    return purpose
+
+
+def _run_owned_job(
+    user_id: str,
+    job_id: str,
+    coordinator: RightsCoordinator,
+) -> Any:
+    if coordinator.store.get_job(user_id, job_id) is None:
+        raise HTTPException(404, "Rights job not found")
+    try:
+        outcome = coordinator.run_job(user_id, job_id)
+    except ArtifactRehydrationError as exc:
+        raise HTTPException(409, "Completed export no longer matches its original digest") from exc
+    if outcome is None:
+        raise HTTPException(409, "Rights job is already running")
+    return {"receipt": outcome.receipt, "artifacts": outcome.artifacts}
+
+
+@router.get("/registry")
+async def rights_registry() -> Any:
+    return registry_projection()
+
+
+@router.get("/privacy-copy")
+async def privacy_copy() -> Any:
+    return generate_privacy_copy()
+
+
 @router.post("/consent")
 async def record_consent(
     req: ConsentRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMPrivacyStore = Depends(_engine),
+    store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
-    status = eng.record_consent(user_id, req.purpose, req.granted, req.consent_text)
-    return asdict(status)
+    purpose = _require_purpose(req.purpose)
+    if req.notice_version != PURPOSE_REGISTRY_VERSION:
+        raise HTTPException(409, "Consent notice version is stale")
+    store.record_grant(
+        user_id,
+        purpose,
+        req.notice_version,
+        granted=req.granted,
+        decision_code="user.explicit_choice",
+    )
+    return next(
+        choice for choice in store.latest_grants(user_id) if choice["purpose_id"] == purpose
+    )
 
 
 @router.get("/consent")
 async def get_consents(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMPrivacyStore = Depends(_engine),
+    store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
-    return [asdict(c) for c in eng.get_consents(user_id)]
+    return store.latest_grants(user_id)
 
 
 @router.post("/consent/withdraw/{purpose}")
 async def withdraw_consent(
     purpose: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMPrivacyStore = Depends(_engine),
+    store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
-    ok = eng.withdraw_consent(user_id, purpose)
-    return {"withdrawn": ok}
+    purpose = _require_purpose(purpose)
+    current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
+    withdrawn = bool(current.get(purpose, {}).get("granted"))
+    if withdrawn:
+        store.record_grant(
+            user_id,
+            purpose,
+            PURPOSE_REGISTRY_VERSION,
+            granted=False,
+            decision_code="user.withdrawal",
+        )
+    return {"withdrawn": withdrawn}
+
+
+@router.post("/restrictions")
+async def set_restriction(
+    req: RestrictionRequest,
+    user_id: str = Depends(get_current_user_id),
+    store: RightsJobStore = Depends(get_rights_store),
+) -> Any:
+    if req.purpose != "*":
+        _require_purpose(req.purpose)
+    restriction_id = store.set_restriction(
+        user_id,
+        req.purpose,
+        req.kind,
+        active=req.active,
+        decision_code="user.rights_request",
+    )
+    return {"restriction_id": restriction_id, "active": req.active}
+
+
+@router.post("/processing/check")
+async def check_processing(
+    req: ProcessingCheckRequest,
+    user_id: str = Depends(get_current_user_id),
+    store: RightsJobStore = Depends(get_rights_store),
+) -> Any:
+    return asdict(
+        ProcessingGate(store).check(
+            user_id,
+            req.purpose,
+            req.notice_version,
+            req.action,
+            requested_subject_id=user_id,
+        )
+    )
+
+
+@router.post("/rights/jobs")
+async def create_rights_job(
+    req: RightsJobRequest,
+    user_id: str = Depends(get_current_user_id),
+    coordinator: RightsCoordinator = Depends(_coordinator),
+) -> Any:
+    if req.operation not in {
+        RightsOperation.ACCESS,
+        RightsOperation.PORTABILITY,
+        RightsOperation.ERASURE,
+    }:
+        raise HTTPException(
+            422,
+            "Use the dedicated consent, restriction, or rectification endpoint; "
+            "operator rights operations are not public",
+        )
+    job = coordinator.create_job(user_id, req.operation, req.idempotency_key)
+    return job
+
+
+@router.get("/rights/jobs/{job_id}")
+async def get_rights_job(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+    store: RightsJobStore = Depends(get_rights_store),
+) -> Any:
+    job = store.get_job(user_id, job_id)
+    if job is None:
+        raise HTTPException(404, "Rights job not found")
+    return job
+
+
+@router.post("/rights/jobs/{job_id}/run")
+async def run_rights_job(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+    coordinator: RightsCoordinator = Depends(_coordinator),
+) -> Any:
+    return _run_owned_job(user_id, job_id, coordinator)
+
+
+@router.get("/rights/jobs/{job_id}/receipt")
+async def get_rights_receipt(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+    store: RightsJobStore = Depends(get_rights_store),
+) -> Any:
+    receipt = store.receipt(user_id, job_id)
+    if receipt is None:
+        raise HTTPException(404, "Rights receipt not found")
+    return receipt
 
 
 @router.get("/export")
 async def export_data(
+    idempotency_key: str | None = Query(
+        None,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+    ),
     user_id: str = Depends(get_current_user_id),
-    eng: ORMPrivacyStore = Depends(_engine),
+    coordinator: RightsCoordinator = Depends(_coordinator),
 ) -> Any:
-    export = eng.export_user_data(user_id)
-    return asdict(export)
+    job = coordinator.create_job(
+        user_id,
+        RightsOperation.ACCESS,
+        idempotency_key or f"access-{uuid.uuid4().hex}",
+    )
+    return {"job": job, **_run_owned_job(user_id, job["job_id"], coordinator)}
 
 
 @router.delete("/data")
 async def delete_data(
+    idempotency_key: str = Query(
+        ...,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+    ),
     user_id: str = Depends(get_current_user_id),
-    eng: ORMPrivacyStore = Depends(_engine),
+    coordinator: RightsCoordinator = Depends(_coordinator),
 ) -> Any:
-    return eng.delete_user_data(user_id)
+    job = coordinator.create_job(user_id, RightsOperation.ERASURE, idempotency_key)
+    return {"job": job, **_run_owned_job(user_id, job["job_id"], coordinator)}
+
+
+@router.patch("/rectification/profile")
+async def rectify_profile(
+    req: ProfileRectificationRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+    coordinator: RightsCoordinator = Depends(_coordinator),
+) -> Any:
+    values = req.model_dump(exclude={"idempotency_key"}, exclude_unset=True)
+    if not values:
+        raise HTTPException(422, "At least one rectifiable profile field is required")
+    non_nullable = {
+        "has_epilepsy",
+        "has_pacemaker",
+        "has_heart_condition",
+        "is_pregnant",
+        "has_psychiatric_condition",
+    }
+    if any(values.get(field_name) is None for field_name in non_nullable & values.keys()):
+        raise HTTPException(422, "Safety flags cannot be null")
+    profile = db.scalar(select(Profile).where(Profile.user_id == user_id))
+    if profile is None:
+        raise HTTPException(404, "Profile not found")
+    job = coordinator.create_job(
+        user_id,
+        RightsOperation.RECTIFICATION,
+        req.idempotency_key,
+    )
+    before = {field_name: getattr(profile, field_name) for field_name in values}
+    try:
+        coordinator.store.record_rectification_evidence(
+            user_id,
+            job["job_id"],
+            before,
+            values,
+        )
+    except ValueError as exc:
+        raise HTTPException(409, "Idempotency key is bound to another rectification") from exc
+    for field_name, value in values.items():
+        setattr(profile, field_name, value)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {
+        "job": job,
+        "rectified_fields": sorted(values),
+        **_run_owned_job(user_id, job["job_id"], coordinator),
+    }
 
 
 @router.post("/anonymize")
-async def anonymize(req: AnonymizeRequest, eng: ORMPrivacyStore = Depends(_engine)) -> Any:
+async def anonymize(
+    req: AnonymizeRequest,
+    eng: ORMPrivacyStore = Depends(_legacy_engine),
+) -> Any:
     level = AnonymizationLevel(req.level)
     return eng.anonymize_record(req.record, level)
 
@@ -93,6 +404,9 @@ async def anonymize(req: AnonymizeRequest, eng: ORMPrivacyStore = Depends(_engin
 async def audit_log(
     limit: int = Query(100, ge=1, le=1000),
     user_id: str = Depends(get_current_user_id),
-    eng: ORMPrivacyStore = Depends(_engine),
+    eng: ORMPrivacyStore = Depends(_legacy_engine),
 ) -> Any:
     return [asdict(a) for a in eng.get_audit_log(user_id, limit)]
+
+
+__all__ = ["get_rights_store", "reset_rights_store", "router"]

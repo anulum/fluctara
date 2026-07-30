@@ -179,6 +179,22 @@ provider event ID when present. Local granted-access configuration is seeded
 into the billing database at startup so existing grants remain auditable even
 if the original environment allowlist is later removed.
 
+Dedicated Rights Authority
+--------------------------
+
+``FLUCTARA_RIGHTS_DB_PATH`` isolates the CTX-RIGHTS authority from business
+records. Schema version 2 stores jobs and leases, per-component execution state,
+purpose decisions, restrictions and objections, coded legal holds, digest-only
+rectification evidence, and backup tombstones. Subject references exposed in
+receipts are derived with ``FLUCTARA_PRIVACY_HMAC_KEY``; production requires an
+explicit key of at least 32 bytes.
+
+The component manifest is versioned with every job. A worker refuses manifest
+drift, uses leases for crash recovery, and finalizes only after every declared
+component has a terminal status. Receipts are value-free. Access and portability
+artifacts are rehydrated only if they reproduce the digest stored at first
+completion.
+
 Migrations
 -----------
 
@@ -225,6 +241,7 @@ Create a pre-deploy backup:
      --database auth=/var/lib/fluctara/auth.db \
      --database billing=/var/lib/fluctara/billing.db \
      --database mail=/var/lib/fluctara/mail.db \
+     --database rights=/var/lib/fluctara/rights.db \
      --database app=/var/lib/fluctara/app.db
 
 Verify the manifest before continuing:
@@ -256,6 +273,7 @@ Restore drills must use explicit targets:
      --target auth=/tmp/fluctara-restore/auth.db \
      --target billing=/tmp/fluctara-restore/billing.db \
      --target mail=/tmp/fluctara-restore/mail.db \
+     --target rights=/tmp/fluctara-restore/rights.db \
      --target app=/tmp/fluctara-restore/app.db
 
 The restore command refuses to overwrite an existing target unless
@@ -278,14 +296,30 @@ must run the safety gate first:
      --database auth=/var/lib/fluctara/auth.db \
      --database billing=/var/lib/fluctara/billing.db \
      --database mail=/var/lib/fluctara/mail.db \
+     --database rights=/var/lib/fluctara/rights.db \
      --database app=/var/lib/fluctara/app.db \
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"
 
-The gate restores the latest backup into staging files, sets ``FLUCTARA_DB_PATH``
-and ``FLUCTARA_DB_URL`` to the restored ``app`` database, and runs migration
-rehearsal there. A failed rehearsal blocks the live migration and leaves the
-source databases untouched.
+The gate restores the latest backup into staging files; maps the application,
+auth, billing, mail, and rights environment variables to those restored files;
+and runs migration rehearsal there. A failed rehearsal blocks the live
+migration and leaves the source databases untouched.
+
+Rollback and Restore Reconciliation
+-----------------------------------
+
+The rights schema uses additive tables and nullable columns. A code rollback may
+leave newer schema objects in place; older code must ignore them rather than
+attempting a destructive down-migration. Restore a pre-deploy snapshot only as a
+deliberate recovery action after verifying its manifest and rehearsing the exact
+five-database set through ``sqlite-safety-gate``.
+
+Before restored application or auxiliary data becomes available to users, run
+backup-tombstone reconciliation from the restored rights authority. The
+reconciliation action records a controlled authority code. If tombstones cannot
+be applied completely, keep the restored service unavailable and escalate to an
+operator; do not silently resurrect erased subject data.
 
 Production Path Separation
 --------------------------
@@ -323,6 +357,8 @@ The production environment file must define the separated SQLite paths:
    FLUCTARA_AUTH_DB_PATH=/var/lib/fluctara/auth.db
    FLUCTARA_BILLING_DB_PATH=/var/lib/fluctara/billing.db
    FLUCTARA_MAIL_DB_PATH=/var/lib/fluctara/mail.db
+   FLUCTARA_RIGHTS_DB_PATH=/var/lib/fluctara/rights.db
+   FLUCTARA_PRIVACY_HMAC_KEY=<at-least-32-random-bytes>
 
 The auth API and account-security stores use ``FLUCTARA_AUTH_DB_PATH`` when it is
 set. That file owns users, password hashes, MFA state, refresh-token rotation
@@ -354,3 +390,9 @@ outbox rows, inbound metadata, and delivery events. Production mail delivery
 must keep ``FLUCTARA_MAIL_TRANSPORT=sink`` and
 ``FLUCTARA_MAIL_ALLOW_REAL_SEND=false`` until provider readiness, controlled
 seed-message evidence, and legal/compliance review are complete.
+
+``FLUCTARA_RIGHTS_DB_PATH`` is the durable rights journal. Production refuses an
+implicit path, and rights initialization refuses a missing or weak privacy HMAC
+key. The store must participate in every production backup, restore drill, and
+migration safety gate; copying only the main application database loses consent,
+restriction, receipt, hold, and tombstone authority.

@@ -29,6 +29,10 @@ Environment Variables
      - ``billing.db`` beside ``FLUCTARA_DB_PATH``
      - Dedicated billing SQLite database path for subscriptions, checkout
        sessions, invoices, granted-access entitlements, and webhook ledgers.
+   * - ``FLUCTARA_RIGHTS_DB_PATH``
+     - ``rights.db`` beside ``FLUCTARA_DB_PATH``
+     - CTX-RIGHTS jobs, component state, consent decisions, restrictions,
+       legal-hold instructions, rectification evidence, and backup tombstones.
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
      - Comma-separated list of allowed CORS origins.
@@ -42,6 +46,10 @@ Environment Variables
      - ephemeral dev secret
      - Required in production for MFA-secret encryption and verification of
        legacy HMAC auth tokens during the migration window.
+   * - ``FLUCTARA_PRIVACY_HMAC_KEY``
+     - development fallback only
+     - Key for non-reversible subject references in privacy evidence. Production
+       requires an explicit value of at least 32 bytes, separate from auth keys.
    * - ``FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY``
      - unset (legacy HMAC minting)
      - Raw 32-byte Ed25519 private seed encoded as unpadded URL-safe base64.
@@ -99,6 +107,8 @@ Production must set explicit file paths.
    export FLUCTARA_AUTH_DB_PATH="/var/lib/fluctara/auth.db"
    export FLUCTARA_BILLING_DB_PATH="/var/lib/fluctara/billing.db"
    export FLUCTARA_MAIL_DB_PATH="/var/lib/fluctara/mail.db"
+   export FLUCTARA_RIGHTS_DB_PATH="/var/lib/fluctara/rights.db"
+   export FLUCTARA_PRIVACY_HMAC_KEY="<at-least-32-random-bytes>"
    export FLUCTARA_PRODUCTION="true"
    export FLUCTARA_MAIL_TRANSPORT="sink"
    export FLUCTARA_MAIL_ALLOW_REAL_SEND="false"
@@ -106,9 +116,11 @@ Production must set explicit file paths.
    export FLUCTARA_MAIL_READINESS_REPORT_PATH="/var/backups/fluctara/evidence/mail-readiness.json"
 
 Auth state follows ``FLUCTARA_AUTH_DB_PATH``. When ``FLUCTARA_PRODUCTION=true``,
-``FLUCTARA_AUTH_DB_PATH``, ``FLUCTARA_BILLING_DB_PATH``, and
-``FLUCTARA_MAIL_DB_PATH`` must all be explicit; the service refuses implicit
-sibling database paths.
+``FLUCTARA_AUTH_DB_PATH``, ``FLUCTARA_BILLING_DB_PATH``,
+``FLUCTARA_MAIL_DB_PATH``, and ``FLUCTARA_RIGHTS_DB_PATH`` must all be explicit;
+the service refuses implicit sibling database paths. Production also refuses a
+missing or shorter-than-32-byte ``FLUCTARA_PRIVACY_HMAC_KEY`` when the rights
+authority is initialized.
 
 Auth Token Signing and Rotation
 -------------------------------

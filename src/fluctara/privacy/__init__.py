@@ -6,8 +6,17 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Privacy
 # License: GNU AGPL v3 | Commercial licensing available
-"""Privacy suite: GDPR/HIPAA compliance, consent management, data anonymization."""
+"""Privacy suite and cross-store data-subject rights authority."""
 
+from fluctara.privacy.registry import ProcessingAction, registry_projection
+from fluctara.privacy.rights import ProcessingGate, RightsCoordinator, RightsJobStore
 from fluctara.privacy.suite import PrivacySuite
 
-__all__ = ["PrivacySuite"]
+__all__ = [
+    "PrivacySuite",
+    "ProcessingAction",
+    "ProcessingGate",
+    "RightsCoordinator",
+    "RightsJobStore",
+    "registry_projection",
+]

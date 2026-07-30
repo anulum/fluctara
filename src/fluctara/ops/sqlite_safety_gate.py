@@ -197,6 +197,7 @@ def _staging_environment(
         "auth": "FLUCTARA_AUTH_DB_PATH",
         "billing": "FLUCTARA_BILLING_DB_PATH",
         "mail": "FLUCTARA_MAIL_DB_PATH",
+        "rights": "FLUCTARA_RIGHTS_DB_PATH",
     }
     for role, env_name in auxiliary_env.items():
         auxiliary_target = targets.get(role)

@@ -59,8 +59,11 @@ chmod 750 "${LOG_DIR}"
 
 # 8. Environment file
 if [ ! -f "${ENV_FILE}" ]; then
+    GENERATED_AUTH_SECRET="$(openssl rand -hex 32)"
+    GENERATED_PRIVACY_HMAC_KEY="$(openssl rand -hex 32)"
     cat > "${ENV_FILE}" <<ENVEOF
-FLUCTARA_AUTH_SECRET=CHANGE_ME_GENERATE_WITH_openssl_rand_hex_32
+FLUCTARA_AUTH_SECRET=${GENERATED_AUTH_SECRET}
+FLUCTARA_PRIVACY_HMAC_KEY=${GENERATED_PRIVACY_HMAC_KEY}
 # Ed25519 rollout: add FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY and
 # FLUCTARA_TOKEN_SIGNING_KID after generating a protected key seed. Keep this
 # true until every legacy token has exceeded its maximum lifetime.
@@ -71,6 +74,7 @@ FLUCTARA_DB_URL=sqlite:///${DATA_DIR}/app.db
 FLUCTARA_AUTH_DB_PATH=${DATA_DIR}/auth.db
 FLUCTARA_BILLING_DB_PATH=${DATA_DIR}/billing.db
 FLUCTARA_MAIL_DB_PATH=${DATA_DIR}/mail.db
+FLUCTARA_RIGHTS_DB_PATH=${DATA_DIR}/rights.db
 FLUCTARA_MAIL_TRANSPORT=sink
 FLUCTARA_MAIL_ALLOW_REAL_SEND=false
 FLUCTARA_IMAP_ALLOW_REAL_POLL=false
@@ -81,7 +85,9 @@ FLUCTARA_PORT=8000
 ENVEOF
     chown root:fluctara "${ENV_FILE}"
     chmod 640 "${ENV_FILE}"
-    echo "!!! IMPORTANT: Edit ${ENV_FILE}; set FLUCTARA_AUTH_SECRET and the Ed25519 token key !!!"
+    unset GENERATED_AUTH_SECRET GENERATED_PRIVACY_HMAC_KEY
+    echo "Generated distinct auth and privacy HMAC secrets in ${ENV_FILE}."
+    echo "!!! IMPORTANT: add the protected Ed25519 token key before closing the legacy-token window !!!"
 fi
 
 # 9. Database migrations
@@ -199,7 +205,7 @@ echo ""
 echo "=== Setup Complete ==="
 echo ""
 echo "Next steps:"
-echo "  1. Edit ${ENV_FILE} — set FLUCTARA_AUTH_SECRET and the Ed25519 token key"
+echo "  1. Add the protected Ed25519 token key to ${ENV_FILE}"
 echo "  2. Run: systemctl restart fluctara"
 echo "  3. Point DNS: api.fluctara.com → $(curl -s ifconfig.me)"
 echo "  4. Run: certbot --nginx -d api.fluctara.com"

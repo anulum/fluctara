@@ -29,13 +29,18 @@ curl -sSL https://raw.githubusercontent.com/anulum/fluctara/main/deploy/setup.sh
 
 Or manually copy `deploy/setup.sh` and run it.
 
-## Step 4: Configure Secret
+## Step 4: Verify Secrets and Configure Token Signing
+
+``setup.sh`` generates distinct 32-byte random auth and privacy-HMAC secrets
+directly into the root-owned environment file. Verify the file mode and add the
+protected Ed25519 signing seed and key ID described in the configuration guide;
+never reuse either generated HMAC secret as the Ed25519 seed.
 
 ```bash
 ssh root@<server-ip>
-# Generate and set auth secret
-sed -i "s/CHANGE_ME_GENERATE_WITH_openssl_rand_hex_32/$(openssl rand -hex 32)/" \
-  /etc/fluctara/fluctara.env
+stat -c '%U:%G %a %n' /etc/fluctara/fluctara.env
+# Expected: root:fluctara 640 /etc/fluctara/fluctara.env
+# Add FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY and FLUCTARA_TOKEN_SIGNING_KID.
 systemctl restart fluctara
 ```
 

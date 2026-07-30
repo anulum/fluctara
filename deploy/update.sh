@@ -57,6 +57,7 @@ main() {
   AUTH_DB="${FLUCTARA_AUTH_DB_PATH:?FLUCTARA_AUTH_DB_PATH must be set}"
   BILLING_DB="${FLUCTARA_BILLING_DB_PATH:?FLUCTARA_BILLING_DB_PATH must be set}"
   MAIL_DB="${FLUCTARA_MAIL_DB_PATH:?FLUCTARA_MAIL_DB_PATH must be set}"
+  RIGHTS_DB="${FLUCTARA_RIGHTS_DB_PATH:?FLUCTARA_RIGHTS_DB_PATH must be set}"
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
   PREDEPLOY_BACKUP="${BACKUP_BASE}/predeploy/${STAMP}"
   GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"
@@ -69,6 +70,7 @@ main() {
     --database "auth=${AUTH_DB}" \
     --database "billing=${BILLING_DB}" \
     --database "mail=${MAIL_DB}" \
+    --database "rights=${RIGHTS_DB}" \
     --database "app=${APP_DB}"
 
   # Pull latest (fast-forward only — anything else on prod is a red flag).
@@ -104,6 +106,7 @@ main() {
       --database 'auth=${AUTH_DB}' \
       --database 'billing=${BILLING_DB}' \
       --database 'mail=${MAIL_DB}' \
+      --database 'rights=${RIGHTS_DB}' \
       --database 'app=${APP_DB}' \
       --migration-command 'alembic upgrade head' \
       --smoke-command 'python validation/scripts/smoke_test.py'"

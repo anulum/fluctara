@@ -70,9 +70,34 @@ def test_create_app_fails_closed_without_production_auth_secret(
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
     monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
 
     with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_SECRET"):
+        create_app()
+
+
+def test_create_app_fails_closed_without_production_rights_configuration(
+    monkeypatch: MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from fluctara.server import create_app
+
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
+    monkeypatch.delenv("FLUCTARA_RIGHTS_DB_PATH", raising=False)
+
+    with pytest.raises(RuntimeError, match="FLUCTARA_RIGHTS_DB_PATH"):
+        create_app()
+
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="FLUCTARA_PRIVACY_HMAC_KEY"):
         create_app()
 
 
@@ -227,7 +252,7 @@ def test_server_import_does_not_load_route_modules() -> None:
     # modules. Cap = 24 platform/middleware modules + platform.route_warmup
     # (cold-start warm-up, not a route module) + the two fluctara_engine
     # modules when the Rust extension is built (the with-rust CI lane).
-    assert len(loaded) <= 26, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
+    assert len(loaded) <= 27, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
     # No route modules should be imported at module level
     route_mods = [m for m in loaded if ".routes." in m or ".v1.routes" in m]
     assert route_mods == [], f"route modules imported eagerly: {route_mods}"

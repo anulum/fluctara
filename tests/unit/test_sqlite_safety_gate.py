@@ -70,7 +70,7 @@ def test_run_sqlite_safety_gate_sets_staging_environment(tmp_path: Path) -> None
 def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
     tmp_path: Path,
 ) -> None:
-    """Auth, billing, and mail commands receive restored DB paths, not live paths."""
+    """Every auxiliary store receives its restored path, never its live path."""
     live_root = tmp_path / "live"
     live_root.mkdir()
     live = {
@@ -78,6 +78,7 @@ def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
         "auth": live_root / "auth.db",
         "billing": live_root / "billing.db",
         "mail": live_root / "mail.db",
+        "rights": live_root / "rights.db",
     }
     for path in live.values():
         _create_db(path)
@@ -94,11 +95,13 @@ def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
                 "os.environ['FLUCTARA_DB_PATH'], "
                 "os.environ['FLUCTARA_AUTH_DB_PATH'], "
                 "os.environ['FLUCTARA_BILLING_DB_PATH'], "
-                "os.environ['FLUCTARA_MAIL_DB_PATH']"
+                "os.environ['FLUCTARA_MAIL_DB_PATH'], "
+                "os.environ['FLUCTARA_RIGHTS_DB_PATH']"
                 "]; "
                 "assert all(pathlib.Path(p).parent.name == 'staging' for p in paths); "
                 "assert [pathlib.Path(p).name for p in paths] == "
-                "['app.sqlite3', 'auth.sqlite3', 'billing.sqlite3', 'mail.sqlite3']; "
+                "['app.sqlite3', 'auth.sqlite3', 'billing.sqlite3', 'mail.sqlite3', "
+                "'rights.sqlite3']; "
                 f"pathlib.Path({str(marker)!r}).write_text('\\n'.join(paths))\""
             )
         ],
@@ -109,6 +112,7 @@ def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
         str(tmp_path / "staging" / "auth.sqlite3"),
         str(tmp_path / "staging" / "billing.sqlite3"),
         str(tmp_path / "staging" / "mail.sqlite3"),
+        str(tmp_path / "staging" / "rights.sqlite3"),
     ]
 
 
