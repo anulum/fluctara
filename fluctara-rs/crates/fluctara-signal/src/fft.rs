@@ -229,7 +229,7 @@ pub fn welch_psd(
     (freqs, psd)
 }
 
-/// Hanning window: w[n] = 0.5 * (1 - cos(2*pi*n / (N-1)))
+/// Hanning window: `w[n] = 0.5 * (1 - cos(2*pi*n / (N-1)))`.
 pub fn hanning_window(n: usize) -> Vec<f64> {
     if n <= 1 {
         return vec![1.0; n];

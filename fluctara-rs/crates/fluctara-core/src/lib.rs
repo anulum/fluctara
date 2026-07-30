@@ -6,6 +6,18 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Fluctara Engine Core Engine
 
+//! Text-scoring, gating, prediction, and knowledge-store orchestration.
+//!
+//! The core combines heuristic or caller-provided NLI and knowledge callbacks
+//! with bounded session scoring. The in-memory implementations are process-local
+//! and are not durable databases. External backends define their own latency,
+//! availability, privacy, and trust boundaries.
+//!
+//! “Safety” in API names refers to configured software score gates. It is not a
+//! medical, semantic, factual, or actuator-safety certification. Invalid
+//! configuration is reported through `fluctara_types::FluctaraError`; callers
+//! must still validate external evidence and handle unavailable dependencies.
+
 pub mod bayesian;
 pub mod kernel;
 pub mod knowledge;

@@ -24,7 +24,7 @@ const YIN_UNVOICED_CUTOFF: f64 = 0.5;
 /// **cumulative mean normalised** form `d'(τ)=d(τ)·τ / Σ_{j≤τ} d(j)` (which
 /// starts at 1 and removes the high-frequency / zero-lag bias that makes plain
 /// autocorrelation pick harmonics), an **absolute-threshold** search for the
-/// first dip below [`YIN_THRESHOLD`] refined to its local minimum, and
+/// first dip below `YIN_THRESHOLD` refined to its local minimum, and
 /// **parabolic interpolation** at that minimum for sub-sample period precision.
 /// This replaces the earlier integer-lag normalised-autocorrelation peak-pick,
 /// which had no sub-sample refinement and was prone to octave errors.

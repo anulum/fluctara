@@ -6,7 +6,17 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Lib
 
-//! Closed-loop biometric feedback: PID control, session state, adaptation rules, audio mapping.
+//! Deterministic closed-loop controllers and adaptation state.
+//!
+//! PID control, rule evaluation, session transitions, and biometric-to-audio
+//! mappings operate on caller-supplied numeric observations. The crate does not
+//! acquire sensors, infer units, establish clock alignment, calibrate a device,
+//! or deliver actuator output. Callers own sampling intervals, freshness and
+//! missing-data policy, output clamps, hardware limits, and emergency-stop
+//! behavior.
+//!
+//! A controller state or mapped audio parameter is an algorithmic result, not a
+//! physiological safety determination or evidence of an intervention effect.
 
 pub mod adaptation;
 pub mod mapper;

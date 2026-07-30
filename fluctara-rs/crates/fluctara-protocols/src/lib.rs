@@ -11,6 +11,13 @@
 //! All real-time protocol math lives here. Python delegates via PyO3
 //! through `fluctara-python`, falling back to pure-Python when Rust
 //! is not compiled.
+//!
+//! Inputs use the units documented by each function: for example, RR intervals
+//! are milliseconds and spectral/frequency values are hertz. Most routines
+//! accept numeric slices rather than provenance-bearing measurements, so callers
+//! must enforce sampling, finite-value, calibration, clock, and missingness
+//! contracts. Computed PLL, HRV, IAF, or PAC values are signal-processing
+//! outputs, not diagnoses or causal evidence of an intervention.
 
 pub mod breath;
 pub mod iaf;

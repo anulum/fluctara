@@ -6,6 +6,18 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SSGF Geometry Engine
 
+//! Experimental SSGF geometry and optimization calculations.
+//!
+//! Node-space, spectral, cost, gradient, and micro-cycle components map numeric
+//! model state into optimization logs and audio parameters. Array dimensions,
+//! ordering, weights, and gauge choices are part of each API's numerical
+//! contract; callers must preserve them across serialization and language
+//! boundaries.
+//!
+//! These mappings are research constructs. Optimization convergence or a
+//! generated audio mapping does not establish physical truth, biological
+//! coupling, safety, consciousness, or therapeutic efficacy.
+
 pub mod costs;
 pub mod decoder;
 pub mod engine;

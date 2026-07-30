@@ -6,6 +6,19 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — WebAssembly Audio Synthesizer
 
+//! Browser-facing WebAssembly bindings for deterministic audio generation.
+//!
+//! The crate builds `fluctara-audio` without its native ONNX/parallel feature.
+//! [`WasmAudioSynthesizer::generate_binaural`] returns interleaved stereo
+//! `Float32Array` data (`L, R, L, R, …`); isochronic generation returns mono
+//! samples. Frequencies are hertz, amplitude is a floating-point sample scale,
+//! and `num_samples` counts frames for binaural output.
+//!
+//! These calls allocate returned arrays and do not schedule Web Audio, calibrate
+//! output level, negotiate a device, or prove that a browser delivered the
+//! requested timing. The host must validate parameters, enforce exposure and
+//! channel constraints, and handle browser permission/suspension behavior.
+
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
 use wasm_bindgen::prelude::*;
 

@@ -6,7 +6,11 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Soundscape Generator
 
-//! AI-generated ambient soundscapes: rain, ocean, forest, wind, drone, singing bowls.
+//! Seeded procedural ambience: rain, ocean, forest, wind, drone, and bowls.
+//!
+//! These previews are synthesized from noise and tones; no model inference or
+//! field recording is involved. They are comfort/masking layers, not proof that
+//! an independently mixed carrier remains perceptible or functionally intact.
 
 use std::f64::consts::PI;
 

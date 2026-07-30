@@ -70,7 +70,7 @@ fn edf_int(val: i64, width: usize) -> Vec<u8> {
 }
 
 /// Write an EDF+ file to a byte buffer.
-/// `data_records`: each record is a Vec of channel data (one Vec<f64> per signal).
+/// `data_records`: each record is a `Vec` of channel data (one `Vec<f64>` per signal).
 pub fn write_edf(
     signals: &[EDFSignal],
     data_records: &[Vec<Vec<f64>>],

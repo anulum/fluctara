@@ -6,6 +6,20 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Fluctara Engine PyO3 FFI Bindings
 
+//! CPython bindings for the Fluctara Rust workspace.
+//!
+//! The extension exposes selected core, audio, protocol, signal-model, and
+//! experimental numerical APIs through PyO3. Rust vectors and Python containers
+//! generally cross the boundary by conversion or allocation; callers should not
+//! assume zero-copy behavior. Only explicitly detached operations release the
+//! Python GIL while Rust work runs.
+//!
+//! Many validation failures are translated to `ValueError`, while panic behavior
+//! and other errors remain those of the wrapped implementation. The binding does
+//! not add measurement provenance, scientific validity, hardware qualification,
+//! or clinical meaning to a Rust result. API compatibility is governed jointly
+//! by the Python package surface and the compiled extension version.
+
 use std::sync::Arc;
 
 use pyo3::exceptions::PyValueError;

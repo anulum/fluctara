@@ -134,7 +134,7 @@ impl CoherenceAnalyzer {
     /// scored two correlated-but-uncoupled signals as "integrated"; the real
     /// measure separates prediction from integration (two independent AR
     /// processes score ≈ 0, a shared latent driver scores positive). See
-    /// [`crate::integrated_information`] for the definition and honesty
+    /// [`mod@crate::integrated_information`] for the definition and honesty
     /// boundary (linear-Gaussian model, not the intractable exact IIT Φ).
     pub fn phi_approximation(channels: &[Vec<f64>]) -> f64 {
         crate::integrated_information::integrated_information(channels)
@@ -144,9 +144,10 @@ impl CoherenceAnalyzer {
 /// Phase-locking value (PLV) — measures how consistently EEG phase
 /// locks to stimulus phase. Range 0–1. PLV=1 means perfect sync.
 ///
-/// This IS the direct entrainment measurement — more direct than
-/// power ratios. Used in MEG/EEG research and rarely in consumer
-/// products.
+/// PLV is an association measure used in EEG/MEG research. A high value alone
+/// does not establish stimulus delivery, entrainment, direction of effect, or
+/// causation; those interpretations require synchronized controls and a
+/// qualified acquisition chain.
 ///
 /// Input: instantaneous phase arrays (radians) of EEG and stimulus.
 pub fn phase_locking_value(eeg_phase: &[f64], stimulus_phase: &[f64]) -> f64 {

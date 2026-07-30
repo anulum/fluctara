@@ -6,6 +6,18 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SCPN Physics Engine
 
+//! Numerical components for experimental SCPN physics models.
+//!
+//! The crate implements coupled-oscillator, closure, parameter-matrix, SEC
+//! functional, and UPDE stepping calculations. Values are dimensionless unless
+//! a module or type explicitly assigns a unit. Deterministic seeding controls
+//! reproducibility where a model exposes a pseudo-random generator.
+//!
+//! These are computational hypotheses and approximations. Successful execution
+//! does not validate a physical mechanism, biological effect, therapeutic
+//! action, stability outside tested parameter ranges, or correspondence with a
+//! measured person or device.
+
 pub mod cgp;
 pub mod healing_kuramoto;
 pub mod l16_closure;

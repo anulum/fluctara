@@ -6,7 +6,18 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Lib
 
-//! Analytics computation crate — correlation, sensor fusion, UCB optimization.
+//! Deterministic analytics primitives used by Fluctara services.
+//!
+//! The modules cover correlation, distributions, differential-privacy helpers,
+//! federated aggregation, sensor fusion, temporal summaries, wellness scores,
+//! and an astronomy/astrology compatibility surface. Input units and valid
+//! ranges are defined by each module; bare `f64` values are not converted or
+//! calibrated implicitly.
+//!
+//! Results are numerical summaries, not causal conclusions, diagnoses, or
+//! evidence that a programme produced an outcome. Callers remain responsible
+//! for data quality, missingness, provenance, privacy-budget accounting, and
+//! whether a statistic is appropriate for the population under study.
 
 pub mod astrology;
 pub mod correlation;

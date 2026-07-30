@@ -23,7 +23,7 @@ pub struct HRVCoherence {
 ///
 /// Returns `None` if fewer than 2 intervals are provided.
 ///
-/// RMSSD = √(mean(Δrr²))  where Δrr = rr[i+1] - rr[i]
+/// RMSSD = √(mean(Δrr²)), where `Δrr = rr[i + 1] - rr[i]`
 /// SDNN  = √(var(rr))
 /// coherence = clamp(rmssd / (sdnn + ε), 0, 1)
 ///

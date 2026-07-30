@@ -6,9 +6,17 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Lib
 
-//! Entrainment Verification Score (EVS) — real-time composite score proving
-//! audio entrainment effectiveness by correlating target brainwave frequency
-//! with actual EEG spectral power.
+//! EEG-derived Entrainment Verification Score (EVS) calculations.
+//!
+//! EVS is a bounded algorithmic compatibility/association score derived from
+//! caller-supplied spectral observations, a target, configuration, and session
+//! baseline. The scorer does not acquire EEG, qualify an electrode setup,
+//! establish signal quality, or verify stimulus delivery.
+//!
+//! Despite the historical name, an EVS value does not prove entrainment,
+//! effectiveness, causation, safety, or clinical benefit. Such claims require a
+//! separately qualified measurement chain, synchronized delivery receipts,
+//! controls, statistical analysis, and claim review.
 
 mod config;
 mod scorer;

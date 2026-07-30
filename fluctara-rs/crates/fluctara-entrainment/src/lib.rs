@@ -11,6 +11,12 @@
 //! Defines entrainment protocols as sequences of [`ProtocolPhase`] steps, each
 //! targeting a specific [`BrainwaveBand`] at a given intensity. The [`ProtocolRunner`]
 //! drives playback with tick-based progression and state snapshots.
+//!
+//! Target frequencies are in hertz, phase durations are in seconds, and
+//! intensities are normalized values where the declaring type says so. The
+//! runner advances catalogue state; it does not schedule an audio device,
+//! confirm delivered timing, or measure a participant response. Protocol and
+//! band names are descriptive presets, not efficacy or clinical claims.
 
 pub mod phase;
 pub mod protocol;

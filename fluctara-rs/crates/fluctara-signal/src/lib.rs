@@ -6,7 +6,19 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Lib
 
-//! Signal processing: FFT, HRV analysis, EEG band power, coherence, digital filters.
+//! Numeric signal-processing primitives.
+//!
+//! The crate provides FFT/PSD, filters, HRV, EEG band summaries, correlation,
+//! coherence, pitch, EDF serialization, and experimental integrated-information
+//! calculations. Sampling rates and frequencies are in hertz; RR intervals are
+//! milliseconds where documented; buffer layout and normalization are specific
+//! to each API. Functions operating on bare slices cannot infer units, channel
+//! sites, clocks, calibration, artifacts, or missingness.
+//!
+//! Some low-level routines assert structural preconditions such as radix-2 FFT
+//! length. Validate dimensions and finite inputs at external boundaries. A
+//! computed biomarker, phase-locking value, or information metric is not by
+//! itself a diagnosis, validated measure, causal result, or proof of entrainment.
 
 pub mod coherence;
 pub mod correlation;

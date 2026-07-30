@@ -6,7 +6,34 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Lib
 
-//! Audio synthesis engine for consciousness-grade entrainment.
+//! Sample-domain audio and body-transducer signal synthesis.
+//!
+//! This crate generates binaural, isochronic, noise, spatial, somatic, and
+//! procedural ambience buffers and provides objective mastering/quality
+//! observations. Frequencies are in hertz, durations are in seconds or sample
+//! frames as documented by each API, and floating-point samples conventionally
+//! use the full-scale interval `[-1.0, 1.0]`. Generators may allocate buffers;
+//! callers must validate rates, lengths, amplitudes, channel layouts, and finite
+//! inputs before routing output to hardware.
+//!
+//! The default `native` feature enables ONNX and parallel native components.
+//! WebAssembly consumers disable it and retain deterministic DSP generators.
+//! Some native generative-model constructors and inference paths currently
+//! panic when ONNX setup, tensor construction, or output extraction fails.
+//!
+//! Procedural comfort sound is an independent mix layer. Its presence does not
+//! establish carrier preservation, audibility, safe exposure, entrainment, or
+//! therapeutic efficacy; those require separate quality and evidence gates.
+//!
+//! # Example
+//!
+//! ```
+//! use fluctara_audio::BinauralGenerator;
+//!
+//! let generator = BinauralGenerator::new(48_000);
+//! let (left, right) = generator.generate(220.0, 6.0, 0.1, 0.0, 480);
+//! assert_eq!((left.len(), right.len()), (480, 480));
+//! ```
 
 use once_cell::sync::Lazy;
 use std::f64::consts::TAU;
