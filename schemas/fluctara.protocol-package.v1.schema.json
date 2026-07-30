@@ -1,0 +1,387 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.fluctara.com/fluctara.protocol-package.v1.schema.json",
+  "title": "Fluctara Protocol Package v1",
+  "description": "Discovery schema for content-addressed protocol packages. Runtime validators additionally enforce canonical hashing, signatures, IR cross-references, resource ceilings, exact compatibility, and adaptation containment.",
+  "x-fluctara-schemas": [
+    "fluctara.protocol-package.v0",
+    "fluctara.protocol-package.v1",
+    "fluctara.protocol-compilation-request.v1",
+    "fluctara.protocol-compilation-result.v1"
+  ],
+  "x-boundary": "A valid package is not device qualification, successful compilation, physical delivery, human safety, efficacy, clinical evidence, regulatory clearance, deployment, publication, sale, or release.",
+  "x-generative-boundary": "Generative output may propose a scalar value only for a named adaptation rule; runtime validation prevents changes to structure, routes, limits, policies, fallback, or stop behavior.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "package_id",
+    "version",
+    "goals",
+    "input_ids",
+    "measure_ids",
+    "ir_template",
+    "allowed_adaptations",
+    "fallback",
+    "stop",
+    "assets",
+    "evidence_ceiling",
+    "compatibility",
+    "compiler",
+    "package_sha256",
+    "signature"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fluctara.protocol-package.v1"
+    },
+    "package_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "version": {
+      "$ref": "#/$defs/version"
+    },
+    "goals": {
+      "$ref": "#/$defs/identifierSet32"
+    },
+    "input_ids": {
+      "$ref": "#/$defs/identifierSet128"
+    },
+    "measure_ids": {
+      "$ref": "#/$defs/identifierSet128"
+    },
+    "ir_template": {
+      "$ref": "https://schemas.fluctara.com/fluctara.actuation.v1.schema.json#/oneOf/1"
+    },
+    "allowed_adaptations": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/adaptation"
+      }
+    },
+    "fallback": {
+      "$ref": "#/$defs/fallback"
+    },
+    "stop": {
+      "$ref": "#/$defs/stop"
+    },
+    "assets": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    },
+    "evidence_ceiling": {
+      "enum": [
+        "exploratory",
+        "feasibility",
+        "wellness_support",
+        "clinical_research"
+      ]
+    },
+    "compatibility": {
+      "$ref": "#/$defs/compatibility"
+    },
+    "compiler": {
+      "$ref": "#/$defs/compiler"
+    },
+    "package_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "signature": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/signature"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+\\-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "identifierSet32": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/identifier"
+      }
+    },
+    "identifierSet128": {
+      "type": "array",
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/identifier"
+      }
+    },
+    "adaptation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adaptation_id",
+        "channel_id",
+        "segment_id",
+        "quantity_id",
+        "unit_ucum",
+        "minimum",
+        "maximum"
+      ],
+      "properties": {
+        "adaptation_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "channel_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "segment_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "quantity_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "unit_ucum": {
+          "$ref": "#/$defs/identifier"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        }
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "reason_code"
+      ],
+      "properties": {
+        "mode": {
+          "const": "reject"
+        },
+        "reason_code": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stop_together",
+        "maximum_latency_ns",
+        "acknowledgement_required",
+        "on_acknowledgement_timeout"
+      ],
+      "properties": {
+        "stop_together": {
+          "const": true
+        },
+        "maximum_latency_ns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "acknowledgement_required": {
+          "const": true
+        },
+        "on_acknowledgement_timeout": {
+          "const": "quarantine"
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "media_type",
+        "sha256",
+        "size_bytes"
+      ],
+      "properties": {
+        "asset_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ir_channel_id",
+        "capability_channel_id"
+      ],
+      "properties": {
+        "ir_channel_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "capability_channel_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "descriptor_revision",
+        "firmware_version",
+        "application_id",
+        "application_version",
+        "operating_system",
+        "operating_system_version",
+        "allow_limited_qualification",
+        "bindings"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "descriptor_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "firmware_version": {
+          "$ref": "#/$defs/version"
+        },
+        "application_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "application_version": {
+          "$ref": "#/$defs/version"
+        },
+        "operating_system": {
+          "$ref": "#/$defs/identifier"
+        },
+        "operating_system_version": {
+          "$ref": "#/$defs/version"
+        },
+        "allow_limited_qualification": {
+          "type": "boolean"
+        },
+        "bindings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/binding"
+          }
+        }
+      }
+    },
+    "compiler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "compiler_id",
+        "compiler_version",
+        "canonicalization",
+        "max_channels",
+        "max_segments",
+        "max_assets",
+        "max_proposals"
+      ],
+      "properties": {
+        "compiler_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "compiler_version": {
+          "$ref": "#/$defs/version"
+        },
+        "canonicalization": {
+          "const": "json-sorted-utf8"
+        },
+        "max_channels": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "max_segments": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "max_assets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "max_proposals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "public_key_b64",
+        "signature_b64",
+        "signed_sha256"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ed25519"
+        },
+        "key_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "public_key_b64": {
+          "type": "string",
+          "minLength": 44,
+          "maxLength": 44
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 88,
+          "maxLength": 88
+        },
+        "signed_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    }
+  }
+}

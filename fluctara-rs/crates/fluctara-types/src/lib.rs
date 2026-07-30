@@ -8,8 +8,8 @@
 
 //! Shared actuation, delivery, configuration, error, score, frame, and time contracts.
 //!
-//! [`actuation`], [`capability`], [`delivery`], [`frame`], [`qualification`],
-//! and [`time`] define versioned interchange data; the
+//! [`actuation`], [`capability`], [`delivery`], [`frame`], [`protocol_package`],
+//! [`qualification`], and [`time`] define versioned interchange data; the
 //! older score/session types remain compatibility contracts for the text engine.
 //! Validation enforces structural invariants, bounds, finite values, declared
 //! time/source relationships, deterministic actuation schedules, and fail-closed
@@ -29,6 +29,8 @@ pub mod config;
 pub mod delivery;
 pub mod error;
 pub mod frame;
+/// Versioned protocol packages and deterministic compilation records.
+pub mod protocol_package;
 /// Versioned device, measure, actuator, and setup qualification contracts.
 pub mod qualification;
 pub mod score;

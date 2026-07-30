@@ -47,6 +47,16 @@ stores immutable owner-scoped versions and hash-chained operator events in the
 dedicated qualification tables. Capability discovery remains an input and
 never promotes connection to qualification.
 
+Protocol Package Compiler
+-------------------------
+
+``fluctara.contracts.protocol_package`` mirrors the Rust-owned package,
+migration, request, and result records. ``fluctara.protocol_compiler`` is a
+pure deterministic compiler that binds content-addressed packages to exact
+profile/context digests, capability revisions, and active qualification
+claims. It can substitute only named scalar segment targets inside package
+safety limits; generated proposals cannot change constraints or structure.
+
 Core Infrastructure
 --------------------
 
