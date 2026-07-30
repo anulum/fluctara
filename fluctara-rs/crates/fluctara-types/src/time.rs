@@ -200,32 +200,17 @@ pub struct TimePoint {
 }
 
 impl TimePoint {
-    /// Validate both record shape and semantic compatibility with its domain.
-    pub fn validate(&self, domain: &ClockDomain) -> Result<(), TimeContractError> {
+    /// Validate record shape and the role/origin invariant without resolving a domain.
+    ///
+    /// Frame decoders use this at trust boundaries, then resolve `domain_id` and
+    /// call [`Self::validate`] against the experiment's clock-domain registry.
+    pub fn validate_shape(&self) -> Result<(), TimeContractError> {
         validate_schema(&self.schema)?;
-        domain.validate()?;
-        if self.domain_id != domain.domain_id || self.epoch_id != domain.epoch_id {
-            return Err(TimeContractError::DomainIdentityMismatch);
-        }
+        validate_id("domain_id", &self.domain_id)?;
+        validate_id("epoch_id", &self.epoch_id)?;
         if self.origin == TimeOrigin::Synthetic && self.role == TimeRole::SourceDevice {
             return Err(TimeContractError::SyntheticDeviceTime);
         }
-
-        let domain_ok = matches!(
-            (self.role, domain.kind),
-            (TimeRole::SourceDevice, ClockKind::DeviceMonotonic)
-                | (TimeRole::HostReceive, ClockKind::HostMonotonic)
-                | (TimeRole::ExperimentCorrected, ClockKind::Experiment)
-                | (TimeRole::UtcWall, ClockKind::UtcWall)
-                | (TimeRole::SyntheticSimulation, ClockKind::Simulation)
-        );
-        if !domain_ok {
-            return Err(TimeContractError::RoleDomainMismatch {
-                role: self.role,
-                actual: domain.kind,
-            });
-        }
-
         let origin_ok = matches!(
             (self.role, self.origin),
             (TimeRole::SourceDevice, TimeOrigin::DeviceMeasured)
@@ -241,6 +226,31 @@ impl TimePoint {
                 origin: self.origin,
             });
         }
+        Ok(())
+    }
+
+    /// Validate both record shape and semantic compatibility with its domain.
+    pub fn validate(&self, domain: &ClockDomain) -> Result<(), TimeContractError> {
+        self.validate_shape()?;
+        domain.validate()?;
+        if self.domain_id != domain.domain_id || self.epoch_id != domain.epoch_id {
+            return Err(TimeContractError::DomainIdentityMismatch);
+        }
+        let domain_ok = matches!(
+            (self.role, domain.kind),
+            (TimeRole::SourceDevice, ClockKind::DeviceMonotonic)
+                | (TimeRole::HostReceive, ClockKind::HostMonotonic)
+                | (TimeRole::ExperimentCorrected, ClockKind::Experiment)
+                | (TimeRole::UtcWall, ClockKind::UtcWall)
+                | (TimeRole::SyntheticSimulation, ClockKind::Simulation)
+        );
+        if !domain_ok {
+            return Err(TimeContractError::RoleDomainMismatch {
+                role: self.role,
+                actual: domain.kind,
+            });
+        }
+
         Ok(())
     }
 }
