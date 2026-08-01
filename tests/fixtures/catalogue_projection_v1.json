@@ -1,0 +1,79 @@
+{
+  "schema_id": "fluctara.catalogue-projection.v1",
+  "policy_version": "non-fielding-v1",
+  "requested_locale": "en-US",
+  "requested_currency": "CHF",
+  "pricing_experiment_active": false,
+  "personalized_pricing": false,
+  "provider_mutation": false,
+  "source_catalogue_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "products": [
+    {
+      "programme_id": "programme.alpha",
+      "version": "1.0.0",
+      "slug": "alpha-focus",
+      "title": "Alpha Focus",
+      "name": "Alpha Focus One",
+      "description": "A local technical programme record with no efficacy claim.",
+      "requested_locale": "en-US",
+      "resolved_locale": "en-US",
+      "locale_fallback": false,
+      "compatibility": [
+        "audio.stereo",
+        "fluctara.desktop"
+      ],
+      "availability": "available",
+      "eligibility": {
+        "eligible": true,
+        "reason_codes": []
+      },
+      "evidence_state": "technical_metadata_only",
+      "evidence_qualified": false,
+      "app_unlock_state": "not_configured",
+      "assets": [
+        {
+          "asset_id": "asset.alpha.master",
+          "role": "source_master",
+          "media_type": "audio/wav",
+          "byte_length": 48000000,
+          "codec": null,
+          "locale": null,
+          "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "price": {
+        "state": "experimental_unapproved",
+        "currency": "CHF",
+        "unit_amount_minor": 1900,
+        "tax_behaviour": "inclusive",
+        "assignment_basis": "catalogue_fixed_non_personalized",
+        "owner_approved": false,
+        "local_only": true,
+        "provider_product_created": false,
+        "provider_price_created": false
+      },
+      "structured_data": {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "sku": "programme.alpha:1.0.0",
+        "name": "Alpha Focus One",
+        "description": "A local technical programme record with no efficacy claim."
+      },
+      "source_content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ],
+  "collections": [
+    {
+      "collection_id": "collection.alpha",
+      "slug": "alpha-collection",
+      "title": "Alpha Collection",
+      "revision": 2,
+      "member_product_keys": [
+        "programme.alpha:1.0.0"
+      ],
+      "availability": "available",
+      "reason_codes": []
+    }
+  ],
+  "projection_sha256": "aa37d721598e510702e882bb86e26c63c6e26247d71c5843940d95aaa4573041"
+}

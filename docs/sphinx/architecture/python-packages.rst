@@ -79,6 +79,20 @@ membership histories, and a hash-chained mutation trail.
 operator-only mutations. A local SKU is metadata only: it cannot represent a
 provider product, provider price, order, payment, entitlement, or publication.
 
+Catalogue Projection
+--------------------
+
+``fluctara.contracts.catalogue_projection`` defines the strict anonymous
+product and collection response records. ``fluctara.catalogue.projection``
+derives them deterministically from one configured owner's complete programme
+export and caches only by the complete source digest, locale, currency, and
+policy version. ``fluctara.api.v1.catalogue`` exposes three public ``GET``
+routes and honors projection-digest conditional requests.
+
+The projection is deliberately non-fielding. Artwork alone cannot make a
+programme available, local SKU metadata remains unapproved and provider-free,
+and the closed structured-data contract cannot emit a Schema.org ``Offer``.
+
 Protocol Package Compiler
 -------------------------
 

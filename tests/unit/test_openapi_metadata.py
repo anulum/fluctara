@@ -154,3 +154,34 @@ def test_programme_catalogue_openapi_surface_is_explicit(app: FastAPI) -> None:
     assert sku["properties"]["local_only"]["const"] is True
     assert sku["properties"]["provider_product_created"]["const"] is False
     assert sku["properties"]["provider_price_created"]["const"] is False
+
+
+def test_public_catalogue_openapi_surface_is_get_only_and_non_fielding(app: FastAPI) -> None:
+    """The public projection cannot advertise mutation, approval, or Offer data."""
+
+    document = app.openapi()
+    paths = document["paths"]
+    catalogue_paths = {
+        path: operations
+        for path, operations in paths.items()
+        if path.startswith("/api/v1/catalogue")
+    }
+    assert set(catalogue_paths) == {
+        "/api/v1/catalogue",
+        "/api/v1/catalogue/products/{programme_id}/{version}",
+        "/api/v1/catalogue/collections/{collection_id}",
+    }
+    assert all(set(operations) == {"get"} for operations in catalogue_paths.values())
+    schemas = document["components"]["schemas"]
+    projection = schemas["CatalogueProjection"]["properties"]
+    assert projection["pricing_experiment_active"]["const"] is False
+    assert projection["personalized_pricing"]["const"] is False
+    assert projection["provider_mutation"]["const"] is False
+    price = schemas["PublicPrice"]["properties"]
+    assert price["owner_approved"]["const"] is False
+    assert price["local_only"]["const"] is True
+    assert price["provider_product_created"]["const"] is False
+    assert price["provider_price_created"]["const"] is False
+    structured = schemas["ProductStructuredData"]
+    assert structured["additionalProperties"] is False
+    assert "offers" not in structured["properties"]

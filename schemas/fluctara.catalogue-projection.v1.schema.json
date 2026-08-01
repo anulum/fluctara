@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.catalogue-projection.v1.schema.json",
+  "title": "Fluctara Catalogue Projection v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "policy_version",
+    "requested_locale",
+    "requested_currency",
+    "pricing_experiment_active",
+    "personalized_pricing",
+    "provider_mutation",
+    "source_catalogue_sha256",
+    "products",
+    "collections",
+    "projection_sha256"
+  ],
+  "properties": {
+    "schema_id": {"const": "fluctara.catalogue-projection.v1"},
+    "policy_version": {"$ref": "#/$defs/identifier"},
+    "requested_locale": {"$ref": "#/$defs/locale"},
+    "requested_currency": {"$ref": "#/$defs/currency"},
+    "pricing_experiment_active": {"const": false},
+    "personalized_pricing": {"const": false},
+    "provider_mutation": {"const": false},
+    "source_catalogue_sha256": {"$ref": "#/$defs/digest"},
+    "products": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/product"}
+    },
+    "collections": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/collection"}
+    },
+    "projection_sha256": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "locale": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2})?$"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "nullableIdentifier": {
+      "oneOf": [
+        {"$ref": "#/$defs/identifier"},
+        {"type": "null"}
+      ]
+    },
+    "nullableLocale": {
+      "oneOf": [
+        {"$ref": "#/$defs/locale"},
+        {"type": "null"}
+      ]
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "role",
+        "media_type",
+        "byte_length",
+        "codec",
+        "locale",
+        "artifact_sha256"
+      ],
+      "properties": {
+        "asset_id": {"$ref": "#/$defs/identifier"},
+        "role": {"$ref": "#/$defs/identifier"},
+        "media_type": {"type": "string", "minLength": 3, "maxLength": 128},
+        "byte_length": {"type": "integer", "minimum": 0},
+        "codec": {"$ref": "#/$defs/nullableIdentifier"},
+        "locale": {"$ref": "#/$defs/nullableLocale"},
+        "artifact_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "price": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "currency",
+        "unit_amount_minor",
+        "tax_behaviour",
+        "assignment_basis",
+        "owner_approved",
+        "local_only",
+        "provider_product_created",
+        "provider_price_created"
+      ],
+      "properties": {
+        "state": {"enum": ["absent", "experimental_unapproved"]},
+        "currency": {"$ref": "#/$defs/currency"},
+        "unit_amount_minor": {
+          "oneOf": [
+            {"type": "integer", "minimum": 0},
+            {"type": "null"}
+          ]
+        },
+        "tax_behaviour": {"$ref": "#/$defs/nullableIdentifier"},
+        "assignment_basis": {
+          "enum": ["none", "catalogue_fixed_non_personalized"]
+        },
+        "owner_approved": {"const": false},
+        "local_only": {"const": true},
+        "provider_product_created": {"const": false},
+        "provider_price_created": {"const": false}
+      }
+    },
+    "eligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eligible", "reason_codes"],
+      "properties": {
+        "eligible": {"type": "boolean"},
+        "reason_codes": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/identifier"}
+        }
+      }
+    },
+    "structuredData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["@context", "@type", "sku", "name", "description"],
+      "properties": {
+        "@context": {"const": "https://schema.org"},
+        "@type": {"const": "Product"},
+        "sku": {"$ref": "#/$defs/identifier"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "description": {"type": "string", "minLength": 1, "maxLength": 4096}
+      }
+    },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "programme_id",
+        "version",
+        "slug",
+        "title",
+        "name",
+        "description",
+        "requested_locale",
+        "resolved_locale",
+        "locale_fallback",
+        "compatibility",
+        "availability",
+        "eligibility",
+        "evidence_state",
+        "evidence_qualified",
+        "app_unlock_state",
+        "assets",
+        "price",
+        "structured_data",
+        "source_content_sha256"
+      ],
+      "properties": {
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "version": {"$ref": "#/$defs/identifier"},
+        "slug": {"type": "string"},
+        "title": {"type": "string"},
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "requested_locale": {"$ref": "#/$defs/locale"},
+        "resolved_locale": {"$ref": "#/$defs/locale"},
+        "locale_fallback": {"type": "boolean"},
+        "compatibility": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "availability": {
+          "enum": [
+            "available",
+            "unavailable_draft",
+            "unavailable_partial",
+            "withdrawn",
+            "superseded"
+          ]
+        },
+        "eligibility": {"$ref": "#/$defs/eligibility"},
+        "evidence_state": {
+          "enum": [
+            "technical_metadata_only",
+            "wellness_non_diagnostic_unqualified",
+            "investigational_unqualified"
+          ]
+        },
+        "evidence_qualified": {"const": false},
+        "app_unlock_state": {"const": "not_configured"},
+        "assets": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/asset"}
+        },
+        "price": {"$ref": "#/$defs/price"},
+        "structured_data": {"$ref": "#/$defs/structuredData"},
+        "source_content_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "collection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collection_id",
+        "slug",
+        "title",
+        "revision",
+        "member_product_keys",
+        "availability",
+        "reason_codes"
+      ],
+      "properties": {
+        "collection_id": {"$ref": "#/$defs/identifier"},
+        "slug": {"type": "string"},
+        "title": {"type": "string"},
+        "revision": {"type": "integer", "minimum": 1},
+        "member_product_keys": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "availability": {"enum": ["available", "unavailable_partial", "empty"]},
+        "reason_codes": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/identifier"}
+        }
+      }
+    }
+  }
+}

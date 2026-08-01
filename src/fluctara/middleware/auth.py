@@ -22,6 +22,7 @@ from fluctara.platform.roles import is_operator
 
 # State-changing methods need CSRF protection when authenticated via cookie.
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_PUBLIC_GET_PREFIXES = ("/api/v1/catalogue",)
 
 # User IDs with enterprise tier (no quota restrictions).
 # Comma-separated in FLUCTARA_ENTERPRISE_USERS env var.
@@ -61,7 +62,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
-        if any(path.startswith(p) for p in EXEMPT_PREFIXES) or path in EXEMPT_EXACT:
+        public_get = request.method == "GET" and any(
+            path == prefix or path.startswith(f"{prefix}/") for prefix in _PUBLIC_GET_PREFIXES
+        )
+        if public_get or any(path.startswith(p) for p in EXEMPT_PREFIXES) or path in EXEMPT_EXACT:
             return await call_next(request)
 
         # Prefer the Bearer header (API clients); fall back to the httpOnly access
