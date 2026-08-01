@@ -15,7 +15,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
 from fluctara.db.deps import Session, get_db
+from fluctara.privacy.registry import ProcessingAction
 
 if TYPE_CHECKING:
     from fluctara.devices.orchestrator import DeviceOrchestrator
@@ -77,6 +79,12 @@ def connect_device(
     synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
     capability_device_id = None
     if not synthetic:
+        require_processing_allowed(
+            user_id,
+            "PUR-DEVICE",
+            ProcessingAction.COLLECT,
+            get_rights_store(),
+        )
         from fluctara.devices.capability import (
             CapabilityDiscoveryService,
             CapabilityNotFoundError,
@@ -122,6 +130,12 @@ def connect_device(
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from None
     return result
+
+
+def disconnect_physical_devices(user_id: str) -> int:
+    """Stop physical-device processing after a purpose withdrawal."""
+
+    return _lazy_manager().disconnect_physical(user_id)
 
 
 @router.post("/disconnect")

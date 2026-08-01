@@ -12,6 +12,7 @@ from __future__ import annotations
 import threading
 import uuid
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -27,6 +28,7 @@ from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.registry import (
     PURPOSE_REGISTRY_VERSION,
     PURPOSES,
+    RETENTION_PROFILES,
     ProcessingAction,
     generate_privacy_copy,
     registry_projection,
@@ -87,6 +89,9 @@ class ConsentRequest(BaseModel):
     purpose: str
     granted: bool
     notice_version: str = PURPOSE_REGISTRY_VERSION
+    policy_region: Literal["unknown", "ch", "eea", "uk", "us-ca", "other"] = "unknown"
+    source: Literal["user.explicit_choice", "browser.gpc"] = "user.explicit_choice"
+    duration_days: int = Field(365, ge=1, le=365)
 
 
 class RestrictionRequest(BaseModel):
@@ -151,6 +156,37 @@ def _require_purpose(purpose: str) -> str:
     return purpose
 
 
+def require_processing_allowed(
+    user_id: str,
+    purpose: str,
+    action: ProcessingAction,
+    store: RightsJobStore,
+) -> None:
+    """Reject an optional personal-data action unless CTX-RIGHTS allows it."""
+
+    decision = ProcessingGate(store).check(
+        user_id,
+        purpose,
+        PURPOSE_REGISTRY_VERSION,
+        action,
+        requested_subject_id=user_id,
+    )
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "privacy_choice_required",
+                "purpose": purpose,
+                "reason": decision.reason,
+                "registry_version": decision.registry_version,
+            },
+        )
+
+
+def _consent_expiry(duration_days: int) -> str:
+    return (datetime.now(UTC) + timedelta(days=duration_days)).isoformat()
+
+
 def _run_owned_job(
     user_id: str,
     job_id: str,
@@ -189,12 +225,29 @@ async def record_consent(
     purpose = _require_purpose(req.purpose)
     if req.notice_version != PURPOSE_REGISTRY_VERSION:
         raise HTTPException(409, "Consent notice version is stale")
+    definition = PURPOSES[purpose]
+    if not definition.optional:
+        raise HTTPException(422, "This purpose is not governed by an optional consent choice")
+    if req.source == "browser.gpc":
+        if req.granted:
+            raise HTTPException(422, "Global Privacy Control cannot grant a purpose")
+        if purpose not in {"PUR-ANALYTICS", "PUR-TELEMETRY"}:
+            raise HTTPException(
+                422,
+                "Global Privacy Control applies only to analytics or telemetry",
+            )
+    retention = RETENTION_PROFILES[definition.retention_profile]
+    if req.granted and not retention.approved:
+        raise HTTPException(409, "Purpose is unavailable until its retention profile is approved")
     store.record_grant(
         user_id,
         purpose,
         req.notice_version,
         granted=req.granted,
-        decision_code="user.explicit_choice",
+        decision_code=("deny.gpc" if req.source == "browser.gpc" else "user.choice"),
+        policy_region=req.policy_region,
+        decision_source=req.source,
+        expires_at=_consent_expiry(req.duration_days),
     )
     return next(
         choice for choice in store.latest_grants(user_id) if choice["purpose_id"] == purpose
@@ -221,13 +274,21 @@ async def withdraw_consent(
     current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
     withdrawn = bool(current.get(purpose, {}).get("granted"))
     if withdrawn:
+        current_choice = current[purpose]
         store.record_grant(
             user_id,
             purpose,
             PURPOSE_REGISTRY_VERSION,
             granted=False,
             decision_code="user.withdrawal",
+            policy_region=str(current_choice["policy_region"]),
+            decision_source="user.withdrawal",
+            expires_at=_consent_expiry(365),
         )
+        if purpose == "PUR-DEVICE":
+            from fluctara.api.v1.devices import disconnect_physical_devices
+
+            disconnect_physical_devices(user_id)
     return {"withdrawn": withdrawn}
 
 
@@ -433,4 +494,9 @@ async def audit_log(
     return [asdict(a) for a in eng.get_audit_log(user_id, limit)]
 
 
-__all__ = ["get_rights_store", "reset_rights_store", "router"]
+__all__ = [
+    "get_rights_store",
+    "require_processing_allowed",
+    "reset_rights_store",
+    "router",
+]

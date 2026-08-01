@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import fluctara.api.v1.devices as devices_mod
 from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.models import Profile
@@ -107,15 +108,33 @@ def test_export_is_scoped_to_jwt_subject_and_requires_authentication(privacy_app
     assert TestClient(privacy_app).get("/api/v1/privacy/export").status_code == 401
 
 
-def test_consent_uses_live_registry_and_withdrawal_stops_processing(privacy_app: Any) -> None:
+def test_consent_uses_live_registry_and_withdrawal_stops_processing(
+    privacy_app: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     user_id = _seed_user()
     client = _client(privacy_app, user_id)
+    disconnected: list[str] = []
+    monkeypatch.setattr(
+        devices_mod,
+        "disconnect_physical_devices",
+        lambda owner: disconnected.append(owner),
+    )
     granted = client.post(
         "/api/v1/privacy/consent",
-        json={"purpose": "PUR-DEVICE", "granted": True},
+        json={
+            "purpose": "PUR-DEVICE",
+            "granted": True,
+            "policy_region": "ch",
+            "duration_days": 30,
+        },
     )
     assert granted.status_code == 200
     assert granted.json()["notice_version"] == PURPOSE_REGISTRY_VERSION
+    assert granted.json()["policy_region"] == "ch"
+    assert granted.json()["decision_source"] == "user.explicit_choice"
+    assert granted.json()["state"] == "granted"
+    assert granted.json()["expires_at"] is not None
     allowed = client.post(
         "/api/v1/privacy/processing/check",
         json={"purpose": "PUR-DEVICE", "action": "collect"},
@@ -124,11 +143,62 @@ def test_consent_uses_live_registry_and_withdrawal_stops_processing(privacy_app:
 
     withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-DEVICE")
     assert withdrawn.json() == {"withdrawn": True}
+    assert disconnected == [user_id]
     denied = client.post(
         "/api/v1/privacy/processing/check",
         json={"purpose": "PUR-DEVICE", "action": "collect"},
     ).json()
     assert (denied["allowed"], denied["reason"]) == (False, "withdrawn")
+
+
+def test_gpc_records_only_analytics_and_telemetry_denials(privacy_app: Any) -> None:
+    client = _client(privacy_app, _seed_user())
+    response = client.post(
+        "/api/v1/privacy/consent",
+        json={
+            "purpose": "PUR-TELEMETRY",
+            "granted": False,
+            "policy_region": "unknown",
+            "source": "browser.gpc",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["decision_code"] == "deny.gpc"
+    assert response.json()["decision_source"] == "browser.gpc"
+    assert response.json()["state"] == "withdrawn"
+
+    assert (
+        client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-DEVICE", "granted": False, "source": "browser.gpc"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-ANALYTICS", "granted": True, "source": "browser.gpc"},
+        ).status_code
+        == 422
+    )
+
+
+def test_unapproved_or_non_optional_purpose_cannot_be_granted(privacy_app: Any) -> None:
+    client = _client(privacy_app, _seed_user())
+    assert (
+        client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-ANALYTICS", "granted": True},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-ACCOUNT", "granted": True},
+        ).status_code
+        == 422
+    )
 
 
 def test_unknown_and_stale_consent_are_rejected(privacy_app: Any) -> None:

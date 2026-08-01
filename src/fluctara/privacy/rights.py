@@ -37,7 +37,7 @@ from fluctara.privacy.registry import (
 )
 from fluctara.privacy.suite import _default_hmac_key
 
-RIGHTS_SCHEMA_VERSION = 2
+RIGHTS_SCHEMA_VERSION = 3
 RECEIPT_SCHEMA_VERSION = "fluctara.rights.receipt.v1"
 _TERMINAL_COMPONENT_STATES = frozenset(
     {"completed", "retained", "delayed", "failed", "not_applicable"}
@@ -118,6 +118,15 @@ class ComponentStatus(StrEnum):
     DELAYED = "delayed"
     FAILED = "failed"
     NOT_APPLICABLE = "not_applicable"
+
+
+class GrantStatus(StrEnum):
+    """Current state of one versioned purpose decision."""
+
+    MISSING = "missing"
+    GRANTED = "granted"
+    WITHDRAWN = "withdrawn"
+    EXPIRED = "expired"
 
 
 class ArtifactRehydrationError(RuntimeError):
@@ -270,6 +279,9 @@ class RightsJobStore:
                     notice_version TEXT NOT NULL,
                     granted INTEGER NOT NULL,
                     decision_code TEXT NOT NULL,
+                    policy_region TEXT NOT NULL DEFAULT 'unknown',
+                    decision_source TEXT NOT NULL DEFAULT 'legacy.unspecified',
+                    expires_at TEXT,
                     created_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_rights_grants_subject_purpose
@@ -330,6 +342,21 @@ class RightsJobStore:
                 self._conn.execute(
                     "ALTER TABLE rights_components ADD COLUMN prior_artifact_digest TEXT"
                 )
+            grant_columns = {
+                str(row[1]) for row in self._conn.execute("PRAGMA table_info(rights_grants)")
+            }
+            if "policy_region" not in grant_columns:
+                self._conn.execute(
+                    "ALTER TABLE rights_grants ADD COLUMN policy_region TEXT NOT NULL "
+                    "DEFAULT 'unknown'"
+                )
+            if "decision_source" not in grant_columns:
+                self._conn.execute(
+                    "ALTER TABLE rights_grants ADD COLUMN decision_source TEXT NOT NULL "
+                    "DEFAULT 'legacy.unspecified'"
+                )
+            if "expires_at" not in grant_columns:
+                self._conn.execute("ALTER TABLE rights_grants ADD COLUMN expires_at TEXT")
             tombstone_columns = {
                 str(row[1]) for row in self._conn.execute("PRAGMA table_info(rights_tombstones)")
             }
@@ -762,19 +789,39 @@ class RightsJobStore:
         *,
         granted: bool,
         decision_code: str,
+        policy_region: str = "unknown",
+        decision_source: str = "legacy.unspecified",
+        expires_at: str | None = None,
     ) -> None:
         """Persist a purpose-specific processing grant."""
         if purpose_id not in PURPOSES:
             raise ValueError("unknown purpose")
         code = _safe_code(decision_code, "decision_code")
+        region = _safe_code(policy_region, "policy_region")
+        source = _safe_code(decision_source, "decision_source")
+        if expires_at is not None:
+            expiry = datetime.fromisoformat(expires_at)
+            if expiry.tzinfo is None:
+                raise ValueError("expires_at must include a timezone")
         with self._lock:
             self._conn.execute(
                 """
                 INSERT INTO rights_grants(
-                    subject_id, purpose_id, notice_version, granted, decision_code, created_at
-                ) VALUES(?,?,?,?,?,?)
+                    subject_id, purpose_id, notice_version, granted, decision_code,
+                    policy_region, decision_source, expires_at, created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?)
                 """,
-                (subject_id, purpose_id, notice_version, 1 if granted else 0, code, _now()),
+                (
+                    subject_id,
+                    purpose_id,
+                    notice_version,
+                    1 if granted else 0,
+                    code,
+                    region,
+                    source,
+                    expires_at,
+                    _now(),
+                ),
             )
             self._conn.commit()
 
@@ -790,18 +837,41 @@ class RightsJobStore:
     ) -> bool | None:
         """Return true, withdrawn false, or absent/stale ``None``."""
 
+        status = self.grant_status(subject_id, purpose_id, notice_version)
+        if status == GrantStatus.GRANTED:
+            return True
+        if status == GrantStatus.WITHDRAWN:
+            return False
+        return None
+
+    def grant_status(
+        self,
+        subject_id: str,
+        purpose_id: str,
+        notice_version: str,
+    ) -> GrantStatus:
+        """Return the fail-closed current status of a purpose decision."""
+
         with self._lock:
             row = self._conn.execute(
                 """
-                SELECT granted, notice_version FROM rights_grants
+                SELECT granted, notice_version, expires_at FROM rights_grants
                 WHERE subject_id=? AND purpose_id=?
                 ORDER BY sequence DESC LIMIT 1
                 """,
                 (subject_id, purpose_id),
             ).fetchone()
         if row is None or row["notice_version"] != notice_version:
-            return None
-        return bool(row["granted"])
+            return GrantStatus.MISSING
+        expires_at = row["expires_at"]
+        if expires_at is not None:
+            try:
+                expiry = datetime.fromisoformat(str(expires_at))
+            except ValueError:
+                return GrantStatus.EXPIRED
+            if expiry.tzinfo is None or expiry <= datetime.now(UTC):
+                return GrantStatus.EXPIRED
+        return GrantStatus.GRANTED if bool(row["granted"]) else GrantStatus.WITHDRAWN
 
     def latest_grants(self, subject_id: str) -> list[dict[str, Any]]:
         """Return one value-free current decision per declared purpose."""
@@ -809,7 +879,8 @@ class RightsJobStore:
         with self._lock:
             rows = self._conn.execute(
                 """
-                SELECT purpose_id, notice_version, granted, decision_code, created_at
+                SELECT purpose_id, notice_version, granted, decision_code,
+                       policy_region, decision_source, expires_at, created_at
                 FROM rights_grants
                 WHERE subject_id=?
                 ORDER BY sequence DESC
@@ -826,6 +897,10 @@ class RightsJobStore:
                     "notice_version": str(row["notice_version"]),
                     "granted": bool(row["granted"]),
                     "decision_code": str(row["decision_code"]),
+                    "policy_region": str(row["policy_region"]),
+                    "decision_source": str(row["decision_source"]),
+                    "expires_at": str(row["expires_at"]) if row["expires_at"] else None,
+                    "state": self.grant_status(subject_id, purpose_id, str(row["notice_version"])),
                     "created_at": str(row["created_at"]),
                 },
             )
@@ -1201,10 +1276,12 @@ class ProcessingGate:
         if restriction is not None:
             return self._deny(purpose_id, action, restriction)
         if purpose.optional:
-            grant_state = self._store.grant_state(subject_id, purpose_id, notice_version)
-            if grant_state is False:
+            grant_status = self._store.grant_status(subject_id, purpose_id, notice_version)
+            if grant_status == GrantStatus.WITHDRAWN:
                 return self._deny(purpose_id, action, "withdrawn")
-            if grant_state is None:
+            if grant_status == GrantStatus.EXPIRED:
+                return self._deny(purpose_id, action, "expired")
+            if grant_status == GrantStatus.MISSING:
                 return self._deny(purpose_id, action, "missing_grant")
         return ProcessingDecision(True, "allow", purpose_id, action.value)
 
@@ -1425,6 +1502,7 @@ __all__ = [
     "AdapterResult",
     "ArtifactRehydrationError",
     "ComponentStatus",
+    "GrantStatus",
     "JobStatus",
     "ProcessingDecision",
     "ProcessingGate",

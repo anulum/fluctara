@@ -49,6 +49,7 @@ from fluctara.privacy.rights import (
     AdapterResult,
     ArtifactRehydrationError,
     ComponentStatus,
+    GrantStatus,
     ProcessingGate,
     RightsCoordinator,
     RightsJobStore,
@@ -134,7 +135,7 @@ def test_idempotency_keys_are_opaque_controlled_identifiers(tmp_path: Path) -> N
         store.create_job("subject-a", RightsOperation.ACCESS, "subject@example.test / export")
 
 
-def test_schema_upgrade_adds_digest_and_restore_authority_columns(tmp_path: Path) -> None:
+def test_schema_upgrade_adds_rights_and_consent_authority_columns(tmp_path: Path) -> None:
     path = tmp_path / "rights.db"
     conn = sqlite3.connect(path)
     conn.executescript(
@@ -156,11 +157,13 @@ def test_schema_upgrade_adds_digest_and_restore_authority_columns(tmp_path: Path
     conn = sqlite3.connect(path)
     component_columns = {row[1] for row in conn.execute("PRAGMA table_info(rights_components)")}
     tombstone_columns = {row[1] for row in conn.execute("PRAGMA table_info(rights_tombstones)")}
+    grant_columns = {row[1] for row in conn.execute("PRAGMA table_info(rights_grants)")}
     assert "prior_artifact_digest" in component_columns
     assert "reconciled_by" in tombstone_columns
+    assert {"policy_region", "decision_source", "expires_at"} <= grant_columns
     assert conn.execute(
         "SELECT version FROM rights_schema WHERE component='rights'"
-    ).fetchone() == (2,)
+    ).fetchone() == (3,)
     conn.close()
 
 
@@ -242,6 +245,36 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
         ).reason
         == "restricted"
     )
+
+
+def test_processing_gate_rejects_expired_contextual_grant(tmp_path: Path) -> None:
+    store = _store(tmp_path / "rights.db")
+    store.record_grant(
+        "subject-a",
+        "PUR-DEVICE",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+        policy_region="ch",
+        decision_source="user.explicit_choice",
+        expires_at=(datetime.now(UTC) - timedelta(seconds=1)).isoformat(),
+    )
+
+    assert (
+        store.grant_status("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+        == GrantStatus.EXPIRED
+    )
+    decision = ProcessingGate(store).check(
+        "subject-a",
+        "PUR-DEVICE",
+        PURPOSE_REGISTRY_VERSION,
+        ProcessingAction.COLLECT,
+    )
+    assert (decision.allowed, decision.reason) == (False, "expired")
+    choice = store.latest_grants("subject-a")[0]
+    assert choice["policy_region"] == "ch"
+    assert choice["decision_source"] == "user.explicit_choice"
+    assert choice["state"] == "expired"
 
 
 @pytest.mark.parametrize("action", list(ProcessingAction))

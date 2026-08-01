@@ -7,14 +7,17 @@
 # Fluctara — Test Device Routes
 from __future__ import annotations
 
+from pathlib import Path
 from typing import NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -57,11 +60,28 @@ def test_connect_unknown_device_returns_400() -> None:
     assert r.status_code == 400
 
 
-def test_connect_physical_requires_discovered_descriptor() -> None:
+def test_connect_physical_requires_consent_then_discovered_descriptor(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
     client = _fresh_client()
+    r = client.post("/api/v1/devices/connect", json={"device_type": "muse_2"})
+    assert r.status_code == 403
+    assert r.json()["detail"]["reason"] == "missing_grant"
+
+    get_rights_store().record_grant(
+        "test",
+        "PUR-DEVICE",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
     r = client.post("/api/v1/devices/connect", json={"device_type": "muse_2"})
     assert r.status_code == 409
     assert "discovered capability descriptor" in r.json()["detail"]
+    reset_rights_store()
 
 
 def test_disconnect_returns_200() -> None:

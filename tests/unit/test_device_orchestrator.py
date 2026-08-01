@@ -192,6 +192,30 @@ def test_connect_disconnect_hardware_adapter(monkeypatch: pytest.MonkeyPatch) ->
     assert result["device_id"] not in mgr.status()["connections"]
 
 
+def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mgr = DeviceOrchestrator()
+    fake_adapter = MagicMock()
+    monkeypatch.setattr(
+        "fluctara.devices.orchestrator.BrainFlowAdapter",
+        MagicMock(return_value=fake_adapter),
+    )
+    physical = mgr.connect(
+        DeviceType.MUSE_2,
+        owner="alice",
+        capability_device_id="device_alpha",
+    )
+    synthetic = mgr.connect(DeviceType.SYNTHETIC_HR, owner="alice")
+    mgr._on_device_data(physical["device_id"], {"hr_rr_ms": 810.0})
+
+    assert mgr.disconnect_physical("alice") == 1
+    assert set(mgr.status(owner="alice")["connections"]) == {synthetic["device_id"]}
+    assert mgr.latest_data(owner="alice") is None
+    fake_adapter.disconnect.assert_called_once()
+    mgr.disconnect(synthetic["device_id"], owner="alice")
+
+
 def test_on_device_data_full_window_drives_band_powers() -> None:
     mgr = DeviceOrchestrator()
     mock_bio = MagicMock()

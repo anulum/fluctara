@@ -162,10 +162,30 @@ class DeviceOrchestrator:
             if conn is None or (owner is not None and conn.owner != owner):
                 raise KeyError(f"No device with id: {device_id}")
             del self._connections[device_id]
+            if (
+                conn.owner is not None
+                and self._owner_latest.get(conn.owner, {}).get("device_id") == device_id
+            ):
+                self._owner_latest.pop(conn.owner, None)
+            if self._latest_data is not None and self._latest_data.get("device_id") == device_id:
+                self._latest_data = None
         if conn.synthetic is not None:
             conn.synthetic.stop()
         if conn.adapter is not None:
             conn.adapter.disconnect()
+
+    def disconnect_physical(self, owner: str) -> int:
+        """Disconnect every physical device owned by one account."""
+
+        with self._lock:
+            device_ids = [
+                device_id
+                for device_id, connection in self._connections.items()
+                if connection.owner == owner and connection.synthetic is None
+            ]
+        for device_id in device_ids:
+            self.disconnect(device_id, owner=owner)
+        return len(device_ids)
 
     def status(self, owner: str | None = None) -> dict[str, Any]:
         """Report connections, scoped to ``owner`` when supplied.

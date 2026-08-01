@@ -37,7 +37,7 @@
 <a href="/" style="display:inline-block;padding:1rem 1.5rem;color:#00d4ff;">&larr; Back to Fluctara</a>
 <article class="legal">
 <h1>Privacy Policy</h1>
-<p class="updated">Draft pending legal review. Last updated: 28 June 2026</p>
+<p class="updated">Implementation-aligned draft pending legal review. Last updated: 1 August 2026</p>
 
 <h2>1. Controller</h2>
 <p>Fluctara is operated by Miroslav Šotek, Marbach SG, Switzerland (ANULUM / Fortis Studio). Privacy contact: <a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a>. General contact: <a href="mailto:protoscience@anulum.li">protoscience@anulum.li</a>.</p>
@@ -45,12 +45,12 @@
 <h2>2. Data We Collect</h2>
 <ul>
   <li><strong>Account data:</strong> email address, display name, hashed password.</li>
-  <li><strong>Account security data:</strong> email verification, password reset, MFA, login alert, refresh-token, and abuse-prevention metadata.</li>
+  <li><strong>Account security data:</strong> email verification, password reset, MFA, passkey, login-alert, refresh-session, and abuse-prevention metadata.</li>
   <li><strong>Mail preference data:</strong> required notice state, optional consent choices, unsubscribe suppressions, outbox metadata, and delivery or inbound review metadata.</li>
   <li><strong>Billing data:</strong> subscription tier, checkout, invoice, entitlement, and payment-status metadata when paid plans are enabled.</li>
   <li><strong>Profile data:</strong> birth date (optional), chronotype, experience level, health flags (epilepsy, pacemaker — used solely for safety screening).</li>
   <li><strong>Session data:</strong> entrainment session records, EVS scores, protocol choices, duration.</li>
-  <li><strong>Biometric data:</strong> heart rate, HRV, EEG band powers — collected only when you connect a device and start a session.</li>
+  <li><strong>Biometric data:</strong> heart rate, HRV, and EEG-derived values when you explicitly connect a physical device and the required purpose decision is active.</li>
   <li><strong>Clinical outcomes:</strong> self-reported questionnaire scores (PHQ-9, GAD-7, ISI) — entered voluntarily.</li>
 </ul>
 
@@ -65,7 +65,8 @@
 </ul>
 <p>We do <strong>not</strong> sell or rent your personal data. We do not serve advertisements.</p>
 
-<h2>4. Legal Basis (GDPR Art. 6)</h2>
+<h2>4. Proposed Processing Basis</h2>
+<p>This draft does not provide a jurisdiction-specific legal conclusion. The implementation separates requested account/session delivery and security from optional purposes; the final basis for each market remains subject to legal review.</p>
 <ul>
   <li><strong>Consent</strong> — for biometric data processing and optional clinical outcomes.</li>
   <li><strong>Contract performance</strong> — for account creation, session delivery, required account notices, and paid-plan administration.</li>
@@ -74,27 +75,37 @@
 </ul>
 
 <h2>5. Data Retention</h2>
-<p>Account and session data are retained for as long as your account is active. You may request deletion at any time via the privacy API or by contacting us. Biometric data older than 12 months is automatically anonymised (HMAC pseudonymisation). Security logs are normally retained for 90 days. Required notice metadata, suppression records, billing records, and audit records may be retained as needed to prove delivery, consent, account safety, financial records, or legal compliance. Rendered email bodies are retained only while queued or failed and are cleared after accepted SMTP delivery when real delivery is enabled.</p>
+<p>Retention is controlled by the live purpose and retention registries. Several server-side periods still require an owner and legal decision; this draft does not invent automatic 12-month biometric anonymisation or a universal 90-day log schedule. Optional browser-purpose choices expire after no more than 365 days, become stale when the notice version changes, and can be withdrawn earlier. Rendered email bodies are cleared after accepted SMTP delivery when real delivery is enabled; failed messages require separate lifecycle handling. A rights-job receipt identifies completed, retained, delayed-backup, and failed components without putting personal values in the receipt.</p>
 
 <h2>6. Your Rights</h2>
 <p>Under GDPR and Swiss FADP, you have the right to access, rectify, erase, restrict processing, data portability, and object. You may also withdraw consent at any time. Contact us at <a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a> or use the in-app privacy controls.</p>
 
 <h2>7. Security</h2>
-<p>Passwords are hashed with PBKDF2-HMAC-SHA256 (600,000 iterations). All API traffic uses HTTPS with HSTS. Biometric data is pseudonymised at rest. Access logs are retained for 90 days.</p>
+<p>The current web application keeps access and refresh credentials in Secure httpOnly cookies, uses a separate readable CSRF value for request integrity, and verifies the server session before treating the local account shell as current. Production transport is configured for HTTPS and HSTS. This draft does not claim that biometric database fields are encrypted or pseudonymised at rest.</p>
 
 <h2>8. Third-Party Services</h2>
-<p>Fluctara does not embed third-party analytics, tracking pixels, or advertising networks. Infrastructure and service providers may process data for hosting, email transport, security, backups, and payment administration. Current planned providers include Hetzner for API hosting, WebHouse.sk for fluctara.com role mailboxes, and a payment processor only when paid checkout is enabled. Device integrations (Oura, Garmin, etc.) use OAuth2 with scoped permissions — we only read the data types you authorise.</p>
+<p>The current public and application clients do not embed third-party analytics, tracking pixels, advertising networks, remote fonts, or session-replay scripts. Infrastructure and operator-enabled services may process data for hosting, email transport, security, backups, and payment administration. Physical-device and provider processing starts only after an explicit connection action and an active purpose decision. Provider activation, region, contract, and subprocessor status are deployment facts and are not inferred by this draft.</p>
 
 <h2>9. Email Preferences and Unsubscribe</h2>
 <p>Required account, security, billing, product, and legal notices are sent where needed to operate the Service and cannot be disabled through optional-mail preferences. Optional digest, research, and marketing messages require consent and can be withdrawn in the app or through an unsubscribe link. Public unsubscribe links use expiring single-use tokens and do not reveal the recipient address in the response.</p>
 
-<h2>10. Cookies</h2>
-<p>The web application uses only essential cookies (authentication token in localStorage). No tracking cookies are set.</p>
+<h2>10. Browser Storage and Privacy Controls</h2>
+<ul>
+  <li><strong>Authentication:</strong> short-lived access and refresh credentials are Secure httpOnly cookies and cannot be read by application JavaScript. CSRF and short MFA state use separate cookies; a first-party <code>fluctara_csrf</code> local fallback supports request integrity.</li>
+  <li><strong>Account shell:</strong> <code>fluctara_user</code> caches a non-secret display copy while the authoritative session remains the httpOnly cookie and is rechecked with the server.</li>
+  <li><strong>Preferences:</strong> <code>fluctara-theme</code> and <code>fluctara_language</code> store first-party display choices.</li>
+  <li><strong>Offline shell:</strong> the versioned <code>fluctara-shell-v3</code> service-worker cache stores first-party application resources.</li>
+  <li><strong>Compatibility client:</strong> the older mounted <code>/static</code> client uses a <code>fluctara_token</code> local bearer credential. It is not the current application session model and should not be used on a shared browser.</li>
+</ul>
+<p>The in-app Privacy &amp; data screen can clear preferences, account-shell data, compatibility credentials, service workers, and caches. Signing out also clears local CSRF state. These strictly necessary and first-party functional technologies do not cause a tracking-consent banner to appear.</p>
 
-<h2>11. Changes</h2>
+<h2>11. Global Privacy Control</h2>
+<p>When the browser exposes Global Privacy Control, the current application records deny decisions for optional product analytics and external telemetry under the current notice version. No analytics or telemetry browser vendor is loaded in either state. GPC does not silently withdraw a device connection, optional mail, research participation, or personalisation choice that has a separate user-facing purpose and withdrawal action.</p>
+
+<h2>12. Changes</h2>
 <p>We will notify registered users by email of material changes to this policy. The "last updated" date above reflects the most recent revision.</p>
 
-<h2>12. Contact</h2>
+<h2>13. Contact</h2>
 <p>Miroslav Šotek<br>ANULUM / Fortis Studio<br>Marbach SG, Switzerland<br><a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a><br><a href="https://www.anulum.li">www.anulum.li</a></p>
 </article>
 </body>
