@@ -1,66 +1,53 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB" class="no-js">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <script>try{var t=localStorage.getItem('fluctara-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
-  <title>Fluctara — Physics-First Audio Entrainment</title>
-  <meta name="description" content="Physics-first audio entrainment engine. 16 Rust crates, 560 Python modules, 30 devices, 9,800+ tests. Grounded in SCPN coupled oscillator dynamics.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <title>Fluctara — Adaptive Audio, Clearly Explained</title>
+  <meta name="description" content="Explore Fluctara's research-led system for configuring, generating, and reviewing structured audio sessions, with clear evidence and safety boundaries.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Fluctara — Physics-First Audio Entrainment">
-  <meta property="og:description" content="Physics-first audio entrainment with 9,800+ tests, 30 devices, and 2,100+ API operations. Rust-first computation with Python orchestration.">
-  <meta property="og:url" content="https://fluctara.com">
+  <meta property="og:title" content="Fluctara — Adaptive Audio, Clearly Explained">
+  <meta property="og:description" content="Structured audio sessions, explicit parameters, and clear boundaries between implemented software, research, and experiments.">
+  <meta property="og:url" content="https://fluctara.com/">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Fluctara — Physics-First Audio Entrainment">
-  <meta name="twitter:description" content="Physics-first audio entrainment with 9,800+ tests, 30 devices, and 2,100+ API operations.">
-  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:locale" content="en_GB">
   <meta property="og:site_name" content="Fluctara">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fluctara — Adaptive Audio, Clearly Explained">
+  <meta name="twitter:description" content="Structured audio sessions with explicit evidence, safety, and experimental boundaries.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
   <link rel="canonical" href="https://fluctara.com/">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" as="style">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/main.css">
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Fluctara",
-    "applicationCategory": "HealthApplication",
-    "operatingSystem": "Cross-platform",
-    "description": "Physics-first audio entrainment engine grounded in SCPN coupled-oscillator dynamics",
-    "url": "https://fluctara.com",
-    "author": { "@type": "Organization", "name": "Anulum Institute" },
-    "license": "https://www.gnu.org/licenses/agpl-3.0.html"
-  }
-  </script>
+  <script src="js/main.js" defer></script>
 </head>
 <body>
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
-<!-- ── Nav ── -->
 <nav class="nav" aria-label="Main navigation">
   <div class="container">
-    <a href="#hero" class="nav-brand">Fluctara</a>
-    <ul class="nav-links">
-      <li><a href="#vision">Vision</a></li>
-      <li><a href="#demo">Demo</a></li>
-      <li><a href="#science">Science</a></li>
-      <li><a href="#technology">Technology</a></li>
-      <li><a href="#research">Research</a></li>
-      <li><a href="#api">API</a></li>
-      <li><a href="#faq">FAQ</a></li>
-      <li><a href="https://app.fluctara.com/session" class="nav-app-link">Open App</a></li>
-      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    <a href="#hero" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="#programmes-and-app">Programmes</a></li>
+      <li><a href="#how-it-works">How it works</a></li>
+      <li><a href="#evidence-and-safety">Evidence</a></li>
+      <li><a href="#research-and-experimental">Research</a></li>
+      <li><a href="#safety">Safety</a></li>
+      <li><a href="#support">Support</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li>
+        <button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme">
+          <span class="icon-sun" aria-hidden="true">&#9728;</span>
+          <span class="icon-moon" aria-hidden="true">&#9790;</span>
+        </button>
+      </li>
     </ul>
-    <button class="hamburger" aria-label="Toggle menu" aria-expanded="false">
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation">
       <span></span><span></span><span></span>
     </button>
   </div>
@@ -69,1397 +56,279 @@
 
 <main id="main-content">
 
-<!-- ── Hero ── -->
 <section id="hero" class="hero">
   <canvas id="hero-canvas" aria-hidden="true"></canvas>
   <div class="eq-overlay" aria-hidden="true">
-    <span class="eq eq-lg" style="top:12%;left:5%;animation-delay:0s">d&theta;&#8345;/dt = &omega;&#8345; + &Sigma; K&#8345;&#8344; sin(&theta;&#8344; &minus; &theta;&#8345;)</span>
-    <span class="eq eq-md eq-purple" style="top:72%;right:8%;animation-delay:4s">R = |N&macr;&sup1; &Sigma; e^(i&theta;&#8345;)|</span>
-    <span class="eq eq-sm" style="top:35%;right:3%;animation-delay:8s">&nabla;&sup2;&Psi; + V(&Psi;) = E&Psi;</span>
-    <span class="eq eq-sm eq-purple" style="bottom:18%;left:12%;animation-delay:12s">L = I &minus; D^(&minus;&frac12;) W D^(&minus;&frac12;)</span>
+    <span class="eq eq-lg eq-position-one">d&theta;&#8345;/dt = &omega;&#8345; + &Sigma; K&#8345;&#8344; sin(&theta;&#8344; &minus; &theta;&#8345;)</span>
+    <span class="eq eq-md eq-purple eq-position-two">R = |N&macr;&sup1; &Sigma; e^(i&theta;&#8345;)|</span>
+    <span class="eq eq-sm eq-position-three">&nabla;&sup2;&Psi; + V(&Psi;) = E&Psi;</span>
+    <span class="eq eq-sm eq-purple eq-position-four">L = I &minus; D^(&minus;&frac12;) W D^(&minus;&frac12;)</span>
   </div>
   <div class="hero-content">
+    <span class="status-pill status-implemented">Implemented software</span>
     <h1>Fluctara</h1>
-    <p class="tagline">Physics-first audio entrainment</p>
-    <p class="sub">Grounded in SCPN physics. Verified by real-time EEG.</p>
+    <p class="tagline">Adaptive audio, built from explicit parameters</p>
+    <p class="sub">A research-led system for configuring, generating, and reviewing structured listening sessions—with evidence, limitations, and experimental ideas kept clearly apart.</p>
+    <p class="boundary-note">Fluctara is not a medical device and does not diagnose, treat, or replace professional care.</p>
     <div class="cta-group">
-      <a href="https://app.fluctara.com/session" class="btn btn-primary">Open App</a>
-      <a href="#vision" class="btn btn-outline">Learn More</a>
-      <a href="mailto:protoscience@anulum.li?subject=Fluctara%20source%20access" class="btn btn-outline">Request Source Access</a>
+      <a href="#programmes-and-app" class="btn btn-primary" data-conversion="explore-programmes">Explore programmes</a>
+      <a href="https://app.fluctara.com/session" class="btn btn-outline" data-conversion="open-app">Open App</a>
     </div>
   </div>
 </section>
 
-<!-- ── Vision ── -->
-<section id="vision">
+<section id="what-is-fluctara" class="orientation-section">
+  <span id="vision" class="legacy-anchor" aria-hidden="true"></span>
   <div class="container">
-    <p class="section-label fade-in">Vision</p>
-    <h2 class="section-title fade-in">Beyond audio. Beyond binaural beats.</h2>
-    <p class="section-desc fade-in">A new class of entrainment engine built from first-principles physics, not frequency tables.</p>
-    <div class="card-grid cols-3">
-      <div class="card fade-in">
-        <svg class="card-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="20" cy="20" r="15"/>
-          <path d="M12 20 Q16 12, 20 20 T28 20"/>
-          <path d="M12 20 Q16 28, 20 20 T28 20" opacity="0.4"/>
-          <circle cx="20" cy="20" r="3" fill="currentColor" stroke="none"/>
-        </svg>
-        <h3>Physics-First</h3>
-        <p>16-layer coupled oscillator model derived from first-principles dynamics. Not heuristic frequency tables.</p>
-      </div>
-      <div class="card fade-in">
-        <svg class="card-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="6" y="10" width="28" height="20" rx="3"/>
-          <polyline points="10,26 16,18 20,22 26,14 30,18"/>
-          <circle cx="26" cy="14" r="2" fill="currentColor" stroke="none"/>
-        </svg>
-        <h3>Verified Per Session</h3>
-        <p>EVS proves brain response every session. Not a claim &mdash; a measurement of spectral correlation with target bands.</p>
-      </div>
-      <div class="card fade-in">
-        <svg class="card-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 6 L20 14 M20 26 L20 34"/>
-          <circle cx="20" cy="20" r="6"/>
-          <path d="M6 20 L14 20 M26 20 L34 20"/>
-          <path d="M10 10 L15 15 M25 25 L30 30" opacity="0.5"/>
-          <path d="M30 10 L25 15 M15 25 L10 30" opacity="0.5"/>
-        </svg>
-        <h3>Closed-Loop</h3>
-        <p>Real-time EEG and HRV feedback drives protocol adaptation. The system responds to you, not a preset timer.</p>
-      </div>
+    <p class="section-label fade-in">Start with clarity</p>
+    <h2 class="section-title fade-in">One system. Distinct levels of certainty.</h2>
+    <p class="section-desc fade-in">Fluctara brings audio generation, session controls, technical measurement, and research tools into one coherent platform. The public experience now labels what exists, what is being studied, and what remains experimental.</p>
+    <div class="boundary-grid">
+      <article class="boundary-card boundary-card-positive fade-in">
+        <span class="status-pill status-implemented">Implemented</span>
+        <h3>What Fluctara is</h3>
+        <ul class="clarity-list">
+          <li>Software that configures and generates audio from explicit session parameters</li>
+          <li>A workspace for reviewing technical settings, provenance, and session records</li>
+          <li>A platform where supported capabilities and limitations can be inspected</li>
+        </ul>
+      </article>
+      <article class="boundary-card boundary-card-caution fade-in">
+        <span class="status-pill status-boundary">Boundary</span>
+        <h3>What Fluctara is not</h3>
+        <ul class="clarity-list">
+          <li>Not a diagnostic, treatment, prevention, or emergency service</li>
+          <li>Not proof that a listening session produces a health outcome</li>
+          <li>Not a promise that every adapter, experiment, or research idea is available</li>
+        </ul>
+      </article>
     </div>
   </div>
 </section>
 
-<!-- ── Use Cases ── -->
-<section id="usecases" class="dark">
+<section id="programmes-and-app" class="dark product-section">
+  <span id="usecases" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="protocols" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="access" class="legacy-anchor" aria-hidden="true"></span>
   <div class="container">
-    <p class="section-label fade-in">Applications</p>
-    <h2 class="section-title fade-in">Built for real protocols</h2>
-    <p class="section-desc fade-in">Concrete entrainment scenarios grounded in coupled oscillator physics and verified by EEG.</p>
-    <div class="card-grid cols-3 fade-in">
-      <div class="card">
-        <span class="usecase-icon">&#x1F319;</span>
-        <h3>Sleep Optimisation</h3>
-        <p>Delta-band entrainment with closed-loop depth tracking. Circadian phase alignment via slow-wave induction protocols.</p>
-      </div>
-      <div class="card">
-        <span class="usecase-icon">&#x26A1;</span>
-        <h3>Focus Enhancement</h3>
-        <p>Beta/gamma entrainment for sustained attention. EVS confirms cortical frequency locking in real time.</p>
-      </div>
-      <div class="card">
-        <span class="usecase-icon">&#x1F9EC;</span>
-        <h3>Clinical Protocols</h3>
-        <p>40 Hz gamma for neurodegeneration research. HRV coherence training. Tinnitus masking with notched audio.</p>
-      </div>
-      <div class="card">
-        <span class="usecase-icon">&#x1F9D8;</span>
-        <h3>Meditation</h3>
-        <p>Theta/alpha entrainment with progressive depth curves. Session-over-session adaptation based on outcome tracking.</p>
-      </div>
-      <div class="card">
-        <span class="usecase-icon">&#x1F9E0;</span>
-        <h3>Therapy &amp; Mental Health</h3>
-        <p>6 therapeutic frameworks (CBT, ACT, DBT, MI, MBCT, SF), structured conversation engine, and validated outcome measures.</p>
-      </div>
-      <div class="card">
-        <span class="usecase-icon">&#x1F3E2;</span>
-        <h3>Enterprise &amp; Telehealth</h3>
-        <p>Multi-tenant SaaS, EHR integration (Epic/Cerner via FHIR R4), HIPAA-aligned workflows, and role-based access control.</p>
-      </div>
+    <p class="section-label fade-in">Programmes and app</p>
+    <h2 class="section-title fade-in">Choose the experience, then use the app</h2>
+    <p class="section-desc fade-in">Programmes define the content and session intent. The app provides playback, controls, and account-aware continuity. Public availability is shown only after a programme passes its release checks.</p>
+    <div class="relationship-grid fade-in">
+      <article class="relationship-card">
+        <div class="relationship-index" aria-hidden="true">01</div>
+        <span class="status-pill status-unavailable">Catalogue preparing</span>
+        <h3>Explore programmes</h3>
+        <p>The public catalogue will show exact versions, formats, duration, availability, evidence, safety, accessibility, and app requirements. Until approved entries exist, we show an honest unavailable state rather than invented products or prices.</p>
+        <a href="mailto:protoscience@anulum.li?subject=Fluctara%20programme%20availability" class="text-link" data-conversion="programme-updates">Ask about availability <span aria-hidden="true">&rarr;</span></a>
+      </article>
+      <div class="relationship-connector" aria-hidden="true"><span></span></div>
+      <article class="relationship-card relationship-card-app">
+        <div class="relationship-index" aria-hidden="true">02</div>
+        <span class="status-pill status-implemented">App available</span>
+        <h3>Continue in the app</h3>
+        <p>The authenticated app remains separate from this public site. Use it for signed-in sessions and current product functions; public research and experimental content does not imply an app capability.</p>
+        <a href="https://app.fluctara.com/session" class="text-link" data-conversion="open-app">Open app.fluctara.com <span aria-hidden="true">&rarr;</span></a>
+      </article>
+    </div>
+    <div class="section-action fade-in">
+      <a href="mailto:protoscience@anulum.li?subject=Fluctara%20programme%20availability" class="btn btn-primary" data-conversion="explore-programmes">Explore programme availability</a>
+      <p>No checkout or public price is presented until an offer is reviewed and current.</p>
     </div>
   </div>
 </section>
 
-<!-- ── Protocols ── -->
-<section id="protocols">
+<section id="how-it-works">
+  <span id="technology" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="audio-engine" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="biometrics" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="cli" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="api" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="devices" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="examples" class="legacy-anchor" aria-hidden="true"></span>
   <div class="container">
-    <p class="section-label fade-in">Protocols</p>
-    <h2 class="section-title fade-in">6 core + 4 clinical entrainment protocols</h2>
-    <p class="section-desc fade-in">Phase-transition state machines with tick, pause, resume, and stop. Each protocol targets specific brainwave bands with timed phase progressions.</p>
-    <div class="band-filters fade-in">
-      <button class="band-filter active" data-band="all" aria-pressed="true">All</button>
-      <button class="band-filter" data-band="delta" aria-pressed="false">Delta</button>
-      <button class="band-filter" data-band="theta" aria-pressed="false">Theta</button>
-      <button class="band-filter" data-band="alpha" aria-pressed="false">Alpha</button>
-      <button class="band-filter" data-band="beta" aria-pressed="false">Beta</button>
-      <button class="band-filter" data-band="gamma" aria-pressed="false">Gamma</button>
-    </div>
-    <div class="protocol-grid fade-in">
-      <div class="protocol-card" data-band="delta">
-        <h4>Deep Sleep</h4>
-        <div class="protocol-meta">
-          <span>4 phases</span>
-          <span>28 min</span>
-        </div>
-        <p>Progressive delta-band descent through theta into sustained deep-sleep oscillation. Slow-wave induction with gradual frequency reduction.</p>
-        <span class="band-tag band-delta">Delta 0.5&ndash;4 Hz</span>
+    <p class="section-label fade-in">How it works</p>
+    <h2 class="section-title fade-in">From explicit settings to an inspectable session</h2>
+    <p class="section-desc fade-in">The core path is intentionally understandable. Technical details remain available without dominating the first decision.</p>
+    <ol class="process-grid">
+      <li class="process-card fade-in">
+        <span class="process-number">01</span>
+        <h3>Configure</h3>
+        <p>Select declared session parameters and available programme content. Inputs remain separate from claims about outcomes.</p>
+        <span class="process-meta">Parameters &middot; version &middot; provenance</span>
+      </li>
+      <li class="process-card fade-in">
+        <span class="process-number">02</span>
+        <h3>Generate</h3>
+        <p>The audio engine renders the configured signal through versioned software paths with explicit technical boundaries.</p>
+        <span class="process-meta">Audio &middot; timing &middot; reproducibility</span>
+      </li>
+      <li class="process-card fade-in">
+        <span class="process-number">03</span>
+        <h3>Deliver and review</h3>
+        <p>The app presents playback and records available session facts. Measurements describe captured signals; they do not establish a health effect.</p>
+        <span class="process-meta">Playback &middot; records &middot; limitations</span>
+      </li>
+    </ol>
+    <div class="technical-note fade-in">
+      <div>
+        <span class="status-pill status-qualified">Qualified — limited</span>
+        <h3>Integrations are not universal device support</h3>
       </div>
-      <div class="protocol-card" data-band="beta">
-        <h4>Deep Focus</h4>
-        <div class="protocol-meta">
-          <span>4 phases</span>
-          <span>25 min</span>
-        </div>
-        <p>Beta ramp into sustained high-beta with SMR stabilisation. Designed for sustained concentration and cognitive clarity.</p>
-        <span class="band-tag band-beta">Beta 15&ndash;30 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="theta">
-        <h4>Zen Meditation</h4>
-        <div class="protocol-meta">
-          <span>4 phases</span>
-          <span>20 min</span>
-        </div>
-        <p>Alpha-theta crossover for deep meditative states. Gradual descent from relaxed alpha to theta-dominant contemplation.</p>
-        <span class="band-tag band-theta">Theta 4&ndash;8 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="alpha">
-        <h4>Instant Calm</h4>
-        <div class="protocol-meta">
-          <span>3 phases</span>
-          <span>10 min</span>
-        </div>
-        <p>Rapid alpha induction for acute stress relief. Short protocol for immediate downregulation of sympathetic activity.</p>
-        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="beta">
-        <h4>Morning Energy</h4>
-        <div class="protocol-meta">
-          <span>4 phases</span>
-          <span>14 min</span>
-        </div>
-        <p>Progressive beta ramp from resting state. Designed for post-wake cortical activation and alertness induction.</p>
-        <span class="band-tag band-beta">Beta 15&ndash;30 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="alpha">
-        <h4>Creative Flow</h4>
-        <div class="protocol-meta">
-          <span>4 phases</span>
-          <span>18 min</span>
-        </div>
-        <p>Alpha-theta oscillation promoting divergent thinking. Alternates between relaxed ideation and focused integration phases.</p>
-        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="gamma">
-        <h4>40 Hz Gamma</h4>
-        <div class="protocol-meta">
-          <span>3 phases</span>
-          <span>30 min</span>
-        </div>
-        <p>Sustained 40 Hz gamma entrainment for neuroplasticity research. Based on the MIT Picower Institute paradigm.</p>
-        <span class="band-tag band-gamma">Gamma 40 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="theta">
-        <h4>Vagus Nerve</h4>
-        <div class="protocol-meta">
-          <span>4 phases</span>
-          <span>20 min</span>
-        </div>
-        <p>SSP-inspired vagal tone protocol for autonomic regulation. Targets parasympathetic activation through auditory stimulation.</p>
-        <span class="band-tag band-theta">Theta 4&ndash;8 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="alpha">
-        <h4>HRV Coherence</h4>
-        <div class="protocol-meta">
-          <span>3 phases</span>
-          <span>15 min</span>
-        </div>
-        <p>0.1 Hz resonance frequency breathing at 6 breaths per minute. Heart rate variability coherence training with biofeedback.</p>
-        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
-      </div>
-      <div class="protocol-card" data-band="alpha">
-        <h4>Tinnitus Relief</h4>
-        <div class="protocol-meta">
-          <span>4 phases</span>
-          <span>25 min</span>
-        </div>
-        <p>Notched music therapy with residual inhibition. Frequency-specific sound shaping targeting individual tinnitus profiles.</p>
-        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
-      </div>
-      <div class="protocol-card fade-in">
-        <h4>GENUS 40 Hz</h4>
-        <div class="protocol-meta">
-          <span>MIT research</span>
-          <span>60 min</span>
-        </div>
-        <p>Gamma entrainment using sensory stimulation. 40 Hz audio-visual protocol with pre/post cognitive battery assessment.</p>
-        <span class="band-tag band-gamma">Gamma 40 Hz</span>
-      </div>
-      <div class="protocol-card fade-in">
-        <h4>Lazarus Protocol</h4>
-        <div class="protocol-meta">
-          <span>16-layer Kuramoto</span>
-          <span>Variable</span>
-        </div>
-        <p>Consciousness-mediated healing via SCPN phase synchronisation. Global coherence parameter Phi drives theurgic mode at &Phi;&nbsp;&gt;&nbsp;0.95.</p>
-        <span class="band-tag band-theta">Multi-band</span>
-      </div>
-      <div class="protocol-card fade-in">
-        <h4>VIBRANA Geometry</h4>
-        <div class="protocol-meta">
-          <span>Sacred geometry</span>
-          <span>Visual sync</span>
-        </div>
-        <p>13-fold, Flower of Life, Metatron, Merkaba, Sri Yantra. Audio-to-visual phase mapping with 15 Hz photosensitivity safety ceiling.</p>
-        <span class="band-tag band-alpha">Visual &le;15 Hz</span>
-      </div>
-      <div class="protocol-card fade-in">
-        <h4>Body Atlas</h4>
-        <div class="protocol-meta">
-          <span>7 chakras &bull; 12 meridians</span>
-          <span>SCPN mapping</span>
-        </div>
-        <p>Chakra frequencies mapped to SCPN layers (L1&ndash;L16). Acupuncture meridian database with 14 key points and circadian peak hours.</p>
-        <span class="band-tag band-theta">256&ndash;480 Hz</span>
-      </div>
+      <p>Adapters and protocol handlers are described as integrations until an exact device model, version, setup, and limitation set has been qualified.</p>
     </div>
   </div>
 </section>
 
-<!-- ── Live Demo ── -->
-<section id="demo">
+<section id="calibration-demo" class="dark demo-section">
+  <span id="demo" class="legacy-anchor" aria-hidden="true"></span>
   <div class="container">
-    <p class="section-label fade-in">Interactive</p>
-    <h2 class="section-title fade-in">Try it: phase coherence</h2>
-    <p class="section-desc fade-in">Drag the slider to synchronize four coupled oscillators. Enable audio to hear the binaural beat narrow as coherence rises.</p>
+    <p class="section-label fade-in">Illustrative calibration</p>
+    <h2 class="section-title fade-in">See four signals move toward coherence</h2>
+    <p class="section-desc fade-in">This interactive model demonstrates a mathematical order parameter. It is not EEG input or a brain measurement, and it is not evidence of a personal outcome.</p>
     <div class="demo-wrap fade-in">
       <div class="demo-canvas-wrap">
         <canvas id="demo-canvas" aria-hidden="true"></canvas>
+        <div class="demo-static" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
       </div>
       <div class="demo-controls">
-        <label for="coherence-slider">Coherence (R)</label>
-        <input type="range" id="coherence-slider" min="0" max="1" step="0.01" value="0.15" aria-valuetext="Coherence 0.15, Low">
-        <div class="demo-value" id="coherence-val">0.15</div>
-        <div class="demo-readout">
+        <label for="coherence-slider">Illustrative coherence</label>
+        <input type="range" id="coherence-slider" min="0" max="1" step="0.01" value="0.15" aria-valuetext="Illustrative coherence 0.15, low">
+        <output class="demo-value" id="coherence-val" for="coherence-slider">0.15</output>
+        <p class="demo-readout" aria-live="polite">
           Order parameter: <span id="r-display">0.15</span><br>
-          Beat frequency: <span id="freq-display">12.2 Hz</span><br>
-          Regime: <span id="sep-display">Low</span>
-        </div>
-        <button class="btn btn-outline btn-demo" id="demo-audio-btn">&#x25B6; Enable Audio</button>
-        <p class="demo-hint">Headphones recommended</p>
+          Example beat difference: <span id="freq-display">12.2 Hz</span><br>
+          Model regime: <span id="sep-display">Low</span>
+        </p>
+        <button class="btn btn-outline btn-demo" id="demo-audio-btn" type="button" aria-pressed="false">&#x25B6; Enable example audio</button>
+        <p class="demo-hint">Start at a low device volume. Stop if uncomfortable. Headphones change the example but are not required.</p>
       </div>
+    </div>
+    <noscript>
+      <p class="noscript-note">JavaScript is off. The explanation and static signal view remain available; only the slider animation and generated example audio are disabled.</p>
+    </noscript>
+  </div>
+</section>
+
+<section id="evidence-and-safety" class="trust-section">
+  <span id="science" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="comparison" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="benchmarks" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="glossary" class="legacy-anchor" aria-hidden="true"></span>
+  <div class="eq-overlay" aria-hidden="true">
+    <span class="eq eq-md eq-position-five">R = |N&macr;&sup1; &Sigma; e^(i&theta;&#8345;)|</span>
+    <span class="eq eq-sm eq-purple eq-position-six">result &ne; outcome</span>
+  </div>
+  <div class="container">
+    <p class="section-label fade-in">Evidence and safety</p>
+    <h2 class="section-title fade-in">Trust begins with visible limits</h2>
+    <p class="section-desc fade-in">Engineering tests, measurements, research findings, and personal outcomes answer different questions. Fluctara keeps them separate and shows uncertainty rather than converting it into a promise.</p>
+    <div class="trust-grid">
+      <article class="trust-card fade-in">
+        <span class="status-pill status-research">Evidence lens</span>
+        <h3>Inspect the status, not just the headline</h3>
+        <p>Public evidence records are designed to show the evidence type, setup or population, result, uncertainty, limitations, expiry, and correction state.</p>
+        <ul class="status-key" aria-label="Evidence status examples">
+          <li><span class="status-dot status-dot-implemented"></span> Implemented</li>
+          <li><span class="status-dot status-dot-qualified"></span> Qualified — limited</li>
+          <li><span class="status-dot status-dot-research"></span> Research</li>
+          <li><span class="status-dot status-dot-experimental"></span> Experimental</li>
+        </ul>
+      </article>
+      <article id="safety" class="trust-card trust-card-safety fade-in">
+        <span class="status-pill status-boundary">Safety boundary</span>
+        <h3>Review before listening</h3>
+        <p>Use a comfortable volume and stop if you experience discomfort, distress, dizziness, headache, or other unwanted effects. Do not use audio in situations requiring full environmental attention.</p>
+        <p>Individual circumstances vary. Seek qualified professional guidance for medical concerns or uncertainty about suitability.</p>
+        <a href="mailto:protoscience@anulum.li?subject=Fluctara%20safety%20question" class="text-link">Ask a safety question <span aria-hidden="true">&rarr;</span></a>
+      </article>
     </div>
   </div>
 </section>
 
-<div class="mid-cta">
+<section id="research-and-experimental" class="dark lanes-section">
+  <span id="research" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="citation" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="team" class="legacy-anchor" aria-hidden="true"></span>
+  <div class="container">
+    <p class="section-label fade-in">Research and exploration</p>
+    <h2 class="section-title fade-in">Two lanes, deliberately separated</h2>
+    <p class="section-desc fade-in">Research records can describe methods and findings. Experimental work can describe hypotheses and prototypes. Neither automatically becomes an available product or outcome claim.</p>
+    <div class="lane-grid">
+      <article class="lane-card lane-research fade-in">
+        <span class="status-pill status-research">Research</span>
+        <h3>Methods, records, and collaboration</h3>
+        <p>Research material is presented with citation context, setup, limitations, and a clear boundary from product availability.</p>
+        <div class="lane-meta">
+          <span>Methods</span><span>Publications</span><span>Limitations</span>
+        </div>
+        <a href="https://orcid.org/0009-0009-3560-0851" class="text-link" target="_blank" rel="noopener">View the founder's ORCID record <span aria-hidden="true">&rarr;</span></a>
+      </article>
+      <article class="lane-card lane-experimental fade-in">
+        <span class="status-pill status-experimental">Experimental</span>
+        <h3>COSMIC / Experimental Lab</h3>
+        <p>Speculative models and exploratory prototypes belong here with known unknowns and criteria for changing status. They are not programmes, medical claims, or app features unless separately reviewed and released.</p>
+        <div class="experimental-boundary">No purchase or app-launch CTA appears in this lane.</div>
+        <a href="mailto:protoscience@anulum.li?subject=Fluctara%20experimental%20research" class="text-link text-link-experimental">Discuss experimental research <span aria-hidden="true">&rarr;</span></a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="final-orientation" class="final-section">
+  <span id="roadmap" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="faq" class="legacy-anchor" aria-hidden="true"></span>
   <div class="container container--center">
-    <p>Interested in what you see?</p>
-    <a href="mailto:protoscience@anulum.li?subject=Fluctara%20Early%20Access" class="btn btn-primary">Request Early Access</a>
-  </div>
-</div>
-
-<!-- ── Science ── -->
-<section id="science" class="dark">
-  <div class="eq-overlay" aria-hidden="true">
-    <span class="eq eq-md" style="top:8%;right:6%;animation-delay:2s">W = softplus(z z&#7488; + z&#7488; z)</span>
-    <span class="eq eq-sm eq-purple" style="top:55%;left:3%;animation-delay:7s">&lambda;&#8320; &le; &lambda;&#8321; &le; ... &le; &lambda;&#8345;</span>
-    <span class="eq eq-lg" style="bottom:12%;right:10%;animation-delay:11s">H&#8321;(VR(&theta;))</span>
-    <span class="eq eq-sm" style="top:30%;right:2%;animation-delay:15s">U = &Sigma; w&#8342; C&#8342;(&theta;, W)</span>
-  </div>
-  <div class="container">
-    <p class="section-label fade-in">Science</p>
-    <h2 class="section-title fade-in">16 coupled oscillator layers</h2>
-    <p class="section-desc fade-in">The SCPN framework models consciousness as a hierarchy of coupled phase oscillators, from quantum coherence to high-level integration.</p>
-
-    <div class="layer-stack fade-in">
-      <div class="layer-bar" style="border-color: #00d4ff; animation-delay: 0.0s"><span class="layer-num">L01</span> Quantum Biological</div>
-      <div class="layer-bar" style="border-color: #00c8f0; animation-delay: 0.25s"><span class="layer-num">L02</span> Neurochemical</div>
-      <div class="layer-bar" style="border-color: #00bce0; animation-delay: 0.5s"><span class="layer-num">L03</span> Genomic-Epigenetic</div>
-      <div class="layer-bar" style="border-color: #0fb0d5; animation-delay: 0.75s"><span class="layer-num">L04</span> Cellular Synchrony</div>
-      <div class="layer-bar" style="border-color: #1fa4ca; animation-delay: 1.0s"><span class="layer-num">L05</span> Intentional Frame</div>
-      <div class="layer-bar" style="border-color: #2f98bf; animation-delay: 1.25s"><span class="layer-num">L06</span> Gaian Embodiment</div>
-      <div class="layer-bar" style="border-color: #3f8cb4; animation-delay: 1.5s"><span class="layer-num">L07</span> Geometrical-Symbolic</div>
-      <div class="layer-bar" style="border-color: #4f80a9; animation-delay: 1.75s"><span class="layer-num">L08</span> Cosmic Information</div>
-      <div class="layer-bar" style="border-color: #5a749e; animation-delay: 2.0s"><span class="layer-num">L09</span> Memory Manifold</div>
-      <div class="layer-bar" style="border-color: #636893; animation-delay: 2.25s"><span class="layer-num">L10</span> Identity Manifold</div>
-      <div class="layer-bar" style="border-color: #6c5c88; animation-delay: 2.5s"><span class="layer-num">L11</span> Noospheric-Cultural</div>
-      <div class="layer-bar" style="border-color: #74507d; animation-delay: 2.75s"><span class="layer-num">L12</span> Ecological-Gaian</div>
-      <div class="layer-bar" style="border-color: #784872; animation-delay: 3.0s"><span class="layer-num">L13</span> Source-Field</div>
-      <div class="layer-bar" style="border-color: #7c4067; animation-delay: 3.25s"><span class="layer-num">L14</span> Transdimensional</div>
-      <div class="layer-bar" style="border-color: #7c3a5c; animation-delay: 3.5s"><span class="layer-num">L15</span> Consilium</div>
-      <div class="layer-bar" style="border-color: #7c3aed; animation-delay: 3.75s"><span class="layer-num">L16</span> The Director</div>
-    </div>
-
-    <div class="card-grid cols-2 fade-in">
-      <div class="card">
-        <h3>Coupled Oscillator Physics</h3>
-        <p>Kuramoto-family phase coupling across all 16 layers with calibrated natural frequencies and inter-layer coupling strengths.</p>
-      </div>
-      <div class="card">
-        <h3>Entrainment Verification</h3>
-        <p>Real-time composite score correlating delivered audio frequency with measured EEG spectral power in the target band.</p>
-      </div>
-      <div class="card">
-        <h3>Stochastic Geometry</h3>
-        <p>Learned geometric structure that shapes how oscillators couple, with spectral observables feeding back into audio parameters.</p>
-      </div>
-      <div class="card">
-        <h3>Consciousness Boundary</h3>
-        <p>Persistent homology extracts topological features from multichannel phase data, gating consciousness-level protocol modes.</p>
-      </div>
+    <p class="section-label fade-in">Your next step</p>
+    <h2 class="section-title fade-in">Start with what is available and clearly labelled</h2>
+    <p class="section-desc fade-in">Explore programme availability first. Open the app when you are ready to use current signed-in functions.</p>
+    <div class="cta-group fade-in">
+      <a href="#programmes-and-app" class="btn btn-primary" data-conversion="explore-programmes">Explore programmes</a>
+      <a href="https://app.fluctara.com/session" class="btn btn-outline" data-conversion="open-app">Open App</a>
     </div>
   </div>
 </section>
 
-<!-- ── Technology ── -->
-<section id="technology">
-  <div class="eq-overlay" aria-hidden="true">
-    <span class="eq eq-sm eq-purple" style="top:10%;left:4%;animation-delay:3s">EVS = 0.4&middot;r + 0.3&middot;a + 0.2&middot;d + 0.1&middot;c</span>
-    <span class="eq eq-md" style="bottom:15%;right:5%;animation-delay:9s">z &larr; z &minus; &eta; &nabla;&#7503; U(z)</span>
-    <span class="eq eq-sm" style="top:45%;right:2%;animation-delay:14s">h&#8344;&#8345; = &kappa; u&#8344; &otimes; u&#8345;</span>
-  </div>
-  <div class="container">
-    <p class="section-label fade-in">Technology</p>
-    <h2 class="section-title fade-in">Rust-first computation. Python orchestration.</h2>
-    <p class="section-desc fade-in">Performance-critical paths in Rust with PyO3 bindings. Orchestration, ML, and API surface in Python.</p>
-
-    <div class="arch-diagram fade-in">
-      <div class="arch-tier tier-client">
-        <span class="tier-label">Client</span>
-        <div class="tier-items">
-          <span>REST API</span>
-          <span>WebSocket</span>
-          <span>CLI</span>
-        </div>
-      </div>
-      <div class="arch-tier tier-python">
-        <span class="tier-label">Python</span>
-        <div class="tier-items">
-          <span>FastAPI</span>
-          <span>Orchestrator</span>
-          <span>ML Pipeline</span>
-          <span>PyO3 Bindings</span>
-          <span>60+ Modules</span>
-        </div>
-      </div>
-      <div class="arch-tier tier-rust">
-        <span class="tier-label">Rust</span>
-        <div class="tier-items">
-          <span>fluctara-types</span>
-          <span>fluctara-audio</span>
-          <span>fluctara-physics</span>
-          <span>fluctara-consciousness</span>
-          <span>fluctara-core</span>
-          <span>fluctara-ssgf</span>
-          <span>fluctara-signal</span>
-          <span>fluctara-entrainment</span>
-          <span>fluctara-closedloop</span>
-          <span>fluctara-evs</span>
-          <span>fluctara-protocols</span>
-          <span>fluctara-analytics</span>
-          <span>fluctara-python</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="card-grid cols-3 fade-in">
-      <div class="card">
-        <h3>16 Rust Crates</h3>
-        <p>Types, audio synthesis (binaural/isochronic/cymatics/soundscape/vibrana), physics engine (UPDE/Lazarus Kuramoto), consciousness model (TCBO/PGBO), core solver, SSGF geometry, signal processing, entrainment control, closed-loop feedback, EVS scoring, protocols (PLL/IAF/PAC), analytics (temporal/astrology/wellness), LLM integration, stochastic computing, WASM build, and PyO3 bridge.</p>
-      </div>
-      <div class="card">
-        <h3>560 Python Modules</h3>
-        <p>AI coaching, therapy engine, sleep analysis, device integrations, analytics pipelines, gamification, enterprise multi-tenancy, and research tools.</p>
-      </div>
-      <div class="card">
-        <h3>Real-Time Streaming</h3>
-        <p>WebSocket streams for live phase evolution, SSGF geometry, EVS scoring, and closed-loop control at sub-second latency.</p>
-      </div>
-      <div class="card">
-        <h3>30 Device Integrations</h3>
-        <p>9 neuro devices, 14 wearables, 5 biofeedback sensors, and 2 metabolic monitors. BrainFlow, BLE, OAuth, and HealthKit interfaces.</p>
-      </div>
-      <div class="card">
-        <h3>AI &amp; Personalisation</h3>
-        <p>Biorhythm analysis, circadian scoring, adaptive protocol selection, and 5 coaching styles. Session-over-session learning from biometric outcomes.</p>
-      </div>
-      <div class="card">
-        <h3>Therapy Engine</h3>
-        <p>6 therapeutic frameworks (CBT, ACT, DBT, MI, MBCT, Solution-Focused), crisis assessment protocols, and validated outcome measures.</p>
-      </div>
-      <div class="card">
-        <h3>Clinical Outcomes</h3>
-        <p>PHQ-9, GAD-7, ISI outcome tracking. FHIR R4 resource generation for clinical interoperability. HIPAA-aligned data handling and session persistence.</p>
-      </div>
-      <div class="card">
-        <h3>Sleep &amp; Circadian</h3>
-        <p>5 sleep stage detection, circadian phase alignment, dream-state protocols, and polyphasic schedule support with delta-band entrainment.</p>
-      </div>
-      <div class="card">
-        <h3>Numerical Solvers</h3>
-        <p>Euler-Maruyama stochastic integrators with noise-driven phase dynamics, property-based tests for all numerical paths, reproducible from fixed seeds.</p>
-      </div>
-    </div>
-
-    <div class="stats-bar fade-in">
-      <div class="stat-item">
-        <div class="stat-num">9,800+</div>
-        <div class="stat-label">Tests Passing</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num">16</div>
-        <div class="stat-label">Rust Crates</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num">560</div>
-        <div class="stat-label">Python Modules</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num">30</div>
-        <div class="stat-label">Devices</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num">16</div>
-        <div class="stat-label">Oscillator Layers</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num">&lt;1ms</div>
-        <div class="stat-label">Solver Latency</div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Audio Engine ── -->
-<section id="audio-engine" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Audio Engine</p>
-    <h2 class="section-title fade-in">Synthesis from first principles</h2>
-    <p class="section-desc fade-in">Every audio signal is generated mathematically. No sample libraries, no pre-recorded loops.</p>
-
-    <div class="card-grid cols-3 fade-in">
-      <div class="card">
-        <h3>Binaural Beats</h3>
-        <p>Stereo sine pair: L = sin(2&pi;&middot;f&middot;t), R = sin(2&pi;&middot;(f+&Delta;f)&middot;t). Configurable carrier, beat frequency, amplitude, and phase offset.</p>
-      </div>
-      <div class="card">
-        <h3>Isochronic Pulses</h3>
-        <p>Amplitude-modulated carrier with duty-cycle control. Raised-cosine edge smoothing eliminates transient clicks.</p>
-      </div>
-      <div class="card">
-        <h3>HRTF Spatial Audio</h3>
-        <p>ITD via Woodworth formula, frequency-dependent ILD, inverse-distance attenuation. Based on Blauert (1997) psychoacoustic model.</p>
-      </div>
-    </div>
-
-    <h3 class="fade-in" style="font-size:0.95rem;margin-top:40px;margin-bottom:16px;">Noise Colours</h3>
-    <div class="audio-chip-grid fade-in">
-      <div class="audio-chip">
-        <span class="chip-label">White</span>
-        <span class="chip-detail">xorshift64 RNG, flat spectrum</span>
-      </div>
-      <div class="audio-chip">
-        <span class="chip-label">Pink</span>
-        <span class="chip-detail">Paul Kellet 3-tap IIR, &minus;3 dB/oct</span>
-      </div>
-      <div class="audio-chip">
-        <span class="chip-label">Brown</span>
-        <span class="chip-detail">Integrated white, &minus;6 dB/oct</span>
-      </div>
-      <div class="audio-chip">
-        <span class="chip-label">Blue</span>
-        <span class="chip-detail">First-difference, +3 dB/oct</span>
-      </div>
-      <div class="audio-chip">
-        <span class="chip-label">Violet</span>
-        <span class="chip-detail">Second-difference, +6 dB/oct</span>
-      </div>
-    </div>
-
-    <div class="card-grid cols-2 fade-in" style="margin-top:24px">
-      <div class="card">
-        <h3>Multi-Carrier Mixing</h3>
-        <p>Golden-ratio (&phi; = 1.618) phase offsets with equal-amplitude 1/&radic;N weighting. Raised-cosine ramps at session edges prevent spectral splatter.</p>
-      </div>
-      <div class="card">
-        <h3>Output Format</h3>
-        <p>Stereo f32 internal processing. 16-bit PCM WAV export. Configurable sample rate: 8 kHz&ndash;96 kHz (default 44.1 kHz).</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Biometrics ── -->
-<section id="biometrics">
-  <div class="container">
-    <p class="section-label fade-in">Biometrics</p>
-    <h2 class="section-title fade-in">Real-time physiological signal processing</h2>
-    <p class="section-desc fade-in">EEG band powers, HRV time/frequency metrics, artifact rejection, and coherence scoring &mdash; all computed in Rust.</p>
-
-    <h3 class="fade-in" style="font-size:0.95rem;margin-bottom:16px;">Brainwave Bands</h3>
-    <div class="band-bars fade-in">
-      <div class="band-bar-row">
-        <div class="band-bar-label">Delta</div>
-        <div class="band-bar-track"><div class="band-bar-fill" style="width:8%;background:var(--accent-purple)"></div></div>
-        <div class="band-bar-range">0.5&ndash;4 Hz</div>
-      </div>
-      <div class="band-bar-row">
-        <div class="band-bar-label">Theta</div>
-        <div class="band-bar-track"><div class="band-bar-fill" style="width:16%;background:var(--accent-cyan)"></div></div>
-        <div class="band-bar-range">4&ndash;8 Hz</div>
-      </div>
-      <div class="band-bar-row">
-        <div class="band-bar-label">Alpha</div>
-        <div class="band-bar-track"><div class="band-bar-fill" style="width:26%;background:#22c55e"></div></div>
-        <div class="band-bar-range">8&ndash;13 Hz</div>
-      </div>
-      <div class="band-bar-row">
-        <div class="band-bar-label">SMR</div>
-        <div class="band-bar-track"><div class="band-bar-fill" style="width:30%;background:#fbbf24"></div></div>
-        <div class="band-bar-range">12&ndash;15 Hz</div>
-      </div>
-      <div class="band-bar-row">
-        <div class="band-bar-label">Beta</div>
-        <div class="band-bar-track"><div class="band-bar-fill" style="width:60%;background:#fb923c"></div></div>
-        <div class="band-bar-range">15&ndash;30 Hz</div>
-      </div>
-      <div class="band-bar-row">
-        <div class="band-bar-label">Gamma</div>
-        <div class="band-bar-track"><div class="band-bar-fill" style="width:100%;background:#f87171"></div></div>
-        <div class="band-bar-range">30&ndash;100 Hz</div>
-      </div>
-    </div>
-
-    <h3 class="fade-in" style="font-size:0.95rem;margin-top:40px;margin-bottom:16px;">HRV Metrics</h3>
-    <div class="metric-grid fade-in">
-      <div class="metric-item">
-        <div class="metric-name">SDNN</div>
-        <div class="metric-desc">Standard deviation of RR intervals (ms)</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-name">RMSSD</div>
-        <div class="metric-desc">Root mean square of successive differences</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-name">pNN50</div>
-        <div class="metric-desc">Proportion of RR diffs &gt; 50 ms</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-name">LF/HF</div>
-        <div class="metric-desc">Low-frequency / high-frequency power ratio</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-name">Stress</div>
-        <div class="metric-desc">Composite stress index (0&ndash;100)</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-name">Recovery</div>
-        <div class="metric-desc">Parasympathetic recovery index</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-name">Coherence</div>
-        <div class="metric-desc">Cardiac coherence score</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-name">State</div>
-        <div class="metric-desc">8-state autonomic classifier</div>
-      </div>
-    </div>
-
-    <div class="card-grid cols-2 fade-in" style="margin-top:32px">
-      <div class="card">
-        <h3>EEG Processing</h3>
-        <p>Radix-2 Cooley-Tukey FFT, Hanning window, per-band power extraction, peak frequency detection, and peak-to-peak artifact rejection.</p>
-      </div>
-      <div class="card">
-        <h3>Coherence Engine</h3>
-        <p>Pearson temporal correlation, z-score normalisation, composite coherence index (70% temporal + 30% spectral), and IIT &Phi; approximation.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── CLI ── -->
-<section id="cli" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">CLI</p>
-    <h2 class="section-title fade-in">Command-line interface</h2>
-    <p class="section-desc fade-in">Three commands. No GUI required. Python 3.11&ndash;3.13 on Linux, macOS, and Windows.</p>
-
-    <h3 class="subsection-label fade-in">Install</h3>
-    <div class="fade-in">
-      <div class="cli-block">
-        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
-        <div class="cli-prompt"><span class="prompt-char">$ </span>pip install fluctara</div>
-      </div>
-      <p class="cli-desc">Install from PyPI. Requires Python 3.11+. Rust crates compile automatically via maturin.</p>
-    </div>
-
-    <h3 class="subsection-label fade-in">Usage</h3>
-    <div class="fade-in">
-      <div class="cli-block">
-        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
-        <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara serve <span class="flag">--port</span> <span class="val">8000</span></div>
-      </div>
-      <p class="cli-desc">Start the API server with REST + WebSocket endpoints. Binds to 0.0.0.0 by default.</p>
-
-      <div class="cli-block">
-        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
-        <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara generate <span class="flag">-o</span> <span class="val">session.wav</span> <span class="flag">-d</span> <span class="val">300</span> <span class="flag">--carrier</span> <span class="val">400</span> <span class="flag">--beat</span> <span class="val">10</span> <span class="flag">--noise</span> <span class="val">pink</span></div>
-      </div>
-      <p class="cli-desc">Generate entrainment audio to WAV. Supports all synthesis modes: binaural, isochronic, 5 noise colours, and combinations.</p>
-
-      <div class="cli-block">
-        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
-        <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara calibrate <span class="flag">--duration</span> <span class="val">10</span> <span class="flag">--sample-rate</span> <span class="val">256</span></div>
-      </div>
-      <p class="cli-desc">Run EEG baseline calibration. Reads band powers for 10 seconds and prints average per-band results.</p>
-    </div>
-
-    <div class="card-grid cols-3 fade-in" style="margin-top:32px">
-      <div class="card">
-        <h3>FHIR R4 Export</h3>
-        <p>Session data exports to FHIR R4 Observation and CarePlan resources for clinical interoperability and EHR integration.</p>
-      </div>
-      <div class="card">
-        <h3>Session Persistence</h3>
-        <p>SQLite-backed session store with full CRUD. Tracks EVS grade, duration, outcome, and protocol parameters per session.</p>
-      </div>
-      <div class="card">
-        <h3>90% Coverage Target</h3>
-        <p>Configured in pyproject.toml. 9,800+ tests (552 Rust + 9,293 Python) across unit, integration, and end-to-end suites. CI-enforced on every push.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Comparison ── -->
-<section id="comparison" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Positioning</p>
-    <h2 class="section-title fade-in">How Fluctara differs</h2>
-    <p class="section-desc fade-in">Approaches to audio entrainment vary widely. Here's where the field stands.</p>
-    <div class="table-scroll-wrap fade-in"><div class="table-scroll-inner">
-      <table class="compare-table">
-        <thead>
-          <tr>
-            <th>Approach</th>
-            <th>Physics Model</th>
-            <th>Per-Session Verification</th>
-            <th>Closed-Loop</th>
-            <th>Open Source</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Heuristic Playlists</td>
-            <td><span class="cross">&#x2715;</span> Frequency tables</td>
-            <td><span class="cross">&#x2715;</span> None</td>
-            <td><span class="cross">&#x2715;</span> Static</td>
-            <td><span class="cross">&#x2715;</span></td>
-          </tr>
-          <tr>
-            <td>Fixed Neurofeedback</td>
-            <td><span class="cross">&#x2715;</span> Band-power thresholds</td>
-            <td><span class="cross">&#x2715;</span> Session-level only</td>
-            <td><span class="check">&#x2713;</span> Threshold-based</td>
-            <td><span class="cross">&#x2715;</span></td>
-          </tr>
-          <tr>
-            <td>Black-Box Adaptive</td>
-            <td><span class="cross">&#x2715;</span> Proprietary</td>
-            <td><span class="cross">&#x2715;</span> Proprietary</td>
-            <td><span class="check">&#x2713;</span> Proprietary</td>
-            <td><span class="cross">&#x2715;</span></td>
-          </tr>
-          <tr class="highlight-row">
-            <td>Fluctara</td>
-            <td><span class="check">&#x2713;</span> 16-layer Kuramoto</td>
-            <td><span class="check">&#x2713;</span> EVS (0&ndash;100)</td>
-            <td><span class="check">&#x2713;</span> EEG + HRV</td>
-            <td><span class="check">&#x2713;</span> AGPL v3</td>
-          </tr>
-        </tbody>
-      </table>
-    </div></div>
-
-    <div class="screenshot-wrap fade-in" style="margin-top:48px">
-      <img src="assets/screenshot.png" alt="Fluctara application interface" loading="lazy">
-    </div>
-  </div>
-</section>
-
-<!-- ── Research ── -->
-<section id="research" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Research</p>
-    <h2 class="section-title fade-in">Publications</h2>
-    <p class="section-desc fade-in">Foundational papers describing the theoretical framework, verification methodology, and geometric extensions.</p>
-
-    <p class="section-desc fade-in" style="margin-top:-24px">The SCPN framework from which Fluctara derives its physics model.</p>
-
-    <div class="fade-in">
-      <div class="research-card">
-        <span class="badge badge-purple">Published</span>
-        <h3>The SCPN Master Publications &mdash; Scope &amp; Table of Contents</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; October 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17419678" target="_blank" rel="noopener">DOI: 10.5281/zenodo.17419678</a></p>
-        <p class="meta" style="margin-top:6px">Public index for <em>God of the Math &mdash; Mapping Consciousness to Spacetime</em>. Foundational framework (Paper 0), sixteen domain monographs (Papers 1&ndash;16), and validation suite (Papers 17&ndash;20).</p>
-      </div>
-      <div class="research-card">
-        <span class="badge badge-purple">Published</span>
-        <h3>SCPN Paper 1: Layer 1 (Quantum Biological) &mdash; Preview Edition</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; December 2025 &middot; <a href="https://doi.org/10.5281/zenodo.18088340" target="_blank" rel="noopener">DOI: 10.5281/zenodo.18088340</a></p>
-        <p class="meta" style="margin-top:6px">Quantum-biological mechanisms of information coherence: microtubule Fr&ouml;hlich dynamics, quantum error-correction shielding, gap-junction coordination, exosome transfer, and bioelectric field observables.</p>
-      </div>
-      <div class="research-card">
-        <span class="badge badge-purple">Published</span>
-        <h3>SCPN Paper 2: Layer 2 &mdash; Transduction Interface</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; October 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17309834" target="_blank" rel="noopener">DOI: 10.5281/zenodo.17309834</a></p>
-        <p class="meta" style="margin-top:6px">Layer 2 as the transduction interface linking quantum-scale potentiality to classical biological realisation. VIBRANA&ndash;neurotransmitter coupling tensor, stochastic resonance as downward causation mechanism.</p>
-      </div>
-      <div class="research-card">
-        <span class="badge badge-purple">Published</span>
-        <h3>SCPN Paper 3: Layer 3 &mdash; Genomic&ndash;Epigenomic&ndash;Morphogenetic</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; November 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17508894" target="_blank" rel="noopener">DOI: 10.5281/zenodo.17508894</a></p>
-        <p class="meta" style="margin-top:6px">Layer 3 specifications: definitions, axioms, cross-layer interface contracts and empirical programme for genomics, epigenomics, and morphogenesis.</p>
-      </div>
-    </div>
-
-    <p class="section-label fade-in" style="margin-top:48px">Forthcoming</p>
-    <div class="fade-in">
-      <div class="research-card">
-        <span class="badge badge-purple">In Preparation</span>
-        <h3>Entrainment Verification Score: Per-Session Proof of Neural Entrainment</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; Anulum Institute</p>
-      </div>
-      <div class="research-card">
-        <span class="badge badge-purple">In Preparation</span>
-        <h3>Stochastic Synthesis of Geometric Fields for Oscillator Networks</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; Anulum Institute</p>
-      </div>
-    </div>
-
-    <div class="team-block fade-in" style="margin-top: 48px; margin-bottom: 0;">
-      <div class="avatar">MS</div>
-      <div class="team-info">
-        <h3>Miroslav Sotek</h3>
-        <p>Principal Researcher &middot; Anulum Institute</p>
-        <a href="https://orcid.org/0009-0009-3560-0851" target="_blank" rel="noopener">ORCID: 0009-0009-3560-0851</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── API Preview ── -->
-<section id="api">
-  <div class="eq-overlay" aria-hidden="true">
-    <span class="eq eq-sm eq-purple" style="top:6%;right:4%;animation-delay:5s">p(H&#8321;) = &sigma;(max persistence)</span>
-    <span class="eq eq-md" style="bottom:10%;left:6%;animation-delay:10s">dH/dt &le; 0</span>
-  </div>
-  <div class="container">
-    <p class="section-label fade-in">API</p>
-    <h2 class="section-title fade-in">API Preview</h2>
-    <p class="section-desc fade-in">1,986 REST paths (2,143 operations) across 175 routers, plus 15 WebSocket streams. Selected routes shown below.</p>
-
-    <h3 class="api-group-title">Core Engine</h3>
-    <div class="api-grid fade-in">
-      <div class="api-card">
-        <h4>Audio Generation</h4>
-        <div class="prefix">/api/v1/audio</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Biometric Processing</h4>
-        <div class="prefix">/api/v1/biometrics</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Entrainment Verification</h4>
-        <div class="prefix">/api/v1/evs</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>SCPN Physics Bridge</h4>
-        <div class="prefix">/api/v1/scpn</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>SSGF Geometry</h4>
-        <div class="prefix">/api/v1/ssgf</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Closed-Loop Control</h4>
-        <div class="prefix">/api/v1/closedloop</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-    </div>
-
-    <h3 class="api-group-title">Platform</h3>
-    <div class="api-grid fade-in">
-      <div class="api-card">
-        <h4>Device Management</h4>
-        <div class="prefix">/api/v1/devices</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Session Management</h4>
-        <div class="prefix">/api/v1/sessions</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span> <span class="method-pill method-patch">PATCH</span> <span class="method-pill method-delete">DELETE</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Clinical Outcomes</h4>
-        <div class="prefix">/api/v1/clinical</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Protocol Intelligence</h4>
-        <div class="prefix">/api/v1/intelligence</div>
-        <div class="method-badges"><span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Authentication</h4>
-        <div class="prefix">/api/v1/auth</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Real-Time Streams</h4>
-        <div class="prefix">/ws/*</div>
-        <div class="method-badges"><span class="method-pill method-ws">WS</span></div>
-      </div>
-    </div>
-
-    <h3 class="api-group-title">AI &amp; Clinical</h3>
-    <div class="api-grid fade-in">
-      <div class="api-card">
-        <h4>Therapy</h4>
-        <div class="prefix">/api/v1/therapy</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Sleep</h4>
-        <div class="prefix">/api/v1/sleep</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>AI Coach</h4>
-        <div class="prefix">/api/v1/advancedai</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Analytics</h4>
-        <div class="prefix">/api/v1/analytics</div>
-        <div class="method-badges"><span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Predictive Health</h4>
-        <div class="prefix">/api/v1/predictive</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-    </div>
-
-    <h3 class="api-group-title">Growth &amp; Enterprise</h3>
-    <div class="api-grid fade-in">
-      <div class="api-card">
-        <h4>Gamification</h4>
-        <div class="prefix">/api/v1/gamification</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Enterprise</h4>
-        <div class="prefix">/api/v1/enterprise</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span> <span class="method-pill method-patch">PATCH</span></div>
-      </div>
-      <div class="api-card">
-        <h4>Research</h4>
-        <div class="prefix">/api/v1/research</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
-    </div>
-
-    <div class="code-block fade-in">
-      <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
-      <span class="kw">GET</span> /health<br>
-      <br>
-      {<br>
-      &nbsp;&nbsp;<span class="str">"status"</span>: <span class="str">"ok"</span>,<br>
-      &nbsp;&nbsp;<span class="str">"version"</span>: <span class="str">"0.x.y"</span><br>
-      }
-    </div>
-  </div>
-</section>
-
-<!-- ── Devices ── -->
-<section id="devices" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Hardware</p>
-    <h2 class="section-title fade-in">Supported devices</h2>
-    <p class="section-desc fade-in">30 consumer and research-grade devices across four categories.</p>
-    <div class="table-scroll-wrap fade-in"><div class="table-scroll-inner">
-      <table class="device-table">
-        <thead>
-          <tr>
-            <th>Device</th>
-            <th>Type</th>
-            <th>Details</th>
-            <th>Interface</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr class="device-category-row"><td colspan="4">EEG &amp; Neuroimaging</td></tr>
-          <tr>
-            <td>Muse 2 / Muse S</td>
-            <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>4 ch, 256 Hz</td>
-            <td>BLE via BrainFlow</td>
-          </tr>
-          <tr>
-            <td>OpenBCI Cyton</td>
-            <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>8/16 ch, 250 Hz</td>
-            <td>Serial / Wi-Fi</td>
-          </tr>
-          <tr>
-            <td>Neurosity Crown</td>
-            <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>8 ch, 256 Hz</td>
-            <td>BLE via BrainFlow</td>
-          </tr>
-          <tr>
-            <td>Emotiv EPOC X / Insight</td>
-            <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>14/5 ch</td>
-            <td>USB / BLE</td>
-          </tr>
-          <tr>
-            <td>FocusCalm</td>
-            <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>4 ch, 256 Hz</td>
-            <td>BLE</td>
-          </tr>
-          <tr>
-            <td>Mendi</td>
-            <td><span class="device-cat device-cat-fnirs">fNIRS</span></td>
-            <td>1 region</td>
-            <td>BLE</td>
-          </tr>
-          <tr class="device-category-row"><td colspan="4">Heart Rate &amp; Wearables</td></tr>
-          <tr>
-            <td>Polar H10 / Verity Sense</td>
-            <td><span class="device-cat device-cat-hr">HR</span></td>
-            <td>RR + ECG</td>
-            <td>BLE</td>
-          </tr>
-          <tr>
-            <td>Oura Ring</td>
-            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
-            <td>HRV, SpO2, Temp</td>
-            <td>API</td>
-          </tr>
-          <tr>
-            <td>Whoop 4.0</td>
-            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
-            <td>HRV, Strain</td>
-            <td>API</td>
-          </tr>
-          <tr>
-            <td>Fitbit / Garmin / Samsung / Huawei</td>
-            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
-            <td>HR, HRV, Sleep</td>
-            <td>OAuth API</td>
-          </tr>
-          <tr>
-            <td>Apple Watch / Withings</td>
-            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
-            <td>HR, HRV, ECG</td>
-            <td>HealthKit / API</td>
-          </tr>
-          <tr>
-            <td>Eight Sleep</td>
-            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
-            <td>Sleep, HR, Temp</td>
-            <td>API</td>
-          </tr>
-          <tr>
-            <td>Terra (Unified API)</td>
-            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
-            <td>Multi-device</td>
-            <td>REST API</td>
-          </tr>
-          <tr>
-            <td>Generic BLE HR</td>
-            <td><span class="device-cat device-cat-hr">HR</span></td>
-            <td>RR intervals</td>
-            <td>BLE Heart Rate Profile</td>
-          </tr>
-          <tr class="device-category-row"><td colspan="4">Biofeedback</td></tr>
-          <tr>
-            <td>EmotiBit</td>
-            <td><span class="device-cat device-cat-bio">Biofeedback</span></td>
-            <td>PPG, EDA, Temp</td>
-            <td>Wi-Fi</td>
-          </tr>
-          <tr>
-            <td>HeartMath / Lief / Spire</td>
-            <td><span class="device-cat device-cat-bio">Biofeedback</span></td>
-            <td>HRV, Respiration</td>
-            <td>BLE</td>
-          </tr>
-          <tr>
-            <td>Apollo Neuro</td>
-            <td><span class="device-cat device-cat-bio">Biofeedback</span></td>
-            <td>Haptic output</td>
-            <td>BLE</td>
-          </tr>
-          <tr class="device-category-row"><td colspan="4">Metabolic</td></tr>
-          <tr>
-            <td>Dexcom G7 / Freestyle Libre</td>
-            <td><span class="device-cat device-cat-met">Metabolic</span></td>
-            <td>CGM Glucose</td>
-            <td>BLE / NFC</td>
-          </tr>
-        </tbody>
-      </table>
-    </div></div>
-    <p class="fade-in" style="font-size:0.78rem;color:var(--text-secondary);margin-top:16px;">EEG enables closed-loop adaptation and EVS verification. Wearables add HRV coherence and sleep tracking. Audio entrainment works standalone without hardware.</p>
-  </div>
-</section>
-
-<!-- ── Code Examples ── -->
-<section id="examples">
-  <div class="container">
-    <p class="section-label fade-in">Examples</p>
-    <h2 class="section-title fade-in">Quick start</h2>
-    <p class="section-desc fade-in">Core API patterns for generating audio, verifying entrainment, and streaming real-time data.</p>
-
-    <div class="code-example fade-in">
-      <div class="code-example-header"><span class="lang">Python</span> Generate entrainment audio <button class="copy-btn" aria-label="Copy to clipboard">Copy</button></div>
-      <pre><span class="kw">import</span> httpx
-
-resp = httpx.<span class="fn">post</span>(<span class="str">"http://localhost:8000/api/v1/audio"</span>, json={
-    <span class="str">"target_hz"</span>: <span class="num">10.0</span>,
-    <span class="str">"duration_s"</span>: <span class="num">300</span>,
-    <span class="str">"protocol"</span>: <span class="str">"alpha_entrainment"</span>,
-})
-audio = resp.<span class="fn">json</span>()
-<span class="kw">print</span>(audio[<span class="str">"session_id"</span>], audio[<span class="str">"sample_rate"</span>])</pre>
-    </div>
-
-    <div class="code-example fade-in">
-      <div class="code-example-header"><span class="lang">Python</span> Start EVS session with EEG <button class="copy-btn" aria-label="Copy to clipboard">Copy</button></div>
-      <pre>resp = httpx.<span class="fn">post</span>(<span class="str">"http://localhost:8000/api/v1/evs/session/start"</span>, json={
-    <span class="str">"target_hz"</span>: <span class="num">10.0</span>,
-    <span class="str">"device"</span>: <span class="str">"muse_2"</span>,
-})
-<span class="cm"># Poll or stream for verification score</span>
-snapshot = httpx.<span class="fn">get</span>(<span class="str">"http://localhost:8000/api/v1/evs/snapshot"</span>).<span class="fn">json</span>()
-<span class="kw">print</span>(f<span class="str">"EVS: {snapshot['evs_score']:.0f}/100  Verified: {snapshot['is_verified']}"</span>)</pre>
-    </div>
-
-    <div class="code-example fade-in">
-      <div class="code-example-header"><span class="lang">Python</span> WebSocket &mdash; real-time UPDE phase stream <button class="copy-btn" aria-label="Copy to clipboard">Copy</button></div>
-      <pre><span class="kw">import</span> asyncio, websockets, json
-
-<span class="kw">async def</span> <span class="fn">stream_phases</span>():
-    <span class="kw">async with</span> websockets.<span class="fn">connect</span>(<span class="str">"ws://localhost:8000/ws/scpn/stream"</span>) <span class="kw">as</span> ws:
-        <span class="kw">await</span> ws.<span class="fn">send</span>(json.<span class="fn">dumps</span>({<span class="str">"action"</span>: <span class="str">"start"</span>, <span class="str">"dt"</span>: <span class="num">0.01</span>}))
-        <span class="kw">async for</span> msg <span class="kw">in</span> ws:
-            data = json.<span class="fn">loads</span>(msg)
-            <span class="kw">print</span>(f<span class="str">"R={data['r_global']:.3f}  t={data['time']:.2f}"</span>)
-
-asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pre>
-    </div>
-  </div>
-</section>
-
-<!-- ── Benchmarks ── -->
-<section id="benchmarks" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Performance</p>
-    <h2 class="section-title fade-in">Benchmarks</h2>
-    <p class="section-desc fade-in">Criterion benchmarks on a single core. No GPU required. 165&times; real-time headroom at 50&nbsp;Hz.</p>
-    <div class="bench-grid fade-in">
-      <div class="bench-item">
-        <div class="bench-val">121</div>
-        <div class="bench-unit">&mu;s</div>
-        <div class="bench-label">Pipeline Tick</div>
-        <div class="bench-note">Full entraining tick: Lazarus + Vibrana + telemetry</div>
-      </div>
-      <div class="bench-item">
-        <div class="bench-val">0.4</div>
-        <div class="bench-unit">&mu;s</div>
-        <div class="bench-label">EVS Sample</div>
-        <div class="bench-note">Entrainment verification scoring (Rust)</div>
-      </div>
-      <div class="bench-item">
-        <div class="bench-val">11.7</div>
-        <div class="bench-unit">ns</div>
-        <div class="bench-label">PLL Update</div>
-        <div class="bench-note">Phase-locked loop (native Rust criterion)</div>
-      </div>
-      <div class="bench-item">
-        <div class="bench-val">1.49</div>
-        <div class="bench-unit">ms</div>
-        <div class="bench-label">Binaural 1s</div>
-        <div class="bench-note">44.1 kHz stereo WAV (native Rust criterion)</div>
-      </div>
-      <div class="bench-item">
-        <div class="bench-val">9,800+</div>
-        <div class="bench-unit">tests</div>
-        <div class="bench-label">Test Suite</div>
-        <div class="bench-note">552 Rust + 9,293 Python</div>
-      </div>
-      <div class="bench-item">
-        <div class="bench-val">1,986</div>
-        <div class="bench-unit">paths</div>
-        <div class="bench-label">API Endpoints</div>
-        <div class="bench-note">175 REST routers + 15 WebSocket handlers</div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Glossary ── -->
-<section id="glossary">
-  <div class="container">
-    <p class="section-label fade-in">Reference</p>
-    <h2 class="section-title fade-in">Glossary</h2>
-    <p class="section-desc fade-in">Key terms used throughout Fluctara documentation and API.</p>
-    <div class="glossary-grid fade-in">
-      <div class="glossary-item">
-        <div class="glossary-term">SCPN</div>
-        <div class="glossary-full">Self-Consistent Phenomenological Network</div>
-        <div class="glossary-def">16-layer coupled oscillator framework modeling consciousness-related dynamics from quantum coherence to high-level integration.</div>
-      </div>
-      <div class="glossary-item">
-        <div class="glossary-term">UPDE</div>
-        <div class="glossary-full">Unified Phase Dynamics Equation</div>
-        <div class="glossary-def">Master ODE governing all 16 SCPN layers. Kuramoto-family coupling with calibrated natural frequencies and inter-layer coupling matrix K<sub>nm</sub>.</div>
-      </div>
-      <div class="glossary-item">
-        <div class="glossary-term">EVS</div>
-        <div class="glossary-full">Entrainment Verification Score</div>
-        <div class="glossary-def">Real-time composite score (0&ndash;100) measuring spectral correlation between delivered audio frequency and measured EEG response in the target band.</div>
-      </div>
-      <div class="glossary-item">
-        <div class="glossary-term">SSGF</div>
-        <div class="glossary-full">Stochastic Synthesis of Geometric Fields</div>
-        <div class="glossary-def">Two-timescale engine converting stochastic Kuramoto microcycles into stable geometry carriers W(t) that shape oscillator coupling topology.</div>
-      </div>
-      <div class="glossary-item">
-        <div class="glossary-term">TCBO</div>
-        <div class="glossary-full">Topological Consciousness Boundary Observable</div>
-        <div class="glossary-def">Persistent homology pipeline extracting H<sub>1</sub> cycles from delay-embedded phase data. Yields scalar p<sub>H1</sub> gating consciousness-level protocol modes.</div>
-      </div>
-      <div class="glossary-item">
-        <div class="glossary-term">PGBO</div>
-        <div class="glossary-full">Phase&rarr;Geometry Bridge Operator</div>
-        <div class="glossary-def">Converts coherent phase dynamics into a symmetric rank-2 tensor field h<sub>&mu;&nu;</sub> that modulates propagation and coupling in the SSGF geometry channel.</div>
-      </div>
-      <div class="glossary-item">
-        <div class="glossary-term">R</div>
-        <div class="glossary-full">Kuramoto Order Parameter</div>
-        <div class="glossary-def">Global phase coherence measure in [0, 1]. R = |N<sup>&minus;1</sup> &Sigma; e<sup>i&theta;<sub>n</sub></sup>|. R &gt; 0.95 triggers theurgic mode.</div>
-      </div>
-      <div class="glossary-item">
-        <div class="glossary-term">K<sub>nm</sub></div>
-        <div class="glossary-full">Coupling Matrix</div>
-        <div class="glossary-def">16&times;16 matrix of inter-layer coupling strengths. Base coupling K=0.45 with exponential decay &alpha;=0.3 and calibrated cross-hierarchy boosts.</div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Citation ── -->
-<section id="citation" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Citing</p>
-    <h2 class="section-title fade-in">How to cite</h2>
-    <p class="section-desc fade-in">If you use Fluctara or the SCPN framework in your research, please cite:</p>
-    <div class="citation-block fade-in">
-      <h4>BibTeX (Framework)</h4>
-      <pre>@misc{sotek2025scpn,
-  author    = {Sotek, Miroslav},
-  title     = {The SCPN Master Publications -- Scope and Table of Contents},
-  year      = {2025},
-  publisher = {Zenodo},
-  doi       = {10.5281/zenodo.17419678},
-  url       = {https://doi.org/10.5281/zenodo.17419678}
-}</pre>
-    </div>
-    <div class="citation-block fade-in">
-      <h4>BibTeX (Software)</h4>
-      <pre>@software{fluctara2026,
-  author    = {Sotek, Miroslav},
-  title     = {Fluctara: Physics-First Audio Entrainment Engine},
-  year      = {2026},
-  publisher = {ANULUM},
-  url       = {https://fluctara.com},
-  license   = {AGPL-3.0}
-}</pre>
-    </div>
-  </div>
-</section>
-
-<!-- ── License Detail ── -->
-<section id="license">
-  <div class="container">
-    <p class="section-label fade-in">Licensing</p>
-    <h2 class="section-title fade-in">Open core, dual license</h2>
-    <p class="section-desc fade-in">The engine is dual-licensed. The public source release ships with launch; repository access is available on request for evaluation and research.</p>
-    <div class="license-grid fade-in">
-      <div class="license-card">
-        <span class="license-tag license-free">AGPL V3</span>
-        <h4>Open Source at Launch</h4>
-        <p>Full engine, solvers, and API under AGPL v3. Free for open-source projects, academic research, and personal use; modifications stay AGPL. Repository access on request until the public launch.</p>
-      </div>
-      <div class="license-card">
-        <span class="license-tag license-paid">COMMERCIAL</span>
-        <h4>Commercial License</h4>
-        <p>Proprietary deployment without AGPL obligations. Includes priority support, SLA, and custom integration assistance. Contact for pricing.</p>
-      </div>
-      <div class="license-card">
-        <span class="license-tag license-collab">RESEARCH</span>
-        <h4>Research Collaboration</h4>
-        <p>Extended data access, co-authorship opportunities, and dedicated engineering support for IRB-approved studies and academic partnerships.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Roadmap ── -->
-<section id="roadmap" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Roadmap</p>
-    <h2 class="section-title fade-in">Where we're headed</h2>
-    <div class="roadmap fade-in">
-      <div class="roadmap-step active">
-        <div class="roadmap-dot"></div>
-        <h4>Alpha</h4>
-        <p>Core engine, 9,800+ tests, 1,986 API paths, CLI</p>
-      </div>
-      <div class="roadmap-step">
-        <div class="roadmap-dot"></div>
-        <h4>Closed Beta</h4>
-        <p>30 device integrations, AI coaching, therapy engine, researcher access</p>
-      </div>
-      <div class="roadmap-step">
-        <div class="roadmap-dot"></div>
-        <h4>Clinical Pilot</h4>
-        <p>IRB-approved sleep study, outcome tracking, EVS validation</p>
-      </div>
-      <div class="roadmap-step">
-        <div class="roadmap-dot"></div>
-        <h4>Public API</h4>
-        <p>Developer access, SDK, documentation, commercial licensing</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── FAQ ── -->
-<section id="faq">
-  <div class="container">
-    <p class="section-label fade-in">FAQ</p>
-    <h2 class="section-title fade-in">Common questions</h2>
-    <div class="fade-in">
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Is Fluctara a medical device?</div>
-        <div class="faq-a" hidden>No. Fluctara is a research tool and audio engine. It is not FDA-cleared, CE-marked, or intended to diagnose, treat, or prevent any medical condition. Clinical validation is underway through IRB-approved research protocols.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">What EEG hardware is supported?</div>
-        <div class="faq-a" hidden>8 EEG headsets (Muse, OpenBCI, Neurosity Crown, Emotiv, FocusCalm, and more via BrainFlow), fNIRS (Mendi), HR monitors (Polar H10), 14 wearables (Oura, Whoop, Fitbit, Garmin, Apple Watch, Eight Sleep), 5 biofeedback sensors (EmotiBit, HeartMath, Apollo Neuro), and 2 metabolic monitors (Dexcom, Freestyle Libre).</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Is it open source?</div>
-        <div class="faq-a" hidden>The core engine is licensed under GNU AGPL v3. Commercial licensing is available for organizations that need proprietary deployment. Research collaborations are welcome.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Can I use it without EEG hardware?</div>
-        <div class="faq-a" hidden>Yes. Fluctara generates entrainment audio from physics alone. EEG adds closed-loop adaptation and per-session verification (EVS), but the core audio pipeline works standalone.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">How does EVS differ from generic neurofeedback?</div>
-        <div class="faq-a" hidden>Traditional neurofeedback measures whether brain activity crosses a threshold. EVS measures spectral correlation between the specific frequency being delivered and the brain's response in that band. It proves entrainment is working, not just that the brain is active.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">What is the SCPN framework?</div>
-        <div class="faq-a" hidden>Self-Consistent Phenomenological Network. A 16-layer coupled oscillator model that describes consciousness-related dynamics from quantum coherence to high-level integration. Fluctara's audio parameters are derived from SCPN phase evolution.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">What therapy modalities are supported?</div>
-        <div class="faq-a" hidden>Six evidence-based frameworks: CBT, ACT, DBT, Motivational Interviewing, MBCT, and Solution-Focused therapy. The therapy engine includes structured conversation protocols, validated outcome measures (PHQ-9, GAD-7, ISI), and crisis assessment. Note: Fluctara is a research tool, not a substitute for professional mental health care.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Does Fluctara support wearable devices beyond EEG?</div>
-        <div class="faq-a" hidden>Yes. Beyond EEG headsets, Fluctara integrates with wearables (Oura Ring, Whoop, Fitbit, Garmin, Apple Watch, Samsung, Withings, Eight Sleep), biofeedback sensors (EmotiBit, HeartMath, Lief, Spire, Apollo Neuro), and metabolic monitors (Dexcom G7, Freestyle Libre). Interfaces include BLE, OAuth APIs, and HealthKit.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">How do I install Fluctara?</div>
-        <div class="faq-a" hidden><code>pip install fluctara</code> on Python 3.11&ndash;3.13. Rust crates compile automatically via maturin. Runs on Linux, macOS, and Windows. No external dependencies are required for standalone audio generation.</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Is a subscription required?</div>
-        <div class="faq-a" hidden>No. The core engine is free under AGPL v3. Commercial licensing is available for proprietary deployments that cannot comply with AGPL terms.</div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Early Access ── -->
-<section id="access" class="dark">
-  <div class="container">
-    <div class="early-access-box fade-in">
-      <h3>Early Access</h3>
-      <p>Fluctara is in active development. Researchers and clinicians interested in early access or collaboration can reach out directly.</p>
-      <a href="mailto:protoscience@anulum.li?subject=Fluctara%20Early%20Access" class="btn btn-primary">Request Access</a>
-    </div>
-  </div>
-</section>
-
-<!-- ── Team + Footer ── -->
-<section id="team" class="dark">
-  <div class="container">
-    <p class="section-label fade-in">Team</p>
-    <h2 class="section-title fade-in">People</h2>
-
-    <div class="team-block fade-in">
-      <div class="avatar">MS</div>
-      <div class="team-info">
-        <h3>Miroslav Sotek</h3>
-        <p>Founder &amp; Principal Researcher</p>
-        <p>Anulum Institute</p>
-        <a href="https://orcid.org/0009-0009-3560-0851" target="_blank" rel="noopener">ORCID: 0009-0009-3560-0851</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<button id="back-to-top" class="back-to-top" aria-label="Back to top">&uarr;</button>
+<span id="license" class="legacy-anchor" aria-hidden="true"></span>
+<button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top">&uarr;</button>
 
 </main>
 
-<footer class="footer">
+<footer id="support" class="footer">
   <div class="container">
-    <div class="footer-grid">
+    <div class="footer-grid footer-grid-expanded">
       <div>
-        <h4>Fluctara</h4>
-        <p>Physics-first audio entrainment grounded in SCPN coupled oscillator physics. Built for researchers and clinicians.</p>
+        <h2 class="footer-brand">Fluctara</h2>
+        <p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p>
         <p class="footer-copyright">&copy; 2026 Miroslav Sotek. All rights reserved.</p>
       </div>
       <div>
-        <h4>Contact</h4>
-        <a href="https://app.fluctara.com/session">Open App</a>
-        <a href="mailto:protoscience@anulum.li">protoscience@anulum.li</a>
-        <a href="https://www.anulum.li" target="_blank" rel="noopener">www.anulum.li</a>
+        <h3>Explore</h3>
+        <a href="#programmes-and-app">Programmes</a>
+        <a href="https://app.fluctara.com/session" data-conversion="open-app">Open App</a>
+        <a href="#how-it-works">How it works</a>
       </div>
       <div>
-        <h4>Legal</h4>
+        <h3>Trust</h3>
+        <a href="#evidence-and-safety">Evidence</a>
+        <a href="#research-and-experimental">Research</a>
+        <a href="#safety">Safety</a>
+      </div>
+      <div>
+        <h3>Help and legal</h3>
+        <a href="mailto:protoscience@anulum.li">Contact support</a>
         <a href="/privacy-policy.html">Privacy Policy</a>
         <a href="/terms.html">Terms of Service</a>
-        <a href="#license">Licensing</a>
-        <p>GNU AGPL v3 &middot; Commercial licensing available</p>
       </div>
     </div>
     <div class="footer-bottom">
-      Fluctara &middot; SCPN Framework &middot; Anulum Institute &middot; 2026
+      <span>Fluctara &middot; Anulum Institute &middot; 2026</span>
+      <span>English source &middot; German publication pending reviewed translation</span>
     </div>
   </div>
 </footer>
 
-<script src="js/main.js" defer></script>
 </body>
 </html>

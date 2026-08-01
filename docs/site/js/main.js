@@ -2,10 +2,20 @@
 (function () {
   'use strict';
 
+  document.documentElement.classList.remove('no-js');
+  document.documentElement.classList.add('js-enabled');
+
   var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var navHeight = 64;
 
   /* ── Theme toggle (default dark; explicit light opt-in, persisted) ── */
+  try {
+    var savedTheme = localStorage.getItem('fluctara-theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    }
+  } catch (e) { /* private mode */ }
+
   function isLightTheme() {
     return document.documentElement.getAttribute('data-theme') === 'light';
   }
@@ -62,14 +72,28 @@
         hamburger.classList.remove('open');
         navMenu.classList.remove('open');
         hamburger.setAttribute('aria-expanded', 'false');
+        hamburger.setAttribute('aria-label', 'Open navigation');
       });
+    });
+    hamburger.addEventListener('click', function () {
+      hamburger.setAttribute('aria-label', hamburger.classList.contains('open') ? 'Close navigation' : 'Open navigation');
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && hamburger.classList.contains('open')) {
+        hamburger.classList.remove('open');
+        navMenu.classList.remove('open');
+        hamburger.setAttribute('aria-expanded', 'false');
+        hamburger.setAttribute('aria-label', 'Open navigation');
+        hamburger.focus();
+      }
     });
   }
 
   /* ── Fade-in on scroll ── */
-  if (!reducedMotion) {
+  if (!reducedMotion && 'IntersectionObserver' in window) {
     var fadeEls = document.querySelectorAll('.fade-in');
     if (fadeEls.length) {
+      document.documentElement.classList.add('js-motion');
       var fadeObs = new IntersectionObserver(function (entries) {
         entries.forEach(function (e) {
           if (e.isIntersecting) {
@@ -186,7 +210,7 @@
     demoResize();
 
     function regimeLabel(c) {
-      return c > 0.95 ? 'Theurgic' : c > 0.7 ? 'High' : c > 0.4 ? 'Moderate' : 'Low';
+      return c > 0.7 ? 'High' : c > 0.4 ? 'Moderate' : 'Low';
     }
 
     slider.addEventListener('input', function () {
@@ -197,7 +221,7 @@
       rDisplay.textContent = coherence.toFixed(2);
       freqDisplay.textContent = beatHz.toFixed(1) + ' Hz';
       sepDisplay.textContent = label;
-      slider.setAttribute('aria-valuetext', 'Coherence ' + coherence.toFixed(2) + ', ' + label);
+      slider.setAttribute('aria-valuetext', 'Illustrative coherence ' + coherence.toFixed(2) + ', ' + label.toLowerCase());
       if (oscL && oscR) {
         var base = 200;
         oscL.frequency.setTargetAtTime(base, audioCtx.currentTime, 0.05);
@@ -211,7 +235,8 @@
           gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
           setTimeout(function () { oscL.stop(); oscR.stop(); audioCtx.close(); }, 200);
           playing = false; oscL = null; oscR = null; audioCtx = null;
-          audioBtn.textContent = '\u25B6 Enable Audio';
+          audioBtn.textContent = '\u25B6 Enable example audio';
+          audioBtn.setAttribute('aria-pressed', 'false');
           return;
         }
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -231,7 +256,11 @@
         merger.connect(gainNode).connect(audioCtx.destination);
         oscL.start(); oscR.start();
         playing = true;
-        audioBtn.textContent = '\u25A0 Stop Audio';
+        audioBtn.textContent = '\u25A0 Stop example audio';
+        audioBtn.setAttribute('aria-pressed', 'true');
+      });
+      window.addEventListener('pagehide', function () {
+        if (playing) audioBtn.click();
       });
     }
 
@@ -348,4 +377,18 @@
       window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
     });
   }
+
+  /* ── Consent-safe conversion seam ──
+     Emits an ephemeral first-party browser event only. No data is persisted,
+     transmitted, fingerprinted, or sent to an analytics provider. */
+  document.querySelectorAll('[data-conversion]').forEach(function (element) {
+    element.addEventListener('click', function () {
+      document.dispatchEvent(new CustomEvent('fluctara:conversion', {
+        detail: {
+          action: element.getAttribute('data-conversion'),
+          surface: 'public-landing'
+        }
+      }));
+    });
+  });
 })();
