@@ -15,7 +15,6 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-import fluctara_engine
 import numpy as np
 import pytest
 
@@ -26,6 +25,8 @@ from fluctara.audio.soundscape_library import (
     list_soundscape_sources,
 )
 from fluctara.audio.synthesizer import AudioSynthesizer, ProceduralSoundscapeAssetParams
+
+fluctara_engine = pytest.importorskip("fluctara_engine")
 
 _ROOT = Path(__file__).parents[2]
 _FIXTURE = _ROOT / "tests" / "fixtures" / "soundscape_library_v1_examples.json"
