@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
@@ -164,7 +165,7 @@ def test_equatorial_coordinate_rejects_wrap_bounds_and_nonfinite(field: str, val
             kind=CoordinateKind.EQUATORIAL,
             epoch="J2000.0",
             uncertainty_status=UncertaintyStatus.UNKNOWN,
-            **kwargs,
+            **cast(Any, kwargs),
         )
 
 

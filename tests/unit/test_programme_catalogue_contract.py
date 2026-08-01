@@ -37,7 +37,7 @@ SCHEMA = Path("schemas/fluctara.programme-catalogue.v1.schema.json")
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 def test_shared_export_fixture_matches_contract_schema_and_digest(
@@ -110,7 +110,7 @@ def test_sku_is_local_only_and_currency_uses_iso_shape(examples: dict[str, Any])
         currency=request.currency,
         unit_amount_minor=request.unit_amount_minor,
         tax_behaviour=request.tax_behaviour,
-        created_at="2026-08-01T00:00:00Z",
+        created_at=cast(datetime, "2026-08-01T00:00:00Z"),
     )
     assert sku.local_only is True
     assert sku.provider_product_created is False
@@ -126,14 +126,14 @@ def test_supersession_reference_is_only_valid_for_superseded_target() -> None:
         ProgrammeVersionTransition(
             idempotency_key="version.transition.invalid.1",
             expected_revision=2,
-            target="superseded",
+            target=cast(Any, "superseded"),
             reason="replacement ready",
         )
     with pytest.raises(ValidationError, match="only valid"):
         ProgrammeVersionTransition(
             idempotency_key="version.transition.invalid.2",
             expected_revision=2,
-            target="active",
+            target=cast(Any, "active"),
             reason="activate",
             superseded_by_version="2.0.0",
         )

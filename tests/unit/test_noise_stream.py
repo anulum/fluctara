@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 import pytest
 
@@ -15,7 +17,9 @@ from fluctara.audio import synthesizer
 
 
 @pytest.mark.parametrize("color", ["white", "pink", "brown", "blue", "violet"])
-def test_chunked_stream_equals_one_continuous_render(color: str) -> None:
+def test_chunked_stream_equals_one_continuous_render(
+    color: Literal["white", "pink", "brown", "blue", "violet"],
+) -> None:
     params = synthesizer.NoiseParams(color=color, amplitude=0.3, seed=42)
     chunked = synthesizer.NoiseStream(params)
     chunks = np.concatenate([chunked.generate(4_096), chunked.generate(8_192)])

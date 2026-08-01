@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import create_engine
@@ -37,8 +38,8 @@ FIXTURE = Path("tests/fixtures/capability_descriptor_v1_examples.json")
 
 
 @pytest.fixture(scope="module")
-def examples() -> dict[str, object]:
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+def examples() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 @pytest.fixture
@@ -60,20 +61,22 @@ def _event(
     revision: int,
     **payload: object,
 ) -> DiscoveryEvent:
-    return DiscoveryEvent(
-        schema=CAPABILITY_EVENT_SCHEMA_V1,
-        event_id=f"event.{event_type.value}.{revision}",
-        device_id="device_alpha",
-        revision=revision,
-        observed_at_ns=1_700_000_000_000_000_000 + revision,
-        event_type=event_type,
-        **payload,
+    return DiscoveryEvent.model_validate(
+        {
+            "schema": CAPABILITY_EVENT_SCHEMA_V1,
+            "event_id": f"event.{event_type.value}.{revision}",
+            "device_id": "device_alpha",
+            "revision": revision,
+            "observed_at_ns": 1_700_000_000_000_000_000 + revision,
+            "event_type": event_type,
+            **payload,
+        }
     )
 
 
 def test_descriptor_survives_new_service_and_is_owner_scoped(
     db_session: Session,
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
     CapabilityDiscoveryService(db_session).record_descriptor("alice", descriptor)
@@ -86,7 +89,7 @@ def test_descriptor_survives_new_service_and_is_owner_scoped(
 
 def test_descriptor_idempotency_rejects_conflicting_content(
     db_session: Session,
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     service = CapabilityDiscoveryService(db_session)
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
@@ -99,7 +102,7 @@ def test_descriptor_idempotency_rejects_conflicting_content(
 
 def test_initial_hot_plug_is_idempotent_and_conflicts_fail_closed(
     db_session: Session,
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     service = CapabilityDiscoveryService(db_session)
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
@@ -117,7 +120,7 @@ def test_initial_hot_plug_is_idempotent_and_conflicts_fail_closed(
 
 def test_permission_firmware_disconnect_and_reconnect_lifecycle(
     db_session: Session,
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     service = CapabilityDiscoveryService(db_session)
     original = CapabilityDescriptor.model_validate(examples["known"])
@@ -160,24 +163,24 @@ def test_permission_firmware_disconnect_and_reconnect_lifecycle(
 
 def test_complete_partial_and_atomic_negotiation(
     db_session: Session,
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     service = CapabilityDiscoveryService(db_session)
     service.record_descriptor(
         "alice",
         CapabilityDescriptor.model_validate(examples["known"]),
     )
-    requests = examples["requests"]  # type: ignore[assignment]
+    requests = examples["requests"]
     complete = service.negotiate(
         "alice",
-        CapabilityNegotiationRequest.model_validate(requests["complete"]),  # type: ignore[index]
+        CapabilityNegotiationRequest.model_validate(requests["complete"]),
     )
     assert complete.complete is True
     assert complete.selections[0].channel_id == "eeg.raw"
     assert complete.selections[0].rate_hz == 256.0
     assert service.get_negotiation("alice", complete.negotiation_id) == complete
 
-    partial_request = CapabilityNegotiationRequest.model_validate(requests["partial"])  # type: ignore[index]
+    partial_request = CapabilityNegotiationRequest.model_validate(requests["partial"])
     partial = service.negotiate("alice", partial_request)
     assert partial.complete is False
     assert len(partial.selections) == 1
@@ -193,13 +196,13 @@ def test_complete_partial_and_atomic_negotiation(
 
 def test_unknown_device_requires_explicit_unqualified_use(
     db_session: Session,
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     service = CapabilityDiscoveryService(db_session)
     unknown = CapabilityDescriptor.model_validate(examples["unknown"])
     service.record_descriptor("alice", unknown)
     denied_request = CapabilityNegotiationRequest.model_validate(
-        examples["requests"]["unknown_denied"]  # type: ignore[index]
+        examples["requests"]["unknown_denied"]
     )
     denied = service.negotiate("alice", denied_request)
     assert denied.rejections[0].reason_code == "unqualified_not_allowed"

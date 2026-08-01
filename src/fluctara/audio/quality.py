@@ -308,10 +308,7 @@ class QualityConfig:
             raise ValueError("min_integrated_lufs cannot exceed max_integrated_lufs")
         if self.expected_audio_sha256 is not None and (
             len(self.expected_audio_sha256) != 64
-            or any(
-                character not in "0123456789abcdef"
-                for character in self.expected_audio_sha256
-            )
+            or any(character not in "0123456789abcdef" for character in self.expected_audio_sha256)
         ):
             raise ValueError("expected_audio_sha256 must be 64 hexadecimal characters")
 
@@ -448,11 +445,7 @@ def _integrated_loudness(samples: FloatArray, sample_rate: int) -> float | None:
     if not energies:
         return None
     relative_gate = -0.691 + 10.0 * math.log10(float(np.mean(energies))) - 10.0
-    gated = [
-        energy
-        for energy in energies
-        if -0.691 + 10.0 * math.log10(energy) >= relative_gate
-    ]
+    gated = [energy for energy in energies if -0.691 + 10.0 * math.log10(energy) >= relative_gate]
     return -0.691 + 10.0 * math.log10(float(np.mean(gated))) if gated else None
 
 
@@ -486,9 +479,7 @@ def _spectral_observation(samples: FloatArray, config: QualityConfig) -> dict[st
     return {
         "centroid_hz": float(np.sum(frequencies * power) / total) if total > 0.0 else 0.0,
         "high_band_fraction": (
-            float(np.sum(power[frequencies >= config.high_band_hz]) / total)
-            if total > 0.0
-            else 0.0
+            float(np.sum(power[frequencies >= config.high_band_hz]) / total) if total > 0.0 else 0.0
         ),
         "window_frames": window_frames,
         "windows_observed": windows,
@@ -558,9 +549,7 @@ def _configuration_digest(config: QualityConfig) -> str:
     hasher.update(struct.pack("<Q", config.spectral_window_frames))
     for optional_value in (config.min_integrated_lufs, config.max_integrated_lufs):
         hasher.update(
-            b"\x00"
-            if optional_value is None
-            else b"\x01" + struct.pack("<d", optional_value)
+            b"\x00" if optional_value is None else b"\x01" + struct.pack("<d", optional_value)
         )
     hasher.update(b"\x01" if config.reject_polarity_warning else b"\x00")
     expected = config.expected_audio_sha256
@@ -585,8 +574,7 @@ def analyze_pcm(
         raise ValueError("every boundary must leave two prior and one following sample")
 
     channels = [
-        observe_channel(samples[:, index], f"channel_{index}")
-        for index in range(samples.shape[1])
+        observe_channel(samples[:, index], f"channel_{index}") for index in range(samples.shape[1])
     ]
     sample_peak = max(channel.sample_peak for channel in channels)
     true_peak = _true_peak_linear(samples)
@@ -678,9 +666,7 @@ def analyze_pcm(
             "objective signal-quality evidence; not audibility, therapeutic efficacy, "
             "or unchanged-impact evidence"
         ),
-        "standards_conformance": (
-            "not claimed until the current EBU Loudness Test Set passes"
-        ),
+        "standards_conformance": ("not claimed until the current EBU Loudness Test Set passes"),
         "loudness_method": (
             "BS.1770-5-grounded K-weighted 400 ms absolute/relative gate; "
             "equally weighted mono/stereo only"

@@ -13,6 +13,7 @@ import hashlib
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -280,7 +281,7 @@ def test_duplicate_credential_id_is_rejected() -> None:
 )
 def test_invalid_credential_state_is_rejected(overrides: dict[str, object]) -> None:
     with pytest.raises(ValueError):
-        _add(PasskeyStore(), **overrides)
+        cast(Any, _add)(PasskeyStore(), **overrides)
 
 
 def test_transports_are_deduplicated_and_sorted() -> None:

@@ -24,7 +24,7 @@ from typing import Any
 from uuid import uuid4
 
 try:
-    import pylsl  # type: ignore[import-untyped]
+    import pylsl
 
     HAS_PYLSL = True
 except (ImportError, RuntimeError, OSError):

@@ -47,6 +47,7 @@ pub mod generative;
 pub mod isochronic;
 pub mod mixer;
 pub mod noise;
+/// Objective audio-quality observations, reports, and mastering plans.
 pub mod quality;
 pub mod sacred_geometry;
 pub mod somatic;

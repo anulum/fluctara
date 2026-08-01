@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,7 +26,7 @@ API = "/api/v1/protocol-packages"
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 def _client(authenticated: bool = True) -> TestClient:

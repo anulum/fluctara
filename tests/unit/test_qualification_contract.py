@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -31,11 +32,11 @@ FIXTURE = Path("tests/fixtures/qualification_claim_v1_examples.json")
 
 
 @pytest.fixture(scope="module")
-def examples() -> dict[str, object]:
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+def examples() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
-def test_shared_claim_hash_and_canonical_serialization(examples: dict[str, object]) -> None:
+def test_shared_claim_hash_and_canonical_serialization(examples: dict[str, Any]) -> None:
     claim = QualificationClaim.model_validate(examples["draft_claim"])
     assert claim.verify_hash()
     assert json.loads(canonical_qualification_json(claim)) == examples["draft_claim"]
@@ -43,7 +44,7 @@ def test_shared_claim_hash_and_canonical_serialization(examples: dict[str, objec
 
 
 def test_target_requires_exact_software_and_signal_tuple(
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     request = dict(examples["create_request"])
     target = dict(request["target"])
@@ -60,7 +61,7 @@ def test_target_requires_exact_software_and_signal_tuple(
 
 
 def test_adverse_and_corrective_evidence_are_fail_closed(
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
     adverse = dict(examples["adverse_evidence"])
     adverse.pop("severity")

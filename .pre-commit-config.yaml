@@ -1,6 +1,6 @@
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.10  # keep in lockstep with pyproject dev pin (ruff>=0.15.10) and CI
+    rev: v0.16.0  # keep in lockstep with pyproject dev pin (ruff>=0.16.0) and CI
     hooks:
       - id: ruff-check
         args: [--fix]

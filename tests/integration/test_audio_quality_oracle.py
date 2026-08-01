@@ -34,7 +34,7 @@ CONTRACT = Path(__file__).parents[1] / "fixtures" / "audio_quality_contract_v1.j
 def test_direct_api_and_stream_cache_are_the_exact_same_render(
     client: TestClient,
     tmp_path: Path,
-    monkeypatch,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
     fixture = contract["fixture"]

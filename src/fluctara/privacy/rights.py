@@ -84,6 +84,8 @@ def _safe_code(value: str, field_name: str) -> str:
 
 
 class RightsOperation(StrEnum):
+    """Enumerate supported privacy-rights operations."""
+
     ACCESS = "access"
     PORTABILITY = "portability"
     RECTIFICATION = "rectification"
@@ -96,6 +98,8 @@ class RightsOperation(StrEnum):
 
 
 class JobStatus(StrEnum):
+    """Lifecycle states of a durable privacy-rights job."""
+
     PENDING = "pending"
     RUNNING = "running"
     PARTIAL = "partial"
@@ -105,6 +109,8 @@ class JobStatus(StrEnum):
 
 
 class ComponentStatus(StrEnum):
+    """Execution states of one component in a privacy-rights job."""
+
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -209,6 +215,7 @@ class RightsJobStore:
         self._ensure_schema()
 
     def close(self) -> None:
+        """Close the backing store and release its database resources."""
         with self._lock:
             self._conn.close()
 
@@ -341,6 +348,7 @@ class RightsJobStore:
             self._conn.commit()
 
     def subject_ref(self, subject_id: str) -> str:
+        """Derive the stable pseudonymous reference for a data subject."""
         return hmac.new(self._hmac_key, subject_id.encode(), hashlib.sha256).hexdigest()[:32]
 
     def create_job(
@@ -504,6 +512,7 @@ class RightsJobStore:
                 raise
 
     def component_rows(self, subject_id: str, job_id: str) -> list[dict[str, Any]]:
+        """Return component execution rows for one privacy-rights job."""
         if self.get_job(subject_id, job_id) is None:
             return []
         with self._lock:
@@ -519,6 +528,7 @@ class RightsJobStore:
         component_id: str,
         lease_token: str,
     ) -> None:
+        """Mark one job component as actively executing."""
         self._update_component(
             subject_id,
             job_id,
@@ -536,6 +546,7 @@ class RightsJobStore:
         lease_token: str,
         result: AdapterResult,
     ) -> None:
+        """Persist one component result in a privacy-rights job."""
         digest = result.artifact_digest
         if digest is None and result.artifact is not None:
             digest = _canonical_digest(result.artifact)
@@ -688,6 +699,7 @@ class RightsJobStore:
                 raise
 
     def receipt(self, subject_id: str, job_id: str) -> dict[str, Any] | None:
+        """Build the immutable receipt for a completed privacy-rights job."""
         with self._lock:
             job = self._conn.execute(
                 "SELECT * FROM rights_jobs WHERE job_id=? AND subject_id=?",
@@ -751,6 +763,7 @@ class RightsJobStore:
         granted: bool,
         decision_code: str,
     ) -> None:
+        """Persist a purpose-specific processing grant."""
         if purpose_id not in PURPOSES:
             raise ValueError("unknown purpose")
         code = _safe_code(decision_code, "decision_code")
@@ -766,6 +779,7 @@ class RightsJobStore:
             self._conn.commit()
 
     def active_grant(self, subject_id: str, purpose_id: str, notice_version: str) -> bool:
+        """Return the active processing grant for a purpose, if any."""
         return self.grant_state(subject_id, purpose_id, notice_version) is True
 
     def grant_state(
@@ -826,6 +840,7 @@ class RightsJobStore:
         active: bool,
         decision_code: str,
     ) -> str:
+        """Create or clear a subject processing restriction."""
         if purpose_id != "*" and purpose_id not in PURPOSES:
             raise ValueError("unknown purpose")
         normalized_kind = _safe_code(kind, "kind")
@@ -854,6 +869,7 @@ class RightsJobStore:
         return restriction_id
 
     def active_restriction(self, subject_id: str, purpose_id: str) -> str | None:
+        """Return the active processing restriction for a purpose, if any."""
         with self._lock:
             rows = self._conn.execute(
                 """
@@ -981,6 +997,7 @@ class RightsJobStore:
         subject_id: str,
         job_id: str,
     ) -> dict[str, Any] | None:
+        """Return evidence recorded for a profile rectification."""
         with self._lock:
             row = self._conn.execute(
                 """
@@ -1000,6 +1017,7 @@ class RightsJobStore:
         }
 
     def add_tombstone(self, subject_id: str, component_id: str, source_job_id: str) -> str:
+        """Record an erasure tombstone for a deleted subject record."""
         if component_id not in COMPONENT_BY_ID:
             raise ValueError("unknown manifest component")
         subject_ref = self.subject_ref(subject_id)
@@ -1033,6 +1051,7 @@ class RightsJobStore:
         return str(row["tombstone_id"])
 
     def pending_tombstones(self, subject_id: str) -> int:
+        """Return the number of erasure tombstones awaiting propagation."""
         with self._lock:
             row = self._conn.execute(
                 """
@@ -1165,6 +1184,7 @@ class ProcessingGate:
         *,
         requested_subject_id: str | None = None,
     ) -> ProcessingDecision:
+        """Evaluate grants and restrictions for one processing request."""
         if requested_subject_id is not None and requested_subject_id != subject_id:
             return self._deny(purpose_id, action, "subject_mismatch")
         purpose = PURPOSES.get(purpose_id)
@@ -1226,6 +1246,7 @@ class RightsCoordinator:
         operation: RightsOperation,
         idempotency_key: str,
     ) -> dict[str, Any]:
+        """Create a durable privacy-rights job."""
         return self.store.create_job(subject_id, operation, idempotency_key)
 
     def run_job(
@@ -1235,6 +1256,7 @@ class RightsCoordinator:
         *,
         lease_seconds: float = 30.0,
     ) -> RunOutcome | None:
+        """Execute a pending privacy-rights job and persist its receipt."""
         job = self.store.get_job(subject_id, job_id)
         if job is None:
             return None

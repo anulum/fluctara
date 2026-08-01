@@ -166,16 +166,19 @@ class QualificationEvidence(FrozenModel):
     @field_validator("observed_at")
     @classmethod
     def aware_observed_at(cls, value: datetime) -> datetime:
+        """Require an aware UTC observation timestamp."""
         return _aware(value, "observed_at")
 
     @field_validator("expires_at")
     @classmethod
     def aware_expires_at(cls, value: datetime | None) -> datetime | None:
+        """Require an aware UTC expiry timestamp."""
         return _aware(value, "expires_at") if value is not None else None
 
     @field_validator("resolves_evidence_ids")
     @classmethod
     def unique_resolutions(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        """Require unique evidence identifiers resolved by corrective evidence."""
         if tuple(sorted(set(values))) != values:
             raise ValueError("resolves_evidence_ids must be unique and ascending")
         return values
@@ -215,6 +218,7 @@ class QualificationClaimCreate(FrozenModel):
     @field_validator("limitations")
     @classmethod
     def clean_limitations(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        """Normalize and validate qualification limitation text."""
         cleaned = tuple(value.strip() for value in values)
         if any(not value or len(value) > 512 for value in cleaned):
             raise ValueError("limitations must contain 1 to 512 characters")
@@ -225,10 +229,12 @@ class QualificationClaimCreate(FrozenModel):
     @field_validator("expires_at")
     @classmethod
     def aware_expiry(cls, value: datetime | None) -> datetime | None:
+        """Require an aware UTC qualification expiry."""
         return _aware(value, "expires_at") if value is not None else None
 
     @model_validator(mode="after")
     def unique_evidence(self) -> Self:
+        """Require unique evidence entries in a qualification mutation."""
         ids = [item.evidence_id for item in self.evidence]
         if len(ids) != len(set(ids)):
             raise ValueError("evidence ids must be unique")
@@ -246,10 +252,12 @@ class QualificationEvidenceAppend(FrozenModel):
     @field_validator("expires_at")
     @classmethod
     def aware_expiry(cls, value: datetime | None) -> datetime | None:
+        """Require an aware UTC qualification expiry."""
         return _aware(value, "expires_at") if value is not None else None
 
     @model_validator(mode="after")
     def unique_evidence(self) -> Self:
+        """Require unique evidence entries in a qualification mutation."""
         ids = [item.evidence_id for item in self.evidence]
         if len(ids) != len(set(ids)):
             raise ValueError("appended evidence ids must be unique")
@@ -273,6 +281,7 @@ class QualificationTransitionRequest(FrozenModel):
     @field_validator("evidence_ids")
     @classmethod
     def unique_evidence_ids(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        """Require unique evidence identifiers in a qualification claim."""
         if tuple(sorted(set(values))) != values:
             raise ValueError("evidence_ids must be unique and ascending")
         return values
@@ -300,6 +309,7 @@ class QualificationClaim(FrozenModel):
     @field_validator("expires_at", "created_at")
     @classmethod
     def aware_timestamps(cls, value: datetime | None) -> datetime | None:
+        """Validate qualification claim timestamps and ordering."""
         return _aware(value, "timestamp") if value is not None else None
 
     def verify_hash(self) -> bool:
@@ -342,6 +352,7 @@ class QualificationAuditEvent(FrozenModel):
     @field_validator("occurred_at")
     @classmethod
     def aware_occurred_at(cls, value: datetime) -> datetime:
+        """Require an aware UTC evidence timestamp."""
         return _aware(value, "occurred_at")
 
 

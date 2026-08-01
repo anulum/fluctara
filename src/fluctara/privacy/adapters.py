@@ -165,6 +165,7 @@ class SQLAlchemyRightsAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         if operation in _READ_OPERATIONS:
             artifact = self._export(subject_id)
             count = sum(len(rows) for rows in artifact.values())
@@ -294,6 +295,7 @@ class GenericStoreRightsAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         del job_id
         if operation in _READ_OPERATIONS:
             rows = self._db.execute(
@@ -353,6 +355,7 @@ class AuxiliaryStoreRightsAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         del job_id
         store = self._store_getter()
         sessions = store.list_recent_for_user(subject_id, limit=2_147_483_647)
@@ -455,6 +458,7 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         del job_id
         conn = self._connect()
         if conn is None:
@@ -538,6 +542,7 @@ class SQLiteMailRightsAdapter(SQLiteRightsAdapter):
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         del job_id
         conn = self._connect()
         if conn is None:
@@ -668,6 +673,7 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         del job_id
         conn = self._connect()
         if conn is None:
@@ -743,6 +749,7 @@ class DeviceRightsAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         service = self._service_getter()
         if not hasattr(service, "rights_process"):
             return AdapterResult(
@@ -780,6 +787,7 @@ class ProcessorRightsAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         del operation, subject_id, job_id
         enabled = sorted(set(self._enabled_getter()))
         if not enabled:
@@ -808,6 +816,7 @@ class CentralRightsAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         del job_id
         if operation in _READ_OPERATIONS:
             grants = self._store.latest_grants(subject_id)
@@ -844,6 +853,7 @@ class BackupTombstoneAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Apply this adapter's privacy operation to one subject-scoped request."""
         if operation == RightsOperation.ERASURE:
             self._store.add_tombstone(subject_id, self.component_id, job_id)
             return AdapterResult(

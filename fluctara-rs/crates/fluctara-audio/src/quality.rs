@@ -147,6 +147,7 @@ impl QualityConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Frequency-domain measurements for one analyzed signal.
 pub struct SpectralObservation {
     pub centroid_hz: f64,
     pub high_band_fraction: f64,
@@ -155,6 +156,7 @@ pub struct SpectralObservation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Cross-channel phase and correlation measurements.
 pub struct ChannelPairObservation {
     pub left_index: usize,
     pub right_index: usize,
@@ -164,6 +166,7 @@ pub struct ChannelPairObservation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One failed audio-quality invariant with measured evidence.
 pub struct QualityViolation {
     pub metric: String,
     pub observed: String,
@@ -171,6 +174,7 @@ pub struct QualityViolation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Complete objective quality assessment for a rendered audio asset.
 pub struct QualityReport {
     pub schema_version: String,
     pub algorithm: String,
@@ -199,6 +203,7 @@ pub struct QualityReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Quality measurements captured after a codec round trip.
 pub struct CodecSurvivalObservation {
     pub channels: usize,
     pub frames_compared: usize,
@@ -209,6 +214,7 @@ pub struct CodecSurvivalObservation {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Deterministic mastering actions derived from a quality report.
 pub struct MasteringPlan {
     pub schema_version: String,
     pub target_integrated_lufs: f64,

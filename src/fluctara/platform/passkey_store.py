@@ -247,6 +247,7 @@ class PasskeyStore:
             conn.commit()
 
     def get_credential(self, credential_id: bytes) -> PasskeyCredential | None:
+        """Return one passkey credential by credential identifier."""
         row = (
             self._conn()
             .execute("SELECT * FROM passkey_credentials WHERE credential_id = ?", (credential_id,))
@@ -255,6 +256,7 @@ class PasskeyStore:
         return credential_from_row(row) if row else None
 
     def list_credentials(self, user_id: str) -> list[PasskeyCredential]:
+        """List passkey credentials registered to one user."""
         rows = (
             self._conn()
             .execute(
@@ -267,6 +269,7 @@ class PasskeyStore:
         return [credential_from_row(row) for row in rows]
 
     def has_credentials(self, user_id: str) -> bool:
+        """Return whether a user has any registered passkey credentials."""
         row = (
             self._conn()
             .execute("SELECT 1 FROM passkey_credentials WHERE user_id = ? LIMIT 1", (user_id,))
@@ -298,6 +301,7 @@ class PasskeyStore:
         return cur.rowcount == 1
 
     def delete_credential(self, user_id: str, credential_id: bytes) -> bool:
+        """Delete one passkey credential owned by a user."""
         with self._lock:
             conn = self._conn()
             cur = conn.execute(
@@ -308,6 +312,7 @@ class PasskeyStore:
         return cur.rowcount == 1
 
     def close(self) -> None:
+        """Close the backing store and release its database resources."""
         with self._lock:
             if self._in_memory:
                 self._shared.close()

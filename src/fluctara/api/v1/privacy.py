@@ -90,18 +90,24 @@ class ConsentRequest(BaseModel):
 
 
 class RestrictionRequest(BaseModel):
+    """Request body for creating or clearing a processing restriction."""
+
     purpose: str = "*"
     kind: Literal["restriction", "objection"]
     active: bool = True
 
 
 class ProcessingCheckRequest(BaseModel):
+    """Request body for evaluating whether processing is currently permitted."""
+
     purpose: str
     notice_version: str = PURPOSE_REGISTRY_VERSION
     action: ProcessingAction
 
 
 class RightsJobRequest(BaseModel):
+    """Request body for starting a privacy-rights operation."""
+
     operation: RightsOperation
     idempotency_key: str = Field(
         min_length=1,
@@ -111,6 +117,8 @@ class RightsJobRequest(BaseModel):
 
 
 class ProfileRectificationRequest(BaseModel):
+    """Request body for rectifying stored profile fields."""
+
     idempotency_key: str = Field(
         min_length=1,
         max_length=128,
@@ -161,11 +169,13 @@ def _run_owned_job(
 
 @router.get("/registry")
 async def rights_registry() -> Any:
+    """Return the supported privacy-rights operations and their execution contracts."""
     return registry_projection()
 
 
 @router.get("/privacy-copy")
 async def privacy_copy() -> Any:
+    """Return the public privacy notice and current policy identifiers."""
     return generate_privacy_copy()
 
 
@@ -175,6 +185,7 @@ async def record_consent(
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
+    """Record one authenticated consent decision."""
     purpose = _require_purpose(req.purpose)
     if req.notice_version != PURPOSE_REGISTRY_VERSION:
         raise HTTPException(409, "Consent notice version is stale")
@@ -195,6 +206,7 @@ async def get_consents(
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
+    """List the authenticated subject's current consent records."""
     return store.latest_grants(user_id)
 
 
@@ -204,6 +216,7 @@ async def withdraw_consent(
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
+    """Withdraw one authenticated consent record."""
     purpose = _require_purpose(purpose)
     current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
     withdrawn = bool(current.get(purpose, {}).get("granted"))
@@ -224,6 +237,7 @@ async def set_restriction(
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
+    """Create or clear a processing restriction for the authenticated subject."""
     if req.purpose != "*":
         _require_purpose(req.purpose)
     restriction_id = store.set_restriction(
@@ -242,6 +256,7 @@ async def check_processing(
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
+    """Evaluate whether the requested processing purpose is allowed."""
     return asdict(
         ProcessingGate(store).check(
             user_id,
@@ -259,6 +274,7 @@ async def create_rights_job(
     user_id: str = Depends(get_current_user_id),
     coordinator: RightsCoordinator = Depends(_coordinator),
 ) -> Any:
+    """Create a durable privacy-rights job for the authenticated subject."""
     if req.operation not in {
         RightsOperation.ACCESS,
         RightsOperation.PORTABILITY,
@@ -279,6 +295,7 @@ async def get_rights_job(
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
+    """Return one privacy-rights job owned by the authenticated subject."""
     job = store.get_job(user_id, job_id)
     if job is None:
         raise HTTPException(404, "Rights job not found")
@@ -291,6 +308,7 @@ async def run_rights_job(
     user_id: str = Depends(get_current_user_id),
     coordinator: RightsCoordinator = Depends(_coordinator),
 ) -> Any:
+    """Execute one pending privacy-rights job."""
     return _run_owned_job(user_id, job_id, coordinator)
 
 
@@ -300,6 +318,7 @@ async def get_rights_receipt(
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
+    """Return the immutable receipt for a completed privacy-rights job."""
     receipt = store.receipt(user_id, job_id)
     if receipt is None:
         raise HTTPException(404, "Rights receipt not found")
@@ -317,6 +336,7 @@ async def export_data(
     user_id: str = Depends(get_current_user_id),
     coordinator: RightsCoordinator = Depends(_coordinator),
 ) -> Any:
+    """Create and execute a subject data-export job."""
     job = coordinator.create_job(
         user_id,
         RightsOperation.ACCESS,
@@ -336,6 +356,7 @@ async def delete_data(
     user_id: str = Depends(get_current_user_id),
     coordinator: RightsCoordinator = Depends(_coordinator),
 ) -> Any:
+    """Create and execute a subject erasure job."""
     job = coordinator.create_job(user_id, RightsOperation.ERASURE, idempotency_key)
     return {"job": job, **_run_owned_job(user_id, job["job_id"], coordinator)}
 
@@ -347,6 +368,7 @@ async def rectify_profile(
     db: Session = Depends(get_db),
     coordinator: RightsCoordinator = Depends(_coordinator),
 ) -> Any:
+    """Apply an authenticated profile rectification."""
     values = req.model_dump(exclude={"idempotency_key"}, exclude_unset=True)
     if not values:
         raise HTTPException(422, "At least one rectifiable profile field is required")
@@ -396,6 +418,7 @@ async def anonymize(
     req: AnonymizeRequest,
     eng: ORMPrivacyStore = Depends(_legacy_engine),
 ) -> Any:
+    """Create and execute a subject anonymization job."""
     level = AnonymizationLevel(req.level)
     return eng.anonymize_record(req.record, level)
 
@@ -406,6 +429,7 @@ async def audit_log(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPrivacyStore = Depends(_legacy_engine),
 ) -> Any:
+    """Return the authenticated subject's privacy audit history."""
     return [asdict(a) for a in eng.get_audit_log(user_id, limit)]
 
 

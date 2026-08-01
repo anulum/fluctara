@@ -26,8 +26,11 @@ use crate::capability::{
 use crate::delivery::DeliveryReceipt;
 use crate::frame::FrameEnvelope;
 
+/// Canonical version-one schema identifier for conformance suite.
 pub const CONFORMANCE_SUITE_SCHEMA_V1: &str = "fluctara.adapter-conformance-suite.v1";
+/// Canonical version-one schema identifier for conformance receipt.
 pub const CONFORMANCE_RECEIPT_SCHEMA_V1: &str = "fluctara.adapter-conformance-receipt.v1";
+/// Qualification boundary identifier for replay qualification.
 pub const REPLAY_QUALIFICATION_BOUNDARY: &str =
     "replay_conformance_only_not_hardware_qualification";
 
@@ -38,6 +41,7 @@ const MAX_FINDINGS: usize = 256;
 const ZERO_DIGEST: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
+/// Validation failures for adapter conformance contracts.
 pub enum ConformanceError {
     #[error("unsupported conformance schema: {0}")]
     UnsupportedSchema(String),
@@ -49,6 +53,7 @@ pub enum ConformanceError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Pathological adapter behaviours exercised by the conformance suite.
 pub enum PathologyKind {
     CorruptPayload,
     RateDrift,
@@ -59,6 +64,7 @@ pub enum PathologyKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Expected acceptance or rejection for a conformance pathology.
 pub enum ExpectedOutcome {
     Rejected,
     Detected,
@@ -67,6 +73,7 @@ pub enum ExpectedOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// One pathology case and its required adapter outcome.
 pub struct PathologyExpectation {
     pub scenario_id: String,
     pub pathology: PathologyKind,
@@ -75,6 +82,7 @@ pub struct PathologyExpectation {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Versioned set of adapter conformance expectations.
 pub struct AdapterConformanceSuite {
     pub schema: String,
     pub suite_id: String,
@@ -93,6 +101,7 @@ pub struct AdapterConformanceSuite {
 }
 
 impl AdapterConformanceSuite {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), ConformanceError> {
         if self.schema != CONFORMANCE_SUITE_SCHEMA_V1 {
             return Err(ConformanceError::UnsupportedSchema(self.schema.clone()));
@@ -171,6 +180,7 @@ impl AdapterConformanceSuite {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Observed result for one conformance pathology.
 pub struct ConformanceFinding {
     pub scenario_id: String,
     pub pathology: PathologyKind,
@@ -182,6 +192,7 @@ pub struct ConformanceFinding {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Observed adapter lifecycle behaviour during conformance testing.
 pub struct LifecycleFinding {
     pub event_id: String,
     pub revision: u32,
@@ -191,6 +202,7 @@ pub struct LifecycleFinding {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Immutable result of executing an adapter conformance suite.
 pub struct AdapterConformanceReceipt {
     pub schema: String,
     pub receipt_id: String,
@@ -209,6 +221,7 @@ pub struct AdapterConformanceReceipt {
 }
 
 impl AdapterConformanceReceipt {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), ConformanceError> {
         if self.schema != CONFORMANCE_RECEIPT_SCHEMA_V1 {
             return Err(ConformanceError::UnsupportedSchema(self.schema.clone()));
@@ -255,6 +268,7 @@ impl AdapterConformanceReceipt {
     }
 }
 
+/// Serialize conformance suite canonically.
 pub fn canonical_conformance_suite_json(
     suite: &AdapterConformanceSuite,
 ) -> Result<String, ConformanceError> {
@@ -262,12 +276,14 @@ pub fn canonical_conformance_suite_json(
     canonical_json(suite)
 }
 
+/// Compute the canonical digest for conformance suite.
 pub fn conformance_suite_digest(
     suite: &AdapterConformanceSuite,
 ) -> Result<String, ConformanceError> {
     Ok(digest(&canonical_conformance_suite_json(suite)?))
 }
 
+/// Compute the canonical digest for conformance receipt.
 pub fn conformance_receipt_digest(
     receipt: &AdapterConformanceReceipt,
 ) -> Result<String, ConformanceError> {

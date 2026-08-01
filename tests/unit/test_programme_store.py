@@ -10,10 +10,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import create_engine
@@ -68,7 +69,7 @@ class Clock:
 
 
 @pytest.fixture()
-def db() -> Session:
+def db() -> Iterator[Session]:
     Base.metadata.drop_all(_engine)
     Base.metadata.create_all(_engine)
     with _Session() as session:
@@ -77,7 +78,7 @@ def db() -> Session:
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 def _store(db: Session, clock: Clock | None = None) -> ProgrammeStore:

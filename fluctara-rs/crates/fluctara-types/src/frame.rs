@@ -22,24 +22,38 @@ use thiserror::Error;
 
 use crate::time::{TimeContractError, TimePoint, TimeRole};
 
+/// Canonical version-one schema identifier for frame.
 pub const FRAME_SCHEMA_V1: &str = "fluctara.frame.v1";
+/// Maximum channels accepted by this wire contract.
 pub const MAX_CHANNELS: usize = 256;
+/// Maximum values accepted by this wire contract.
 pub const MAX_VALUES: usize = 1_048_576;
+/// Maximum event fields accepted by this wire contract.
 pub const MAX_EVENT_FIELDS: usize = 256;
+/// Maximum features accepted by this wire contract.
 pub const MAX_FEATURES: usize = 4_096;
+/// Maximum vector values accepted by this wire contract.
 pub const MAX_VECTOR_VALUES: usize = 65_536;
+/// Maximum auth refs accepted by this wire contract.
 pub const MAX_AUTH_REFS: usize = 64;
+/// Maximum quality items accepted by this wire contract.
 pub const MAX_QUALITY_ITEMS: usize = 256;
+/// Maximum missing spans accepted by this wire contract.
 pub const MAX_MISSING_SPANS: usize = 4_096;
+/// Maximum provenance refs accepted by this wire contract.
 pub const MAX_PROVENANCE_REFS: usize = 256;
+/// Maximum extensions accepted by this wire contract.
 pub const MAX_EXTENSIONS: usize = 64;
+/// Maximum extension depth accepted by this wire contract.
 pub const MAX_EXTENSION_DEPTH: usize = 8;
+/// Maximum extension nodes accepted by this wire contract.
 pub const MAX_EXTENSION_NODES: usize = 4_096;
 
 const MAX_ID_LEN: usize = 128;
 const MAX_TEXT_LEN: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Error)]
+/// Validation failures for canonical frame contracts.
 pub enum FrameContractError {
     #[error("invalid frame schema")]
     InvalidSchema,
@@ -71,6 +85,7 @@ pub enum FrameContractError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Privacy classification carried by a frame source.
 pub enum PrivacyClass {
     Public,
     Personal,
@@ -81,6 +96,7 @@ pub enum PrivacyClass {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Severity levels for frame quality annotations.
 pub enum QualitySeverity {
     Information,
     Warning,
@@ -89,6 +105,7 @@ pub enum QualitySeverity {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Memory layout of samples in a signal payload.
 pub enum SampleLayout {
     SampleMajor,
     ChannelMajor,
@@ -96,6 +113,7 @@ pub enum SampleLayout {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Stable identity and provenance of a frame source.
 pub struct SourceIdentity {
     pub source_id: String,
     pub source_kind: String,
@@ -119,6 +137,7 @@ impl SourceIdentity {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Reference to authorization governing frame acquisition.
 pub struct AuthorizationReference {
     pub authority_id: String,
     pub purpose_id: String,
@@ -137,6 +156,7 @@ impl AuthorizationReference {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Named axis and unit metadata for sampled values.
 pub struct AxisDescriptor {
     pub index: u16,
     pub axis_id: String,
@@ -152,6 +172,7 @@ impl AxisDescriptor {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Anatomical placement metadata for a signal channel.
 pub struct BodySite {
     pub site_id: String,
     pub laterality: Option<String>,
@@ -168,6 +189,7 @@ impl BodySite {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Identity, modality, unit, and calibration metadata for a channel.
 pub struct ChannelDescriptor {
     pub index: u16,
     pub channel_id: String,
@@ -206,6 +228,7 @@ impl ChannelDescriptor {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Machine-readable quality issue attached to a frame.
 pub struct QualityAnnotation {
     pub code: String,
     pub severity: QualitySeverity,
@@ -222,6 +245,7 @@ impl QualityAnnotation {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Contiguous missing-sample interval in a signal frame.
 pub struct MissingSpan {
     pub offset: u64,
     pub length: u64,
@@ -230,6 +254,7 @@ pub struct MissingSpan {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Exact rational sampling rate for a signal stream.
 pub struct SamplingRate {
     pub numerator_hz: u64,
     pub denominator: u64,
@@ -246,6 +271,7 @@ impl SamplingRate {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "encoding", content = "values", rename_all = "snake_case")]
+/// Typed sample values and their declared memory layout.
 pub enum SamplePayload {
     Float32(Vec<f32>),
     Float64(Vec<f64>),
@@ -278,6 +304,7 @@ impl SamplePayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+/// Scalar typed value carried by an event field.
 pub enum TypedValue {
     Boolean(bool),
     Integer(i64),
@@ -310,6 +337,7 @@ impl TypedValue {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Named scalar or vector value carried by a feature frame.
 pub struct FeatureValue {
     pub feature_id: String,
     pub unit_ucum: String,
@@ -334,6 +362,7 @@ impl FeatureValue {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Shared identity, timing, authorization, and provenance metadata.
 pub struct FrameHeader {
     pub schema: String,
     pub frame_id: String,
@@ -393,6 +422,7 @@ impl FrameHeader {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Canonical frame containing sampled signal channels.
 pub struct SignalFrame {
     #[serde(flatten)]
     pub header: FrameHeader,
@@ -407,6 +437,7 @@ pub struct SignalFrame {
 }
 
 impl SignalFrame {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), FrameContractError> {
         self.header.validate()?;
         self.sampling_rate.validate()?;
@@ -454,6 +485,7 @@ impl SignalFrame {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Canonical frame containing a timestamped structured event.
 pub struct EventFrame {
     #[serde(flatten)]
     pub header: FrameHeader,
@@ -465,6 +497,7 @@ pub struct EventFrame {
 }
 
 impl EventFrame {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), FrameContractError> {
         self.header.validate()?;
         validate_id("event_type", &self.event_type)?;
@@ -478,6 +511,7 @@ impl EventFrame {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Canonical frame containing derived feature values.
 pub struct FeatureFrame {
     #[serde(flatten)]
     pub header: FrameHeader,
@@ -489,6 +523,7 @@ pub struct FeatureFrame {
 }
 
 impl FeatureFrame {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), FrameContractError> {
         self.header.validate()?;
         self.window_start.validate_shape()?;
@@ -514,6 +549,7 @@ impl FeatureFrame {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "frame_type", rename_all = "snake_case")]
+/// Tagged envelope over all canonical frame variants.
 pub enum FrameEnvelope {
     Signal(SignalFrame),
     Event(EventFrame),
@@ -521,6 +557,7 @@ pub enum FrameEnvelope {
 }
 
 impl FrameEnvelope {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), FrameContractError> {
         match self {
             Self::Signal(frame) => frame.validate(),

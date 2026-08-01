@@ -52,17 +52,29 @@ pub const SUPPORTED_MODALITIES_V1: [&str; 13] = [
     "active_sensing",
 ];
 
+/// Maximum channels accepted by this wire contract.
 pub const MAX_CHANNELS: usize = 256;
+/// Maximum constraints accepted by this wire contract.
 pub const MAX_CONSTRAINTS: usize = 256;
+/// Maximum policy refs accepted by this wire contract.
 pub const MAX_POLICY_REFS: usize = 32;
+/// Maximum policy items accepted by this wire contract.
 pub const MAX_POLICY_ITEMS: usize = 64;
+/// Maximum envelope points accepted by this wire contract.
 pub const MAX_ENVELOPE_POINTS: usize = 4_096;
+/// Maximum segments accepted by this wire contract.
 pub const MAX_SEGMENTS: usize = 4_096;
+/// Maximum limits accepted by this wire contract.
 pub const MAX_LIMITS: usize = 64;
+/// Maximum route channels accepted by this wire contract.
 pub const MAX_ROUTE_CHANNELS: usize = 64;
+/// Maximum coupling groups accepted by this wire contract.
 pub const MAX_COUPLING_GROUPS: usize = 256;
+/// Maximum extensions accepted by this wire contract.
 pub const MAX_EXTENSIONS: usize = 64;
+/// Maximum extension depth accepted by this wire contract.
 pub const MAX_EXTENSION_DEPTH: usize = 8;
+/// Maximum extension nodes accepted by this wire contract.
 pub const MAX_EXTENSION_NODES: usize = 4_096;
 
 const MAX_ID_LEN: usize = 128;

@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import cast
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ def run_hibp_server(
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    host, port = server.server_address
+    host, port = cast(tuple[str, int], server.server_address)
     try:
         yield HIBPTestServer(
             range_url=f"http://{host}:{port}/range",

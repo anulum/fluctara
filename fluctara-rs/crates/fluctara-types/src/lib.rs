@@ -35,12 +35,14 @@ pub mod edge_sync;
 pub mod error;
 /// Versioned non-causal intervention evidence graph revisions.
 pub mod evidence_graph;
+/// Canonical interoperable signal, event, and feature frame contracts.
 pub mod frame;
 /// Versioned protocol packages and deterministic compilation records.
 pub mod protocol_package;
 /// Versioned device, measure, actuator, and setup qualification contracts.
 pub mod qualification;
 pub mod score;
+/// Canonical clocks, timestamps, durations, and synchronization contracts.
 pub mod time;
 
 pub use config::FluctaraConfig;

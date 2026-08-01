@@ -165,6 +165,7 @@ class EnvironmentalMixRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_render_budget(self) -> EnvironmentalMixRequest:
+        """Validate that a requested render stays within duration and sample-count budgets."""
         frames = int(self.duration_s * self.sample_rate)
         if frames * 2 > 2_000_000:
             raise ValueError("stereo render exceeds the 2,000,000-sample request budget")

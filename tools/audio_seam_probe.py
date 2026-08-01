@@ -28,6 +28,7 @@ import numpy.typing as npt
 from fluctara.audio.synthesizer import (
     AudioSynthesizer,
     BinauralParams,
+    NoiseColorName,
     NoiseParams,
     stereo_to_wav_bytes,
 )
@@ -149,7 +150,11 @@ def probe_protocol_template(
 
 
 def probe_noise_loop(
-    *, color: str = "pink", seed: int = 42, duration_s: float = 5.0, sample_rate: int = 44_100
+    *,
+    color: NoiseColorName = "pink",
+    seed: int = 42,
+    duration_s: float = 5.0,
+    sample_rate: int = 44_100,
 ) -> dict[str, Any]:
     """Measure the current browser scene player's finite repeated noise tile."""
     engine = AudioSynthesizer(sample_rate)

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from tools.audio_seam_probe import (
     probe_noise_loop,
     probe_periodic_loop,
@@ -42,7 +44,7 @@ def test_whole_cycle_binaural_control_has_no_outlier_jump() -> None:
     assert result["right"]["jump_over_local_derivative_rms"] < 2.0
 
 
-def test_listening_artifacts_are_exact_wavs_with_manifest(tmp_path) -> None:
+def test_listening_artifacts_are_exact_wavs_with_manifest(tmp_path: Path) -> None:
     manifest = write_listening_artifacts(tmp_path)
     assert len(manifest["files"]) == 3
     for record in manifest["files"]:

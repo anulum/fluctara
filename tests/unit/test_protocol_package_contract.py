@@ -13,7 +13,7 @@ import base64
 import json
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -34,7 +34,7 @@ FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 def test_fixture_hash_and_canonical_round_trip(examples: dict[str, Any]) -> None:

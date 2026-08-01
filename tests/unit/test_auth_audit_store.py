@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -178,9 +179,10 @@ def test_login_record_atomically_marks_only_first_seen_clients(tmp_path: Path) -
         "mfa_satisfied": False,
     }
 
-    first = store.record_login_success(user_agent="Browser/A", **context)
-    repeat = store.record_login_success(user_agent="Browser/A", **context)
-    changed = store.record_login_success(user_agent="Browser/B", **context)
+    record_login_success = cast(Any, store.record_login_success)
+    first = record_login_success(user_agent="Browser/A", **context)
+    repeat = record_login_success(user_agent="Browser/A", **context)
+    changed = record_login_success(user_agent="Browser/B", **context)
 
     assert [event.event_type for event in first] == [
         "new_client_fingerprint",

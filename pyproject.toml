@@ -83,7 +83,7 @@ dev = [
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
     "pytest-timeout>=2.3",  # per-test --timeout=30 in CI and tools/preflight.py
-    "ruff>=0.15.10",
+    "ruff>=0.16.0",
     "mypy==2.3.0",  # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "bandit==1.9.4",  # fleet-standard pin; security static-analysis (P3 baseline)
     "httpx>=0.28.0",

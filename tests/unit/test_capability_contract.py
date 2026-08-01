@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
@@ -28,11 +29,11 @@ SCHEMA = Path("schemas/fluctara.capability.v1.schema.json")
 
 
 @pytest.fixture(scope="module")
-def examples() -> dict[str, object]:
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+def examples() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
-def test_descriptor_round_trips_canonical_json(examples: dict[str, object]) -> None:
+def test_descriptor_round_trips_canonical_json(examples: dict[str, Any]) -> None:
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
     reparsed = parse_capability_contract(canonical_capability_json(descriptor))
     assert reparsed == descriptor
@@ -41,10 +42,10 @@ def test_descriptor_round_trips_canonical_json(examples: dict[str, object]) -> N
 
 
 def test_unknown_device_actuator_must_remain_unqualified(
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
-    payload = dict(examples["unknown"])  # type: ignore[arg-type]
-    channels = [dict(item) for item in payload["channels"]]  # type: ignore[union-attr]
+    payload = dict(examples["unknown"])
+    channels = [dict(item) for item in payload["channels"]]
     channels[0]["qualification_state"] = "qualified_output"
     payload["channels"] = channels
     with pytest.raises(ValidationError, match="unknown-device actuators"):
@@ -52,10 +53,10 @@ def test_unknown_device_actuator_must_remain_unqualified(
 
 
 def test_marketing_model_name_does_not_change_observed_capabilities(
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
-    payload = dict(examples["known"])  # type: ignore[arg-type]
-    identity = dict(payload["identity"])  # type: ignore[arg-type]
+    payload = dict(examples["known"])
+    identity = dict(payload["identity"])
     identity["model_name"] = "Completely Different Marketing Name"
     payload["identity"] = identity
     descriptor = CapabilityDescriptor.model_validate(payload)
@@ -85,10 +86,10 @@ def test_json_schema_declares_all_wire_contracts() -> None:
 
 
 def test_request_rejects_duplicate_requirement_ids(
-    examples: dict[str, object],
+    examples: dict[str, Any],
 ) -> None:
-    payload = dict(examples["requests"]["partial"])  # type: ignore[index]
-    requirements = [dict(item) for item in payload["requirements"]]  # type: ignore[union-attr]
+    payload = dict(examples["requests"]["partial"])
+    requirements = [dict(item) for item in payload["requirements"]]
     requirements[1]["requirement_id"] = requirements[0]["requirement_id"]
     payload["requirements"] = requirements
     with pytest.raises(ValidationError, match="requirement_id values must be unique"):

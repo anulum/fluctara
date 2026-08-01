@@ -20,7 +20,7 @@
 //! device documentation or transport evidence identifies the device clock and
 //! epoch. Otherwise it must use `HostReceive` with a legacy/unknown domain and
 //! conservative uncertainty. Adapters must never infer `DeviceMeasured` merely
-//! from a field name. UTC strings are parsed into [`UtcInstant`] and the original
+//! from a field name. UTC strings are parsed into [`crate::time::UtcInstant`] and the original
 //! zone label may be retained as metadata; daylight-saving labels never alter
 //! the UTC instant. New producers should emit this v1 contract directly.
 
@@ -118,6 +118,7 @@ pub struct TickPeriod {
 }
 
 impl TickPeriod {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), TimeContractError> {
         if self.denominator == 0 {
             return Err(TimeContractError::ZeroTickDenominator);
@@ -151,6 +152,7 @@ pub struct ClockDomain {
 }
 
 impl ClockDomain {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), TimeContractError> {
         validate_schema(&self.schema)?;
         validate_id("domain_id", &self.domain_id)?;
@@ -266,6 +268,7 @@ pub struct UtcInstant {
 }
 
 impl UtcInstant {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), TimeContractError> {
         validate_schema(&self.schema)
     }
@@ -310,6 +313,7 @@ pub struct ClockCorrection {
 }
 
 impl ClockCorrection {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), TimeContractError> {
         validate_schema(&self.schema)?;
         validate_id("correction_id", &self.correction_id)?;
@@ -426,6 +430,7 @@ pub struct CalibrationProvenance {
 }
 
 impl CalibrationProvenance {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), TimeContractError> {
         validate_schema(&self.schema)?;
         validate_id("calibration_id", &self.calibration_id)?;
@@ -457,6 +462,7 @@ pub struct ResamplingProvenance {
 }
 
 impl ResamplingProvenance {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), TimeContractError> {
         validate_schema(&self.schema)?;
         validate_id("resampling_id", &self.resampling_id)?;
@@ -502,6 +508,7 @@ pub struct TransformationProvenance {
 }
 
 impl TransformationProvenance {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), TimeContractError> {
         validate_schema(&self.schema)?;
         validate_id("transformation_id", &self.transformation_id)?;

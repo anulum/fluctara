@@ -19,8 +19,11 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
+/// Canonical version-one schema identifier for edge sync suite.
 pub const EDGE_SYNC_SUITE_SCHEMA_V1: &str = "fluctara.edge-sync-suite.v1";
+/// Canonical version-one schema identifier for edge sync receipt.
 pub const EDGE_SYNC_RECEIPT_SCHEMA_V1: &str = "fluctara.edge-sync-receipt.v1";
+/// Qualification boundary identifier for edge sync qualification.
 pub const EDGE_SYNC_QUALIFICATION_BOUNDARY: &str = "documented_architecture_and_replay_only";
 
 const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
@@ -39,6 +42,7 @@ const REQUIRED_PLATFORM_IDS: [&str; 7] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
+/// Validation failures emitted by the edge sync contract.
 pub enum EdgeSyncError {
     #[error("unsupported edge-sync schema: {0}")]
     UnsupportedSchema(String),
@@ -50,6 +54,7 @@ pub enum EdgeSyncError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Supported edge integration modes.
 pub enum IntegrationMode {
     DirectLive,
     PlatformStore,
@@ -59,6 +64,7 @@ pub enum IntegrationMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Availability state of an edge integration mode.
 pub enum ModeAvailability {
     Documented,
     Conditional,
@@ -67,6 +73,7 @@ pub enum ModeAvailability {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Background-execution policy advertised by an edge node.
 pub enum BackgroundPolicy {
     ForegroundOnly,
     UserSession,
@@ -77,6 +84,7 @@ pub enum BackgroundPolicy {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Lifecycle state of an edge node.
 pub enum EdgeNodeState {
     Idle,
     Ready,
@@ -90,6 +98,7 @@ pub enum EdgeNodeState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Mutation represented by an edge synchronization record.
 pub enum RecordOperation {
     Upsert,
     Delete,
@@ -97,6 +106,7 @@ pub enum RecordOperation {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Authority responsible for timestamps in an edge record.
 pub enum ClockAuthority {
     Measured,
     ProviderReported,
@@ -106,6 +116,7 @@ pub enum ClockAuthority {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Lifecycle events emitted by the edge synchronization protocol.
 pub enum EdgeEventKind {
     GrantPermission,
     RevokePermission,
@@ -120,6 +131,7 @@ pub enum EdgeEventKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Result of replaying an edge record.
 pub enum ReplayOutcome {
     PermissionGranted,
     PermissionRevoked,
@@ -143,6 +155,7 @@ pub enum ReplayOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Feasibility evidence for one edge integration mode.
 pub struct ModeFeasibility {
     pub mode: IntegrationMode,
     pub availability: ModeAvailability,
@@ -152,6 +165,7 @@ pub struct ModeFeasibility {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Platform-level feasibility evidence for edge synchronization.
 pub struct PlatformFeasibility {
     pub platform_id: String,
     pub as_of_date: String,
@@ -198,6 +212,7 @@ impl PlatformFeasibility {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Capabilities and constraints advertised by an edge node.
 pub struct EdgeNodeDescriptor {
     pub node_id: String,
     pub platform_id: String,
@@ -252,6 +267,7 @@ impl EdgeNodeDescriptor {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Mapping between edge and authority clocks.
 pub struct ClockMapping {
     pub source_domain: String,
     pub source_epoch: String,
@@ -295,6 +311,7 @@ impl ClockMapping {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Durable cursor delimiting synchronized edge history.
 pub struct SyncCursor {
     pub cursor_id: String,
     pub mode: IntegrationMode,
@@ -322,6 +339,7 @@ impl SyncCursor {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Canonical mutation record exchanged by edge synchronization peers.
 pub struct EdgeRecord {
     pub record_id: String,
     pub stream_id: String,
@@ -365,6 +383,7 @@ impl EdgeRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Canonical lifecycle event for an edge synchronization session.
 pub struct EdgeSyncEvent {
     pub event_id: String,
     pub sequence: u32,
@@ -423,6 +442,7 @@ impl EdgeSyncEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Versioned edge synchronization conformance suite.
 pub struct EdgeSyncSuite {
     pub schema: String,
     pub suite_id: String,
@@ -435,6 +455,7 @@ pub struct EdgeSyncSuite {
 }
 
 impl EdgeSyncSuite {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), EdgeSyncError> {
         if self.schema != EDGE_SYNC_SUITE_SCHEMA_V1 {
             return Err(EdgeSyncError::UnsupportedSchema(self.schema.clone()));
@@ -502,6 +523,7 @@ impl EdgeSyncSuite {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Observed result for one edge synchronization check.
 pub struct EdgeSyncFinding {
     pub event_id: String,
     pub sequence: u32,
@@ -514,6 +536,7 @@ pub struct EdgeSyncFinding {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Immutable receipt for an edge synchronization conformance run.
 pub struct EdgeSyncReceipt {
     pub schema: String,
     pub receipt_id: String,
@@ -537,6 +560,7 @@ pub struct EdgeSyncReceipt {
 }
 
 impl EdgeSyncReceipt {
+    /// Validate this contract value against its structural and semantic invariants.
     pub fn validate(&self) -> Result<(), EdgeSyncError> {
         if self.schema != EDGE_SYNC_RECEIPT_SCHEMA_V1 {
             return Err(EdgeSyncError::UnsupportedSchema(self.schema.clone()));
@@ -598,15 +622,18 @@ impl EdgeSyncReceipt {
     }
 }
 
+/// Serialize edge sync suite canonically.
 pub fn canonical_edge_sync_suite_json(suite: &EdgeSyncSuite) -> Result<String, EdgeSyncError> {
     suite.validate()?;
     canonical_json(suite)
 }
 
+/// Compute the canonical digest for edge sync suite.
 pub fn edge_sync_suite_digest(suite: &EdgeSyncSuite) -> Result<String, EdgeSyncError> {
     Ok(digest(&canonical_edge_sync_suite_json(suite)?))
 }
 
+/// Compute the canonical digest for edge sync receipt.
 pub fn edge_sync_receipt_digest(receipt: &EdgeSyncReceipt) -> Result<String, EdgeSyncError> {
     let mut unsigned = receipt.clone();
     unsigned.receipt_sha256 = ZERO_DIGEST.to_owned();
