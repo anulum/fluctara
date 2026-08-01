@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.public-evidence-publication.v1.schema.json",
+  "title": "Fluctara Public Evidence Publication v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "publication_state",
+    "generated_at",
+    "projection_sha256",
+    "claims"
+  ],
+  "properties": {
+    "schema_id": {"const": "fluctara.public-evidence-publication.v1"},
+    "publication_state": {"enum": ["disabled", "approved"]},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "projection_sha256": {
+      "oneOf": [
+        {"$ref": "#/$defs/digest"},
+        {"type": "null"}
+      ]
+    },
+    "claims": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {"$ref": "#/$defs/claim"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"publication_state": {"const": "disabled"}}},
+      "then": {
+        "properties": {
+          "projection_sha256": {"type": "null"},
+          "claims": {"maxItems": 0}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"publication_state": {"const": "approved"}}},
+      "then": {
+        "properties": {
+          "projection_sha256": {"$ref": "#/$defs/digest"},
+          "claims": {"minItems": 1}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "shortText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "longText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "sourceState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "missing_evidence",
+        "withdrawn_evidence",
+        "contradictory_evidence"
+      ],
+      "properties": {
+        "missing_evidence": {"type": "boolean"},
+        "withdrawn_evidence": {"type": "boolean"},
+        "contradictory_evidence": {"type": "boolean"}
+      }
+    },
+    "correction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["corrected_at", "summary", "supersedes_digest"],
+      "properties": {
+        "corrected_at": {"type": "string", "format": "date-time"},
+        "summary": {"$ref": "#/$defs/shortText"},
+        "supersedes_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "slug",
+        "title",
+        "summary",
+        "publication_status",
+        "claim_state",
+        "evidence_level",
+        "evidence_type",
+        "population_or_setup",
+        "result",
+        "uncertainty",
+        "limitations",
+        "evidence_references",
+        "source_graph_revision_digest",
+        "source_claim_state_digest",
+        "source_state",
+        "corrections",
+        "related_programme_url",
+        "claim_owner",
+        "reviewed_at",
+        "expires_at",
+        "owner_approved",
+        "causal_conclusion",
+        "public_data_class",
+        "locale"
+      ],
+      "properties": {
+        "claim_id": {"$ref": "#/$defs/identifier"},
+        "slug": {"$ref": "#/$defs/slug"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 160},
+        "summary": {"$ref": "#/$defs/shortText"},
+        "publication_status": {
+          "enum": ["published", "missing", "withdrawn", "corrected", "conflicting"]
+        },
+        "claim_state": {
+          "enum": [
+            "verified_factual",
+            "implemented_only",
+            "qualified_limited",
+            "hypothesis_nonclinical",
+            "cultural_nonclinical",
+            "stale",
+            "unsupported",
+            "mixed_net_impression",
+            "prohibited"
+          ]
+        },
+        "evidence_level": {
+          "enum": [
+            "none",
+            "source_inspection",
+            "automated_test",
+            "internal_benchmark",
+            "replay_or_public_dataset",
+            "human_observational",
+            "human_interventional",
+            "external_replication",
+            "regulatory_authorization"
+          ]
+        },
+        "evidence_type": {"$ref": "#/$defs/shortText"},
+        "population_or_setup": {"$ref": "#/$defs/longText"},
+        "result": {"$ref": "#/$defs/longText"},
+        "uncertainty": {"$ref": "#/$defs/longText"},
+        "limitations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/shortText"}
+        },
+        "evidence_references": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/shortText"}
+        },
+        "source_graph_revision_digest": {"$ref": "#/$defs/digest"},
+        "source_claim_state_digest": {"$ref": "#/$defs/digest"},
+        "source_state": {"$ref": "#/$defs/sourceState"},
+        "corrections": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/correction"}
+        },
+        "related_programme_url": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^/programmes/[a-z0-9]+(?:-[a-z0-9]+)*/$"
+            },
+            {"type": "null"}
+          ]
+        },
+        "claim_owner": {"type": "string", "minLength": 3, "maxLength": 256},
+        "reviewed_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "owner_approved": {"const": true},
+        "causal_conclusion": {"const": "not_inferred"},
+        "public_data_class": {"const": "non_identifying_aggregate_or_documentary"},
+        "locale": {"const": "en-GB"}
+      }
+    }
+  }
+}

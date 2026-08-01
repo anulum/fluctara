@@ -9,7 +9,9 @@ on:
     paths:
       - 'docs/site/**'
       - 'schemas/fluctara.public-catalogue-publication.v1.schema.json'
+      - 'schemas/fluctara.public-evidence-publication.v1.schema.json'
       - 'tools/public_catalogue_site.py'
+      - 'tools/public_evidence_site.py'
       - 'tools/public_site_gate.py'
       - '.github/workflows/pages.yml'
   # Manual dispatch: while the repository is private the Actions billing block
@@ -36,6 +38,12 @@ jobs:
           python -m json.tool schemas/fluctara.public-catalogue-publication.v1.schema.json >/dev/null
           python tools/public_catalogue_site.py validate \
             --publication docs/site/data/public_catalogue.json \
+            --site docs/site
+      - name: Validate public evidence
+        run: |
+          python -m json.tool schemas/fluctara.public-evidence-publication.v1.schema.json >/dev/null
+          python tools/public_evidence_site.py validate \
+            --publication docs/site/data/public_evidence.json \
             --site docs/site
       - name: Validate public site
         run: python tools/public_site_gate.py --site docs/site

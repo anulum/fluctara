@@ -350,6 +350,30 @@
     });
   });
 
+  /* ── Public Evidence Lens filter ── */
+  var evidenceButtons = document.querySelectorAll('[data-evidence-filter]');
+  var evidenceCards = document.querySelectorAll('[data-evidence-card]');
+  var evidenceStatus = document.getElementById('evidence-filter-status');
+  if (evidenceButtons.length && evidenceCards.length && evidenceStatus) {
+    evidenceButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var filter = button.getAttribute('data-evidence-filter');
+        var visible = 0;
+        evidenceButtons.forEach(function (candidate) {
+          var selected = candidate === button;
+          candidate.classList.toggle('active', selected);
+          candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+        evidenceCards.forEach(function (card) {
+          var show = filter === 'all' || card.getAttribute('data-evidence-group') === filter;
+          card.hidden = !show;
+          if (show) visible += 1;
+        });
+        evidenceStatus.textContent = 'Showing ' + visible + ' of ' + evidenceCards.length + ' records';
+      });
+    });
+  }
+
   /* ── FAQ accordion ── */
   document.querySelectorAll('.faq-q').forEach(function (q) {
     q.addEventListener('click', function () {

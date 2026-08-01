@@ -48,6 +48,7 @@ def test_catalogue_and_exact_version_routes_are_authenticated(
 
 
 def test_build_route_exports_deterministic_hash_bound_package(client: TestClient) -> None:
+    pytest.importorskip("fluctara_engine")
     request = {
         "source_id": "procedural-gentle-rain",
         "source_version": "1.0.0",
@@ -74,6 +75,7 @@ def test_build_route_exports_deterministic_hash_bound_package(client: TestClient
 def test_environmental_receipt_qualifies_exact_library_package(
     client: TestClient,
 ) -> None:
+    pytest.importorskip("fluctara_engine")
     mix = client.post(
         "/api/v1/audio/environmental-mix",
         json={

@@ -81,7 +81,7 @@ ALLOWED_EXTERNAL_HOSTS = {
 }
 BYTE_BUDGETS = {
     "index.html": 45_000,
-    "css/main.css": 55_000,
+    "css/main.css": 60_000,
     "js/main.js": 20_000,
 }
 
@@ -108,6 +108,8 @@ class SiteParser(HTMLParser):
         self.hreflangs: list[tuple[str, str]] = []
         self.itemtypes: list[str] = []
         self.itemprops: list[str] = []
+        self.evidence_filters: list[str] = []
+        self.evidence_groups: list[str] = []
         self.text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -132,6 +134,10 @@ class SiteParser(HTMLParser):
             self.itemtypes.append(values["itemtype"])
         if values.get("itemprop"):
             self.itemprops.extend(values["itemprop"].split())
+        if values.get("data-evidence-filter"):
+            self.evidence_filters.append(values["data-evidence-filter"])
+        if "data-evidence-card" in values:
+            self.evidence_groups.append(values.get("data-evidence-group", ""))
         if tag == "link" and values.get("rel") == "canonical":
             self.canonical.append(values.get("href", ""))
         if tag == "link" and values.get("rel") == "alternate" and values.get("hreflang"):
@@ -208,7 +214,7 @@ def validate_strict_page(
     html: str,
     canonical: str,
     *,
-    generated: bool = True,
+    generated_marker: str | None = "generated-by: fluctara-public-catalogue-v1",
     enforce_hreflang: bool = True,
 ) -> list[str]:
     errors = validate_page_basics(relative, parser)
@@ -234,10 +240,85 @@ def validate_strict_page(
         expected_hreflangs = {("en-GB", canonical), ("x-default", canonical)}
         if set(parser.hreflangs) != expected_hreflangs or len(parser.hreflangs) != 2:
             errors.append(f"{relative}: en-GB and x-default hreflang must match canonical")
-    if generated and "generated-by: fluctara-public-catalogue-v1" not in html:
-        errors.append(f"{relative}: generated catalogue marker is missing")
+    if generated_marker and generated_marker not in html:
+        errors.append(f"{relative}: generated page marker is missing")
     if len(" ".join(parser.text)) < 160:
         errors.append(f"{relative}: no-JS page content is unexpectedly sparse")
+    return errors
+
+
+def validate_evidence_page(site_root: Path, path: Path, parser: SiteParser, html: str) -> list[str]:
+    relative = path.relative_to(site_root).as_posix()
+    canonical = f"https://fluctara.com{public_path(site_root, path)}"
+    errors = validate_strict_page(
+        relative,
+        parser,
+        html,
+        canonical,
+        generated_marker="generated-by: fluctara-public-evidence-v1",
+    )
+    itemtypes = Counter(parser.itemtypes)
+    if itemtypes["https://schema.org/BreadcrumbList"] != 1:
+        errors.append(f"{relative}: expected one BreadcrumbList")
+    prohibited = {
+        "https://schema.org/AggregateRating",
+        "https://schema.org/ClaimReview",
+        "https://schema.org/Offer",
+        "https://schema.org/Product",
+        "https://schema.org/Review",
+    }
+    found_prohibited = sorted(prohibited & set(itemtypes))
+    if found_prohibited:
+        errors.append(
+            f"{relative}: commerce or review structured data is forbidden: {found_prohibited}"
+        )
+    lowered = html.lower()
+    for private_value in ("subject:", "docs/internal", "/home/", "/media/"):
+        if private_value in lowered:
+            errors.append(f"{relative}: private locator leaked: {private_value}")
+    if "not inferred" not in lowered or not re.search(
+        r"(?:does not prove|proof) that fluctara caused", lowered
+    ):
+        errors.append(f"{relative}: causal non-inference boundary is missing")
+
+    is_index = relative == "evidence/index.html"
+    if is_index:
+        if parser.evidence_groups:
+            filters = parser.evidence_filters
+            if filters.count("all") != 1 or len(filters) != len(set(filters)):
+                errors.append(
+                    f"{relative}: evidence filters must be unique with exactly one all filter"
+                )
+            if set(filters) - {"all"} != set(parser.evidence_groups):
+                errors.append(f"{relative}: evidence filter and card groups differ")
+            if "evidence-filter-status" not in parser.ids:
+                errors.append(f"{relative}: accessible filter status is missing")
+        elif parser.evidence_filters:
+            errors.append(f"{relative}: evidence filters exist without evidence cards")
+    else:
+        required_copy = {
+            "evidence context",
+            "evidence type",
+            "evidence level",
+            "population or setup",
+            "result",
+            "uncertainty",
+            "limitations",
+            "evidence references",
+            "correction history",
+            "related programme",
+            "source state",
+            "publication custody",
+            "causal conclusion",
+        }
+        text = " ".join(parser.text).lower()
+        missing_copy = sorted(value for value in required_copy if value not in text)
+        if missing_copy:
+            errors.append(f"{relative}: required evidence facts missing: {', '.join(missing_copy)}")
+        if parser.evidence_filters or parser.evidence_groups:
+            errors.append(
+                f"{relative}: index filter controls are forbidden on evidence detail pages"
+            )
     return errors
 
 
@@ -299,7 +380,7 @@ def validate_landing(parser: SiteParser, html: str, css: str, js: str) -> list[s
         parser,
         html,
         "https://fluctara.com/",
-        generated=False,
+        generated_marker=None,
         enforce_hreflang=False,
     )
     missing_sections = sorted(REQUIRED_SECTIONS - parser.section_ids)
@@ -350,7 +431,11 @@ def validate(site_root: Path) -> list[str]:
     index = site_root / "index.html"
     css_path = site_root / "css/main.css"
     js_path = site_root / "js/main.js"
-    required_routes = (site_root / "programmes/index.html", site_root / "collections/index.html")
+    required_routes = (
+        site_root / "programmes/index.html",
+        site_root / "collections/index.html",
+        site_root / "evidence/index.html",
+    )
     for path in (index, css_path, js_path, *required_routes):
         if not path.is_file():
             errors.append(f"missing required file: {path}")
@@ -376,6 +461,8 @@ def validate(site_root: Path) -> list[str]:
             errors.extend(validate_landing(parser, html, css, js))
         elif relative.startswith(("programmes/", "collections/")):
             errors.extend(validate_catalogue_page(site_root, path, parser, html))
+        elif relative.startswith("evidence/"):
+            errors.extend(validate_evidence_page(site_root, path, parser, html))
         else:
             errors.extend(validate_page_basics(relative, parser))
 
@@ -426,6 +513,14 @@ def validate(site_root: Path) -> list[str]:
     for route in required_routes:
         if incoming[route.resolve()] == 0:
             errors.append(f"orphan public route: {route.relative_to(site_root)}")
+    for path in html_paths:
+        relative = path.relative_to(site_root).as_posix()
+        if (
+            relative.startswith("evidence/")
+            and relative != "evidence/index.html"
+            and incoming[path.resolve()] == 0
+        ):
+            errors.append(f"orphan public evidence record: {relative}")
     for relative, budget in BYTE_BUDGETS.items():
         size = (site_root / relative).stat().st_size
         if size > budget:

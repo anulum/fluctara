@@ -147,7 +147,7 @@ def test_package_is_deterministic_and_hash_binds_every_variant(
 def test_programme_package_requires_exact_verified_carrier_receipt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import fluctara_engine
+    fluctara_engine = pytest.importorskip("fluctara_engine")
 
     monkeypatch.setattr(AudioSynthesizer, "procedural_soundscape_asset", _fake_build)
     monkeypatch.setattr(fluctara_engine, "py_verify_environmental_mix_receipt", lambda value: True)

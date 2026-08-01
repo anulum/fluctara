@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.audio import synthesizer
 from fluctara.audio.quality import (
     QualityConfig,
     analyze_pcm,
@@ -56,7 +57,8 @@ def test_direct_api_and_stream_cache_are_the_exact_same_render(
     monkeypatch.setenv("FLUCTARA_STREAM_CACHE_DIR", str(tmp_path))
     cached = render_to_cache(fixture["protocol_id"], **kwargs).read_bytes()
     assert direct == response.content == cached
-    assert hashlib.sha256(direct).hexdigest() == fixture["sha256"]
+    backend = "rust" if synthesizer._HAS_RUST else "numpy"
+    assert hashlib.sha256(direct).hexdigest() == fixture["sha256_by_backend"][backend]
 
     report = inspect_wav(direct, boundaries=fixture["phase_boundaries"])
     limits = contract["regression_limits"]

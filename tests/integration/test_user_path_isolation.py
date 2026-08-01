@@ -39,7 +39,6 @@ from fluctara.api.v1 import notifications
 from fluctara.db import engine as engine_mod
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
-from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 ALICE = "alice_isolation"
@@ -258,17 +257,17 @@ def test_therapy_profile_patch_reads_token_user_not_path(alice: TestClient) -> N
 
 
 def test_privacy_withdraw_reads_token_user_not_path(
-    alice: TestClient, monkeypatch: pytest.MonkeyPatch
+    alice: TestClient,
 ) -> None:
+    purpose = "PUR-MAIL-OPTIONAL"
+    granted = alice.post(
+        "/api/v1/privacy/consent",
+        json={"purpose": purpose, "granted": True},
+    )
+    assert granted.status_code == 200
 
-    seen: list[tuple[str, str]] = []
-
-    def fake_withdraw(_self: object, user_id: str, purpose: str) -> bool:
-        seen.append((user_id, purpose))
-        return True
-
-    monkeypatch.setattr(ORMPrivacyStore, "withdraw_consent", fake_withdraw)
-
-    alice.post(f"/api/v1/privacy/consent/{BOB}/withdraw/marketing")
-
-    assert seen == [(ALICE, "marketing")]
+    withdrawn = alice.post(f"/api/v1/privacy/consent/{BOB}/withdraw/{purpose}")
+    assert withdrawn.status_code == 200
+    assert withdrawn.json()["withdrawn"] is True
+    current = {row["purpose_id"]: row for row in alice.get("/api/v1/privacy/consent").json()}
+    assert current[purpose]["granted"] is False

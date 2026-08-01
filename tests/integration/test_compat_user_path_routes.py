@@ -20,7 +20,6 @@ from fluctara.api.v1 import notifications
 from fluctara.db import engine as engine_mod
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
-from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -219,18 +218,17 @@ def test_analytics_insight_dismiss_supports_explicit_user_path(
 
 
 def test_privacy_withdraw_supports_explicit_user_path(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
 ) -> None:
+    purpose = "PUR-MAIL-OPTIONAL"
+    granted = client.post(
+        "/api/v1/privacy/consent",
+        json={"purpose": purpose, "granted": True},
+    )
+    assert granted.status_code == 200
 
-    captured: dict[str, tuple[str, str]] = {}
-
-    def fake_withdraw(_self: object, user_id: str, purpose: str) -> bool:
-        captured["args"] = (user_id, purpose)
-        return True
-
-    monkeypatch.setattr(ORMPrivacyStore, "withdraw_consent", fake_withdraw)
-
-    withdrawn = client.post("/api/v1/privacy/consent/test_user/withdraw/marketing")
+    withdrawn = client.post(f"/api/v1/privacy/consent/test_user/withdraw/{purpose}")
     assert withdrawn.status_code == 200
     assert withdrawn.json()["withdrawn"] is True
-    assert captured["args"] == ("test_user", "marketing")
+    current = {row["purpose_id"]: row for row in client.get("/api/v1/privacy/consent").json()}
+    assert current[purpose]["granted"] is False

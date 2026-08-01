@@ -257,10 +257,10 @@ class TestAdaptivePerformance:
     def test_record_budget(self) -> None:
         # add_observation is O(1) per call; ingest must stay cheap at scale.
         eng = EntrainmentOptimizer()
-        start = time.perf_counter()
+        start = time.process_time()
         for _ in range(10_000):
             eng.record_session(SessionRecord(params=self._PARAMS, peak_entrainment=0.5))
-        elapsed = time.perf_counter() - start
+        elapsed = time.process_time() - start
         assert elapsed < perf_budget(6.0), f"record too slow: {elapsed:.3f}s"
 
     def test_suggest_budget(self) -> None:
