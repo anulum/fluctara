@@ -227,6 +227,43 @@ later use of the same raw subject receives a new pseudonym. Whole-graph
 revisions bind the previous digest and an HMAC-authenticated chain head, making
 mutation, insertion, reordering, deletion and truncation detectable.
 
+Normalized Programme Catalogue
+------------------------------
+
+The programme catalogue uses dedicated normalized tables rather than
+``GenericStore``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Table
+     - Authority
+   * - ``programmes``
+     - Stable owner-scoped programme identity and optimistic aggregate revision.
+   * - ``programme_versions``
+     - Immutable canonical version content and SHA-256 digest.
+   * - ``programme_version_states``
+     - Append-only lifecycle, withdrawal, and supersession history.
+   * - ``programme_assets``
+     - Immutable digest-addressed masters, variants, artwork, and documents.
+   * - ``programme_skus``
+     - Local-only currency, integer minor amount, and tax metadata.
+   * - ``programme_collections``
+     - Stable collection identity and latest revision pointer.
+   * - ``programme_collection_revisions``
+     - Append-only ordered exact-version membership snapshots.
+   * - ``programme_audit_events``
+     - Owner-scoped SHA-256 predecessor-linked operator history.
+   * - ``programme_idempotency``
+     - Durable request digest and original response for mutation replay.
+
+Alembic revision ``c9d0e1f2a3b4`` creates and reversibly removes these nine
+tables. Optimistic conditional updates prevent two expected-revision writers
+from both succeeding. Unique owner/identity, owner/digest, and owner/key indexes
+close duplicate races. Historical versions and collection revisions are never
+deleted by a lifecycle transition.
+
 Migrations
 ----------
 

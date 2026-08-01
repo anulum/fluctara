@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.programme-catalogue.v1.schema.json",
+  "title": "Fluctara Programme Catalogue Export v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "programmes",
+    "versions",
+    "assets",
+    "skus",
+    "collections",
+    "audit",
+    "catalogue_sha256"
+  ],
+  "properties": {
+    "schema_id": {"const": "fluctara.programme-catalogue.v1"},
+    "programmes": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/programme"}
+    },
+    "versions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/programmeVersion"}
+    },
+    "assets": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/programmeAsset"}
+    },
+    "skus": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/programmeSku"}
+    },
+    "collections": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/programmeCollection"}
+    },
+    "audit": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/auditEvent"}
+    },
+    "catalogue_sha256": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "nullableIdentifier": {
+      "oneOf": [
+        {"$ref": "#/$defs/identifier"},
+        {"type": "null"}
+      ]
+    },
+    "programme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "programme_id",
+        "slug",
+        "title",
+        "revision",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "slug": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {"type": "string", "minLength": 1, "maxLength": 256},
+        "revision": {"type": "integer", "minimum": 1},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "updated_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "programmeVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "programme_id",
+        "version",
+        "name",
+        "description",
+        "locales",
+        "compatibility",
+        "evidence_ceiling",
+        "supersedes_version",
+        "content_sha256",
+        "lifecycle",
+        "state_revision",
+        "superseded_by_version",
+        "created_at",
+        "state_changed_at"
+      ],
+      "properties": {
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "version": {"$ref": "#/$defs/identifier"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "description": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "locales": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2})?$"
+          }
+        },
+        "compatibility": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "evidence_ceiling": {
+          "enum": [
+            "technical_only",
+            "wellness_non_diagnostic",
+            "investigational_research"
+          ]
+        },
+        "supersedes_version": {"$ref": "#/$defs/nullableIdentifier"},
+        "content_sha256": {"$ref": "#/$defs/digest"},
+        "lifecycle": {"enum": ["draft", "active", "withdrawn", "superseded"]},
+        "state_revision": {"type": "integer", "minimum": 1},
+        "superseded_by_version": {"$ref": "#/$defs/nullableIdentifier"},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "state_changed_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "programmeAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "programme_id",
+        "version",
+        "role",
+        "artifact_sha256",
+        "media_type",
+        "byte_length",
+        "codec",
+        "locale",
+        "created_at"
+      ],
+      "properties": {
+        "asset_id": {"$ref": "#/$defs/identifier"},
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "version": {"$ref": "#/$defs/identifier"},
+        "role": {"enum": ["source_master", "encoded_variant", "artwork", "document"]},
+        "artifact_sha256": {"$ref": "#/$defs/digest"},
+        "media_type": {"type": "string", "minLength": 3, "maxLength": 128},
+        "byte_length": {"type": "integer", "minimum": 0},
+        "codec": {"$ref": "#/$defs/nullableIdentifier"},
+        "locale": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2})?$"
+            },
+            {"type": "null"}
+          ]
+        },
+        "created_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "programmeSku": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sku_id",
+        "programme_id",
+        "version",
+        "currency",
+        "unit_amount_minor",
+        "tax_behaviour",
+        "status",
+        "local_only",
+        "provider_product_created",
+        "provider_price_created",
+        "created_at"
+      ],
+      "properties": {
+        "sku_id": {"$ref": "#/$defs/identifier"},
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "version": {"$ref": "#/$defs/identifier"},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "unit_amount_minor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999999999
+        },
+        "tax_behaviour": {"enum": ["inclusive", "exclusive", "not_applicable"]},
+        "status": {"enum": ["local_draft", "withdrawn"]},
+        "local_only": {"const": true},
+        "provider_product_created": {"const": false},
+        "provider_price_created": {"const": false},
+        "created_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "collectionMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "programme_id", "version"],
+      "properties": {
+        "position": {"type": "integer", "minimum": 1},
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "version": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "programmeCollection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collection_id",
+        "slug",
+        "title",
+        "revision",
+        "members",
+        "members_sha256",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "collection_id": {"$ref": "#/$defs/identifier"},
+        "slug": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {"type": "string", "minLength": 1, "maxLength": 256},
+        "revision": {"type": "integer", "minimum": 1},
+        "members": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {"$ref": "#/$defs/collectionMember"}
+        },
+        "members_sha256": {"$ref": "#/$defs/digest"},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "updated_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "auditEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "event_id",
+        "operator_id",
+        "action",
+        "entity_kind",
+        "entity_id",
+        "idempotency_key",
+        "resulting_revision",
+        "occurred_at",
+        "previous_event_sha256",
+        "event_sha256"
+      ],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 1},
+        "event_id": {"$ref": "#/$defs/identifier"},
+        "operator_id": {"$ref": "#/$defs/identifier"},
+        "action": {"$ref": "#/$defs/identifier"},
+        "entity_kind": {"$ref": "#/$defs/identifier"},
+        "entity_id": {"$ref": "#/$defs/identifier"},
+        "idempotency_key": {
+          "allOf": [
+            {"$ref": "#/$defs/identifier"},
+            {"minLength": 8}
+          ]
+        },
+        "resulting_revision": {"type": "integer", "minimum": 1},
+        "occurred_at": {"$ref": "#/$defs/timestamp"},
+        "previous_event_sha256": {
+          "oneOf": [
+            {"$ref": "#/$defs/digest"},
+            {"type": "null"}
+          ]
+        },
+        "event_sha256": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

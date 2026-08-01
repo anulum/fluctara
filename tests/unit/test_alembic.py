@@ -37,6 +37,15 @@ def test_upgrade_creates_tables() -> None:
     assert "notification_escalation_policies" in tables
     assert "qualification_claims" in tables
     assert "qualification_audit_events" in tables
+    assert "programmes" in tables
+    assert "programme_versions" in tables
+    assert "programme_version_states" in tables
+    assert "programme_assets" in tables
+    assert "programme_skus" in tables
+    assert "programme_collections" in tables
+    assert "programme_collection_revisions" in tables
+    assert "programme_audit_events" in tables
+    assert "programme_idempotency" in tables
     assert "alembic_version" in tables
 
 
@@ -172,3 +181,47 @@ def test_qualification_registry_migration_is_reversible() -> None:
     assert "qualification_claims" not in tables
     assert "qualification_audit_events" not in tables
     assert "users" in tables
+
+
+def test_programme_catalogue_migration_is_reversible() -> None:
+    """The catalogue revision creates and cleanly removes its normalized tables."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(cfg, "b8c9d0e1f2a3")
+    engine = create_engine(db_url)
+    assert "programmes" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    assert {
+        "programmes",
+        "programme_versions",
+        "programme_version_states",
+        "programme_assets",
+        "programme_skus",
+        "programme_collections",
+        "programme_collection_revisions",
+        "programme_audit_events",
+        "programme_idempotency",
+    } <= tables
+    assert "uq_programme_owner_id" in {item["name"] for item in inspector.get_indexes("programmes")}
+    assert "uq_programme_idempotency_owner_key" in {
+        item["name"] for item in inspector.get_indexes("programme_idempotency")
+    }
+    engine.dispose()
+
+    command.downgrade(cfg, "b8c9d0e1f2a3")
+    engine = create_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+    assert "programmes" not in tables
+    assert "programme_idempotency" not in tables
+    assert "qualification_claims" in tables

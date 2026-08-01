@@ -66,6 +66,19 @@ stores immutable owner-scoped versions and hash-chained operator events in the
 dedicated qualification tables. Capability discovery remains an input and
 never promotes connection to qualification.
 
+Programme Catalogue
+-------------------
+
+``fluctara.contracts.programme_catalogue`` owns the strict stable identity,
+immutable version, lifecycle, asset, local SKU, collection, audit, and export
+records. ``fluctara.programmes.store`` persists normalized owner-scoped state,
+durable idempotency results, optimistic revisions, append-only version and
+membership histories, and a hash-chained mutation trail.
+
+``fluctara.api.v1.programmes`` exposes authenticated owner reads and
+operator-only mutations. A local SKU is metadata only: it cannot represent a
+provider product, provider price, order, payment, entitlement, or publication.
+
 Protocol Package Compiler
 -------------------------
 

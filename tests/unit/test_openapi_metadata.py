@@ -137,3 +137,20 @@ def test_no_duplicate_operation_ids() -> None:
         create_app().openapi()
     duplicates = [w for w in caught if "Duplicate Operation ID" in str(w.message)]
     assert not duplicates, [str(w.message) for w in duplicates]
+
+
+def test_programme_catalogue_openapi_surface_is_explicit(app: FastAPI) -> None:
+    """The generated document exposes the real owner/operator catalogue contract."""
+
+    document = app.openapi()
+    paths = document["paths"]
+    assert "/api/v1/programmes" in paths
+    assert "/api/v1/programmes/{programme_id}/versions" in paths
+    assert "/api/v1/programmes/{programme_id}/versions/{version}/transitions" in paths
+    assert "/api/v1/programmes/collections/{collection_id}/members" in paths
+    assert "/api/v1/programmes/export" in paths
+    schemas = document["components"]["schemas"]
+    sku = schemas["ProgrammeSku"]
+    assert sku["properties"]["local_only"]["const"] is True
+    assert sku["properties"]["provider_product_created"]["const"] is False
+    assert sku["properties"]["provider_price_created"]["const"] is False

@@ -1,0 +1,152 @@
+{
+  "programme_create": {
+    "idempotency_key": "programme.create.fixture.1",
+    "programme_id": "programme.alpha",
+    "slug": "alpha-focus",
+    "title": "Alpha Focus"
+  },
+  "version_create": {
+    "idempotency_key": "programme.version.fixture.1",
+    "expected_revision": 1,
+    "version": "1.0.0",
+    "name": "Alpha Focus One",
+    "description": "A local technical programme record with no efficacy claim.",
+    "locales": [
+      "de-CH",
+      "en-US"
+    ],
+    "compatibility": [
+      "audio.stereo",
+      "fluctara.desktop"
+    ],
+    "evidence_ceiling": "technical_only",
+    "supersedes_version": null
+  },
+  "asset_create": {
+    "idempotency_key": "programme.asset.fixture.1",
+    "expected_revision": 3,
+    "asset_id": "asset.alpha.master",
+    "version": "1.0.0",
+    "role": "source_master",
+    "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "audio/wav",
+    "byte_length": 48000000,
+    "codec": null,
+    "locale": null
+  },
+  "sku_create": {
+    "idempotency_key": "programme.sku.fixture.1",
+    "expected_revision": 4,
+    "sku_id": "sku.alpha.chf",
+    "version": "1.0.0",
+    "currency": "CHF",
+    "unit_amount_minor": 1900,
+    "tax_behaviour": "inclusive"
+  },
+  "collection_create": {
+    "idempotency_key": "programme.collection.fixture.1",
+    "collection_id": "collection.alpha",
+    "slug": "alpha-collection",
+    "title": "Alpha Collection"
+  },
+  "export": {
+    "schema_id": "fluctara.programme-catalogue.v1",
+    "programmes": [
+      {
+        "programme_id": "programme.alpha",
+        "slug": "alpha-focus",
+        "title": "Alpha Focus",
+        "revision": 5,
+        "created_at": "2026-08-01T00:00:00Z",
+        "updated_at": "2026-08-01T00:04:00Z"
+      }
+    ],
+    "versions": [
+      {
+        "programme_id": "programme.alpha",
+        "version": "1.0.0",
+        "name": "Alpha Focus One",
+        "description": "A local technical programme record with no efficacy claim.",
+        "locales": [
+          "de-CH",
+          "en-US"
+        ],
+        "compatibility": [
+          "audio.stereo",
+          "fluctara.desktop"
+        ],
+        "evidence_ceiling": "technical_only",
+        "supersedes_version": null,
+        "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "lifecycle": "active",
+        "state_revision": 2,
+        "superseded_by_version": null,
+        "created_at": "2026-08-01T00:01:00Z",
+        "state_changed_at": "2026-08-01T00:02:00Z"
+      }
+    ],
+    "assets": [
+      {
+        "asset_id": "asset.alpha.master",
+        "programme_id": "programme.alpha",
+        "version": "1.0.0",
+        "role": "source_master",
+        "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_type": "audio/wav",
+        "byte_length": 48000000,
+        "codec": null,
+        "locale": null,
+        "created_at": "2026-08-01T00:03:00Z"
+      }
+    ],
+    "skus": [
+      {
+        "sku_id": "sku.alpha.chf",
+        "programme_id": "programme.alpha",
+        "version": "1.0.0",
+        "currency": "CHF",
+        "unit_amount_minor": 1900,
+        "tax_behaviour": "inclusive",
+        "status": "local_draft",
+        "local_only": true,
+        "provider_product_created": false,
+        "provider_price_created": false,
+        "created_at": "2026-08-01T00:04:00Z"
+      }
+    ],
+    "collections": [
+      {
+        "collection_id": "collection.alpha",
+        "slug": "alpha-collection",
+        "title": "Alpha Collection",
+        "revision": 2,
+        "members": [
+          {
+            "position": 1,
+            "programme_id": "programme.alpha",
+            "version": "1.0.0"
+          }
+        ],
+        "members_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "created_at": "2026-08-01T00:05:00Z",
+        "updated_at": "2026-08-01T00:06:00Z"
+      }
+    ],
+    "audit": [
+      {
+        "sequence": 1,
+        "event_id": "catalogue-event-fixture-1",
+        "operator_id": "operator.fixture",
+        "action": "programme.create",
+        "entity_kind": "programme",
+        "entity_id": "programme.alpha",
+        "idempotency_key": "programme.create.fixture.1",
+        "resulting_revision": 1,
+        "occurred_at": "2026-08-01T00:00:00Z",
+        "previous_event_sha256": null,
+        "event_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    ],
+    "catalogue_sha256": "518d65c295068359958cd3bf1c69f021edfd7ca270fd33121eba402efa221ebf"
+  }
+}
