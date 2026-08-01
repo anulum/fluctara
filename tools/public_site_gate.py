@@ -82,6 +82,7 @@ ALLOWED_EXTERNAL_HOSTS = {
 BYTE_BUDGETS = {
     "index.html": 45_000,
     "css/main.css": 60_000,
+    "js/boot.js": 500,
     "js/main.js": 20_000,
 }
 
@@ -374,14 +375,13 @@ def validate_catalogue_page(
     return errors
 
 
-def validate_landing(parser: SiteParser, html: str, css: str, js: str) -> list[str]:
+def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: str) -> list[str]:
     errors = validate_strict_page(
         "index.html",
         parser,
         html,
         "https://fluctara.com/",
         generated_marker=None,
-        enforce_hreflang=False,
     )
     missing_sections = sorted(REQUIRED_SECTIONS - parser.section_ids)
     if missing_sections:
@@ -419,8 +419,14 @@ def validate_landing(parser: SiteParser, html: str, css: str, js: str) -> list[s
     if "prefers-reduced-motion: reduce" not in css:
         errors.append("reduced-motion stylesheet is missing")
     network_primitives = ("fetch(", "sendBeacon", "XMLHttpRequest", "WebSocket")
-    if any(primitive in js for primitive in network_primitives):
+    if any(primitive in boot_js or primitive in js for primitive in network_primitives):
         errors.append("landing JavaScript contains a network telemetry primitive")
+    if "classList.remove('no-js')" not in boot_js or "classList.add('js-enabled')" not in boot_js:
+        errors.append("pre-paint no-JS boot contract is missing")
+    boot_position = html.find('src="js/boot.js"')
+    style_position = html.find('rel="stylesheet"')
+    if boot_position < 0 or style_position < 0 or boot_position > style_position:
+        errors.append("pre-paint boot script must load before the landing stylesheet")
     if "fluctara:conversion" not in js or "data-conversion" not in html:
         errors.append("consent-safe conversion event seam is missing")
     return errors
@@ -430,19 +436,21 @@ def validate(site_root: Path) -> list[str]:
     errors: list[str] = []
     index = site_root / "index.html"
     css_path = site_root / "css/main.css"
+    boot_js_path = site_root / "js/boot.js"
     js_path = site_root / "js/main.js"
     required_routes = (
         site_root / "programmes/index.html",
         site_root / "collections/index.html",
         site_root / "evidence/index.html",
     )
-    for path in (index, css_path, js_path, *required_routes):
+    for path in (index, css_path, boot_js_path, js_path, *required_routes):
         if not path.is_file():
             errors.append(f"missing required file: {path}")
     if errors:
         return errors
 
     css = css_path.read_text(encoding="utf-8")
+    boot_js = boot_js_path.read_text(encoding="utf-8")
     js = js_path.read_text(encoding="utf-8")
     html_paths = sorted(
         path for path in site_root.rglob("*.html") if not path.name.startswith("google")
@@ -458,7 +466,7 @@ def validate(site_root: Path) -> list[str]:
         page_html[resolved] = html
         relative = path.relative_to(site_root).as_posix()
         if relative == "index.html":
-            errors.extend(validate_landing(parser, html, css, js))
+            errors.extend(validate_landing(parser, html, css, boot_js, js))
         elif relative.startswith(("programmes/", "collections/")):
             errors.extend(validate_catalogue_page(site_root, path, parser, html))
         elif relative.startswith("evidence/"):

@@ -1,0 +1,424 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — deterministic public SEO and indexability gate
+"""Build and validate the public site's technical SEO projection."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import struct
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path
+
+BASE_URL = "https://fluctara.com"
+INDEX_ROBOTS = "index,follow,max-image-preview:large"
+NOINDEX_ROBOTS = "noindex,follow"
+SOCIAL_IMAGE = f"{BASE_URL}/assets/screenshot.png"
+SOCIAL_IMAGE_ALT = "Fluctara public site preview"
+SOCIAL_IMAGE_WIDTH = 1521
+SOCIAL_IMAGE_HEIGHT = 1141
+VERIFICATION_FILE = re.compile(r"google[0-9a-f]+\.html")
+NOINDEX_PAGES = {"404.html", "privacy-policy.html", "terms.html"}
+ROBOTS = f"""User-agent: *
+Allow: /
+Disallow: /data/
+
+Sitemap: {BASE_URL}/sitemap.xml
+"""
+
+
+class SEOError(ValueError):
+    """Raised when the public SEO projection is inconsistent."""
+
+
+class MetadataParser(HTMLParser):
+    """Collect metadata needed for deterministic indexability checks."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.html_lang = ""
+        self.titles: list[str] = []
+        self.meta_names: defaultdict[str, list[str]] = defaultdict(list)
+        self.meta_properties: defaultdict[str, list[str]] = defaultdict(list)
+        self.canonicals: list[str] = []
+        self.hreflangs: list[tuple[str, str]] = []
+        self.itemtypes: list[str] = []
+        self.links: list[str] = []
+        self.scripts: list[tuple[str, bool]] = []
+        self.h1_count = 0
+        self.meta_refresh = False
+        self._title_parts: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {name.lower(): value or "" for name, value in attrs}
+        if tag == "html":
+            self.html_lang = values.get("lang", "")
+        elif tag == "title":
+            self._title_parts = []
+        elif tag == "h1":
+            self.h1_count += 1
+        elif tag == "meta":
+            name = values.get("name", "").lower()
+            property_name = values.get("property", "").lower()
+            if name:
+                self.meta_names[name].append(values.get("content", ""))
+            if property_name:
+                self.meta_properties[property_name].append(values.get("content", ""))
+            if values.get("http-equiv", "").lower() == "refresh":
+                self.meta_refresh = True
+        elif tag == "link":
+            rel = set(values.get("rel", "").lower().split())
+            if "canonical" in rel:
+                self.canonicals.append(values.get("href", ""))
+            if "alternate" in rel and values.get("hreflang"):
+                self.hreflangs.append((values["hreflang"], values.get("href", "")))
+        elif tag == "a":
+            self.links.append(values.get("href", ""))
+        elif tag == "script" and values.get("src"):
+            self.scripts.append((values["src"], "defer" in values))
+        if values.get("itemtype"):
+            self.itemtypes.append(values["itemtype"])
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "title" and self._title_parts is not None:
+            self.titles.append(" ".join(" ".join(self._title_parts).split()))
+            self._title_parts = None
+
+    def handle_data(self, data: str) -> None:
+        if self._title_parts is not None:
+            self._title_parts.append(data)
+
+
+@dataclass(frozen=True)
+class PageRecord:
+    """Validated metadata for one ordinary public HTML page."""
+
+    relative: str
+    canonical: str | None
+    title: str
+    description: str
+    indexable: bool
+
+
+def public_path(relative: str) -> str:
+    """Map a deploy-tree HTML path to its public URL path."""
+
+    if relative == "index.html":
+        return "/"
+    if relative.endswith("/index.html"):
+        return f"/{relative.removesuffix('index.html')}"
+    return f"/{relative}"
+
+
+def one(values: list[str], field: str, relative: str) -> str:
+    """Return one required metadata value or fail with path context."""
+
+    if len(values) != 1 or not values[0].strip():
+        raise SEOError(f"{relative}: {field} must appear exactly once")
+    return values[0].strip()
+
+
+def parse_page(path: Path) -> MetadataParser:
+    """Parse one HTML document."""
+
+    parser = MetadataParser()
+    parser.feed(path.read_text(encoding="utf-8"))
+    return parser
+
+
+def validate_social(parser: MetadataParser, relative: str, canonical: str) -> None:
+    """Require complete and truthful Open Graph and Twitter metadata."""
+
+    title = one(parser.titles, "title", relative)
+    one(parser.meta_names["description"], "description", relative)
+    open_graph_description = one(
+        parser.meta_properties["og:description"], "og:description", relative
+    )
+    twitter_description = one(
+        parser.meta_names["twitter:description"], "twitter:description", relative
+    )
+    if len(open_graph_description) > 200 or len(twitter_description) > 200:
+        raise SEOError(f"{relative}: social description exceeds 200 characters")
+    expected_properties = {
+        "og:type": "website",
+        "og:title": title,
+        "og:url": canonical,
+        "og:image": SOCIAL_IMAGE,
+        "og:image:width": str(SOCIAL_IMAGE_WIDTH),
+        "og:image:height": str(SOCIAL_IMAGE_HEIGHT),
+        "og:image:alt": SOCIAL_IMAGE_ALT,
+        "og:locale": "en_GB",
+        "og:site_name": "Fluctara",
+    }
+    for field, expected in expected_properties.items():
+        if one(parser.meta_properties[field], field, relative) != expected:
+            raise SEOError(f"{relative}: {field} must equal {expected!r}")
+    expected_names = {
+        "twitter:card": "summary_large_image",
+        "twitter:title": title,
+        "twitter:image": SOCIAL_IMAGE,
+        "twitter:image:alt": SOCIAL_IMAGE_ALT,
+    }
+    for field, expected in expected_names.items():
+        if one(parser.meta_names[field], field, relative) != expected:
+            raise SEOError(f"{relative}: {field} must equal {expected!r}")
+
+
+def validate_page(site: Path, path: Path) -> PageRecord:
+    """Validate one non-verification page and return its indexability record."""
+
+    relative = path.relative_to(site).as_posix()
+    parser = parse_page(path)
+    if parser.html_lang != "en-GB":
+        raise SEOError(f"{relative}: html lang must be en-GB")
+    if parser.h1_count != 1:
+        raise SEOError(f"{relative}: expected one h1, found {parser.h1_count}")
+    if parser.meta_refresh:
+        raise SEOError(f"{relative}: meta refresh and soft redirects are forbidden")
+    if any("?page=" in href.lower() for href in parser.links):
+        raise SEOError(f"{relative}: ungoverned pagination URL detected")
+
+    title = one(parser.titles, "title", relative)
+    description = one(parser.meta_names["description"], "description", relative)
+    if len(title) > 70:
+        raise SEOError(f"{relative}: title exceeds 70 characters")
+    if len(description) > 180:
+        raise SEOError(f"{relative}: description exceeds 180 characters")
+
+    expected_indexable = relative not in NOINDEX_PAGES
+    robots = one(parser.meta_names["robots"], "robots", relative)
+    expected_robots = INDEX_ROBOTS if expected_indexable else NOINDEX_ROBOTS
+    if robots != expected_robots:
+        raise SEOError(f"{relative}: robots must equal {expected_robots!r}")
+
+    if relative == "404.html":
+        if parser.canonicals or parser.hreflangs or parser.itemtypes:
+            raise SEOError("404.html: canonical, hreflang, and structured data are forbidden")
+        return PageRecord(relative, None, title, description, False)
+
+    canonical = f"{BASE_URL}{public_path(relative)}"
+    if expected_indexable:
+        if parser.canonicals != [canonical]:
+            raise SEOError(f"{relative}: canonical must be exactly {canonical}")
+        expected_hreflang = {("en-GB", canonical), ("x-default", canonical)}
+        if len(parser.hreflangs) != 2 or set(parser.hreflangs) != expected_hreflang:
+            raise SEOError(f"{relative}: hreflang must self-reference en-GB and x-default")
+        script_contract = [(Path(source).name, deferred) for source, deferred in parser.scripts]
+        if script_contract != [("boot.js", False), ("main.js", True)]:
+            raise SEOError(f"{relative}: scripts must be synchronous boot.js then deferred main.js")
+    elif parser.canonicals or parser.hreflangs or parser.itemtypes:
+        raise SEOError(
+            f"{relative}: draft noindex page cannot carry canonical, hreflang, or schema"
+        )
+    validate_social(parser, relative, canonical)
+    return PageRecord(
+        relative,
+        canonical if expected_indexable else None,
+        title,
+        description,
+        expected_indexable,
+    )
+
+
+def validate_social_image(site: Path) -> None:
+    """Require the declared PNG dimensions to match the deployed image."""
+
+    path = site / "assets/screenshot.png"
+    header = path.read_bytes()[:24]
+    if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+        raise SEOError("assets/screenshot.png: expected a PNG with an IHDR header")
+    width, height = struct.unpack(">II", header[16:24])
+    if (width, height) != (SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT):
+        raise SEOError(
+            f"assets/screenshot.png: declared social dimensions do not match {width}x{height}"
+        )
+
+
+def inventory(site: Path) -> list[PageRecord]:
+    """Validate all HTML metadata and return ordinary page records."""
+
+    validate_social_image(site)
+    records: list[PageRecord] = []
+    for path in sorted(site.rglob("*.html")):
+        relative = path.relative_to(site).as_posix()
+        if VERIFICATION_FILE.fullmatch(relative):
+            expected = f"google-site-verification: {relative}\n"
+            if path.read_text(encoding="utf-8") != expected:
+                raise SEOError(f"{relative}: malformed verification file")
+            continue
+        records.append(validate_page(site, path))
+
+    indexable = [record for record in records if record.indexable]
+    for field in ("canonical", "title", "description"):
+        values = [getattr(record, field) for record in indexable]
+        duplicates = sorted(value for value, count in Counter(values).items() if count > 1)
+        if duplicates:
+            raise SEOError(f"duplicate indexable {field}: {duplicates}")
+    return records
+
+
+def render_sitemap(records: list[PageRecord]) -> str:
+    """Render only exact canonical URLs for indexable public pages."""
+
+    urls = sorted(
+        (record.canonical for record in records if record.indexable and record.canonical),
+        key=lambda url: (url != f"{BASE_URL}/", url),
+    )
+    entries = "\n".join(f"  <url><loc>{url}</loc></url>" for url in urls)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{entries}\n"
+        "</urlset>\n"
+    )
+
+
+def build(site: Path) -> list[PageRecord]:
+    """Write deterministic robots and sitemap artifacts."""
+
+    records = inventory(site)
+    (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
+    (site / "sitemap.xml").write_text(render_sitemap(records), encoding="utf-8")
+    return records
+
+
+def validate(site: Path) -> list[PageRecord]:
+    """Validate metadata and exact generated SEO artifacts."""
+
+    records = inventory(site)
+    if (site / "robots.txt").read_text(encoding="utf-8") != ROBOTS:
+        raise SEOError("robots.txt differs from the governed projection")
+    expected_sitemap = render_sitemap(records)
+    if (site / "sitemap.xml").read_text(encoding="utf-8") != expected_sitemap:
+        raise SEOError("sitemap.xml differs from indexable canonical routes")
+    return records
+
+
+def replace_once(path: Path, old: str, new: str) -> None:
+    """Replace one exact fixture fragment."""
+
+    content = path.read_text(encoding="utf-8")
+    if content.count(old) != 1:
+        raise SEOError(f"self-test fixture drift in {path.name}: {old!r}")
+    path.write_text(content.replace(old, new), encoding="utf-8")
+
+
+def write_fixture(path: Path, content: str) -> None:
+    """Write one complete negative-control fixture."""
+
+    path.write_text(content, encoding="utf-8")
+
+
+def self_test(site: Path) -> int:
+    """Exercise deterministic positive and fail-closed negative controls."""
+
+    validate(site)
+    controls: list[tuple[str, Callable[[Path], None]]] = [
+        (
+            "robots drift",
+            lambda root: write_fixture(root / "robots.txt", "User-agent: *\n"),
+        ),
+        (
+            "sitemap omission",
+            lambda root: write_fixture(
+                root / "sitemap.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n',
+            ),
+        ),
+        (
+            "duplicate title",
+            lambda root: replace_once(
+                root / "evidence/index.html",
+                "<title>Evidence Lens — Fluctara</title>",
+                "<title>Programmes — Fluctara</title>",
+            ),
+        ),
+        (
+            "social dimension mismatch",
+            lambda root: replace_once(
+                root / "index.html",
+                '<meta property="og:image:width" content="1521">',
+                '<meta property="og:image:width" content="1200">',
+            ),
+        ),
+        (
+            "draft structured data",
+            lambda root: replace_once(
+                root / "privacy-policy.html",
+                '<article class="legal">',
+                '<article class="legal" itemscope itemtype="https://schema.org/WebPage">',
+            ),
+        ),
+        (
+            "soft redirect",
+            lambda root: replace_once(
+                root / "404.html",
+                '<meta name="robots" content="noindex,follow">',
+                '<meta name="robots" content="noindex,follow">\n'
+                '  <meta http-equiv="refresh" content="0; url=/">',
+            ),
+        ),
+        (
+            "canonical conflict",
+            lambda root: replace_once(
+                root / "programmes/index.html",
+                '<link rel="canonical" href="https://fluctara.com/programmes/">',
+                '<link rel="canonical" href="https://fluctara.com/collections/">',
+            ),
+        ),
+    ]
+    with tempfile.TemporaryDirectory(prefix="fluctara-public-seo-") as temporary:
+        temporary_root = Path(temporary)
+        for index, (label, mutate) in enumerate(controls):
+            fixture = temporary_root / str(index)
+            shutil.copytree(site, fixture)
+            mutate(fixture)
+            try:
+                validate(fixture)
+            except SEOError:
+                continue
+            raise SEOError(f"negative control did not fail closed: {label}")
+    print(f"public-seo-self-test: PASS ({len(controls)} negative controls)")
+    return len(controls)
+
+
+def main() -> int:
+    """Run the public SEO build, validation, or self-test command."""
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    for command in ("build", "validate", "self-test"):
+        sub = subparsers.add_parser(command)
+        sub.add_argument("--site", type=Path, required=True)
+    args = parser.parse_args()
+    site = args.site.resolve()
+    try:
+        if args.command == "build":
+            records = build(site)
+        elif args.command == "validate":
+            records = validate(site)
+        else:
+            self_test(site)
+            return 0
+        indexable = sum(record.indexable for record in records)
+        print(f"public-seo-{args.command}: PASS ({indexable} indexable routes)")
+        return 0
+    except (OSError, SEOError) as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

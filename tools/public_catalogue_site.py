@@ -346,15 +346,25 @@ def page_head(title: str, description: str, canonical: str, depth: int) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <script src="{prefix}js/boot.js"></script>
   <title>{escape(title)}</title>
   <meta name="description" content="{escape(description, quote=True)}">
+  <meta name="robots" content="index,follow,max-image-preview:large">
   <meta property="og:type" content="website">
   <meta property="og:title" content="{escape(title, quote=True)}">
   <meta property="og:description" content="{escape(description, quote=True)}">
   <meta property="og:url" content="{escape(canonical, quote=True)}">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1521">
+  <meta property="og:image:height" content="1141">
+  <meta property="og:image:alt" content="Fluctara public site preview">
   <meta property="og:locale" content="en_GB">
+  <meta property="og:site_name" content="Fluctara">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{escape(title, quote=True)}">
+  <meta name="twitter:description" content="{escape(description, quote=True)}">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:image:alt" content="Fluctara public site preview">
   <link rel="canonical" href="{escape(canonical, quote=True)}">
   <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">
   <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">

@@ -2,9 +2,6 @@
 (function () {
   'use strict';
 
-  document.documentElement.classList.remove('no-js');
-  document.documentElement.classList.add('js-enabled');
-
   var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var navHeight = 64;
 
