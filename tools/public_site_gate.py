@@ -76,6 +76,8 @@ ALLOWED_EXTERNAL_HOSTS = {
     "app.fluctara.com",
     "fluctara.com",
     "orcid.org",
+    "www.anulum.li",
+    "www.gnu.org",
 }
 BYTE_BUDGETS = {
     "index.html": 45_000,
@@ -100,7 +102,13 @@ class SiteParser(HTMLParser):
         self.csp = ""
         self.html_lang = ""
         self.primary_conversions: list[str] = []
+        self.conversions: list[str] = []
         self.status_labels: set[str] = set()
+        self.canonical: list[str] = []
+        self.hreflangs: list[tuple[str, str]] = []
+        self.itemtypes: list[str] = []
+        self.itemprops: list[str] = []
+        self.text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {name: value or "" for name, value in attrs}
@@ -118,6 +126,16 @@ class SiteParser(HTMLParser):
             classes = set(values.get("class", "").split())
             if "btn-primary" in classes:
                 self.primary_conversions.append(values.get("data-conversion", ""))
+        if values.get("data-conversion"):
+            self.conversions.append(values["data-conversion"])
+        if values.get("itemtype"):
+            self.itemtypes.append(values["itemtype"])
+        if values.get("itemprop"):
+            self.itemprops.extend(values["itemprop"].split())
+        if tag == "link" and values.get("rel") == "canonical":
+            self.canonical.append(values.get("href", ""))
+        if tag == "link" and values.get("rel") == "alternate" and values.get("hreflang"):
+            self.hreflangs.append((values["hreflang"], values.get("href", "")))
         resource_link = tag == "link" and values.get("rel") in {
             "icon",
             "preload",
@@ -144,6 +162,11 @@ class SiteParser(HTMLParser):
         if "status-pill" in classes:
             self.status_labels.update(classes - {"status-pill"})
 
+    def handle_data(self, data: str) -> None:
+        stripped = data.strip()
+        if stripped:
+            self.text.append(stripped)
+
 
 def local_target(site_root: Path, source: Path, href: str) -> Path | None:
     parsed = urlparse(href)
@@ -158,91 +181,135 @@ def local_target(site_root: Path, source: Path, href: str) -> Path | None:
     return target.resolve()
 
 
-def validate(site_root: Path) -> list[str]:
+def public_path(site_root: Path, path: Path) -> str:
+    relative = path.relative_to(site_root).as_posix()
+    if relative == "index.html":
+        return "/"
+    if relative.endswith("/index.html"):
+        return f"/{relative.removesuffix('index.html')}"
+    return f"/{relative}"
+
+
+def validate_page_basics(relative: str, parser: SiteParser) -> list[str]:
     errors: list[str] = []
-    index = site_root / "index.html"
-    css_path = site_root / "css/main.css"
-    js_path = site_root / "js/main.js"
-    for path in (index, css_path, js_path):
-        if not path.is_file():
-            errors.append(f"missing required file: {path}")
-    if errors:
-        return errors
-
-    html = index.read_text(encoding="utf-8")
-    css = css_path.read_text(encoding="utf-8")
-    js = js_path.read_text(encoding="utf-8")
-    parser = SiteParser()
-    parser.feed(html)
-
     duplicates = sorted(name for name, count in Counter(parser.ids).items() if count > 1)
     if duplicates:
-        errors.append(f"duplicate ids: {', '.join(duplicates)}")
-    missing_sections = sorted(REQUIRED_SECTIONS - parser.section_ids)
-    if missing_sections:
-        errors.append(f"missing landing sections: {', '.join(missing_sections)}")
-    missing_legacy = sorted(LEGACY_IDS - set(parser.ids))
-    if missing_legacy:
-        errors.append(f"missing legacy ids: {', '.join(missing_legacy)}")
-    if parser.html_lang != "en-GB":
-        errors.append(f"html lang must be en-GB, found {parser.html_lang!r}")
-    if parser.h1_count != 1:
-        errors.append(f"expected one h1, found {parser.h1_count}")
-    if parser.inline_scripts:
-        errors.append(f"inline scripts are forbidden, found {parser.inline_scripts}")
-    if parser.inline_styles:
-        errors.append(f"inline styles are forbidden, found {parser.inline_styles}")
-    if parser.inline_handlers:
-        errors.append(f"inline event handlers are forbidden: {parser.inline_handlers}")
+        errors.append(f"{relative}: duplicate ids: {', '.join(duplicates)}")
     if parser.images_without_alt:
-        errors.append(f"images without alt: {parser.images_without_alt}")
+        errors.append(f"{relative}: images without alt: {parser.images_without_alt}")
     if parser.buttons_without_type:
-        errors.append(f"buttons without explicit type: {parser.buttons_without_type}")
+        errors.append(f"{relative}: buttons without explicit type: {parser.buttons_without_type}")
+    return errors
 
+
+def validate_strict_page(
+    relative: str,
+    parser: SiteParser,
+    html: str,
+    canonical: str,
+    *,
+    generated: bool = True,
+    enforce_hreflang: bool = True,
+) -> list[str]:
+    errors = validate_page_basics(relative, parser)
+    if parser.html_lang != "en-GB":
+        errors.append(f"{relative}: html lang must be en-GB, found {parser.html_lang!r}")
+    if parser.h1_count != 1:
+        errors.append(f"{relative}: expected one h1, found {parser.h1_count}")
+    if parser.inline_scripts:
+        errors.append(f"{relative}: inline scripts are forbidden, found {parser.inline_scripts}")
+    if parser.inline_styles:
+        errors.append(f"{relative}: inline styles are forbidden, found {parser.inline_styles}")
+    if parser.inline_handlers:
+        errors.append(f"{relative}: inline event handlers are forbidden: {parser.inline_handlers}")
     csp_directives = {directive.strip() for directive in parser.csp.split(";") if directive.strip()}
     missing_csp = sorted(REQUIRED_CSP - csp_directives)
     if missing_csp:
-        errors.append(f"missing CSP directives: {', '.join(missing_csp)}")
+        errors.append(f"{relative}: missing CSP directives: {', '.join(missing_csp)}")
     if "'unsafe-inline'" in parser.csp or "'unsafe-eval'" in parser.csp:
-        errors.append("CSP contains an unsafe script/style source")
+        errors.append(f"{relative}: CSP contains an unsafe script/style source")
+    if parser.canonical != [canonical]:
+        errors.append(f"{relative}: canonical must be exactly {canonical}")
+    if enforce_hreflang:
+        expected_hreflangs = {("en-GB", canonical), ("x-default", canonical)}
+        if set(parser.hreflangs) != expected_hreflangs or len(parser.hreflangs) != 2:
+            errors.append(f"{relative}: en-GB and x-default hreflang must match canonical")
+    if generated and "generated-by: fluctara-public-catalogue-v1" not in html:
+        errors.append(f"{relative}: generated catalogue marker is missing")
+    if len(" ".join(parser.text)) < 160:
+        errors.append(f"{relative}: no-JS page content is unexpectedly sparse")
+    return errors
 
-    for href, attrs in parser.links:
-        if not href:
-            errors.append("empty link href")
-            continue
-        parsed = urlparse(href)
-        if href.startswith("#"):
-            fragment = unquote(parsed.fragment)
-            if fragment not in parser.ids:
-                errors.append(f"broken fragment link: {href}")
-        elif parsed.scheme in {"http", "https"}:
-            if parsed.hostname not in ALLOWED_EXTERNAL_HOSTS:
-                errors.append(f"unapproved external link host: {parsed.hostname}")
-            if attrs.get("target") == "_blank" and "noopener" not in attrs.get("rel", "").split():
-                errors.append(f"target=_blank missing rel=noopener: {href}")
-        elif parsed.scheme not in {"", "mailto"}:
-            errors.append(f"unapproved link scheme: {parsed.scheme}")
-        target = local_target(site_root, index, href)
-        if target is not None:
-            if not target.is_relative_to(site_root):
-                errors.append(f"local link escapes site root: {href}")
-            elif not target.is_file():
-                errors.append(f"missing local link target: {href}")
 
-    for resource in parser.resources:
-        parsed = urlparse(resource)
-        if parsed.scheme in {"http", "https"} or parsed.netloc:
-            errors.append(f"external page resource is forbidden: {resource}")
-            continue
-        target = local_target(site_root, index, resource)
-        if target is not None:
-            if not target.is_relative_to(site_root):
-                errors.append(f"local resource escapes site root: {resource}")
-            elif not target.is_file():
-                errors.append(f"missing local resource: {resource}")
+def validate_catalogue_page(
+    site_root: Path, path: Path, parser: SiteParser, html: str
+) -> list[str]:
+    relative = path.relative_to(site_root).as_posix()
+    canonical = f"https://fluctara.com{public_path(site_root, path)}"
+    errors = validate_strict_page(relative, parser, html, canonical)
+    itemtypes = Counter(parser.itemtypes)
+    if itemtypes["https://schema.org/BreadcrumbList"] != 1:
+        errors.append(f"{relative}: expected one BreadcrumbList")
+    prohibited = {
+        "https://schema.org/AggregateRating",
+        "https://schema.org/Review",
+    }
+    found_prohibited = sorted(prohibited & set(itemtypes))
+    if found_prohibited:
+        errors.append(f"{relative}: fake review structured data is forbidden: {found_prohibited}")
+    is_programme_detail = relative.startswith("programmes/") and relative != "programmes/index.html"
+    offer_count = itemtypes["https://schema.org/Offer"]
+    purchase_count = parser.conversions.count("purchase-programme")
+    if offer_count != purchase_count or offer_count > 1:
+        errors.append(f"{relative}: Offer and purchase CTA must be a one-to-one approved pair")
+    if is_programme_detail:
+        if itemtypes["https://schema.org/Product"] != 1:
+            errors.append(f"{relative}: expected one Product")
+        required_props = {"sku", "name", "description"}
+        missing_props = sorted(required_props - set(parser.itemprops))
+        if missing_props:
+            errors.append(f"{relative}: Product properties missing: {', '.join(missing_props)}")
+        required_copy = {
+            "exact programme details",
+            "duration",
+            "evidence status",
+            "app unlock",
+            "published formats",
+            "safety",
+            "accessibility",
+            "questions",
+            "contact support",
+        }
+        text = " ".join(parser.text).lower()
+        missing_copy = sorted(value for value in required_copy if value not in text)
+        if missing_copy:
+            errors.append(
+                f"{relative}: required programme facts missing: {', '.join(missing_copy)}"
+            )
+    elif itemtypes["https://schema.org/Product"] or offer_count or purchase_count:
+        errors.append(
+            f"{relative}: product commerce data is forbidden outside programme detail pages"
+        )
+    return errors
 
+
+def validate_landing(parser: SiteParser, html: str, css: str, js: str) -> list[str]:
+    errors = validate_strict_page(
+        "index.html",
+        parser,
+        html,
+        "https://fluctara.com/",
+        generated=False,
+        enforce_hreflang=False,
+    )
+    missing_sections = sorted(REQUIRED_SECTIONS - parser.section_ids)
+    if missing_sections:
+        errors.append(f"index.html: missing landing sections: {', '.join(missing_sections)}")
+    missing_legacy = sorted(LEGACY_IDS - set(parser.ids))
+    if missing_legacy:
+        errors.append(f"index.html: missing legacy ids: {', '.join(missing_legacy)}")
     if not parser.primary_conversions or set(parser.primary_conversions) != {"explore-programmes"}:
-        errors.append("all visually primary CTAs must use the single explore-programmes action")
+        errors.append("index.html: all visually primary CTAs must explore programmes")
     required_statuses = {
         "status-implemented",
         "status-boundary",
@@ -253,35 +320,120 @@ def validate(site_root: Path) -> list[str]:
     }
     missing_statuses = sorted(required_statuses - parser.status_labels)
     if missing_statuses:
-        errors.append(f"missing public status labels: {', '.join(missing_statuses)}")
-
+        errors.append(f"index.html: missing public status labels: {', '.join(missing_statuses)}")
     html_lower = html.lower()
     for phrase in sorted(STALE_OR_UNSAFE_COPY):
         if phrase in html_lower:
-            errors.append(f"stale or unsafe copy remains: {phrase}")
+            errors.append(f"index.html: stale or unsafe copy remains: {phrase}")
     if "not a medical device" not in html_lower:
-        errors.append("non-medical boundary is missing")
+        errors.append("index.html: non-medical boundary is missing")
     if "not eeg input" not in html_lower or "not evidence of a personal outcome" not in html_lower:
-        errors.append("illustrative demo boundary is incomplete")
+        errors.append("index.html: illustrative demo boundary is incomplete")
     if "no purchase or app-launch cta" not in html_lower:
-        errors.append("experimental conversion boundary is missing")
-
+        errors.append("index.html: experimental conversion boundary is missing")
     if not re.search(r"^\.fade-in\s*\{[^}]*opacity:\s*1", css, re.MULTILINE | re.DOTALL):
         errors.append("fade-in content is not visible by default")
     if ".js-motion .fade-in" not in css:
         errors.append("progressive motion scope is missing")
     if "prefers-reduced-motion: reduce" not in css:
         errors.append("reduced-motion stylesheet is missing")
-    if "fetch(" in js or "sendBeacon" in js or "XMLHttpRequest" in js or "WebSocket" in js:
+    network_primitives = ("fetch(", "sendBeacon", "XMLHttpRequest", "WebSocket")
+    if any(primitive in js for primitive in network_primitives):
         errors.append("landing JavaScript contains a network telemetry primitive")
     if "fluctara:conversion" not in js or "data-conversion" not in html:
         errors.append("consent-safe conversion event seam is missing")
+    return errors
 
+
+def validate(site_root: Path) -> list[str]:
+    errors: list[str] = []
+    index = site_root / "index.html"
+    css_path = site_root / "css/main.css"
+    js_path = site_root / "js/main.js"
+    required_routes = (site_root / "programmes/index.html", site_root / "collections/index.html")
+    for path in (index, css_path, js_path, *required_routes):
+        if not path.is_file():
+            errors.append(f"missing required file: {path}")
+    if errors:
+        return errors
+
+    css = css_path.read_text(encoding="utf-8")
+    js = js_path.read_text(encoding="utf-8")
+    html_paths = sorted(
+        path for path in site_root.rglob("*.html") if not path.name.startswith("google")
+    )
+    parsed_pages: dict[Path, SiteParser] = {}
+    page_html: dict[Path, str] = {}
+    for path in html_paths:
+        html = path.read_text(encoding="utf-8")
+        parser = SiteParser()
+        parser.feed(html)
+        resolved = path.resolve()
+        parsed_pages[resolved] = parser
+        page_html[resolved] = html
+        relative = path.relative_to(site_root).as_posix()
+        if relative == "index.html":
+            errors.extend(validate_landing(parser, html, css, js))
+        elif relative.startswith(("programmes/", "collections/")):
+            errors.extend(validate_catalogue_page(site_root, path, parser, html))
+        else:
+            errors.extend(validate_page_basics(relative, parser))
+
+    incoming: Counter[Path] = Counter()
+    for source, parser in parsed_pages.items():
+        relative = source.relative_to(site_root).as_posix()
+        for href, attrs in parser.links:
+            if not href:
+                errors.append(f"{relative}: empty link href")
+                continue
+            parsed = urlparse(href)
+            if parsed.scheme in {"http", "https"}:
+                if parsed.hostname not in ALLOWED_EXTERNAL_HOSTS:
+                    errors.append(f"{relative}: unapproved external link host: {parsed.hostname}")
+                opens_new_tab = attrs.get("target") == "_blank"
+                if opens_new_tab and "noopener" not in attrs.get("rel", "").split():
+                    errors.append(f"{relative}: target=_blank missing rel=noopener: {href}")
+            elif parsed.scheme not in {"", "mailto"}:
+                errors.append(f"{relative}: unapproved link scheme: {parsed.scheme}")
+            target = local_target(site_root, source, href)
+            if href.startswith("#"):
+                target = source
+            if target is None:
+                continue
+            if not target.is_relative_to(site_root):
+                errors.append(f"{relative}: local link escapes site root: {href}")
+                continue
+            if not target.is_file():
+                errors.append(f"{relative}: missing local link target: {href}")
+                continue
+            incoming[target] += 1
+            if parsed.fragment:
+                target_parser = parsed_pages.get(target)
+                if target_parser is not None and unquote(parsed.fragment) not in target_parser.ids:
+                    errors.append(f"{relative}: broken fragment link: {href}")
+
+        for resource in parser.resources:
+            parsed = urlparse(resource)
+            if parsed.scheme in {"http", "https"} or parsed.netloc:
+                errors.append(f"{relative}: external page resource is forbidden: {resource}")
+                continue
+            target = local_target(site_root, source, resource)
+            if target is not None and (
+                not target.is_relative_to(site_root) or not target.is_file()
+            ):
+                errors.append(f"{relative}: missing or escaping local resource: {resource}")
+
+    for route in required_routes:
+        if incoming[route.resolve()] == 0:
+            errors.append(f"orphan public route: {route.relative_to(site_root)}")
     for relative, budget in BYTE_BUDGETS.items():
         size = (site_root / relative).stat().st_size
         if size > budget:
             errors.append(f"byte budget exceeded: {relative} is {size}, limit {budget}")
-
+    for path in html_paths:
+        size = path.stat().st_size
+        if size > 45_000:
+            errors.append(f"HTML byte budget exceeded: {path.relative_to(site_root)} is {size}")
     return errors
 
 

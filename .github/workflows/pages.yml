@@ -6,7 +6,12 @@ on:
     # complete private API surface — routes, model shapes — of an unreleased
     # product). This workflow now deploys only the static marketing site under
     # docs/site/, so it no longer needs a src/fluctara/** trigger or Python.
-    paths: ['docs/site/**', 'tools/public_site_gate.py', '.github/workflows/pages.yml']
+    paths:
+      - 'docs/site/**'
+      - 'schemas/fluctara.public-catalogue-publication.v1.schema.json'
+      - 'tools/public_catalogue_site.py'
+      - 'tools/public_site_gate.py'
+      - '.github/workflows/pages.yml'
   # Manual dispatch: while the repository is private the Actions billing block
   # creates no push-triggered runs, so a workflow change can land on origin
   # without ever deploying — the site then keeps serving a stale artifact
@@ -26,6 +31,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (aligned with ci.yml, was floating v6)
+      - name: Validate public catalogue
+        run: |
+          python -m json.tool schemas/fluctara.public-catalogue-publication.v1.schema.json >/dev/null
+          python tools/public_catalogue_site.py validate \
+            --publication docs/site/data/public_catalogue.json \
+            --site docs/site
       - name: Validate public site
         run: python tools/public_site_gate.py --site docs/site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6

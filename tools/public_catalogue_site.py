@@ -1,0 +1,679 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Fail-closed public catalogue page generator
+# ruff: noqa: E501
+"""Build and validate public programme pages from exact approved catalogue truth."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import copy
+import hashlib
+import json
+import re
+import sys
+import tempfile
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from html import escape
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+MARKER = "<!-- generated-by: fluctara-public-catalogue-v1 -->"
+PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v1"
+PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
+DIGEST = re.compile(r"^[0-9a-f]{64}$")
+SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+PROGRAMME_KEYS = {
+    "product_key",
+    "source_content_sha256",
+    "slug",
+    "publication_status",
+    "reviewed_at",
+    "expires_at",
+    "claim_owner",
+    "duration_minutes",
+    "safety_summary",
+    "accessibility_summary",
+    "faq",
+    "price",
+    "owner_approved",
+}
+COLLECTION_KEYS = {
+    "collection_id",
+    "slug",
+    "publication_status",
+    "reviewed_at",
+    "expires_at",
+    "claim_owner",
+    "owner_approved",
+}
+PRICE_KEYS = {
+    "currency",
+    "unit_amount_minor",
+    "tax_included",
+    "territory",
+    "valid_from",
+    "valid_until",
+    "purchase_url",
+    "owner_approved",
+    "provider_product_created",
+    "provider_price_created",
+}
+
+
+class PublicationError(ValueError):
+    """Raised when public catalogue authority or generated output is invalid."""
+
+
+@dataclass(frozen=True)
+class CatalogueInputs:
+    publication: dict[str, Any]
+    projection: dict[str, Any] | None
+    at: datetime
+
+
+def load_json(path: Path) -> dict[str, Any]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise PublicationError(f"{path}: root must be an object")
+    return value
+
+
+def parse_time(value: Any, field: str) -> datetime:
+    if not isinstance(value, str):
+        raise PublicationError(f"{field}: expected ISO date-time string")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise PublicationError(f"{field}: invalid ISO date-time") from error
+    if parsed.tzinfo is None:
+        raise PublicationError(f"{field}: timezone is required")
+    return parsed.astimezone(UTC)
+
+
+def require_keys(value: dict[str, Any], expected: set[str], field: str) -> None:
+    missing = sorted(expected - set(value))
+    extra = sorted(set(value) - expected)
+    if missing or extra:
+        raise PublicationError(f"{field}: missing={missing}, extra={extra}")
+
+
+def require_string(value: Any, field: str, *, maximum: int = 1000) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > maximum:
+        raise PublicationError(f"{field}: expected non-empty string up to {maximum} chars")
+    return value.strip()
+
+
+def require_digest(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not DIGEST.fullmatch(value):
+        raise PublicationError(f"{field}: expected lowercase SHA-256")
+    return value
+
+
+def calculate_projection_digest(projection: dict[str, Any]) -> str:
+    payload = copy.deepcopy(projection)
+    payload.pop("projection_sha256", None)
+    products = payload.get("products")
+    if not isinstance(products, list):
+        raise PublicationError("projection.products: expected array")
+    for index, product in enumerate(products):
+        if not isinstance(product, dict):
+            raise PublicationError(f"projection.products[{index}]: expected object")
+        structured = product.get("structured_data")
+        if not isinstance(structured, dict):
+            raise PublicationError(f"projection.products[{index}].structured_data: expected object")
+        if "@context" not in structured or "@type" not in structured:
+            raise PublicationError(
+                f"projection.products[{index}].structured_data: aliases are missing"
+            )
+        structured["context"] = structured.pop("@context")
+        structured["type"] = structured.pop("@type")
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def validate_review(value: dict[str, Any], field: str, at: datetime) -> None:
+    if value.get("owner_approved") is not True:
+        raise PublicationError(f"{field}.owner_approved: must be true")
+    require_string(value.get("claim_owner"), f"{field}.claim_owner", maximum=256)
+    reviewed = parse_time(value.get("reviewed_at"), f"{field}.reviewed_at")
+    expires = parse_time(value.get("expires_at"), f"{field}.expires_at")
+    if reviewed > at:
+        raise PublicationError(f"{field}: review is in the future")
+    if expires <= at:
+        raise PublicationError(f"{field}: approval is stale or expired")
+    if reviewed >= expires:
+        raise PublicationError(f"{field}: review must precede expiry")
+
+
+def validate_price(value: Any, field: str, at: datetime) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise PublicationError(f"{field}: expected object or null")
+    require_keys(value, PRICE_KEYS, field)
+    if not all(
+        value.get(key) is True
+        for key in ("owner_approved", "provider_product_created", "provider_price_created")
+    ):
+        raise PublicationError(f"{field}: owner and provider approvals must all be true")
+    currency = value.get("currency")
+    if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+        raise PublicationError(f"{field}.currency: expected ISO-style currency")
+    amount = value.get("unit_amount_minor")
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+        raise PublicationError(f"{field}.unit_amount_minor: expected non-negative integer")
+    if not isinstance(value.get("tax_included"), bool):
+        raise PublicationError(f"{field}.tax_included: expected boolean")
+    if not isinstance(value.get("territory"), str) or not re.fullmatch(
+        r"[A-Z]{2}", value["territory"]
+    ):
+        raise PublicationError(f"{field}.territory: expected country code")
+    valid_from = parse_time(value.get("valid_from"), f"{field}.valid_from")
+    valid_until = parse_time(value.get("valid_until"), f"{field}.valid_until")
+    if valid_from > at or valid_until <= at or valid_from >= valid_until:
+        raise PublicationError(f"{field}: price is not currently valid")
+    purchase_url = require_string(value.get("purchase_url"), f"{field}.purchase_url")
+    parsed = urlparse(purchase_url)
+    if parsed.scheme != "https" or parsed.hostname != "app.fluctara.com":
+        raise PublicationError(f"{field}.purchase_url: must use https://app.fluctara.com")
+    return value
+
+
+def validate_inputs(
+    publication: dict[str, Any], projection: dict[str, Any] | None, at: datetime
+) -> CatalogueInputs:
+    require_keys(
+        publication,
+        {
+            "schema_id",
+            "publication_state",
+            "generated_at",
+            "source_projection_sha256",
+            "programmes",
+            "collections",
+        },
+        "publication",
+    )
+    if publication.get("schema_id") != PUBLICATION_SCHEMA:
+        raise PublicationError("publication.schema_id: unsupported schema")
+    parse_time(publication.get("generated_at"), "publication.generated_at")
+    programmes = publication.get("programmes")
+    collections = publication.get("collections")
+    if not isinstance(programmes, list) or not isinstance(collections, list):
+        raise PublicationError("publication programmes and collections must be arrays")
+    state = publication.get("publication_state")
+    if state == "disabled":
+        if publication.get("source_projection_sha256") is not None:
+            raise PublicationError("disabled publication must not bind a projection")
+        if programmes or collections:
+            raise PublicationError("disabled publication must contain zero objects")
+        if projection is not None:
+            raise PublicationError("disabled publication must not receive a projection")
+        return CatalogueInputs(publication, None, at)
+    if state != "approved":
+        raise PublicationError("publication.publication_state: expected disabled or approved")
+    if projection is None:
+        raise PublicationError("approved publication requires a catalogue projection")
+    if projection.get("schema_id") != PROJECTION_SCHEMA:
+        raise PublicationError("projection.schema_id: unsupported schema")
+    projection_digest = require_digest(projection.get("projection_sha256"), "projection.digest")
+    if calculate_projection_digest(projection) != projection_digest:
+        raise PublicationError("projection digest does not match canonical projection content")
+    if publication.get("source_projection_sha256") != projection_digest:
+        raise PublicationError("publication does not bind the exact projection digest")
+    if any(
+        projection.get(field) is not False
+        for field in ("pricing_experiment_active", "personalized_pricing", "provider_mutation")
+    ):
+        raise PublicationError("projection contains prohibited active commercial/provider state")
+
+    product_map: dict[str, dict[str, Any]] = {}
+    for product in projection.get("products", []):
+        if not isinstance(product, dict):
+            raise PublicationError("projection.products: expected objects")
+        key = f"{product.get('programme_id')}:{product.get('version')}"
+        if key in product_map:
+            raise PublicationError(f"projection.products: duplicate {key}")
+        product_map[key] = product
+    collection_map = {
+        item.get("collection_id"): item
+        for item in projection.get("collections", [])
+        if isinstance(item, dict)
+    }
+
+    approved_keys: set[str] = set()
+    approved_slugs: set[str] = set()
+    for index, approval in enumerate(programmes):
+        field = f"publication.programmes[{index}]"
+        if not isinstance(approval, dict):
+            raise PublicationError(f"{field}: expected object")
+        require_keys(approval, PROGRAMME_KEYS, field)
+        validate_review(approval, field, at)
+        key = require_string(approval.get("product_key"), f"{field}.product_key", maximum=128)
+        slug = require_string(approval.get("slug"), f"{field}.slug", maximum=96)
+        if not SLUG.fullmatch(slug):
+            raise PublicationError(f"{field}.slug: invalid")
+        if key in approved_keys or slug in approved_slugs:
+            raise PublicationError(f"{field}: duplicate key or slug")
+        approved_keys.add(key)
+        approved_slugs.add(slug)
+        product = product_map.get(key)
+        if product is None:
+            raise PublicationError(f"{field}: product is missing from exact projection")
+        if approval.get("source_content_sha256") != product.get("source_content_sha256"):
+            raise PublicationError(f"{field}: source content digest mismatch")
+        status = approval.get("publication_status")
+        availability = product.get("availability")
+        if status == "published" and (
+            availability != "available"
+            or product.get("eligibility", {}).get("eligible") is not True
+        ):
+            raise PublicationError(f"{field}: published product is not eligible and available")
+        if status == "withdrawn" and availability != "withdrawn":
+            raise PublicationError(f"{field}: withdrawn approval does not match projection")
+        if status == "superseded" and availability != "superseded":
+            raise PublicationError(f"{field}: superseded approval does not match projection")
+        if status not in {"published", "withdrawn", "superseded"}:
+            raise PublicationError(f"{field}.publication_status: invalid")
+        duration = approval.get("duration_minutes")
+        if not isinstance(duration, int) or isinstance(duration, bool) or not 1 <= duration <= 1440:
+            raise PublicationError(f"{field}.duration_minutes: expected 1..1440")
+        require_string(approval.get("safety_summary"), f"{field}.safety_summary")
+        require_string(approval.get("accessibility_summary"), f"{field}.accessibility_summary")
+        faq = approval.get("faq")
+        if not isinstance(faq, list) or len(faq) > 12:
+            raise PublicationError(f"{field}.faq: expected up to 12 entries")
+        for faq_index, item in enumerate(faq):
+            if not isinstance(item, dict):
+                raise PublicationError(f"{field}.faq[{faq_index}]: expected object")
+            require_keys(item, {"question", "answer"}, f"{field}.faq[{faq_index}]")
+            require_string(item.get("question"), f"{field}.faq[{faq_index}].question", maximum=240)
+            require_string(item.get("answer"), f"{field}.faq[{faq_index}].answer")
+        price = validate_price(approval.get("price"), f"{field}.price", at)
+        if status != "published" and price is not None:
+            raise PublicationError(f"{field}: non-published product cannot have a price")
+
+    approved_collection_ids: set[str] = set()
+    approved_collection_slugs: set[str] = set()
+    for index, approval in enumerate(collections):
+        field = f"publication.collections[{index}]"
+        if not isinstance(approval, dict):
+            raise PublicationError(f"{field}: expected object")
+        require_keys(approval, COLLECTION_KEYS, field)
+        validate_review(approval, field, at)
+        collection_id = require_string(
+            approval.get("collection_id"), f"{field}.collection_id", maximum=128
+        )
+        slug = require_string(approval.get("slug"), f"{field}.slug", maximum=96)
+        if not SLUG.fullmatch(slug):
+            raise PublicationError(f"{field}.slug: invalid")
+        if collection_id in approved_collection_ids or slug in approved_collection_slugs:
+            raise PublicationError(f"{field}: duplicate id or slug")
+        approved_collection_ids.add(collection_id)
+        approved_collection_slugs.add(slug)
+        collection = collection_map.get(collection_id)
+        if collection is None:
+            raise PublicationError(f"{field}: collection missing from exact projection")
+        status = approval.get("publication_status")
+        if status == "published" and collection.get("availability") != "available":
+            raise PublicationError(f"{field}: published collection is not fully available")
+        if status == "withdrawn" and collection.get("availability") == "available":
+            raise PublicationError(f"{field}: withdrawn collection conflicts with projection")
+        if status not in {"published", "withdrawn"}:
+            raise PublicationError(f"{field}.publication_status: invalid")
+        members = collection.get("member_product_keys", [])
+        if not isinstance(members, list) or any(member not in approved_keys for member in members):
+            raise PublicationError(f"{field}: every collection member requires programme approval")
+    return CatalogueInputs(publication, projection, at)
+
+
+def page_head(title: str, description: str, canonical: str, depth: int) -> str:
+    prefix = "../" * depth
+    return f"""<!DOCTYPE html>
+{MARKER}
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <title>{escape(title)}</title>
+  <meta name="description" content="{escape(description, quote=True)}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{escape(title, quote=True)}">
+  <meta property="og:description" content="{escape(description, quote=True)}">
+  <meta property="og:url" content="{escape(canonical, quote=True)}">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="{escape(canonical, quote=True)}">
+  <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">
+  <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">
+  <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{prefix}css/main.css">
+  <script src="{prefix}js/main.js" defer></script>
+</head>"""
+
+
+def navigation(current: str) -> str:
+    programme_current = ' aria-current="page"' if current == "programmes" else ""
+    collection_current = ' aria-current="page"' if current == "collections" else ""
+    return f"""<body>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav class="nav nav-scrolled" aria-label="Main navigation">
+  <div class="container">
+    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/programmes/"{programme_current}>Programmes</a></li>
+      <li><a href="/collections/"{collection_current}>Collections</a></li>
+      <li><a href="/#how-it-works">How it works</a></li>
+      <li><a href="/#evidence-and-safety">Evidence</a></li>
+      <li><a href="/#research-and-experimental">Research</a></li>
+      <li><a href="/#safety">Safety</a></li>
+      <li><a href="/#support">Support</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+  </div>
+</nav>"""
+
+
+def footer(depth: int) -> str:
+    prefix = "../" * depth
+    return f"""</main>
+<footer id="support" class="footer">
+  <div class="container">
+    <div class="footer-grid footer-grid-expanded">
+      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
+      <div><h3>Explore</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Trust</h3><a href="/#evidence-and-safety">Evidence</a><a href="/#research-and-experimental">Research</a><a href="/#safety">Safety</a></div>
+      <div><h3>Help and legal</h3><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
+    </div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+  </div>
+</footer>
+</body>
+</html>
+"""
+
+
+def status_label(status: str) -> str:
+    labels = {
+        "published": ("status-implemented", "Available"),
+        "withdrawn": ("status-boundary", "Withdrawn"),
+        "superseded": ("status-unavailable", "Superseded"),
+    }
+    css_class, label = labels[status]
+    return f'<span class="status-pill {css_class}">{label}</span>'
+
+
+def product_key(product: dict[str, Any]) -> str:
+    return f"{product['programme_id']}:{product['version']}"
+
+
+def format_price(price: dict[str, Any]) -> str:
+    amount = Decimal(price["unit_amount_minor"]) / Decimal(100)
+    return f"{price['currency']} {amount:.2f}"
+
+
+def render_index(inputs: CatalogueInputs, kind: str) -> str:
+    is_programmes = kind == "programmes"
+    approvals = inputs.publication["programmes" if is_programmes else "collections"]
+    title = "Programmes — Fluctara" if is_programmes else "Collections — Fluctara"
+    noun = "programme" if is_programmes else "collection"
+    description = (
+        "Review approved Fluctara programmes with exact versions, availability, evidence, safety, accessibility, and app status."
+        if is_programmes
+        else "Review approved Fluctara collections and the exact programme versions they contain."
+    )
+    cards: list[str] = []
+    if inputs.projection is not None:
+        source = inputs.projection["products" if is_programmes else "collections"]
+        source_key = "product_key" if is_programmes else "collection_id"
+        source_map = {
+            product_key(item) if is_programmes else item["collection_id"]: item for item in source
+        }
+        for approval in approvals:
+            item = source_map[approval[source_key]]
+            item_title = item["name"] if is_programmes else item["title"]
+            summary = (
+                item["description"]
+                if is_programmes
+                else (
+                    f"{len(item['member_product_keys'])} exact programme version"
+                    + ("" if len(item["member_product_keys"]) == 1 else "s")
+                )
+            )
+            cards.append(
+                f"""<article class="catalogue-card">
+  {status_label(approval["publication_status"])}
+  <h2><a href="/{kind}/{escape(approval["slug"], quote=True)}/">{escape(item_title)}</a></h2>
+  <p>{escape(summary)}</p>
+  <a class="text-link" href="/{kind}/{escape(approval["slug"], quote=True)}/">Review exact {noun} details <span aria-hidden="true">&rarr;</span></a>
+</article>"""
+            )
+    if not cards:
+        cards.append(
+            f"""<section class="catalogue-empty" aria-labelledby="empty-title">
+  <span class="status-pill status-unavailable">Publication disabled</span>
+  <h2 id="empty-title">No public {noun}s are currently approved</h2>
+  <p>We publish only exact, reviewed catalogue objects. An empty page is intentional and does not mean that a draft, experiment, private record, or future plan is available.</p>
+  <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20{noun}%20availability">Ask about current availability <span aria-hidden="true">&rarr;</span></a>
+</section>"""
+        )
+    canonical = f"https://fluctara.com/{kind}/"
+    return (
+        page_head(title, description, canonical, 1)
+        + navigation(kind)
+        + f"""<main id="main-content" class="route-main">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
+<section class="route-hero"><div class="container"><p class="section-label">Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
+<div class="container catalogue-grid">{"".join(cards)}</div>
+<aside class="container catalogue-boundary"><h2>Publication boundary</h2><p>Availability in an internal projection is not publication approval. Prices and purchase actions appear only with current owner and provider evidence. No reviews or outcome claims are generated.</p></aside>
+"""
+        + footer(1)
+    )
+
+
+def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
+    status = approval["publication_status"]
+    canonical = f"https://fluctara.com/programmes/{approval['slug']}/"
+    title = f"{product['name']} — Fluctara"
+    formats = sorted(
+        {
+            asset.get("codec") or asset["media_type"].split("/", 1)[-1].upper()
+            for asset in product.get("assets", [])
+            if asset.get("role") in {"source_master", "encoded_variant"}
+        }
+    )
+    format_list = (
+        "".join(f"<li>{escape(value)}</li>" for value in formats) or "<li>Not published</li>"
+    )
+    price = approval["price"]
+    if status == "published" and price is not None:
+        purchase = f"""<div class="purchase-panel" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="priceCurrency" content="{price["currency"]}">
+  <meta itemprop="price" content="{Decimal(price["unit_amount_minor"]) / Decimal(100):.2f}">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <link itemprop="url" href="{escape(price["purchase_url"], quote=True)}">
+  <p class="programme-price">{escape(format_price(price))}</p>
+  <p>{"Tax included" if price["tax_included"] else "Tax treatment shown at purchase"} &middot; Territory {escape(price["territory"])} &middot; valid until {escape(price["valid_until"])}</p>
+  <a class="btn btn-primary" href="{escape(price["purchase_url"], quote=True)}" data-conversion="purchase-programme">Continue to secure purchase</a>
+</div>"""
+    else:
+        purchase = """<div class="purchase-panel purchase-disabled"><span class="status-pill status-unavailable">Purchase unavailable</span><p>No approved public price or purchase action exists for this programme state.</p></div>"""
+    faq = (
+        "".join(
+            f"<details><summary>{escape(item['question'])}</summary><p>{escape(item['answer'])}</p></details>"
+            for item in approval["faq"]
+        )
+        or "<p>No programme-specific FAQ is published.</p>"
+    )
+    return (
+        page_head(title, product["description"], canonical, 2)
+        + navigation("programmes")
+        + f"""<main id="main-content" class="route-main">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/programmes/"><span itemprop="name">Programmes</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(product["name"])}</span><meta itemprop="position" content="3"></li></ol></nav>
+<article class="programme-page" itemscope itemtype="https://schema.org/Product">
+  <meta itemprop="sku" content="{escape(product_key(product), quote=True)}">
+  <section class="route-hero"><div class="container">{status_label(status)}<p class="section-label">Programme &middot; version {escape(product["version"])}</p><h1 itemprop="name">{escape(product["name"])}</h1><p itemprop="description">{escape(product["description"])}</p></div></section>
+  <div class="container programme-layout">
+    <div class="programme-content">
+      <section><h2>Exact programme details</h2><dl class="programme-facts"><div><dt>Version</dt><dd>{escape(product["version"])}</dd></div><div><dt>Duration</dt><dd>{approval["duration_minutes"]} minutes</dd></div><div><dt>Evidence status</dt><dd>{escape(product["evidence_state"].replace("_", " "))}</dd></div><div><dt>App unlock</dt><dd>{escape(product["app_unlock_state"].replace("_", " "))}</dd></div></dl></section>
+      <section><h2>Published formats</h2><ul class="format-list">{format_list}</ul></section>
+      <section><h2>Safety</h2><p>{escape(approval["safety_summary"])}</p></section>
+      <section><h2>Accessibility</h2><p>{escape(approval["accessibility_summary"])}</p></section>
+      <section><h2>Questions</h2><div class="programme-faq">{faq}</div><p><a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20programme%20support">Contact support <span aria-hidden="true">&rarr;</span></a></p></section>
+    </div>
+    <aside>{purchase}<div class="review-panel"><h2>Publication record</h2><p>Claim owner: {escape(approval["claim_owner"])}</p><p>Reviewed: {escape(approval["reviewed_at"])}</p><p>Expires: {escape(approval["expires_at"])}</p></div></aside>
+  </div>
+</article>
+"""
+        + footer(2)
+    )
+
+
+def render_collection(
+    collection: dict[str, Any], approval: dict[str, Any], product_slugs: dict[str, str]
+) -> str:
+    canonical = f"https://fluctara.com/collections/{approval['slug']}/"
+    members = "".join(
+        f'<li><a href="/programmes/{escape(product_slugs[key], quote=True)}/">{escape(key)}</a></li>'
+        for key in collection["member_product_keys"]
+    )
+    return (
+        page_head(
+            f"{collection['title']} — Fluctara",
+            "An exact reviewed Fluctara collection.",
+            canonical,
+            2,
+        )
+        + navigation("collections")
+        + f"""<main id="main-content" class="route-main">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/collections/"><span itemprop="name">Collections</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(collection["title"])}</span><meta itemprop="position" content="3"></li></ol></nav>
+<section class="route-hero"><div class="container">{status_label(approval["publication_status"])}<p class="section-label">Collection &middot; revision {collection["revision"]}</p><h1>{escape(collection["title"])}</h1><p>This collection contains the exact programme versions listed below.</p></div></section>
+<section class="container collection-members"><h2>Included programme versions</h2><ol>{members}</ol></section>
+<aside class="container catalogue-boundary"><h2>Collection boundary</h2><p>A collection does not broaden the evidence, safety, accessibility, availability, or purchase status of any member programme.</p></aside>
+"""
+        + footer(2)
+    )
+
+
+def expected_pages(inputs: CatalogueInputs) -> dict[Path, str]:
+    pages = {
+        Path("programmes/index.html"): render_index(inputs, "programmes"),
+        Path("collections/index.html"): render_index(inputs, "collections"),
+    }
+    if inputs.projection is None:
+        return pages
+    product_map = {product_key(item): item for item in inputs.projection["products"]}
+    collection_map = {item["collection_id"]: item for item in inputs.projection["collections"]}
+    product_slugs = {item["product_key"]: item["slug"] for item in inputs.publication["programmes"]}
+    for approval in inputs.publication["programmes"]:
+        pages[Path("programmes") / approval["slug"] / "index.html"] = render_programme(
+            product_map[approval["product_key"]], approval
+        )
+    for approval in inputs.publication["collections"]:
+        pages[Path("collections") / approval["slug"] / "index.html"] = render_collection(
+            collection_map[approval["collection_id"]], approval, product_slugs
+        )
+    return pages
+
+
+def generated_files(site: Path) -> set[Path]:
+    found: set[Path] = set()
+    for root in (site / "programmes", site / "collections"):
+        if not root.exists():
+            continue
+        for path in root.rglob("index.html"):
+            if MARKER in path.read_text(encoding="utf-8"):
+                found.add(path.relative_to(site))
+    return found
+
+
+def build(inputs: CatalogueInputs, site: Path) -> None:
+    pages = expected_pages(inputs)
+    stale = generated_files(site) - set(pages)
+    for relative in sorted(stale, reverse=True):
+        path = site / relative
+        path.unlink()
+        if path.parent != site:
+            with contextlib.suppress(OSError):
+                path.parent.rmdir()
+    for relative, content in pages.items():
+        path = site / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+
+def validate_output(inputs: CatalogueInputs, site: Path) -> None:
+    expected = expected_pages(inputs)
+    found = generated_files(site)
+    if found != set(expected):
+        raise PublicationError(
+            f"generated page set mismatch: missing={sorted(set(expected) - found)}, "
+            f"stale={sorted(found - set(expected))}"
+        )
+    for relative, content in expected.items():
+        if (site / relative).read_text(encoding="utf-8") != content:
+            raise PublicationError(f"generated page differs from manifest: {relative}")
+
+
+def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
+    publication = load_json(args.publication)
+    projection = load_json(args.projection) if args.projection else None
+    at = parse_time(args.at, "--at") if args.at else datetime.now(UTC)
+    return validate_inputs(publication, projection, at)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    for command in ("build", "validate"):
+        sub = subparsers.add_parser(command)
+        sub.add_argument("--publication", type=Path, required=True)
+        sub.add_argument("--projection", type=Path)
+        sub.add_argument("--site", type=Path, required=True)
+        sub.add_argument("--at")
+    self_test = subparsers.add_parser("self-test")
+    self_test.add_argument("--publication", type=Path, required=True)
+    self_test.add_argument("--projection", type=Path, required=True)
+    self_test.add_argument("--at", required=True)
+    args = parser.parse_args()
+    try:
+        if args.command == "self-test":
+            inputs = load_inputs(args)
+            with tempfile.TemporaryDirectory(prefix="fluctara-public-catalogue-") as temporary:
+                site = Path(temporary)
+                build(inputs, site)
+                validate_output(inputs, site)
+                print(f"public-catalogue-self-test: PASS ({len(expected_pages(inputs))} pages)")
+            return 0
+        inputs = load_inputs(args)
+        if args.command == "build":
+            build(inputs, args.site)
+        else:
+            validate_output(inputs, args.site)
+        print(
+            f"public-catalogue-{args.command}: PASS "
+            f"({len(inputs.publication['programmes'])} programmes, "
+            f"{len(inputs.publication['collections'])} collections)"
+        )
+        return 0
+    except (OSError, json.JSONDecodeError, PublicationError) as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
