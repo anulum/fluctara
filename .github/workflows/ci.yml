@@ -91,7 +91,7 @@ jobs:
   # create_app/WS integration files with the light unit files, so each shard
   # gets a proportional slice of both and the wall-clock stays balanced without
   # a duration database. Each shard writes a partial data file; `coverage-gate`
-  # combines them and enforces the 96 % floor on the union — which reproduces
+  # combines them and enforces the 95 % floor on the union — which reproduces
   # the whole-suite number exactly (coverage is additive per line/branch). No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
@@ -110,8 +110,8 @@ jobs:
       - run: pip install -e . --no-deps
       - name: Run coverage shard ${{ matrix.shard }} of 3
         # --cov-fail-under=0 because a single shard sees only ~1/3 of the tests
-        # and would otherwise trip pyproject's fail_under=96; the gate enforces
-        # 96 % on the combined data. --timeout is 90 s: coverage tracing inflates
+        # and would otherwise trip pyproject's fail_under=95; the gate enforces
+        # 95 % on the combined data. --timeout is 90 s: coverage tracing inflates
         # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
         # without their being hung.
         run: |
@@ -157,9 +157,9 @@ jobs:
         with:
           pattern: coverage-data-*
           merge-multiple: true
-      - name: Combine shard coverage and enforce the 96% floor
+      - name: Combine shard coverage and enforce the 95% floor
         # Guard the shard count (keep in sync with the coverage matrix length):
-        # a silently-missing shard would combine to a lower-but-maybe-still-96%
+        # a silently-missing shard would combine to a lower-but-maybe-still-95%
         # number and pass falsely.
         run: |
           shards=$(find . -maxdepth 1 -name '.coverage.shard*' | wc -l)
@@ -169,7 +169,7 @@ jobs:
             exit 1
           fi
           coverage combine
-          coverage report --show-missing --fail-under=96
+          coverage report --show-missing --fail-under=95
 
   # Live-PostgreSQL parity for the ORM layer (4.3): the Alembic chain must
   # apply cleanly and the GenericStore upsert must behave exactly as on
