@@ -9,6 +9,12 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+import pytest
+
+import fluctara.scpn.knowledge as knowledge_module
 from fluctara.scpn.knowledge import KnowledgeStore
 
 
@@ -57,3 +63,35 @@ def test_empty_store() -> None:
     store = KnowledgeStore({})
     assert store.fact_count == 0
     assert store.retrieve("anything") is None
+
+
+def test_load_from_catalogue_adds_named_and_fallback_parameters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package_dir = tmp_path / "scpn"
+    catalogue = package_dir / "data" / "parameter_catalogue.json"
+    catalogue.parent.mkdir(parents=True)
+    catalogue.write_text(
+        json.dumps(
+            {
+                "parameters": {
+                    "alpha": {"name": "Alpha Rate", "value": 0.2, "description": "Hz"},
+                    "beta": {"description": "fallback description"},
+                    "empty": {},
+                }
+            }
+        )
+    )
+    monkeypatch.setattr(knowledge_module, "Path", lambda *_args: package_dir / "knowledge.py")
+
+    store = KnowledgeStore({})
+    assert store.load_from_catalogue() == 2
+    assert "0.2 (Hz)" in (store.retrieve("alpha rate") or "")
+    assert "fallback description" in (store.retrieve("beta") or "")
+
+
+def test_load_from_catalogue_returns_zero_when_file_is_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(knowledge_module, "Path", lambda *_args: tmp_path / "missing.py")
+    assert KnowledgeStore({}).load_from_catalogue() == 0

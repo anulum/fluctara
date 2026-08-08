@@ -9,10 +9,17 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.sleep.advanced_sleep_compat import get_advanced_sleep_compat_service
+import fluctara.sleep.advanced_sleep_compat as sleep_module
+from fluctara.sleep.advanced_sleep_compat import (
+    AdvancedSleepCompatService,
+    get_advanced_sleep_compat_service,
+)
 
 
 def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(
@@ -89,6 +96,129 @@ def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client: TestCli
     assert debt_data["debt"]["debt_hours"] == 7.7
     assert debt_data["debt"]["debt_severity"] == "moderate"
     assert debt_data["recovery_plan"][0]["recommended_sleep"] == 10.0
+
+
+@pytest.mark.parametrize(
+    ("score", "expected"),
+    [(70, "lion"), (49, "wolf"), (16, "dolphin")],
+)
+def test_chronotype_assessment_covers_score_boundaries(
+    client: TestClient, score: int, expected: str
+) -> None:
+    response = client.post(
+        "/api/v3/advanced-sleep/chronotype/assess",
+        json={"meq_score": score},
+    )
+    assert response.status_code == 200
+    assert response.json()["chronotype"] == expected
+
+
+@pytest.mark.parametrize(
+    ("session_type", "additional_params"),
+    [
+        ("sleep_induction", {"start_stage": "n1", "end_stage": "n3"}),
+        ("rem_enhancement", {}),
+        ("power_nap", {}),
+        ("core_sleep", {}),
+        ("reality_check", {"interval": 2}),
+    ],
+)
+def test_generic_sleep_session_supports_every_dispatch_path(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    session_type: str,
+    additional_params: dict[str, object],
+) -> None:
+    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
+    response = client.post(
+        "/api/v3/advanced-sleep/session",
+        json={
+            "session_type": session_type,
+            "duration_minutes": 10,
+            "additional_params": additional_params,
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    assert len(response.content) > 44
+
+
+def test_sleep_specialist_routes_and_unknown_protocol_handling(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
+
+    lucid = client.post("/api/v3/advanced-sleep/dream/lucid?wake_duration=15&return_duration=30")
+    assert lucid.status_code == 200
+    assert "filename=wbtb_lucid_15_30min.wav" in lucid.headers["content-disposition"]
+
+    nap = client.post("/api/v3/advanced-sleep/polyphasic/power-nap?duration_minutes=10")
+    assert nap.status_code == 200
+    assert "filename=power_nap_10min.wav" in nap.headers["content-disposition"]
+
+    invalid = client.post(
+        "/api/v3/advanced-sleep/chronotype/protocol?chronotype=unknown&goal=sleep"
+    )
+    assert invalid.status_code == 400
+
+
+def test_sleep_debt_empty_minimal_and_severe_paths(client: TestClient) -> None:
+    empty = client.post("/api/v3/advanced-sleep/debt/calculate", json=[])
+    assert empty.status_code == 200
+    assert empty.json()["debt"]["debt_severity"] == "minimal"
+    assert empty.json()["recovery_plan"] == []
+
+    severe = client.post(
+        "/api/v3/advanced-sleep/debt/calculate",
+        json=[{"date": f"2026-02-{day:02d}", "hours": 4, "quality": 1.0} for day in range(1, 9)],
+    )
+    assert severe.status_code == 200
+    assert severe.json()["debt"]["period_days"] == 7
+    assert severe.json()["debt"]["debt_severity"] == "severe"
+
+
+def test_sleep_helpers_cover_python_noise_and_unshifted_stereo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sleep_module, "_HAS_RUST", False)
+    pink = sleep_module._noise("pink", 64, 7)
+    assert pink.shape == (64,)
+    assert np.max(np.abs(pink)) == pytest.approx(1.0)
+
+    mono = np.arange(4, dtype=np.float32)
+    left, right = sleep_module._mono_to_stereo(mono)
+    assert np.array_equal(left, mono)
+    assert np.array_equal(right, mono)
+
+
+@pytest.mark.parametrize(
+    ("hour", "goal", "expected"),
+    [
+        (20, "sleep", "deep_relaxation"),
+        (18, "sleep", "wind_down"),
+        (12, "sleep", "light_relaxation"),
+        (12, "wake", "energize"),
+        (12, "other", "default"),
+    ],
+)
+def test_chronotype_protocol_is_time_and_goal_sensitive(
+    monkeypatch: pytest.MonkeyPatch,
+    hour: int,
+    goal: str,
+    expected: str,
+) -> None:
+    monkeypatch.setattr(
+        sleep_module,
+        "_now",
+        lambda: datetime(2026, 8, 8, hour, tzinfo=UTC),
+    )
+    result = AdvancedSleepCompatService(sample_rate=10).get_chronotype_protocol("lion", goal)
+    assert result["protocol"] == expected
+
+
+def test_unknown_sleep_session_is_rejected_by_service() -> None:
+    with pytest.raises(ValueError, match="Unknown session type"):
+        AdvancedSleepCompatService(sample_rate=10).generate_sleep_session_wav("unknown", 10)
 
 
 def test_debt_calculate_rejects_non_numeric_hours(client: TestClient) -> None:
