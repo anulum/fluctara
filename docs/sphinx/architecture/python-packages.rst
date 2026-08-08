@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Python Package Architecture
+
 Python Packages
 ===============
 
@@ -92,6 +100,24 @@ routes and honors projection-digest conditional requests.
 The projection is deliberately non-fielding. Artwork alone cannot make a
 programme available, local SKU metadata remains unapproved and provider-free,
 and the closed structured-data contract cannot emit a Schema.org ``Offer``.
+
+One-Time Commerce
+-----------------
+
+``fluctara.contracts.commerce`` owns strict provider-independent order,
+payment-attempt, entitlement, gift, dispute, refund, and bounded download-grant
+records. ``fluctara.commerce.store`` owns order and payment transitions,
+``fluctara.commerce.grants`` owns revocation and bounded grant use, and
+``fluctara.commerce.persistence`` centralizes owner-scoped snapshots, durable
+idempotency, and the append-only predecessor-linked event trail. The commerce
+domain validates an active local SKU and exact programme assets but never
+contacts a provider or returns asset bytes or locations.
+
+``fluctara.api.v1.orders`` exposes account-scoped reads, single-use guest and
+gift claims, bounded grant redemption, and operator-only payment-state
+mutation. ``FLUCTARA_COMMERCE_OWNER_ID`` and the dedicated token secret both
+fail closed when absent. One-time entitlements explicitly coexist with, and
+never mutate, subscription entitlements.
 
 Protocol Package Compiler
 -------------------------

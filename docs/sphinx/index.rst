@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Sphinx Documentation Index
+
 Fluctara Documentation
 ======================
 
@@ -82,6 +90,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/qualification
    api/programmes
    api/catalogue
+   api/commerce
    api/protocol_packages
    api/sessions
    api/analytics

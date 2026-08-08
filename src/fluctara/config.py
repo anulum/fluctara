@@ -172,6 +172,22 @@ def auth_secret() -> str | None:
     return os.environ.get("FLUCTARA_AUTH_SECRET")
 
 
+def commerce_token_secret() -> str | None:
+    """Return dedicated commerce claim-token key material.
+
+    ``FLUCTARA_COMMERCE_TOKEN_SECRET`` derives replay-stable guest, gift, and
+    bounded download-grant bearer tokens. It is deliberately independent of
+    authentication signing keys so auth rotation does not strand paid access.
+
+    Returns
+    -------
+    str or None
+        Configured key material, or ``None`` when commerce mutation is disabled.
+    """
+
+    return os.environ.get("FLUCTARA_COMMERCE_TOKEN_SECRET")
+
+
 def token_signing_private_key() -> str | None:
     """Return the raw-base64 Ed25519 private seed used to mint auth tokens.
 

@@ -672,6 +672,137 @@ class ProgrammeIdempotencyRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class CommerceOrderRecord(Base):
+    """Current one-time order snapshot with a digest-only claim secret."""
+
+    __tablename__ = "commerce_orders"
+    __table_args__ = (
+        Index("uq_commerce_order_merchant_id", "merchant_id", "order_id", unique=True),
+        Index("ix_commerce_order_customer", "merchant_id", "customer_id", "created_at"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    customer_id: Mapped[str | None] = mapped_column(String(128))
+    claim_secret_sha256: Mapped[str | None] = mapped_column(String(64))
+    sku_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CommercePaymentAttemptRecord(Base):
+    """Current provider-independent payment-attempt snapshot."""
+
+    __tablename__ = "commerce_payment_attempts"
+    __table_args__ = (
+        Index("uq_commerce_attempt_merchant_id", "merchant_id", "attempt_id", unique=True),
+        Index("ix_commerce_attempt_order", "merchant_id", "order_id", "created_at"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    attempt_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    provider_sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CommerceEntitlementRecord(Base):
+    """Current one-time entitlement snapshot, independent of subscriptions."""
+
+    __tablename__ = "commerce_entitlements"
+    __table_args__ = (
+        Index(
+            "uq_commerce_entitlement_order",
+            "merchant_id",
+            "order_id",
+            unique=True,
+        ),
+        Index("ix_commerce_entitlement_subject", "merchant_id", "subject_user_id"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    entitlement_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    subject_user_id: Mapped[str | None] = mapped_column(String(128))
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CommerceDownloadGrantRecord(Base):
+    """Digest-only bounded grant; no asset body or delivery URL is stored."""
+
+    __tablename__ = "commerce_download_grants"
+    __table_args__ = (
+        Index("uq_commerce_grant_merchant_id", "merchant_id", "grant_id", unique=True),
+        Index("uq_commerce_grant_secret", "secret_sha256", unique=True),
+        Index("ix_commerce_grant_entitlement", "merchant_id", "entitlement_id"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    grant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    entitlement_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    subject_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    secret_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CommerceEventRecord(Base):
+    """Append-only predecessor-linked commerce mutation event."""
+
+    __tablename__ = "commerce_events"
+    __table_args__ = (
+        Index("uq_commerce_event_merchant_id", "merchant_id", "event_id", unique=True),
+        Index("ix_commerce_event_order", "merchant_id", "order_id", "sequence"),
+    )
+
+    sequence: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str] = mapped_column(String(128), nullable=False)
+    order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(128), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    previous_event_sha256: Mapped[str | None] = mapped_column(String(64))
+    event_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+
+class CommerceReplayRecord(Base):
+    """Durable owner-scoped idempotency result without bearer secrets."""
+
+    __tablename__ = "commerce_replays"
+    __table_args__ = (
+        Index(
+            "uq_commerce_replay_merchant_key",
+            "merchant_id",
+            "idempotency_key",
+            unique=True,
+        ),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    response_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 # --- Phase V: Questionnaire persistence ---
 
 

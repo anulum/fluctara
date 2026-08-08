@@ -1,0 +1,162 @@
+{
+  "$comment": "SPDX-License-Identifier: AGPL-3.0-or-later\nCommercial license available\n© Concepts 1996–2026 Miroslav Šotek. All rights reserved.\n© Code 2020–2026 Miroslav Šotek. All rights reserved.\nORCID: 0009-0009-3560-0851\nContact: www.anulum.li | protoscience@anulum.li\nFluctara — One-Time Commerce Order Schema",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.commerce-order.v1.schema.json",
+  "title": "Fluctara one-time commerce order view",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["order", "payment_attempts", "entitlements", "grants", "events"],
+  "properties": {
+    "order": {"$ref": "#/$defs/order"},
+    "payment_attempts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/payment_attempt"}
+    },
+    "entitlements": {
+      "type": "array",
+      "maxItems": 1,
+      "items": {"$ref": "#/$defs/entitlement"}
+    },
+    "grants": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/grant"}
+    },
+    "events": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/event"}
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"
+    },
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "order_id", "merchant_id", "purchaser_user_id", "sku_id",
+        "programme_id", "programme_version", "currency", "unit_amount_minor",
+        "state", "gift_state", "revision", "created_at", "updated_at"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.commerce-order.v1"},
+        "order_id": {"$ref": "#/$defs/identifier"},
+        "merchant_id": {"$ref": "#/$defs/identifier"},
+        "purchaser_user_id": {
+          "oneOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]
+        },
+        "sku_id": {"$ref": "#/$defs/identifier"},
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "programme_version": {"$ref": "#/$defs/identifier"},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "unit_amount_minor": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "state": {
+          "enum": ["created", "payment_pending", "paid", "fulfilled", "cancelled", "refunded", "disputed"]
+        },
+        "gift_state": {"enum": ["not_gift", "unclaimed", "claimed", "revoked"]},
+        "revision": {"type": "integer", "minimum": 1},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "updated_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "payment_attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt_id", "order_id", "state", "revision", "provider_sequence",
+        "created_at", "updated_at"
+      ],
+      "properties": {
+        "attempt_id": {"$ref": "#/$defs/identifier"},
+        "order_id": {"$ref": "#/$defs/identifier"},
+        "state": {
+          "enum": ["created", "pending", "authorised", "captured", "failed", "cancelled", "refunded", "disputed"]
+        },
+        "revision": {"type": "integer", "minimum": 1},
+        "provider_sequence": {"type": "integer", "minimum": 0},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "updated_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "entitlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entitlement_id", "order_id", "subject_user_id", "programme_id",
+        "programme_version", "state", "revision", "access_source",
+        "coexists_with_subscription", "created_at", "updated_at"
+      ],
+      "properties": {
+        "entitlement_id": {"$ref": "#/$defs/identifier"},
+        "order_id": {"$ref": "#/$defs/identifier"},
+        "subject_user_id": {
+          "oneOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]
+        },
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "programme_version": {"$ref": "#/$defs/identifier"},
+        "state": {"enum": ["pending_claim", "active", "suspended", "revoked", "refunded"]},
+        "revision": {"type": "integer", "minimum": 1},
+        "access_source": {"const": "one_time_purchase"},
+        "coexists_with_subscription": {"const": true},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "updated_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant_id", "entitlement_id", "subject_user_id", "asset_ids",
+        "secret_sha256", "state", "max_uses", "used_count", "expires_at",
+        "created_at", "updated_at"
+      ],
+      "properties": {
+        "grant_id": {"$ref": "#/$defs/identifier"},
+        "entitlement_id": {"$ref": "#/$defs/identifier"},
+        "subject_user_id": {"$ref": "#/$defs/identifier"},
+        "asset_ids": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}
+        },
+        "secret_sha256": {"$ref": "#/$defs/digest"},
+        "state": {"enum": ["active", "consumed", "expired", "revoked"]},
+        "max_uses": {"type": "integer", "minimum": 1, "maximum": 8},
+        "used_count": {"type": "integer", "minimum": 0, "maximum": 8},
+        "expires_at": {"$ref": "#/$defs/timestamp"},
+        "created_at": {"$ref": "#/$defs/timestamp"},
+        "updated_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence", "event_id", "merchant_id", "actor_id", "action",
+        "order_id", "reason_code", "occurred_at", "previous_event_sha256",
+        "event_sha256"
+      ],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 1},
+        "event_id": {"$ref": "#/$defs/identifier"},
+        "merchant_id": {"$ref": "#/$defs/identifier"},
+        "actor_id": {"$ref": "#/$defs/identifier"},
+        "action": {"$ref": "#/$defs/identifier"},
+        "order_id": {"$ref": "#/$defs/identifier"},
+        "reason_code": {
+          "type": "string", "minLength": 1, "maxLength": 128,
+          "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$"
+        },
+        "occurred_at": {"$ref": "#/$defs/timestamp"},
+        "previous_event_sha256": {
+          "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+        },
+        "event_sha256": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

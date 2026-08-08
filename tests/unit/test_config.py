@@ -16,6 +16,7 @@ from fluctara.config import (
     auth_db_path,
     auth_secret,
     billing_db_path,
+    commerce_token_secret,
     db_path,
     delivery_db_path,
     evidence_graph_db_path,
@@ -34,6 +35,16 @@ from fluctara.config import (
     token_signing_private_key,
     token_verify_keys,
 )
+
+
+def test_commerce_token_secret_is_dedicated_and_optional(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("FLUCTARA_COMMERCE_TOKEN_SECRET", raising=False)
+    assert commerce_token_secret() is None
+    monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "commerce-only-secret")
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "different-auth-secret")
+    assert commerce_token_secret() == "commerce-only-secret"
 
 
 def test_defaults() -> None:

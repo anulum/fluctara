@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Database Architecture
+
 Database Layer
 ==============
 
@@ -178,6 +186,31 @@ Provider webhooks are recorded idempotently by provider, event type, and
 provider event ID when present. Local granted-access configuration is seeded
 into the billing database at startup so existing grants remain auditable even
 if the original environment allowlist is later removed.
+
+Normalized One-Time Commerce
+----------------------------
+
+The main ORM database owns the provider-independent one-time purchase state
+introduced by migration ``d0e1f2a3b4c5``. It is separate from the legacy
+subscription billing store:
+
+- ``commerce_orders`` stores immutable local-SKU terms plus current order and
+  gift state; only a claim-token digest is retained.
+- ``commerce_payment_attempts`` stores current provider-neutral attempt state
+  and the highest applied provider sequence.
+- ``commerce_entitlements`` stores one one-time entitlement per order without
+  reading or mutating subscription state.
+- ``commerce_download_grants`` stores exact asset allowlists, bounded use and
+  expiry state, and a bearer-secret digest—never bytes or delivery URLs.
+- ``commerce_events`` is an append-only per-order predecessor-linked mutation
+  history.
+- ``commerce_replays`` provides merchant-scoped durable idempotency without
+  storing claim or grant bearer secrets.
+
+Account and recipient columns are indexed separately from merchant identity.
+Foreign and missing objects share the same ``404`` route result. The dedicated
+``FLUCTARA_COMMERCE_TOKEN_SECRET`` derives replay-stable claim material and
+must remain independent of authentication signing keys.
 
 Dedicated Rights Authority
 --------------------------
