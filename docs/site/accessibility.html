@@ -1,0 +1,126 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Accessibility support and known-gap statement. -->
+<!DOCTYPE html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <script src="js/boot.js"></script>
+  <title>Accessibility Statement — Fluctara</title>
+  <meta name="description" content="Fluctara accessibility support, sensory-safety controls, testing approach, and known gaps across the public site and current web application.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Accessibility Statement — Fluctara">
+  <meta property="og:description" content="Fluctara accessibility support, sensory-safety controls, testing approach, and known gaps across the public site and current web application.">
+  <meta property="og:url" content="https://fluctara.com/accessibility.html">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1521">
+  <meta property="og:image:height" content="1141">
+  <meta property="og:image:alt" content="Fluctara public site preview">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:site_name" content="Fluctara">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Accessibility Statement — Fluctara">
+  <meta name="twitter:description" content="Fluctara accessibility support, sensory-safety controls, testing approach, and known gaps across the public site and current web application.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:image:alt" content="Fluctara public site preview">
+  <link rel="canonical" href="https://fluctara.com/accessibility.html">
+  <link rel="alternate" hreflang="en-GB" href="https://fluctara.com/accessibility.html">
+  <link rel="alternate" hreflang="x-default" href="https://fluctara.com/accessibility.html">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/main.css">
+  <script src="js/main.js" defer></script>
+</head>
+<body>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav class="nav nav-scrolled" aria-label="Main navigation">
+  <div class="container">
+    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/programmes/">Programmes</a></li>
+      <li><a href="/collections/">Collections</a></li>
+      <li><a href="/#how-it-works">How it works</a></li>
+      <li><a href="/evidence/">Evidence</a></li>
+      <li><a href="/#research-and-experimental">Research</a></li>
+      <li><a href="/#safety">Safety</a></li>
+      <li><a href="/#support">Support</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+  </div>
+</nav>
+<main id="main-content" class="route-main">
+  <section class="route-hero">
+    <div class="container">
+      <p class="section-label">Accessibility and sensory safety</p>
+      <h1>Accessibility Statement</h1>
+      <p>Fluctara is working towards WCAG 2.2 Level AA across the public site and current web application. This statement reports implemented support and unresolved work; it is not a certification or a claim of independent conformance.</p>
+      <p><strong>Last reviewed:</strong> 8 August 2026.</p>
+    </div>
+  </section>
+
+  <div class="container accessibility-grid">
+    <section class="accessibility-card" aria-labelledby="support-title">
+      <h2 id="support-title">Implemented support</h2>
+      <ul>
+        <li>Semantic landmarks, heading structure, labelled controls, visible keyboard focus, and skip links.</li>
+        <li>Keyboard-operable navigation and transport controls with enlarged touch targets.</li>
+        <li>Dark and light themes, a higher-contrast preference, larger text, and a system-font alternative.</li>
+        <li>Status and error announcements for preference saving, session rendering, and audio playback.</li>
+      </ul>
+    </section>
+
+    <section class="accessibility-card" aria-labelledby="sensory-title">
+      <h2 id="sensory-title">Motion, audio, and immediate stop</h2>
+      <ul>
+        <li>The public site does not start example audio automatically. Audio starts only after an explicit action and retains a visible stop control.</li>
+        <li>Current entrainment audio contains no speech or dialogue, so captions and transcripts are not applicable. Numeric frequency, duration, phase, and static waveform information provide non-audio alternatives for the interface state.</li>
+        <li>Operating-system reduced motion and the in-app reduced-motion preference suppress non-essential animation and use static waveform alternatives.</li>
+        <li>Session preparation can be cancelled before playback. Active playback has separate pause and immediate stop controls.</li>
+        <li>We avoid intentional strobe effects. Sensory alternatives preserve interface meaning but do not claim an equivalent physiological effect.</li>
+      </ul>
+    </section>
+
+    <section class="accessibility-card accessibility-card-wide" aria-labelledby="testing-title">
+      <h2 id="testing-title">How we test</h2>
+      <p>Current checks combine semantic source gates, automated component tests, keyboard journeys, browser accessibility-tree inspection, reduced-motion checks, focus-order checks, and zoom/reflow tests on desktop and mobile Chromium. Automation helps prevent regressions but cannot establish WCAG conformance by itself.</p>
+      <p>Critical journeys are reviewed for keyboard access, control names and roles, visible focus, status and error communication, touch target size, reduced motion, optional audio, and stop or cancel availability.</p>
+    </section>
+
+    <section class="accessibility-card accessibility-card-wide" aria-labelledby="gaps-title">
+      <h2 id="gaps-title">Known gaps</h2>
+      <ul>
+        <li>A complete independent screen reader matrix across all current application routes has not yet been completed.</li>
+        <li>Checkout, download delivery, support, and refund journeys are not all publicly available, so end-to-end accessibility for those processes is not claimed.</li>
+        <li>The older compatibility client under <code>/static</code> is outside this current-app review and may not provide the same support.</li>
+        <li>Reviewed German publication and broader assistive-technology coverage remain pending.</li>
+      </ul>
+    </section>
+
+    <section class="accessibility-card accessibility-card-wide" aria-labelledby="contact-title">
+      <h2 id="contact-title">Contact and feedback</h2>
+      <p>If an interface blocks you, tell us which page, control, browser, operating system, and assistive technology you used. Contact <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20accessibility%20feedback">protoscience@anulum.li</a>. We will acknowledge reproducible barriers and record unresolved gaps without overstating conformance.</p>
+    </section>
+  </div>
+</main>
+<footer id="support" class="footer">
+  <div class="container">
+    <div class="footer-grid footer-grid-expanded">
+      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
+      <div><h3>Explore</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Trust</h3><a href="/evidence/">Evidence</a><a href="/#research-and-experimental">Research</a><a href="/#safety">Safety</a></div>
+      <div><h3>Help and legal</h3><a href="mailto:protoscience@anulum.li">Contact support</a><a href="/accessibility.html" aria-current="page">Accessibility</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/terms.html">Terms of Service</a></div>
+    </div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+  </div>
+</footer>
+</body>
+</html>

@@ -107,6 +107,7 @@ body {
 .nav-links { display: flex; gap: 20px; list-style: none; align-items: center; }
 .nav-links a {
   color: var(--text-secondary); text-decoration: none; font-size: 0.875rem;
+  min-height: 44px; display: inline-flex; align-items: center;
   font-weight: 500; transition: color var(--transition); position: relative;
 }
 .nav-links a::after {
@@ -126,7 +127,7 @@ body {
 .theme-toggle {
   background: none; border: 1px solid var(--border-strong); border-radius: 6px;
   color: var(--text-secondary); cursor: pointer; font-size: 0.9rem;
-  width: 32px; height: 32px; line-height: 1;
+  width: 44px; height: 44px; line-height: 1;
   display: inline-flex; align-items: center; justify-content: center;
   transition: color var(--transition), border-color var(--transition);
 }
@@ -135,7 +136,8 @@ body {
 :root[data-theme="light"] .theme-toggle .icon-sun { display: none; }
 :root[data-theme="light"] .theme-toggle .icon-moon { display: inline; }
 .hamburger {
-  display: none; background: none; border: none; cursor: pointer; padding: 4px;
+  display: none; width: 44px; height: 44px; background: none; border: none;
+  cursor: pointer; padding: 8px 11px;
 }
 .hamburger span {
   display: block; width: 22px; height: 2px; background: var(--text-primary);
@@ -695,7 +697,7 @@ section > .container { position: relative; z-index: 1; }
 /* ── Back to Top ── */
 .back-to-top {
   position: fixed; bottom: 24px; right: 24px; z-index: 90;
-  width: 40px; height: 40px; border-radius: 50%;
+  width: 44px; height: 44px; border-radius: 50%;
   background: var(--bg-card); border: 1px solid var(--border-strong);
   color: var(--text-secondary); font-size: 1.1rem; cursor: pointer;
   opacity: 0; pointer-events: none;
@@ -731,7 +733,7 @@ section > .container { position: relative; z-index: 1; }
 /* ── Skip Link ── */
 .skip-link {
   position: absolute; top: -100%; left: 16px; z-index: 200;
-  padding: 8px 16px; background: var(--accent-cyan); color: var(--on-accent);
+  min-height: 44px; padding: 11px 16px; background: var(--accent-cyan); color: var(--on-accent);
   font-size: 0.85rem; font-weight: 600; border-radius: 0 0 var(--radius) var(--radius);
   text-decoration: none; transition: top var(--transition);
 }
@@ -809,7 +811,12 @@ section > .container { position: relative; z-index: 1; }
 
 /* ── Reduced Motion ── */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
   .fade-in { opacity: 1; transform: none; }
   .eq { opacity: 0.04; animation: none; }
   html { scroll-behavior: auto; }
@@ -820,9 +827,9 @@ section > .container { position: relative; z-index: 1; }
   .nav-links {
     position: fixed; top: 0; right: -100%; width: 260px; height: 100vh;
     flex-direction: column; background: var(--bg-secondary); padding: 80px 32px 32px;
-    gap: 20px; transition: right var(--transition);
+    gap: 20px; visibility: hidden; pointer-events: none; transition: right var(--transition);
   }
-  .nav-links.open { right: 0; }
+  .nav-links.open { right: 0; visibility: visible; pointer-events: auto; }
   .hamburger { display: block; z-index: 101; }
   .hamburger.open span:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
   .hamburger.open span:nth-child(2) { opacity: 0; }
@@ -856,6 +863,34 @@ section > .container { position: relative; z-index: 1; }
   .protocol-grid { grid-template-columns: 1fr; }
   .metric-grid { grid-template-columns: repeat(2, 1fr); }
   .band-bar-row { grid-template-columns: 70px 1fr 60px; }
+}
+
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+  a, button, input, select { forced-color-adjust: auto; }
+}
+
+.accessibility-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding-bottom: 40px;
+}
+.accessibility-card {
+  padding: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+}
+.accessibility-card h2 { margin-bottom: 12px; }
+.accessibility-card p, .accessibility-card li { color: var(--text-secondary); }
+.accessibility-card ul { margin: 12px 0 0 20px; }
+.accessibility-card li + li { margin-top: 8px; }
+.accessibility-card-wide { grid-column: 1 / -1; }
+
+@media (max-width: 768px) {
+  .accessibility-grid { grid-template-columns: 1fr; }
+  .accessibility-card-wide { grid-column: auto; }
 }
 
 @media (min-width: 769px) and (max-width: 1024px) {

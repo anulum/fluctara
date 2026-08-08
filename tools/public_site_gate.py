@@ -418,6 +418,12 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
         errors.append("progressive motion scope is missing")
     if "prefers-reduced-motion: reduce" not in css:
         errors.append("reduced-motion stylesheet is missing")
+    if ":focus-visible" not in css or "min-height: 44px" not in css:
+        errors.append("shared focus or 44px target rules are missing")
+    if "target.focus({ preventScroll: true })" not in js:
+        errors.append("skip-link focus transfer is missing")
+    if "navMenu.inert" not in js:
+        errors.append("closed mobile navigation is not removed from focus order")
     network_primitives = ("fetch(", "sendBeacon", "XMLHttpRequest", "WebSocket")
     if any(primitive in boot_js or primitive in js for primitive in network_primitives):
         errors.append("landing JavaScript contains a network telemetry primitive")
@@ -432,6 +438,48 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
     return errors
 
 
+def validate_accessibility_statement(parser: SiteParser, html: str) -> list[str]:
+    """Validate the accessibility statement's structure and claim boundaries.
+
+    Parameters
+    ----------
+    parser:
+        Parsed statement document.
+    html:
+        Raw statement HTML used by the shared strict-page checks.
+
+    Returns
+    -------
+    list[str]
+        Validation errors; an empty list indicates that every bounded check
+        passed.
+    """
+    errors = validate_strict_page(
+        "accessibility.html",
+        parser,
+        html,
+        "https://fluctara.com/accessibility.html",
+        generated_marker=None,
+    )
+    text = " ".join(parser.text).lower()
+    required_copy = {
+        "accessibility statement",
+        "not a certification",
+        "known gaps",
+        "keyboard",
+        "screen reader",
+        "reduced motion",
+        "immediate stop",
+        "contact",
+    }
+    missing = sorted(required_copy - {phrase for phrase in required_copy if phrase in text})
+    if missing:
+        errors.append(f"accessibility.html: required statement facts missing: {', '.join(missing)}")
+    if "main-content" not in parser.ids:
+        errors.append("accessibility.html: main landmark target is missing")
+    return errors
+
+
 def validate(site_root: Path) -> list[str]:
     errors: list[str] = []
     index = site_root / "index.html"
@@ -439,6 +487,7 @@ def validate(site_root: Path) -> list[str]:
     boot_js_path = site_root / "js/boot.js"
     js_path = site_root / "js/main.js"
     required_routes = (
+        site_root / "accessibility.html",
         site_root / "programmes/index.html",
         site_root / "collections/index.html",
         site_root / "evidence/index.html",
@@ -467,6 +516,8 @@ def validate(site_root: Path) -> list[str]:
         relative = path.relative_to(site_root).as_posix()
         if relative == "index.html":
             errors.extend(validate_landing(parser, html, css, boot_js, js))
+        elif relative == "accessibility.html":
+            errors.extend(validate_accessibility_statement(parser, html))
         elif relative.startswith(("programmes/", "collections/")):
             errors.extend(validate_catalogue_page(site_root, path, parser, html))
         elif relative.startswith("evidence/"):

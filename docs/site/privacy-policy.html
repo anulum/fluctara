@@ -93,7 +93,7 @@
 <ul>
   <li><strong>Authentication:</strong> short-lived access and refresh credentials are Secure httpOnly cookies and cannot be read by application JavaScript. CSRF and short MFA state use separate cookies; a first-party <code>fluctara_csrf</code> local fallback supports request integrity.</li>
   <li><strong>Account shell:</strong> <code>fluctara_user</code> caches a non-secret display copy while the authoritative session remains the httpOnly cookie and is rechecked with the server.</li>
-  <li><strong>Preferences:</strong> <code>fluctara-theme</code> and <code>fluctara_language</code> store first-party display choices.</li>
+  <li><strong>Preferences:</strong> <code>fluctara-theme</code>, <code>fluctara_language</code>, and <code>fluctara_accessibility</code> store first-party display and accessibility choices.</li>
   <li><strong>Offline shell:</strong> the versioned <code>fluctara-shell-v3</code> service-worker cache stores first-party application resources.</li>
   <li><strong>Compatibility client:</strong> the older mounted <code>/static</code> client uses a <code>fluctara_token</code> local bearer credential. It is not the current application session model and should not be used on a shared browser.</li>
 </ul>
