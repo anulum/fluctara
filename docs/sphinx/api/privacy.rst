@@ -163,6 +163,56 @@ Supported ``level`` values:
      - Irreversibly remove all direct and quasi-identifiers.
        Numeric fields are retained for aggregate analysis.
 
+Profile Field Privacy Architecture
+----------------------------------
+
+The review-stage profile field contract is stored at
+``privacy/profile_field_taxonomy_v1.json`` and validated by
+``tools/profile_privacy_architecture.py``. It is a data-minimisation and
+DPIA input, not a storage schema, collection instruction, legal opinion, or
+declaration that the dependent profile service exists.
+
+The registry defaults to denial and covers administration, anthropometry,
+anatomy, auditory, visual, tactile, vestibular, thermal, physiology, rhythm,
+accessibility, preference, context, inferred, imported, and calibrated fields.
+Each allowlisted field resolves to:
+
+* one executable purpose and grant mode;
+* provenance, confidence, freshness, and optionality;
+* sensitivity, retention, recipients, export, and deletion treatment;
+* a field-specific purpose and minimisation rationale; and
+* unresolved implementation gates.
+
+The same object explicitly prohibits curiosity-only physique measurements,
+exact birth details, body scans, microphone or voice recordings, eye tracking,
+raw longitudinal physiology, exact location trails, opaque health or personality
+scores, unbounded provider imports, biometric identity templates, and
+diagnosis-shaped narratives.
+
+Current ORM, request, update, and compiler-input declarations are compared with
+the recorded legacy inventory at validation time. Every current field has a
+keep, replace, split, transient, retire, or move-outside-profile disposition.
+Unknown free-form profile fields are not part of the allowlist.
+
+The high-risk pre-assessment remains
+``DPIA_REQUIRED_BEFORE_PROFILE_SERVICE``. Sensitive, imported, calibrated,
+and derived processing stays blocked behind formal owner/privacy review,
+approved executable retention, security review, versioned notices, and provider
+review where applicable. Physiological summaries are session-only; raw signals
+must never become durable profile fields.
+
+Run the focused contract:
+
+.. code-block:: console
+
+   python -m tools.profile_privacy_architecture validate
+   python -m tools.profile_privacy_architecture report
+   python -m tools.profile_privacy_architecture self-test
+
+The report joins every field to its purpose, grant mode, retention profile,
+recipient allowlist, export/deletion behaviour, and residual gates. It contains
+no personal values.
+
 Notifications
 -------------
 

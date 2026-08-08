@@ -1,0 +1,313 @@
+{
+  "schema_version": "fluctara.profile-privacy-taxonomy.v1",
+  "record_id": "CO1-PER-001",
+  "status": "review_candidate_not_collection_authority",
+  "default_decision": "deny",
+  "current_collection_authority": false,
+  "profile_service_state": "not_implemented",
+  "purpose_registry_version": "2026-07-30.1",
+  "decision": "A future profile service may store only allowlisted, purpose-bound fields after the field's implementation gates pass. Missing purpose, stale provenance, unknown confidence, expired freshness, or absent required grant denies collection and use.",
+  "authority_ceiling": [
+    "privacy architecture and data-minimisation review",
+    "synthetic validation of the registry",
+    "no profile schema, storage, API, migration, collection, provider transfer, deployment, or legal opinion"
+  ],
+  "sources": [
+    {
+      "id": "SRC-GDPR",
+      "kind": "official_law",
+      "locator": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "use": "Purpose limitation, minimisation, special-category, privacy-by-design, and DPIA criteria."
+    },
+    {
+      "id": "SRC-EDPB-DPIA",
+      "kind": "official_guidance",
+      "locator": "https://www.edpb.europa.eu/topics/accountability-and-compliance-tools/data-protection-impact-assessment_en",
+      "use": "DPIA timing, high-risk screening, safeguards, and prior-consultation boundary."
+    },
+    {
+      "id": "SRC-FDPIC-DPIA",
+      "kind": "official_guidance",
+      "locator": "https://www.edoeb.admin.ch/en/data-protection-impact-assessment",
+      "use": "Swiss high-risk DPIA, risk treatment, and residual-risk consultation boundary."
+    },
+    {
+      "id": "SRC-FDPIC-TRANSPARENCY",
+      "kind": "official_guidance",
+      "locator": "https://www.edoeb.admin.ch/en/duty-to-provide-information",
+      "use": "Advance notice of purposes, recipients, retention, foreign disclosure, and rights."
+    },
+    {
+      "id": "SRC-RIGHTS",
+      "kind": "product_contract",
+      "locator": "src/fluctara/privacy/registry.py",
+      "use": "Current executable purpose, grant-mode, retention, recipient, and rights vocabulary."
+    },
+    {
+      "id": "SRC-CURRENT-PROFILE",
+      "kind": "product_contract",
+      "locator": "src/fluctara/db/models.py",
+      "use": "Current ORM profile fields that require an explicit keep, replace, freeze, or retire disposition."
+    },
+    {
+      "id": "SRC-CURRENT-PERSONALISATION",
+      "kind": "product_contract",
+      "locator": "src/fluctara/api/v1/personalization.py",
+      "use": "Current request/update surface, including the free-form extra-field risk."
+    }
+  ],
+  "controlled_vocabulary": {
+    "categories": [
+      "administration",
+      "anthropometry",
+      "anatomy",
+      "auditory",
+      "visual",
+      "tactile",
+      "vestibular",
+      "thermal",
+      "physiology",
+      "rhythm",
+      "accessibility",
+      "preference",
+      "context",
+      "inferred",
+      "imported",
+      "calibrated"
+    ],
+    "states": [
+      "planned_optional",
+      "current_minimised",
+      "transient_only",
+      "derived_only",
+      "import_only",
+      "calibrated_only"
+    ],
+    "sensitivities": [
+      "ordinary",
+      "private",
+      "sensitive_health",
+      "special_category"
+    ],
+    "provenance": [
+      "system",
+      "self_report",
+      "session_request",
+      "calibration",
+      "device_import",
+      "platform_import",
+      "derived"
+    ],
+    "confidence": [
+      "not_applicable",
+      "declared",
+      "measured_with_quality",
+      "derived_with_uncertainty"
+    ]
+  },
+  "policy_profiles": [
+    {
+      "id": "POL-ACCOUNT-METADATA",
+      "purpose_id": "PUR-ACCOUNT",
+      "grant_mode": "service_request_or_contract",
+      "retention_profile": "RET-ACCOUNT",
+      "storage_limit": "until_account_closure_or_valid_erasure",
+      "sharing": ["fluctara_service"],
+      "export": "include_with_schema_and_provenance",
+      "deletion": "delete_on_account_closure_or_valid_erasure",
+      "implementation_gates": [
+        "owner_privacy_review",
+        "approved_account_retention",
+        "field_level_access_control"
+      ]
+    },
+    {
+      "id": "POL-PERSONALISE",
+      "purpose_id": "PUR-PERSONALISE",
+      "grant_mode": "active_grant",
+      "retention_profile": "RET-PERSONALISE",
+      "storage_limit": "until_withdrawal_account_closure_or_field_expiry",
+      "sharing": ["fluctara_service"],
+      "export": "include_with_provenance_confidence_and_freshness",
+      "deletion": "delete_on_withdrawal_account_closure_or_valid_erasure",
+      "implementation_gates": ["owner_privacy_review", "versioned_notice", "active_grant"]
+    },
+    {
+      "id": "POL-SESSION-CONTEXT",
+      "purpose_id": "PUR-SESSION",
+      "grant_mode": "service_request_or_contract",
+      "retention_profile": "RET-SESSION",
+      "storage_limit": "session_only_maximum_24_hours",
+      "sharing": ["fluctara_service"],
+      "export": "include_if_still_live_with_provenance",
+      "deletion": "expire_automatically_and_delete_on_valid_erasure",
+      "implementation_gates": ["owner_privacy_review", "approved_session_retention"]
+    },
+    {
+      "id": "POL-BIOMETRIC-SESSION",
+      "purpose_id": "PUR-BIOMETRIC",
+      "grant_mode": "active_explicit_grant",
+      "retention_profile": "RET-BIOMETRIC",
+      "storage_limit": "session_only_unless_separate_summary_retention_is_approved",
+      "sharing": ["fluctara_service"],
+      "export": "include_if_still_live_with_method_quality_and_provenance",
+      "deletion": "expire_after_session_and_delete_on_withdrawal_or_valid_erasure",
+      "implementation_gates": [
+        "formal_dpia_approval",
+        "owner_privacy_review",
+        "approved_biometric_retention",
+        "active_explicit_grant",
+        "security_review"
+      ]
+    },
+    {
+      "id": "POL-DEVICE-IMPORT",
+      "purpose_id": "PUR-DEVICE",
+      "grant_mode": "active_explicit_grant",
+      "retention_profile": "RET-DEVICE",
+      "storage_limit": "session_only_maximum_24_hours",
+      "sharing": ["fluctara_service", "selected_connected_device_providers"],
+      "export": "include_with_provider_method_quality_and_provenance",
+      "deletion": "delete_on_disconnect_withdrawal_expiry_or_valid_erasure",
+      "implementation_gates": [
+        "formal_dpia_approval",
+        "owner_privacy_review",
+        "approved_provider",
+        "active_explicit_grant",
+        "provider_deletion_contract"
+      ]
+    }
+  ],
+  "fields": [
+    {"id":"FLD-ADMIN-SUBJECT","path":"administration.subject_reference","category":"administration","state":"current_minimised","policy_profile":"POL-ACCOUNT-METADATA","sensitivity":"private","provenance":["system"],"confidence":"not_applicable","max_freshness_hours":87600,"optional":false,"value_shape":"opaque owner-scoped identifier","purpose":"Bind the profile to its owner without duplicating email, name, or credentials.","minimisation":"Use one opaque reference; never expose it as a public or provider identifier."},
+    {"id":"FLD-ADMIN-VERSION","path":"administration.profile_version","category":"administration","state":"current_minimised","policy_profile":"POL-ACCOUNT-METADATA","sensitivity":"ordinary","provenance":["system"],"confidence":"not_applicable","max_freshness_hours":87600,"optional":false,"value_shape":"monotonic schema and revision identifiers","purpose":"Support migrations, conflict detection, correction, and reproducible decisions.","minimisation":"Store identifiers and timestamps only, never a duplicate value history."},
+    {"id":"FLD-ADMIN-AGE-BAND","path":"administration.age_band","category":"administration","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":8760,"optional":true,"value_shape":"coarse adult band","purpose":"Apply age-related product and safety boundaries without retaining exact birth date.","minimisation":"Accept adult bands only; exact birth date, birth time, and birthplace are prohibited."},
+    {"id":"FLD-ANTHRO-FIT","path":"anthropometry.device_fit_band","category":"anthropometry","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":8760,"optional":true,"value_shape":"device-specific coarse fit class","purpose":"Exclude incompatible wearable or actuator fit classes when a qualified device requires it.","minimisation":"Collect only the manufacturer's coarse fit class; no height, weight, circumference, or physique score."},
+    {"id":"FLD-ANATOMY-EAR","path":"anatomy.earpiece_fit_class","category":"anatomy","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","calibration"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"qualified earpiece fit class","purpose":"Select compatible ear-delivery hardware and alternatives.","minimisation":"Store only the fit result; no ear photograph, scan, or raw geometry."},
+    {"id":"FLD-ANATOMY-TACTILE","path":"anatomy.tactile_site_availability","category":"anatomy","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":168,"optional":true,"value_shape":"allowlisted available or excluded site codes","purpose":"Exclude unavailable, painful, injured, or unsuitable tactile sites without recording a diagnosis.","minimisation":"Store only allow or exclude codes and expiry; no anatomy image or narrative."},
+    {"id":"FLD-AUD-BINAURAL","path":"auditory.raw_binaural_tolerance","category":"auditory","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","calibration"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"unknown, avoid, low, medium, or high comfort band","purpose":"Avoid raw binaural presentation or cap it at a declared or calibrated comfort band.","minimisation":"Store a coarse tolerance result, not an audio recording or medical hearing assessment."},
+    {"id":"FLD-AUD-BED","path":"auditory.environmental_bed_preference","category":"auditory","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"ordinary","provenance":["self_report"],"confidence":"declared","max_freshness_hours":8760,"optional":true,"value_shape":"ordered allowlisted soundscape classes plus none","purpose":"Choose or suppress an environmental sound bed requested by the user.","minimisation":"Allowlist catalogue classes; do not infer mood, diagnosis, or personality."},
+    {"id":"FLD-AUD-OUTPUT","path":"auditory.output_comfort_band","category":"auditory","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":720,"optional":true,"value_shape":"device-bound relative comfort ceiling","purpose":"Cap session output below the user's last accepted comfort ceiling.","minimisation":"Store a relative device-bound band; never claim or store a clinical hearing threshold."},
+    {"id":"FLD-AUD-BALANCE","path":"auditory.channel_balance","category":"auditory","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":720,"optional":true,"value_shape":"bounded left-right balance correction","purpose":"Compensate a user-confirmed channel imbalance for the current device.","minimisation":"Store the bounded correction and device class, not a diagnostic audiogram."},
+    {"id":"FLD-AUD-ACCESS","path":"auditory.hearing_accessibility_mode","category":"auditory","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"allowlisted presentation adaptations","purpose":"Offer mono, captions, visual alternatives, and conservative audio defaults.","minimisation":"Store requested adaptations only; do not record hearing-loss cause or diagnosis."},
+    {"id":"FLD-VIS-MOTION","path":"visual.reduced_motion","category":"visual","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","platform_import"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"system, reduce, or standard","purpose":"Respect reduced-motion presentation and disable non-essential motion.","minimisation":"Store the preference only; platform import remains local unless explicitly saved."},
+    {"id":"FLD-VIS-FLASH","path":"visual.flash_sensitivity","category":"visual","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":168,"optional":true,"value_shape":"unknown, avoid, or qualified-safe-only","purpose":"Disable flashing or visual entrainment when the user requests avoidance.","minimisation":"Store an exclusion code, not epilepsy or neurological diagnosis."},
+    {"id":"FLD-VIS-BRIGHT","path":"visual.brightness_limit","category":"visual","state":"calibrated_only","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","calibration"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"coarse relative brightness ceiling","purpose":"Cap visual intensity at a user-accepted level.","minimisation":"Store a relative band, not ambient imagery or eye-tracking data."},
+    {"id":"FLD-VIS-CONTRAST","path":"visual.contrast_mode","category":"visual","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"ordinary","provenance":["self_report","platform_import"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"system, standard, high, or low contrast","purpose":"Present controls and evidence in the user's requested contrast mode.","minimisation":"Store the rendering preference only."},
+    {"id":"FLD-TACTILE-ENABLED","path":"tactile.enabled","category":"tactile","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"enabled or disabled","purpose":"Exclude tactile actuation unless the user has selected it.","minimisation":"Default to disabled and store one choice."},
+    {"id":"FLD-TACTILE-SITES","path":"tactile.allowed_sites","category":"tactile","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":168,"optional":true,"value_shape":"allowlisted site codes","purpose":"Route qualified tactile output only to user-approved sites.","minimisation":"Store positive allowlist codes only; no body map image."},
+    {"id":"FLD-TACTILE-LIMIT","path":"tactile.intensity_limit","category":"tactile","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":168,"optional":true,"value_shape":"site and device-bound relative ceiling","purpose":"Cap tactile output below the last accepted site-specific comfort level.","minimisation":"Store a bounded ceiling, device class, site code, and quality only."},
+    {"id":"FLD-TACTILE-AVOID","path":"tactile.avoid_sites","category":"tactile","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":168,"optional":true,"value_shape":"allowlisted excluded site codes","purpose":"Prevent routing to a site the user marks unavailable or uncomfortable.","minimisation":"No reason or diagnosis is requested; only excluded site codes are stored."},
+    {"id":"FLD-VEST-MOTION","path":"vestibular.motion_sensitivity","category":"vestibular","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":168,"optional":true,"value_shape":"unknown, avoid, conservative, or standard","purpose":"Disable or constrain motion-coupled presentation when requested.","minimisation":"Store a control band, not a vestibular diagnosis or symptom narrative."},
+    {"id":"FLD-VEST-OSCILLATION","path":"vestibular.oscillatory_motion_allowed","category":"vestibular","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":24,"optional":true,"value_shape":"allowed or prohibited for the session","purpose":"Fail closed before any qualified oscillatory-motion actuation.","minimisation":"Session-scoped binary permission; default prohibited."},
+    {"id":"FLD-THERMAL-ENABLED","path":"thermal.enabled","category":"thermal","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"enabled or disabled","purpose":"Exclude thermal actuation unless a qualified device and user choice allow it.","minimisation":"Default disabled; no body-temperature data is implied."},
+    {"id":"FLD-THERMAL-DIRECTION","path":"thermal.direction_preference","category":"thermal","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"ordinary","provenance":["self_report"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"none, warming, cooling, or neutral","purpose":"Select or suppress a supported thermal direction.","minimisation":"Store a preference, not measured body temperature."},
+    {"id":"FLD-THERMAL-LIMIT","path":"thermal.intensity_limit","category":"thermal","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":24,"optional":true,"value_shape":"device-bound relative ceiling","purpose":"Cap qualified thermal output below the user's accepted comfort level.","minimisation":"Session-scoped relative ceiling; never retain thermal imagery or continuous temperature."},
+    {"id":"FLD-PHYS-HR","path":"physiology.heart_rate_summary","category":"physiology","state":"transient_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"special_category","provenance":["device_import"],"confidence":"measured_with_quality","max_freshness_hours":1,"optional":true,"value_shape":"windowed quality-gated rate summary","purpose":"Apply a session safety ceiling or user-visible live feedback when explicitly enabled.","minimisation":"Process a short window; no raw samples or longitudinal health interpretation in the profile."},
+    {"id":"FLD-PHYS-HRV","path":"physiology.hrv_summary","category":"physiology","state":"transient_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"special_category","provenance":["device_import"],"confidence":"measured_with_quality","max_freshness_hours":1,"optional":true,"value_shape":"windowed quality-gated variability summary","purpose":"Support an explicitly enabled session adaptation without clinical interpretation.","minimisation":"No raw intervals, medical score, or cross-session longitudinal profile."},
+    {"id":"FLD-PHYS-RESP","path":"physiology.respiration_summary","category":"physiology","state":"transient_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"special_category","provenance":["device_import"],"confidence":"measured_with_quality","max_freshness_hours":1,"optional":true,"value_shape":"windowed cadence and quality summary","purpose":"Synchronise an explicitly requested breathing cue within a session.","minimisation":"Discard raw waveform and expire the summary after the session."},
+    {"id":"FLD-PHYS-EEG","path":"physiology.eeg_band_summary","category":"physiology","state":"transient_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"special_category","provenance":["device_import"],"confidence":"measured_with_quality","max_freshness_hours":1,"optional":true,"value_shape":"quality-gated band summary with no raw waveform","purpose":"Support an explicitly enabled research or session display without diagnostic inference.","minimisation":"No raw EEG, identity inference, diagnosis, or cross-session profile storage."},
+    {"id":"FLD-RHYTHM-BREATH","path":"rhythm.preferred_breath_cadence","category":"rhythm","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","calibration"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"bounded cue cadence or no cue","purpose":"Present a user-selected breathing pace without measuring respiration.","minimisation":"Store a preference band, not a health metric."},
+    {"id":"FLD-RHYTHM-CHRONO","path":"rhythm.chronotype","category":"rhythm","state":"current_minimised","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"unknown or allowlisted self-description","purpose":"Offer a preferred time window without inferring sleep or health state.","minimisation":"Optional self-description; never infer from activity or location history."},
+    {"id":"FLD-RHYTHM-WINDOW","path":"rhythm.session_time_window","category":"rhythm","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"coarse local-time band","purpose":"Suggest sessions within a user-selected time band.","minimisation":"Store coarse bands, not a daily schedule or sleep diary."},
+    {"id":"FLD-ACCESS-SCREEN","path":"accessibility.screen_reader","category":"accessibility","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","platform_import"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"system, enabled, or disabled","purpose":"Choose screen-reader-compatible interaction and announcement defaults.","minimisation":"Store the requested mode, not disability cause."},
+    {"id":"FLD-ACCESS-KEYBOARD","path":"accessibility.keyboard_only","category":"accessibility","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"ordinary","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"enabled or disabled","purpose":"Optimise focus order and instructions for keyboard-only use.","minimisation":"Store one interaction preference."},
+    {"id":"FLD-ACCESS-CAPTIONS","path":"accessibility.captions_transcripts","category":"accessibility","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"always, when_available, or off","purpose":"Present text alternatives by default.","minimisation":"Store content presentation choice only."},
+    {"id":"FLD-ACCESS-TOUCH","path":"accessibility.touch_target_scale","category":"accessibility","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"ordinary","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"standard or enlarged","purpose":"Increase interactive target size when requested.","minimisation":"Store one rendering preference."},
+    {"id":"FLD-ACCESS-ALTERNATIVE","path":"accessibility.non_audio_alternative","category":"accessibility","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"none, visual, tactile, or text","purpose":"Offer a non-audio alternative without requiring disclosure of a condition.","minimisation":"Store the requested alternative only."},
+    {"id":"FLD-PREF-GOAL","path":"preference.session_goal","category":"preference","state":"current_minimised","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","session_request"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"allowlisted non-medical session intent","purpose":"Select a programme or session experience requested by the user.","minimisation":"Allow only non-diagnostic product intents; no symptom, treatment, or outcome narrative."},
+    {"id":"FLD-PREF-DURATION","path":"preference.duration_band","category":"preference","state":"current_minimised","policy_profile":"POL-PERSONALISE","sensitivity":"ordinary","provenance":["self_report","session_request"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"allowlisted duration band","purpose":"Start future sessions at a preferred bounded duration.","minimisation":"Store a band rather than detailed session schedule."},
+    {"id":"FLD-PREF-INTENSITY","path":"preference.intensity_band","category":"preference","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report","calibration"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"conservative, standard, or custom-bounded","purpose":"Set a starting preference below all qualification and safety ceilings.","minimisation":"Store a coarse starting band; safety ceilings remain separate and dominant."},
+    {"id":"FLD-PREF-SOUNDSCAPE","path":"preference.soundscape","category":"preference","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"ordinary","provenance":["self_report"],"confidence":"declared","max_freshness_hours":8760,"optional":true,"value_shape":"allowlisted soundscape identifier or none","purpose":"Select a known catalogue soundscape.","minimisation":"No free text, inferred emotion, or listening history."},
+    {"id":"FLD-PREF-MODALITY","path":"preference.modality_order","category":"preference","state":"planned_optional","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":720,"optional":true,"value_shape":"ordered allowlist of supported modalities","purpose":"Prefer among otherwise eligible modalities without overriding safety.","minimisation":"Store the order only; unsupported or excluded modes are removed at compilation."},
+    {"id":"FLD-PREF-EXPERIENCE","path":"preference.experience_band","category":"preference","state":"current_minimised","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["self_report"],"confidence":"declared","max_freshness_hours":4380,"optional":true,"value_shape":"new, familiar, or experienced","purpose":"Choose conservative explanation and starting defaults.","minimisation":"Coarse self-description only; do not retain exact session count or meditation years."},
+    {"id":"FLD-PREF-EXCLUSIONS","path":"preference.modality_exclusions","category":"preference","state":"planned_optional","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["self_report"],"confidence":"declared","max_freshness_hours":168,"optional":true,"value_shape":"allowlisted modality exclusion codes","purpose":"Fail closed on modalities the user marks unsuitable without collecting a diagnosis.","minimisation":"Store only exclusion codes; no condition name, severity, treatment, or narrative."},
+    {"id":"FLD-CONTEXT-POSTURE","path":"context.posture","category":"context","state":"transient_only","policy_profile":"POL-SESSION-CONTEXT","sensitivity":"private","provenance":["self_report","device_import"],"confidence":"declared","max_freshness_hours":1,"optional":true,"value_shape":"unknown, seated, standing, or lying","purpose":"Exclude an incompatible qualified actuator route for the current session.","minimisation":"Session-scoped coarse state; no continuous motion history."},
+    {"id":"FLD-CONTEXT-ACTIVITY","path":"context.activity","category":"context","state":"transient_only","policy_profile":"POL-SESSION-CONTEXT","sensitivity":"private","provenance":["self_report","device_import"],"confidence":"declared","max_freshness_hours":1,"optional":true,"value_shape":"unknown, resting, walking, or active","purpose":"Disable session modes incompatible with current activity.","minimisation":"Session-scoped coarse state; no route or fitness history."},
+    {"id":"FLD-CONTEXT-NOISE","path":"context.environment_noise_band","category":"context","state":"transient_only","policy_profile":"POL-SESSION-CONTEXT","sensitivity":"private","provenance":["self_report","calibration"],"confidence":"measured_with_quality","max_freshness_hours":1,"optional":true,"value_shape":"unknown, quiet, moderate, or loud","purpose":"Choose captions, pauses, or a conservative audio presentation for the current session.","minimisation":"Store a coarse band; never retain microphone audio."},
+    {"id":"FLD-CONTEXT-CAPABILITIES","path":"context.device_capabilities_digest","category":"context","state":"transient_only","policy_profile":"POL-DEVICE-IMPORT","sensitivity":"private","provenance":["device_import"],"confidence":"measured_with_quality","max_freshness_hours":1,"optional":true,"value_shape":"versioned qualified-capability digest","purpose":"Compile only routes supported by the currently connected qualified device.","minimisation":"Store capability digest and class, not a stable advertising identifier."},
+    {"id":"FLD-CONTEXT-TIME","path":"context.local_time_band","category":"context","state":"transient_only","policy_profile":"POL-SESSION-CONTEXT","sensitivity":"private","provenance":["session_request"],"confidence":"not_applicable","max_freshness_hours":1,"optional":true,"value_shape":"coarse local-time band","purpose":"Apply a user-requested time-window preference in the current session.","minimisation":"No exact location, timezone history, or travel inference."},
+    {"id":"FLD-INFER-TOLERANCE","path":"inferred.tolerance_envelope","category":"inferred","state":"derived_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["derived"],"confidence":"derived_with_uncertainty","max_freshness_hours":24,"optional":true,"value_shape":"bounded modality-specific envelope plus uncertainty","purpose":"Combine valid user choices and calibrations into a conservative session ceiling.","minimisation":"Derive from allowlisted inputs only; retain no hidden feature vector or diagnosis."},
+    {"id":"FLD-INFER-ELIGIBILITY","path":"inferred.modality_eligibility","category":"inferred","state":"derived_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["derived"],"confidence":"derived_with_uncertainty","max_freshness_hours":1,"optional":true,"value_shape":"allowed, excluded, or calibration_required with reasons","purpose":"Explain which modalities the current profile and context permit.","minimisation":"Store decision codes and source field references, never opaque profiling labels."},
+    {"id":"FLD-INFER-INTENSITY","path":"inferred.recommended_intensity","category":"inferred","state":"derived_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["derived"],"confidence":"derived_with_uncertainty","max_freshness_hours":1,"optional":true,"value_shape":"bounded relative recommendation plus dominant ceiling","purpose":"Choose a starting intensity below calibration, qualification, and safety limits.","minimisation":"No prediction of health outcome; invalidate when any source or algorithm version changes."},
+    {"id":"FLD-INFER-UNCERTAINTY","path":"inferred.uncertainty","category":"inferred","state":"derived_only","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["derived"],"confidence":"derived_with_uncertainty","max_freshness_hours":1,"optional":true,"value_shape":"source completeness and confidence codes","purpose":"Expose missing, stale, conflicting, or low-quality inputs to the user and compiler.","minimisation":"Store quality and missingness codes only, not hidden behavioural scores."},
+    {"id":"FLD-IMPORT-MEASUREMENT","path":"imported.measurement_summary","category":"imported","state":"import_only","policy_profile":"POL-DEVICE-IMPORT","sensitivity":"special_category","provenance":["device_import"],"confidence":"measured_with_quality","max_freshness_hours":1,"optional":true,"value_shape":"allowlisted session summary with method and quality","purpose":"Use an explicitly connected provider's bounded summary for the current session.","minimisation":"Reject arbitrary payloads; no raw stream, historical bulk import, or unknown field."},
+    {"id":"FLD-IMPORT-ACCESS","path":"imported.accessibility_settings","category":"imported","state":"import_only","policy_profile":"POL-PERSONALISE","sensitivity":"private","provenance":["platform_import"],"confidence":"declared","max_freshness_hours":24,"optional":true,"value_shape":"allowlisted operating-system preference projection","purpose":"Offer matching presentation defaults after explicit save.","minimisation":"Import only supported settings; do not infer or persist disability status."},
+    {"id":"FLD-IMPORT-PROVENANCE","path":"imported.provider_provenance","category":"imported","state":"import_only","policy_profile":"POL-DEVICE-IMPORT","sensitivity":"private","provenance":["device_import"],"confidence":"measured_with_quality","max_freshness_hours":24,"optional":true,"value_shape":"provider, adapter, device class, method, consent, and receipt references","purpose":"Make every imported field attributable, revocable, and quality-checkable.","minimisation":"Use scoped receipt identifiers; never copy provider account tokens into the profile."},
+    {"id":"FLD-CAL-IAF","path":"calibrated.iaf_hz","category":"calibrated","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"special_category","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":720,"optional":true,"value_shape":"bounded frequency estimate with method and quality","purpose":"Support an explicitly enabled individual-alpha-frequency session calculation.","minimisation":"No raw EEG; expire the estimate and retain method, quality, and uncertainty."},
+    {"id":"FLD-CAL-CHANNEL","path":"calibrated.channel_balance","category":"calibrated","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":720,"optional":true,"value_shape":"device-bound bounded balance correction","purpose":"Apply a user-confirmed audio balance correction on the calibrated device.","minimisation":"No audiogram, diagnosis, or cross-device assumption."},
+    {"id":"FLD-CAL-VISUAL","path":"calibrated.visual_comfort_limit","category":"calibrated","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":168,"optional":true,"value_shape":"device-bound relative brightness and motion ceiling","purpose":"Cap visual presentation below a user-accepted level.","minimisation":"No eye tracking, camera, or medical threshold."},
+    {"id":"FLD-CAL-TACTILE","path":"calibrated.tactile_comfort_limit","category":"calibrated","state":"calibrated_only","policy_profile":"POL-BIOMETRIC-SESSION","sensitivity":"sensitive_health","provenance":["calibration"],"confidence":"measured_with_quality","max_freshness_hours":168,"optional":true,"value_shape":"site and device-bound relative ceiling","purpose":"Cap tactile output below a user-accepted level.","minimisation":"No body scan, pain narrative, or unsupported site extrapolation."}
+  ],
+  "never_collect": [
+    {"id":"NEVER-EXACT-BIRTH","path":"administration.exact_birth_date_time_place","category":"administration","rationale":"Age-related boundaries need at most a coarse adult band; astrology or curiosity does not justify exact birth details.","legacy_fields":["birth_date","birth_time","birth_lat","birth_lon"]},
+    {"id":"NEVER-PHYSIQUE","path":"anthropometry.exact_physique_measurements","category":"anthropometry","rationale":"Height, weight, circumference, body-shape score, and attractiveness do not have a necessary product purpose.","legacy_fields":[]},
+    {"id":"NEVER-BODY-SCAN","path":"anatomy.photo_video_or_3d_body_scan","category":"anatomy","rationale":"Qualified-device fit can use coarse user-selected classes without images or geometry.","legacy_fields":[]},
+    {"id":"NEVER-AUDIO","path":"auditory.raw_microphone_or_voice_recording","category":"auditory","rationale":"Comfort and environment can be represented as local bands; raw voice or environmental audio creates identity and bystander risk.","legacy_fields":[]},
+    {"id":"NEVER-EYE","path":"visual.eye_tracking_or_face_video","category":"visual","rationale":"Visual comfort controls do not require gaze, facial imagery, or emotion inference.","legacy_fields":[]},
+    {"id":"NEVER-TACTILE-MAP","path":"tactile.body_image_or_pain_narrative","category":"tactile","rationale":"Allow and exclude site codes are sufficient; images and free-text health narratives are unnecessary.","legacy_fields":[]},
+    {"id":"NEVER-VEST-DIAGNOSIS","path":"vestibular.diagnosis_or_symptom_history","category":"vestibular","rationale":"A current-session exclusion code is sufficient and avoids medical profiling.","legacy_fields":[]},
+    {"id":"NEVER-THERMAL-IMAGE","path":"thermal.continuous_temperature_or_thermal_imagery","category":"thermal","rationale":"A qualified device needs only a bounded session control and local safety enforcement.","legacy_fields":[]},
+    {"id":"NEVER-RAW-PHYS","path":"physiology.raw_longitudinal_signal_profile","category":"physiology","rationale":"Raw ECG, PPG, EEG, respiration, and comparable signals must not become durable profile fields.","legacy_fields":[]},
+    {"id":"NEVER-SLEEP-HISTORY","path":"rhythm.location_activity_or_sleep_history_inference","category":"rhythm","rationale":"A self-selected time band is sufficient; longitudinal surveillance is disproportionate.","legacy_fields":[]},
+    {"id":"NEVER-DISABILITY-DIAGNOSIS","path":"accessibility.disability_diagnosis","category":"accessibility","rationale":"Presentation preferences provide accessibility without requiring diagnosis or cause.","legacy_fields":[]},
+    {"id":"NEVER-DOSHA","path":"preference.dosha_or_personality_classifier","category":"preference","rationale":"The current classifier lacks a necessary service or safety purpose and must not influence intensity.","legacy_fields":["dosha"]},
+    {"id":"NEVER-LOCATION","path":"context.exact_location_or_movement_trail","category":"context","rationale":"Current-session local-time and coarse activity bands do not require coordinates or history.","legacy_fields":[]},
+    {"id":"NEVER-HIDDEN-SCORE","path":"inferred.hidden_health_emotion_or_personality_score","category":"inferred","rationale":"Opaque health, emotion, readiness, or personality scoring is outside non-diagnostic intended use.","legacy_fields":[]},
+    {"id":"NEVER-BULK-PROVIDER","path":"imported.unbounded_provider_history_or_unknown_payload","category":"imported","rationale":"Only allowlisted, purpose-bound, quality-gated session summaries may be imported.","legacy_fields":[]},
+    {"id":"NEVER-BIOMETRIC-ID","path":"calibrated.biometric_identifier_template","category":"calibrated","rationale":"Faceprints, voiceprints, fingerprints, and comparable identity templates are unnecessary.","legacy_fields":[]},
+    {"id":"NEVER-SPECIAL","path":"administration.genetic_ethnic_political_religious_union_sexual_or_criminal_data","category":"administration","rationale":"These data have no necessary Fluctara profile purpose and are prohibited by default.","legacy_fields":[]},
+    {"id":"NEVER-CLINICAL-NARRATIVE","path":"physiology.diagnosis_medication_treatment_or_free_text_health_narrative","category":"physiology","rationale":"Fluctara's non-diagnostic intended use needs modality exclusions, not clinical history.","legacy_fields":["has_epilepsy","has_pacemaker","has_heart_condition","is_pregnant","has_psychiatric_condition"]}
+  ],
+  "current_inventory": {
+    "Profile": ["birth_date","birth_lat","birth_lon","birth_time","chronotype","dosha","experience_level","goals_json","has_epilepsy","has_heart_condition","has_pacemaker","has_psychiatric_condition","iaf_hz","id","is_pregnant","onboarding_completed","preferences","sound_sensitivity","updated_at","user_id"],
+    "PersonalizeRequest": ["age","chronotype","current_hour","dosha","duration_min","experience_sessions","has_epilepsy","has_heart_condition","has_pacemaker","has_psychiatric_condition","iaf_hz","intent","is_pregnant","sound_sensitivity"],
+    "ProfileUpdate": ["age","chronotype","dosha","experience_sessions","has_epilepsy","has_heart_condition","has_pacemaker","has_psychiatric_condition","iaf_hz","intent","is_pregnant","preferences","sound_sensitivity"],
+    "UserProfile": ["age","chronotype","dosha","experience_sessions","has_epilepsy","has_heart_condition","has_pacemaker","has_psychiatric_condition","iaf_hz","is_pregnant","meditation_years","sound_sensitivity","user_id"]
+  },
+  "current_field_dispositions": [
+    {"fields":["id","user_id"],"decision":"replace","successors":["administration.subject_reference"],"reason":"One opaque owner reference is sufficient."},
+    {"fields":["updated_at"],"decision":"replace","successors":["administration.profile_version"],"reason":"Versioned revision metadata replaces an ambiguous update timestamp."},
+    {"fields":["birth_date","age"],"decision":"replace","successors":["administration.age_band"],"reason":"Exact birth date is unnecessary; a coarse adult band is sufficient."},
+    {"fields":["birth_time","birth_lat","birth_lon","dosha"],"decision":"retire","successors":[],"reason":"No necessary non-diagnostic service purpose justifies these values."},
+    {"fields":["chronotype"],"decision":"replace","successors":["rhythm.chronotype"],"reason":"Keep only an optional self-description with expiry."},
+    {"fields":["experience_level","experience_sessions","meditation_years"],"decision":"replace","successors":["preference.experience_band"],"reason":"A coarse self-described familiarity band is sufficient."},
+    {"fields":["goals_json","intent"],"decision":"replace","successors":["preference.session_goal"],"reason":"Allowlisted non-medical intent replaces free-form goal data."},
+    {"fields":["sound_sensitivity"],"decision":"replace","successors":["auditory.raw_binaural_tolerance"],"reason":"A coarse comfort band is purpose-specific and minimised."},
+    {"fields":["has_epilepsy","has_heart_condition","has_pacemaker","has_psychiatric_condition","is_pregnant"],"decision":"replace","successors":["preference.modality_exclusions"],"reason":"Modality exclusion codes avoid storing diagnosis-shaped flags."},
+    {"fields":["preferences"],"decision":"split_allowlist","successors":["preference.duration_band","preference.intensity_band","preference.soundscape","preference.modality_order"],"reason":"Free-form profile dictionaries are denied; only registered fields may be stored."},
+    {"fields":["iaf_hz"],"decision":"replace","successors":["calibrated.iaf_hz"],"reason":"IAF requires calibration method, quality, consent, expiry, and uncertainty."},
+    {"fields":["current_hour"],"decision":"transient","successors":["context.local_time_band"],"reason":"Use only a coarse current-session time band."},
+    {"fields":["duration_min"],"decision":"replace","successors":["preference.duration_band"],"reason":"A bounded preference band is sufficient."},
+    {"fields":["onboarding_completed"],"decision":"move_outside_profile","successors":[],"reason":"Workflow completion state is not a sensory-profile field."}
+  ],
+  "high_risk_preassessment": {
+    "decision": "DPIA_REQUIRED_BEFORE_PROFILE_SERVICE",
+    "triggers": [
+      "sensitive health and physiological data",
+      "evaluation and derived personalisation decisions",
+      "combining self-report, calibration, and provider data",
+      "new multimodal and connected-device processing",
+      "stale or incorrect data can change safety-relevant modality and intensity decisions"
+    ],
+    "principal_risks": [
+      {"id":"RISK-OVER-COLLECTION","impact":"Intrusive or curiosity-only fields expose identity, body, and health information without necessity.","controls":["default deny","allowlisted fields","never-collect registry","schema drift gate"]},
+      {"id":"RISK-UNAUTHORISED-USE","impact":"A field is reused for analytics, research, or provider transfer outside its declared purpose.","controls":["single purpose per field","server purpose decision","grant version","recipient allowlist"]},
+      {"id":"RISK-STALE-UNSAFE","impact":"Stale, low-quality, or conflicting data changes modality or intensity decisions.","controls":["freshness ceiling","provenance","confidence","quality","fail closed","user-visible reasons"]},
+      {"id":"RISK-SENSITIVE-BREACH","impact":"Profile compromise exposes health-shaped, physiological, accessibility, or body information.","controls":["field-level encryption","owner scoping","least privilege","no raw durable signals","security review"]},
+      {"id":"RISK-OPAQUE-INFERENCE","impact":"Hidden scores imply health, emotion, readiness, or personality and cannot be corrected.","controls":["allowlisted derivations","uncertainty","source references","no diagnosis","inspect and correct rights"]},
+      {"id":"RISK-PROVIDER-LOSS","impact":"Imported data or deletion state diverges across a connected provider.","controls":["approved provider","receipt provenance","disconnect revocation","provider deletion contract","delayed-state honesty"]},
+      {"id":"RISK-RIGHTS-GAP","impact":"Export, correction, withdrawal, or deletion omits a profile field or derived copy.","controls":["registry-driven export","field provenance","cross-store rights job","derived-state invalidation","restore tombstone"]},
+      {"id":"RISK-COERCION","impact":"A user is forced to disclose sensitive profile data to obtain the core service.","controls":["optional by default","unknown and prefer-not-to-say","non-personalised path","no adverse treatment"]}
+    ],
+    "residual_gates": [
+      "formal owner approval of the completed DPIA",
+      "eligible privacy review of purposes, notices, basis profiles, retention, recipients, and high residual risk",
+      "approved executable retention for session, biometric, and provider data",
+      "field-level security and access-control review",
+      "provider and international-transfer review before any import or onward transfer",
+      "schema and migration review proving legacy freeze, export, correction, and erasure",
+      "user-journey proof for optionality, prefer-not-to-answer, withdrawal, and non-personalised use"
+    ]
+  }
+}

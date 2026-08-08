@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.profile-privacy-taxonomy.v1.schema.json",
+  "title": "Fluctara profile privacy taxonomy",
+  "description": "Review-stage field-purpose and DPIA architecture. Validation does not authorise collection or implement a profile service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_id",
+    "status",
+    "default_decision",
+    "current_collection_authority",
+    "profile_service_state",
+    "purpose_registry_version",
+    "decision",
+    "authority_ceiling",
+    "sources",
+    "controlled_vocabulary",
+    "policy_profiles",
+    "fields",
+    "never_collect",
+    "current_inventory",
+    "current_field_dispositions",
+    "high_risk_preassessment"
+  ],
+  "properties": {
+    "schema_version": {"const": "fluctara.profile-privacy-taxonomy.v1"},
+    "record_id": {"const": "CO1-PER-001"},
+    "status": {"const": "review_candidate_not_collection_authority"},
+    "default_decision": {"const": "deny"},
+    "current_collection_authority": {"const": false},
+    "profile_service_state": {"const": "not_implemented"},
+    "purpose_registry_version": {"type": "string", "minLength": 1},
+    "decision": {"type": "string", "minLength": 30},
+    "authority_ceiling": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 4,
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "controlled_vocabulary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["categories", "states", "sensitivities", "provenance", "confidence"],
+      "properties": {
+        "categories": {"type": "array", "minItems": 16, "uniqueItems": true, "items": {"type": "string"}},
+        "states": {"type": "array", "minItems": 6, "uniqueItems": true, "items": {"type": "string"}},
+        "sensitivities": {"type": "array", "minItems": 4, "uniqueItems": true, "items": {"type": "string"}},
+        "provenance": {"type": "array", "minItems": 7, "uniqueItems": true, "items": {"type": "string"}},
+        "confidence": {"type": "array", "minItems": 4, "uniqueItems": true, "items": {"type": "string"}}
+      }
+    },
+    "policy_profiles": {
+      "type": "array",
+      "minItems": 5,
+      "items": {"$ref": "#/$defs/policy_profile"}
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 16,
+      "items": {"$ref": "#/$defs/field"}
+    },
+    "never_collect": {
+      "type": "array",
+      "minItems": 16,
+      "items": {"$ref": "#/$defs/never_collect"}
+    },
+    "current_inventory": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {"type": "string", "minLength": 1}
+      },
+      "required": ["Profile", "PersonalizeRequest", "ProfileUpdate", "UserProfile"]
+    },
+    "current_field_dispositions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/disposition"}
+    },
+    "high_risk_preassessment": {"$ref": "#/$defs/high_risk"}
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "locator", "use"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["official_law", "official_guidance", "product_contract"]},
+        "locator": {"type": "string", "minLength": 1},
+        "use": {"type": "string", "minLength": 1}
+      }
+    },
+    "policy_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "purpose_id", "grant_mode", "retention_profile", "storage_limit", "sharing", "export", "deletion", "implementation_gates"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^POL-[A-Z-]+$"},
+        "purpose_id": {"type": "string", "pattern": "^PUR-[A-Z-]+$"},
+        "grant_mode": {"type": "string", "minLength": 1},
+        "retention_profile": {"type": "string", "pattern": "^RET-[A-Z-]+$"},
+        "storage_limit": {"type": "string", "minLength": 1},
+        "sharing": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "export": {"type": "string", "minLength": 1},
+        "deletion": {"type": "string", "minLength": 1},
+        "implementation_gates": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "category", "state", "policy_profile", "sensitivity", "provenance", "confidence", "max_freshness_hours", "optional", "value_shape", "purpose", "minimisation"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^FLD-[A-Z-]+$"},
+        "path": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$"},
+        "category": {"type": "string", "minLength": 1},
+        "state": {"type": "string", "minLength": 1},
+        "policy_profile": {"type": "string", "pattern": "^POL-[A-Z-]+$"},
+        "sensitivity": {"type": "string", "minLength": 1},
+        "provenance": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "confidence": {"type": "string", "minLength": 1},
+        "max_freshness_hours": {"type": "integer", "minimum": 1},
+        "optional": {"type": "boolean"},
+        "value_shape": {"type": "string", "minLength": 1},
+        "purpose": {"type": "string", "minLength": 20},
+        "minimisation": {"type": "string", "minLength": 20}
+      }
+    },
+    "never_collect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "category", "rationale", "legacy_fields"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^NEVER-[A-Z-]+$"},
+        "path": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$"},
+        "category": {"type": "string", "minLength": 1},
+        "rationale": {"type": "string", "minLength": 20},
+        "legacy_fields": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}
+      }
+    },
+    "disposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fields", "decision", "successors", "reason"],
+      "properties": {
+        "fields": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "decision": {"enum": ["replace", "retire", "split_allowlist", "transient", "move_outside_profile"]},
+        "successors": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "reason": {"type": "string", "minLength": 20}
+      }
+    },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "impact", "controls"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^RISK-[A-Z-]+$"},
+        "impact": {"type": "string", "minLength": 20},
+        "controls": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
+      }
+    },
+    "high_risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "triggers", "principal_risks", "residual_gates"],
+      "properties": {
+        "decision": {"const": "DPIA_REQUIRED_BEFORE_PROFILE_SERVICE"},
+        "triggers": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "principal_risks": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/risk"}},
+        "residual_gates": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
+      }
+    }
+  }
+}
