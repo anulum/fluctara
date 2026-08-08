@@ -107,7 +107,7 @@ postgres = [
     "psycopg[binary]>=3.3.4",
 ]
 rust = [
-    "maturin==1.12.6",  # fleet-standard pin; keep in lockstep with the ci.yml python-with-rust job
+    "maturin==1.14.1",  # fleet-standard pin; keep in lockstep with the ci.yml python-with-rust job
 ]
 validation = [
     # Honest coherence auditor for tools/offline_coherence_audit.py + validate_coherence
