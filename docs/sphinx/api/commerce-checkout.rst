@@ -1,0 +1,110 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Commerce Checkout API Documentation
+
+Commerce Checkout and Fulfilment
+=================================
+
+The one-time checkout boundary creates Polar **sandbox** checkout sessions for
+existing account-bound orders. It never creates or edits a provider product or
+price. Provider access tokens remain server-side. The adapter refuses every API
+base except ``https://sandbox-api.polar.sh`` and refuses non-HTTPS return URLs.
+
+Checkout is not entitlement authority. The browser redirect and the
+informational checkout-status route can only report ``open``, ``succeeded``,
+``expired``, or ``failed``. Only a verified ``order.paid`` webhook whose local
+order, payment attempt, provider checkout, product, currency, and immutable
+minor-unit total all match can capture payment and create an entitlement.
+Polar's ``confirmed`` checkout status is deliberately not treated as payment.
+
+Configuration
+-------------
+
+The following environment variables are required in addition to the one-time
+commerce owner and token key:
+
+``FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN``
+   Server-only Organization Access Token created in Polar's isolated sandbox.
+
+``FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET``
+   Sandbox endpoint secret used by the reference ``standardwebhooks`` verifier.
+
+``FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON``
+   Non-empty JSON object mapping local SKU IDs to pre-existing Polar sandbox
+   product IDs. No product or price mutation is performed.
+
+``FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL``
+   Fixed HTTPS informational redirect. The default includes Polar's
+   ``{CHECKOUT_ID}`` placeholder. Loading this URL cannot grant access.
+
+``FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL``
+   Fixed HTTPS return URL displayed when checkout is cancelled.
+
+HTTP API
+--------
+
+Authenticated account routes:
+
+* ``POST /api/v1/order-checkout/{order_id}`` creates or idempotently replays a
+  checkout for an order owned by the caller.
+* ``GET /api/v1/order-checkout/{checkout_id}`` returns only the caller's bounded
+  checkout projection.
+
+Provider route:
+
+* ``POST /api/v1/order-checkout/webhooks/polar`` verifies the exact raw body
+  and standard-webhooks headers before parsing or journaling the event.
+
+Operator routes:
+
+* ``GET /api/v1/order-checkout/operations/events`` lists PII-minimised journal
+  projections, never raw payloads, customer fields, secrets, or signed URLs.
+* ``POST /api/v1/order-checkout/operations/recover`` retries due deliveries and
+  reconciles dead letters from the sandbox Orders API.
+
+Event and Receipt Custody
+-------------------------
+
+Supported provider events are ``order.created``, ``order.paid``, and
+``order.refunded``. ``order.created`` is retained as an ignored journal fact
+because an order can exist before payment. Paid/refunded events retain a
+minimised projection containing provider IDs, Fluctara order/attempt metadata,
+event time, paid flag, invoice number, currency, subtotal, tax, total, refund
+amount, and receipt-availability flag. Customer name, email, address, tax ID,
+payment details, raw request bytes, provider token, webhook secret, client
+secret, receipt PDF, and presigned receipt URL are not persisted.
+
+The raw-body SHA-256 digest binds each journal row to its delivery. Reusing one
+provider event ID with different bytes fails with ``409``. Duplicate identical
+deliveries return the prior journal state and never create a second
+entitlement.
+
+Failures enter bounded exponential retry. Five failed applications become a
+dead letter. The operator recovery route retries due events and uses Polar's
+sandbox order read API to reconcile dead letters. See
+:doc:`../operations/commerce-fulfilment` for the operational procedure.
+
+If Polar creates a checkout but the process stops before its local checkout row
+commits, a later signed event may rebuild that binding only when its local order
+and payment attempt already exist, the order is account-bound, and the provider
+product still exactly matches the configured SKU mapping. This closes the
+provider-success/local-commit crash window without trusting a browser redirect.
+
+Python API
+----------
+
+.. automodule:: fluctara.contracts.checkout
+   :members:
+
+.. automodule:: fluctara.commerce.provider
+   :members:
+
+.. automodule:: fluctara.commerce.fulfilment
+   :members:
+
+.. automodule:: fluctara.api.v1.order_checkout
+   :members:

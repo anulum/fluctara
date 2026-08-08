@@ -11,9 +11,10 @@ One-Time Commerce
 
 The one-time commerce domain records local orders, payment attempts,
 entitlements, gifts, refunds, disputes, and bounded download grants. It is a
-provider-independent prerequisite for checkout. It does not call a payment
-provider, create a product or price, accept a live webhook, deliver an asset,
-or publish a purchase action.
+provider-independent prerequisite for checkout. The separate
+:doc:`commerce-checkout` boundary can bind it to Polar's isolated sandbox. This
+domain itself does not call a payment provider, create a product or price,
+accept a live webhook, deliver an asset, or publish a purchase action.
 
 Configuration
 -------------
@@ -35,8 +36,8 @@ encoded-variant deliverable are orderable; artwork alone is insufficient.
 
 Payment attempts are provider-neutral. The operator boundary may append
 ``pending``, ``authorised``, ``captured``, ``failed``, ``cancelled``,
-``disputed``, or ``refunded`` events after a future provider adapter verifies
-them. Provider sequence numbers are monotonic. Duplicate event IDs replay the
+``disputed``, or ``refunded`` events after a provider adapter verifies them.
+Provider sequence numbers are monotonic. Duplicate event IDs replay the
 durable result; a distinct older sequence is retained as an ignored audit event
 and cannot regress state.
 

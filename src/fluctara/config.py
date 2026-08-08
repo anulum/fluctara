@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -186,6 +187,63 @@ def commerce_token_secret() -> str | None:
     """
 
     return os.environ.get("FLUCTARA_COMMERCE_TOKEN_SECRET")
+
+
+def commerce_polar_access_token() -> str | None:
+    """Return the server-only Polar sandbox organization access token."""
+
+    return os.environ.get("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN")
+
+
+def commerce_polar_webhook_secret() -> str | None:
+    """Return the Polar sandbox standard-webhooks signing secret."""
+
+    return os.environ.get("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET")
+
+
+def commerce_polar_product_map() -> dict[str, str]:
+    """Return the local SKU to pre-existing Polar sandbox product mapping.
+
+    The configuration is a JSON object. It authorises checkout only against
+    already-created sandbox products; this function never creates or changes a
+    provider product or price.
+    """
+
+    raw = os.environ.get("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON", "")
+    if not raw.strip():
+        return {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON must be valid JSON") from exc
+    if not isinstance(value, dict) or not value:
+        raise RuntimeError("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON must be a non-empty object")
+    result: dict[str, str] = {}
+    for sku_id, product_id in value.items():
+        if not isinstance(sku_id, str) or not sku_id or len(sku_id) > 128:
+            raise RuntimeError("commerce Polar product-map SKU is invalid")
+        if not isinstance(product_id, str) or not product_id or len(product_id) > 256:
+            raise RuntimeError("commerce Polar product-map product ID is invalid")
+        result[sku_id] = product_id
+    return result
+
+
+def commerce_checkout_success_url() -> str:
+    """Return the fixed informational redirect after Polar sandbox checkout."""
+
+    return os.environ.get(
+        "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
+        "https://fluctara.com/purchase/confirmation?checkout_id={CHECKOUT_ID}",
+    )
+
+
+def commerce_checkout_return_url() -> str:
+    """Return the fixed customer return URL for Polar sandbox checkout."""
+
+    return os.environ.get(
+        "FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL",
+        "https://fluctara.com/programmes",
+    )
 
 
 def token_signing_private_key() -> str | None:

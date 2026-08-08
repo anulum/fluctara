@@ -1,0 +1,510 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — One-Time Checkout Route Tests
+"""Real HTTP checkout, signature, replay, BOLA, and fulfilment journeys."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime, timedelta
+from typing import Any, cast
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from standardwebhooks import Webhook
+
+from fluctara.api.v1.order_checkout import _provider
+from fluctara.commerce.provider import PolarSandboxProvider
+from fluctara.contracts.programme_catalogue import (
+    AssetRole,
+    ProgrammeAsset,
+    ProgrammeSku,
+    TaxBehaviour,
+)
+from fluctara.db.deps import get_db
+from fluctara.db.models import (
+    Base,
+    CommerceProviderEventRecord,
+    ProgrammeAssetRecord,
+    ProgrammeSkuRecord,
+    ProgrammeVersionStateRecord,
+)
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+MERCHANT = "merchant-main"
+SKU = "sku-focus-chf"
+PRODUCT = "polar-product-focus"
+NOW = datetime(2026, 8, 9, 0, 0, tzinfo=UTC)
+SECRET = "whsec_" + base64.b64encode(b"checkout-route-secret-material!!").decode()
+API = "/api/v1/order-checkout"
+
+_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_Session = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_db() -> Iterator[Any]:
+    with _Session() as db:
+        yield db
+
+
+def _transport(request: httpx.Request) -> httpx.Response:
+    if request.method == "POST" and request.url.path == "/v1/checkouts/":
+        body = json.loads(request.content)
+        assert isinstance(body["products"], list) and len(body["products"]) == 1
+        assert body["allow_trial"] is False
+        assert request.headers["authorization"] == "Bearer sandbox-token"
+        return httpx.Response(
+            201,
+            json={
+                "id": "polar-checkout-1",
+                "url": "https://sandbox.polar.sh/checkout/polar-checkout-1",
+                "status": "open",
+                "expires_at": (NOW + timedelta(hours=1)).isoformat(),
+                "product_id": PRODUCT,
+            },
+        )
+    if request.method == "GET" and request.url.path.startswith("/v1/orders/"):
+        return httpx.Response(503, json={"detail": "reconciliation unavailable"})
+    return httpx.Response(404)
+
+
+_provider_instance = PolarSandboxProvider(
+    access_token="sandbox-token",
+    webhook_secret=SECRET,
+    success_url="https://fluctara.com/purchase/confirmation?checkout_id={CHECKOUT_ID}",
+    return_url="https://fluctara.com/programmes",
+    client=httpx.Client(transport=httpx.MockTransport(_transport)),
+)
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_db
+_app.dependency_overrides[_provider] = lambda: _provider_instance
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> None:
+    Base.metadata.drop_all(_engine)
+    Base.metadata.create_all(_engine)
+    monkeypatch.setenv("FLUCTARA_COMMERCE_OWNER_ID", MERCHANT)
+    monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "route-commerce-secret-material-32-bytes")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON", json.dumps({SKU: PRODUCT}))
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "operator")
+    with _Session() as db:
+        sku = ProgrammeSku(
+            sku_id=SKU,
+            programme_id="programme-focus",
+            version="1.0.0",
+            currency="CHF",
+            unit_amount_minor=4900,
+            tax_behaviour=TaxBehaviour.INCLUSIVE,
+            created_at=NOW,
+        )
+        db.add(
+            ProgrammeSkuRecord(
+                owner_id=MERCHANT,
+                sku_id=SKU,
+                programme_id=sku.programme_id,
+                version=sku.version,
+                sku_json=sku.model_dump_json(),
+                created_at=NOW,
+            )
+        )
+        db.add(
+            ProgrammeVersionStateRecord(
+                owner_id=MERCHANT,
+                programme_id=sku.programme_id,
+                version=sku.version,
+                state_revision=1,
+                lifecycle="active",
+                reason="checkout route test",
+                changed_at=NOW,
+            )
+        )
+        digest = hashlib.sha256(b"route-checkout-asset").hexdigest()
+        asset = ProgrammeAsset(
+            asset_id="asset-focus-flac",
+            programme_id=sku.programme_id,
+            version=sku.version,
+            role=AssetRole.SOURCE_MASTER,
+            artifact_sha256=digest,
+            media_type="audio/flac",
+            byte_length=1024,
+            created_at=NOW,
+        )
+        db.add(
+            ProgrammeAssetRecord(
+                owner_id=MERCHANT,
+                asset_id=asset.asset_id,
+                programme_id=asset.programme_id,
+                version=asset.version,
+                asset_json=asset.model_dump_json(),
+                artifact_sha256=digest,
+                created_at=NOW,
+            )
+        )
+        db.commit()
+
+
+def _as(user_id: str) -> TestClient:
+    client = TestClient(_app)
+    client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return client
+
+
+def _start(client: TestClient) -> tuple[str, str]:
+    order = client.post(
+        "/api/v1/orders",
+        json={"idempotency_key": "checkout.order.1", "sku_id": SKU},
+    )
+    assert order.status_code == 201
+    order_id = cast(str, order.json()["order"]["order_id"])
+    checkout = client.post(
+        f"{API}/{order_id}",
+        json={"idempotency_key": "checkout.start.1"},
+    )
+    assert checkout.status_code == 201
+    assert checkout.json()["environment"] == "sandbox"
+    assert checkout.json()["state"] == "open"
+    return order_id, cast(str, checkout.json()["checkout_id"])
+
+
+def _event(
+    *,
+    event_id: str,
+    event_type: str,
+    order_id: str,
+    paid: bool,
+    total: int = 4900,
+    refunded: int = 0,
+    occurred_at: datetime | None = None,
+) -> dict[str, object]:
+    return {
+        "id": event_id,
+        "type": event_type,
+        "timestamp": (occurred_at or datetime.now(UTC)).isoformat(),
+        "data": {
+            "id": "polar-order-1",
+            "paid": paid,
+            "currency": "chf",
+            "subtotal_amount": 4900,
+            "tax_amount": 350,
+            "total_amount": total,
+            "refunded_amount": refunded,
+            "invoice_number": "INV-TEST-1",
+            "is_invoice_generated": True,
+            "checkout_id": "polar-checkout-1",
+            "product_id": PRODUCT,
+            "metadata": {
+                "fluctara_order_id": order_id,
+                "fluctara_attempt_id": _attempt_id(),
+            },
+        },
+    }
+
+
+def _attempt_id() -> str:
+    with _Session() as db:
+        from fluctara.db.models import CommerceCheckoutRecord
+
+        return db.query(CommerceCheckoutRecord).one().attempt_id
+
+
+def _signed_post(client: TestClient, event: Mapping[str, object]) -> httpx.Response:
+    body = json.dumps(event, sort_keys=True).encode()
+    timestamp = datetime.now(UTC)
+    message_id = f"msg-{event['id']}"
+    signature = Webhook(SECRET).sign(message_id, timestamp, body.decode())
+    return cast(
+        httpx.Response,
+        client.post(
+            f"{API}/webhooks/polar",
+            content=body,
+            headers={
+                "webhook-id": message_id,
+                "webhook-timestamp": str(int(timestamp.timestamp())),
+                "webhook-signature": signature,
+                "content-type": "application/json",
+            },
+        ),
+    )
+
+
+def test_signed_paid_event_is_the_only_entitlement_authority() -> None:
+    alice = _as("alice")
+    order_id, checkout_id = _start(alice)
+
+    status = alice.get(f"{API}/{checkout_id}")
+    assert status.status_code == 200
+    assert status.json()["state"] == "open"
+    assert alice.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+    confirmation = alice.get("/purchase/confirmation", params={"checkout_id": checkout_id})
+    assert confirmation.status_code == 404
+
+    forged = alice.post(
+        f"{API}/webhooks/polar",
+        content=json.dumps(
+            _event(
+                event_id="evt-forged",
+                event_type="order.paid",
+                order_id=order_id,
+                paid=True,
+            )
+        ),
+        headers={"webhook-signature": "v1,forged"},
+    )
+    assert forged.status_code == 400
+    assert alice.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+
+    paid_event = _event(event_id="evt-paid", event_type="order.paid", order_id=order_id, paid=True)
+    paid = _signed_post(alice, paid_event)
+    assert paid.status_code == 200
+    assert paid.json() == {"event_id": "evt-paid", "state": "processed", "duplicate": False}
+    view = alice.get(f"/api/v1/orders/{order_id}").json()
+    assert view["order"]["state"] == "fulfilled"
+    assert len(view["entitlements"]) == 1
+    assert alice.get(f"{API}/{checkout_id}").json()["state"] == "succeeded"
+
+    duplicate = _signed_post(alice, paid_event)
+    assert duplicate.json() == {"event_id": "evt-paid", "state": "processed", "duplicate": True}
+    assert len(alice.get(f"/api/v1/orders/{order_id}").json()["entitlements"]) == 1
+
+
+def test_checkout_and_operations_are_owner_scoped() -> None:
+    alice = _as("alice")
+    order_id, checkout_id = _start(alice)
+    assert _as("bob").get(f"{API}/{checkout_id}").status_code == 404
+    assert (
+        _as("bob")
+        .post(f"{API}/{order_id}", json={"idempotency_key": "checkout.attack.1"})
+        .status_code
+        == 404
+    )
+    assert alice.get(f"{API}/operations/events").status_code == 403
+    assert _as("operator").get(f"{API}/operations/events").status_code == 200
+
+    replay = alice.post(f"{API}/{order_id}", json={"idempotency_key": "checkout.start.1"})
+    assert replay.status_code == 201
+    assert replay.json()["checkout_id"] == checkout_id
+
+
+def test_mismatched_total_is_journaled_for_recovery_without_access() -> None:
+    alice = _as("alice")
+    order_id, _ = _start(alice)
+    result = _signed_post(
+        alice,
+        _event(
+            event_id="evt-wrong-total",
+            event_type="order.paid",
+            order_id=order_id,
+            paid=True,
+            total=9999,
+        ),
+    )
+    assert result.status_code == 200
+    assert result.json()["state"] == "retry"
+    assert alice.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+    events = _as("operator").get(f"{API}/operations/events").json()
+    assert events[0]["state"] == "retry"
+    assert events[0]["payload_sha256"]
+    assert "customer" not in json.dumps(events[0]).lower()
+    not_due = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
+    assert not_due.json() == {
+        "examined": 1,
+        "processed": 0,
+        "retried": 0,
+        "dead_lettered": 0,
+    }
+    with _Session() as db:
+        row = db.query(CommerceProviderEventRecord).one()
+        row.next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+    retried = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
+    assert retried.json()["retried"] == 1
+
+
+def test_refund_delivered_before_paid_recovers_after_capture() -> None:
+    alice = _as("alice")
+    order_id, _ = _start(alice)
+    base_time = datetime.now(UTC)
+    refund = _event(
+        event_id="evt-refund",
+        event_type="order.refunded",
+        order_id=order_id,
+        paid=True,
+        refunded=4900,
+        occurred_at=base_time + timedelta(seconds=2),
+    )
+    assert _signed_post(alice, refund).json()["state"] == "retry"
+    paid = _event(
+        event_id="evt-paid-late",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=True,
+        occurred_at=base_time + timedelta(seconds=1),
+    )
+    assert _signed_post(alice, paid).json()["state"] == "processed"
+    with _Session() as db:
+        row = db.query(CommerceProviderEventRecord).filter_by(event_id="evt-refund").one()
+        row.next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+    recovery = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
+    assert recovery.status_code == 200
+    assert recovery.json()["processed"] == 1
+    view = alice.get(f"/api/v1/orders/{order_id}").json()
+    assert view["order"]["state"] == "refunded"
+    assert view["entitlements"][0]["state"] == "refunded"
+
+
+def test_signed_events_fail_closed_on_binding_and_terms() -> None:
+    alice = _as("alice")
+    order_id, _ = _start(alice)
+    created = _event(
+        event_id="evt-created",
+        event_type="order.created",
+        order_id=order_id,
+        paid=False,
+    )
+    assert _signed_post(alice, created).json()["state"] == "ignored"
+
+    unpaid = _event(
+        event_id="evt-unpaid",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=False,
+    )
+    assert _signed_post(alice, unpaid).json()["state"] == "retry"
+
+    wrong_currency = _event(
+        event_id="evt-currency",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=True,
+    )
+    cast(dict[str, object], wrong_currency["data"])["currency"] = "usd"
+    assert _signed_post(alice, wrong_currency).json()["state"] == "retry"
+
+    partial_refund = _event(
+        event_id="evt-partial-refund",
+        event_type="order.refunded",
+        order_id=order_id,
+        paid=True,
+        refunded=100,
+    )
+    assert _signed_post(alice, partial_refund).json()["state"] == "retry"
+    assert alice.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+
+    mismatched = _event(
+        event_id="evt-mismatched",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=True,
+    )
+    metadata = cast(dict[str, object], cast(dict[str, object], mismatched["data"])["metadata"])
+    metadata["fluctara_attempt_id"] = "wrong-attempt"
+    assert _signed_post(alice, mismatched).status_code == 409
+
+
+def test_signed_paid_event_recovers_provider_success_local_commit_gap() -> None:
+    alice = _as("alice")
+    order_id, _ = _start(alice)
+    recovered = _event(
+        event_id="evt-recovered-checkout",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=True,
+    )
+    cast(dict[str, object], recovered["data"])["checkout_id"] = "orphan-provider-checkout"
+    with _Session() as db:
+        from fluctara.db.models import CommerceCheckoutRecord
+
+        db.query(CommerceCheckoutRecord).delete()
+        db.commit()
+    result = _signed_post(alice, recovered)
+    assert result.status_code == 200
+    assert result.json()["state"] == "processed"
+    view = alice.get(f"/api/v1/orders/{order_id}").json()
+    assert view["order"]["state"] == "fulfilled"
+    with _Session() as db:
+        from fluctara.db.models import CommerceCheckoutRecord
+
+        row = db.query(CommerceCheckoutRecord).one()
+        assert row.provider_checkout_id == "orphan-provider-checkout"
+        assert "recovered" in row.checkout_id
+
+
+def test_duplicate_identity_mismatch_and_dead_letter_accounting() -> None:
+    alice = _as("alice")
+    order_id, _ = _start(alice)
+    event = _event(
+        event_id="evt-duplicate-bytes",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=True,
+        total=9999,
+    )
+    assert _signed_post(alice, event).json()["state"] == "retry"
+    changed = _event(
+        event_id="evt-duplicate-bytes",
+        event_type="order.paid",
+        order_id=order_id,
+        paid=True,
+        total=9998,
+    )
+    assert _signed_post(alice, changed).status_code == 409
+
+    with _Session() as db:
+        row = db.query(CommerceProviderEventRecord).filter_by(event_id="evt-duplicate-bytes").one()
+        row.retry_count = 4
+        row.next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+    result = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
+    assert result.status_code == 200
+    assert result.json()["dead_lettered"] == 1
+
+    # A dead letter is reconciled through the real provider GET boundary. The
+    # test transport returns 503, so it remains a counted dead letter.
+    again = _as("operator").post(f"{API}/operations/recover", json={"limit": 10})
+    assert again.status_code == 200
+    assert again.json()["dead_lettered"] == 1
+
+
+def test_checkout_requires_exact_local_sku_provider_mapping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    alice = _as("alice")
+    order = alice.post(
+        "/api/v1/orders",
+        json={"idempotency_key": "checkout.mapping.order", "sku_id": SKU},
+    )
+    order_id = cast(str, order.json()["order"]["order_id"])
+    monkeypatch.setenv(
+        "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON",
+        json.dumps({"another-sku": PRODUCT}),
+    )
+    missing = alice.post(f"{API}/{order_id}", json={"idempotency_key": "checkout.mapping.missing"})
+    assert missing.status_code == 422
+
+    monkeypatch.setenv(
+        "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON",
+        json.dumps({SKU: "different-provider-product"}),
+    )
+    mismatch = alice.post(
+        f"{API}/{order_id}", json={"idempotency_key": "checkout.mapping.mismatch"}
+    )
+    assert mismatch.status_code == 503
+    assert "unexpected product" in mismatch.json()["detail"]

@@ -179,6 +179,16 @@ entitlements, and webhook ledgers fall back to ``billing.db`` beside
 ``FLUCTARA_DB_PATH``. With no application DB path configured, auxiliary stores
 use ``:memory:`` for local test isolation only.
 
+One-time programme checkout is separately locked to Polar's isolated sandbox.
+Set ``FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN`` and
+``FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET`` from the protected sandbox
+environment, plus a JSON local-SKU mapping in
+``FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON``. The mapped Polar products must
+already exist; Fluctara never creates or changes them. The adapter refuses the
+production Polar API base. ``FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL`` and
+``FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL`` must be fixed HTTPS URLs. The success
+redirect is informational and cannot grant access.
+
 After setting the application database path, run migrations explicitly:
 
 .. code-block:: bash

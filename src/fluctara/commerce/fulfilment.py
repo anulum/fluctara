@@ -1,0 +1,526 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — One-Time Checkout Fulfilment
+"""Durable checkout, signed-event fulfilment, retry, and reconciliation."""
+
+from __future__ import annotations
+
+import hashlib
+import threading
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from fluctara.commerce.provider import CommerceProvider, CommerceProviderError
+from fluctara.commerce.store import (
+    CommerceConflictError,
+    CommerceNotFoundError,
+    CommerceStore,
+    CommerceTransitionError,
+)
+from fluctara.contracts.checkout import (
+    CheckoutCreate,
+    CheckoutSession,
+    CheckoutState,
+    EventJournalEntry,
+    JournalState,
+    ProviderEvent,
+    RecoveryResult,
+    WebhookResult,
+)
+from fluctara.contracts.commerce import (
+    Order,
+    PaymentAttemptCreate,
+    PaymentEventApply,
+    PaymentState,
+)
+from fluctara.db.models import (
+    CommerceCheckoutRecord,
+    CommerceOrderRecord,
+    CommercePaymentAttemptRecord,
+    CommerceProviderEventRecord,
+)
+
+MAX_RETRIES = 5
+
+
+class CommerceFulfilment:
+    """Bind Polar sandbox checkouts to the transactional commerce authority."""
+
+    _LOCK_COUNT = 64
+    _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
+
+    def __init__(
+        self,
+        db: Session,
+        *,
+        store: CommerceStore,
+        provider: CommerceProvider,
+        product_map: Mapping[str, str],
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._db = db
+        self._store = store
+        self._provider = provider
+        self._products = dict(product_map)
+        self._now = now or (lambda: datetime.now(UTC))
+
+    def create_checkout(
+        self,
+        merchant_id: str,
+        user_id: str,
+        order_id: str,
+        request: CheckoutCreate,
+    ) -> CheckoutSession:
+        """Create or replay one account-bound Polar sandbox checkout."""
+
+        identity = hashlib.sha256(
+            f"{merchant_id}\0{user_id}\0{order_id}\0{request.idempotency_key}".encode()
+        ).hexdigest()[:32]
+        checkout_id = f"checkout-{identity}"
+        attempt_id = f"attempt-{identity}"
+        with self._lock(checkout_id):
+            existing = self._checkout_row(merchant_id, checkout_id)
+            if existing is not None:
+                if existing.customer_id != user_id or existing.order_id != order_id:
+                    raise CommerceConflictError("checkout idempotency identity conflicts")
+                return CheckoutSession.model_validate_json(existing.snapshot_json)
+            view = self._store.get_order(merchant_id, user_id, order_id)
+            product_id = self._products.get(view.order.sku_id)
+            if not product_id:
+                raise CommerceTransitionError("order SKU has no sandbox provider product mapping")
+            self._store.create_payment_attempt(
+                merchant_id,
+                user_id,
+                order_id,
+                PaymentAttemptCreate(
+                    idempotency_key=f"checkout-attempt-{identity}",
+                    attempt_id=attempt_id,
+                ),
+            )
+            body = self._provider.create_checkout(
+                product_id=product_id,
+                external_customer_id=user_id,
+                order_id=order_id,
+                attempt_id=attempt_id,
+            )
+            now = self._utcnow()
+            provider_checkout_id = self._string(body, "id")
+            provider_product_id = self._string(body, "product_id")
+            if provider_product_id != product_id:
+                raise CommerceProviderError("provider checkout selected an unexpected product")
+            session = CheckoutSession(
+                checkout_id=checkout_id,
+                order_id=order_id,
+                attempt_id=attempt_id,
+                provider_checkout_id=provider_checkout_id,
+                provider_product_id=provider_product_id,
+                redirect_url=self._string(body, "url"),
+                state=CheckoutState(self._string(body, "status", "open")),
+                expires_at=self._timestamp(body.get("expires_at")),
+                created_at=now,
+                updated_at=now,
+            )
+            self._db.add(
+                CommerceCheckoutRecord(
+                    merchant_id=merchant_id,
+                    checkout_id=checkout_id,
+                    order_id=order_id,
+                    attempt_id=attempt_id,
+                    customer_id=user_id,
+                    provider="polar",
+                    provider_checkout_id=provider_checkout_id,
+                    provider_product_id=provider_product_id,
+                    snapshot_json=session.model_dump_json(),
+                    revision=1,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            try:
+                self._db.commit()
+            except IntegrityError as exc:
+                self._db.rollback()
+                raise CommerceConflictError("checkout identity already exists") from exc
+            self._store.apply_payment_event(
+                merchant_id,
+                "provider:polar:sandbox",
+                order_id,
+                attempt_id,
+                PaymentEventApply(
+                    event_id=f"{provider_checkout_id}.created",
+                    provider_sequence=1,
+                    target=PaymentState.PENDING,
+                    occurred_at=now,
+                    reason_code="provider.checkout_created",
+                ),
+            )
+            return session
+
+    def get_checkout(self, merchant_id: str, user_id: str, checkout_id: str) -> CheckoutSession:
+        """Return one checkout only to its bound account."""
+
+        row = self._checkout_row(merchant_id, checkout_id)
+        if row is None or row.customer_id != user_id:
+            raise CommerceNotFoundError("checkout not found")
+        return CheckoutSession.model_validate_json(row.snapshot_json)
+
+    def receive_webhook(
+        self,
+        merchant_id: str,
+        payload: bytes,
+        headers: Mapping[str, str],
+    ) -> WebhookResult:
+        """Verify, journal, and apply one provider event exactly once."""
+
+        event = self._provider.verify_event(payload, headers)
+        digest = hashlib.sha256(payload).hexdigest()
+        with self._lock(event.event_id):
+            existing = self._event_row(event.event_id)
+            if existing is not None:
+                if existing.payload_sha256 != digest:
+                    raise CommerceConflictError("provider event identity has different bytes")
+                return WebhookResult(
+                    event_id=event.event_id,
+                    state=JournalState(existing.state),
+                    duplicate=True,
+                )
+            self._validate_binding(merchant_id, event)
+            now = self._utcnow()
+            row = CommerceProviderEventRecord(
+                merchant_id=merchant_id,
+                provider="polar",
+                event_id=event.event_id,
+                event_type=event.event_type,
+                order_id=event.order_id,
+                attempt_id=event.attempt_id,
+                payload_sha256=digest,
+                event_json=event.model_dump_json(),
+                state=JournalState.RECEIVED,
+                retry_count=0,
+                last_error="",
+                received_at=now,
+            )
+            self._db.add(row)
+            self._db.commit()
+            state = self._process_row(row, event)
+            return WebhookResult(event_id=event.event_id, state=state, duplicate=False)
+
+    def recover(self, merchant_id: str, limit: int) -> RecoveryResult:
+        """Retry transient events and reconcile dead letters from Polar sandbox."""
+
+        now = self._utcnow()
+        rows = (
+            self._db.query(CommerceProviderEventRecord)
+            .filter(
+                CommerceProviderEventRecord.merchant_id == merchant_id,
+                CommerceProviderEventRecord.state.in_(
+                    [JournalState.RETRY.value, JournalState.DEAD_LETTER.value]
+                ),
+            )
+            .order_by(CommerceProviderEventRecord.received_at)
+            .limit(limit)
+            .all()
+        )
+        processed = retried = dead_lettered = 0
+        for row in rows:
+            if (
+                row.state == JournalState.RETRY
+                and row.next_retry_at
+                and self._utc(row.next_retry_at) > now
+            ):
+                continue
+            try:
+                event = (
+                    self._provider.get_order(
+                        ProviderEvent.model_validate_json(row.event_json).provider_order_id
+                    )
+                    if row.state == JournalState.DEAD_LETTER
+                    else ProviderEvent.model_validate_json(row.event_json)
+                )
+                state = self._process_row(row, event)
+            except CommerceProviderError as exc:
+                state = self._defer(row, exc)
+            if state is JournalState.PROCESSED or state is JournalState.IGNORED:
+                processed += 1
+            elif state is JournalState.RETRY:
+                retried += 1
+            elif state is JournalState.DEAD_LETTER:
+                dead_lettered += 1
+        return RecoveryResult(
+            examined=len(rows),
+            processed=processed,
+            retried=retried,
+            dead_lettered=dead_lettered,
+        )
+
+    def journal(self, merchant_id: str, limit: int) -> tuple[EventJournalEntry, ...]:
+        """Return newest bounded operational event records without raw payloads."""
+
+        rows = (
+            self._db.query(CommerceProviderEventRecord)
+            .filter(CommerceProviderEventRecord.merchant_id == merchant_id)
+            .order_by(CommerceProviderEventRecord.received_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return tuple(self._journal_entry(row) for row in rows)
+
+    def _process_row(self, row: CommerceProviderEventRecord, event: ProviderEvent) -> JournalState:
+        try:
+            if event.event_type == "order.created":
+                return self._finish(row, JournalState.IGNORED)
+            target = (
+                PaymentState.REFUNDED
+                if event.event_type == "order.refunded"
+                else PaymentState.CAPTURED
+            )
+            if target is PaymentState.CAPTURED and not event.paid:
+                raise CommerceTransitionError("paid event does not report a paid order")
+            self._validate_terms(row.merchant_id, event)
+            sequence = max(2, int(event.occurred_at.timestamp() * 1_000_000))
+            view = self._store.apply_payment_event(
+                row.merchant_id,
+                "provider:polar:sandbox",
+                event.order_id,
+                event.attempt_id,
+                PaymentEventApply(
+                    event_id=event.event_id,
+                    provider_sequence=sequence,
+                    target=target,
+                    occurred_at=event.occurred_at,
+                    reason_code=f"provider.{event.event_type.replace('.', '_')}",
+                ),
+            )
+            expected_order_state = "refunded" if target is PaymentState.REFUNDED else "fulfilled"
+            if view.order.state.value != expected_order_state:
+                raise CommerceTransitionError("provider event did not reach its required state")
+            self._mark_checkout_succeeded(row.merchant_id, event.provider_checkout_id)
+            return self._finish(row, JournalState.PROCESSED)
+        except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
+            return self._defer(row, exc)
+
+    def _defer(self, row: CommerceProviderEventRecord, exc: Exception) -> JournalState:
+        row.retry_count += 1
+        row.last_error = str(exc)[:512]
+        if row.retry_count >= MAX_RETRIES:
+            row.state = JournalState.DEAD_LETTER
+            row.next_retry_at = None
+            state = JournalState.DEAD_LETTER
+        else:
+            row.state = JournalState.RETRY
+            row.next_retry_at = self._utcnow() + timedelta(seconds=2**row.retry_count)
+            state = JournalState.RETRY
+        self._db.commit()
+        return state
+
+    def _finish(self, row: CommerceProviderEventRecord, state: JournalState) -> JournalState:
+        row.state = state
+        row.last_error = ""
+        row.next_retry_at = None
+        row.processed_at = self._utcnow()
+        self._db.commit()
+        return state
+
+    def _validate_binding(self, merchant_id: str, event: ProviderEvent) -> None:
+        row = (
+            self._db.query(CommerceCheckoutRecord)
+            .filter(
+                CommerceCheckoutRecord.merchant_id == merchant_id,
+                CommerceCheckoutRecord.provider_checkout_id == event.provider_checkout_id,
+            )
+            .first()
+        )
+        if row is None:
+            row = self._recover_checkout_binding(merchant_id, event)
+        if (
+            row.order_id != event.order_id
+            or row.attempt_id != event.attempt_id
+            or row.provider_product_id != event.provider_product_id
+        ):
+            raise CommerceConflictError("provider event metadata does not match checkout custody")
+
+    def _recover_checkout_binding(
+        self, merchant_id: str, event: ProviderEvent
+    ) -> CommerceCheckoutRecord:
+        """Rebuild checkout custody after a provider-success/local-commit crash."""
+
+        order_row = (
+            self._db.query(CommerceOrderRecord)
+            .filter(
+                CommerceOrderRecord.merchant_id == merchant_id,
+                CommerceOrderRecord.order_id == event.order_id,
+            )
+            .first()
+        )
+        attempt_row = (
+            self._db.query(CommercePaymentAttemptRecord)
+            .filter(
+                CommercePaymentAttemptRecord.merchant_id == merchant_id,
+                CommercePaymentAttemptRecord.order_id == event.order_id,
+                CommercePaymentAttemptRecord.attempt_id == event.attempt_id,
+            )
+            .first()
+        )
+        if order_row is None or attempt_row is None or order_row.customer_id is None:
+            raise CommerceNotFoundError("provider checkout is not registered")
+        order = Order.model_validate_json(order_row.snapshot_json)
+        if self._products.get(order.sku_id) != event.provider_product_id:
+            raise CommerceConflictError("provider event product is not mapped to the order SKU")
+        existing_attempt = (
+            self._db.query(CommerceCheckoutRecord)
+            .filter(CommerceCheckoutRecord.attempt_id == event.attempt_id)
+            .first()
+        )
+        if existing_attempt is not None:
+            raise CommerceConflictError("payment attempt is bound to another provider checkout")
+        now = self._utcnow()
+        checkout_id = (
+            "checkout-recovered-"
+            + hashlib.sha256(event.provider_checkout_id.encode()).hexdigest()[:24]
+        )
+        session = CheckoutSession(
+            checkout_id=checkout_id,
+            order_id=event.order_id,
+            attempt_id=event.attempt_id,
+            provider_checkout_id=event.provider_checkout_id,
+            provider_product_id=event.provider_product_id,
+            redirect_url="https://sandbox.polar.sh/",
+            state=CheckoutState.SUCCEEDED,
+            expires_at=event.occurred_at,
+            created_at=now,
+            updated_at=now,
+        )
+        row = CommerceCheckoutRecord(
+            merchant_id=merchant_id,
+            checkout_id=checkout_id,
+            order_id=event.order_id,
+            attempt_id=event.attempt_id,
+            customer_id=order_row.customer_id,
+            provider="polar",
+            provider_checkout_id=event.provider_checkout_id,
+            provider_product_id=event.provider_product_id,
+            snapshot_json=session.model_dump_json(),
+            revision=1,
+            created_at=now,
+            updated_at=now,
+        )
+        self._db.add(row)
+        try:
+            self._db.commit()
+        except IntegrityError as exc:
+            self._db.rollback()
+            raise CommerceConflictError("recovered checkout identity already exists") from exc
+        return row
+
+    def _validate_terms(self, merchant_id: str, event: ProviderEvent) -> None:
+        row = (
+            self._db.query(CommerceOrderRecord)
+            .filter(
+                CommerceOrderRecord.merchant_id == merchant_id,
+                CommerceOrderRecord.order_id == event.order_id,
+            )
+            .first()
+        )
+        if row is None:
+            raise CommerceNotFoundError("order not found")
+        order = Order.model_validate_json(row.snapshot_json)
+        if event.receipt.currency != order.currency:
+            raise CommerceConflictError("provider currency does not match immutable order terms")
+        if event.receipt.total_amount_minor != order.unit_amount_minor:
+            raise CommerceConflictError("provider total does not match immutable order terms")
+        if (
+            event.event_type == "order.refunded"
+            and event.receipt.refunded_amount_minor != order.unit_amount_minor
+        ):
+            raise CommerceConflictError("provider refund is not the immutable order total")
+
+    def _mark_checkout_succeeded(self, merchant_id: str, provider_checkout_id: str) -> None:
+        row = (
+            self._db.query(CommerceCheckoutRecord)
+            .filter(
+                CommerceCheckoutRecord.merchant_id == merchant_id,
+                CommerceCheckoutRecord.provider_checkout_id == provider_checkout_id,
+            )
+            .one()
+        )
+        session = CheckoutSession.model_validate_json(row.snapshot_json)
+        if session.state is not CheckoutState.SUCCEEDED:
+            now = self._utcnow()
+            session = session.model_copy(
+                update={"state": CheckoutState.SUCCEEDED, "updated_at": now}
+            )
+            row.snapshot_json = session.model_dump_json()
+            row.revision += 1
+            row.updated_at = now
+            self._db.commit()
+
+    def _checkout_row(self, merchant_id: str, checkout_id: str) -> CommerceCheckoutRecord | None:
+        return (
+            self._db.query(CommerceCheckoutRecord)
+            .filter(
+                CommerceCheckoutRecord.merchant_id == merchant_id,
+                CommerceCheckoutRecord.checkout_id == checkout_id,
+            )
+            .first()
+        )
+
+    def _event_row(self, event_id: str) -> CommerceProviderEventRecord | None:
+        return (
+            self._db.query(CommerceProviderEventRecord)
+            .filter(
+                CommerceProviderEventRecord.provider == "polar",
+                CommerceProviderEventRecord.event_id == event_id,
+            )
+            .first()
+        )
+
+    def _journal_entry(self, row: CommerceProviderEventRecord) -> EventJournalEntry:
+        return EventJournalEntry(
+            event_id=row.event_id,
+            event_type=row.event_type,
+            order_id=row.order_id,
+            attempt_id=row.attempt_id,
+            payload_sha256=row.payload_sha256,
+            state=JournalState(row.state),
+            retry_count=row.retry_count,
+            last_error=row.last_error,
+            received_at=self._utc(row.received_at),
+            next_retry_at=None if row.next_retry_at is None else self._utc(row.next_retry_at),
+            processed_at=None if row.processed_at is None else self._utc(row.processed_at),
+        )
+
+    def _lock(self, identity: str) -> threading.RLock:
+        return self._locks[hash(identity) % self._LOCK_COUNT]
+
+    def _utcnow(self) -> datetime:
+        return self._utc(self._now())
+
+    @staticmethod
+    def _utc(value: datetime) -> datetime:
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+    @staticmethod
+    def _timestamp(value: object) -> datetime:
+        if not isinstance(value, str):
+            raise CommerceProviderError("provider checkout has no expiry")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise CommerceProviderError("provider checkout expiry is invalid") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise CommerceProviderError("provider checkout expiry has no UTC offset")
+        return parsed.astimezone(UTC)
+
+    @staticmethod
+    def _string(value: Mapping[str, object], key: str, default: str = "") -> str:
+        item = value.get(key, default)
+        if not isinstance(item, str) or not item:
+            raise CommerceProviderError(f"provider checkout has no {key}")
+        return item

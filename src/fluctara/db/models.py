@@ -803,6 +803,63 @@ class CommerceReplayRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class CommerceCheckoutRecord(Base):
+    """Account-bound Polar sandbox checkout without credential material."""
+
+    __tablename__ = "commerce_checkouts"
+    __table_args__ = (
+        Index("uq_commerce_checkout_merchant_id", "merchant_id", "checkout_id", unique=True),
+        Index(
+            "uq_commerce_checkout_provider_id",
+            "provider",
+            "provider_checkout_id",
+            unique=True,
+        ),
+        Index("ix_commerce_checkout_order", "merchant_id", "order_id", "created_at"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    checkout_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    attempt_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    customer_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_checkout_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    provider_product_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CommerceProviderEventRecord(Base):
+    """Signed-provider event journal with bounded retry/dead-letter state."""
+
+    __tablename__ = "commerce_provider_events"
+    __table_args__ = (
+        Index("uq_commerce_provider_event", "provider", "event_id", unique=True),
+        Index("ix_commerce_provider_event_recovery", "state", "next_retry_at", "received_at"),
+        Index("ix_commerce_provider_event_order", "merchant_id", "order_id", "received_at"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    attempt_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_json: Mapped[str] = mapped_column(Text, nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # --- Phase V: Questionnaire persistence ---
 
 
