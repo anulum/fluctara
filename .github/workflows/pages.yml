@@ -13,7 +13,10 @@ on:
       - 'tools/public_catalogue_site.py'
       - 'tools/public_evidence_site.py'
       - 'tools/public_seo_site.py'
+      - 'tools/public_search_operations.py'
       - 'tools/public_site_gate.py'
+      - 'operations/search/**'
+      - 'docs/trust/search-conversion-operations.md'
       - '.github/workflows/pages.yml'
   # Manual dispatch: while the repository is private the Actions billing block
   # creates no push-triggered runs, so a workflow change can land on origin
@@ -48,6 +51,13 @@ jobs:
             --site docs/site
       - name: Validate technical SEO
         run: python tools/public_seo_site.py validate --site docs/site
+      - name: Validate privacy-respecting search operations
+        run: |
+          python -m tools.public_search_operations validate
+          python -m tools.public_search_operations dashboard \
+            --as-of "$(date -u +%F)" \
+            --output "${RUNNER_TEMP}/search-conversion-dashboard.json"
+          python -m tools.public_search_operations self-test
       - name: Validate public site
         run: python tools/public_site_gate.py --site docs/site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6

@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Public search and conversion operations registry
+
+schema_version = "fluctara.public-search-operations.v1"
+site_base_url = "https://fluctara.com"
+operator_owner = "FLUCTARA owner"
+runbook = "docs/trust/search-conversion-operations.md"
+measurement_state = "disabled"
+allowed_observation_dimensions = ["day", "page_id", "event_id"]
+allowed_observation_sources = ["approved_first_party_daily_aggregate"]
+prohibited_join_classes = [
+  "account or profile identity",
+  "browser or device identity",
+  "health or clinical data",
+  "physiology or sensor signal",
+  "audio-session history",
+  "payment or support record",
+]
+experiments = []
+
+[[pages]]
+id = "home"
+path = "/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["fluctara", "audio software", "programme orientation"]
+last_reviewed = 2026-08-01
+review_interval_days = 90
+
+[[pages]]
+id = "accessibility"
+path = "/accessibility.html"
+indexable = true
+content_owner = "FLUCTARA accessibility owner"
+query_groups = ["accessibility", "assistive technology", "feedback"]
+last_reviewed = 2026-08-08
+review_interval_days = 90
+
+[[pages]]
+id = "collections"
+path = "/collections/"
+indexable = true
+content_owner = "FLUCTARA catalogue owner"
+query_groups = ["audio collections", "programme collections"]
+last_reviewed = 2026-08-01
+review_interval_days = 60
+
+[[pages]]
+id = "evidence"
+path = "/evidence/"
+indexable = true
+content_owner = "FLUCTARA evidence owner"
+query_groups = ["evidence", "limitations", "research status"]
+last_reviewed = 2026-08-01
+review_interval_days = 45
+
+[[pages]]
+id = "programmes"
+path = "/programmes/"
+indexable = true
+content_owner = "FLUCTARA catalogue owner"
+query_groups = ["audio programmes", "programme availability", "formats"]
+last_reviewed = 2026-08-01
+review_interval_days = 60
+
+[[pages]]
+id = "privacy"
+path = "/privacy-policy.html"
+indexable = false
+content_owner = "FLUCTARA privacy owner"
+query_groups = ["privacy", "browser storage", "data rights"]
+last_reviewed = 2026-07-29
+review_interval_days = 30
+
+[[pages]]
+id = "terms"
+path = "/terms.html"
+indexable = false
+content_owner = "FLUCTARA legal owner"
+query_groups = ["terms", "consumer information"]
+last_reviewed = 2026-07-29
+review_interval_days = 30
+
+[[pages]]
+id = "not-found"
+path = "/404.html"
+indexable = false
+content_owner = "FLUCTARA web owner"
+query_groups = ["not found"]
+last_reviewed = 2026-08-01
+review_interval_days = 90
+
+[[events]]
+id = "explore-programmes"
+state = "ephemeral_seam"
+meaning = "A visitor activated a link that opens programme information."
+consent_purpose = "aggregate_conversion_measurement"
+
+[[events]]
+id = "open-app"
+state = "ephemeral_seam"
+meaning = "A visitor activated a link to the separate application."
+consent_purpose = "aggregate_conversion_measurement"
+
+[[events]]
+id = "programme-updates"
+state = "ephemeral_seam"
+meaning = "A visitor activated the programme-availability contact link."
+consent_purpose = "aggregate_conversion_measurement"
+
+[[events]]
+id = "purchase-programme"
+state = "release_gated"
+meaning = "A visitor activated an approved programme purchase link."
+consent_purpose = "aggregate_conversion_measurement"
+
+[[search_services]]
+id = "google-search-console"
+ownership_state = "local_verification_file_present_live_state_unverified"
+owner = "FLUCTARA owner"
+external_action = "Owner authority is required before account access, property mutation, verification, submission, or export."
+
+[[search_services]]
+id = "bing-webmaster-tools"
+ownership_state = "not_configured"
+owner = "FLUCTARA owner"
+external_action = "Owner authority is required before account access, property creation, verification, submission, or export."
+
+[[monitors]]
+id = "crawl-integrity"
+surface = "local_artifact"
+command = "python tools/public_site_gate.py --site docs/site"
+owner = "FLUCTARA web owner"
+alert_id = "crawl-failure"
+runbook_anchor = "alert-crawl-failure"
+
+[[monitors]]
+id = "indexability"
+surface = "local_artifact"
+command = "python tools/public_seo_site.py validate --site docs/site"
+owner = "FLUCTARA web owner"
+alert_id = "indexability-drift"
+runbook_anchor = "alert-indexability-drift"
+
+[[monitors]]
+id = "not-found-contract"
+surface = "local_artifact"
+command = "python tools/public_site_gate.py --site docs/site"
+owner = "FLUCTARA web owner"
+alert_id = "not-found-drift"
+runbook_anchor = "alert-not-found-drift"
+
+[[monitors]]
+id = "structured-data"
+surface = "local_artifact"
+command = "python tools/public_seo_site.py validate --site docs/site"
+owner = "FLUCTARA evidence owner"
+alert_id = "structured-data-drift"
+runbook_anchor = "alert-structured-data-drift"
+
+[[monitors]]
+id = "editorial-decay"
+surface = "registry"
+command = "python -m tools.public_search_operations dashboard --as-of $(date -u +%F) --output /tmp/fluctara-search-dashboard.json"
+owner = "FLUCTARA editorial owner"
+alert_id = "content-review-due"
+runbook_anchor = "alert-content-review-due"
+
+[[monitors]]
+id = "external-index-coverage"
+surface = "owner_gated_external_account"
+command = "none"
+owner = "FLUCTARA owner"
+alert_id = "external-data-unavailable"
+runbook_anchor = "alert-external-data-unavailable"

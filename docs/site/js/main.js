@@ -428,8 +428,11 @@
     element.addEventListener('click', function () {
       document.dispatchEvent(new CustomEvent('fluctara:conversion', {
         detail: {
+          version: 1,
           action: element.getAttribute('data-conversion'),
-          surface: 'public-landing'
+          page: window.location.pathname,
+          surface: 'public-site',
+          measurementState: 'disabled'
         }
       }));
     });
