@@ -275,7 +275,20 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         allow_origins=cors_origins or cfg.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Range",
+            "X-CSRF-Token",
+            "X-Fluctara-Delivery-Token",
+        ],
+        expose_headers=[
+            "Accept-Ranges",
+            "Content-Digest",
+            "Content-Disposition",
+            "Content-Range",
+            "ETag",
+        ],
     )
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)

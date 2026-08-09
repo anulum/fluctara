@@ -246,6 +246,23 @@ def commerce_checkout_return_url() -> str:
     )
 
 
+def commerce_asset_root() -> Path | None:
+    """Return the absolute digest-addressed paid-asset custody root.
+
+    Files are resolved as ``<root>/<first-two-digest-chars>/<sha256>``. Relative
+    roots are refused so a service working-directory change cannot redirect
+    paid delivery into an unrelated tree.
+    """
+
+    raw = os.environ.get("FLUCTARA_COMMERCE_ASSET_ROOT", "").strip()
+    if not raw:
+        return None
+    root = Path(raw).expanduser()
+    if not root.is_absolute():
+        raise RuntimeError("FLUCTARA_COMMERCE_ASSET_ROOT must be an absolute path")
+    return root.resolve()
+
+
 def token_signing_private_key() -> str | None:
     """Return the raw-base64 Ed25519 private seed used to mint auth tokens.
 

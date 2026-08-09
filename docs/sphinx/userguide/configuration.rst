@@ -189,6 +189,13 @@ production Polar API base. ``FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL`` and
 ``FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL`` must be fixed HTTPS URLs. The success
 redirect is informational and cannot grant access.
 
+Paid asset delivery additionally requires ``FLUCTARA_COMMERCE_ASSET_ROOT`` as
+an absolute protected directory. Each regular file is addressed as
+``<root>/<first-two-sha256-characters>/<sha256>``. Ticket issuance fails closed
+when the root is absent, relative, missing the file, or disagrees with the
+catalogue byte length or digest. The root contains immutable assets only; the
+database stores delivery state and bearer-token digests, never bearer values.
+
 After setting the application database path, run migrations explicitly:
 
 .. code-block:: bash

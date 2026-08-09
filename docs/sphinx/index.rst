@@ -92,6 +92,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/catalogue
    api/commerce
    api/commerce-checkout
+   api/commerce-delivery
    api/protocol_packages
    api/sessions
    api/analytics
@@ -128,6 +129,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    :caption: Operations
 
    operations/commerce-fulfilment
+   operations/commerce-delivery
 
 .. toctree::
    :maxdepth: 2

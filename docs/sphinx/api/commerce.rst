@@ -41,6 +41,12 @@ Provider sequence numbers are monotonic. Duplicate event IDs replay the
 durable result; a distinct older sequence is retained as an ignored audit event
 and cannot regress state.
 
+Secure asset delivery is a separate boundary documented in
+:doc:`commerce-delivery`. It turns an active entitlement and bounded grant into
+a short-lived account-bound ticket, verifies immutable bytes, supports range
+recovery, and provides provider-independent purchase export. It never treats a
+bearer link or offline snapshot as current entitlement proof.
+
 Capture creates at most one entitlement per order. A refund changes the
 entitlement to ``refunded`` and revokes live grants. A dispute suspends access
 and revokes live grants; a later captured resolution may reactivate access

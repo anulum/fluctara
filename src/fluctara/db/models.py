@@ -860,6 +860,40 @@ class CommerceProviderEventRecord(Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class CommerceDeliveryRecord(Base):
+    """Digest-bound resumable delivery ticket without bearer token material."""
+
+    __tablename__ = "commerce_deliveries"
+    __table_args__ = (
+        Index("uq_commerce_delivery_merchant_id", "merchant_id", "delivery_id", unique=True),
+        Index("uq_commerce_delivery_token", "token_sha256", unique=True),
+        Index(
+            "ix_commerce_delivery_subject",
+            "merchant_id",
+            "subject_user_id",
+            "created_at",
+        ),
+        Index("ix_commerce_delivery_entitlement", "merchant_id", "entitlement_id"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    delivery_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    entitlement_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    subject_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    asset_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    token_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # --- Phase V: Questionnaire persistence ---
 
 

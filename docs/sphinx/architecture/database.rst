@@ -212,6 +212,10 @@ subscription billing store:
 - ``commerce_provider_events`` journals the verified PII-minimised event
   projection, raw-body digest, bounded error, retry/dead-letter state, and
   processing timestamps. It stores no raw provider payload or receipt URL.
+- ``commerce_deliveries`` stores account, entitlement and immutable asset
+  bindings, token digest, completed byte intervals, request count, expiry and
+  terminal state. It never stores a bearer token, asset bytes, passphrase, or
+  offline-vault plaintext.
 
 Account and recipient columns are indexed separately from merchant identity.
 Foreign and missing objects share the same ``404`` route result. The dedicated
@@ -220,6 +224,9 @@ must remain independent of authentication signing keys.
 Migration ``e1f2a3b4c5d6`` adds the latter two tables after the provider-neutral
 commerce migration. Checkout status is informational; entitlement mutation
 still occurs through the existing transactional payment-event authority.
+Migration ``f2a3b4c5d6e7`` adds secure delivery-ticket custody. Purchase export
+is computed from provider-independent local history rather than stored as a
+second mutable authority.
 
 Dedicated Rights Authority
 --------------------------
