@@ -205,6 +205,22 @@ jobs:
         run: |
           pytest tests/integration/test_postgres_parity.py tests/unit/test_persistent_dialect.py \
             -q --timeout=90
+      - name: Enforce operational observability coverage
+        env:
+          FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
+          COVERAGE_FILE: /tmp/fluctara-operational-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-operational-coverage
+          COVERAGE_PROCESS_CONFIG="$(python -c 'import os; from coverage.config import CoverageConfig; c = CoverageConfig(); c.branch = True; c.data_file = os.environ["COVERAGE_FILE"]; c.parallel = True; c.relative_files = True; c.source = ["src/fluctara"]; print(c.serialize())')"
+          export COVERAGE_PROCESS_CONFIG
+          pytest tests/unit/test_operational_observability.py \
+            tests/integration/test_operations_api.py \
+            tests/integration/test_operational_observability_postgres.py \
+            tests/unit/test_telemetry_metrics.py -q --timeout=90
+          coverage combine
+          coverage report \
+            --include='src/fluctara/contracts/operations.py,src/fluctara/ops/observability.py,src/fluctara/api/v1/operations.py,src/fluctara/telemetry/metrics.py' \
+            --show-missing --precision=2 --fail-under=99
         timeout-minutes: 15
 
   browser-smoke:

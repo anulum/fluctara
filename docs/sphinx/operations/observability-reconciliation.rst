@@ -137,6 +137,13 @@ Qualification
 Local qualification injects database write failures, lag/quality breaches and
 duplicate delivery; proves one-page deduplication, resolution rollback, owner
 isolation, contract privacy, complete-domain drift repair, dashboard-to-SQL
-parity, migration round trips and bounded retention. This is implementation
-evidence only. A production canary, external pager/on-call delivery, stop-sale or
-download-disable game day remains separately authorised release work.
+parity, migration round trips and bounded retention. The CI qualification also
+runs two independent processes against PostgreSQL, observes both writers inside
+the real database insert path and proves exact-request replay and changed-request
+conflict handling for observations and reconciliations. Combined line and branch
+coverage across the operational API, contracts, persistence and metric surfaces
+must remain at least 99 percent; tests exercise public production surfaces and
+real database failure boundaries rather than mock-only coverage paths. This is
+implementation evidence only. A production canary, external pager/on-call
+delivery, stop-sale or download-disable game day remains separately authorised
+release work.

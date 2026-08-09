@@ -365,6 +365,15 @@ class OperationalObservability:
             raise ValueError(f"operational retention limit must be between 1 and {_MAX_RETENTION}")
         owner = _validate_owner(owner_id)
         before = _utc(cutoff)
+        try:
+            return self._purge_rows_before(owner, before, limit)
+        except Exception as exc:
+            self._session.rollback()
+            raise OperationalStoreError("operational retention failed") from exc
+
+    def _purge_rows_before(self, owner: str, before: datetime, limit: int) -> int:
+        """Delete one already-validated bounded retention batch."""
+
         event_ids = self._session.scalars(
             select(OperationalObservationRecord.event_id)
             .where(

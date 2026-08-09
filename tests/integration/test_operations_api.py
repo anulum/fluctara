@@ -19,12 +19,12 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, func, inspect, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
-from fluctara.db.models import Base
+from fluctara.db.models import Base, OperationalObservationRecord, OperationalPageRecord
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -37,7 +37,7 @@ def _digest(value: str) -> str:
 
 
 @pytest.fixture()
-def app_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, TestClient]]:
+def app_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, TestClient, Any]]:
     monkeypatch.setenv("FLUCTARA_OPERATIONS_ENABLED", "true")
     monkeypatch.setenv("FLUCTARA_OPERATIONS_OWNER_ID", "operations-owner")
     monkeypatch.setenv("FLUCTARA_OPERATIONS_RETENTION_DAYS", "30")
@@ -60,7 +60,7 @@ def app_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, TestClien
     client = TestClient(app)
     client.headers["Authorization"] = f"Bearer {create_token('operator', _AUTH_SECRET)}"
     try:
-        yield app, client
+        yield app, client, Session
     finally:
         client.close()
         app.dependency_overrides.clear()
@@ -81,11 +81,11 @@ def _failure(key: str = "webhook.failure.1") -> dict[str, object]:
 
 
 def test_operator_fault_pages_once_and_dashboard_matches_durable_state(
-    app_client: tuple[Any, TestClient],
+    app_client: tuple[Any, TestClient, Any],
 ) -> None:
     """Injected failures produce one page and one durable dashboard incident."""
 
-    app, client = app_client
+    app, client, _ = app_client
     first = client.post(f"{API}/observations", json=_failure())
     assert first.status_code == 201
     replay = client.post(f"{API}/observations", json=_failure())
@@ -142,11 +142,11 @@ def test_operator_fault_pages_once_and_dashboard_matches_durable_state(
 
 
 def test_reconciliation_repairs_projection_and_dashboard_truth(
-    app_client: tuple[Any, TestClient],
+    app_client: tuple[Any, TestClient, Any],
 ) -> None:
     """Operator reconciliation is replay-safe and dashboard counts equal facts."""
 
-    _, client = app_client
+    _, client, _ = app_client
     payload = {
         "idempotency_key": "reconcile.downloads.1",
         "replace_domains": ["entitlement", "download"],
@@ -194,12 +194,12 @@ def test_reconciliation_repairs_projection_and_dashboard_truth(
 
 
 def test_auth_privacy_disable_and_retention_boundaries(
-    app_client: tuple[Any, TestClient],
+    app_client: tuple[Any, TestClient, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Only operators can use the disabled-by-default closed contract."""
 
-    _, operator = app_client
+    _, operator, _ = app_client
     unprivileged = TestClient(operator.app)
     unprivileged.headers["Authorization"] = f"Bearer {create_token('member', _AUTH_SECRET)}"
     assert unprivileged.get(f"{API}/dashboard").status_code == 403
@@ -227,6 +227,50 @@ def test_auth_privacy_disable_and_retention_boundaries(
     monkeypatch.setenv("FLUCTARA_OPERATIONS_RETENTION_DAYS", "0")
     assert operator.get(f"{API}/dashboard").status_code == 503
     unprivileged.close()
+
+
+def test_storage_corruption_and_retention_failure_return_sanitised_503(
+    app_client: tuple[Any, TestClient, Any],
+) -> None:
+    """Durable-state corruption and delete failure never leak or partially purge."""
+
+    _, client, session_factory = app_client
+    created = client.post(f"{API}/observations", json=_failure("storage.failure"))
+    assert created.status_code == 201
+    with session_factory() as db:
+        page = db.scalar(
+            select(OperationalPageRecord).where(
+                OperationalPageRecord.alert_id == created.json()["alert_id"]
+            )
+        )
+        assert page is not None
+        db.delete(page)
+        db.commit()
+    alerts = client.get(f"{API}/alerts")
+    assert alerts.status_code == 503
+    assert alerts.json() == {"detail": "Operational control-plane failure"}
+
+    with session_factory() as db:
+        before = int(db.scalar(select(func.count()).select_from(OperationalObservationRecord)) or 0)
+        db.execute(
+            text(
+                "CREATE TRIGGER reject_observation_delete "
+                "BEFORE DELETE ON operational_observations "
+                "BEGIN SELECT RAISE(ABORT, 'retention rejected'); END"
+            )
+        )
+        db.commit()
+    retention = client.post(
+        f"{API}/retention",
+        json={"cutoff": (datetime.now(UTC) + timedelta(days=31)).isoformat(), "limit": 10},
+    )
+    assert retention.status_code == 503
+    assert retention.json() == {"detail": "Operational control-plane failure"}
+    with session_factory() as db:
+        after = int(db.scalar(select(func.count()).select_from(OperationalObservationRecord)) or 0)
+        assert after == before
+        db.execute(text("DROP TRIGGER reject_observation_delete"))
+        db.commit()
 
 
 def test_operational_migration_upgrade_downgrade_reupgrade(tmp_path: Path) -> None:

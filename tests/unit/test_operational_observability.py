@@ -12,10 +12,11 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, event, func, select, text
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.operations import (
@@ -207,6 +208,7 @@ def test_injected_failure_opens_one_alert_and_page(session: Session) -> None:
     assert alerts[0].severity is OperationalSeverity.CRITICAL
     assert alerts[0].page_state is PageState.PENDING
     assert session.scalar(select(func.count()).select_from(OperationalPageRecord)) == 1
+    assert first.alert_id is not None
     store.resolve_alert("owner", first.alert_id, NOW + timedelta(minutes=1))
     with pytest.raises(OperationalConflict, match="correlation cannot be reused"):
         store.observe(
@@ -459,6 +461,59 @@ def test_failed_resolution_commit_rolls_back_alert_and_page(session: Session) ->
     current = store.list_alerts("owner")[0]
     assert current.state is AlertState.OPEN
     assert current.page_state is PageState.PENDING
+
+
+def test_reconciliation_integrity_failure_rolls_back_projection_and_receipt(
+    session: Session,
+) -> None:
+    """A rejected reconciliation receipt cannot leave an unreceipted projection."""
+
+    session.execute(
+        text(
+            "CREATE TRIGGER reject_reconciliation "
+            "BEFORE INSERT ON operational_reconciliations "
+            "BEGIN SELECT RAISE(ABORT, 'receipt rejected'); END"
+        )
+    )
+    session.commit()
+    request = ReconciliationRequest(
+        idempotency_key="reconcile.rejected",
+        replace_domains=(OperationalDomain.QUEUE,),
+        facts=(_fact(OperationalDomain.QUEUE, "rejected", "state", 2),),
+    )
+    with pytest.raises(OperationalStoreError, match="reconciliation commit failed"):
+        OperationalObservability(session).reconcile("owner", request)
+    assert session.scalar(select(func.count()).select_from(OperationalProjectionRecord)) == 0
+    assert session.scalar(select(func.count()).select_from(OperationalReconciliationRecord)) == 0
+
+
+def test_reconciliation_connection_loss_rolls_back_all_state(tmp_path: Path) -> None:
+    """Loss of the live database connection returns a store failure with no partial state."""
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'connection-loss.db'}")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            event.listen(
+                db,
+                "before_commit",
+                lambda active: active.connection().invalidate(),
+                once=True,
+            )
+            request = ReconciliationRequest(
+                idempotency_key="reconcile.connection-loss",
+                replace_domains=(OperationalDomain.QUEUE,),
+                facts=(_fact(OperationalDomain.QUEUE, "lost", "state", 1),),
+            )
+            with pytest.raises(OperationalStoreError, match="reconciliation commit failed"):
+                OperationalObservability(db).reconcile("owner", request)
+        with Session(engine) as check:
+            assert check.scalar(select(func.count()).select_from(OperationalProjectionRecord)) == 0
+            assert (
+                check.scalar(select(func.count()).select_from(OperationalReconciliationRecord)) == 0
+            )
+    finally:
+        engine.dispose()
 
 
 @pytest.mark.parametrize("days", [0, 366])
