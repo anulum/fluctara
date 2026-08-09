@@ -39,6 +39,8 @@ except ImportError:
 REQUESTS_TOTAL = "fluctara_http_requests_total"
 REQUEST_DURATION = "fluctara_http_request_duration_seconds"
 REQUESTS_IN_FLIGHT = "fluctara_http_requests_in_flight"
+OPERATIONAL_SIGNALS_TOTAL = "fluctara_operational_signals_total"
+OPERATIONAL_ALERTS_OPENED_TOTAL = "fluctara_operational_alerts_opened_total"
 
 _PLAIN_TEXT = "text/plain; charset=utf-8"
 
@@ -76,6 +78,18 @@ class MetricsRegistry:
             "HTTP requests currently being served.",
             registry=self._registry,
         )
+        self._operational_signals = Counter(
+            OPERATIONAL_SIGNALS_TOTAL,
+            "Privacy-minimised operational signals by bounded domain, signal and outcome.",
+            ("domain", "signal", "outcome"),
+            registry=self._registry,
+        )
+        self._operational_alerts = Counter(
+            OPERATIONAL_ALERTS_OPENED_TOTAL,
+            "Operational incidents that created a durable local page.",
+            ("domain", "severity"),
+            registry=self._registry,
+        )
 
     def inc_in_flight(self) -> None:
         """Increment the in-flight request gauge."""
@@ -111,3 +125,24 @@ class MetricsRegistry:
         if not self.enabled:
             return (b"", _PLAIN_TEXT)
         return (generate_latest(self._registry), CONTENT_TYPE_LATEST)
+
+    def record_operational(
+        self,
+        *,
+        domain: str,
+        signal: str,
+        outcome: str,
+        severity: str,
+        alert_opened: bool,
+    ) -> None:
+        """Project one controlled durable signal into low-cardinality metrics."""
+
+        if not self.enabled:
+            return
+        self._operational_signals.labels(
+            domain=domain,
+            signal=signal,
+            outcome=outcome,
+        ).inc()
+        if alert_opened:
+            self._operational_alerts.labels(domain=domain, severity=severity).inc()

@@ -21,6 +21,8 @@ import pytest
 from fluctara.telemetry import metrics as metrics_module
 from fluctara.telemetry.metrics import (
     HAS_PROMETHEUS,
+    OPERATIONAL_ALERTS_OPENED_TOTAL,
+    OPERATIONAL_SIGNALS_TOTAL,
     REQUEST_DURATION,
     REQUESTS_IN_FLIGHT,
     REQUESTS_TOTAL,
@@ -37,6 +39,13 @@ class TestDisabled:
         registry.inc_in_flight()
         registry.dec_in_flight()
         registry.observe(method="GET", route="/x", status=200, duration_s=0.1)
+        registry.record_operational(
+            domain="queue",
+            signal="backlog",
+            outcome="degraded",
+            severity="warning",
+            alert_opened=True,
+        )
         payload, content_type = registry.exposition()
         assert payload == b""
         assert "text/plain" in content_type
@@ -66,6 +75,21 @@ class TestEnabled:
         registry.dec_in_flight()
         text = registry.exposition()[0].decode()
         assert f"{REQUESTS_IN_FLIGHT} 1.0" in text
+
+    def test_operational_projection_has_only_bounded_labels(self) -> None:
+        registry = MetricsRegistry()
+        registry.record_operational(
+            domain="webhook",
+            signal="failed",
+            outcome="failed",
+            severity="critical",
+            alert_opened=True,
+        )
+        text = registry.exposition()[0].decode()
+        assert OPERATIONAL_SIGNALS_TOTAL in text
+        assert 'domain="webhook",outcome="failed",signal="failed"' in text
+        assert OPERATIONAL_ALERTS_OPENED_TOTAL in text
+        assert 'domain="webhook",severity="critical"' in text
 
     def test_exposition_content_type(self) -> None:
         registry = MetricsRegistry()

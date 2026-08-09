@@ -545,3 +545,20 @@ Non-public canonical payload JSON is AES-GCM sealed through
 provenance on read. All reads, retention, deletion and exports require an exact
 owner and tenant scope. See :doc:`../operations/evidence-store-migration` for
 measured capacity evidence, the no-dual-write cutover and rollback boundary.
+
+Operational control-plane store
+-------------------------------
+
+Alembic revision ``b4c5d6e7f8a9`` adds the privacy-minimised operational store.
+``operational_observations`` is the owner-scoped idempotent signal ledger;
+``operational_alerts`` and ``operational_pages`` hold deduplicated incident and
+local page-outbox lifecycle state; ``operational_projections`` holds the current
+digest-only reconciled view; and ``operational_reconciliations`` holds replay
+receipts for complete-domain repairs.
+
+The dashboard aggregates those durable tables directly. It does not reconstruct
+truth from Prometheus or raw logs. Retention removes bounded batches of expired
+observations, resolved alert/page pairs and old reconciliation receipts while
+preserving open incidents, pending pages and current projections. See
+:doc:`../operations/observability-reconciliation` for the privacy contract, SLO
+thresholds, producer rules and triage sequence.
