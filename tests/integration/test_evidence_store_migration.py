@@ -17,15 +17,24 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, select
+from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-import fluctara.ops.evidence_store_migration as migration_module
 from fluctara.cli import main
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
-from fluctara.db.models import EvidenceFrameRecord, EvidenceMigrationRecord
+from fluctara.db.models import (
+    EvidenceFrameKeyRecord,
+    EvidenceFrameRecord,
+    EvidenceMigrationRecord,
+)
 from fluctara.evidence.store import EvidenceFrameStore, EvidenceIntegrityError
-from fluctara.ops.evidence_store_migration import upgrade_database
+from fluctara.ops.evidence_store_migration import (
+    EvidenceMigrationError,
+    migrate_evidence_store,
+    rollback_evidence_migration,
+    upgrade_database,
+)
 from fluctara.ops.sqlite_backup import verify_backup_manifest
 
 
@@ -363,8 +372,6 @@ def test_target_mismatch_removes_only_attempt_rows_and_marks_failure(tmp_path: P
     finally:
         engine.dispose()
 
-    from fluctara.ops.evidence_store_migration import EvidenceMigrationError, migrate_evidence_store
-
     with pytest.raises(EvidenceMigrationError, match="target row count or digest"):
         migrate_evidence_store(
             _url(source),
@@ -387,50 +394,21 @@ def test_target_mismatch_removes_only_attempt_rows_and_marks_failure(tmp_path: P
         engine.dispose()
 
 
-def test_source_write_during_cutover_fails_and_cleans_target(
+@pytest.mark.parametrize(
+    ("corruption", "message"),
+    [
+        ("payload-without-key", "key and payload counts disagree"),
+        ("key-metadata", "key disagrees with payload row"),
+        ("payload-digest", "payload digest mismatch"),
+        ("indexed-provenance", "indexed provenance disagrees with payload"),
+    ],
+)
+def test_source_custody_corruption_fails_before_copy(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    corruption: str,
+    message: str,
 ) -> None:
-    """The final snapshot sees a write committed after the initial snapshot."""
-
-    source = tmp_path / "source.db"
-    target = tmp_path / "target.db"
-    _seed(source)
-    original_snapshot = migration_module._snapshot
-    calls = 0
-
-    def snapshot_with_late_write(session: Session) -> migration_module._Snapshot:
-        nonlocal calls
-        calls += 1
-        if calls == 2:
-            engine = create_engine(_url(source))
-            try:
-                with Session(engine) as writer:
-                    frame = _examples()[0].model_copy(update={"frame_id": "late-frame"})
-                    EvidenceFrameStore(writer).ingest(
-                        "owner-a",
-                        frame,
-                        tenant_id="tenant-a",
-                        received_at=datetime(2026, 8, 2, tzinfo=UTC),
-                    )
-            finally:
-                engine.dispose()
-        return original_snapshot(session)
-
-    monkeypatch.setattr(migration_module, "_snapshot", snapshot_with_late_write)
-    with pytest.raises(migration_module.EvidenceMigrationError, match="source changed"):
-        migration_module.migrate_evidence_store(
-            _url(source),
-            _url(target),
-            "concurrent-source-write",
-            backup_root=tmp_path / "backup",
-        )
-    assert _count(source) == 7
-    assert _count(target) == 0
-
-
-def test_source_indexed_provenance_corruption_fails_before_copy(tmp_path: Path) -> None:
-    """Cutover rejects a source whose indexed provenance contradicts its payload."""
+    """Cutover rejects missing custody rows, altered keys and changed payload bytes."""
 
     source = tmp_path / "source.db"
     target = tmp_path / "target.db"
@@ -439,13 +417,22 @@ def test_source_indexed_provenance_corruption_fails_before_copy(tmp_path: Path) 
     try:
         with Session(engine) as session:
             row = session.scalar(select(EvidenceFrameRecord))
+            key = session.scalar(select(EvidenceFrameKeyRecord))
             assert row is not None
-            row.stream_id = "tampered-stream"
+            assert key is not None
+            if corruption == "payload-without-key":
+                session.delete(row)
+            elif corruption == "key-metadata":
+                key.payload_sha256 = "f" * 64
+            elif corruption == "payload-digest":
+                row.payload_json = "{}"
+            else:
+                row.stream_id = "tampered-stream"
             session.commit()
     finally:
         engine.dispose()
-    with pytest.raises(EvidenceIntegrityError, match="indexed provenance"):
-        migration_module.migrate_evidence_store(
+    with pytest.raises(EvidenceIntegrityError, match=message):
+        migrate_evidence_store(
             _url(source),
             _url(target),
             "corrupt-source",
@@ -454,16 +441,120 @@ def test_source_indexed_provenance_corruption_fails_before_copy(tmp_path: Path) 
     assert _count(target) == 0
 
 
+def test_deleted_migration_receipt_fails_and_removes_imported_rows(tmp_path: Path) -> None:
+    """Loss of the durable receipt during copy cannot produce an unreceipted target."""
+
+    source = tmp_path / "source.db"
+    target = tmp_path / "target.db"
+    _seed(source)
+    upgrade_database(_url(target))
+    engine = create_engine(_url(target))
+    try:
+        with Session(engine) as session:
+            session.execute(
+                text(
+                    "CREATE TRIGGER delete_migration_receipt "
+                    "AFTER INSERT ON evidence_migrations "
+                    "BEGIN DELETE FROM evidence_migrations "
+                    "WHERE migration_id = NEW.migration_id; END"
+                )
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+    with pytest.raises(EvidenceMigrationError, match="receipt disappeared"):
+        migrate_evidence_store(
+            _url(source),
+            _url(target),
+            "deleted-receipt",
+            backup_root=tmp_path / "backup",
+        )
+    assert _count(target) == 0
+    engine = create_engine(_url(target))
+    try:
+        with Session(engine) as session:
+            assert session.get(EvidenceMigrationRecord, "deleted-receipt") is None
+    finally:
+        engine.dispose()
+
+
+def test_rollback_database_rejection_preserves_rows_keys_and_receipt(tmp_path: Path) -> None:
+    """A real rollback commit rejection restores every migration-owned record."""
+
+    source = tmp_path / "source.db"
+    target = tmp_path / "target.db"
+    _seed(source)
+    migrate_evidence_store(
+        _url(source),
+        _url(target),
+        "rollback-rejected",
+        backup_root=tmp_path / "backup",
+    )
+    engine = create_engine(_url(target))
+    try:
+        with Session(engine) as session:
+            session.execute(
+                text(
+                    "CREATE TRIGGER reject_migration_rollback "
+                    "BEFORE UPDATE OF state ON evidence_migrations "
+                    "WHEN NEW.state = 'rolled_back' "
+                    "BEGIN SELECT RAISE(ABORT, 'rollback rejected'); END"
+                )
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+    with pytest.raises(IntegrityError, match="rollback rejected"):
+        rollback_evidence_migration(_url(target), "rollback-rejected")
+    assert _count(target) == 6
+    engine = create_engine(_url(target))
+    try:
+        with Session(engine) as session:
+            receipt = session.get(EvidenceMigrationRecord, "rollback-rejected")
+            assert receipt is not None
+            assert receipt.state == "complete"
+            assert session.scalar(select(EvidenceFrameKeyRecord)) is not None
+    finally:
+        engine.dispose()
+
+
+def test_rollback_removes_payload_when_its_key_is_already_missing(tmp_path: Path) -> None:
+    """Rollback still removes migration payloads after idempotency-key corruption."""
+
+    source = tmp_path / "source.db"
+    target = tmp_path / "target.db"
+    _seed(source)
+    migrate_evidence_store(
+        _url(source),
+        _url(target),
+        "missing-key",
+        backup_root=tmp_path / "backup",
+    )
+    engine = create_engine(_url(target))
+    try:
+        with Session(engine) as session:
+            key = session.scalar(select(EvidenceFrameKeyRecord))
+            assert key is not None
+            session.delete(key)
+            session.commit()
+    finally:
+        engine.dispose()
+    receipt = rollback_evidence_migration(_url(target), "missing-key")
+    assert receipt.removed_rows == 6
+    assert _count(target) == 0
+    engine = create_engine(_url(target))
+    try:
+        with Session(engine) as session:
+            assert session.scalar(select(EvidenceFrameKeyRecord)) is None
+    finally:
+        engine.dispose()
+
+
 def test_rollback_rejects_unknown_migration(tmp_path: Path) -> None:
     """Rollback requires an existing durable migration receipt."""
 
     target = tmp_path / "target.db"
     upgrade_database(_url(target))
-    from fluctara.ops.evidence_store_migration import (
-        EvidenceMigrationError,
-        rollback_evidence_migration,
-    )
-
     with pytest.raises(EvidenceMigrationError, match="does not exist"):
         rollback_evidence_migration(_url(target), "absent")
 

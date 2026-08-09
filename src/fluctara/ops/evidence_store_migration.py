@@ -228,6 +228,7 @@ def upgrade_database(database_url: str) -> None:
     config = Config(str(repo_root / "alembic.ini"))
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+    config.attributes["fluctara_explicit_database_url"] = database_url
     command.upgrade(config, "head")
 
 

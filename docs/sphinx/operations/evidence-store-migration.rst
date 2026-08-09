@@ -142,3 +142,15 @@ data-portability/reconciliation surface, not a database backup replacement:
 
 Split the receipt-time range when ``truncated`` is true. Never place
 exports in public artefacts, logs or deployment directories.
+
+Qualification
+-------------
+
+The focused CI gate runs public store, migration, rollback and Timescale
+configuration surfaces against real SQLite files and a disposable PostgreSQL
+service. It proves custody-corruption refusal, concurrent source-write refusal,
+missing-receipt cleanup, transaction rollback, extension absence, cross-dialect
+copy and timezone handling. Combined line and branch coverage for the evidence
+store and migration module must remain at least 99.5 percent. Tests must use
+real database state and public production contracts; mock-only, import-only,
+private-helper and coverage-exclusion cases do not qualify.

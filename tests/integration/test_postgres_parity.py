@@ -18,20 +18,30 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
+from fluctara.db.models import EvidenceMigrationRecord
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.evidence.store import EvidenceFrameStore
-from fluctara.ops.evidence_store_migration import configure_timescale
+from fluctara.ops.evidence_store_migration import (
+    EvidenceMigrationError,
+    configure_timescale,
+    migrate_evidence_store,
+    rollback_evidence_migration,
+    upgrade_database,
+)
 
 PG_URL = os.environ.get("FLUCTARA_TEST_PG_URL", "")
 
@@ -64,6 +74,32 @@ def pg_engine() -> Iterator[Engine]:
 def pg_session(pg_engine: Engine) -> Iterator[Session]:
     with Session(pg_engine) as session:
         yield session
+
+
+@pytest.fixture()
+def plain_pg_engine() -> Iterator[Engine]:
+    """Create a disposable PostgreSQL database without the Timescale extension."""
+
+    database_name = f"fluctara_plain_{uuid.uuid4().hex}"
+    admin_url = make_url(PG_URL).set(database="postgres")
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database_name}" TEMPLATE template0')
+    engine = create_engine(make_url(PG_URL).set(database=database_name), poolclass=NullPool)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = :database AND pid <> pg_backend_pid()"
+                ),
+                {"database": database_name},
+            )
+            connection.exec_driver_sql(f'DROP DATABASE "{database_name}"')
+        admin.dispose()
 
 
 def _make_store(session: Session) -> PersistentEngineMixin:
@@ -116,6 +152,16 @@ class TestMigrationsOnPostgres:
         assert extension
         assert hypertable == 1
 
+    def test_timescale_requirement_fails_on_plain_postgresql(
+        self,
+        plain_pg_engine: Engine,
+    ) -> None:
+        """A real PostgreSQL database without the extension remains plain or fails closed."""
+
+        assert configure_timescale(plain_pg_engine) is False
+        with pytest.raises(EvidenceMigrationError, match="extension is not installed"):
+            configure_timescale(plain_pg_engine, required=True)
+
 
 class TestGenericStoreParityOnPostgres:
     def test_upsert_insert_then_update(self, pg_session: Session) -> None:
@@ -137,11 +183,12 @@ class TestGenericStoreParityOnPostgres:
     def test_owner_scoping_and_counts(self, pg_session: Session) -> None:
         store = _make_store(pg_session)
         prefix = uuid.uuid4().hex[:8]
-        store._store("scoped", f"{prefix}-a", {"n": 1}, user_id="alice")
-        store._store("scoped", f"{prefix}-b", {"n": 2}, user_id="bob")
-        alice_rows = store._list_entities("scoped", user_id="alice", limit=None)
+        entity_type = f"scoped-{prefix}"
+        store._store(entity_type, f"{prefix}-a", {"n": 1}, user_id="alice")
+        store._store(entity_type, f"{prefix}-b", {"n": 2}, user_id="bob")
+        alice_rows = store._list_entities(entity_type, user_id="alice", limit=None)
         assert {row["n"] for row in alice_rows} == {1}
-        assert store._count_entities("scoped", user_id="bob") == 1
+        assert store._count_entities(entity_type, user_id="bob") == 1
 
     def test_delete_round_trip(self, pg_session: Session) -> None:
         store = _make_store(pg_session)
@@ -155,13 +202,14 @@ class TestGenericStoreParityOnPostgres:
         # Two sessions racing the same key must both succeed and end with one
         # row — the exact duplicate-row race the upsert was built to close.
         eid = uuid.uuid4().hex
+        entity_type = f"race-{uuid.uuid4().hex[:8]}"
         with Session(pg_engine) as s1, Session(pg_engine) as s2:
-            _make_store(s1)._store("race", eid, {"writer": 1}, user_id="alice")
-            _make_store(s2)._store("race", eid, {"writer": 2})
+            _make_store(s1)._store(entity_type, eid, {"writer": 1}, user_id="alice")
+            _make_store(s2)._store(entity_type, eid, {"writer": 2})
         with Session(pg_engine) as check:
             store = _make_store(check)
-            assert store._count_entities("race") == 1
-            assert store._load("race", eid) == {"writer": 2}
+            assert store._count_entities(entity_type) == 1
+            assert store._load(entity_type, eid) == {"writer": 2}
 
 
 class TestEvidenceFrameStoreOnTimescale:
@@ -210,3 +258,117 @@ class TestEvidenceFrameStoreOnTimescale:
             terminator.dispose()
         with pg_engine.connect() as recovered:
             assert recovered.scalar(text("SELECT 1")) == 1
+
+    def test_source_write_during_live_cutover_fails_and_cleans_target(
+        self,
+        pg_engine: Engine,
+        tmp_path: Path,
+    ) -> None:
+        """A source commit made while the real target copies invalidates the cutover."""
+
+        source = tmp_path / "concurrent-source.db"
+        source_url = f"sqlite:///{source}"
+        upgrade_database(source_url)
+        owner = f"concurrent-source-{uuid.uuid4().hex}"
+        frame = self._frame().model_copy(update={"frame_id": f"frame-{uuid.uuid4().hex}"})
+        source_engine = create_engine(source_url)
+        try:
+            with Session(source_engine) as session:
+                EvidenceFrameStore(session).ingest(
+                    owner,
+                    frame,
+                    tenant_id="tenant",
+                    received_at=datetime(2026, 8, 9, 10, 0, tzinfo=UTC),
+                )
+        finally:
+            source_engine.dispose()
+
+        migration_id = f"concurrent-{uuid.uuid4().hex}"
+        with pg_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE OR REPLACE FUNCTION fluctara_test_delay_evidence_insert() "
+                    "RETURNS trigger LANGUAGE plpgsql AS $$ "
+                    "BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE TRIGGER fluctara_test_delay_evidence_insert "
+                    "BEFORE INSERT ON evidence_frames FOR EACH ROW "
+                    "EXECUTE FUNCTION fluctara_test_delay_evidence_insert()"
+                )
+            )
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(
+                    migrate_evidence_store,
+                    source_url,
+                    PG_URL,
+                    migration_id,
+                    backup_root=tmp_path / "backup",
+                    require_timescale=True,
+                )
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
+                    with Session(pg_engine) as check:
+                        receipt = check.get(EvidenceMigrationRecord, migration_id)
+                    if receipt is not None:
+                        break
+                    time.sleep(0.02)
+                else:
+                    pytest.fail("migration receipt was not visible while target copy was active")
+
+                source_engine = create_engine(source_url)
+                try:
+                    with Session(source_engine) as writer:
+                        late = frame.model_copy(update={"frame_id": f"late-{uuid.uuid4().hex}"})
+                        EvidenceFrameStore(writer).ingest(
+                            owner,
+                            late,
+                            tenant_id="tenant",
+                            received_at=datetime(2026, 8, 9, 10, 1, tzinfo=UTC),
+                        )
+                finally:
+                    source_engine.dispose()
+                with pytest.raises(EvidenceMigrationError, match="source changed"):
+                    future.result(timeout=30)
+        finally:
+            with pg_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "DROP TRIGGER IF EXISTS fluctara_test_delay_evidence_insert "
+                        "ON evidence_frames"
+                    )
+                )
+                connection.execute(
+                    text("DROP FUNCTION IF EXISTS fluctara_test_delay_evidence_insert()")
+                )
+        with Session(pg_engine) as check:
+            assert EvidenceFrameStore(check).count(owner, tenant_id="tenant") == 0
+
+    def test_postgresql_source_migrates_without_sqlite_backup(
+        self,
+        pg_engine: Engine,
+        tmp_path: Path,
+    ) -> None:
+        """A live PostgreSQL source copies to SQLite without inventing a source backup."""
+
+        owner = f"postgres-source-{uuid.uuid4().hex}"
+        frame = self._frame().model_copy(update={"frame_id": f"frame-{uuid.uuid4().hex}"})
+        with Session(pg_engine) as session:
+            EvidenceFrameStore(session).ingest(
+                owner,
+                frame,
+                tenant_id="tenant",
+                received_at=datetime(2026, 8, 9, 11, 0, tzinfo=UTC),
+            )
+        target_url = f"sqlite:///{tmp_path / 'postgres-source-target.db'}"
+        migration_id = f"postgres-source-{uuid.uuid4().hex}"
+        receipt = migrate_evidence_store(PG_URL, target_url, migration_id)
+        assert receipt.backup_manifest is None
+        assert receipt.source_rows >= 1
+        assert receipt.imported_rows == receipt.source_rows
+        assert receipt.source_sha256 == receipt.target_sha256
+        rollback = rollback_evidence_migration(target_url, migration_id)
+        assert rollback.removed_rows == receipt.imported_rows

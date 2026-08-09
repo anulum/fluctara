@@ -205,6 +205,20 @@ jobs:
         run: |
           pytest tests/integration/test_postgres_parity.py tests/unit/test_persistent_dialect.py \
             -q --timeout=90
+      - name: Enforce evidence-store migration coverage
+        env:
+          FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
+          COVERAGE_FILE: /tmp/fluctara-evidence-migration-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-evidence-migration-coverage
+          coverage run --branch \
+            --source=fluctara.ops.evidence_store_migration,fluctara.evidence.store \
+            -m pytest tests/unit/test_evidence_store.py \
+            tests/integration/test_evidence_store_migration.py \
+            tests/integration/test_postgres_parity.py::TestMigrationsOnPostgres \
+            tests/integration/test_postgres_parity.py::TestEvidenceFrameStoreOnTimescale \
+            -q --timeout=90
+          coverage report --show-missing --precision=2 --fail-under=99.5
       - name: Enforce operational observability coverage
         env:
           FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
