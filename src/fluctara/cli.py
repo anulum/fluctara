@@ -10,9 +10,12 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sqlite3
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -81,6 +84,60 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="Command to run after migration rehearsal; may be repeated",
     )
+
+    evidence_migrate = ops_sub.add_parser(
+        "evidence-migrate",
+        help="Copy a frozen SQLite frame store to PostgreSQL/Timescale",
+    )
+    evidence_migrate.add_argument("--migration-id", required=True)
+    evidence_migrate.add_argument(
+        "--source-url-env",
+        default="FLUCTARA_EVIDENCE_SOURCE_DB_URL",
+        help="Environment variable containing the source SQLAlchemy URL",
+    )
+    evidence_migrate.add_argument(
+        "--target-url-env",
+        default="FLUCTARA_EVIDENCE_TARGET_DB_URL",
+        help="Environment variable containing the target SQLAlchemy URL",
+    )
+    evidence_migrate.add_argument(
+        "--backup-root",
+        help="Append-only backup directory; required for file-backed SQLite",
+    )
+    evidence_migrate.add_argument("--receipt", required=True, help="JSON receipt output path")
+    evidence_migrate.add_argument(
+        "--require-timescale",
+        action="store_true",
+        help="Fail unless the PostgreSQL target has TimescaleDB installed",
+    )
+
+    evidence_rollback = ops_sub.add_parser(
+        "evidence-rollback",
+        help="Remove rows introduced solely by one evidence migration",
+    )
+    evidence_rollback.add_argument("--migration-id", required=True)
+    evidence_rollback.add_argument(
+        "--target-url-env",
+        default="FLUCTARA_EVIDENCE_TARGET_DB_URL",
+        help="Environment variable containing the target SQLAlchemy URL",
+    )
+    evidence_rollback.add_argument("--receipt", required=True, help="JSON receipt output path")
+
+    evidence_export = ops_sub.add_parser(
+        "evidence-export",
+        help="Export one bounded owner frame-evidence page",
+    )
+    evidence_export.add_argument("--owner-id", required=True)
+    evidence_export.add_argument("--tenant-id")
+    evidence_export.add_argument(
+        "--database-url-env",
+        default="FLUCTARA_EVIDENCE_DB_URL",
+        help="Environment variable containing the SQLAlchemy URL",
+    )
+    evidence_export.add_argument("--limit", type=int, default=1000)
+    evidence_export.add_argument("--start", help="Inclusive ISO-8601 UTC receipt time")
+    evidence_export.add_argument("--end", help="Exclusive ISO-8601 UTC receipt time")
+    evidence_export.add_argument("--output", required=True, help="JSON export output path")
 
     mail_gate = ops_sub.add_parser(
         "mail-readiness",
@@ -225,6 +282,17 @@ def _serve() -> int:
 
 
 def _ops(args: argparse.Namespace) -> int:
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+
+    from fluctara.db.field_seal import PHISealError
+    from fluctara.evidence.store import EvidenceFrameStore, EvidenceStoreError
+    from fluctara.ops.evidence_store_migration import (
+        EvidenceMigrationError,
+        migrate_evidence_store,
+        rollback_evidence_migration,
+    )
     from fluctara.ops.mail_readiness import (
         MailReadinessConfig,
         run_webhouse_mail_readiness,
@@ -277,6 +345,48 @@ def _ops(args: argparse.Namespace) -> int:
                 smoke_commands=[parse_command_spec(value) for value in args.smoke_command],
             )
             print(f"Safety gate passed: {report.manifest_path}")
+            return 0
+        if args.ops_command == "evidence-migrate":
+            migration = migrate_evidence_store(
+                _database_url_from_env(args.source_url_env),
+                _database_url_from_env(args.target_url_env),
+                args.migration_id,
+                backup_root=Path(args.backup_root) if args.backup_root is not None else None,
+                require_timescale=args.require_timescale,
+            )
+            _write_json_atomic(Path(args.receipt), migration.to_json())
+            print(
+                f"Evidence migration complete: rows={migration.source_rows} "
+                f"sha256={migration.target_sha256}"
+            )
+            return 0
+        if args.ops_command == "evidence-rollback":
+            rollback = rollback_evidence_migration(
+                _database_url_from_env(args.target_url_env),
+                args.migration_id,
+            )
+            _write_json_atomic(Path(args.receipt), rollback.to_json())
+            print(f"Evidence migration rolled back: rows={rollback.removed_rows}")
+            return 0
+        if args.ops_command == "evidence-export":
+            engine = create_engine(
+                _database_url_from_env(args.database_url_env), pool_pre_ping=True
+            )
+            try:
+                with Session(engine) as session:
+                    exported = EvidenceFrameStore(session).export(
+                        args.owner_id,
+                        tenant_id=args.tenant_id,
+                        start=_parse_utc_datetime(args.start),
+                        end=_parse_utc_datetime(args.end),
+                        limit=args.limit,
+                    )
+                _write_json_atomic(Path(args.output), exported.to_json())
+            finally:
+                engine.dispose()
+            print(
+                f"Evidence export written: frames={len(exported.frames)} sha256={exported.sha256}"
+            )
             return 0
         if args.ops_command == "mail-readiness":
             mail_report = run_webhouse_mail_readiness(
@@ -348,8 +458,17 @@ def _ops(args: argparse.Namespace) -> int:
             # so the minute timer must not report failed on every bounce. Real
             # failures (gate refusal, database errors) raise and exit non-zero.
             return 0
-    except (BackupError, SafetyGateError, RuntimeError, sqlite3.Error) as exc:
+    except (
+        BackupError,
+        EvidenceMigrationError,
+        EvidenceStoreError,
+        RuntimeError,
+        SafetyGateError,
+    ) as exc:
         print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except (PHISealError, SQLAlchemyError, sqlite3.Error, ValueError):
+        print("Error: evidence-store operation failed", file=sys.stderr)
         return 1
 
     print("Error: missing ops subcommand", file=sys.stderr)
@@ -357,9 +476,57 @@ def _ops(args: argparse.Namespace) -> int:
 
 
 def _real_send_allowed() -> bool:
-    import os
-
     return os.environ.get("FLUCTARA_MAIL_ALLOW_REAL_SEND", "").strip().lower() == "true"
+
+
+def _database_url_from_env(name: str) -> str:
+    """Read a database URL from a named environment variable without printing it."""
+
+    value = os.environ.get(name)
+    if not value:
+        raise ValueError(f"database URL environment variable is unset: {name}")
+    return value
+
+
+def _parse_utc_datetime(value: str | None) -> datetime | None:
+    """Parse an optional timezone-aware ISO-8601 boundary."""
+
+    if value is None:
+        return None
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("evidence export time boundaries require an explicit timezone")
+    return parsed.astimezone(UTC)
+
+
+def _write_json_atomic(path: Path, payload: dict[str, object]) -> None:
+    """Write one mode-0600 JSON artefact without exposing a partial file."""
+
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    if path.exists() or temporary.exists():
+        raise RuntimeError(f"refusing to overwrite evidence artefact: {path}")
+    descriptor: int | None = None
+    created = False
+    try:
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        created = True
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            descriptor = None
+            json.dump(payload, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.chmod(0o600)
+        try:
+            os.link(temporary, path)
+        except FileExistsError as exc:
+            raise RuntimeError(f"refusing to overwrite evidence artefact: {path}") from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if created:
+            temporary.unlink(missing_ok=True)
 
 
 def _generate(args: argparse.Namespace) -> int:

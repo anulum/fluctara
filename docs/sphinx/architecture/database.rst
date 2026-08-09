@@ -528,3 +528,20 @@ evidence authority. ``FLUCTARA_EVIDENCE_GRAPH_DB_PATH`` is the pseudonymous
 intervention lineage authority. Production refuses implicit paths for either,
 and both must participate in every backup, restore drill and migration safety
 gate. Copying only one evidence database breaks the exact provenance chain.
+
+Measurement Frame Evidence Store
+--------------------------------
+
+Alembic revision ``a3b4c5d6e7f8`` adds the owner/tenant-scoped
+``evidence_frame_keys`` idempotency authority, the ``evidence_frames`` canonical
+payload table and durable ``evidence_migrations`` receipts. The same model runs
+on SQLite and PostgreSQL. When an installed TimescaleDB extension is explicitly
+required by the operator, the frame table becomes a one-day-chunk hypertable on
+operational ``received_at``. That column is not substituted for the frame's
+scientific clock-domain time.
+
+Non-public canonical payload JSON is AES-GCM sealed through
+``FLUCTARA_PHI_ENCRYPTION_KEY`` and revalidated against its SHA-256 plus indexed
+provenance on read. All reads, retention, deletion and exports require an exact
+owner and tenant scope. See :doc:`../operations/evidence-store-migration` for
+measured capacity evidence, the no-dual-write cutover and rollback boundary.

@@ -171,21 +171,20 @@ jobs:
           coverage combine
           coverage report --show-missing --fail-under=95
 
-  # Live-PostgreSQL parity for the ORM layer (4.3): the Alembic chain must
-  # apply cleanly and the GenericStore upsert must behave exactly as on
-  # SQLite. The service container is the disposable database; the parity
-  # tests are hermetic elsewhere (they skip without FLUCTARA_TEST_PG_URL).
+  # Live PostgreSQL/Timescale parity for the ORM and frame evidence store. The
+  # service container is disposable; tests skip elsewhere without the URL.
   postgres:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: timescale/timescaledb:2.27.1-pg16@sha256:ea5ede293d54cfd21d73693e51642060d0beea50ec7a814f0134027101b8f7d0
         env:
           # Throwaway service-container credential, scoped to this job's
           # ephemeral database — not a real secret.
           POSTGRES_USER: fluctara_ci
           POSTGRES_PASSWORD: fluctara_ci
           POSTGRES_DB: fluctara_ci
+          TIMESCALEDB_TELEMETRY: "off"
         ports:
           - 5432:5432
         options: >-

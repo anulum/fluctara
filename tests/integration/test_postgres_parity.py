@@ -16,15 +16,22 @@ GenericStore upsert semantics match SQLite exactly.
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine, create_engine, inspect
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
+from fluctara.contracts.frames import FrameEnvelope, parse_frame
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.evidence.store import EvidenceFrameStore
+from fluctara.ops.evidence_store_migration import configure_timescale
 
 PG_URL = os.environ.get("FLUCTARA_TEST_PG_URL", "")
 
@@ -39,8 +46,6 @@ if PG_URL:  # driver only needed when the lane is active
 
 @pytest.fixture(scope="module")
 def pg_engine() -> Iterator[Engine]:
-    from pathlib import Path
-
     from alembic import command
     from alembic.config import Config
 
@@ -49,7 +54,8 @@ def pg_engine() -> Iterator[Engine]:
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
     os.environ["FLUCTARA_DB_URL"] = PG_URL
     command.upgrade(config, "head")
-    engine = create_engine(PG_URL)
+    engine = create_engine(PG_URL, pool_pre_ping=True)
+    assert configure_timescale(engine, required=True) is True
     yield engine
     engine.dispose()
 
@@ -93,6 +99,22 @@ class TestMigrationsOnPostgres:
             if index.get("unique")
         ]
         assert ("engine", "entity_type", "entity_id") in unique_sets, unique_sets
+
+    def test_evidence_frames_is_timescale_hypertable(self, pg_engine: Engine) -> None:
+        """The disposable PostgreSQL target uses the real Timescale extension."""
+
+        with pg_engine.connect() as connection:
+            extension = connection.scalar(
+                text("SELECT extversion FROM pg_extension WHERE extname='timescaledb'")
+            )
+            hypertable = connection.scalar(
+                text(
+                    "SELECT COUNT(*) FROM timescaledb_information.hypertables "
+                    "WHERE hypertable_name='evidence_frames'"
+                )
+            )
+        assert extension
+        assert hypertable == 1
 
 
 class TestGenericStoreParityOnPostgres:
@@ -140,3 +162,51 @@ class TestGenericStoreParityOnPostgres:
             store = _make_store(check)
             assert store._count_entities("race") == 1
             assert store._load("race", eid) == {"writer": 2}
+
+
+class TestEvidenceFrameStoreOnTimescale:
+    """Frame custody, isolation, retention and reconnect on the live extension."""
+
+    @staticmethod
+    def _frame() -> FrameEnvelope:
+        fixture = Path(__file__).parents[1] / "fixtures/frame_contract_v1_examples.json"
+        return parse_frame(json.loads(fixture.read_text(encoding="utf-8"))[0])
+
+    def test_owner_isolation_export_and_retention(self, pg_session: Session) -> None:
+        frame = self._frame()
+        now = datetime.now(UTC)
+        owner = f"pg-owner-{uuid.uuid4().hex}"
+        other = f"pg-other-{uuid.uuid4().hex}"
+        store = EvidenceFrameStore(pg_session)
+        stored = store.ingest(owner, frame, tenant_id="tenant", received_at=now)
+        store.ingest(other, frame, tenant_id="tenant", received_at=now)
+
+        assert store.get(owner, frame.frame_id, tenant_id="tenant") == stored
+        assert store.get(owner, frame.frame_id, tenant_id="other") is None
+        assert len(store.export(owner, tenant_id="tenant").frames) == 1
+        assert (
+            store.purge_before(
+                owner,
+                now + timedelta(seconds=1),
+                tenant_id="tenant",
+            )
+            == 1
+        )
+        assert store.count(owner, tenant_id="tenant") == 0
+        assert store.count(other, tenant_id="tenant") == 1
+
+    def test_pool_pre_ping_recovers_terminated_backend(self, pg_engine: Engine) -> None:
+        """A dead pooled connection is discarded before the next evidence query."""
+
+        with pg_engine.connect() as connection:
+            backend_pid = int(connection.scalar(text("SELECT pg_backend_pid()")))
+        terminator = create_engine(PG_URL, poolclass=NullPool)
+        try:
+            with terminator.begin() as connection:
+                assert connection.scalar(
+                    text("SELECT pg_terminate_backend(:pid)"), {"pid": backend_pid}
+                )
+        finally:
+            terminator.dispose()
+        with pg_engine.connect() as recovered:
+            assert recovered.scalar(text("SELECT 1")) == 1
