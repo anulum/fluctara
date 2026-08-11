@@ -1219,3 +1219,39 @@ class PersonalDataFieldTombstoneRecord(Base):
     prior_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     resulting_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ConstraintCandidateRecord(Base):
+    """Immutable owner-scoped candidate package held outside browser custody."""
+
+    __tablename__ = "constraint_candidates"
+    __table_args__ = (
+        Index(
+            "uq_constraint_candidate_owner_id",
+            "owner_id",
+            "candidate_id",
+            unique=True,
+        ),
+        Index(
+            "uq_constraint_candidate_owner_replay",
+            "owner_id",
+            "idempotency_key",
+            unique=True,
+        ),
+        Index(
+            "ix_constraint_candidate_programme",
+            "owner_id",
+            "programme_id",
+            "programme_version",
+        ),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    candidate_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    programme_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    programme_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    registration_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

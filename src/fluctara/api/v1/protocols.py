@@ -172,12 +172,21 @@ def list_protocol_types() -> Any:
 # --- Pre-built phase-scheduled audio templates ---
 
 
+def _template_with_digest(protocol: dict[str, Any]) -> dict[str, Any]:
+    from fluctara.protocols.templates import protocol_template_sha256
+
+    return {
+        **protocol,
+        "template_sha256": protocol_template_sha256(str(protocol["id"])),
+    }
+
+
 @router.get("/templates", summary="List templates")
 def list_templates() -> Any:
     """List the available protocol templates."""
     from fluctara.protocols.templates import list_protocol_templates
 
-    protocols = list_protocol_templates()
+    protocols = [_template_with_digest(item) for item in list_protocol_templates()]
     return {"protocols": protocols, "total": len(protocols)}
 
 
@@ -195,7 +204,9 @@ def list_popular_templates(limit: int = 10) -> Any:
     from fluctara.protocols.templates import list_popular_protocol_templates
 
     bounded_limit = min(max(limit, 1), 50)
-    protocols = list_popular_protocol_templates(bounded_limit)
+    protocols = [
+        _template_with_digest(item) for item in list_popular_protocol_templates(bounded_limit)
+    ]
     return {"protocols": protocols, "total": len(protocols)}
 
 
@@ -204,7 +215,7 @@ def search_templates(q: str) -> Any:
     """Full-text search across protocol templates."""
     from fluctara.protocols.templates import search_protocol_templates
 
-    results = search_protocol_templates(q)
+    results = [_template_with_digest(item) for item in search_protocol_templates(q)]
     return {"query": q, "results": results, "total": len(results)}
 
 
@@ -216,7 +227,9 @@ def list_templates_by_category(category: str) -> Any:
         list_protocol_templates_by_category,
     )
 
-    protocols = list_protocol_templates_by_category(category)
+    protocols = [
+        _template_with_digest(item) for item in list_protocol_templates_by_category(category)
+    ]
     known_categories = {item["id"] for item in list_protocol_categories()}
     if category not in known_categories:
         raise HTTPException(404, "Protocol template category not found")
@@ -231,7 +244,7 @@ def get_template(protocol_id: str) -> Any:
     protocol = get_protocol_template(protocol_id)
     if protocol is None:
         raise HTTPException(404, "Protocol template not found")
-    return protocol
+    return _template_with_digest(protocol)
 
 
 @router.post("/templates/{protocol_id}/session/start", summary="Start a template session")

@@ -30,6 +30,9 @@ PERSONAL_CONSTRAINT_RESULT_SCHEMA_V1: Literal["fluctara.personal-constraint-resu
 PERSONAL_CONSTRAINT_EXPLANATION_V1: Literal["fluctara.personal-constraint-explanation.v1"] = (
     "fluctara.personal-constraint-explanation.v1"
 )
+CONSTRAINT_CANDIDATE_REGISTRY_V1: Literal["fluctara.constraint-candidate-registry.v1"] = (
+    "fluctara.constraint-candidate-registry.v1"
+)
 
 Identifier = Annotated[
     str,
@@ -252,6 +255,86 @@ class PersonalConstraintCommand(FrozenModel):
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("candidate_id values must be unique")
         return self
+
+
+class ConstraintCandidateRegistration(FrozenModel):
+    """Operator-authored immutable candidate held outside browser custody."""
+
+    schema_id: Literal["fluctara.constraint-candidate-registry.v1"] = Field(
+        default=CONSTRAINT_CANDIDATE_REGISTRY_V1,
+        alias="schema",
+    )
+    idempotency_key: Identifier
+    display_name: Annotated[str, Field(min_length=1, max_length=160)]
+    candidate: ConstraintCandidate
+    playback_template_id: Identifier | None = None
+    playback_asset_id: Identifier | None = None
+
+    @model_validator(mode="after")
+    def complete_playback_binding(self) -> Self:
+        """Require template and package-asset identities together or neither."""
+
+        if (self.playback_template_id is None) != (self.playback_asset_id is None):
+            raise ValueError("playback_template_id and playback_asset_id must be supplied together")
+        return self
+
+
+class ConstraintCandidateSummary(FrozenModel):
+    """Package-free candidate metadata safe for an authenticated cockpit."""
+
+    candidate_id: Identifier
+    display_name: str
+    programme_id: Identifier
+    programme_version: Identifier
+    qualification_id: Identifier
+    package_id: Identifier
+    package_version: str
+    package_sha256: Digest
+    device_id: Identifier
+    modality_ids: tuple[Identifier, ...]
+    playback_template_id: Identifier | None = None
+    playback_template_sha256: Digest | None = None
+    created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def aware_created_time(cls, value: datetime) -> datetime:
+        """Require an offset-aware registration time and normalize it to UTC."""
+
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("created_at must include a UTC offset")
+        return value.astimezone(UTC)
+
+
+class RegisteredPersonalConstraintCommand(FrozenModel):
+    """Compile request containing registered candidate identities, never packages."""
+
+    programme_id: Identifier
+    programme_version: Identifier
+    expected_profile_revision: Annotated[int, Field(ge=1)]
+    context_revision: Annotated[int, Field(ge=1)]
+    device_id: Identifier
+    compile_at: datetime
+    user_stop_active: bool = False
+    contraindication_refs: tuple[Identifier, ...] = Field(default=(), max_length=32)
+    candidate_ids: tuple[Identifier, ...] = Field(min_length=1, max_length=128)
+    requested_environment_bed: EnvironmentalBedRequest | None = None
+
+    @field_validator("compile_at")
+    @classmethod
+    def aware_compile_time(cls, value: datetime) -> datetime:
+        """Require an offset-aware compilation instant and normalize it to UTC."""
+
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("compile_at must include a UTC offset")
+        return value.astimezone(UTC)
+
+    @field_validator("contraindication_refs", "candidate_ids")
+    @classmethod
+    def ordered_identity_sets(cls, values: tuple[str, ...], info: object) -> tuple[str, ...]:
+        """Require deterministic unique identity sets in ascending order."""
+
+        return _sorted_unique(values, getattr(info, "field_name", "values"))
 
 
 class ExcludedOption(FrozenModel):

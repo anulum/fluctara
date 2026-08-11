@@ -13,6 +13,8 @@ import struct
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.protocols.templates import protocol_template_sha256
+
 
 def test_protocol_templates_expose_standalone_library(client: TestClient) -> None:
     response = client.get("/api/v1/protocols/templates")
@@ -28,6 +30,7 @@ def test_protocol_templates_expose_standalone_library(client: TestClient) -> Non
         "sacred_connection",
     }.issubset(ids)
     deep_sleep = next(p for p in body["protocols"] if p["id"] == "deep_sleep_induction")
+    assert deep_sleep["template_sha256"] == protocol_template_sha256("deep_sleep_induction")
     assert [phase["frequencies"]["beat_hz"] for phase in deep_sleep["phases"]] == [10.0, 6.0, 2.5]
 
 

@@ -18,6 +18,8 @@ short-buffer edge-fade path. Renders use small buffers for speed.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
@@ -32,6 +34,7 @@ from fluctara.protocols.templates import (
     list_protocol_categories,
     list_protocol_templates,
     list_protocol_templates_by_category,
+    protocol_template_sha256,
     render_protocol_template_wav,
     search_protocol_templates,
     start_protocol_template_session,
@@ -97,6 +100,13 @@ class TestGetTemplate:
 
     def test_get_missing_returns_none(self) -> None:
         assert get_protocol_template("nonexistent") is None
+
+    def test_template_digest_is_stable_and_missing_fails_closed(self) -> None:
+        first = protocol_template_sha256("instant_calm")
+        assert first == protocol_template_sha256("instant_calm")
+        assert re.fullmatch(r"[0-9a-f]{64}", first)
+        with pytest.raises(KeyError):
+            protocol_template_sha256("nonexistent")
 
 
 class TestSessionLifecycle:

@@ -45,6 +45,8 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
 API = "/api/v1/personalization/constraint-compile"
+REGISTERED_API = f"{API}/registered"
+CANDIDATE_API = "/api/v1/personalization/constraint-candidates"
 OWNER = "constraint-owner"
 
 
@@ -311,6 +313,52 @@ def test_real_api_is_private_deterministic_restart_safe_and_owner_scoped(
     after_restart = restarted.post(API, json=command)
     assert after_restart.status_code == 200, after_restart.text
     assert after_restart.json() == first.json()
+
+
+def test_registered_compile_keeps_packages_server_side_and_survives_restart(
+    constraint_runtime: tuple[Any, Path, datetime, dict[str, Any]],
+    examples: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, database, compile_at, _ = constraint_runtime
+    owner = _client(app)
+    registration = {
+        "idempotency_key": "constraint-candidate-registration-1",
+        "display_name": "Calibrated audio",
+        "candidate": _command(examples, compile_at)["candidates"][0],
+    }
+    assert TestClient(app).post(CANDIDATE_API, json=registration).status_code == 401
+    assert owner.post(CANDIDATE_API, json=registration).status_code == 403
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", OWNER)
+    created = owner.post(CANDIDATE_API, json=registration)
+    assert created.status_code == 201, created.text
+    assert created.json().keys().isdisjoint({"candidate", "package"})
+    assert owner.post(CANDIDATE_API, json=registration).json() == created.json()
+
+    listing = owner.get(CANDIDATE_API)
+    assert listing.status_code == 200
+    assert listing.json() == [created.json()]
+    assert owner.get(CANDIDATE_API, params={"programme_id": "other"}).json() == []
+    _seed_personal_inputs(owner, compile_at)
+    command = _command(examples, compile_at)
+    command.pop("candidates")
+    command["candidate_ids"] = ["candidate.audio"]
+    compiled = owner.post(REGISTERED_API, json=command)
+    assert compiled.status_code == 200, compiled.text
+    assert compiled.json()["selected_candidate_id"] == "candidate.audio"
+
+    stranger = _client(app, "constraint-stranger")
+    _grant(stranger, "PUR-PERSONALISE")
+    assert stranger.get(CANDIDATE_API).json() == []
+    assert stranger.post(REGISTERED_API, json=command).status_code == 404
+
+    reset_rights_store()
+    engine_mod.init_db(f"sqlite:///{database}")
+    restarted = _client(create_app())
+    assert restarted.get(CANDIDATE_API).json() == [created.json()]
+    after_restart = restarted.post(REGISTERED_API, json=command)
+    assert after_restart.status_code == 200, after_restart.text
+    assert after_restart.json() == compiled.json()
 
 
 def test_api_rejects_withdrawn_context_purpose_before_decryption(

@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Constraint Candidate Store Tests
+"""Immutable replay, BOLA, package custody, and playback digest tests."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from copy import deepcopy
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import fluctara.personalization.constraint_candidate_store as candidate_store_module
+from fluctara.contracts.protocol_package import (
+    LegacyProtocolPackageV0,
+    migrate_protocol_package_v0,
+)
+from fluctara.db.models import Base, ConstraintCandidateRecord
+from fluctara.personalization.constraint_candidate_store import (
+    PLAYBACK_TEMPLATE_MEDIA_TYPE,
+    ConstraintCandidateBindingError,
+    ConstraintCandidateConflictError,
+    ConstraintCandidateNotFoundError,
+    ConstraintCandidateStore,
+)
+from fluctara.personalization.constraint_contracts import ConstraintCandidateRegistration
+from fluctara.protocols.templates import protocol_template_sha256
+
+FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
+
+_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_Session = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
+
+
+@pytest.fixture()
+def db() -> Iterator[Session]:
+    Base.metadata.drop_all(_engine)
+    Base.metadata.create_all(_engine)
+    with _Session() as session:
+        yield session
+
+
+@pytest.fixture(scope="module")
+def examples() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
+
+
+def _candidate(
+    examples: dict[str, Any], *, candidate_id: str = "candidate.audio"
+) -> dict[str, Any]:
+    return {
+        "candidate_id": candidate_id,
+        "programme_id": "programme.focus",
+        "programme_version": "1.0.0",
+        "qualification_id": "qualification.audio.1",
+        "package": examples["package_v1"],
+    }
+
+
+def _registration(
+    examples: dict[str, Any],
+    *,
+    key: str = "candidate.register.1",
+    candidate_id: str = "candidate.audio",
+) -> ConstraintCandidateRegistration:
+    return ConstraintCandidateRegistration(
+        idempotency_key=key,
+        display_name="Calibrated audio",
+        candidate=_candidate(examples, candidate_id=candidate_id),
+    )
+
+
+def _playback_registration(examples: dict[str, Any]) -> ConstraintCandidateRegistration:
+    package = deepcopy(examples["package_v1"])
+    package.pop("package_sha256", None)
+    package.pop("signature", None)
+    package["schema"] = "fluctara.protocol-package.v0"
+    package["assets"] = [
+        {
+            "asset_id": "template.instant-calm",
+            "media_type": PLAYBACK_TEMPLATE_MEDIA_TYPE,
+            "sha256": protocol_template_sha256("instant_calm"),
+            "size_bytes": 1,
+        }
+    ]
+    authenticated = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(package))
+    candidate = _candidate(examples)
+    candidate["package"] = authenticated.model_dump(mode="json", by_alias=True)
+    return ConstraintCandidateRegistration(
+        idempotency_key="candidate.playback.1",
+        display_name="Instant calm calibrated audio",
+        candidate=candidate,
+        playback_template_id="instant_calm",
+        playback_asset_id="template.instant-calm",
+    )
+
+
+def test_registration_is_immutable_replayable_and_package_free(
+    db: Session,
+    examples: dict[str, Any],
+) -> None:
+    now = datetime(2026, 8, 11, 12, 0, tzinfo=UTC)
+    store = ConstraintCandidateStore(db, now=lambda: now)
+    request = _registration(examples)
+    first = store.register("alice", request)
+    replay = ConstraintCandidateStore(db).register("alice", request)
+    assert replay == first
+    assert first.model_dump().keys().isdisjoint({"candidate", "package"})
+    assert first.modality_ids == ("audio_air",)
+    assert db.query(ConstraintCandidateRecord).count() == 1
+
+    with pytest.raises(ConstraintCandidateConflictError, match="idempotency key"):
+        store.register(
+            "alice",
+            request.model_copy(update={"display_name": "Changed after registration"}),
+        )
+    with pytest.raises(ConstraintCandidateConflictError, match="immutable"):
+        store.register(
+            "alice",
+            request.model_copy(update={"idempotency_key": "candidate.register.2"}),
+        )
+
+
+def test_owner_scope_hides_candidate_packages(
+    db: Session,
+    examples: dict[str, Any],
+) -> None:
+    store = ConstraintCandidateStore(db)
+    request = _registration(examples)
+    store.register("alice", request)
+    assert store.list_summaries("bob") == ()
+    with pytest.raises(ConstraintCandidateNotFoundError, match="not found"):
+        store.load_candidates("bob", (request.candidate.candidate_id,))
+    loaded = ConstraintCandidateStore(db).load_candidates(
+        "alice", (request.candidate.candidate_id,)
+    )
+    assert loaded == (request.candidate,)
+
+
+def test_playback_requires_exact_template_asset_digest(
+    db: Session,
+    examples: dict[str, Any],
+) -> None:
+    request = _playback_registration(examples)
+    summary = ConstraintCandidateStore(db).register("alice", request)
+    assert summary.playback_template_id == "instant_calm"
+    assert summary.playback_template_sha256 == protocol_template_sha256("instant_calm")
+
+    bad = request.model_copy(
+        update={
+            "idempotency_key": "candidate.playback.bad",
+            "candidate": request.candidate.model_copy(
+                update={"candidate_id": "candidate.audio.bad"}
+            ),
+            "playback_template_id": "power_nap",
+        }
+    )
+    with pytest.raises(ConstraintCandidateBindingError, match="does not authenticate"):
+        ConstraintCandidateStore(db).register("alice", bad)
+
+
+def test_template_drift_revokes_playback_without_revoking_compilation(
+    db: Session,
+    examples: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = _playback_registration(examples)
+    store = ConstraintCandidateStore(db)
+    assert store.register("alice", request).playback_template_id == "instant_calm"
+    monkeypatch.setattr(
+        candidate_store_module,
+        "protocol_template_sha256",
+        lambda _protocol_id: "0" * 64,
+    )
+    summary = store.list_summaries("alice")[0]
+    assert summary.playback_template_id is None
+    assert summary.playback_template_sha256 is None
+    assert store.load_candidates("alice", (request.candidate.candidate_id,)) == (request.candidate,)

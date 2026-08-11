@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -374,6 +376,32 @@ def search_protocol_templates(query: str) -> list[dict[str, Any]]:
 def get_protocol_template(protocol_id: str) -> dict[str, Any] | None:
     template = PROTOCOL_TEMPLATES.get(protocol_id)
     return template.to_dict() if template else None
+
+
+def protocol_template_sha256(protocol_id: str) -> str:
+    """Return the canonical digest of one built-in playback template.
+
+    The digest authenticates exactly the JSON shape returned by
+    :func:`get_protocol_template`. It can therefore be carried by a protocol
+    package asset before browser playback is allowed to represent compiled
+    delivery.
+
+    Raises
+    ------
+    KeyError
+        If ``protocol_id`` is not in the built-in catalogue.
+    """
+
+    template = get_protocol_template(protocol_id)
+    if template is None:
+        raise KeyError(protocol_id)
+    payload = json.dumps(
+        template,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _copy_session(session: dict[str, Any]) -> dict[str, Any]:
