@@ -35,7 +35,9 @@ from fluctara.contracts.commerce import (
     EntitlementState,
     GiftState,
     OrderCreate,
+    OrderCreated,
     OrderState,
+    OrderView,
     PaymentAttemptCreate,
     PaymentEventApply,
     PaymentState,
@@ -158,7 +160,11 @@ def _seed_catalogue(
     db.commit()
 
 
-def _create_order(store: CommerceStore, user_id: str | None = "alice", **kwargs: bool):
+def _create_order(
+    store: CommerceStore,
+    user_id: str | None = "alice",
+    **kwargs: bool,
+) -> OrderCreated:
     return store.create_order(
         MERCHANT,
         user_id,
@@ -193,7 +199,7 @@ def _event(
     target: PaymentState,
     *,
     event_id: str | None = None,
-):
+) -> OrderView:
     return store.apply_payment_event(
         MERCHANT,
         "operator",
@@ -944,13 +950,13 @@ def test_serialised_grant_rechecks_replay_and_identity_fail_closed(
     assert store._redeem_download_grant_locked(MERCHANT, "alice", redeem_request) == redemption
     with pytest.raises(CommerceNotFoundError, match="download grant"):
         store._redeem_download_grant_locked(
-                MERCHANT,
-                "alice",
-                DownloadGrantRedeem(
-                    idempotency_key="grant.locked.missing.1",
-                    secret="missing-grant-secret-value-000000",
-                ),
-            )
+            MERCHANT,
+            "alice",
+            DownloadGrantRedeem(
+                idempotency_key="grant.locked.missing.1",
+                secret="missing-grant-secret-value-000000",
+            ),
+        )
 
     entitlement_row = store._entitlement_row(MERCHANT, entitlement.entitlement_id)
     entitlement_row.snapshot_json = entitlement.model_copy(

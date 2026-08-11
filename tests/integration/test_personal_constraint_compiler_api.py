@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.contracts.capability import CapabilityDescriptor
 from fluctara.contracts.programme_catalogue import (
+    EvidenceCeiling,
     ProgrammeCreate,
     ProgrammeLifecycle,
     ProgrammeVersionCreate,
@@ -30,6 +31,7 @@ from fluctara.contracts.programme_catalogue import (
 from fluctara.contracts.qualification import (
     QualificationClaim,
     QualificationClaimCreate,
+    QualificationStatus,
     QualificationTransitionRequest,
 )
 from fluctara.db import engine as engine_mod
@@ -103,7 +105,7 @@ def constraint_runtime(
                 description="A bounded local technical programme.",
                 locales=("en-US",),
                 compatibility=(f"package-sha256:{examples['package_v1']['package_sha256']}",),
-                evidence_ceiling="wellness_non_diagnostic",
+                evidence_ceiling=EvidenceCeiling.WELLNESS_NON_DIAGNOSTIC,
             ),
         )
         programmes.transition_version(
@@ -137,7 +139,7 @@ def constraint_runtime(
             draft.qualification_id,
             QualificationTransitionRequest(
                 expected_version=1,
-                target_status="under_review",
+                target_status=QualificationStatus.UNDER_REVIEW,
                 reason_code="integration.review",
                 evidence_ids=("evidence.audio.positive",),
             ),
@@ -148,7 +150,7 @@ def constraint_runtime(
             draft.qualification_id,
             QualificationTransitionRequest(
                 expected_version=review.version,
-                target_status="qualified",
+                target_status=QualificationStatus.QUALIFIED,
                 reason_code="integration.qualified",
                 evidence_ids=("evidence.audio.positive",),
             ),
