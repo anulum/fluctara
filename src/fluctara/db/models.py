@@ -1150,3 +1150,43 @@ class BodyProfileRevisionRecord(Base):
     previous_digest: Mapped[str | None] = mapped_column(String(64))
     digest: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ContextProfileRecord(Base):
+    """Stable owner-scoped identity and optimistic context revision."""
+
+    __tablename__ = "context_profiles"
+    __table_args__ = (Index("uq_context_profile_owner", "owner_id", unique=True),)
+
+    context_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    current_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    current_digest: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ContextEventRecord(Base):
+    """Immutable encrypted short-retention context event."""
+
+    __tablename__ = "context_events"
+    __table_args__ = (
+        Index("uq_context_event_revision", "context_id", "revision", unique=True),
+        Index("uq_context_event_replay", "owner_id", "idempotency_key", unique=True),
+        Index("ix_context_event_retention", "owner_id", "expires_at"),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_gen_id)
+    context_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    notice_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    fields_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    field_ids_json: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    previous_digest: Mapped[str | None] = mapped_column(String(64))
+    digest: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
