@@ -104,6 +104,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/enterprise
    api/research
    api/privacy
+   api/body-profiles
    api/delivery
    api/evidence_graph
    api/mail

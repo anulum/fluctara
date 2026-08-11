@@ -1111,3 +1111,42 @@ class OperationalReconciliationRecord(Base):
     request_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     result_json: Mapped[str] = mapped_column(Text, nullable=False)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BodyProfileRecord(Base):
+    """Stable owner-scoped identity and optimistic profile revision."""
+
+    __tablename__ = "body_profiles"
+    __table_args__ = (Index("uq_body_profile_owner", "owner_id", unique=True),)
+
+    profile_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    current_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BodyProfileRevisionRecord(Base):
+    """Immutable encrypted Body and Sensory Profile snapshot."""
+
+    __tablename__ = "body_profile_revisions"
+    __table_args__ = (
+        Index("uq_body_profile_revision", "profile_id", "revision", unique=True),
+        Index("uq_body_profile_replay", "owner_id", "idempotency_key", unique=True),
+        Index("ix_body_profile_owner_created", "owner_id", "created_at"),
+    )
+
+    row_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_gen_id)
+    profile_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    notice_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    purpose_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    fields_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    field_ids_json: Mapped[str] = mapped_column(Text, nullable=False)
+    previous_digest: Mapped[str | None] = mapped_column(String(64))
+    digest: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -122,6 +122,9 @@ fluctara = "fluctara.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/fluctara"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"privacy/profile_field_taxonomy_v1.json" = "fluctara/profiles/profile_field_taxonomy_v1.json"
+
 [tool.ruff]
 target-version = "py311"
 line-length = 100
