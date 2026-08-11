@@ -1190,3 +1190,32 @@ class ContextEventRecord(Base):
     previous_digest: Mapped[str | None] = mapped_column(String(64))
     digest: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PersonalDataFieldTombstoneRecord(Base):
+    """Value-free evidence that owner-requested field values were redacted."""
+
+    __tablename__ = "personal_data_field_tombstones"
+    __table_args__ = (
+        Index(
+            "uq_personal_field_tombstone_replay",
+            "owner_id",
+            "domain",
+            "idempotency_key",
+            unique=True,
+        ),
+        Index("ix_personal_field_tombstone_owner", "owner_id", "created_at"),
+    )
+
+    tombstone_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    domain: Mapped[str] = mapped_column(String(32), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    field_ids_json: Mapped[str] = mapped_column(Text, nullable=False)
+    redacted_records: Mapped[int] = mapped_column(Integer, nullable=False)
+    previous_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    resulting_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    prior_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    resulting_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

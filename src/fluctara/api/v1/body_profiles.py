@@ -69,6 +69,10 @@ def profile_schema() -> dict[str, object]:
             "confidence": sorted(policy.confidences),
             "max_freshness_hours": policy.max_freshness_hours,
             "available": field_available(policy),
+            "category": policy.category,
+            "explanation": policy.explanation,
+            "minimisation": policy.minimisation,
+            "allowed_values": list(policy.allowed_values),
         }
         for policy in field_policies().values()
     ]

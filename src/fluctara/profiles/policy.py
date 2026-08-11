@@ -50,6 +50,10 @@ class ProfileFieldPolicy:
     confidences: frozenset[str]
     max_freshness_hours: int
     optional: bool
+    category: str
+    explanation: str
+    minimisation: str
+    allowed_values: tuple[str, ...]
 
 
 def _taxonomy() -> dict[str, Any]:
@@ -88,6 +92,10 @@ def field_policies() -> dict[str, ProfileFieldPolicy]:
             confidences=frozenset({str(row["confidence"])}),
             max_freshness_hours=int(row["max_freshness_hours"]),
             optional=bool(row["optional"]),
+            category=str(row["category"]),
+            explanation=str(row["purpose"]),
+            minimisation=str(row["minimisation"]),
+            allowed_values=tuple(sorted(map(str, _ENUM_VALUES.get(field_id, ())))),
         )
     return result
 

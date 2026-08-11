@@ -13,7 +13,7 @@ import json
 import threading
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from sqlalchemy.exc import IntegrityError
@@ -31,16 +31,22 @@ from fluctara.context.contracts import (
     ContextEvent,
     ContextEventCreate,
     ContextField,
+    ContextFieldDeletionRequest,
+    ContextFieldDeletionResult,
     ContextSnapshot,
     ContextValueState,
     ReadinessInputRequest,
     ReadinessInputs,
     ReadinessInputState,
 )
-from fluctara.context.policy import context_policies, validate_versions
+from fluctara.context.policy import context_policies, context_policy, validate_versions
 from fluctara.context.validation import normalize_fields
 from fluctara.db.field_seal import ensure_writable, phi_seal_enabled
-from fluctara.db.models import ContextEventRecord, ContextProfileRecord
+from fluctara.db.models import (
+    ContextEventRecord,
+    ContextProfileRecord,
+    PersonalDataFieldTombstoneRecord,
+)
 
 
 class ContextNotFoundError(LookupError):
@@ -283,6 +289,135 @@ class ContextProfileStore:
             self._db.commit()
             return ContextClearResult(deleted_events=deleted)
 
+    def delete_fields(
+        self,
+        owner_id: str,
+        request: ContextFieldDeletionRequest,
+    ) -> ContextFieldDeletionResult:
+        """Redact selected values from all retained events and advance revision."""
+
+        ensure_writable()
+        if not phi_seal_enabled():
+            raise ContextPolicyError("context encryption key is required")
+        try:
+            targets = {context_policy(field_id).id for field_id in request.field_ids}
+        except ValueError as exc:
+            raise ContextPolicyError(str(exc)) from exc
+        request_sha256 = content_digest(canonical_json(request))
+        with self._lock(owner_id):
+            replay = self._deletion_replay(owner_id, request, request_sha256)
+            if replay is not None:
+                return replay
+            profile = self._require_profile(owner_id)
+            if profile.current_revision != request.expected_revision:
+                raise ContextConflictError(
+                    f"expected revision {request.expected_revision}, current revision is "
+                    f"{profile.current_revision}"
+                )
+            rows = (
+                self._db.query(ContextEventRecord)
+                .filter(ContextEventRecord.owner_id == owner_id)
+                .order_by(ContextEventRecord.revision)
+                .all()
+            )
+            if not rows:
+                raise ContextNotFoundError("context events not found")
+            prior_digest = rows[-1].digest
+            previous_digest: str | None = None
+            redacted_events = 0
+            for row in rows:
+                fields = unseal_fields(row.fields_ciphertext)
+                remaining = tuple(field for field in fields if field.field_id not in targets)
+                if len(remaining) != len(fields):
+                    redacted_events += 1
+                ciphertext = seal_fields(remaining)
+                digest = self._event_digest(
+                    context_id=row.context_id,
+                    event_id=row.event_id,
+                    revision=row.revision,
+                    schema_version=row.schema_version,
+                    notice_version=row.notice_version,
+                    ciphertext=ciphertext,
+                    previous_digest=previous_digest,
+                    created_at=aware_utc(row.created_at),
+                    expires_at=aware_utc(row.expires_at),
+                )
+                row.fields_ciphertext = ciphertext
+                row.field_ids_json = canonical_json(sorted(field.field_id for field in remaining))
+                row.previous_digest = previous_digest
+                row.digest = digest
+                previous_digest = digest
+            now = aware_utc(self._now())
+            revision = profile.current_revision + 1
+            event_id = uuid.uuid4().hex
+            expiry = now + timedelta(minutes=1)
+            ciphertext = seal_fields(())
+            digest = self._event_digest(
+                context_id=profile.context_id,
+                event_id=event_id,
+                revision=revision,
+                schema_version=rows[-1].schema_version,
+                notice_version=rows[-1].notice_version,
+                ciphertext=ciphertext,
+                previous_digest=previous_digest,
+                created_at=now,
+                expires_at=expiry,
+            )
+            tombstone_id = f"context-field-{uuid.uuid4().hex}"
+            self._db.add(
+                ContextEventRecord(
+                    event_id=event_id,
+                    context_id=profile.context_id,
+                    owner_id=owner_id,
+                    revision=revision,
+                    schema_version=rows[-1].schema_version,
+                    notice_version=rows[-1].notice_version,
+                    idempotency_key=request.idempotency_key,
+                    request_sha256=request_sha256,
+                    fields_ciphertext=ciphertext,
+                    field_ids_json="[]",
+                    expires_at=expiry,
+                    previous_digest=previous_digest,
+                    digest=digest,
+                    created_at=now,
+                )
+            )
+            self._db.add(
+                PersonalDataFieldTombstoneRecord(
+                    tombstone_id=tombstone_id,
+                    owner_id=owner_id,
+                    domain="context_profile",
+                    idempotency_key=request.idempotency_key,
+                    request_sha256=request_sha256,
+                    field_ids_json=canonical_json(sorted(targets)),
+                    redacted_records=redacted_events,
+                    previous_revision=profile.current_revision,
+                    resulting_revision=revision,
+                    prior_digest=prior_digest,
+                    resulting_digest=digest,
+                    created_at=now,
+                )
+            )
+            profile.current_revision = revision
+            profile.current_digest = digest
+            profile.updated_at = now
+            try:
+                self._db.commit()
+            except IntegrityError as exc:
+                self._db.rollback()
+                raise ContextConflictError("context changed concurrently") from exc
+            return ContextFieldDeletionResult(
+                tombstone_id=tombstone_id,
+                context_id=profile.context_id,
+                deleted_field_ids=tuple(sorted(targets)),
+                redacted_events=redacted_events,
+                previous_revision=request.expected_revision,
+                revision=revision,
+                prior_digest=prior_digest,
+                digest=digest,
+                created_at=now,
+            )
+
     def active_purposes(self, owner_id: str) -> tuple[str, ...]:
         """Return purposes represented anywhere in the still-live event stream."""
 
@@ -382,6 +517,66 @@ class ContextProfileStore:
         if row.request_sha256 != request_sha256:
             raise ContextConflictError("idempotency key was reused with different input")
         return self._event(row)
+
+    def _deletion_replay(
+        self,
+        owner_id: str,
+        request: ContextFieldDeletionRequest,
+        request_sha256: str,
+    ) -> ContextFieldDeletionResult | None:
+        row = (
+            self._db.query(PersonalDataFieldTombstoneRecord)
+            .filter(
+                PersonalDataFieldTombstoneRecord.owner_id == owner_id,
+                PersonalDataFieldTombstoneRecord.domain == "context_profile",
+                PersonalDataFieldTombstoneRecord.idempotency_key == request.idempotency_key,
+            )
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        if row.request_sha256 != request_sha256:
+            raise ContextConflictError("idempotency key was reused with different input")
+        return ContextFieldDeletionResult(
+            tombstone_id=row.tombstone_id,
+            context_id=self._context_id(owner_id),
+            deleted_field_ids=tuple(cast(list[str], json.loads(row.field_ids_json))),
+            redacted_events=row.redacted_records,
+            previous_revision=row.previous_revision,
+            revision=row.resulting_revision,
+            prior_digest=row.prior_digest,
+            digest=row.resulting_digest,
+            created_at=aware_utc(row.created_at),
+        )
+
+    @staticmethod
+    def _event_digest(
+        *,
+        context_id: str,
+        event_id: str,
+        revision: int,
+        schema_version: str,
+        notice_version: str,
+        ciphertext: str,
+        previous_digest: str | None,
+        created_at: datetime,
+        expires_at: datetime,
+    ) -> str:
+        return content_digest(
+            canonical_json(
+                {
+                    "context_id": context_id,
+                    "event_id": event_id,
+                    "revision": revision,
+                    "schema_version": schema_version,
+                    "notice_version": notice_version,
+                    "ciphertext": ciphertext,
+                    "previous_digest": previous_digest,
+                    "created_at": created_at.isoformat(),
+                    "expires_at": expires_at.isoformat(),
+                }
+            )
+        )
 
     @classmethod
     def _lock(cls, owner_id: str) -> threading.RLock:

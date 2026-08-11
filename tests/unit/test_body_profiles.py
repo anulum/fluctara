@@ -18,9 +18,13 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from fluctara.db.models import Base
+from fluctara.db.models import Base, BodyProfileRevisionRecord, PersonalDataFieldTombstoneRecord
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
-from fluctara.profiles.contracts import ProfileFieldInput, ProfileRevisionCreate
+from fluctara.profiles.contracts import (
+    ProfileFieldDeletionRequest,
+    ProfileFieldInput,
+    ProfileRevisionCreate,
+)
 from fluctara.profiles.policy import (
     PROFILE_SCHEMA_VERSION,
     executable_field,
@@ -232,3 +236,92 @@ def test_store_requires_encryption_key(tmp_path: Path, monkeypatch: pytest.Monke
     Base.metadata.create_all(engine)
     with pytest.raises(ProfilePolicyError, match="encryption key"):
         BodyProfileStore(Session(engine), now=lambda: NOW).append("owner", _request())
+
+
+def test_selective_deletion_redacts_history_and_replays_without_values(
+    profile_store: tuple[BodyProfileStore, Session],
+) -> None:
+    """Field deletion rewrites retained snapshots and keeps only value-free evidence."""
+
+    store, session = profile_store
+    first = store.append(
+        "owner",
+        _request(
+            fields=[
+                _field(),
+                _field(field_id="FLD-VIS-MOTION", value="reduce"),
+            ]
+        ),
+    )
+    store.append(
+        "owner",
+        _request(
+            key="key-2",
+            revision=1,
+            fields=[
+                _field(value="low", correction_of_revision=1),
+                _field(field_id="FLD-VIS-MOTION", value="reduce"),
+            ],
+        ),
+    )
+    request = ProfileFieldDeletionRequest(
+        idempotency_key="delete-binaural",
+        expected_revision=2,
+        field_ids=("FLD-AUD-BINAURAL",),
+    )
+    result = store.delete_fields("owner", request)
+
+    assert result.previous_revision == 2
+    assert result.revision == 3
+    assert result.redacted_revisions == 2
+    assert result.prior_digest != result.digest
+    assert store.delete_fields("owner", request) == result
+    revisions = store.revisions("owner")
+    assert [revision.revision for revision in revisions] == [1, 2, 3]
+    assert all(
+        "FLD-AUD-BINAURAL" not in {field.field_id for field in revision.fields}
+        for revision in revisions
+    )
+    assert all(
+        "FLD-VIS-MOTION" in {field.field_id for field in revision.fields} for revision in revisions
+    )
+    assert revisions[0].digest != first.digest
+    row = session.query(PersonalDataFieldTombstoneRecord).one()
+    assert row.field_ids_json == '["FLD-AUD-BINAURAL"]'
+    assert "avoid" not in str(row.__dict__)
+    assert "low" not in str(row.__dict__)
+    ciphertexts = [
+        row.fields_ciphertext
+        for row in session.query(BodyProfileRevisionRecord)
+        .filter(BodyProfileRevisionRecord.owner_id == "owner")
+        .all()
+    ]
+    assert all("avoid" not in ciphertext and "low" not in ciphertext for ciphertext in ciphertexts)
+
+    with pytest.raises(ProfileConflictError, match="different input"):
+        store.delete_fields(
+            "owner",
+            ProfileFieldDeletionRequest(
+                idempotency_key="delete-binaural",
+                expected_revision=2,
+                field_ids=("FLD-VIS-MOTION",),
+            ),
+        )
+    with pytest.raises(ProfileConflictError, match="expected revision"):
+        store.delete_fields(
+            "owner",
+            ProfileFieldDeletionRequest(
+                idempotency_key="stale-delete",
+                expected_revision=2,
+                field_ids=("FLD-VIS-MOTION",),
+            ),
+        )
+    with pytest.raises(ProfilePolicyError, match="unknown profile fields"):
+        store.delete_fields(
+            "owner",
+            ProfileFieldDeletionRequest(
+                idempotency_key="unknown-delete",
+                expected_revision=3,
+                field_ids=("FLD-UNKNOWN",),
+            ),
+        )

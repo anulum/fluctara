@@ -1,0 +1,113 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — User sovereignty API
+
+User Sovereignty
+================
+
+The user-sovereignty surface lets an authenticated owner inspect, correct,
+export, selectively delete, or request account-wide erasure of personal data.
+It extends the existing restart-safe privacy-rights coordinator; it does not
+create a second rights engine.
+
+Owner inspection
+----------------
+
+``GET /api/v1/privacy/sovereignty`` returns only the authenticated owner's data:
+
+* every retained body/sensory profile revision and the current short-lived
+  context projection;
+* each value's field identifier, source or provenance, confidence or quality,
+  human explanation, and minimisation rule;
+* value-free field-deletion tombstones;
+* current consent decisions, known compiler lineage, and deletion boundaries.
+
+A different authenticated owner receives an empty personal projection, not the
+target owner's existence or values. Anonymous requests are rejected.
+
+Correction and selective deletion
+----------------------------------
+
+Body/sensory corrections use ``POST /api/v1/body-profile/revisions``. A
+correction supplies the exact current revision and ``correction_of_revision``;
+the server validates the field taxonomy, allowlist, provenance, freshness, and
+privacy-notice version before appending the new encrypted snapshot.
+
+``POST /api/v1/privacy/sovereignty/field-deletions`` accepts one domain,
+``body_profile`` or ``context_profile``, an idempotency key, the exact expected
+revision, and one or more reviewed field identifiers. In one database
+transaction the service:
+
+#. removes each selected value from every retained encrypted revision or event;
+#. recomputes the digest chain;
+#. advances the source revision with a reset record; and
+#. writes a value-free tombstone binding the previous and resulting digests.
+
+An exact replay returns the original result. Reusing an idempotency key with
+different input, submitting a stale revision, or naming an unknown field fails
+closed. Tombstones keep field identifiers and integrity metadata, never the
+deleted values.
+
+Compiler reset and derived data
+-------------------------------
+
+The personal-constraint compiler binds its input to exact profile and context
+revisions. Correction or deletion advances a source revision, so a request that
+names an earlier revision is stale and must be compiled again. Compiler results
+are not persisted by this service. A package already downloaded or delivered
+cannot be remotely retracted and must follow its own deletion or expiry path.
+
+Portable exports
+----------------
+
+``GET /api/v1/privacy/sovereignty/export`` creates and runs a durable
+``portability`` rights job. ``format=machine`` returns receipt-bound JSON;
+``format=human`` returns a stable plain-text rendering. Both formats cover the
+same current cross-store adapter set. A supplied idempotency key makes retry and
+process restart exact; the rights coordinator rejects rehydrated artifacts that
+no longer match their original digest.
+
+Consent withdrawal and account erasure
+---------------------------------------
+
+Optional consent is withdrawn through
+``POST /api/v1/privacy/consent/withdraw/{purpose}``. The processing gate blocks
+later collection or use; connected-device withdrawal also disconnects active
+devices. Withdrawal does not silently substitute for deleting already retained
+data.
+
+``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
+the cross-store rights coordinator. Its receipt reports every component as
+``completed``, ``retained``, ``delayed``, ``failed``, or ``not_applicable``.
+Clients must display those states and must not collapse them into a claim that
+data was “deleted everywhere.”
+
+Retention, backup, and restore boundaries
+-----------------------------------------
+
+Active primary-store rows are deleted by their owner columns. A coded legal or
+operational hold may instead report ``retained`` with a reason code and review
+boundary; the receipt does not expose the retained value.
+
+Backups are not rewritten in place. Account erasure records a delayed backup
+tombstone so an authorised restore cannot silently reintroduce erased data.
+Reconciliation or backup expiry must later close that component. Copies already
+downloaded by the owner or held by an external processor are outside a local
+receipt and require separate deletion or expiry evidence.
+
+Migration and verification
+--------------------------
+
+Alembic revision ``e6f7a8b9c0d1`` creates
+``personal_data_field_tombstones`` with owner lookup and owner/domain/
+idempotency replay indexes. The migration is reversible without removing the
+body or context stores.
+
+Focused verification covers encrypted history-wide redaction, digest-chain
+reconstruction, stale/conflicting requests, owner isolation, anonymous denial,
+restart replay, both export formats, account-erasure component truth, migration
+upgrade/downgrade/re-upgrade, and the production-exported browser journey.

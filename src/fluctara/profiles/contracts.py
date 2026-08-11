@@ -139,3 +139,34 @@ class SelectiveProfileResponse(FrozenModel):
     purpose_id: str
     fields: tuple[ProfileField, ...]
     omitted_expired: tuple[str, ...]
+
+
+class ProfileFieldDeletionRequest(FrozenModel):
+    """Redact selected field values from every retained profile revision."""
+
+    idempotency_key: Identifier
+    expected_revision: int = Field(ge=1)
+    field_ids: tuple[Identifier, ...] = Field(min_length=1, max_length=59)
+
+    @field_validator("field_ids")
+    @classmethod
+    def unique_field_ids(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        """Reject duplicated deletion targets."""
+
+        if len(values) != len(set(values)):
+            raise ValueError("field_ids must be unique")
+        return tuple(sorted(values))
+
+
+class ProfileFieldDeletionResult(FrozenModel):
+    """Value-free result of an idempotent profile-field redaction."""
+
+    tombstone_id: str
+    profile_id: str
+    deleted_field_ids: tuple[str, ...]
+    redacted_revisions: int
+    previous_revision: int
+    revision: int
+    prior_digest: str
+    digest: str
+    created_at: datetime

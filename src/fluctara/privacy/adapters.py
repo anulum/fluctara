@@ -32,8 +32,12 @@ from fluctara.db.models import (
     AnalyticsEvent,
     AuditEntry,
     BiometricRecord,
+    BodyProfileRecord,
+    BodyProfileRevisionRecord,
     ClinicalOutcome,
     ConsentRecord,
+    ContextEventRecord,
+    ContextProfileRecord,
     EntSession,
     GenericStore,
     GroupSession,
@@ -41,6 +45,7 @@ from fluctara.db.models import (
     NotificationEscalationPolicy,
     NotificationPreference,
     NotificationRule,
+    PersonalDataFieldTombstoneRecord,
     Preset,
     Profile,
     QuestionnaireResponseRecord,
@@ -56,6 +61,7 @@ from fluctara.privacy.rights import (
     RightsJobStore,
     RightsOperation,
 )
+from fluctara.privacy.sovereignty import personal_profile_export
 
 _READ_OPERATIONS = frozenset({RightsOperation.ACCESS, RightsOperation.PORTABILITY})
 _NO_VALUE_COLUMNS = frozenset(
@@ -138,6 +144,11 @@ class SQLAlchemyRightsAdapter:
     )
 
     _DELETE_ORDER = (
+        PersonalDataFieldTombstoneRecord,
+        ContextEventRecord,
+        ContextProfileRecord,
+        BodyProfileRevisionRecord,
+        BodyProfileRecord,
         AnalyticsEvent,
         NotificationEscalationPolicy,
         NotificationRule,
@@ -218,6 +229,14 @@ class SQLAlchemyRightsAdapter:
             return User.id == subject_id
         if model is GroupSession:
             return GroupSession.host_user_id == subject_id
+        if model in {
+            BodyProfileRecord,
+            BodyProfileRevisionRecord,
+            ContextProfileRecord,
+            ContextEventRecord,
+            PersonalDataFieldTombstoneRecord,
+        }:
+            return model.owner_id == subject_id
         return model.user_id == subject_id
 
     def _export(self, subject_id: str) -> dict[str, list[dict[str, Any]]]:
@@ -245,6 +264,13 @@ class SQLAlchemyRightsAdapter:
         values = [_mapping_without_secrets(dict(row)) for row in group_rows]
         if values:
             artifact[GroupSession.__tablename__] = values
+        personal = personal_profile_export(self._db, subject_id)
+        if (
+            personal["body_and_sensory_profile"] is not None
+            or personal["context_profile"] is not None
+            or personal["field_deletion_tombstones"]
+        ):
+            artifact["personal_profiles"] = [personal]
         return artifact
 
     def _erase(self, subject_id: str) -> tuple[int, int]:

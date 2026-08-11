@@ -107,6 +107,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/body-profiles
    api/context-profiles
    api/personal-constraint-compiler
+   api/user-sovereignty
    api/delivery
    api/evidence_graph
    api/mail

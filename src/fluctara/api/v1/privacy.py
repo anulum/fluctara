@@ -78,10 +78,12 @@ def _legacy_engine(db: Session = Depends(get_db)) -> ORMPrivacyStore:
     return ORMPrivacyStore(db=db)
 
 
-def _coordinator(
+def get_rights_coordinator(
     db: Session = Depends(get_db),
     store: RightsJobStore = Depends(get_rights_store),
 ) -> RightsCoordinator:
+    """Build the complete current rights coordinator for one database session."""
+
     return RightsCoordinator(store, build_default_adapters(db, store))
 
 
@@ -187,11 +189,13 @@ def _consent_expiry(duration_days: int) -> str:
     return (datetime.now(UTC) + timedelta(days=duration_days)).isoformat()
 
 
-def _run_owned_job(
+def run_owned_job(
     user_id: str,
     job_id: str,
     coordinator: RightsCoordinator,
 ) -> Any:
+    """Execute or replay an authenticated rights job with stable HTTP errors."""
+
     if coordinator.store.get_job(user_id, job_id) is None:
         raise HTTPException(404, "Rights job not found")
     try:
@@ -333,7 +337,7 @@ async def check_processing(
 async def create_rights_job(
     req: RightsJobRequest,
     user_id: str = Depends(get_current_user_id),
-    coordinator: RightsCoordinator = Depends(_coordinator),
+    coordinator: RightsCoordinator = Depends(get_rights_coordinator),
 ) -> Any:
     """Create a durable privacy-rights job for the authenticated subject."""
     if req.operation not in {
@@ -367,10 +371,10 @@ async def get_rights_job(
 async def run_rights_job(
     job_id: str,
     user_id: str = Depends(get_current_user_id),
-    coordinator: RightsCoordinator = Depends(_coordinator),
+    coordinator: RightsCoordinator = Depends(get_rights_coordinator),
 ) -> Any:
     """Execute one pending privacy-rights job."""
-    return _run_owned_job(user_id, job_id, coordinator)
+    return run_owned_job(user_id, job_id, coordinator)
 
 
 @router.get("/rights/jobs/{job_id}/receipt")
@@ -395,7 +399,7 @@ async def export_data(
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
     ),
     user_id: str = Depends(get_current_user_id),
-    coordinator: RightsCoordinator = Depends(_coordinator),
+    coordinator: RightsCoordinator = Depends(get_rights_coordinator),
 ) -> Any:
     """Create and execute a subject data-export job."""
     job = coordinator.create_job(
@@ -403,7 +407,7 @@ async def export_data(
         RightsOperation.ACCESS,
         idempotency_key or f"access-{uuid.uuid4().hex}",
     )
-    return {"job": job, **_run_owned_job(user_id, job["job_id"], coordinator)}
+    return {"job": job, **run_owned_job(user_id, job["job_id"], coordinator)}
 
 
 @router.delete("/data")
@@ -415,11 +419,11 @@ async def delete_data(
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
     ),
     user_id: str = Depends(get_current_user_id),
-    coordinator: RightsCoordinator = Depends(_coordinator),
+    coordinator: RightsCoordinator = Depends(get_rights_coordinator),
 ) -> Any:
     """Create and execute a subject erasure job."""
     job = coordinator.create_job(user_id, RightsOperation.ERASURE, idempotency_key)
-    return {"job": job, **_run_owned_job(user_id, job["job_id"], coordinator)}
+    return {"job": job, **run_owned_job(user_id, job["job_id"], coordinator)}
 
 
 @router.patch("/rectification/profile")
@@ -427,7 +431,7 @@ async def rectify_profile(
     req: ProfileRectificationRequest,
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
-    coordinator: RightsCoordinator = Depends(_coordinator),
+    coordinator: RightsCoordinator = Depends(get_rights_coordinator),
 ) -> Any:
     """Apply an authenticated profile rectification."""
     values = req.model_dump(exclude={"idempotency_key"}, exclude_unset=True)
@@ -470,7 +474,7 @@ async def rectify_profile(
     return {
         "job": job,
         "rectified_fields": sorted(values),
-        **_run_owned_job(user_id, job["job_id"], coordinator),
+        **run_owned_job(user_id, job["job_id"], coordinator),
     }
 
 
@@ -496,7 +500,9 @@ async def audit_log(
 
 __all__ = [
     "get_rights_store",
+    "get_rights_coordinator",
     "require_processing_allowed",
     "reset_rights_store",
     "router",
+    "run_owned_job",
 ]

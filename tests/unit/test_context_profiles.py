@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from fluctara.context import policy as policy_mod
 from fluctara.context.contracts import (
     ContextEventCreate,
+    ContextFieldDeletionRequest,
     ContextFieldInput,
     ReadinessInputRequest,
 )
@@ -39,7 +40,12 @@ from fluctara.context.store import (
     ContextPolicyError,
     ContextProfileStore,
 )
-from fluctara.db.models import Base, ContextEventRecord, ContextProfileRecord
+from fluctara.db.models import (
+    Base,
+    ContextEventRecord,
+    ContextProfileRecord,
+    PersonalDataFieldTombstoneRecord,
+)
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 
 NOW = datetime(2026, 8, 11, 10, tzinfo=UTC)
@@ -453,3 +459,83 @@ def test_store_requires_encryption_key(tmp_path: Path, monkeypatch: pytest.Monke
     Base.metadata.create_all(engine)
     with pytest.raises(ContextPolicyError, match="encryption key"):
         ContextProfileStore(Session(engine), now=lambda: NOW).append("owner", _request())
+
+
+def test_selective_deletion_redacts_context_history_and_survives_replay(
+    context_store: tuple[ContextProfileStore, Session],
+) -> None:
+    """A selected transient field disappears from all retained events and snapshots."""
+
+    store, session = context_store
+    store.append(
+        "owner",
+        _request(fields=[_field(), _field("CTX-ACTIVITY")]),
+    )
+    store.append(
+        "owner",
+        _request(
+            key="context-2",
+            revision=1,
+            fields=[
+                _field(observed_at=NOW + timedelta(minutes=1), value="unsure"),
+                _field(
+                    "CTX-ACTIVITY",
+                    observed_at=NOW + timedelta(minutes=1),
+                    value="walking",
+                ),
+            ],
+        ),
+    )
+    request = ContextFieldDeletionRequest(
+        idempotency_key="delete-self-report",
+        expected_revision=2,
+        field_ids=("CTX-SELF-REPORT",),
+    )
+    result = store.delete_fields("owner", request)
+
+    assert result.previous_revision == 2
+    assert result.revision == 3
+    assert result.redacted_events == 2
+    assert store.delete_fields("owner", request) == result
+    events = store.events("owner")
+    assert [event.revision for event in events] == [1, 2, 3]
+    assert all(
+        "CTX-SELF-REPORT" not in {field.field_id for field in event.fields} for event in events
+    )
+    assert store.snapshot("owner").fields[0].field_id == "CTX-ACTIVITY"
+    row = session.query(PersonalDataFieldTombstoneRecord).one()
+    assert row.field_ids_json == '["CTX-SELF-REPORT"]'
+    assert "ready" not in str(row.__dict__)
+    assert "unsure" not in str(row.__dict__)
+    assert all(
+        "ready" not in event.fields_ciphertext and "unsure" not in event.fields_ciphertext
+        for event in session.query(ContextEventRecord).all()
+    )
+
+    with pytest.raises(ContextConflictError, match="different input"):
+        store.delete_fields(
+            "owner",
+            ContextFieldDeletionRequest(
+                idempotency_key="delete-self-report",
+                expected_revision=2,
+                field_ids=("CTX-ACTIVITY",),
+            ),
+        )
+    with pytest.raises(ContextConflictError, match="expected revision"):
+        store.delete_fields(
+            "owner",
+            ContextFieldDeletionRequest(
+                idempotency_key="stale-delete",
+                expected_revision=2,
+                field_ids=("CTX-ACTIVITY",),
+            ),
+        )
+    with pytest.raises(ContextPolicyError, match="unknown context field"):
+        store.delete_fields(
+            "owner",
+            ContextFieldDeletionRequest(
+                idempotency_key="unknown-delete",
+                expected_revision=3,
+                field_ids=("CTX-UNKNOWN",),
+            ),
+        )

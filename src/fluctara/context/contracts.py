@@ -178,3 +178,34 @@ class ContextClearResult(FrozenModel):
     """Owner-requested deletion result for the transient context stream."""
 
     deleted_events: int
+
+
+class ContextFieldDeletionRequest(FrozenModel):
+    """Redact selected field values from every retained context event."""
+
+    idempotency_key: Identifier
+    expected_revision: int = Field(ge=1)
+    field_ids: tuple[Identifier, ...] = Field(min_length=1, max_length=16)
+
+    @field_validator("field_ids")
+    @classmethod
+    def unique_field_ids(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        """Reject duplicated deletion targets."""
+
+        if len(values) != len(set(values)):
+            raise ValueError("field_ids must be unique")
+        return tuple(sorted(values))
+
+
+class ContextFieldDeletionResult(FrozenModel):
+    """Value-free result of an idempotent context-field redaction."""
+
+    tombstone_id: str
+    context_id: str
+    deleted_field_ids: tuple[str, ...]
+    redacted_events: int
+    previous_revision: int
+    revision: int
+    prior_digest: str
+    digest: str
+    created_at: datetime

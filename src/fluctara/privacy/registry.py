@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-07-30.1"
-MANIFEST_VERSION = "2026-07-30.1"
+MANIFEST_VERSION = "2026-08-11.1"
 
 
 class ProcessingAction(StrEnum):
@@ -333,6 +333,9 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
         "CTX-SESSION/CTX-IDENTITY",
         (
             "account_profile",
+            "body_and_sensory_profile_revisions",
+            "context_profile_events",
+            "personal_field_deletion_tombstones",
             "sessions_biometrics",
             "clinical_questionnaires",
             "notifications",
