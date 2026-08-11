@@ -231,6 +231,8 @@ class PersonalConstraintCommand(FrozenModel):
     @field_validator("compile_at")
     @classmethod
     def aware_compile_time(cls, value: datetime) -> datetime:
+        """Require an offset-aware compilation instant and normalize it to UTC."""
+
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("compile_at must include a UTC offset")
         return value.astimezone(UTC)
@@ -238,10 +240,14 @@ class PersonalConstraintCommand(FrozenModel):
     @field_validator("contraindication_refs")
     @classmethod
     def unique_contraindications(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        """Return contraindication references in unique canonical order."""
+
         return _sorted_unique(values, "contraindication_refs")
 
     @model_validator(mode="after")
     def unique_candidates(self) -> Self:
+        """Reject candidate sets containing ambiguous duplicate identifiers."""
+
         candidate_ids = tuple(item.candidate_id for item in self.candidates)
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("candidate_id values must be unique")
@@ -332,6 +338,8 @@ class PersonalConstraintResult(FrozenModel):
     @field_validator("compile_at")
     @classmethod
     def aware_result_time(cls, value: datetime) -> datetime:
+        """Require an offset-aware result instant and normalize it to UTC."""
+
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("compile_at must include a UTC offset")
         return value.astimezone(UTC)
