@@ -34,7 +34,10 @@ from fluctara.personalization.constraint_candidate_store import (
     ConstraintCandidateNotFoundError,
     ConstraintCandidateStore,
 )
-from fluctara.personalization.constraint_contracts import ConstraintCandidateRegistration
+from fluctara.personalization.constraint_contracts import (
+    ConstraintCandidate,
+    ConstraintCandidateRegistration,
+)
 from fluctara.protocols.templates import protocol_template_sha256
 
 FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
@@ -81,7 +84,9 @@ def _registration(
     return ConstraintCandidateRegistration(
         idempotency_key=key,
         display_name="Calibrated audio",
-        candidate=_candidate(examples, candidate_id=candidate_id),
+        candidate=ConstraintCandidate.model_validate(
+            _candidate(examples, candidate_id=candidate_id)
+        ),
     )
 
 
@@ -104,7 +109,7 @@ def _playback_registration(examples: dict[str, Any]) -> ConstraintCandidateRegis
     return ConstraintCandidateRegistration(
         idempotency_key="candidate.playback.1",
         display_name="Instant calm calibrated audio",
-        candidate=candidate,
+        candidate=ConstraintCandidate.model_validate(candidate),
         playback_template_id="instant_calm",
         playback_asset_id="template.instant-calm",
     )
