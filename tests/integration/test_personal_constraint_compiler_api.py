@@ -1,0 +1,327 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Personal Constraint Compiler API Integration Tests
+"""Real auth, privacy, encrypted stores, owner scope, conflicts, and restart tests."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from copy import deepcopy
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1.privacy import reset_rights_store
+from fluctara.contracts.capability import CapabilityDescriptor
+from fluctara.contracts.programme_catalogue import (
+    ProgrammeCreate,
+    ProgrammeLifecycle,
+    ProgrammeVersionCreate,
+    ProgrammeVersionTransition,
+)
+from fluctara.contracts.qualification import (
+    QualificationClaim,
+    QualificationClaimCreate,
+    QualificationTransitionRequest,
+)
+from fluctara.db import engine as engine_mod
+from fluctara.devices.capability import CapabilityDiscoveryService
+from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
+from fluctara.programmes.store import ProgrammeStore
+from fluctara.qualification.registry import QualificationRegistry
+from fluctara.server import _AUTH_SECRET, create_app
+
+FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
+API = "/api/v1/personalization/constraint-compile"
+OWNER = "constraint-owner"
+
+
+@pytest.fixture(scope="module")
+def examples() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
+
+
+@pytest.fixture
+def constraint_runtime(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    examples: dict[str, Any],
+) -> Iterator[tuple[Any, Path, datetime, dict[str, Any]]]:
+    """Start an isolated production app and seed exact runtime authorities."""
+
+    saved_engine = engine_mod._engine
+    saved_factory = engine_mod._SessionLocal
+    database = tmp_path / "app.db"
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "constraint-api-test-key")
+    reset_rights_store()
+    engine_mod.init_db(f"sqlite:///{database}")
+    compile_at = datetime.now(UTC).replace(microsecond=0)
+    capability_payload = deepcopy(examples["capability"])
+    capability_payload["channels"][0]["calibration"] = {
+        "state": "current",
+        "calibration_id": "cal-audio-1",
+        "observed_at_ns": 1,
+        "expires_at_ns": 9_000_000_000_000_000,
+        "authority": "device_reported",
+        "source_ref": "integration-calibration",
+    }
+    capability = CapabilityDescriptor.model_validate(capability_payload)
+    qualification_fixture = QualificationClaim.model_validate(examples["qualification"])
+    session = engine_mod.get_session()
+    try:
+        programmes = ProgrammeStore(session)
+        programmes.create_programme(
+            OWNER,
+            OWNER,
+            ProgrammeCreate(
+                idempotency_key="constraint-programme-create",
+                programme_id="programme.focus",
+                slug="constraint-focus",
+                title="Constraint Focus",
+            ),
+        )
+        programmes.create_version(
+            OWNER,
+            OWNER,
+            "programme.focus",
+            ProgrammeVersionCreate(
+                idempotency_key="constraint-programme-version",
+                expected_revision=1,
+                version="1.0.0",
+                name="Constraint Focus One",
+                description="A bounded local technical programme.",
+                locales=("en-US",),
+                compatibility=(f"package-sha256:{examples['package_v1']['package_sha256']}",),
+                evidence_ceiling="wellness_non_diagnostic",
+            ),
+        )
+        programmes.transition_version(
+            OWNER,
+            OWNER,
+            "programme.focus",
+            "1.0.0",
+            ProgrammeVersionTransition(
+                idempotency_key="constraint-programme-active",
+                expected_revision=2,
+                target=ProgrammeLifecycle.ACTIVE,
+                reason="local exact-version activation",
+            ),
+        )
+        CapabilityDiscoveryService(session).record_descriptor(OWNER, capability)
+        qualifications = QualificationRegistry(session)
+        draft = qualifications.create_claim(
+            OWNER,
+            OWNER,
+            QualificationClaimCreate(
+                qualification_id="qualification.audio.1",
+                target=qualification_fixture.target,
+                evidence=qualification_fixture.evidence,
+                limitations=(),
+                expires_at=compile_at + timedelta(days=30),
+            ),
+        )
+        review = qualifications.transition(
+            OWNER,
+            OWNER,
+            draft.qualification_id,
+            QualificationTransitionRequest(
+                expected_version=1,
+                target_status="under_review",
+                reason_code="integration.review",
+                evidence_ids=("evidence.audio.positive",),
+            ),
+        )
+        qualifications.transition(
+            OWNER,
+            OWNER,
+            draft.qualification_id,
+            QualificationTransitionRequest(
+                expected_version=review.version,
+                target_status="qualified",
+                reason_code="integration.qualified",
+                evidence_ids=("evidence.audio.positive",),
+            ),
+        )
+    finally:
+        session.close()
+    try:
+        yield create_app(), database, compile_at, capability_payload
+    finally:
+        reset_rights_store()
+        engine_mod._engine = saved_engine
+        engine_mod._SessionLocal = saved_factory
+
+
+def _client(app: Any, owner_id: str = OWNER) -> TestClient:
+    client = TestClient(app)
+    client.headers["Authorization"] = f"Bearer {create_token(owner_id, _AUTH_SECRET)}"
+    return client
+
+
+def _grant(client: TestClient, purpose: str) -> None:
+    response = client.post(
+        "/api/v1/privacy/consent",
+        json={"purpose": purpose, "granted": True},
+    )
+    assert response.status_code == 200, response.text
+
+
+def _seed_personal_inputs(client: TestClient, observed: datetime) -> None:
+    _grant(client, "PUR-PERSONALISE")
+    _grant(client, "PUR-DEVICE")
+    profile = client.post(
+        "/api/v1/body-profile/revisions",
+        json={
+            "idempotency_key": "constraint-profile-1",
+            "expected_revision": 0,
+            "schema_version": PROFILE_SCHEMA_VERSION,
+            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "purpose_id": "PUR-PERSONALISE",
+            "fields": [
+                {
+                    "field_id": "FLD-PREF-INTENSITY",
+                    "state": "value",
+                    "value": "conservative",
+                    "provenance": "self_report",
+                    "confidence": "declared",
+                    "effective_at": observed.isoformat(),
+                    "expires_at": (observed + timedelta(hours=12)).isoformat(),
+                }
+            ],
+        },
+    )
+    assert profile.status_code == 201, profile.text
+
+    def field(field_id: str, value: str) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "field_id": field_id,
+            "state": "value",
+            "value": value,
+            "observed_at": observed.isoformat(),
+            "expires_at": (observed + timedelta(minutes=30)).isoformat(),
+            "uncertainty": 0.1,
+        }
+        if field_id == "CTX-SENSOR-QUALITY":
+            payload.update(
+                {
+                    "source": "device_import",
+                    "quality": "measured_with_quality",
+                    "method": "integration-frame-quality",
+                    "frame_id": "constraint-frame-1",
+                }
+            )
+        else:
+            payload.update({"source": "self_report", "quality": "declared"})
+        return payload
+
+    context = client.post(
+        "/api/v1/context-profile/events",
+        json={
+            "idempotency_key": "constraint-context-1",
+            "expected_revision": 0,
+            "schema_version": "fluctara.context-profile.v1",
+            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "fields": [
+                field("CTX-ACTIVITY", "resting"),
+                field("CTX-SELF-REPORT", "ready"),
+                field("CTX-SENSOR-QUALITY", "good"),
+            ],
+        },
+    )
+    assert context.status_code == 201, context.text
+
+
+def _command(examples: dict[str, Any], compile_at: datetime) -> dict[str, Any]:
+    return {
+        "programme_id": "programme.focus",
+        "programme_version": "1.0.0",
+        "expected_profile_revision": 1,
+        "context_revision": 1,
+        "device_id": "device.audio.1",
+        "compile_at": compile_at.isoformat(),
+        "candidates": [
+            {
+                "candidate_id": "candidate.audio",
+                "programme_id": "programme.focus",
+                "programme_version": "1.0.0",
+                "qualification_id": "qualification.audio.1",
+                "package": examples["package_v1"],
+                "adaptation_preferences": [
+                    {
+                        "adaptation_id": "audio.pressure.target",
+                        "conservative_value": 0.01,
+                        "standard_value": 0.03,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_real_api_is_private_deterministic_restart_safe_and_owner_scoped(
+    constraint_runtime: tuple[Any, Path, datetime, dict[str, Any]],
+    examples: dict[str, Any],
+) -> None:
+    app, database, compile_at, _ = constraint_runtime
+    owner = _client(app)
+    command = _command(examples, compile_at)
+    assert TestClient(app).post(API, json=command).status_code == 401
+    assert owner.post(API, json=command).status_code == 403
+    _seed_personal_inputs(owner, compile_at)
+
+    first = owner.post(API, json=command)
+    second = owner.post(API, json=command)
+    assert first.status_code == 200, first.text
+    assert first.json() == second.json()
+    assert first.json()["modalities"] == ["audio_air"]
+    assert first.json()["scalar_envelopes"][0]["applied"] == 0.01
+    assert (
+        first.json()["compilation"]["ir"]["channels"][0]["segments"][0]["target"]["value"] == 0.01
+    )
+
+    stale = deepcopy(command)
+    stale["expected_profile_revision"] = 99
+    assert owner.post(API, json=stale).status_code == 409
+    stopped = deepcopy(command)
+    stopped["user_stop_active"] = True
+    stop_response = owner.post(API, json=stopped)
+    assert stop_response.status_code == 422
+    assert stop_response.json()["detail"]["code"] == "readiness_blocked"
+
+    stranger = _client(app, "constraint-stranger")
+    _grant(stranger, "PUR-PERSONALISE")
+    assert stranger.post(API, json=command).status_code == 404
+
+    reset_rights_store()
+    engine_mod.init_db(f"sqlite:///{database}")
+    restarted = _client(create_app())
+    after_restart = restarted.post(API, json=command)
+    assert after_restart.status_code == 200, after_restart.text
+    assert after_restart.json() == first.json()
+
+
+def test_api_rejects_withdrawn_context_purpose_before_decryption(
+    constraint_runtime: tuple[Any, Path, datetime, dict[str, Any]],
+    examples: dict[str, Any],
+) -> None:
+    app, _, compile_at, _ = constraint_runtime
+    owner = _client(app)
+    _seed_personal_inputs(owner, compile_at)
+    denied = owner.post(
+        "/api/v1/privacy/consent",
+        json={"purpose": "PUR-DEVICE", "granted": False},
+    )
+    assert denied.status_code == 200
+    response = owner.post(API, json=_command(examples, compile_at))
+    assert response.status_code == 403

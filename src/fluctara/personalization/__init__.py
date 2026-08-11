@@ -8,7 +8,17 @@
 # License: GNU AGPL v3 | Commercial licensing available
 """Personalization: frequency mapping from user profile, dosha, chronotype, IAF, safety."""
 
+from fluctara.personalization.constraint_compiler import (
+    PersonalConstraintCompilationError,
+    compile_personal_constraints,
+)
 from fluctara.personalization.profile_builder import ResonanceProfileBuilder
 from fluctara.personalization.research_params import EVIDENCE_PRESETS, ResearchParams
 
-__all__ = ["EVIDENCE_PRESETS", "ResonanceProfileBuilder", "ResearchParams"]
+__all__ = [
+    "EVIDENCE_PRESETS",
+    "PersonalConstraintCompilationError",
+    "ResearchParams",
+    "ResonanceProfileBuilder",
+    "compile_personal_constraints",
+]
