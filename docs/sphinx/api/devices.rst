@@ -33,6 +33,25 @@ Smartwatch acquisition and recovery constraints differ by platform and mode.
 The vendor-neutral edge-node contract, official-source matrix, bounded offline
 buffer and cursor replay are documented in :doc:`edge_sync`.
 
+Instrument-derived visual calibration
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The authenticated ``/api/v1/capabilities/visual-calibrations`` collection
+retains immutable current revisions for display optical metrology. A submission
+binds its display fingerprint, exact capability revision, active qualification
+version, channel calibration identity, meter and meter-calibration reference,
+expiry, full-range luminance/CIE x-y transfer curve, refresh/VRR envelope,
+viewing geometry, ambient illuminance, and measurement uncertainty. The server
+accepts it only when the exact display exposes a current instrument-measured
+visual actuator and the active qualification names that actuator.
+
+These profiles make calibrated browser execution possible; they do not qualify
+a display or make a photosensitivity or exposure-safety claim. A missing,
+expired, stale, non-instrumented, or tuple-mismatched profile must result in no
+flicker output. ``POST`` appends or exactly replays a revision, ``GET`` lists
+the authenticated owner's current profiles, and
+``GET /visual-calibrations/{profile_id}`` remains owner scoped.
+
 REST Endpoints
 ^^^^^^^^^^^^^^
 
