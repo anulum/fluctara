@@ -184,3 +184,27 @@ Python API
 .. automodule:: fluctara.audio.soundscape_library
    :members:
    :undoc-members:
+
+Commercial Audio Candidate Gate
+-------------------------------
+
+``tools/audio_release_gate.py`` applies the same fail-closed quality and exact
+approved-master checks to generated, manual-upload, UI-upload, and migration
+sources at every commercial tier. The ``build`` command writes only
+``master.wav`` and ``release-receipt.json`` into a new candidate directory; it
+does not publish, sell, deploy, tag, or otherwise release the asset.
+
+The receipt binds the closed request, programme and asset identities, programme
+passport hash, quality configuration and receipt, decoded and container audio
+hashes, exact gate/kernel source hashes, runtime versions, and output bytes.
+Verification rejects unknown fields, modified or rehashed semantic links,
+unexpected files, and symlinks. ``rollback`` moves a verified candidate into
+recoverable custody without deleting the master. ``verify-rollback`` checks the
+release and rollback receipts together with the retained bytes.
+
+The gate records objective digital-signal evidence only. It does not establish
+listening acceptance, audibility, sound pressure at the ear, hearing safety,
+efficacy, EBU conformance, publication approval, or sale authority.
+
+.. automodule:: fluctara.audio.release
+   :members:
