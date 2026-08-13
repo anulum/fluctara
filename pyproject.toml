@@ -204,4 +204,4 @@ branch = true
 relative_files = true
 
 [tool.coverage.report]
-fail_under = 95
+fail_under = 95.5
