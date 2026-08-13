@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Bridge
-"""SCPN Live Bridge — UPDE solver + SEC functional + L16 controller.
+"""SCPN live bridge for the UPDE solver and SEC functional.
 
 Wraps Rust physics crate (via fluctara_engine PyO3 module) into a
 single stateful bridge that drives real-time phase dynamics.
@@ -13,12 +13,12 @@ single stateful bridge that drives real-time phase dynamics.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Any
+from typing import Final, TypedDict
 
 try:
     from fluctara_engine import (
-        RustL16Controller,
         RustSECFunctional,
         RustStochasticSCPN,
         RustUPDEStepper,
@@ -27,6 +27,19 @@ try:
     _HAS_RUST = True
 except ImportError:
     _HAS_RUST = False
+
+
+_SCPN_LAYER_COUNT: Final = 16
+
+
+class AudioMapping(TypedDict):
+    """Audio-control values derived from the current SCPN phase state."""
+
+    entrainment_intensity: float
+    beat_hz: float
+    brainwave_band: str
+    spatial_angle_deg: float
+    theurgic_mode: bool
 
 
 def _require_rust() -> None:
@@ -38,6 +51,20 @@ def _require_rust() -> None:
 
 @dataclass
 class UPDESnapshot:
+    """Observable state returned after advancing the UPDE solver.
+
+    Attributes
+    ----------
+    theta
+        Phase of each SCPN layer, in radians.
+    t
+        Cumulative solver time, in seconds.
+    r_global
+        Kuramoto order parameter in the closed interval [0, 1].
+    step_count
+        Cumulative number of integration steps.
+    """
+
     theta: list[float]
     t: float
     r_global: float
@@ -46,6 +73,22 @@ class UPDESnapshot:
 
 @dataclass
 class SECSnapshot:
+    """Observable values from the SEC Lyapunov functional.
+
+    Attributes
+    ----------
+    v
+        Current SEC functional value.
+    v_normalised
+        Functional value normalised to the closed interval [0, 1].
+    r_global
+        Kuramoto order parameter in the closed interval [0, 1].
+    dv_dt
+        Estimated temporal derivative of the functional.
+    coherence_score
+        Coherence score in the closed interval [0, 1].
+    """
+
     v: float
     v_normalised: float
     r_global: float
@@ -53,11 +96,66 @@ class SECSnapshot:
     coherence_score: float
 
 
-class SCPNBridge:
-    """Stateful SCPN physics bridge: UPDE + SEC + L16.
+def classify_brainwave_band(frequency_hz: float) -> str:
+    """Classify a non-negative frequency using conventional EEG bands.
 
-    Maintains the 16-layer phase state and advances it via the Rust
-    Euler-Maruyama stepper. Evaluates the SEC Lyapunov functional on demand.
+    Parameters
+    ----------
+    frequency_hz
+        Frequency in hertz. Values must be finite and non-negative.
+
+    Returns
+    -------
+    str
+        One of ``delta``, ``theta``, ``alpha``, ``beta``, or ``gamma``.
+
+    Raises
+    ------
+    ValueError
+        If the frequency is negative or non-finite.
+    """
+    if not math.isfinite(frequency_hz) or frequency_hz < 0.0:
+        raise ValueError("frequency_hz must be finite and non-negative")
+    if frequency_hz < 4.0:
+        return "delta"
+    if frequency_hz < 8.0:
+        return "theta"
+    if frequency_hz < 13.0:
+        return "alpha"
+    if frequency_hz < 30.0:
+        return "beta"
+    return "gamma"
+
+
+def _require_positive_finite(value: float, name: str) -> None:
+    if not math.isfinite(value) or value <= 0.0:
+        raise ValueError(f"{name} must be finite and greater than zero")
+
+
+def _require_non_negative_finite(value: float, name: str) -> None:
+    if not math.isfinite(value) or value < 0.0:
+        raise ValueError(f"{name} must be finite and non-negative")
+
+
+def _require_positive_integer(value: int, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+
+
+class SCPNBridge:
+    """Stateful bridge for compiled UPDE evolution and SEC evaluation.
+
+    Parameters
+    ----------
+    dt
+        Positive UPDE integration interval, in seconds.
+    field_pressure
+        Finite external field-pressure coefficient.
+    noise_amplitude
+        Non-negative stochastic-noise amplitude.
+    initial_theta
+        Optional reproducible 16-layer phase state, in radians. A fresh random
+        state is created when omitted.
     """
 
     def __init__(
@@ -65,12 +163,25 @@ class SCPNBridge:
         dt: float = 0.01,
         field_pressure: float = 0.1,
         noise_amplitude: float = 0.05,
+        initial_theta: list[float] | None = None,
     ) -> None:
         _require_rust()
+        _require_positive_finite(dt, "dt")
+        if not math.isfinite(field_pressure):
+            raise ValueError("field_pressure must be finite")
+        _require_non_negative_finite(noise_amplitude, "noise_amplitude")
+        if initial_theta is not None and (
+            len(initial_theta) != _SCPN_LAYER_COUNT
+            or any(not math.isfinite(value) for value in initial_theta)
+        ):
+            raise ValueError("initial_theta must contain 16 finite phase values")
         self._stepper = RustUPDEStepper(dt, field_pressure, noise_amplitude)
         self._sec = RustSECFunctional()
-        self._l16 = RustL16Controller()
-        state = RustUPDEStepper.random_state()
+        state = (
+            RustUPDEStepper.random_state()
+            if initial_theta is None
+            else RustUPDEStepper.create_state(initial_theta)
+        )
         self._theta: list[float] = state["theta"]
         self._t: float = state["t"]
         self._r_global: float = state["r_global"]
@@ -79,23 +190,44 @@ class SCPNBridge:
 
     @property
     def theta(self) -> list[float]:
+        """Return a copy of the current 16-layer phase state."""
         return list(self._theta)
 
     @property
     def r_global(self) -> float:
+        """Return the current Kuramoto order parameter."""
         return self._r_global
 
     @property
     def step_count(self) -> int:
+        """Return the cumulative number of completed integration steps."""
         return self._step_count
 
     def step(self, n_steps: int = 1) -> UPDESnapshot:
+        """Advance the compiled UPDE solver.
+
+        Parameters
+        ----------
+        n_steps
+            Positive number of integration steps.
+
+        Returns
+        -------
+        UPDESnapshot
+            Cumulative state after the requested steps.
+
+        Raises
+        ------
+        ValueError
+            If ``n_steps`` is not a positive integer.
+        """
+        _require_positive_integer(n_steps, "n_steps")
         self._prev_theta = list(self._theta)
         result = self._stepper.run(self._theta, n_steps)
         self._theta = result["theta"]
-        self._t = result["t"]
+        self._t += result["t"]
         self._r_global = result["r_global"]
-        self._step_count = result["step_count"]
+        self._step_count += result["step_count"]
         return UPDESnapshot(
             theta=list(self._theta),
             t=self._t,
@@ -104,6 +236,24 @@ class SCPNBridge:
         )
 
     def evaluate_sec(self, dt: float = 0.01) -> SECSnapshot:
+        """Evaluate the compiled SEC functional on the current state.
+
+        Parameters
+        ----------
+        dt
+            Positive SEC derivative interval, in seconds.
+
+        Returns
+        -------
+        SECSnapshot
+            Current functional and coherence values.
+
+        Raises
+        ------
+        ValueError
+            If ``dt`` is non-finite or not greater than zero.
+        """
+        _require_positive_finite(dt, "dt")
         result = self._sec.evaluate(self._theta, self._prev_theta, dt)
         return SECSnapshot(
             v=result["v"],
@@ -113,44 +263,36 @@ class SCPNBridge:
             coherence_score=result["coherence_score"],
         )
 
-    def audio_mapping(self) -> dict[str, Any]:
+    def audio_mapping(self) -> AudioMapping:
         """Map current UPDE state to audio parameters.
 
-        Returns dict with keys: beat_hz, entrainment_intensity,
-        spatial_angle_deg, brainwave_band.
+        Returns
+        -------
+        AudioMapping
+            Beat frequency, entrainment intensity, spatial angle, EEG band,
+            and high-coherence mode derived from the current phase state.
         """
         r = self._r_global
         # Layer 2 phase velocity -> beat frequency (0.5-40 Hz)
-        if len(self._theta) > 1 and self._prev_theta and len(self._prev_theta) > 1:
+        if self._prev_theta is not None:
             dphi = abs(self._theta[1] - self._prev_theta[1])
             beat_hz = max(0.5, min(40.0, dphi * 10.0))
         else:
             beat_hz = 10.0
 
-        # Brainwave band from beat_hz
-        if beat_hz < 4:
-            band = "delta"
-        elif beat_hz < 8:
-            band = "theta"
-        elif beat_hz < 13:
-            band = "alpha"
-        elif beat_hz < 30:
-            band = "beta"
-        else:
-            band = "gamma"
-
         # Layer 7 phase -> spatial rotation
-        spatial_angle = self._theta[6] * 57.2958 if len(self._theta) > 6 else 0.0
+        spatial_angle = math.degrees(self._theta[6])
 
         return {
             "entrainment_intensity": r,
             "beat_hz": beat_hz,
-            "brainwave_band": band,
+            "brainwave_band": classify_brainwave_band(beat_hz),
             "spatial_angle_deg": spatial_angle % 360.0,
             "theurgic_mode": r > 0.95,
         }
 
     def reset(self) -> None:
+        """Reset the bridge to a fresh random 16-layer state."""
         state = RustUPDEStepper.random_state()
         self._theta = state["theta"]
         self._t = state["t"]
@@ -160,26 +302,36 @@ class SCPNBridge:
 
 
 class StochasticSCPNBridge:
-    """Ultra-dense SCPN bridge utilizing bit-stream Stochastic Computing."""
+    """Bridge for the compiled bit-stream stochastic SCPN engine.
+
+    Parameters
+    ----------
+    num_oscillators
+        Positive number of phase oscillators.
+    bit_len
+        Positive stochastic bit-stream length.
+    dt
+        Positive integration interval, in seconds.
+    """
 
     def __init__(self, num_oscillators: int = 16, bit_len: int = 1024, dt: float = 0.01) -> None:
         _require_rust()
+        _require_positive_integer(num_oscillators, "num_oscillators")
+        _require_positive_integer(bit_len, "bit_len")
+        _require_positive_finite(dt, "dt")
         self._engine = RustStochasticSCPN(num_oscillators, bit_len, dt)
         self._step_count = 0
         self._dt = dt
 
     @property
     def theta(self) -> list[float]:
+        """Return a copy of the stochastic oscillator phases."""
         return list(self._engine.phases)
 
     @property
     def r_global(self) -> float:
-        import math
-
-        # Calculate Kuramoto order parameter r
+        """Return the Kuramoto order parameter of the oscillator phases."""
         phases = self._engine.phases
-        if not phases:
-            return 0.0
         n = len(phases)
         sum_cos = sum(math.cos(p) for p in phases)
         sum_sin = sum(math.sin(p) for p in phases)
@@ -187,9 +339,28 @@ class StochasticSCPNBridge:
 
     @property
     def step_count(self) -> int:
+        """Return the cumulative number of stochastic integration steps."""
         return self._step_count
 
     def step(self, n_steps: int = 1) -> UPDESnapshot:
+        """Advance the compiled stochastic SCPN engine.
+
+        Parameters
+        ----------
+        n_steps
+            Positive number of stochastic integration steps.
+
+        Returns
+        -------
+        UPDESnapshot
+            Cumulative stochastic state after the requested steps.
+
+        Raises
+        ------
+        ValueError
+            If ``n_steps`` is not a positive integer.
+        """
+        _require_positive_integer(n_steps, "n_steps")
         for _ in range(n_steps):
             self._engine.step()
             self._step_count += 1

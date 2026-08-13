@@ -4,131 +4,224 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Ws Scpn
+# Fluctara — Real SCPN WebSocket runtime tests
+"""Exercise SCPN through authenticated ASGI WebSockets and the compiled engine."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from importlib.util import find_spec
+
 import pytest
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
+from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
-from fluctara.scpn.bridge import _HAS_RUST
 from fluctara.server import _AUTH_SECRET, create_app
 
-pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
-
-_app = None
-_token = None
-
-
-def _fresh_client() -> TestClient:
-    global _app, _token
-    if _app is None:
-        _app = create_app()
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {_token}"
-    return c
+pytestmark = pytest.mark.skipif(
+    find_spec("fluctara_engine") is None,
+    reason="compiled Rust engine required",
+)
 
 
-def _ws_url(path: str) -> str:
-    """Append auth token as query parameter for WS connections."""
-    global _token
-    if _token is None:
-        _token = create_token("test", _AUTH_SECRET)
-    return f"{path}?token={_token}"
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(create_app()) as connected:
+        yield connected
 
 
-def test_ws_scpn_init() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "init"})
-        resp = ws.receive_json()
-        assert resp["type"] == "initialized"
+def _url() -> str:
+    token = create_token("scpn-runtime-user", _AUTH_SECRET)
+    return f"/ws/scpn?token={token}"
 
 
-def test_ws_scpn_step() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "init"})
+def _initialise(ws: WebSocketTestSession) -> None:
+    ws.send_json(
+        {
+            "action": "init",
+            "dt": 0.01,
+            "field_pressure": 0.0,
+            "noise_amplitude": 0.0,
+            "initial_theta": [0.0] * 16,
+        }
+    )
+    assert ws.receive_json() == {"type": "initialized"}
+
+
+def test_scpn_websocket_rejects_an_unauthenticated_upgrade(client: TestClient) -> None:
+    with (
+        pytest.raises(WebSocketDisconnect) as rejected,
+        client.websocket_connect("/ws/scpn") as ws,
+    ):
         ws.receive_json()
 
-        ws.send_json({"action": "step", "n_steps": 5})
-        snap = ws.receive_json()
-        assert snap["type"] == "upde_snapshot"
-        assert len(snap["data"]["theta"]) == 16
-        assert snap["data"]["step_count"] == 5
-
-        audio = ws.receive_json()
-        assert audio["type"] == "audio_mapping"
-        assert "beat_hz" in audio["data"]
-        assert "entrainment_intensity" in audio["data"]
+    assert rejected.value.code == 1008
 
 
-def test_ws_scpn_run() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "init"})
-        ws.receive_json()
-
-        ws.send_json({"action": "run", "n_steps": 30, "emit_every": 10})
-        snapshots = []
-        while True:
-            resp = ws.receive_json()
-            if resp["type"] == "upde_snapshot":
-                snapshots.append(resp["data"])
-            elif resp["type"] == "run_complete":
-                assert resp["total_steps"] == 30
-                assert "audio_mapping" in resp
-                break
-        assert len(snapshots) == 3
-
-
-def test_ws_scpn_sec() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "init"})
-        ws.receive_json()
-
-        # Need at least one step for prev_theta
-        ws.send_json({"action": "step", "n_steps": 1})
-        ws.receive_json()
-        ws.receive_json()
-
-        ws.send_json({"action": "sec"})
-        resp = ws.receive_json()
-        assert resp["type"] == "sec_snapshot"
-        assert "v" in resp["data"]
-        assert "coherence_score" in resp["data"]
-
-
-def test_ws_scpn_audio() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "init"})
-        ws.receive_json()
-
+def test_scpn_websocket_initialises_a_reproducible_phase_state(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
         ws.send_json({"action": "audio"})
-        resp = ws.receive_json()
-        assert resp["type"] == "audio_mapping"
-        assert "brainwave_band" in resp["data"]
+        response = ws.receive_json()
+
+    assert response["type"] == "audio_mapping"
+    assert response["data"]["entrainment_intensity"] == pytest.approx(1.0)
+    assert response["data"]["spatial_angle_deg"] == 0.0
 
 
-def test_ws_scpn_reset() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "init"})
+def test_scpn_websocket_rejects_an_invalid_initial_phase_state(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "init", "initial_theta": [0.0] * 15})
+        response = ws.receive_json()
+
+    assert response == {
+        "type": "error",
+        "msg": "initial_theta must contain 16 finite phase values",
+    }
+
+
+def test_scpn_websocket_rejects_step_before_initialisation(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "step"})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "not initialized"}
+
+
+def test_scpn_websocket_preserves_cumulative_state_across_steps(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "step", "n_steps": 2})
+        first = ws.receive_json()
+        first_audio = ws.receive_json()
+        ws.send_json({"action": "step", "n_steps": 3})
+        second = ws.receive_json()
+        second_audio = ws.receive_json()
+
+    assert first["data"]["step_count"] == 2
+    assert first["data"]["t"] == pytest.approx(0.02)
+    assert first_audio["type"] == "audio_mapping"
+    assert second["data"]["step_count"] == 5
+    assert second["data"]["t"] == pytest.approx(0.05)
+    assert second_audio["type"] == "audio_mapping"
+
+
+def test_scpn_websocket_rejects_a_non_positive_step_count(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "step", "n_steps": 0})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "n_steps must be a positive integer"}
+
+
+def test_scpn_websocket_rejects_run_before_initialisation(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "run"})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "not initialized"}
+
+
+def test_scpn_websocket_streams_each_requested_run_chunk(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "run", "n_steps": 25, "emit_every": 10})
+        snapshots = [ws.receive_json(), ws.receive_json(), ws.receive_json()]
+        completion = ws.receive_json()
+
+    assert [snapshot["data"]["step_count"] for snapshot in snapshots] == [10, 20, 25]
+    assert completion["type"] == "run_complete"
+    assert completion["total_steps"] == 25
+    assert completion["audio_mapping"]["beat_hz"] >= 0.5
+
+
+def test_scpn_websocket_rejects_a_non_positive_run_length(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "run", "n_steps": 0})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "n_steps must be a positive integer"}
+
+
+def test_scpn_websocket_rejects_a_non_positive_emit_interval(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "run", "n_steps": 5, "emit_every": 0})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "emit_every must be a positive integer"}
+
+
+def test_scpn_websocket_rejects_sec_before_initialisation(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "sec"})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "not initialized"}
+
+
+def test_scpn_websocket_returns_the_compiled_sec_functional(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "step"})
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"action": "sec", "dt": 0.01})
+        response = ws.receive_json()
+
+    assert response["type"] == "sec_snapshot"
+    assert response["data"]["v"] >= 0.0
+    assert 0.0 <= response["data"]["coherence_score"] <= 1.0
+
+
+def test_scpn_websocket_rejects_a_non_positive_sec_interval(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "sec", "dt": 0.0})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "dt must be finite and greater than zero"}
+
+
+def test_scpn_websocket_rejects_audio_before_initialisation(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "audio"})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "not initialized"}
+
+
+def test_scpn_websocket_reset_restarts_the_compiled_state(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "step", "n_steps": 4})
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"action": "reset"})
+        assert ws.receive_json() == {"type": "reset"}
+        ws.send_json({"action": "step"})
+        response = ws.receive_json()
         ws.receive_json()
 
+    assert response["data"]["step_count"] == 1
+    assert response["data"]["t"] == pytest.approx(0.01)
+
+
+def test_scpn_websocket_reset_succeeds_before_initialisation(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
         ws.send_json({"action": "reset"})
-        resp = ws.receive_json()
-        assert resp["type"] == "reset"
+        response = ws.receive_json()
+
+    assert response == {"type": "reset"}
 
 
-def test_ws_scpn_error_before_init() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "step", "n_steps": 1})
-        resp = ws.receive_json()
-        assert resp["type"] == "error"
+def test_scpn_websocket_rejects_an_unknown_action(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "unsupported"})
+        response = ws.receive_json()
 
-
-def test_ws_scpn_unknown_action() -> None:
-    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
-        ws.send_json({"action": "bogus"})
-        resp = ws.receive_json()
-        assert resp["type"] == "error"
+    assert response == {"type": "error", "msg": "unknown action: unsupported"}

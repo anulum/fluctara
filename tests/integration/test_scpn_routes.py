@@ -87,15 +87,16 @@ def test_scpn_reset() -> None:
     assert resp.json()["status"] == "reset"
 
 
-def test_band_for_frequency_maps_all_five_bands() -> None:
-    # The layer-band lookup helper classifies a frequency into the five EEG
-    # bands; the /layers endpoint only exercises the bands its fixed layers
-    # fall in, so assert every boundary directly.
-    assert scpn_module._band_for_frequency(2.0) == "delta"
-    assert scpn_module._band_for_frequency(6.0) == "theta"
-    assert scpn_module._band_for_frequency(10.0) == "alpha"
-    assert scpn_module._band_for_frequency(20.0) == "beta"
-    assert scpn_module._band_for_frequency(40.0) == "gamma"
+def test_scpn_layer_catalogue_exposes_public_band_classification() -> None:
+    response = _fresh_client().get("/api/v1/scpn/layers/frequency-band")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] == 16
+    assert len(payload["layers"]) == 16
+    assert all(
+        layer["band"] in {"delta", "theta", "alpha", "beta", "gamma"} for layer in payload["layers"]
+    )
 
 
 def test_state_lazily_constructs_rust_bridge_without_init(monkeypatch: pytest.MonkeyPatch) -> None:

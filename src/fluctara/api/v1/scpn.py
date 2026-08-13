@@ -17,7 +17,12 @@ from typing import Any, TypeGuard
 
 from fastapi import APIRouter, HTTPException
 
-from fluctara.scpn.bridge import _HAS_RUST, SCPNBridge, StochasticSCPNBridge
+from fluctara.scpn.bridge import (
+    _HAS_RUST,
+    SCPNBridge,
+    StochasticSCPNBridge,
+    classify_brainwave_band,
+)
 from fluctara.scpn.knowledge import KnowledgeStore
 from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
 
@@ -40,18 +45,6 @@ _SOLFEGGIO_FREQUENCIES: tuple[float, ...] = (
 
 _SCHUMANN_HARMONICS: tuple[float, ...] = (7.83, 14.3, 20.8, 27.3, 33.8)
 _SCHUMANN_FUNDAMENTAL_HZ = 7.83
-
-
-def _band_for_frequency(hz: float) -> str:
-    if hz < 4.0:
-        return "delta"
-    if hz < 8.0:
-        return "theta"
-    if hz < 13.0:
-        return "alpha"
-    if hz < 30.0:
-        return "beta"
-    return "gamma"
 
 
 def _get_bridge() -> SCPNBridge | StochasticSCPNBridge | SCPNSolverAdapter:
@@ -258,7 +251,7 @@ async def scpn_layers_frequency_band() -> Any:
                 "name": name,
                 "omega_rad_s": round(omega, 3),
                 "frequency_hz": round(hz, 3),
-                "band": _band_for_frequency(hz),
+                "band": classify_brainwave_band(hz),
             }
         )
     return {"layers": layers, "count": len(layers)}
