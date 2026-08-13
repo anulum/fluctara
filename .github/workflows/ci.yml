@@ -84,15 +84,16 @@ jobs:
         # lockfiles) and runs for real in the dedicated browser-smoke job.
         timeout-minutes: 90
 
-  # Coverage is measured once, on 3.12, and SHARDED so no single leg runs the
-  # whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
+  # Python-only coverage is measured on 3.12 and SHARDED so no single leg runs
+  # the whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
   # files are split round-robin across three shards over the sorted (unit +
   # integration + e2e) list: modulo-N on a sorted list interleaves the heavy
   # create_app/WS integration files with the light unit files, so each shard
   # gets a proportional slice of both and the wall-clock stays balanced without
-  # a duration database. Each shard writes a partial data file; `coverage-gate`
-  # combines them and enforces the 95.5 % floor on the union — which reproduces
-  # the whole-suite number exactly (coverage is additive per line/branch). No
+  # a duration database. Each shard writes a partial data file; the compiled
+  # Rust job adds the real EVS WebSocket surface that cannot execute in these
+  # Python-only environments. `coverage-gate` combines all four files and
+  # enforces the 95.5 % floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
   # the suite grows, add shard indices to the matrix and bump the modulus.
@@ -137,13 +138,14 @@ jobs:
   # the branch ruleset.
   coverage-gate:
     runs-on: ubuntu-latest
-    needs: coverage
+    needs: [coverage, python-with-rust]
     if: ${{ always() }}
     steps:
-      - name: Fail if any coverage shard did not succeed
-        if: ${{ needs.coverage.result != 'success' }}
+      - name: Fail if any coverage producer did not succeed
+        if: ${{ needs.coverage.result != 'success' || needs['python-with-rust'].result != 'success' }}
         run: |
-          echo "coverage shards result = ${{ needs.coverage.result }} (a shard failed or was cancelled)"
+          echo "coverage shards result = ${{ needs.coverage.result }}"
+          echo "compiled runtime result = ${{ needs['python-with-rust'].result }}"
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -158,14 +160,13 @@ jobs:
           pattern: coverage-data-*
           merge-multiple: true
       - name: Combine shard coverage and enforce the 95.5% floor
-        # Guard the shard count (keep in sync with the coverage matrix length):
-        # a silently-missing shard would combine to a lower-but-maybe-still-95.5%
-        # number and pass falsely.
+        # Guard all producer files: three Python-only shards plus one compiled
+        # EVS runtime file. A missing producer could otherwise pass falsely.
         run: |
-          shards=$(find . -maxdepth 1 -name '.coverage.shard*' | wc -l)
-          echo "combining $shards shard data files"
-          if [ "$shards" -ne 3 ]; then
-            echo "expected 3 shard data files, found $shards"
+          files=$(find . -maxdepth 1 -name '.coverage.*' | wc -l)
+          echo "combining $files coverage data files"
+          if [ "$files" -ne 4 ]; then
+            echo "expected 4 coverage data files, found $files"
             exit 1
           fi
           coverage combine
@@ -329,13 +330,31 @@ jobs:
         run: |
           . .venv/bin/activate
           maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
-      - name: Run full suite against the Rust extension
-        # The whole suite runs with the compiled extension present (the
-        # production config), not a keyword subset — a narrow -k filter let
-        # wrong-arity Rust call sites (predict/risk/welch/artifact) ship green.
+      - name: Enforce real EVS WebSocket coverage
+        env:
+          COVERAGE_FILE: .coverage.rust-evs
         run: |
           . .venv/bin/activate
-          pytest tests/ --tb=short -q --timeout=30
+          coverage run --branch --source=src/fluctara -m pytest \
+            tests/integration/test_evs_websocket_runtime.py -q --timeout=90
+          coverage report --include='src/fluctara/ws/evs.py' \
+            --show-missing --precision=2 --fail-under=100
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-data-rust-evs
+          path: .coverage.rust-evs
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+      - name: Run remaining suite against the Rust extension
+        # The dedicated EVS WebSocket file ran above under coverage. This step
+        # runs every other test with the compiled extension present; together
+        # the two steps remain the complete production-configuration suite. A
+        # narrow -k filter previously let wrong-arity Rust call sites ship green.
+        run: |
+          . .venv/bin/activate
+          pytest tests/ --ignore=tests/integration/test_evs_websocket_runtime.py \
+            --tb=short -q --timeout=30
         # tests/e2e runs here too — with the extension present the Rust-gated
         # e2e classes (entrainment/EVS/SCPN/SSGF/closed-loop) actually execute.
         # The P0 god-file dissolution moved smoke methods into full route-contract
