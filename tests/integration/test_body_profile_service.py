@@ -28,6 +28,8 @@ from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from fluctara.profiles.store import BodyProfileStore, ProfileConflictError
 from fluctara.server import _AUTH_SECRET, create_app
 
+EFFECTIVE = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+
 
 @pytest.fixture
 def profile_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, Path]]:
@@ -63,7 +65,6 @@ def _grant(client: TestClient) -> None:
 
 
 def _request(*, key: str = "profile-1", revision: int = 0, value: str = "avoid") -> dict[str, Any]:
-    effective = datetime(2026, 8, 11, 10, tzinfo=UTC)
     return {
         "idempotency_key": key,
         "expected_revision": revision,
@@ -77,15 +78,15 @@ def _request(*, key: str = "profile-1", revision: int = 0, value: str = "avoid")
                 "value": value,
                 "provenance": "self_report",
                 "confidence": "declared",
-                "effective_at": effective.isoformat(),
-                "expires_at": (effective + timedelta(hours=24)).isoformat(),
+                "effective_at": EFFECTIVE.isoformat(),
+                "expires_at": (EFFECTIVE + timedelta(hours=24)).isoformat(),
             },
             {
                 "field_id": "FLD-VIS-MOTION",
                 "state": "prefer_not_to_say",
                 "provenance": "self_report",
                 "confidence": "declared",
-                "effective_at": effective.isoformat(),
+                "effective_at": EFFECTIVE.isoformat(),
             },
         ],
     }
