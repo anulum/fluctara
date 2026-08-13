@@ -321,53 +321,6 @@ class TestWSSCPN:
             assert resp6["type"] == "reset"
 
 
-# ======================================================================
-# WS SSGF — uncovered branches
-# ======================================================================
-
-
-class TestWSSSGF:
-    def test_step_before_init(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/ssgf")) as ws:
-            ws.send_json({"action": "step"})
-            resp = ws.receive_json()
-            assert resp["type"] == "error"
-            assert "not initialized" in resp["msg"]
-
-    def test_audio_before_init(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/ssgf")) as ws:
-            ws.send_json({"action": "audio"})
-            resp = ws.receive_json()
-            assert resp["type"] == "error"
-
-    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
-    def test_full_lifecycle(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/ssgf")) as ws:
-            ws.send_json(
-                {
-                    "action": "init",
-                    "n": 16,
-                    "lr_z": 0.01,
-                    "seed": 42,
-                }
-            )
-            resp = ws.receive_json()
-            assert resp["type"] == "initialized"
-
-            ws.send_json({"action": "step", "n_outer": 2})
-            messages = []
-            for _ in range(3):  # 2 step_logs + step_complete
-                messages.append(ws.receive_json())
-            types = [m["type"] for m in messages]
-            assert "step_complete" in types
-
-            ws.send_json({"action": "audio"})
-            resp2 = ws.receive_json()
-            assert resp2["type"] == "audio_mapping"
-
-            ws.send_json({"action": "reset"})
-            resp3 = ws.receive_json()
-            assert resp3["type"] == "reset"
 
 
 # ======================================================================

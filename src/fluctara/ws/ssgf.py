@@ -32,14 +32,18 @@ async def ssgf_stream(ws: WebSocket) -> None:
             action = msg.get("action")
 
             if action == "init":
-                bridge = SSGFBridge(
-                    n=msg.get("n", 16),
-                    lr_z=msg.get("lr_z", 0.01),
-                    n_micro=msg.get("n_micro", 10),
-                    noise_amp=msg.get("noise_amp", 0.02),
-                    pgbo_enabled=msg.get("pgbo_enabled", True),
-                    seed=msg.get("seed", 42),
-                )
+                try:
+                    bridge = SSGFBridge(
+                        n=msg.get("n", 16),
+                        lr_z=msg.get("lr_z", 0.01),
+                        n_micro=msg.get("n_micro", 10),
+                        noise_amp=msg.get("noise_amp", 0.02),
+                        pgbo_enabled=msg.get("pgbo_enabled", True),
+                        seed=msg.get("seed", 42),
+                    )
+                except ValueError as exc:
+                    await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
                 await ws.send_json(
                     {
                         "type": "initialized",

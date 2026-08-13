@@ -23,6 +23,8 @@ try:
 except ImportError:
     _HAS_RUST = False
 
+_SSGF_LAYER_COUNT = 16
+
 
 def _require_rust() -> None:
     if not _HAS_RUST:
@@ -48,7 +50,7 @@ class SSGFStepLog:
 
 
 class SSGFBridge:
-    """Stateful SSGF geometry engine bridge."""
+    """Stateful bridge for the canonical 16-layer SSGF geometry engine."""
 
     def __init__(
         self,
@@ -60,6 +62,8 @@ class SSGFBridge:
         seed: int = 42,
     ):
         _require_rust()
+        if n != _SSGF_LAYER_COUNT:
+            raise ValueError(f"SSGFBridge requires n={_SSGF_LAYER_COUNT}; received n={n}")
         self._engine = RustSSGFEngine(
             n=n,
             lr_z=lr_z,
