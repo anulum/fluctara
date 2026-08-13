@@ -466,7 +466,7 @@ def test_annotations_corrections_concurrency_sync_and_deletion_recover_cleanly(
                 "observed_at": compile_at.isoformat(),
             },
         )
-        return response.status_code
+        return int(response.status_code)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         statuses = sorted(pool.map(race, ("a", "b")))

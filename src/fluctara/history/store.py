@@ -309,8 +309,7 @@ class SessionHistoryStore:
             deleted_annotations = cast(
                 CursorResult[Any],
                 self._db.execute(
-                    delete(SessionHistoryAnnotationRecord)
-                    .where(
+                    delete(SessionHistoryAnnotationRecord).where(
                         SessionHistoryAnnotationRecord.owner_id == owner_id,
                         SessionHistoryAnnotationRecord.history_id == history_id,
                     )

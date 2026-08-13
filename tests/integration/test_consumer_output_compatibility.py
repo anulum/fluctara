@@ -226,7 +226,10 @@ def test_feedback_is_voluntary_revisioned_encrypted_and_deletable() -> None:
         == corrected_body
     )
     conflicting_correction = deepcopy(correction)
-    conflicting_correction["replacement"]["summary"] = "Conflicting replay"
+    conflicting_correction["replacement"] = {
+        **replacement,
+        "summary": "Conflicting replay",
+    }
     assert (
         alice.post(
             f"{API}/feedback/{feedback['feedback_id']}/corrections",
