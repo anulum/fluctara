@@ -91,8 +91,8 @@ jobs:
   # create_app/WS integration files with the light unit files, so each shard
   # gets a proportional slice of both and the wall-clock stays balanced without
   # a duration database. Each shard writes a partial data file; the compiled
-  # Rust job adds the real EVS WebSocket surface that cannot execute in these
-  # Python-only environments. `coverage-gate` combines all four files and
+  # Rust job adds real EVS and SCPN WebSocket surfaces that cannot execute in
+  # these Python-only environments. `coverage-gate` combines all four files and
   # enforces the 95.5 % floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
@@ -161,7 +161,7 @@ jobs:
           merge-multiple: true
       - name: Combine shard coverage and enforce the 95.5% floor
         # Guard all producer files: three Python-only shards plus one compiled
-        # EVS runtime file. A missing producer could otherwise pass falsely.
+        # compiled-runtime file. A missing producer could otherwise pass falsely.
         run: |
           files=$(find . -maxdepth 1 -name '.coverage.*' | wc -l)
           echo "combining $files coverage data files"
@@ -330,30 +330,34 @@ jobs:
         run: |
           . .venv/bin/activate
           maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
-      - name: Enforce real EVS WebSocket coverage
+      - name: Enforce real compiled WebSocket coverage
         env:
-          COVERAGE_FILE: .coverage.rust-evs
+          COVERAGE_FILE: .coverage.rust-runtime
         run: |
           . .venv/bin/activate
           coverage run --branch --source=src/fluctara -m pytest \
-            tests/integration/test_evs_websocket_runtime.py -q --timeout=90
+            tests/integration/test_evs_websocket_runtime.py \
+            tests/integration/test_ws_scpn.py -q --timeout=90
           coverage report --include='src/fluctara/ws/evs.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/scpn.py' \
             --show-missing --precision=2 --fail-under=100
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: coverage-data-rust-evs
-          path: .coverage.rust-evs
+          name: coverage-data-rust-runtime
+          path: .coverage.rust-runtime
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
       - name: Run remaining suite against the Rust extension
-        # The dedicated EVS WebSocket file ran above under coverage. This step
-        # runs every other test with the compiled extension present; together
+        # The dedicated EVS and SCPN WebSocket files ran above under coverage.
+        # This step runs every other test with the compiled extension; together
         # the two steps remain the complete production-configuration suite. A
         # narrow -k filter previously let wrong-arity Rust call sites ship green.
         run: |
           . .venv/bin/activate
           pytest tests/ --ignore=tests/integration/test_evs_websocket_runtime.py \
+            --ignore=tests/integration/test_ws_scpn.py \
             --tb=short -q --timeout=30
         # tests/e2e runs here too — with the extension present the Rust-gated
         # e2e classes (entrainment/EVS/SCPN/SSGF/closed-loop) actually execute.
