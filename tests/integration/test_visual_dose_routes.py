@@ -18,6 +18,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.contracts.visual_dose import VisualCalibrationProfile
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
@@ -118,7 +119,8 @@ def _record_calibration(client: TestClient) -> dict[str, Any]:
     body = _request().model_dump(mode="json")
     created = client.post(f"{API}/visual-calibrations", json=body)
     assert created.status_code == 200
-    return created.json()
+    profile = VisualCalibrationProfile.model_validate(created.json())
+    return profile.model_dump(mode="json", by_alias=True)
 
 
 def test_visual_calibration_records_instrument_evidence(
