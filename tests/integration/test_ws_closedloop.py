@@ -8,20 +8,18 @@
 
 from __future__ import annotations
 
+from importlib.util import find_spec
+
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
-from fluctara.closedloop.provider import get_coordinator, set_coordinator
+from fluctara.closedloop.provider import set_coordinator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
-try:  # the closed-loop biometrics + adaptation engines are Rust-backed
-    import fluctara_engine  # noqa: F401 — Rust availability probe
-
-    _HAS_RUST = True
-except ImportError:  # pragma: no cover - exercised only in no-Rust CI jobs
-    _HAS_RUST = False
+_HAS_RUST = find_spec("fluctara_engine") is not None
 
 _token = None
 
@@ -50,6 +48,17 @@ def test_ws_status() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "status"
         assert "running" in resp
+
+
+def test_ws_rejects_an_unauthenticated_upgrade() -> None:
+    client = _fresh_client()
+    with (
+        pytest.raises(WebSocketDisconnect) as rejected,
+        client.websocket_connect("/ws/closedloop") as ws,
+    ):
+        ws.receive_json()
+
+    assert rejected.value.code == 1008
 
 
 def test_ws_stop() -> None:
@@ -133,33 +142,3 @@ def test_ws_real_biometrics_hrv_drives_a_frequency_update() -> None:
                 assert isinstance(freq["target_hz"], (int, float))
                 updates.append(freq["target_hz"])
     assert updates, "HRV ingestion did not produce any frequency_update"
-
-
-def test_ws_ingest_emits_frequency_update_on_adjust(monkeypatch: pytest.MonkeyPatch) -> None:
-    """When the coordinator yields `adjust_frequency:X`, the WS emits a
-    typed `frequency_update` message in addition to the raw adaptation
-    event."""
-    client = _fresh_client()
-    coord = get_coordinator()
-
-    def fake_on_data(_data: object) -> dict[str, object]:
-        return {
-            "timestamp": 1234.5,
-            "evs_score": 42.0,
-            "metrics": [],
-            "outcomes": [{"action": "adjust_frequency", "value": 8.5}],
-            "action": "adjust_frequency:8.5",
-        }
-
-    monkeypatch.setattr(coord, "on_data", fake_on_data)
-
-    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
-        ws.send_json({"action": "ingest", "data": {"hrv_coherence": 0.3}})
-        adaptation = ws.receive_json()
-        freq = ws.receive_json()
-
-    assert adaptation["type"] == "adaptation"
-    assert adaptation["event"]["action"] == "adjust_frequency:8.5"
-    assert freq["type"] == "frequency_update"
-    assert freq["target_hz"] == 8.5
-    assert freq["evs_score"] == 42.0

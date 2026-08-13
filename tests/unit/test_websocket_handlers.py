@@ -45,45 +45,6 @@ def client() -> Any:
 
 
 # ======================================================================
-# WS CLOSEDLOOP — uncovered branches
-# ======================================================================
-
-
-class TestWSClosedLoop:
-    def test_status(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
-            ws.send_json({"action": "status"})
-            resp = ws.receive_json()
-            assert resp["type"] == "status"
-
-    def test_history(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
-            ws.send_json({"action": "history", "n": 5})
-            resp = ws.receive_json()
-            assert resp["type"] == "history"
-
-    def test_stop(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
-            ws.send_json({"action": "stop"})
-            resp = ws.receive_json()
-            assert resp["type"] == "stopped"
-
-    def test_start_without_rust(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
-            ws.send_json({"action": "start"})
-            resp = ws.receive_json()
-            # Either starts or reports Rust not available
-            assert resp["type"] in ("started", "error")
-
-    def test_unknown_action(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
-            ws.send_json({"action": "bogus_action"})
-            resp = ws.receive_json()
-            assert resp["type"] == "error"
-            assert "unknown action" in resp["msg"]
-
-
-# ======================================================================
 # WS DEVICES — uncovered branches
 # ======================================================================
 

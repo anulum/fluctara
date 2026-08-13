@@ -72,23 +72,16 @@ async def closedloop_stream(ws: WebSocket) -> None:
                     await ws.send_json({"type": "ingested", "event": None})
                     continue
                 await ws.send_json({"type": "adaptation", "event": event})
-                # Surface the adjust_frequency action as a first-class message
-                # so clients do not need to parse the `action` string.
-                action_str = event.get("action", "")
-                if isinstance(action_str, str) and action_str.startswith("adjust_frequency:"):
-                    try:
-                        new_hz = float(action_str.split(":", 1)[1])
-                    except (ValueError, IndexError):
-                        new_hz = None
-                    if new_hz is not None:
-                        await ws.send_json(
-                            {
-                                "type": "frequency_update",
-                                "target_hz": new_hz,
-                                "timestamp": event.get("timestamp"),
-                                "evs_score": event.get("evs_score"),
-                            }
-                        )
+                action_str = event["action"]
+                new_hz = float(action_str.removeprefix("adjust_frequency:"))
+                await ws.send_json(
+                    {
+                        "type": "frequency_update",
+                        "target_hz": new_hz,
+                        "timestamp": event.get("timestamp"),
+                        "evs_score": event.get("evs_score"),
+                    }
+                )
 
             else:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
