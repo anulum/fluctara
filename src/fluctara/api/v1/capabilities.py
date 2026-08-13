@@ -20,12 +20,26 @@ from fluctara.contracts.capability import (
     CapabilityNegotiationResult,
     DiscoveryEvent,
 )
+from fluctara.contracts.consumer_output import (
+    ConsumerOutputFeedback,
+    ConsumerOutputFeedbackCorrection,
+    ConsumerOutputFeedbackDelete,
+    ConsumerOutputFeedbackDeletion,
+    ConsumerOutputFeedbackInput,
+    ConsumerOutputObservation,
+    ConsumerOutputProfile,
+)
 from fluctara.db.deps import Session, get_db
 from fluctara.devices.capability import (
     CapabilityConflictError,
     CapabilityDiscoveryService,
     CapabilityNotFoundError,
     CapabilityUnavailableError,
+)
+from fluctara.devices.compatibility_feedback import (
+    ConsumerOutputCompatibilityService,
+    ConsumerOutputConflictError,
+    ConsumerOutputNotFoundError,
 )
 
 router = APIRouter(prefix="/api/v1/capabilities", tags=["capabilities"])
@@ -35,8 +49,17 @@ def _service(db: Session = Depends(get_db)) -> CapabilityDiscoveryService:
     return CapabilityDiscoveryService(db)
 
 
+def _consumer_output_service(
+    db: Session = Depends(get_db),
+) -> ConsumerOutputCompatibilityService:
+    return ConsumerOutputCompatibilityService(db)
+
+
 UserId = Annotated[str, Depends(get_current_user_id)]
 Service = Annotated[CapabilityDiscoveryService, Depends(_service)]
+ConsumerOutputService = Annotated[
+    ConsumerOutputCompatibilityService, Depends(_consumer_output_service)
+]
 
 
 def _raise_capability_error(exc: Exception) -> NoReturn:
@@ -45,6 +68,126 @@ def _raise_capability_error(exc: Exception) -> NoReturn:
     if isinstance(exc, (CapabilityConflictError, CapabilityUnavailableError)):
         raise HTTPException(status_code=409, detail=str(exc)) from None
     raise exc
+
+
+def _raise_consumer_output_error(exc: Exception) -> NoReturn:
+    if isinstance(exc, ConsumerOutputNotFoundError):
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    if isinstance(exc, ConsumerOutputConflictError):
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    raise exc
+
+
+@router.post("/consumer-output/profiles", response_model=ConsumerOutputProfile)
+def record_consumer_output_profile(
+    observation: ConsumerOutputObservation,
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> ConsumerOutputProfile:
+    """Record runtime output facts and return a bounded adaptation profile."""
+
+    try:
+        return service.record_observation(user_id, observation)
+    except ConsumerOutputConflictError as exc:
+        _raise_consumer_output_error(exc)
+
+
+@router.get("/consumer-output/profiles", response_model=list[ConsumerOutputProfile])
+def list_consumer_output_profiles(
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> list[ConsumerOutputProfile]:
+    """List current output profiles owned by the authenticated account."""
+
+    return list(service.list_profiles(user_id))
+
+
+@router.get("/consumer-output/profiles/{profile_id}", response_model=ConsumerOutputProfile)
+def get_consumer_output_profile(
+    profile_id: str,
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> ConsumerOutputProfile:
+    """Read one owner-scoped output profile."""
+
+    try:
+        return service.get_profile(user_id, profile_id)
+    except ConsumerOutputNotFoundError as exc:
+        _raise_consumer_output_error(exc)
+
+
+@router.post("/consumer-output/feedback", response_model=ConsumerOutputFeedback)
+def create_consumer_output_feedback(
+    request: ConsumerOutputFeedbackInput,
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> ConsumerOutputFeedback:
+    """Store one voluntary compatibility report against an exact profile."""
+
+    try:
+        return service.create_feedback(user_id, request)
+    except (ConsumerOutputConflictError, ConsumerOutputNotFoundError) as exc:
+        _raise_consumer_output_error(exc)
+
+
+@router.get("/consumer-output/feedback", response_model=list[ConsumerOutputFeedback])
+def list_consumer_output_feedback(
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> list[ConsumerOutputFeedback]:
+    """List all retained reports, including negative and adverse reports."""
+
+    return list(service.list_feedback(user_id))
+
+
+@router.get("/consumer-output/feedback/{feedback_id}", response_model=ConsumerOutputFeedback)
+def get_consumer_output_feedback(
+    feedback_id: str,
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> ConsumerOutputFeedback:
+    """Read one owner-scoped report and its correction history."""
+
+    try:
+        return service.get_feedback(user_id, feedback_id)
+    except ConsumerOutputNotFoundError as exc:
+        _raise_consumer_output_error(exc)
+
+
+@router.post(
+    "/consumer-output/feedback/{feedback_id}/corrections",
+    response_model=ConsumerOutputFeedback,
+)
+def correct_consumer_output_feedback(
+    feedback_id: str,
+    request: ConsumerOutputFeedbackCorrection,
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> ConsumerOutputFeedback:
+    """Append an optimistic correction without hiding the prior report."""
+
+    try:
+        return service.correct_feedback(user_id, feedback_id, request)
+    except (ConsumerOutputConflictError, ConsumerOutputNotFoundError) as exc:
+        _raise_consumer_output_error(exc)
+
+
+@router.delete(
+    "/consumer-output/feedback/{feedback_id}",
+    response_model=ConsumerOutputFeedbackDeletion,
+)
+def delete_consumer_output_feedback(
+    feedback_id: str,
+    request: ConsumerOutputFeedbackDelete,
+    user_id: UserId,
+    service: ConsumerOutputService,
+) -> ConsumerOutputFeedbackDeletion:
+    """Erase report content while retaining only value-free deletion evidence."""
+
+    try:
+        return service.delete_feedback(user_id, feedback_id, request)
+    except (ConsumerOutputConflictError, ConsumerOutputNotFoundError) as exc:
+        _raise_consumer_output_error(exc)
 
 
 @router.post("/devices", response_model=CapabilityDescriptor)

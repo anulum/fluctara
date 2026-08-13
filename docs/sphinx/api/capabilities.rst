@@ -39,6 +39,50 @@ All routes are authenticated and owner-scoped:
 * ``POST /api/v1/capabilities/negotiate``
 * ``GET /api/v1/capabilities/negotiations/{negotiation_id}``
 
+Consumer Output Adaptation
+--------------------------
+
+``fluctara.consumer-output-profile.v1`` specialises capability discovery for
+browser and consumer audio routes. The client sends privacy-minimised runtime
+facts: an opaque route fingerprint, permission/connection state, the actual
+audio-engine sample rate, maximum channel count, latency when exposed, a broad
+route class, platform/browser family, and exact application build. Device names
+and model allowlists are neither required nor accepted.
+
+The server returns a monotonic profile revision and one of three visible
+states: ``adapted``, ``conservative``, or ``blocked``. Unknown, denied,
+unsupported, stale, disconnected, or contradictory facts never become a claim
+of compatibility. A conservative profile uses bounded render parameters and
+disables binaural eligibility; a disconnected route blocks playback. Clients
+must retest after the returned deadline and on route-change events.
+The web client binds a current profile's sample rate and bit depth to both
+independent and compiled local render requests. A blocked profile prevents
+local playback; an absent or expired profile is a visible 44.1 kHz/16-bit
+conservative fallback, not a compatibility claim.
+
+Authenticated owner-scoped routes are:
+
+* ``POST /api/v1/capabilities/consumer-output/profiles``
+* ``GET /api/v1/capabilities/consumer-output/profiles``
+* ``GET /api/v1/capabilities/consumer-output/profiles/{profile_id}``
+* ``POST /api/v1/capabilities/consumer-output/feedback``
+* ``GET /api/v1/capabilities/consumer-output/feedback``
+* ``GET /api/v1/capabilities/consumer-output/feedback/{feedback_id}``
+* ``POST /api/v1/capabilities/consumer-output/feedback/{feedback_id}/corrections``
+* ``DELETE /api/v1/capabilities/consumer-output/feedback/{feedback_id}``
+
+Feedback is explicitly voluntary, encrypted at rest in production, linked to
+one exact build and profile revision, and retains negative/adverse reports.
+Corrections append a revision; deletion erases report content and retains only
+value-free idempotency/deletion evidence. Foreign-owner and missing records are
+indistinguishable.
+
+This layer validates software rendering compatibility only. It cannot identify
+every physical transducer, verify an amplifier or acoustic level, control the
+user's volume, establish EBU programme-loudness conformance by itself, or make
+hearing-safety, efficacy, clinical, population, or universal-device claims.
+Those physical/listening measurements remain owner-only engineering evidence.
+
 Unknown Devices
 ---------------
 
