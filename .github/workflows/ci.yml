@@ -91,9 +91,9 @@ jobs:
   # create_app/WS integration files with the light unit files, so each shard
   # gets a proportional slice of both and the wall-clock stays balanced without
   # a duration database. Each shard writes a partial data file; the compiled
-  # Rust job adds real EVS and SCPN WebSocket surfaces that cannot execute in
-  # these Python-only environments. `coverage-gate` combines all four files and
-  # enforces the 95.5 % floor on the union. No
+  # Rust job adds real EVS, SCPN and SSGF WebSocket surfaces that cannot execute
+  # in these Python-only environments. `coverage-gate` combines all four files
+  # and enforces the 95.5 % floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
   # the suite grows, add shard indices to the matrix and bump the modulus.
@@ -337,10 +337,13 @@ jobs:
           . .venv/bin/activate
           coverage run --branch --source=src/fluctara -m pytest \
             tests/integration/test_evs_websocket_runtime.py \
-            tests/integration/test_ws_scpn.py -q --timeout=90
+            tests/integration/test_ws_scpn.py \
+            tests/integration/test_ws_ssgf.py -q --timeout=90
           coverage report --include='src/fluctara/ws/evs.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/scpn.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -349,16 +352,13 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
-      - name: Run remaining suite against the Rust extension
-        # The dedicated EVS and SCPN WebSocket files ran above under coverage.
-        # This step runs every other test with the compiled extension; together
-        # the two steps remain the complete production-configuration suite. A
-        # narrow -k filter previously let wrong-arity Rust call sites ship green.
+      - name: Run full suite against the Rust extension
+        # Keep the complete production-configuration suite intact even though
+        # EVS, SCPN and SSGF also run above for their explicit coverage gates. A
+        # narrow or excluded subset previously let Rust call-site defects ship.
         run: |
           . .venv/bin/activate
-          pytest tests/ --ignore=tests/integration/test_evs_websocket_runtime.py \
-            --ignore=tests/integration/test_ws_scpn.py \
-            --tb=short -q --timeout=30
+          pytest tests/ --tb=short -q --timeout=30
         # tests/e2e runs here too — with the extension present the Rust-gated
         # e2e classes (entrainment/EVS/SCPN/SSGF/closed-loop) actually execute.
         # The P0 god-file dissolution moved smoke methods into full route-contract
