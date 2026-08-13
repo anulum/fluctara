@@ -9,13 +9,15 @@
 from __future__ import annotations
 
 import math
+from importlib.util import find_spec
 from typing import Any
 
 import pytest
 
-from fluctara.evs.scorer import _HAS_RUST
-
-pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
+pytestmark = pytest.mark.skipif(
+    find_spec("fluctara_engine") is None,
+    reason="Rust engine not built",
+)
 
 
 def _make(**kwargs: object) -> Any:
@@ -84,6 +86,17 @@ def test_entrained_signal_produces_snapshots() -> None:
     assert snap is not None
     assert snap["evs_score"] > 0
     assert snap["target_band"] == "alpha"
+
+
+def test_sample_batch_returns_every_generated_snapshot() -> None:
+    eng = _make()
+    eng.set_target(10.0)
+
+    snapshots = eng.add_samples(_alpha_signal(512, amplitude=50.0))
+
+    assert snapshots
+    assert len(snapshots) == eng.snapshot_count
+    assert all(snapshot["target_band"] == "alpha" for snapshot in snapshots)
 
 
 def test_noise_produces_low_evs() -> None:
