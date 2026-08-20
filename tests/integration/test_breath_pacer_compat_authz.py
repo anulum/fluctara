@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
@@ -75,6 +76,40 @@ class TestGuard:
             json={"pattern_id": "coherence", "duration_minutes": 5.0},
         )
         assert resp.status_code == 401
+
+    def test_owner_can_disconnect_from_an_active_compatibility_stream(self) -> None:
+        session_id = _start_session(_ALICE)
+        token = create_token("alice", _AUTH_SECRET)
+
+        with _CLIENT.websocket_connect(f"/api/v2/breath-pacer/ws/{session_id}?token={token}") as ws:
+            update = ws.receive_json()
+
+        assert update["type"] == "phase_update"
+        assert update["user_id"] == "alice"
+
+    def test_compatibility_stream_without_token_is_rejected(self) -> None:
+        with (
+            pytest.raises(WebSocketDisconnect) as rejected,
+            _CLIENT.websocket_connect("/api/v2/breath-pacer/ws/seed"),
+        ):
+            pass
+
+        assert rejected.value.code == 1008
+
+    def test_stopped_session_stream_returns_its_real_summary(self) -> None:
+        session_id = _start_session(_ALICE)
+        stopped = _CLIENT.post(
+            f"/api/v2/breath-pacer/session/{session_id}/stop",
+            headers=_ALICE,
+        )
+        assert stopped.status_code == 200
+        token = create_token("alice", _AUTH_SECRET)
+
+        with _CLIENT.websocket_connect(f"/api/v2/breath-pacer/ws/{session_id}?token={token}") as ws:
+            complete = ws.receive_json()
+
+        assert complete["type"] == "session_complete"
+        assert complete["summary"]["session_id"] == session_id
 
 
 class TestUserResonanceBinding:

@@ -115,6 +115,51 @@ def _make_store(session: Session) -> PersistentEngineMixin:
 
 
 class TestMigrationsOnPostgres:
+    def test_questionnaire_session_fk_migration_is_reversible(
+        self,
+        plain_pg_engine: Engine,
+    ) -> None:
+        """The soft session reference survives a real PostgreSQL round trip."""
+
+        from alembic import command
+        from alembic.config import Config
+
+        repo_root = Path(__file__).resolve().parents[2]
+        config = Config(str(repo_root / "alembic.ini"))
+        config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
+        config.attributes["fluctara_explicit_database_url"] = plain_pg_engine.url.render_as_string(
+            hide_password=False
+        )
+
+        command.upgrade(config, "f6a7b8c9d0e1")
+        before = {
+            tuple(foreign_key["constrained_columns"]): foreign_key
+            for foreign_key in inspect(plain_pg_engine).get_foreign_keys("questionnaire_responses")
+        }
+        assert before[("session_id",)]["referred_table"] == "ent_sessions"
+        assert before[("user_id",)]["referred_table"] == "users"
+
+        command.upgrade(config, "a7b8c9d0e1f2")
+        upgraded = {
+            tuple(foreign_key["constrained_columns"]): foreign_key
+            for foreign_key in inspect(plain_pg_engine).get_foreign_keys("questionnaire_responses")
+        }
+        assert ("session_id",) not in upgraded
+        assert upgraded[("user_id",)]["referred_table"] == "users"
+
+        command.downgrade(config, "f6a7b8c9d0e1")
+        restored = {
+            tuple(foreign_key["constrained_columns"]): foreign_key
+            for foreign_key in inspect(plain_pg_engine).get_foreign_keys("questionnaire_responses")
+        }
+        session_foreign_key = restored[("session_id",)]
+        assert session_foreign_key["name"] == ("fk_questionnaire_responses_session_id_ent_sessions")
+        assert session_foreign_key["referred_table"] == "ent_sessions"
+        assert session_foreign_key["referred_columns"] == ["id"]
+        assert session_foreign_key["options"] == {"ondelete": "SET NULL"}
+
+        command.upgrade(config, "a7b8c9d0e1f2")
+
     def test_upgrade_head_creates_schema(self, pg_engine: Engine) -> None:
         tables = set(inspect(pg_engine).get_table_names())
         assert "generic_store" in tables

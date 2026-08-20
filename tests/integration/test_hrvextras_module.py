@@ -15,11 +15,6 @@ geomagnetic-adjustment recommendation branch pinned from real correlator output 
 (low rmssd), ``grounding`` (high solar wind), ``balanced`` (quiet) — plus the
 info/warning/alert severity tiers, the lazy spaceweather-import deferral, and a
 per-request performance budget.
-
-Honest ceiling: ``_build_report`` line 85 (the ``report is None`` → 422 guard) is
-unreachable through the API — the request model requires ``min_length=3`` samples,
-each contributing one aligned HRV+geomag pair, so ``correlator.analyze`` always
-returns a report (verified: even identical/zero-variance samples yield one).
 """
 
 from __future__ import annotations

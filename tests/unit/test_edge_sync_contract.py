@@ -20,6 +20,9 @@ from pydantic import ValidationError
 
 from fluctara.contracts.edge_sync import (
     EDGE_SYNC_SUITE_SCHEMA_V1,
+    MAX_WIRE_INTEGER,
+    ClockAuthority,
+    ClockMapping,
     EdgeSyncFinding,
     EdgeSyncReceipt,
     EdgeSyncSuite,
@@ -74,6 +77,22 @@ def test_replay_boundary_cannot_be_promoted() -> None:
     payload["qualification_boundary"] = "hardware_qualified"
     with pytest.raises(ValidationError, match="documented_architecture_and_replay_only"):
         EdgeSyncSuite.model_validate(payload)
+
+
+def test_unknown_clock_mapping_remains_explicitly_unbounded() -> None:
+    mapping = ClockMapping(
+        source_domain="device_ticks",
+        source_epoch="boot.1",
+        target_domain="host_utc",
+        offset_ns=None,
+        drift_ppb=None,
+        uncertainty_ns=MAX_WIRE_INTEGER,
+        authority=ClockAuthority.UNKNOWN,
+    )
+
+    assert mapping.authority is ClockAuthority.UNKNOWN
+    assert mapping.offset_ns is None
+    assert mapping.drift_ppb is None
 
 
 @pytest.mark.parametrize(

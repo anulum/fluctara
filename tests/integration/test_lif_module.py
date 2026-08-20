@@ -14,10 +14,6 @@ noise path), every phase-locking quality tier pinned from the deterministic mode
 the matching route recommendations, the ≤1-spike short-simulation path, the
 frequency-response curve, the brainwave-band ranking, and the lazy-import
 deferral.
-
-Honest ceiling: ``get_lif_frequency_response`` line 186 (the ``steps == 1``
-single-point branch) is unreachable through the API — the ``steps`` query is
-``Query(ge=5)``, so Pydantic rejects any value below 5 before the handler runs.
 """
 
 from __future__ import annotations

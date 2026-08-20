@@ -101,8 +101,6 @@ class BayesianOptimizer:
         return {k: random.uniform(lo, hi) for k, (lo, hi) in self._bounds.items()}
 
     def _predict(self, candidate: dict[str, float]) -> tuple[float, float]:
-        if not self._observations:
-            return 0.0, 1.0
         if _HAS_RUST:
             obs = [(self._distance(candidate, p), s) for p, s in self._observations]
             m, v = _rust_idp(obs)

@@ -60,11 +60,9 @@ def start_eeg_session(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     service = _get_eeg_service(user_id)
-    if not service.is_connected():
-        raise HTTPException(status_code=400, detail="No device connected")
     session_id = service.start_session(request.target_frequency, request.metadata)
     if session_id is None:
-        raise HTTPException(status_code=500, detail="Failed to start session")
+        raise HTTPException(status_code=400, detail="No device connected")
     return {
         "success": True,
         "session_id": session_id,

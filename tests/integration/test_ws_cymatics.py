@@ -8,22 +8,21 @@
 
 from __future__ import annotations
 
+from importlib.util import find_spec
+
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
-try:
-    import numpy  # noqa: F401 — numpy availability probe
-
-    HAS_NUMPY = True
-except ImportError:
-    HAS_NUMPY = False
+HAS_NUMPY = find_spec("numpy") is not None
 
 pytestmark = pytest.mark.skipif(not HAS_NUMPY, reason="numpy not installed")
 
 _app = None
+_client = None
 _token = None
 
 
@@ -35,14 +34,15 @@ def _ws_url(path: str) -> str:
 
 
 def _fresh_client() -> TestClient:
-    global _app, _token
+    global _app, _client, _token
     if _app is None:
         _app = create_app()
+    if _client is None:
+        _client = TestClient(_app)
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)
-    c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {_token}"
-    return c
+    _client.headers["Authorization"] = f"Bearer {_token}"
+    return _client
 
 
 def test_ws_cymatics_configure() -> None:
@@ -51,6 +51,16 @@ def test_ws_cymatics_configure() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "configured"
         assert resp["resolution"] == 64
+
+
+def test_ws_cymatics_rejects_an_unauthenticated_upgrade() -> None:
+    with (
+        pytest.raises(WebSocketDisconnect) as rejected,
+        _fresh_client().websocket_connect("/ws/cymatics"),
+    ):
+        pass
+
+    assert rejected.value.code == 1008
 
 
 def test_ws_cymatics_chladni() -> None:

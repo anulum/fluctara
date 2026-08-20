@@ -209,7 +209,11 @@ Actions
 
 All actions except ``start`` return
 ``{"type": "error", "msg": "no active session"}`` if no protocol is
-running.
+running, except ``stop``, which is idempotent and returns the ``idle`` state.
+``start`` requires a string ``protocol_id`` and reports unknown protocols as
+errors. ``tick`` accepts only a finite, positive numeric ``dt_s``; omitted
+``protocol_id`` and ``dt_s`` values default to ``instant_calm`` and ``0.5``.
+Non-object messages are rejected without terminating the connection.
 
 /ws/evs
 -------

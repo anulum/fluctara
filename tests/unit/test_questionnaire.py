@@ -42,10 +42,19 @@ def test_submit_response() -> None:
         "pre_session_v1",
         {"mood_baseline": 7, "stress_baseline": 3},
         session_id="sess123",
+        timing=Timing.PRE,
     )
     assert qr.id is not None
     assert qr.template_id == "pre_session_v1"
     assert qr.session_id == "sess123"
+    assert mgr.get_response(qr.id) is qr
+    assert mgr.get_response("nonexistent") is None
+
+
+def test_unknown_template_defaults_to_pre_session_timing() -> None:
+    response = _mgr().submit("custom_template", {"mood": 7})
+
+    assert response.timing == Timing.PRE
 
 
 def test_get_for_session() -> None:

@@ -91,9 +91,13 @@ jobs:
   # create_app/WS integration files with the light unit files, so each shard
   # gets a proportional slice of both and the wall-clock stays balanced without
   # a duration database. Each shard writes a partial data file; the compiled
-  # Rust job adds real EVS, SCPN and SSGF WebSocket surfaces that cannot execute
-  # in these Python-only environments. `coverage-gate` combines all four files
-  # and enforces the 95.5 % floor on the union. No
+  # Rust job adds deterministic real biometrics, entrainment, breath-pacer,
+  # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, EVS,
+  # SCPN and SSGF
+  # surfaces; compiled branches cannot execute in these Python-only
+  # environments. `coverage-gate`
+  # combines all five files (including live PostgreSQL) and enforces the 95.5 %
+  # floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
   # the suite grows, add shard indices to the matrix and bump the modulus.
@@ -138,13 +142,14 @@ jobs:
   # the branch ruleset.
   coverage-gate:
     runs-on: ubuntu-latest
-    needs: [coverage, python-with-rust]
+    needs: [coverage, postgres, python-with-rust]
     if: ${{ always() }}
     steps:
       - name: Fail if any coverage producer did not succeed
-        if: ${{ needs.coverage.result != 'success' || needs['python-with-rust'].result != 'success' }}
+        if: ${{ needs.coverage.result != 'success' || needs.postgres.result != 'success' || needs['python-with-rust'].result != 'success' }}
         run: |
           echo "coverage shards result = ${{ needs.coverage.result }}"
+          echo "PostgreSQL runtime result = ${{ needs.postgres.result }}"
           echo "compiled runtime result = ${{ needs['python-with-rust'].result }}"
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -160,16 +165,125 @@ jobs:
           pattern: coverage-data-*
           merge-multiple: true
       - name: Combine shard coverage and enforce the 95.5% floor
-        # Guard all producer files: three Python-only shards plus one compiled
-        # compiled-runtime file. A missing producer could otherwise pass falsely.
+        # Guard all producer files: three Python-only shards, one PostgreSQL
+        # runtime file, and one compiled-runtime file. A missing producer could
+        # otherwise pass falsely.
         run: |
           files=$(find . -maxdepth 1 -name '.coverage.*' | wc -l)
           echo "combining $files coverage data files"
-          if [ "$files" -ne 4 ]; then
-            echo "expected 4 coverage data files, found $files"
+          if [ "$files" -ne 5 ]; then
+            echo "expected 5 coverage data files, found $files"
             exit 1
           fi
           coverage combine
+          coverage report --include='src/fluctara/api/v1/advancedaicompat/state.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/biometrics.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/body_profiles.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/bodyatlas.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/eeg.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/entrainment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/gamification.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/hrvextras.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/lif.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/audio/chaos.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/biometrics/processing.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/collab/orm_workspace.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/context_profiles.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/context/contracts.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/consumer_output.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/edge_sync.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/content/library.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/datacollection/collector.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/repository.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/migrations/versions/a7b8c9d0e1f2_drop_questionnaire_session_fk.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/devices/neuro/synthetic.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/enterprise/suite.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/entrainment/runner.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/evs/scorer.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/federated/aggregation.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/gamification/orm_store.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/adaptive.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/correlation.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/dose_response.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/monitor.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/optimizer.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/session_context.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/session_predictor.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/washout.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/middleware/input_validator.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/middleware/security_headers.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/multitenant/suite.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/personalization/questionnaire.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/personalization/research_params.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/platform/orm_onboarding.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/platform/refresh_store.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/profiles/contracts.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/protocols/theta_gamma.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/scpn/bridge.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/programmes.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/presets.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/wellnessai.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/scpn/ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/entrainment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/breath_pacer.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/cymatics.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/orchestrator.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/vibrana.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --fail-under=95.5
 
   # Live PostgreSQL/Timescale parity for the ORM and frame evidence store. The
@@ -203,9 +317,22 @@ jobs:
       - name: Run the PostgreSQL parity suite
         env:
           FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
+          COVERAGE_FILE: .coverage.postgres-runtime
         run: |
-          pytest tests/integration/test_postgres_parity.py tests/unit/test_persistent_dialect.py \
+          coverage run --branch --source=src/fluctara -m pytest \
+            tests/integration/test_postgres_parity.py tests/unit/test_persistent_dialect.py \
+            tests/unit/test_alembic.py::test_questionnaire_session_fk_dropped_but_user_fk_kept \
             -q --timeout=90
+          coverage report \
+            --include='src/fluctara/db/migrations/versions/a7b8c9d0e1f2_drop_questionnaire_session_fk.py' \
+            --show-missing --precision=2 --fail-under=100
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-data-postgres-runtime
+          path: .coverage.postgres-runtime
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
       - name: Enforce evidence-store migration coverage
         env:
           FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
@@ -336,12 +463,55 @@ jobs:
         run: |
           . .venv/bin/activate
           coverage run --branch --source=src/fluctara -m pytest \
+            tests/unit/test_biometrics_processing.py \
+            tests/integration/test_biometrics_routes.py \
+            tests/unit/test_protocol_runner.py \
+            tests/integration/test_entrainment_routes.py \
+            tests/integration/test_entrainment_authz.py \
+            tests/integration/test_ws_entrainment.py \
+            tests/integration/test_breath_pacer_native_ws_authz.py \
+            tests/integration/test_breath_pacer_compat_authz.py \
+            tests/integration/test_ws_cymatics.py \
+            tests/integration/test_ws_orchestrator.py \
+            tests/integration/test_ws_vibrana.py \
+            tests/integration/test_wellnessai_routes.py \
+            tests/unit/test_federated_aggregation.py \
+            tests/unit/test_intelligence_adaptive.py \
+            tests/unit/test_input_validator.py \
+            tests/unit/test_correlation.py \
+            tests/unit/test_dose_response.py \
+            tests/unit/test_monitor.py \
+            tests/unit/test_optimizer.py \
+            tests/unit/test_session_predictor.py \
+            tests/unit/test_theta_gamma.py \
+            tests/unit/test_washout.py \
+            tests/unit/test_evs_scorer.py \
             tests/integration/test_evs_websocket_runtime.py \
+            tests/integration/test_scpn_bridge_runtime.py \
             tests/integration/test_ws_scpn.py \
+            tests/integration/test_ssgf_routes.py \
             tests/integration/test_ws_ssgf.py -q --timeout=90
+          coverage report --include='src/fluctara/api/v1/biometrics.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/entrainment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/breath_pacer.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/cymatics.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/orchestrator.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/vibrana.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/wellnessai.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/evs.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/scpn.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/scpn/bridge.py' \
+            --show-missing --precision=2 --fail-under=97.5
+          coverage report --include='src/fluctara/api/v1/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
@@ -354,8 +524,10 @@ jobs:
           if-no-files-found: error
       - name: Run full suite against the Rust extension
         # Keep the complete production-configuration suite intact even though
-        # EVS, SCPN and SSGF also run above for their explicit coverage gates. A
-        # narrow or excluded subset previously let Rust call-site defects ship.
+        # biometrics, entrainment and the explicitly ratcheted WebSocket
+        # surfaces also run above for their coverage gates. A narrow or
+        # excluded subset previously let
+        # Rust call-site defects ship.
         run: |
           . .venv/bin/activate
           pytest tests/ --tb=short -q --timeout=30

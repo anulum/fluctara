@@ -237,8 +237,7 @@ def _recent_features(suite: WellnessAI, user_id: str) -> tuple[dict[str, float],
     recent_features: dict[str, float] = {}
     for m in {p.metric for p in pts}:
         vals = [p.value for p in pts if p.metric == m]
-        if vals:
-            recent_features[m] = vals[-1]
+        recent_features[m] = vals[-1]
     return recent_features, len(pts)
 
 

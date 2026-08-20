@@ -20,34 +20,24 @@ rejected before any action is processed.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-import fluctara.ws.breath_pacer as breath_pacer_ws
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _APP = create_app()
+_CLIENT = TestClient(_APP)
 _ALICE = create_token("alice", _AUTH_SECRET)
 _MALLORY = create_token("mallory", _AUTH_SECRET)
 _RR = [810, 790, 820, 800, 805, 795, 815, 785, 825, 805]
 
 
-@pytest.fixture(autouse=True)
-def _reset_native_engine() -> Iterator[None]:
-    """The engine is a module-global singleton; drop it so each test starts with
-    an empty session/test store and coverage is order-independent."""
-    breath_pacer_ws._engine = None
-    yield
-    breath_pacer_ws._engine = None
-
-
 def _op(token: str, session_id: str, action: str, **extra: object) -> dict[str, Any]:
-    with TestClient(_APP).websocket_connect(f"/ws/breath-pacer/{session_id}?token={token}") as ws:
+    with _CLIENT.websocket_connect(f"/ws/breath-pacer/{session_id}?token={token}") as ws:
         ws.send_json({"action": action, **extra})
         return cast("dict[Any, Any]", ws.receive_json())
 
@@ -146,7 +136,7 @@ class TestNativeGuard:
     def test_socket_without_token_is_rejected(self) -> None:
         with (
             pytest.raises(WebSocketDisconnect),
-            TestClient(_APP).websocket_connect("/ws/breath-pacer/seed") as ws,
+            _CLIENT.websocket_connect("/ws/breath-pacer/seed") as ws,
         ):
             ws.send_json({"action": "phase"})
             ws.receive_json()

@@ -68,6 +68,8 @@ def test_create_telehealth_session() -> None:
     assert s.session_id
     assert s.status == "scheduled"
     assert "telehealth.fluctara.io" in s.video_room_url
+    assert eng.get_session(s.session_id) is s
+    assert eng.get_session("nonexistent") is None
 
 
 def test_start_telehealth() -> None:

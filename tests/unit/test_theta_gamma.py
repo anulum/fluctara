@@ -7,23 +7,15 @@
 # Fluctara — Test Theta-Gamma Coupling
 """Tests for theta-gamma phase-amplitude coupling.
 
-Covers the numpy PAC measurement (mean-vector-length modulation index over a
-synthetic theta-modulated-gamma signal) and its Rust delegation contract, the
-coupling-mode configuration table and the copy-returning ``get_config`` lookup.
-The pure-Python path runs because ``fluctara_engine`` ships no ``py_measure_pac``
-in this build.
-
-Relocated from the dissolved test_protocols_extended.py bucket (the only cover
-of this module — there was no test_theta_gamma.py) and extended to the reachable
-ceiling (the Rust-import success block stays uncovered without a compiled build).
+Covers PAC measurement over a synthetic theta-modulated-gamma signal in both the
+compiled and NumPy runtimes, plus the coupling-mode configuration table and the
+copy-returning ``get_config`` lookup.
 """
 
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
-import fluctara.protocols.theta_gamma as tg_mod
 from fluctara.protocols.theta_gamma import (
     CONFIGS,
     CouplingMode,
@@ -33,7 +25,7 @@ from fluctara.protocols.theta_gamma import (
 )
 
 
-def test_pac_synthetic_numpy_path() -> None:
+def test_pac_synthetic_signal_contract() -> None:
     sr = 256.0
     t = np.arange(0, 2, 1 / sr)
     theta = np.sin(2 * np.pi * 6 * t)
@@ -46,24 +38,6 @@ def test_pac_synthetic_numpy_path() -> None:
     assert 0.0 <= result.coupling_strength <= 1.0
     assert result.theta_power >= 0
     assert result.gamma_power >= 0
-
-
-def test_measure_pac_delegates_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
-    # With the Rust engine present the measurement is delegated to py_measure_pac;
-    # force _HAS_RUST and inject a stand-in that pins the returned tuple mapping.
-    monkeypatch.setattr(tg_mod, "_HAS_RUST", True)
-    monkeypatch.setattr(
-        tg_mod,
-        "_rust_measure_pac",
-        lambda data, sr, tb, gb: (0.5, 1.2, 0.9, 3.0, 4.0),
-        raising=False,
-    )
-    result = measure_pac(np.zeros(256), 256.0)
-    assert result.modulation_index == 0.5
-    assert result.preferred_phase == 1.2
-    assert result.coupling_strength == 0.9
-    assert result.theta_power == 3.0
-    assert result.gamma_power == 4.0
 
 
 def test_coupling_configs_defined() -> None:

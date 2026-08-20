@@ -50,14 +50,17 @@ OperatorId = Annotated[str, Depends(require_operator)]
 Store = Annotated[ProgrammeStore, Depends(_store)]
 
 
-def _raise_store_error(exc: Exception) -> NoReturn:
+ProgrammeStoreError = ProgrammeNotFoundError | ProgrammeConflictError | ProgrammeTransitionError
+
+
+def _raise_store_error(exc: ProgrammeStoreError) -> NoReturn:
     if isinstance(exc, ProgrammeNotFoundError):
-        raise HTTPException(status_code=404, detail=str(exc)) from None
-    if isinstance(exc, ProgrammeConflictError):
-        raise HTTPException(status_code=409, detail=str(exc)) from None
-    if isinstance(exc, ProgrammeTransitionError):
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    raise exc
+        status_code = 404
+    elif isinstance(exc, ProgrammeConflictError):
+        status_code = 409
+    else:
+        status_code = 422
+    raise HTTPException(status_code=status_code, detail=str(exc)) from None
 
 
 @router.post("", response_model=Programme, status_code=201)

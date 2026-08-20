@@ -193,6 +193,30 @@ def test_stale_revision_invalid_transition_and_key_reuse_fail_closed(
         },
     )
     assert invalid.status_code == 422
+
+    withdrawn = alice.post(
+        f"{API}/{programme_id}/versions/1.0.0/transitions",
+        json={
+            "idempotency_key": "programme.transition.withdraw.route.1",
+            "expected_revision": 2,
+            "target": "withdrawn",
+            "reason": "retired before publication",
+        },
+    )
+    assert withdrawn.status_code == 200
+    assert withdrawn.json()["lifecycle"] == "withdrawn"
+    restart = alice.post(
+        f"{API}/{programme_id}/versions/1.0.0/transitions",
+        json={
+            "idempotency_key": "programme.transition.restart.route.1",
+            "expected_revision": 3,
+            "target": "active",
+            "reason": "withdrawn versions remain immutable",
+        },
+    )
+    assert restart.status_code == 422
+    assert restart.json()["detail"] == "transition withdrawn->active is not allowed"
+
     reused = dict(examples["programme_create"])
     reused["title"] = "Changed title"
     assert alice.post(API, json=reused).status_code == 409

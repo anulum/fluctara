@@ -31,6 +31,10 @@ def test_select_carrier_gamma() -> None:
     assert select_optimal_carrier(35.0) == 340.0
 
 
+def test_select_carrier_delta() -> None:
+    assert select_optimal_carrier(2.0) == 300.0
+
+
 def test_select_carrier_theta() -> None:
     assert select_optimal_carrier(6.0) == 250.0
 
@@ -49,6 +53,14 @@ def test_validate_carrier_too_low() -> None:
     valid, warnings = validate_carrier_beat(50.0, 10.0)
     assert valid is False
     assert len(warnings) > 0
+
+
+def test_validate_carrier_too_high() -> None:
+    valid, warnings = validate_carrier_beat(1_200.0, 10.0)
+
+    assert valid is False
+    assert any("above maximum" in warning for warning in warnings)
+    assert any("outside optimal range" in warning for warning in warnings)
 
 
 def test_validate_beat_too_high() -> None:

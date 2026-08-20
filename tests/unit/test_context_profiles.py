@@ -461,6 +461,15 @@ def test_store_requires_encryption_key(tmp_path: Path, monkeypatch: pytest.Monke
         ContextProfileStore(Session(engine), now=lambda: NOW).append("owner", _request())
 
 
+def test_field_deletion_contract_rejects_duplicate_targets() -> None:
+    with pytest.raises(ValidationError, match="field_ids must be unique"):
+        ContextFieldDeletionRequest(
+            idempotency_key="duplicate-delete-target",
+            expected_revision=1,
+            field_ids=("CTX-SELF-REPORT", "CTX-SELF-REPORT"),
+        )
+
+
 def test_selective_deletion_redacts_context_history_and_survives_replay(
     context_store: tuple[ContextProfileStore, Session],
 ) -> None:

@@ -67,6 +67,28 @@ def test_stop_halts_callbacks() -> None:
     assert not dev.is_running
 
 
+def test_start_is_idempotent_while_device_is_running() -> None:
+    dev = SyntheticDevice()
+    first_callback: list[dict[str, object]] = []
+    second_callback: list[dict[str, object]] = []
+
+    dev.start(first_callback.append)
+    dev.start(second_callback.append)
+    time.sleep(0.15)
+    dev.stop()
+
+    assert first_callback
+    assert second_callback == []
+
+
+def test_stop_before_start_is_safe() -> None:
+    dev = SyntheticDevice()
+
+    dev.stop()
+
+    assert not dev.is_running
+
+
 def test_hr_intervals_near_expected() -> None:
     bpm = 72.0
     cfg = SyntheticHRConfig(bpm=bpm, rr_variability_ms=5.0)
@@ -83,13 +105,12 @@ def test_hr_intervals_near_expected() -> None:
 
 
 def test_hr_variability_matches_config() -> None:
-    cfg = SyntheticHRConfig(bpm=60.0, rr_variability_ms=30.0)
+    cfg = SyntheticHRConfig(bpm=180.0, rr_variability_ms=30.0)
     dev = SyntheticDevice(eeg_config=None, hr_config=cfg)
     rr_values: list[float] = []
     dev.start(lambda d: rr_values.append(d["hr_rr_ms"]) if "hr_rr_ms" in d else None)
-    time.sleep(3.0)
+    time.sleep(1.6)
     dev.stop()
 
-    if len(rr_values) >= 3:
-        std = np.std(rr_values)
-        assert std > 1.0
+    assert len(rr_values) >= 3
+    assert np.std(rr_values) > 1.0

@@ -9,6 +9,9 @@
 
 from __future__ import annotations
 
+import sqlite3
+from pathlib import Path
+
 from fluctara.platform.auth import hash_refresh, new_refresh_token
 from fluctara.platform.refresh_store import RefreshTokenStore
 
@@ -61,6 +64,23 @@ def test_reuse_of_a_rotated_token_revokes_the_whole_family() -> None:
 
 def test_rotate_unknown_token_returns_none() -> None:
     assert _store().rotate(new_refresh_token(), new_refresh_token()) is None
+
+
+def test_expired_token_cannot_rotate(tmp_path: Path) -> None:
+    db_path = tmp_path / "auth.db"
+    store = RefreshTokenStore(db_path)
+    old = new_refresh_token()
+    replacement = new_refresh_token()
+    store.issue("u1", old)
+
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE refresh_tokens SET expires_at = 0 WHERE token_hash = ?",
+            (hash_refresh(old),),
+        )
+
+    assert store.rotate(old, replacement) is None
+    assert not store.is_active(replacement)
 
 
 def test_revoke_single_session() -> None:

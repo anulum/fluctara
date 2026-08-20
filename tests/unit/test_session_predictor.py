@@ -12,20 +12,15 @@ updates and confidence growth, grade assignment across the A–F range including
 the low-EVS ``F`` floor, feature-importance and rationale population, and
 ``extract_features`` from history — the trend slope, the empty-history default,
 timezone-aware/naive ``created_at`` mismatches in both directions, a datetime
-(non-string) ``created_at``, and the unparseable-date fallback. The forced
-NumPy fallback is the default path; the ``_HAS_RUST`` predict/update delegation
-is pinned with stand-ins so the Rust dispatch contract is exercised without the
-compiled engine. The engine is pure in-memory learning with no external ML
-library.
+(non-string) ``created_at``, and the unparseable-date fallback. CI runs this
+same public predictor/update contract with and without the compiled engine.
+The engine is pure in-memory learning with no external ML library.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
-import fluctara.intelligence.session_predictor as sp_module
 from fluctara.intelligence.session_predictor import (
     SessionFeatures,
     SessionPredictor,
@@ -210,35 +205,3 @@ class TestGradeFloorAndExtractEdges:
         ]
         features = SessionPredictor.extract_features(history, "gamma", session_time=now)
         assert 4.5 < features.days_since_last_session < 5.5
-
-
-class TestRustDelegation:
-    """Pin the ``_HAS_RUST`` predict/update dispatch without the compiled engine."""
-
-    def test_predict_uses_rust_when_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(sp_module, "_HAS_RUST", True)
-        monkeypatch.setattr(
-            sp_module,
-            "_rust_predict",
-            lambda vals, weights, intercept: 88.0,
-            raising=False,
-        )
-        pred = SessionPredictor()
-        result = pred.predict(SessionFeatures())
-        assert result.predicted_evs == 88.0
-        assert result.predicted_grade == "A"
-
-    def test_update_uses_rust_when_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(sp_module, "_HAS_RUST", True)
-        monkeypatch.setattr(
-            sp_module,
-            "_rust_grad",
-            lambda old_weights, vals, error, lr: [42.0] * len(old_weights),
-            raising=False,
-        )
-        pred = SessionPredictor()
-        pred.update(SessionFeatures(user_session_count=10), actual_evs=90.0)
-        weights = pred.get_weights()
-        # Every non-intercept weight was replaced by the Rust stand-in's value.
-        assert weights["avg_prior_evs"] == 42.0
-        assert weights["user_session_count"] == 42.0

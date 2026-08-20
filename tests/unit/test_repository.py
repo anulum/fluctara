@@ -62,6 +62,19 @@ def test_delete(db: Session) -> None:
     assert repo.get(user.id) is None
 
 
+def test_update_persists_changes(db: Session) -> None:
+    repo = UserRepository(db)
+    user = repo.create(User(email="update@t.com", display_name="Before", password_hash="h"))
+
+    user.display_name = "After"
+    updated = repo.update(user)
+
+    assert updated is user
+    found = repo.get(user.id)
+    assert found is not None
+    assert found.display_name == "After"
+
+
 def test_failed_commit_rolls_back_and_keeps_session_usable(db: Session) -> None:
     from sqlalchemy.exc import IntegrityError
 

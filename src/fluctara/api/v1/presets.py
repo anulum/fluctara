@@ -12,9 +12,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.platform.orm_presets import ORMPresetLibrary
@@ -25,13 +26,6 @@ router = APIRouter(prefix="/api/v1/presets", tags=["presets"])
 
 def _mgr(db: Session = Depends(get_db)) -> ORMPresetLibrary:
     return ORMPresetLibrary(db)
-
-
-def _user_id(request: Request) -> str:
-    uid: str | None = getattr(request.state, "user_id", None)
-    if not uid:
-        raise HTTPException(401, "Authentication required")
-    return uid
 
 
 class CreatePresetRequest(BaseModel):
@@ -50,7 +44,7 @@ class CreatePresetRequest(BaseModel):
 def list_presets(
     category: str | None = None,
     mgr: ORMPresetLibrary = Depends(_mgr),
-    uid: str = Depends(_user_id),
+    uid: str = Depends(get_current_user_id),
 ) -> Any:
     """Return every preset owned by the caller."""
     cat = PresetCategory(category) if category else None
@@ -67,7 +61,7 @@ def list_builtin(mgr: ORMPresetLibrary = Depends(_mgr)) -> Any:
 def get_preset(
     preset_id: str,
     mgr: ORMPresetLibrary = Depends(_mgr),
-    uid: str = Depends(_user_id),
+    uid: str = Depends(get_current_user_id),
 ) -> Any:
     """Fetch one preset by id (404 if missing or not owned)."""
     p = mgr.get_preset(preset_id, user_id=uid)
@@ -81,7 +75,7 @@ def create_preset(
     req: CreatePresetRequest,
     db: Session = Depends(get_db),
     mgr: ORMPresetLibrary = Depends(_mgr),
-    uid: str = Depends(_user_id),
+    uid: str = Depends(get_current_user_id),
 ) -> Any:
     """Save a new preset for the caller."""
     # Anchor the auth-store user in the ORM database so the preset's foreign
@@ -105,7 +99,7 @@ def create_preset(
 def delete_preset(
     preset_id: str,
     mgr: ORMPresetLibrary = Depends(_mgr),
-    uid: str = Depends(_user_id),
+    uid: str = Depends(get_current_user_id),
 ) -> Any:
     """Delete one of the caller's presets."""
     if not mgr.delete_user_preset(preset_id, user_id=uid):
@@ -115,7 +109,9 @@ def delete_preset(
 
 @router.get("/search/{query}", summary="Search presets")
 def search_presets(
-    query: str, mgr: ORMPresetLibrary = Depends(_mgr), uid: str = Depends(_user_id)
+    query: str,
+    mgr: ORMPresetLibrary = Depends(_mgr),
+    uid: str = Depends(get_current_user_id),
 ) -> Any:
     """Full-text search across the caller's presets."""
     return {"results": [asdict(p) for p in mgr.search(query, user_id=uid)]}

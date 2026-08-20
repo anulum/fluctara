@@ -665,6 +665,14 @@ def test_invalid_webauthn_configuration_fails_closed(
         load_config()
 
 
+def test_webauthn_origin_with_a_path_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "example.test")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://example.test/login")
+
+    with pytest.raises(RuntimeError, match="absolute origin"):
+        load_config()
+
+
 def test_webauthn_configuration_defaults_and_subdomain_origin(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

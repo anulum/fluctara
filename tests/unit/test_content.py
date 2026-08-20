@@ -25,6 +25,13 @@ def test_list_content_by_category() -> None:
     assert len(sleep) >= 2
 
 
+def test_list_content_by_difficulty() -> None:
+    beginner = ContentLibrary().list_content(difficulty="beginner")
+
+    assert beginner
+    assert all(item["difficulty"] == "beginner" for item in beginner)
+
+
 def test_list_content_featured() -> None:
     lib = ContentLibrary()
     featured = lib.list_content(featured=True)
@@ -72,6 +79,14 @@ def test_record_play() -> None:
     assert result["recorded"] is True
     item_after = lib.get_content("focus-deep-work-001")
     assert must(item_after)["play_count"] == old_count + 1
+
+
+def test_record_play_preserves_history_for_retired_content() -> None:
+    lib = ContentLibrary()
+
+    assert lib.record_play("u1", "retired-content") == {"recorded": True}
+    assert lib.get_history("u1")[0]["content_id"] == "retired-content"
+    assert lib.get_recommendations("u1")
 
 
 def test_get_history() -> None:
@@ -138,6 +153,9 @@ def test_add_to_playlist() -> None:
     result = lib.add_to_playlist(pl["playlist_id"], "focus-deep-work-001")
     assert result is not None
     assert "focus-deep-work-001" in result["content_ids"]
+    unchanged = lib.add_to_playlist(pl["playlist_id"], "focus-deep-work-001")
+    assert unchanged is not None
+    assert unchanged["content_ids"] == ["focus-deep-work-001"]
     assert lib.add_to_playlist("nonexistent", "x") is None
 
 

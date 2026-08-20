@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -153,6 +154,10 @@ async def breath_pacer_compat_stream(ws: WebSocket, session_id: str) -> None:
                     "user_id": user_id,
                 }
             )
-            await asyncio.sleep(0.05)
+            # The stream has no client commands, but it must still consume the
+            # ASGI disconnect frame. A bounded receive keeps the 20 Hz cadence
+            # while letting the server release a closed socket immediately.
+            with suppress(TimeoutError):
+                await asyncio.wait_for(ws.receive_text(), timeout=0.05)
     except WebSocketDisconnect:
         pass

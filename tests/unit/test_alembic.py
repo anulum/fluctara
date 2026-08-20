@@ -141,12 +141,22 @@ def test_questionnaire_session_fk_dropped_but_user_fk_kept() -> None:
         }
         indexes = {r[1] for r in conn.execute(text("PRAGMA index_list(questionnaire_responses)"))}
     engine.dispose()
+
+    command.downgrade(cfg, "f6a7b8c9d0e1")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        restored = {
+            (row[2], row[3], row[4], row[6])
+            for row in conn.execute(text("PRAGMA foreign_key_list(questionnaire_responses)"))
+        }
+    engine.dispose()
     with contextlib.suppress(OSError):
         os.unlink(db_path)
 
     assert before == {"ent_sessions", "users"}
     assert after == {"users"}  # ent_sessions FK gone, user_id FK retained
     assert "ix_qr_session" in indexes  # the session_id index survives the rebuild
+    assert ("ent_sessions", "session_id", "id", "SET NULL") in restored
 
 
 def test_qualification_registry_migration_is_reversible() -> None:

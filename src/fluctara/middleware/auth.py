@@ -41,6 +41,7 @@ EXEMPT_PREFIXES = (
     "/api/v1/billing/webhook",
     "/api/v1/entrainment/protocols",
     "/api/v1/entrainment/bands",
+    "/api/v1/entrainment/classify",
     "/api/v1/membership/tiers",
     "/api/v1/onboarding/goals",
     "/api/v1/onboarding/contraindications",

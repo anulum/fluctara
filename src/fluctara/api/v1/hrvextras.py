@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -77,9 +77,7 @@ def _build_report(samples: list[HRVPairInput], user_id: str) -> dict[str, Any]:
         )
 
     report = correlator.analyze(user_id)
-    if report is None:
-        raise HTTPException(status_code=422, detail="At least three aligned samples are required")
-    return _report_payload(report)
+    return _report_payload(cast("HRVGeomagReport", report))
 
 
 def _recommendation(report: dict[str, Any], solar_wind_speed: float) -> dict[str, Any]:

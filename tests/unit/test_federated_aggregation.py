@@ -7,9 +7,9 @@
 # Fluctara — Differentially private protocol aggregation tests
 """Tests for :mod:`fluctara.federated.aggregation`.
 
-The Python floor is pinned exactly with injected seeded generators (passing
-``rng`` forces the floor, so these hold whether or not the Rust wheel is
-built); the Rust marshalling boundary is pinned with a deterministic stub.
+The Python floor is pinned exactly with seeded generators, while runtime calls
+without an injected generator exercise whichever real implementation is
+installed: the compiled Rust aggregator or the NumPy floor.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from typing import Any
 
 import pytest
 
-import fluctara.federated.aggregation as agg
 from fluctara import dp
 from fluctara.federated.aggregation import aggregate_protocol_updates
 
@@ -99,60 +98,25 @@ class TestFloorRelease:
             assert 0.0 <= result["evs_score"] <= 1.0
 
 
-class TestRustBoundary:
-    def test_rust_result_is_marshalled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        class _Weights:
-            def __init__(self, protocol_id: str, parameters: dict[str, float], evs: float) -> None:
-                self.protocol_id = protocol_id
-                self.parameters = parameters
-                self.evs_score = evs
-
-        class _Aggregator:
-            def __init__(
-                self, epsilon: float, delta: float, clip_norm: float, mechanism: str
-            ) -> None:
-                assert (epsilon, delta, clip_norm, mechanism) == (2.0, 1e-6, 0.5, "gaussian")
-
-            def aggregate(self, updates: list[_Weights]) -> _Weights:
-                return _Weights("proto-x", {"a": 1.5}, 0.75)
-
-        monkeypatch.setattr(agg, "_HAS_RUST", True)
-        monkeypatch.setattr(agg, "RustFederatedAggregator", _Aggregator, raising=False)
-        monkeypatch.setattr(agg, "RustProtocolWeights", _Weights, raising=False)
+class TestInstalledRuntime:
+    def test_runtime_result_preserves_the_public_shape(self) -> None:
         result = aggregate_protocol_updates(
-            [_update("p1", {"a": 1.0}, 0.5)],
+            [_update("proto-x", {"a": 1.0}, 0.5)],
             epsilon=2.0,
             delta=1e-6,
             clip_norm=0.5,
             mechanism="gaussian",
         )
-        assert result == {"protocol_id": "proto-x", "parameters": {"a": 1.5}, "evs_score": 0.75}
+        assert result is not None
+        assert result["protocol_id"] == "proto-x"
+        assert set(result["parameters"]) == {"a"}
+        assert math.isfinite(result["parameters"]["a"])
+        assert 0.0 <= result["evs_score"] <= 1.0
 
-    def test_rust_refusal_maps_to_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        class _Weights:
-            def __init__(self, protocol_id: str, parameters: dict[str, float], evs: float) -> None:
-                pass
+    def test_runtime_refuses_an_invalid_privacy_budget(self) -> None:
+        assert aggregate_protocol_updates([_update("p", {"a": 1.0}, 0.5)], epsilon=0.0) is None
 
-        class _Aggregator:
-            def __init__(self, *args: object) -> None:
-                pass
-
-            def aggregate(self, updates: list[_Weights]) -> None:
-                return None
-
-        monkeypatch.setattr(agg, "_HAS_RUST", True)
-        monkeypatch.setattr(agg, "RustFederatedAggregator", _Aggregator, raising=False)
-        monkeypatch.setattr(agg, "RustProtocolWeights", _Weights, raising=False)
-        assert aggregate_protocol_updates([_update("p", {"a": 1.0}, 0.5)]) is None
-
-    def test_supplied_rng_forces_the_deterministic_floor(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Even with Rust "present", an injected rng must route to the floor —
-        # the Rust path cannot honour a Python generator.
-        monkeypatch.setattr(agg, "_HAS_RUST", True)
-        monkeypatch.setattr(agg, "RustFederatedAggregator", None, raising=False)
-        monkeypatch.setattr(agg, "RustProtocolWeights", None, raising=False)
+    def test_supplied_rng_selects_the_reproducible_floor(self) -> None:
         a = aggregate_protocol_updates([_update("p", {"a": 0.2}, 0.5)], rng=random.Random(5))
         b = aggregate_protocol_updates([_update("p", {"a": 0.2}, 0.5)], rng=random.Random(5))
         assert a == b

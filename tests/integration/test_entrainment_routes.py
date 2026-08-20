@@ -54,6 +54,14 @@ def test_classify_frequency() -> None:
     assert r.json()["band"] == "alpha"
 
 
+def test_classify_frequency_does_not_require_session_authentication() -> None:
+    with TestClient(create_app()) as client:
+        response = client.post("/api/v1/entrainment/classify", json={"hz": 10.0})
+
+    assert response.status_code == 200
+    assert response.json() == {"hz": 10.0, "band": "alpha"}
+
+
 def test_classify_out_of_range() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/entrainment/classify", json={"hz": 150.0})
@@ -121,39 +129,81 @@ def test_invalid_protocol() -> None:
     assert r.status_code == 400
 
 
-def test_protocols_returns_503_without_rust(monkeypatch: pytest.MonkeyPatch) -> None:
-    """503 from ``/protocols`` when the native engine is absent — real fault injection.
-
-    ``list_protocols`` delegates to :mod:`fluctara.entrainment.runner`, whose
-    ``_require_rust`` raises a genuine ``RuntimeError`` whenever ``_HAS_RUST`` is
-    False — the real state on any host where the native extension was never built.
-    Flipping the real feature-detection flag reproduces that deployment exactly and
-    drives the production 503 handler with no fake objects (no mock stands in for the
-    engine; the error is the module's own).
-    """
+def test_restarting_the_same_protocol_preserves_the_real_session() -> None:
     client = _fresh_client()
-    monkeypatch.setattr("fluctara.entrainment.runner._HAS_RUST", False)
-    r = client.get("/api/v1/entrainment/protocols")
-    assert r.status_code == 503
-    assert r.json()["detail"] == "Rust engine not available"
+    session_id = "same-protocol-restart"
+    body = {"protocol_id": "instant_calm", "session_id": session_id}
+    assert client.post("/api/v1/entrainment/start", json=body).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/entrainment/tick",
+            json={"session_id": session_id, "dt_s": 5.0},
+        ).status_code
+        == 200
+    )
+    restarted = client.post("/api/v1/entrainment/start", json=body)
+    snapshot = client.get(f"/api/v1/entrainment/snapshot/{session_id}")
+
+    assert restarted.status_code == 200
+    assert snapshot.json()["snapshot"]["session_elapsed_s"] == pytest.approx(5.0)
 
 
-def test_bands_returns_503_without_rust(monkeypatch: pytest.MonkeyPatch) -> None:
-    """503 from ``/bands`` when the native engine is unavailable (real flag flip)."""
+def test_restarting_with_a_different_protocol_replaces_the_real_session() -> None:
     client = _fresh_client()
-    monkeypatch.setattr("fluctara.entrainment.runner._HAS_RUST", False)
-    r = client.get("/api/v1/entrainment/bands")
-    assert r.status_code == 503
-    assert r.json()["detail"] == "Rust engine not available"
+    session_id = "different-protocol-restart"
+    assert (
+        client.post(
+            "/api/v1/entrainment/start",
+            json={"protocol_id": "instant_calm", "session_id": session_id},
+        ).status_code
+        == 200
+    )
+    restarted = client.post(
+        "/api/v1/entrainment/start",
+        json={"protocol_id": "deep_focus", "session_id": session_id},
+    )
+
+    assert restarted.status_code == 200
+    assert restarted.json()["protocol_id"] == "deep_focus"
 
 
-def test_classify_returns_503_without_rust(monkeypatch: pytest.MonkeyPatch) -> None:
-    """503 from ``/classify`` when the native engine is unavailable (real flag flip)."""
+def test_tick_returns_not_found_for_a_missing_session() -> None:
     client = _fresh_client()
-    monkeypatch.setattr("fluctara.entrainment.runner._HAS_RUST", False)
-    r = client.post("/api/v1/entrainment/classify", json={"hz": 10.0})
-    assert r.status_code == 503
-    assert r.json()["detail"] == "Rust engine not available"
+    response = client.post(
+        "/api/v1/entrainment/tick",
+        json={"session_id": "missing-tick", "dt_s": 1.0},
+    )
+    assert response.status_code == 404
+
+
+def test_snapshot_returns_not_found_for_a_missing_session() -> None:
+    client = _fresh_client()
+    response = client.get("/api/v1/entrainment/snapshot/missing-snapshot")
+    assert response.status_code == 404
+
+
+def test_target_returns_not_found_for_a_missing_session() -> None:
+    client = _fresh_client()
+    response = client.get("/api/v1/entrainment/target/missing-target")
+    assert response.status_code == 404
+
+
+def test_pause_returns_not_found_for_a_missing_session() -> None:
+    client = _fresh_client()
+    response = client.post("/api/v1/entrainment/pause/missing-pause")
+    assert response.status_code == 404
+
+
+def test_resume_returns_not_found_for_a_missing_session() -> None:
+    client = _fresh_client()
+    response = client.post("/api/v1/entrainment/resume/missing-resume")
+    assert response.status_code == 404
+
+
+def test_stop_returns_not_found_for_a_missing_session() -> None:
+    client = _fresh_client()
+    response = client.post("/api/v1/entrainment/stop/missing-stop")
+    assert response.status_code == 404
 
 
 def test_snapshot_none_for_idle_engine() -> None:

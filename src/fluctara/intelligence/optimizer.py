@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -93,6 +93,7 @@ class UCBOptimizer:
         self._counts: dict[int, int] = defaultdict(int)
         self._rewards: dict[int, float] = defaultdict(float)
         self._total = 0
+        self._pending: deque[int] = deque()
         # Honest phase of the last suggestion: "exploration" while still
         # gathering outcomes (random / unvisited arms) vs "ucb" once every arm
         # has data and the upper-confidence-bound acquisition drives the choice.
@@ -102,12 +103,15 @@ class UCBOptimizer:
         self._total += 1
         if self._total <= self._n:
             self.last_phase = "exploration"
-            return _random_params()
+            params = _random_params()
+            self._pending.append(_params_to_index(params, self._n))
+            return params
 
         # Check for unvisited arms first
         for i in range(self._n):
             if self._counts[i] == 0:
                 self.last_phase = "exploration"
+                self._pending.append(i)
                 return _indexed_params(i, self._n)
 
         self.last_phase = "ucb"
@@ -121,10 +125,15 @@ class UCBOptimizer:
                 ucb = avg + math.sqrt(2 * math.log(self._total) / self._counts[i])
                 if ucb > best_ucb:
                     best_ucb, best_idx = ucb, i
+        self._pending.append(best_idx)
         return _indexed_params(best_idx, self._n)
 
     def update(self, params: dict[str, float], reward: float) -> None:
-        idx = _params_to_index(params, self._n)
+        # The caller may transform or round the delivered parameters after the
+        # arm is selected (ProtocolOptimizer applies user intensity). Attribute
+        # outcomes to the actual suggested arm, in request order, rather than
+        # hashing the transformed response into a different arm.
+        idx = self._pending.popleft() if self._pending else _params_to_index(params, self._n)
         self._counts[idx] += 1
         self._rewards[idx] += reward
 
@@ -214,11 +223,11 @@ class ProtocolOptimizer:
         next_state: npt.NDArray[np.floating[Any]] | None = None,
     ) -> None:
         key = f"{user_id}:{goal.value}"
+        profile = self.get_profile(user_id)
         if key in self._ucb:
             self._ucb[key].update(params, reward)
         if biometric_state is not None and next_state is not None:
             self._qtable.update(biometric_state, params, reward, next_state)
-        profile = self.get_profile(user_id)
         profile.session_count += 1
         if reward > profile.best_score:
             profile.best_score = reward

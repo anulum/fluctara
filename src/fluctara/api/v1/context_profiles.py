@@ -52,16 +52,19 @@ def _store(db: Database) -> ContextProfileStore:
 ContextStore = Annotated[ContextProfileStore, Depends(_store)]
 
 
-def _raise_store_error(exc: Exception) -> NoReturn:
+ContextStoreError = ContextNotFoundError | ContextConflictError | ContextPolicyError
+
+
+def _raise_store_error(exc: ContextStoreError) -> NoReturn:
     """Translate domain failures into stable HTTP status codes."""
 
     if isinstance(exc, ContextNotFoundError):
-        raise HTTPException(404, str(exc)) from None
-    if isinstance(exc, ContextConflictError):
-        raise HTTPException(409, str(exc)) from None
-    if isinstance(exc, ContextPolicyError):
-        raise HTTPException(422, str(exc)) from None
-    raise exc
+        status_code = 404
+    elif isinstance(exc, ContextConflictError):
+        status_code = 409
+    else:
+        status_code = 422
+    raise HTTPException(status_code, str(exc)) from None
 
 
 def _require_purposes(

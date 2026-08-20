@@ -13,13 +13,13 @@ import base64
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
-import fluctara.ws.orchestrator as ws_orch_mod
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.sessions.orchestrator import SessionOrchestrator
 
 _token = None
+_client = None
 
 
 def _ws_url(path: str) -> str:
@@ -30,13 +30,18 @@ def _ws_url(path: str) -> str:
 
 
 def _fresh_client() -> TestClient:
-    global _token
-    ws_orch_mod._orchestrator = SessionOrchestrator()
-    c = TestClient(create_app())
+    global _client, _token
+    if _client is None:
+        _client = TestClient(create_app())
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)
-    c.headers["Authorization"] = f"Bearer {_token}"
-    return c
+    _client.headers["Authorization"] = f"Bearer {_token}"
+    with _client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        ws.send_json({"action": "status"})
+        if ws.receive_json()["state"] != "idle":
+            ws.send_json({"action": "abort"})
+            assert ws.receive_json()["type"] == "session_aborted"
+    return _client
 
 
 def test_ws_status() -> None:
@@ -48,16 +53,27 @@ def test_ws_status() -> None:
         assert resp["state"] == "idle"
 
 
+def test_ws_rejects_an_unauthenticated_upgrade() -> None:
+    with (
+        pytest.raises(WebSocketDisconnect) as rejected,
+        _fresh_client().websocket_connect("/ws/orchestrator"),
+    ):
+        pass
+
+    assert rejected.value.code == 1008
+
+
 def test_ws_status_accepts_ed25519_token_through_real_upgrade(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    client = _fresh_client()
     private = Ed25519PrivateKey.generate()
     encoded = base64.urlsafe_b64encode(private.private_bytes_raw()).decode().rstrip("=")
     monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", encoded)
     monkeypatch.setenv("FLUCTARA_TOKEN_SIGNING_KID", "ws-integration")
     token = create_token("ws-ed-user", "not-used-for-ed25519")
 
-    with _fresh_client().websocket_connect(f"/ws/orchestrator?token={token}") as ws:
+    with client.websocket_connect(f"/ws/orchestrator?token={token}") as ws:
         ws.send_json({"action": "status"})
         response = ws.receive_json()
 
@@ -73,6 +89,19 @@ def test_ws_start() -> None:
         assert resp["type"] == "session_started"
         assert resp["state"] == "baseline"
         assert "session_id" in resp
+
+
+def test_ws_start_rejects_a_second_active_session() -> None:
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        ws.send_json({"action": "start", "goal": "relax"})
+        assert ws.receive_json()["type"] == "session_started"
+
+        ws.send_json({"action": "start", "goal": "focus"})
+        rejected = ws.receive_json()
+
+    assert rejected["type"] == "error"
+    assert rejected["msg"] == "Cannot start from state baseline"
 
 
 def test_ws_abort() -> None:
@@ -111,6 +140,15 @@ def test_ws_tick() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "tick_result"
         assert resp["state"] == "baseline"
+
+
+def test_ws_tick_while_idle_reports_the_unchanged_state() -> None:
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        ws.send_json({"action": "tick", "data": {}})
+        resp = ws.receive_json()
+
+    assert resp == {"type": "tick_result", "state": "idle"}
 
 
 def test_ws_start_invalid_goal() -> None:

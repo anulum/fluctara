@@ -17,13 +17,6 @@ dashboard, the user-path compat reads (``/dashboard/{id}``,
 ``/data/{id}/history``, ``/insights/{id}/summary``, ``/patterns/{id}/{metric}``
 — the path id is ignored in favour of the token subject), and the model-info
 descriptor. Restart survival is pinned in ``test_wellnessai_persistence.py``.
-
-Honest ceiling: the ``if vals:`` guard inside ``_recent_features`` (shared by
-``insights_summary`` and ``insights_summary_for_user``) is structurally
-unreachable — the metric set is derived from the very points ``vals``
-re-selects, so ``vals`` is never empty for a metric in that set. The False arc
-of that guard cannot be exercised without fabricating an inconsistent engine
-state; it is left as the documented maximum.
 """
 
 from __future__ import annotations

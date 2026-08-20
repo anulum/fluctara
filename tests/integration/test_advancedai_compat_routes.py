@@ -75,6 +75,43 @@ class TestBiorhythm:
         body = r.json()
         assert body["date"] == "2026-01-01"
 
+    def test_birth_date_is_a_rest_and_critical_cycle_day(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/advanced-ai/biorhythm/set-birthdate",
+            json={"user_id": "cycle-origin", "birth_date": "2000-01-01"},
+        )
+
+        response = client.get(
+            "/api/v3/advanced-ai/biorhythm/cycle-origin",
+            params={"target_date": "2000-01-01"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["optimal_activities"] == ["rest"]
+        assert set(response.json()["critical_days"]) == {
+            "physical",
+            "emotional",
+            "intellectual",
+            "intuitive",
+        }
+
+    def test_high_intuitive_cycle_recommends_meditative_activities(
+        self,
+        client: TestClient,
+    ) -> None:
+        client.post(
+            "/api/v3/advanced-ai/biorhythm/set-birthdate",
+            json={"user_id": "intuitive-cycle", "birth_date": "2000-01-01"},
+        )
+
+        response = client.get(
+            "/api/v3/advanced-ai/biorhythm/intuitive-cycle",
+            params={"target_date": "2000-01-11"},
+        )
+
+        assert response.status_code == 200
+        assert {"meditation", "spiritual_practice"} <= set(response.json()["optimal_activities"])
+
     def test_get_biorhythm_invalid_target(self, client: TestClient) -> None:
         client.post(
             "/api/v3/advanced-ai/biorhythm/set-birthdate",

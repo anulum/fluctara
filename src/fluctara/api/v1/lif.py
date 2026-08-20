@@ -182,11 +182,8 @@ def get_lif_frequency_response(
 ) -> dict[str, Any]:
     """Generate a frequency response curve for the LIF neuron model."""
 
-    if steps == 1:
-        frequencies = [float(min_freq)]
-    else:
-        interval = (max_freq - min_freq) / float(steps - 1)
-        frequencies = [float(min_freq + (interval * idx)) for idx in range(steps)]
+    interval = (max_freq - min_freq) / float(steps - 1)
+    frequencies = [float(min_freq + (interval * idx)) for idx in range(steps)]
 
     neuron = LIFNeuronEntrainment()
     response_curve: list[dict[str, Any]] = []

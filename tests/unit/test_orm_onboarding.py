@@ -47,7 +47,7 @@ class TestORMOnboarding:
     def test_persists_with_all_contraindications(self) -> None:
         db = _db()
         result = process_and_persist_onboarding(
-            _profile(["epilepsy", "heart_condition", "pregnant", "psychiatric_medication"]), db
+            _profile(["psychiatric_medication", "epilepsy", "heart_condition", "pregnant"]), db
         )
         assert result.completed
         row = db.query(Profile).filter(Profile.user_id == "u1").first()
@@ -65,6 +65,20 @@ class TestORMOnboarding:
         assert result.completed
         row = db.query(Profile).filter(Profile.user_id == "u1").first()
         assert must(row).experience_level == ExperienceLevel.BEGINNER.value
+
+    def test_unknown_contraindication_does_not_set_a_profile_flag(self) -> None:
+        db = _db()
+        result = process_and_persist_onboarding(
+            _profile(["not_listed", "epilepsy"]),
+            db,
+        )
+
+        assert result.completed
+        row = db.query(Profile).filter(Profile.user_id == "u1").one()
+        assert row.has_epilepsy is True
+        assert row.has_heart_condition is False
+        assert row.is_pregnant is False
+        assert row.has_psychiatric_condition is False
 
     def test_incomplete_not_persisted(self) -> None:
         db = _db()

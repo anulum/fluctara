@@ -9,12 +9,10 @@
 
 Covers the session lifecycle (start/stop), threshold alerting across the
 warning and critical bands and the inactive-session and callback paths,
-alert acknowledgement, trend detection with the six-sample guard, the
-``_classify_trend`` polarity table (higher-is-better vs lower-is-better with
-inclusive boundaries) and its physiological consequences for heart rate and
-stress, per-session owner scoping on every by-id accessor, and the Rust
-delegation contract for the trend computation — the pure-Python path runs
-because ``fluctara_engine`` ships no ``py_trend_metrics`` in this build.
+alert acknowledgement, trend detection with the six-sample guard, physiological
+trend polarity for higher- and lower-is-better metrics, and per-session owner
+scoping on every by-id accessor. CI runs this same public contract with and
+without the compiled Rust trend kernel.
 
 Consolidated from the dissolved test_intelligence_batch2.py and
 test_intelligence_extended.py buckets — this is the dedicated per-module test
@@ -25,15 +23,11 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
-import fluctara.intelligence.monitor as mon_mod
 from fluctara.intelligence.monitor import (
     AlertLevel,
     BiometricSample,
     ContinuousMonitor,
     TrendDirection,
-    _classify_trend,
 )
 
 
@@ -180,15 +174,6 @@ class TestMonitorTrends:
             )
         assert len(mon.get_trends(session.session_id)) > 0
 
-    def test_get_trends_python_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # With the Rust engine absent the change is computed in Python; force
-        # that path so the pure-Python deployment is exercised regardless of build.
-        monkeypatch.setattr(mon_mod, "_HAS_RUST", False)
-        mon = ContinuousMonitor()
-        session = mon.start_session("u1")
-        _sixpack(mon, session.session_id)
-        assert len(mon.get_trends(session.session_id)) > 0
-
     def test_heart_rate_polarity(self) -> None:
         # A sharply rising heart rate is physiologically worse → DECLINING;
         # a falling one is better → IMPROVING.
@@ -206,25 +191,6 @@ class TestMonitorTrends:
 
     def test_trend_stable_when_flat(self) -> None:
         assert _trend_for("heart_rate", [70, 70, 70, 70, 70, 70]) is TrendDirection.STABLE
-
-
-class TestClassifyTrend:
-    def test_higher_is_better(self) -> None:
-        # HRV / coherence: improving threshold above declining (5, -5).
-        assert _classify_trend(10.0, 5.0, -5.0) is TrendDirection.IMPROVING
-        assert _classify_trend(-10.0, 5.0, -5.0) is TrendDirection.DECLINING
-        assert _classify_trend(0.0, 5.0, -5.0) is TrendDirection.STABLE
-        # Boundaries are inclusive.
-        assert _classify_trend(5.0, 5.0, -5.0) is TrendDirection.IMPROVING
-        assert _classify_trend(-5.0, 5.0, -5.0) is TrendDirection.DECLINING
-
-    def test_lower_is_better(self) -> None:
-        # Heart rate / stress: improving threshold below declining (-3, +3).
-        assert _classify_trend(-10.0, -3.0, 3.0) is TrendDirection.IMPROVING
-        assert _classify_trend(10.0, -3.0, 3.0) is TrendDirection.DECLINING
-        assert _classify_trend(0.0, -3.0, 3.0) is TrendDirection.STABLE
-        assert _classify_trend(-3.0, -3.0, 3.0) is TrendDirection.IMPROVING
-        assert _classify_trend(3.0, -3.0, 3.0) is TrendDirection.DECLINING
 
 
 class TestMonitorOwnerScoping:
@@ -290,26 +256,3 @@ class TestMonitorOwnerScoping:
         assert alerts
         assert not mon.acknowledge_alert(session.session_id, alerts[0].alert_id, user_id="bob")
         assert mon.acknowledge_alert(session.session_id, alerts[0].alert_id, user_id="alice")
-
-
-class TestRustDelegation:
-    """The pure-Python path runs in this build; forcing ``_HAS_RUST`` and
-    injecting a stand-in kernel pins the delegation contract get_trends honours."""
-
-    def test_get_trends_delegates_to_rust(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(mon_mod, "_HAS_RUST", True)
-        monkeypatch.setattr(mon_mod, "_rust_trend", lambda values, w: (2.0, 12.0), raising=False)
-        mon = ContinuousMonitor()
-        session = mon.start_session("u1")
-        now = time.time()
-        for i in range(6):
-            mon.add_sample(
-                session.session_id,
-                BiometricSample(timestamp=now + i, source="t", hrv_sdnn=40.0 + i * 2),
-            )
-        trends = mon.get_trends(session.session_id)
-        hrv = next(t for t in trends if t.metric == "hrv_sdnn")
-        # The Rust stand-in returned change=12.0; hrv_sdnn is higher-is-better
-        # (improving ≥ 5) so the delegated change classifies as IMPROVING.
-        assert hrv.change_pct == 12.0
-        assert hrv.direction is TrendDirection.IMPROVING

@@ -362,6 +362,7 @@ class TestAuthorisation:
 
     def test_presence_list_scoped_to_shared_channels(self) -> None:
         eng = _eng()
+        eng.create_channel("other-team", channel_type="public", creator_id="stranger")
         cid = eng.create_channel("team", channel_type="public", creator_id="a")["channel_id"]
         eng.join_channel(cid, "b")
         for uid in ("a", "b", "stranger"):

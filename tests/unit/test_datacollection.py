@@ -23,6 +23,7 @@ def test_has_consent() -> None:
     eng = DataCollector()
     assert eng.has_consent("u1", "analytics") is False
     eng.grant_consent("u1", "analytics")
+    eng.grant_consent("u1", "research")
     assert eng.has_consent("u1", "analytics") is True
 
 

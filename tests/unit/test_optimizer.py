@@ -10,12 +10,10 @@
 Covers the UCB bandit across the random-exploration, unvisited-arm and UCB1
 acquisition phases with the honest ``last_phase`` reporting; the Q-table's
 explore/empty/learned action branches and its temporal-difference update; the
-``ProtocolOptimizer`` façade — profile creation, the cold-start vs UCB1
-rationale, real-time adaptation and outcome recording with its best-score and
-UCB-key guards; and the Rust delegation contract for ``suggest`` and the
-Q-update, exercised by forcing ``_HAS_RUST`` and injecting stand-in kernels
-(the module runs the pure-Python path because ``fluctara_engine`` ships no
-``py_ucb1_select``/``py_q_update`` in this build).
+``ProtocolOptimizer`` façade — profile creation, the cold-start to UCB1
+transition, real-time adaptation and outcome recording with its best-score and
+UCB-key guards. CI runs the same public contract with and without the compiled
+Rust kernels.
 
 Consolidated from the dissolved test_intelligence_batch2.py and
 test_intelligence_extended.py buckets — this is the dedicated per-module test
@@ -27,32 +25,13 @@ from __future__ import annotations
 import random
 
 import numpy as np
-import pytest
 
-import fluctara.intelligence.optimizer as opt_mod
 from fluctara.intelligence.optimizer import (
-    STATE_BINS,
     OptimizationGoal,
     ProtocolOptimizer,
     QTable,
     UCBOptimizer,
-    _discretize,
-    _params_to_index,
 )
-
-
-def _seed_ucb_phase(n_candidates: int = 1) -> UCBOptimizer:
-    """Return a bandit whose next ``suggest`` runs in the UCB1 phase.
-
-    A single-candidate bandit exits exploration once its only arm has one
-    outcome: after ``suggest``+``update`` the arm is visited, so the following
-    ``suggest`` finds no unvisited arm and switches ``last_phase`` to ``ucb``.
-    This makes the UCB acquisition path deterministically reachable without
-    driving 100 real random rounds.
-    """
-    ucb = UCBOptimizer(n_candidates=n_candidates)
-    ucb.update(ucb.suggest(), reward=0.7)
-    return ucb
 
 
 class TestUCBOptimizer:
@@ -81,17 +60,6 @@ class TestUCBOptimizer:
         opt.suggest()
         assert opt.last_phase == "ucb"
 
-    def test_suggest_ucb_phase_delegates_to_rust(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # With the Rust engine present the UCB1 arm selection is delegated to
-        # py_ucb1_select; force _HAS_RUST and inject a stand-in that pins the
-        # dispatch (arm 0) so the delegation branch is exercised in this build.
-        monkeypatch.setattr(opt_mod, "_HAS_RUST", True)
-        monkeypatch.setattr(opt_mod, "_rust_ucb1", lambda arms, total: 0, raising=False)
-        ucb = _seed_ucb_phase()
-        params = ucb.suggest()
-        assert ucb.last_phase == "ucb"
-        assert "beat_frequency" in params
-
 
 class TestQTable:
     def test_update_does_not_raise(self) -> None:
@@ -101,47 +69,29 @@ class TestQTable:
         action = qt.get_action(s)
         qt.update(s, action, reward=0.8, next_state=ns)
 
-    def test_get_action_explores_below_epsilon(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # random < EXPLORATION → a random proposal regardless of learned values.
-        monkeypatch.setattr(random, "random", lambda: 0.0)
+    def test_get_action_explores_below_epsilon(self) -> None:
+        # Seed 1 starts below EXPLORATION, exercising the real RNG path.
+        random.seed(1)
         action = QTable().get_action(np.array([0.5] * 8))
         assert "beat_frequency" in action
 
-    def test_get_action_empty_state_falls_back_to_random(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # random ≥ EXPLORATION but the state is unseen → no learned actions →
-        # a random proposal (the empty-actions branch).
-        monkeypatch.setattr(random, "random", lambda: 0.99)
+    def test_get_action_empty_state_falls_back_to_random(self) -> None:
+        # Seed 2 starts above EXPLORATION; an unseen state then uses a real
+        # random proposal through the empty-actions branch.
+        random.seed(2)
         action = QTable().get_action(np.array([0.1] * 8))
         assert "beat_frequency" in action
 
-    def test_get_action_uses_learned_best(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # random ≥ EXPLORATION and the state has a learned Q-row → the greedy
-        # arm is chosen (the learned-action branch).
-        monkeypatch.setattr(random, "random", lambda: 0.99)
+    def test_get_action_uses_learned_best(self) -> None:
+        # Seed 2 starts above EXPLORATION and a learned Q-row drives the greedy
+        # action branch.
+        random.seed(2)
         qt = QTable()
         s = np.array([0.5] * 8)
         ns = np.array([0.6] * 8)
         qt.update(s, {"beat_frequency": 20.0}, reward=1.0, next_state=ns)
         action = qt.get_action(s)
         assert "beat_frequency" in action
-
-    def test_update_delegates_to_rust(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # The Rust path computes the temporal-difference update; force _HAS_RUST
-        # and inject a stand-in kernel — the stored Q-value must be exactly what
-        # the kernel returned, pinning the delegation contract.
-        monkeypatch.setattr(opt_mod, "_HAS_RUST", True)
-        monkeypatch.setattr(
-            opt_mod, "_rust_q", lambda q, reward, max_next, lr, disc: 0.42, raising=False
-        )
-        qt = QTable()
-        s = np.array([0.5] * 8)
-        ns = np.array([0.6] * 8)
-        action = {"beat_frequency": 20.0}
-        qt.update(s, action, reward=0.8, next_state=ns)
-        stored = qt._q[_discretize(s)][_params_to_index(action, STATE_BINS**2)]
-        assert stored == 0.42
 
 
 class TestProtocolOptimizer:
@@ -162,12 +112,22 @@ class TestProtocolOptimizer:
         assert "cold-start" in result.rationale
 
     def test_optimize_ucb_rationale_when_arms_explored(self) -> None:
-        # Once the user's bandit has left exploration, optimize() reports the
-        # honest UCB1 rationale (not the cold-start one).
+        # Drive the real façade until every arm has an attributed outcome.
+        # Before the pending-arm fix, profile scaling prevented this transition
+        # indefinitely because outcomes were hashed into different arms.
+        random.seed(0)
         opt = ProtocolOptimizer()
-        key = f"u1:{OptimizationGoal.DEEP_STATE.value}"
-        opt._ucb[key] = _seed_ucb_phase()
-        result = opt.optimize("u1", OptimizationGoal.DEEP_STATE)
+        for cycle in range(250):
+            result = opt.optimize("u1", OptimizationGoal.DEEP_STATE)
+            if "UCB1-optimised" in result.rationale:
+                break
+            opt.record_outcome(
+                "u1",
+                OptimizationGoal.DEEP_STATE,
+                result.params,
+                reward=(cycle % 7) / 7,
+            )
+
         assert "UCB1-optimised" in result.rationale
 
     def test_adapt_realtime_returns_params(self) -> None:

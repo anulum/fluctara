@@ -10,20 +10,16 @@
 Covers ``estimate_half_life`` across the log-linear regression path and every
 guard that returns ``None`` (no peak, too few observations, too few valid
 in-range ratios, a degenerate regression denominator, a non-decaying positive
-slope), the Rust delegation contract, ``effect_remaining`` with and without an
-estimable half-life, and ``reset``. The pure-Python path runs because
-``fluctara_engine`` ships no ``py_estimate_half_life`` in this build.
+slope), ``effect_remaining`` with and without an estimable half-life, and
+``reset``. CI runs the same public contract with and without the compiled
+engine.
 
-Relocated from the dissolved test_wave2_features.py bucket (the only cover of
-this module — there was no test_washout.py) and extended to the reachable
-ceiling (the Rust-import success block stays uncovered without a compiled build).
+Relocated from the dissolved test_wave2_features.py bucket and converted into
+the dedicated module contract.
 """
 
 from __future__ import annotations
 
-import pytest
-
-import fluctara.intelligence.washout as wo_mod
 from fluctara.intelligence.washout import WashoutTracker
 
 
@@ -87,16 +83,6 @@ def test_effects_above_peak_are_excluded_and_return_none() -> None:
     assert w.estimate_half_life() is None
 
 
-def test_estimate_half_life_delegates_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(wo_mod, "_HAS_RUST", True)
-    monkeypatch.setattr(wo_mod, "_rust_half_life", lambda peak, times, effects: 12.5, raising=False)
-    w = WashoutTracker()
-    w.set_peak(80.0)
-    w.record_baseline(60.0, 2.0)
-    w.record_baseline(40.0, 6.0)
-    assert w.estimate_half_life() == 12.5
-
-
 def test_effect_remaining_with_decay() -> None:
     w = WashoutTracker()
     w.set_peak(80.0)
@@ -116,3 +102,22 @@ def test_reset() -> None:
     w.record_baseline(60.0, 2.0)
     w.reset()
     assert w.estimate_half_life() is None
+
+
+def test_serialized_decay_observations_round_trip_through_the_public_tracker_contract() -> None:
+    original = WashoutTracker()
+    original.set_peak(90.0)
+    original.record_baseline(70.0, 2.0)
+    original.record_baseline(45.0, 8.0)
+
+    restored = WashoutTracker.from_dict(original.to_dict())
+
+    assert restored.to_dict() == original.to_dict()
+    assert restored.estimate_half_life() == original.estimate_half_life()
+
+
+def test_empty_serialized_decay_state_restores_an_empty_tracker() -> None:
+    restored = WashoutTracker.from_dict({})
+
+    assert restored.to_dict() == {"peak_effect": 0.0, "observations": []}
+    assert restored.estimate_half_life() is None

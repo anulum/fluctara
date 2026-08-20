@@ -14,11 +14,6 @@ chakra list + by-id lookup (success + 404), the meridian list + by-id lookup
 (success + 404), the acupoint catalogue with the meridian filter, the
 hour→active-meridian read (including the midnight wrap), the SCPN-layer mapping
 (success + unknown-layer 404), and the anonymous auth contract.
-
-Honest ceiling: ``active_meridian`` line 65 (``return {"meridian": None}``) is
-unreachable through the API — the twelve meridians tile all 24 hours of the TCM
-organ clock, so ``active_meridian_for_hour`` always resolves a meridian and the
-``None`` guard (type-correct against its ``dict | None`` return) never fires.
 """
 
 from __future__ import annotations

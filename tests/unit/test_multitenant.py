@@ -61,6 +61,12 @@ def test_update_tenant() -> None:
     assert updated.max_members == 100
     assert updated.branding["color"] == "#ff0000"
     assert updated.custom_domain == "custom.example.com"
+    unchanged = eng.update_tenant(t.tenant_id)
+    assert unchanged is updated
+    assert unchanged.name == "New"
+    assert unchanged.plan == "professional"
+    assert unchanged.branding == {"color": "#ff0000"}
+    assert unchanged.custom_domain == "custom.example.com"
     assert eng.update_tenant("nonexistent") is None
 
 

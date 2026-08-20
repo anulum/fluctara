@@ -9,11 +9,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any
 
-import pytest
-
-from fluctara.intelligence import adaptive as adaptive_module
 from fluctara.intelligence.adaptive import (
     BayesianOptimizer,
     EntrainmentOptimizer,
@@ -155,8 +151,8 @@ class TestIntelAdaptive:
         assert suggestion.confidence > 0
 
 
-class TestOptimizerInternals:
-    """Optimizer properties, the no-improvement branch and the empty predict."""
+class TestOptimizerState:
+    """Public optimizer properties and the no-improvement branch."""
 
     def test_observation_count(self) -> None:
         opt = BayesianOptimizer({"x": (0.0, 1.0)})
@@ -173,10 +169,6 @@ class TestOptimizerInternals:
         assert best_score == 0.9
         assert must(best_params)["x"] == 5.0
 
-    def test_predict_empty_optimizer(self) -> None:
-        opt = BayesianOptimizer({"x": (0.0, 1.0)})
-        assert opt._predict({"x": 0.5}) == (0.0, 1.0)
-
     def test_suggest_after_threshold_returns_ucb(self) -> None:
         opt = BayesianOptimizer({"x": (0.0, 10.0), "y": (0.0, 100.0)})
         for i in range(8):
@@ -184,49 +176,6 @@ class TestOptimizerInternals:
         suggestion = opt.suggest(exploration=0.25)
         assert "UCB" in suggestion.rationale
         assert suggestion.confidence > 0
-
-
-class TestRustDelegation:
-    """The compute methods delegate to the Rust symbols when the engine exposes them.
-
-    The shipped fluctara_engine does not export py_inv_distance_predict,
-    py_ucb_score or py_normalised_distance, so adaptive._HAS_RUST is False at
-    runtime and the NumPy fallback is the only live path. These tests inject
-    stand-in symbols to pin the delegation contract for when those kernels land.
-    """
-
-    def _seed(self) -> Any:
-        opt = BayesianOptimizer({"x": (0.0, 10.0), "y": (0.0, 100.0)})
-        for p, s in (
-            ({"x": 1.0, "y": 10.0}, 0.5),
-            ({"x": 5.0, "y": 50.0}, 0.9),
-            ({"x": 8.0, "y": 80.0}, 0.3),
-        ):
-            opt.add_observation(p, s)
-        return opt
-
-    def test_distance_delegates_to_rust(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(adaptive_module, "_HAS_RUST", True, raising=False)
-        monkeypatch.setattr(adaptive_module, "_rust_dist", lambda a, b, spans: 1.23, raising=False)
-        opt = self._seed()
-        assert opt._distance({"x": 4.0, "y": 40.0}, {"x": 1.0, "y": 10.0}) == 1.23
-
-    def test_predict_delegates_to_rust(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(adaptive_module, "_HAS_RUST", True, raising=False)
-        monkeypatch.setattr(adaptive_module, "_rust_dist", lambda a, b, spans: 0.5, raising=False)
-        monkeypatch.setattr(adaptive_module, "_rust_idp", lambda obs: (0.7, 0.2), raising=False)
-        opt = self._seed()
-        assert opt._predict({"x": 4.0, "y": 40.0}) == (0.7, 0.2)
-
-    def test_ucb_delegates_to_rust(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(adaptive_module, "_HAS_RUST", True, raising=False)
-        monkeypatch.setattr(adaptive_module, "_rust_dist", lambda a, b, spans: 0.5, raising=False)
-        monkeypatch.setattr(adaptive_module, "_rust_idp", lambda obs: (0.7, 0.2), raising=False)
-        monkeypatch.setattr(
-            adaptive_module, "_rust_ucb", lambda mean, expl, var, eps: 9.9, raising=False
-        )
-        opt = self._seed()
-        assert opt._ucb({"x": 4.0, "y": 40.0}, 0.2) == 9.9
 
 
 class TestAdaptiveGoalsExtra:

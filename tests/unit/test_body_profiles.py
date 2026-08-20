@@ -238,6 +238,15 @@ def test_store_requires_encryption_key(tmp_path: Path, monkeypatch: pytest.Monke
         BodyProfileStore(Session(engine), now=lambda: NOW).append("owner", _request())
 
 
+def test_field_deletion_contract_rejects_duplicate_targets() -> None:
+    with pytest.raises(ValidationError, match="field_ids must be unique"):
+        ProfileFieldDeletionRequest(
+            idempotency_key="duplicate-delete-target",
+            expected_revision=1,
+            field_ids=("FLD-AUD-BINAURAL", "FLD-AUD-BINAURAL"),
+        )
+
+
 def test_selective_deletion_redacts_history_and_replays_without_values(
     profile_store: tuple[BodyProfileStore, Session],
 ) -> None:

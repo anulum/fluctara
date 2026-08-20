@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -18,6 +20,16 @@ from fluctara.server import _AUTH_SECRET, create_app
 def _ws_url() -> str:
     token = create_token("vibrana-test", _AUTH_SECRET)
     return f"/ws/vibrana?token={token}"
+
+
+def test_vibrana_stream_rejects_an_unauthenticated_upgrade() -> None:
+    with (
+        pytest.raises(WebSocketDisconnect) as rejected,
+        TestClient(create_app()).websocket_connect("/ws/vibrana"),
+    ):
+        pass
+
+    assert rejected.value.code == 1008
 
 
 def test_vibrana_stream_supports_sync_configuration_state_and_errors() -> None:

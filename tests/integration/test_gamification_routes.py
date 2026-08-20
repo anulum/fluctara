@@ -15,13 +15,6 @@ trees (list / by-id / unlock), challenges (create / get / join / progress / acti
 / templates, with the not-found paths), the leaderboard (update / global / friends),
 rewards (unlockables / purchase-404 / partners / redeem), the summary, and the
 anonymous auth contract.
-
-Honest ceiling: two 404 arcs are unreachable because the wired ORM engine stubs
-their predicates — ``get_tree`` always returns ``[]`` (never ``None``), so the
-``get_skill_tree`` 404 cannot fire, and ``unlock_node`` never raises ``KeyError``
-(it get-or-creates the record), so the ``unlock_skill_node`` handler's except
-branch is dead. Both are logged as E2E findings (the ORM engine weakens the
-route's declared not-found contract); the success paths are pinned below.
 """
 
 from __future__ import annotations
@@ -152,14 +145,31 @@ class TestSkillTrees:
     def test_get_tree_returns_nodes(self, client: TestClient) -> None:
         r = client.get(f"{_BASE}/skill-trees/focus")
         assert r.status_code == 200
-        assert r.json() == {"tree": "focus", "nodes": []}
+        body = r.json()
+        assert body["tree"] == "focus"
+        root = next(node for node in body["nodes"] if node["id"] == "focus_1")
+        assert root["available"] is True
+        assert root["unlocked"] is False
+
+    def test_get_unknown_tree_is_404(self, client: TestClient) -> None:
+        r = client.get(f"{_BASE}/skill-trees/unknown")
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Skill tree 'unknown' not found"
 
     def test_unlock_node(self, client: TestClient) -> None:
-        r = client.post(f"{_BASE}/skill-trees/unlock", json={"node_id": "focus-1"})
+        assert client.post(f"{_BASE}/xp/add", json={"amount": 200}).status_code == 200
+        r = client.post(f"{_BASE}/skill-trees/unlock", json={"node_id": "focus_1"})
         assert r.status_code == 200
         body = r.json()
-        assert body["unlocked"] == "focus-1"
-        assert "focus-1" in body["progress"]["skill_nodes_unlocked"]
+        assert body["unlocked"] is True
+        assert body["node_id"] == "focus_1"
+        assert body["progress"]["xp"] == 100
+        assert "focus_1" in body["progress"]["skill_nodes_unlocked"]
+
+    def test_unlock_unknown_node_is_404(self, client: TestClient) -> None:
+        r = client.post(f"{_BASE}/skill-trees/unlock", json={"node_id": "unknown"})
+        assert r.status_code == 404
+        assert "Unknown node: unknown" in r.json()["detail"]
 
 
 class TestChallenges:

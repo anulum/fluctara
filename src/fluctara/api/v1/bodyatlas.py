@@ -60,10 +60,7 @@ def list_acupoints(meridian: str | None = None) -> Any:
 
 @router.get("/active-meridian")
 def active_meridian(hour: int = 12) -> Any:
-    result = _get_engine().active_meridian_for_hour(hour)
-    if not result:
-        return {"meridian": None}
-    return result
+    return _get_engine().active_meridian_for_hour(hour)
 
 
 @router.get("/scpn-mapping/{layer}")

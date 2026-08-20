@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import math
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.entrainment.runner import ProtocolRunner
@@ -26,12 +28,22 @@ async def entrainment_stream(ws: WebSocket) -> None:
 
     try:
         while True:
-            msg = await ws.receive_json()
+            msg: object = await ws.receive_json()
+            if not isinstance(msg, dict):
+                await ws.send_json({"type": "error", "msg": "message must be an object"})
+                continue
             action = msg.get("action")
 
             if action == "start":
                 protocol_id = msg.get("protocol_id", "instant_calm")
-                engine = ProtocolRunner(protocol_id)
+                if not isinstance(protocol_id, str):
+                    await ws.send_json({"type": "error", "msg": "protocol_id must be a string"})
+                    continue
+                try:
+                    engine = ProtocolRunner(protocol_id)
+                except (RuntimeError, ValueError) as exc:
+                    await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
                 engine.start()
                 snap = engine.snapshot()
                 await ws.send_json(
@@ -49,7 +61,24 @@ async def entrainment_stream(ws: WebSocket) -> None:
                     await ws.send_json({"type": "error", "msg": "no active session"})
                     continue
                 dt_s = msg.get("dt_s", 0.5)
-                engine.tick(dt_s)
+                if isinstance(dt_s, bool) or not isinstance(dt_s, int | float):
+                    await ws.send_json(
+                        {"type": "error", "msg": "dt_s must be finite and greater than zero"}
+                    )
+                    continue
+                try:
+                    finite_dt_s = float(dt_s)
+                except OverflowError:
+                    await ws.send_json(
+                        {"type": "error", "msg": "dt_s must be finite and greater than zero"}
+                    )
+                    continue
+                if not math.isfinite(finite_dt_s) or finite_dt_s <= 0.0:
+                    await ws.send_json(
+                        {"type": "error", "msg": "dt_s must be finite and greater than zero"}
+                    )
+                    continue
+                engine.tick(finite_dt_s)
                 snap = engine.snapshot()
                 await ws.send_json(
                     {

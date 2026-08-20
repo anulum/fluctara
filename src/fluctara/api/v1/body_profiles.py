@@ -46,14 +46,17 @@ def _store(db: Database) -> BodyProfileStore:
 ProfileStore = Annotated[BodyProfileStore, Depends(_store)]
 
 
-def _raise_store_error(exc: Exception) -> NoReturn:
+ProfileStoreError = ProfileNotFoundError | ProfileConflictError | ProfilePolicyError
+
+
+def _raise_store_error(exc: ProfileStoreError) -> NoReturn:
     if isinstance(exc, ProfileNotFoundError):
-        raise HTTPException(404, str(exc)) from None
-    if isinstance(exc, ProfileConflictError):
-        raise HTTPException(409, str(exc)) from None
-    if isinstance(exc, ProfilePolicyError):
-        raise HTTPException(422, str(exc)) from None
-    raise exc
+        status_code = 404
+    elif isinstance(exc, ProfileConflictError):
+        status_code = 409
+    else:
+        status_code = 422
+    raise HTTPException(status_code, str(exc)) from None
 
 
 @router.get("/schema")

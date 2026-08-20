@@ -15,7 +15,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
-from fluctara.scpn.bridge import _HAS_RUST
 from fluctara.server import _AUTH_SECRET, create_app
 
 _TEST_TOKEN = None
@@ -110,71 +109,6 @@ class TestWSDevices:
             )
             resp = ws.receive_json()
             assert resp["type"] in ("connected", "error")
-
-
-# ======================================================================
-# WS ENTRAINMENT — uncovered branches
-# ======================================================================
-
-
-class TestWSEntrainment:
-    def test_tick_no_session(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
-            ws.send_json({"action": "tick", "dt_s": 0.5})
-            resp = ws.receive_json()
-            assert resp["type"] == "error"
-            assert "no active session" in resp["msg"]
-
-    def test_pause_no_session(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
-            ws.send_json({"action": "pause"})
-            resp = ws.receive_json()
-            assert resp["type"] == "error"
-
-    def test_resume_no_session(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
-            ws.send_json({"action": "resume"})
-            resp = ws.receive_json()
-            assert resp["type"] == "error"
-
-    def test_snapshot_no_session(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
-            ws.send_json({"action": "snapshot"})
-            resp = ws.receive_json()
-            assert resp["type"] == "error"
-
-    def test_stop_no_engine(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
-            ws.send_json({"action": "stop"})
-            resp = ws.receive_json()
-            assert resp["type"] == "stopped"
-
-    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
-    def test_full_lifecycle(self, client: TestClient) -> None:
-        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
-            ws.send_json({"action": "start", "protocol_id": "instant_calm"})
-            resp = ws.receive_json()
-            assert resp["type"] == "started"
-
-            ws.send_json({"action": "tick", "dt_s": 0.5})
-            resp2 = ws.receive_json()
-            assert resp2["type"] == "phase_update"
-
-            ws.send_json({"action": "snapshot"})
-            resp3 = ws.receive_json()
-            assert resp3["type"] == "phase_update"
-
-            ws.send_json({"action": "pause"})
-            resp4 = ws.receive_json()
-            assert resp4["type"] == "paused"
-
-            ws.send_json({"action": "resume"})
-            resp5 = ws.receive_json()
-            assert resp5["type"] == "resumed"
-
-            ws.send_json({"action": "stop"})
-            resp6 = ws.receive_json()
-            assert resp6["type"] == "stopped"
 
 
 # ======================================================================

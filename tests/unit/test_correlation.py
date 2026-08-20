@@ -14,9 +14,8 @@ selection with the empty return, insight generation, and the describe
 variants for concurrent and leading positive/negative relationships, plus a
 timing budget.
 
-The Pearson and lagged-correlation methods delegate to the Rust extension
-(py_pearson_r, py_lagged_correlation) when it is loaded; the forced-NumPy
-tests cover the pure-Python fallback and assert parity with the Rust path.
+CI runs this same public contract against the compiled Rust extension and the
+Python-only fallback.
 """
 
 from __future__ import annotations
@@ -26,7 +25,6 @@ from typing import Any
 
 import pytest
 
-from fluctara.intelligence import correlation as correlation_module
 from fluctara.intelligence.correlation import CorrelationAnalyzer, pearson_r
 from tests.unit._perf_budget import perf_budget
 
@@ -43,21 +41,6 @@ class TestPearson:
 
     def test_zero_variance(self) -> None:
         assert pearson_r([1, 1, 1], [2, 2, 2]) == 0.0
-
-
-class TestClassifiers:
-    def test_strength_bands(self) -> None:
-        s = correlation_module._strength
-        assert s(0.9) == "strong"
-        assert s(0.5) == "moderate"
-        assert s(0.25) == "weak"
-        assert s(0.05) == "negligible"
-
-    def test_direction(self) -> None:
-        d = correlation_module._direction
-        assert d(0.5) == "positive"
-        assert d(-0.5) == "negative"
-        assert d(0.0) == "none"
 
 
 class TestCorrelationAnalyzer:
@@ -100,71 +83,127 @@ class TestCorrelationAnalyzer:
         insights = eng.generate_insights("u1", min_r=0.5)
         assert all(abs(i.r) >= 0.5 for i in insights)
 
-
-class TestDescribe:
-    def test_concurrent_positive_and_negative(self) -> None:
-        assert "move together" in CorrelationAnalyzer._describe("a", "b", 0.8, 0)
-        assert "inversely" in CorrelationAnalyzer._describe("a", "b", -0.5, 0)
-
-    def test_leading_positive(self) -> None:
-        assert "predict similar" in CorrelationAnalyzer._describe("a", "b", 0.8, 2)
-
-    def test_leading_negative(self) -> None:
-        assert "predict opposite" in CorrelationAnalyzer._describe("a", "b", -0.8, -3)
-
-
-class TestNumpyFallback:
-    """The pure-NumPy paths shadowed by the loaded Rust extension."""
-
-    def test_pearson_numpy(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(correlation_module, "_HAS_RUST", False)
-        assert pearson_r([1, 2, 3, 4], [2, 4, 6, 8]) == pytest.approx(1.0)
-        assert pearson_r([1, 1, 1], [2, 2, 2]) == 0.0
-        assert pearson_r([1, 2], [1, 2]) == 0.0
-
-    def test_lagged_numpy_spans_lags(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(correlation_module, "_HAS_RUST", False)
+    def _matrix_result(self, series: list[float]) -> Any:
         eng = CorrelationAnalyzer()
-        eng.add_data("u1", "hr", list(range(20)))
-        eng.add_data("u1", "stress", [x * 1.5 for x in range(20)])
-        results = eng.compute_lagged("u1", "hr", "stress")
-        lags = {r.lag_days for r in results}
-        assert any(lag < 0 for lag in lags)
-        assert any(lag > 0 for lag in lags)
+        eng.add_data("u1", "reference", [-3, -2, -1, 0, 1, 2, 3])
+        eng.add_data("u1", "response", series)
 
-    def test_pearson_rust_python_parity(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        if not correlation_module._HAS_RUST:
-            pytest.skip("Rust engine not built")
-        x, y = [1.0, 3.0, 2.0, 5.0, 4.0], [2.0, 5.0, 4.0, 9.0, 8.0]
-        rust = pearson_r(x, y)
-        monkeypatch.setattr(correlation_module, "_HAS_RUST", False)
-        assert rust == pytest.approx(pearson_r(x, y), rel=0.01)
+        (result,) = eng.compute_matrix("u1")
+        return result
 
+    def test_matrix_reports_a_strong_positive_relationship(self) -> None:
+        result = self._matrix_result([-3, -2, -1, 0, 1, 2, 3])
+        assert result.strength == "strong"
+        assert result.direction == "positive"
 
-class TestRustDelegation:
-    """The Pearson and lagged methods delegate to the Rust symbols when present."""
+    def test_matrix_reports_a_moderate_positive_relationship(self) -> None:
+        result = self._matrix_result([-1, -1, -1, -1, 0, 1, -1])
+        assert result.strength == "moderate"
+        assert result.direction == "positive"
 
-    def test_pearson_delegates(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(correlation_module, "_HAS_RUST", True, raising=False)
-        monkeypatch.setattr(correlation_module, "_rust_pearson_r", lambda x, y: 0.42, raising=False)
-        assert pearson_r([1, 2, 3], [1, 2, 3]) == 0.42
+    def test_matrix_reports_a_weak_positive_relationship(self) -> None:
+        result = self._matrix_result([-1, -1, -1, 1, -1, -1, 0])
+        assert result.strength == "weak"
+        assert result.direction == "positive"
 
-    def test_lagged_delegates_and_skips_short_windows(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(correlation_module, "_HAS_RUST", True, raising=False)
-        monkeypatch.setattr(
-            correlation_module,
-            "_rust_lagged_corr",
-            lambda a, b, m: [(0, 0.9), (8, 0.5)],
-            raising=False,
-        )
-        eng = CorrelationAnalyzer()
+    def test_matrix_reports_a_negligible_unsigned_relationship(self) -> None:
+        result = self._matrix_result([-1, 1, -1, 1, 0, 1, -1])
+        assert result.strength == "negligible"
+        assert result.direction == "none"
+
+    def test_matrix_reports_a_moderate_negative_relationship(self) -> None:
+        result = self._matrix_result([-1, 1, 0, -1, -1, -1, -1])
+        assert result.strength == "moderate"
+        assert result.direction == "negative"
+
+    def _concurrent_insight(self, response: list[float]) -> Any:
+        eng = CorrelationAnalyzer(max_lag_days=0)
+        eng.add_data("u1", "a", [0, 1, 2, 3, 4, 5, 6])
+        eng.add_data("u1", "b", response)
+
+        (insight,) = eng.generate_insights("u1", min_r=0.3)
+        return insight
+
+    def test_insight_describes_a_concurrent_positive_relationship(self) -> None:
+        insight = self._concurrent_insight([0, 1, 2, 3, 4, 5, 6])
+        assert "move together" in insight.summary
+        assert insight.lag_days == 0
+
+    def test_insight_describes_a_concurrent_negative_relationship(self) -> None:
+        insight = self._concurrent_insight([6, 5, 4, 3, 2, 1, 0])
+        assert "move inversely" in insight.summary
+        assert insight.lag_days == 0
+
+    def _lead_lag_insight(
+        self,
+        reverse_lead: bool,
+        invert: bool,
+    ) -> Any:
+        base = [
+            0.0,
+            1.0,
+            0.0,
+            -1.0,
+            0.0,
+            0.5,
+            -0.5,
+            1.0,
+            -1.0,
+            0.0,
+            0.2,
+            -0.7,
+            0.9,
+            -0.1,
+            0.3,
+            -0.2,
+            0.8,
+            -0.9,
+            0.4,
+            -0.4,
+        ]
+        shifted = [0.0, 0.0, *base[:-2]]
+        if invert:
+            shifted = [-value for value in shifted]
+        a, b = (shifted, base) if reverse_lead else (base, shifted)
+        eng = CorrelationAnalyzer(max_lag_days=4)
+        eng.add_data("u1", "a", a)
+        eng.add_data("u1", "b", b)
+
+        (insight,) = eng.generate_insights("u1", min_r=0.0)
+        return insight
+
+    def test_insight_describes_a_positive_forward_lead(self) -> None:
+        insight = self._lead_lag_insight(reverse_lead=False, invert=False)
+        assert "predict similar" in insight.summary
+        assert insight.lag_days == 2
+        assert insight.actionable is True
+
+    def test_insight_describes_a_negative_forward_lead(self) -> None:
+        insight = self._lead_lag_insight(reverse_lead=False, invert=True)
+        assert "predict opposite" in insight.summary
+        assert insight.lag_days == 2
+        assert insight.actionable is True
+
+    def test_insight_describes_a_positive_reverse_lead(self) -> None:
+        insight = self._lead_lag_insight(reverse_lead=True, invert=False)
+        assert "predict similar" in insight.summary
+        assert insight.lag_days == -2
+        assert insight.actionable is True
+
+    def test_insight_describes_a_negative_reverse_lead(self) -> None:
+        insight = self._lead_lag_insight(reverse_lead=True, invert=True)
+        assert "predict opposite" in insight.summary
+        assert insight.lag_days == -2
+        assert insight.actionable is True
+
+    def test_lagged_results_drop_windows_with_fewer_than_three_samples(self) -> None:
+        eng = CorrelationAnalyzer(max_lag_days=8)
         eng.add_data("u1", "a", list(range(10)))
         eng.add_data("u1", "b", list(range(10)))
+
         results = eng.compute_lagged("u1", "a", "b")
-        # lag 0 keeps n=10; lag 8 gives n=2 (<3) and is skipped.
-        assert [r.lag_days for r in results] == [0]
+
+        assert {result.lag_days for result in results} == set(range(-7, 8))
 
 
 class TestCorrelationPerformance:

@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.gamification.suite import SkillTree, SkillTreeLibrary, UserProgress
 
 
 class ORMGamificationStore(PersistentEngineMixin):
@@ -25,6 +26,7 @@ class ORMGamificationStore(PersistentEngineMixin):
 
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
+        self._skill_trees = SkillTreeLibrary()
 
     # --- Progression ---
 
@@ -143,20 +145,38 @@ class ORMGamificationStore(PersistentEngineMixin):
     # --- Skill trees ---
 
     def get_tree(self, tree: str, unlocked: list[str]) -> list[dict[str, Any]] | None:
-        return []
+        """Return a catalogue tree decorated with the user's unlock state."""
+        try:
+            skill_tree = SkillTree(tree)
+        except ValueError:
+            return None
+        return self._skill_trees.get_tree(skill_tree, unlocked)
 
     def unlock_node(self, user_id: str, node_id: str, progress: dict[str, Any]) -> dict[str, Any]:
         """Unlock ``node_id`` on the user's authoritative progression record.
 
         The caller-supplied ``progress`` only seeds the record if none is stored
         yet; the unlock itself reloads and mutates the live record atomically, so
-        a concurrent unlock cannot drop a node. Re-unlocking is idempotent.
+        a concurrent unlock cannot drop a node. The canonical skill-tree library
+        validates the node, level, prerequisites and XP cost before the updated
+        progression is persisted.
         """
 
+        outcome: dict[str, Any] = {}
+
         def _apply(record: dict[str, Any]) -> dict[str, Any]:
-            unlocked = record.setdefault("skill_nodes_unlocked", [])
-            if node_id not in unlocked:
-                unlocked.append(node_id)
+            domain_progress = UserProgress(
+                user_id=user_id,
+                level=int(record.get("level", 1)),
+                total_xp=int(record.get("xp", 0)),
+                skill_nodes_unlocked=list(record.get("skill_nodes_unlocked", [])),
+            )
+            outcome.update(self._skill_trees.unlock_node(user_id, node_id, domain_progress))
+            if outcome.get("unlocked") is True:
+                record["xp"] = domain_progress.total_xp
+                record["level"] = domain_progress.level
+                record["skill_nodes_unlocked"] = domain_progress.skill_nodes_unlocked
+                record["updated_at"] = datetime.now(UTC).isoformat()
             return record
 
         result = self._mutate(
@@ -167,7 +187,7 @@ class ORMGamificationStore(PersistentEngineMixin):
             create_default=lambda: progress or self._default_progress(user_id),
         )
         assert result is not None
-        return {"unlocked": node_id, "progress": result}
+        return {**outcome, "progress": result}
 
     # --- Challenges ---
 

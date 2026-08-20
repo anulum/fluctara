@@ -9,11 +9,10 @@
 
 from __future__ import annotations
 
-import math
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 PROFILE_SCHEMA_V1 = "fluctara.consumer-output-profile.v1"
 FEEDBACK_SCHEMA_V1 = "fluctara.consumer-output-feedback.v1"
@@ -113,15 +112,6 @@ class ConsumerOutputObservation(StrictModel):
     output_latency_s: float | None = Field(default=None, ge=0, le=3600)
     platform_family: str | None = Field(default=None, min_length=1, max_length=64)
     browser_family: str | None = Field(default=None, min_length=1, max_length=64)
-
-    @field_validator("sample_rate_hz", "output_latency_s")
-    @classmethod
-    def finite_numbers(cls, value: float | None) -> float | None:
-        """Reject NaN and infinities while allowing implausible finite evidence."""
-
-        if value is not None and not math.isfinite(value):
-            raise ValueError("observed number must be finite")
-        return value
 
 
 class ConsumerOutputProfile(StrictModel):

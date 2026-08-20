@@ -130,15 +130,27 @@ class TestORMGamificationAchievements:
         assert len(eng.get_achievements("u1")) == 1
         assert len(eng.get_user_achievements("u1", {})) == 1
 
-    def test_skill_node_unlock(self) -> None:
+    def test_skill_tree_catalogue_and_node_unlock(self) -> None:
         eng = _engine()
+        assert eng.get_tree("unknown", []) is None
+        focus = eng.get_tree("focus", [])
+        assert focus is not None
+        assert next(node for node in focus if node["id"] == "focus_1")["available"] is True
+
+        eng.add_xp("u1", 200)
         p = eng.get_progress("u1")
-        assert eng.get_tree("core", []) == []
-        result = eng.unlock_node("u1", "node1", p)
-        assert result["unlocked"] == "node1"
-        # Idempotent re-unlock keeps a single entry.
-        again = eng.unlock_node("u1", "node1", result["progress"])
-        assert again["progress"]["skill_nodes_unlocked"].count("node1") == 1
+        result = eng.unlock_node("u1", "focus_1", p)
+        assert result["unlocked"] is True
+        assert result["progress"]["xp"] == 100
+        assert result["progress"]["skill_nodes_unlocked"] == ["focus_1"]
+
+        # Re-unlocking is rejected and leaves the persisted progression intact.
+        again = eng.unlock_node("u1", "focus_1", result["progress"])
+        assert again["error"] == "already_unlocked"
+        assert again["progress"]["skill_nodes_unlocked"] == ["focus_1"]
+
+        with pytest.raises(KeyError, match="Unknown node"):
+            eng.unlock_node("u1", "unknown", again["progress"])
 
 
 class TestORMGamificationChallenges:

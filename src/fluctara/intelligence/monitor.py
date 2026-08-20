@@ -176,8 +176,6 @@ class ContinuousMonitor:
                 continue
             start = sum(values[:3]) / 3
             current = sum(values[-3:]) / 3
-            if start == 0:
-                continue
             if _HAS_RUST:
                 _slope, change = _rust_trend(values, 3)
             else:

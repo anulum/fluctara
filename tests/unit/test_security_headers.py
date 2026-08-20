@@ -11,7 +11,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi.testclient import TestClient
+from starlette.applications import Starlette
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
 
+from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -67,10 +71,25 @@ def test_csp_present() -> None:
     assert "frame-ancestors 'none'" in csp
 
 
-def test_csp_custom() -> None:
-    # Verify the security-headers middleware is applied on a create_app-built
-    # app. Reuses the shared client rather than building a second full app: a
-    # fresh create_app registers 60+ routers, which under coverage tracing
-    # exceeds the per-test timeout for no added coverage over the cached app.
-    resp = _fresh_client().get("/health")
-    assert "Content-Security-Policy" in resp.headers
+async def _ok(_: Any) -> PlainTextResponse:
+    return PlainTextResponse("ok")
+
+
+def test_hsts_can_be_disabled_and_csp_customized() -> None:
+    app = Starlette(routes=[Route("/ok", _ok)])
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        enable_hsts=False,
+        csp="default-src 'none'",
+    )
+
+    response = TestClient(app).get("/ok")
+
+    assert "Strict-Transport-Security" not in response.headers
+    assert response.headers["Content-Security-Policy"] == "default-src 'none'"
+
+
+def test_documentation_uses_its_cdn_aware_csp() -> None:
+    response = _fresh_client().get("/docs")
+
+    assert "https://cdn.jsdelivr.net" in response.headers["Content-Security-Policy"]

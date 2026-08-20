@@ -139,8 +139,6 @@ class CorrelationAnalyzer:
             raw = _rust_lagged_corr(a_vals, b_vals, self._max_lag)
             for lag, r in raw:
                 n = min(len(a_vals), len(b_vals)) - abs(lag)
-                if n < 3:
-                    continue
                 results.append(
                     CorrelationResult(
                         metric_a=metric_a,
