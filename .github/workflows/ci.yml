@@ -284,6 +284,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/scpn/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/stats.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/temporal/__init__.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/entrainment.py' \
@@ -497,6 +499,7 @@ jobs:
             tests/unit/test_optimizer.py \
             tests/unit/test_session_predictor.py \
             tests/unit/test_sacredgeometry_visualizer.py \
+            tests/unit/test_stats.py \
             tests/unit/test_theta_gamma.py \
             tests/unit/test_washout.py \
             tests/integration/test_immersive_compat_runtime.py \
