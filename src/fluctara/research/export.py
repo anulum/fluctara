@@ -87,20 +87,17 @@ class ResearchExporter:
             grp = f.create_group(study_id)
             grp.attrs["record_count"] = len(records)
 
-            if not records:
-                data = buf.getvalue()
-                return ExportResult("hdf5", 0, len(data), data, f"{study_id}.h5")
-
-            # Separate numeric and string columns
-            for key in records[0]:
-                values = [r.get(key) for r in records]
-                if all(isinstance(v, (int, float)) for v in values if v is not None):
-                    arr = np.array([v if v is not None else float("nan") for v in values])
-                    grp.create_dataset(key, data=arr)
-                else:
-                    str_vals = [str(v) if v is not None else "" for v in values]
-                    dt = h5py.string_dtype()
-                    grp.create_dataset(key, data=str_vals, dtype=dt)
+            if records:
+                # Separate numeric and string columns
+                for key in records[0]:
+                    values = [r.get(key) for r in records]
+                    if all(isinstance(v, (int, float)) for v in values if v is not None):
+                        arr = np.array([v if v is not None else float("nan") for v in values])
+                        grp.create_dataset(key, data=arr)
+                    else:
+                        str_vals = [str(v) if v is not None else "" for v in values]
+                        dt = h5py.string_dtype()
+                        grp.create_dataset(key, data=str_vals, dtype=dt)
 
         data = buf.getvalue()
         return ExportResult("hdf5", len(records), len(data), data, f"{study_id}.h5")

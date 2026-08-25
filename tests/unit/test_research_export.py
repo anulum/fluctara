@@ -8,7 +8,10 @@
 
 from __future__ import annotations
 
-import sys
+import io
+import json
+import math
+from importlib.util import find_spec
 from typing import Any
 
 import pytest
@@ -16,7 +19,7 @@ import pytest
 from fluctara.research.export import ResearchExporter
 
 
-def _sample_records() -> Any:
+def _sample_records() -> list[dict[str, Any]]:
     return [
         {
             "datapoint_id": "d1",
@@ -73,8 +76,6 @@ def test_export_json() -> None:
     assert result.format == "json"
     assert result.record_count == 3
     assert result.filename == "study-002.json"
-    import json
-
     payload = json.loads(result.content.decode("utf-8"))
     assert payload["study_id"] == "study-002"
     assert len(payload["data"]) == 3
@@ -86,20 +87,25 @@ def test_export_metric_filter() -> None:
     assert result.record_count == 2
 
 
-def test_export_hdf5_or_fallback() -> None:
+@pytest.mark.skipif(find_spec("h5py") is not None, reason="requires the real Python-only runtime")
+def test_hdf5_export_falls_back_to_json_when_dependency_is_absent() -> None:
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="hdf5", study_id="study-003")
-    assert result.format in ("hdf5", "hdf5_fallback")
+
+    assert result.format == "hdf5_fallback"
     assert result.record_count == 3
-    assert result.byte_size > 0
+    assert result.filename == "study-003.h5.json"
+    payload = json.loads(result.content.decode("utf-8"))
+    assert payload["study_id"] == "study-003"
+    assert payload["record_count"] == 3
 
 
-def test_available_formats() -> None:
+@pytest.mark.skipif(find_spec("h5py") is not None, reason="requires the real Python-only runtime")
+def test_available_formats_reports_hdf5_fallback_when_dependency_is_absent() -> None:
     exporter = ResearchExporter()
     fmts = exporter.available_formats()
-    assert "csv" in fmts
-    assert "json" in fmts
-    assert any(f.startswith("hdf5") for f in fmts)
+
+    assert fmts == ["csv", "json", "hdf5_fallback"]
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +114,7 @@ def test_available_formats() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _hdf5_records() -> Any:
+def _hdf5_records() -> list[dict[str, Any]]:
     return [
         {"id": "d1", "metric": "evs", "value": 0.72, "label": "good"},
         {"id": "d2", "metric": "evs", "value": 0.85, "label": "great"},
@@ -118,76 +124,68 @@ def _hdf5_records() -> Any:
 
 def test_export_hdf5_with_h5py() -> None:
     """Real HDF5 write when h5py is installed — numeric + string datasets."""
-    pytest.importorskip("h5py")
+    h5py = pytest.importorskip("h5py")
     exporter = ResearchExporter()
     result = exporter.export(_hdf5_records(), fmt="hdf5", study_id="study_h5")
+
     assert result.format == "hdf5"
     assert result.record_count == 3
     assert result.byte_size > 0
     assert result.filename == "study_h5.h5"
+    with h5py.File(io.BytesIO(result.content), "r") as hdf5_file:
+        group = hdf5_file["study_h5"]
+        assert int(group.attrs["record_count"]) == 3
+        assert group["value"][:].tolist() == [0.72, 0.85, 42.0]
+        assert group["label"].asstr()[:].tolist() == ["good", "great", ""]
 
 
 def test_export_hdf5_empty_with_h5py() -> None:
-    """Empty records through the real h5py path (early-return branch)."""
-    pytest.importorskip("h5py")
+    """An empty export remains a valid HDF5 file with an empty study group."""
+    h5py = pytest.importorskip("h5py")
     exporter = ResearchExporter()
     result = exporter.export([], fmt="hdf5", study_id="empty_h5")
+
     assert result.format == "hdf5"
     assert result.record_count == 0
     assert result.filename == "empty_h5.h5"
+    with h5py.File(io.BytesIO(result.content), "r") as hdf5_file:
+        assert int(hdf5_file["empty_h5"].attrs["record_count"]) == 0
+        assert list(hdf5_file["empty_h5"].keys()) == []
 
 
 def test_export_hdf5_string_columns_with_h5py() -> None:
     """All-string columns exercise the h5py string-dtype dataset branch."""
-    pytest.importorskip("h5py")
+    h5py = pytest.importorskip("h5py")
     exporter = ResearchExporter()
     records = [{"name": "Alice", "group": "A"}, {"name": "Bob", "group": "B"}]
     result = exporter.export(records, fmt="hdf5", study_id="strings")
+
     assert result.format == "hdf5"
     assert result.record_count == 2
+    with h5py.File(io.BytesIO(result.content), "r") as hdf5_file:
+        assert hdf5_file["strings/name"].asstr()[:].tolist() == ["Alice", "Bob"]
+        assert hdf5_file["strings/group"].asstr()[:].tolist() == ["A", "B"]
 
 
 def test_export_hdf5_none_values_numeric_with_h5py() -> None:
     """None entries in a numeric column are substituted with NaN."""
-    pytest.importorskip("h5py")
+    h5py = pytest.importorskip("h5py")
     exporter = ResearchExporter()
     records = [{"x": 1.0, "y": None}, {"x": None, "y": 3.0}]
     result = exporter.export(records, fmt="hdf5", study_id="nulls")
+
     assert result.format == "hdf5"
     assert result.record_count == 2
+    with h5py.File(io.BytesIO(result.content), "r") as hdf5_file:
+        assert hdf5_file["nulls/x"][0] == 1.0
+        assert math.isnan(float(hdf5_file["nulls/x"][1]))
+        assert math.isnan(float(hdf5_file["nulls/y"][0]))
+        assert hdf5_file["nulls/y"][1] == 3.0
 
 
-def test_export_hdf5_fallback_without_h5py() -> None:
-    """With h5py hidden, _to_hdf5 falls back to the JSON exporter."""
+def test_available_formats_reports_real_hdf5_when_dependency_is_installed() -> None:
+    """The real optional runtime advertises the binary HDF5 format."""
+    pytest.importorskip("h5py")
     exporter = ResearchExporter()
-    real_h5py = sys.modules.get("h5py")
-    sys.modules["h5py"] = None  # type: ignore[assignment]
-    try:
-        result = exporter.export(_hdf5_records(), fmt="hdf5", study_id="fallback")
-        assert result.format == "hdf5_fallback"
-        assert result.filename == "fallback.h5.json"
-        assert result.record_count == 3
-        assert result.byte_size > 0
-    finally:
-        if real_h5py is not None:
-            sys.modules["h5py"] = real_h5py
-        else:
-            sys.modules.pop("h5py", None)
 
-
-def test_available_formats_without_h5py() -> None:
-    """available_formats reports hdf5_fallback when h5py is unavailable."""
-    exporter = ResearchExporter()
-    real_h5py = sys.modules.get("h5py")
-    sys.modules["h5py"] = None  # type: ignore[assignment]
-    try:
-        fmts = exporter.available_formats()
-        assert "csv" in fmts
-        assert "json" in fmts
-        assert "hdf5_fallback" in fmts
-        assert "hdf5" not in fmts
-    finally:
-        if real_h5py is not None:
-            sys.modules["h5py"] = real_h5py
-        else:
-            sys.modules.pop("h5py", None)
+    assert exporter.available_formats() == ["csv", "json", "hdf5"]

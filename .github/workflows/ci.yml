@@ -92,8 +92,8 @@ jobs:
   # gets a proportional slice of both and the wall-clock stays balanced without
   # a duration database. Each shard writes a partial data file; the compiled
   # Rust job adds deterministic real biometrics, entrainment, breath-pacer,
-  # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, EVS,
-  # SCPN and SSGF
+  # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, HDF5
+  # research export, EVS, SCPN and SSGF
   # surfaces; compiled branches cannot execute in these Python-only
   # environments. `coverage-gate`
   # combines all five files (including live PostgreSQL) and enforces the 95.5 %
@@ -265,6 +265,8 @@ jobs:
           coverage report --include='src/fluctara/profiles/contracts.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/protocols/theta_gamma.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/research/export.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/scpn/bridge.py' \
             --show-missing --precision=2 --fail-under=100
@@ -458,6 +460,7 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           pip install --require-hashes -r requirements-ci-py3.12.txt
+          pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.12.txt
           pip install -e . --no-deps
       - name: Build Rust extension
         run: |
@@ -492,6 +495,7 @@ jobs:
             tests/unit/test_theta_gamma.py \
             tests/unit/test_washout.py \
             tests/integration/test_immersive_compat_runtime.py \
+            tests/unit/test_research_export.py \
             tests/unit/test_evs_scorer.py \
             tests/integration/test_evs_websocket_runtime.py \
             tests/integration/test_scpn_bridge_runtime.py \

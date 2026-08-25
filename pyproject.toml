@@ -109,6 +109,9 @@ postgres = [
 rust = [
     "maturin==1.14.1",  # fleet-standard pin; keep in lockstep with the ci.yml python-with-rust job
 ]
+hdf5 = [
+    "h5py>=3.16.0",
+]
 validation = [
     # Honest coherence auditor for tools/offline_coherence_audit.py + validate_coherence
     # (order parameter + surrogate-rank null). Optional dev/validation extra — NOT a
@@ -186,6 +189,12 @@ ignore_missing_imports = true
 # follow-up in the Rust lane — until then the import is acknowledged untyped
 # rather than silently Any-typed at every call site.
 module = ["fluctara_engine"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# h5py is an optional HDF5 runtime without a py.typed marker. The exporter
+# narrows its inputs and returns typed ExportResult values at the public edge.
+module = ["h5py"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
