@@ -212,6 +212,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/datacollection/collector.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/__init__.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/db/repository.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/db/migrations/versions/a7b8c9d0e1f2_drop_questionnaire_session_fk.py' \
