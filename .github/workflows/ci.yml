@@ -276,6 +276,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/scpn/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/temporal/__init__.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/entrainment.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/breath_pacer.py' \
