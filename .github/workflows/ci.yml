@@ -230,6 +230,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/gamification/orm_store.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/immersive/compat.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/intelligence/adaptive.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/intelligence/correlation.py' \
@@ -489,6 +491,7 @@ jobs:
             tests/unit/test_session_predictor.py \
             tests/unit/test_theta_gamma.py \
             tests/unit/test_washout.py \
+            tests/integration/test_immersive_compat_runtime.py \
             tests/unit/test_evs_scorer.py \
             tests/integration/test_evs_websocket_runtime.py \
             tests/integration/test_scpn_bridge_runtime.py \
