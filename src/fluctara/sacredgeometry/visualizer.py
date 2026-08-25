@@ -193,8 +193,18 @@ class SacredGeometryVisualizer:
         else:
             # Use multi-carrier for others
             carriers = [
-                {"type": "sine", "frequency": base, "amplitude": 0.5},
-                {"type": "sine", "frequency": harmonic, "amplitude": 0.3},
+                {
+                    "type": "binaural",
+                    "carrier_hz": base,
+                    "beat_hz": 0.0,
+                    "amplitude": 0.5,
+                },
+                {
+                    "type": "binaural",
+                    "carrier_hz": harmonic,
+                    "beat_hz": 0.0,
+                    "amplitude": 0.3,
+                },
             ]
             params = MixerParams(carriers=carriers, master_amplitude=self._state.field_strength)
             return engine.mix(params, duration_s)
