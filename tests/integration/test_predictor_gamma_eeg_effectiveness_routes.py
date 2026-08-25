@@ -19,21 +19,6 @@ from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
 from fluctara.api.v1.genus import GENUS_PROTOCOL
 
 
-def test_predictor_routes_reuse_arsis_service(client: TestClient) -> None:
-    status = client.get("/api/v2/predictor/status")
-    assert status.status_code == 200
-    assert status.json()["service"] == "arsis"
-
-    recommendation = client.post(
-        "/api/v2/predictor/recommend",
-        json={"user_id": "predictor_user", "requested_goal": "focus", "num_recommendations": 2},
-    )
-    assert recommendation.status_code == 200
-    data = recommendation.json()
-    assert data["target_goal"] == "focus"
-    assert len(data["recommendations"]) <= 2
-
-
 def test_eeg_session_flow(client: TestClient) -> None:
     devices = client.get("/api/v2/eeg/devices")
     assert devices.status_code == 200

@@ -194,6 +194,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/lif.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/predictor.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/audio/chaos.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/biometrics/processing.py' \
