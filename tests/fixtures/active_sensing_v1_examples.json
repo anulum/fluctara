@@ -1,0 +1,397 @@
+{
+  "plan": {
+    "schema": "fluctara.active-sensing-plan.v1",
+    "plan_id": "active.plan.1",
+    "protocol_id": "active.ppg",
+    "protocol_version": "1.0.0",
+    "ir_id": "ir.active.ppg.1",
+    "ir_sha256": "sha256:a0b620d75756c74ce9e82ebf89d0de3fefc108b6bbbdb48157cec8a33899e798",
+    "capability_descriptor_id": "device.active.1",
+    "capability_revision": 3,
+    "platform": {
+      "operating_system": "linux",
+      "operating_system_version": "6.8",
+      "application_id": "fluctara",
+      "application_version": "0.2.0"
+    },
+    "qualification": {
+      "qualification_id": "qualification.active.ppg.1",
+      "version": 1,
+      "claim_sha256": "21fb918a25a917579ef76ebc9a8ee6c35cd4a6a45ce883b41d1db61308f27fa5",
+      "allow_limited": false
+    },
+    "authorization_refs": [
+      {
+        "authority_id": "consent.active.1",
+        "purpose_id": "active.ppg.acquisition",
+        "basis": "explicit_consent",
+        "policy_version": "2026-08-26"
+      }
+    ],
+    "consent_revision": "consent.rev.1",
+    "bindings": [
+      {
+        "binding_id": "binding.optical.ppg",
+        "active_channel_id": "active.optical",
+        "emitter_capability_channel_id": "optical.emit",
+        "receiver_capability_channel_id": "ppg.receive",
+        "measure_id": "measure.ppg",
+        "actuator_id": "ppg.led",
+        "calibrations": {
+          "emitter": "cal.optical.emit.1",
+          "receiver": "cal.ppg.receive.1",
+          "crosstalk": null
+        },
+        "maximum_clock_error_ns": 2000000
+      }
+    ],
+    "acquisition_windows": [
+      {
+        "window_id": "window.ppg.1",
+        "binding_id": "binding.optical.ppg",
+        "input_stream_id": "stream.ppg.1",
+        "offset_ns": 0,
+        "duration_ns": 2000000000,
+        "blanking_ns": 100000,
+        "recovery_ns": 100000,
+        "clock_domain_id": "device.active.monotonic"
+      }
+    ],
+    "budgets": [
+      {
+        "binding_id": "binding.optical.ppg",
+        "quantity_id": "optical_power",
+        "unit_ucum": "mW",
+        "duty_window_ns": 2000000000,
+        "maximum_on_time_ns": 1000000000,
+        "maximum_instantaneous": 1.0,
+        "exposure_quantity_id": "optical_energy",
+        "exposure_unit_ucum": "mJ",
+        "planned_exposure": 0.5,
+        "maximum_exposure": 1.0,
+        "exposure_calculation_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      }
+    ],
+    "interference_rules": [],
+    "stop_policy": {
+      "maximum_latency_ns": 5000000,
+      "acknowledgement_required": true,
+      "on_acknowledgement_timeout": "stop",
+      "on_permission_loss": "stop",
+      "on_disconnect": "stop",
+      "on_stale_qualification": "stop"
+    },
+    "fallback_mode": "reject",
+    "evidence_ceiling": "delivery_and_acquisition_observed"
+  },
+  "accepted_admission": {
+    "schema": "fluctara.active-sensing-admission-result.v1",
+    "status": "accepted",
+    "plan_id": "active.plan.1",
+    "plan_sha256": "sha256:a5746c906863092c4173ca222a7eccf160ab41d07dd587ff3111ec8ba7172821",
+    "admission_id": "admission.98135df8739393dc38270980cef58d2b",
+    "accepted_binding_ids": ["binding.optical.ppg"],
+    "rejections": [],
+    "fallback_mode": "reject"
+  },
+  "rejected_admission": {
+    "schema": "fluctara.active-sensing-admission-result.v1",
+    "status": "rejected",
+    "plan_id": "active.plan.1",
+    "plan_sha256": "sha256:a5746c906863092c4173ca222a7eccf160ab41d07dd587ff3111ec8ba7172821",
+    "admission_id": null,
+    "accepted_binding_ids": [],
+    "rejections": [
+      {
+        "reason_code": "qualification_not_active",
+        "subject_id": "qualification.active.ppg.1",
+        "detail": "qualification status suspended is not admitted"
+      }
+    ],
+    "fallback_mode": "reject"
+  },
+  "observation": {
+    "schema": "fluctara.active-sensing-observation.v1",
+    "observation_id": "observation.active.ppg.1",
+    "admission_id": "admission.98135df8739393dc38270980cef58d2b",
+    "admission_sha256": "sha256:dbeda3a0b0797bd9eedae07b472dbd138421d38aaff9dc9f7551feeb9d7a3631",
+    "plan_id": "active.plan.1",
+    "plan_sha256": "sha256:a5746c906863092c4173ca222a7eccf160ab41d07dd587ff3111ec8ba7172821",
+    "delivery_receipt_id": "receipt.active.ppg.1",
+    "delivery_receipt_sha256": "sha256:d5e902305c76e63b507ad2330f521b5a6c683882c8e6cc91604bbe989f7034a7",
+    "channel_evidence": [
+      {
+        "channel_id": "active.optical",
+        "availability": "observed",
+        "delivery_event_ids": ["delivery.active.optical.1"],
+        "reason_code": null
+      }
+    ],
+    "frame_evidence": [
+      {
+        "frame_id": "frame.ppg.1",
+        "frame_sha256": "sha256:d692a7e0e43fea282fa224cbe8a6620e87805bb760e54984901d44407ac8340a",
+        "stream_id": "stream.ppg.1",
+        "binding_id": "binding.optical.ppg",
+        "window_start": {
+          "schema": "fluctara.scientific-time.v1",
+          "role": "source_device",
+          "origin": "device_measured",
+          "domain_id": "device.active.monotonic",
+          "epoch_id": "device.boot.1",
+          "ticks": 1000000000,
+          "sequence": 1,
+          "uncertainty_ns": 1000000
+        },
+        "window_end": {
+          "schema": "fluctara.scientific-time.v1",
+          "role": "source_device",
+          "origin": "device_measured",
+          "domain_id": "device.active.monotonic",
+          "epoch_id": "device.boot.1",
+          "ticks": 2000000000,
+          "sequence": 2,
+          "uncertainty_ns": 1000000
+        }
+      }
+    ],
+    "measurement_attribution": "active_emission_observed",
+    "fallback_applied": false,
+    "fallback_mode": null,
+    "stop_reason": null
+  },
+  "intervention_ir": {
+    "contract_type": "intervention_ir",
+    "schema": "fluctara.intervention-ir.v1",
+    "ir_id": "ir.active.ppg.1",
+    "source_intent_id": "intent.active.ppg.1",
+    "timing": {
+      "start": {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "host_receive",
+        "origin": "host_observed",
+        "domain_id": "host.monotonic",
+        "epoch_id": "host.boot.1",
+        "ticks": 1000000000,
+        "sequence": 1,
+        "uncertainty_ns": 1000000
+      },
+      "duration_ns": 2000000000
+    },
+    "compiler": {
+      "compiler_id": "fluctara.intervention.compiler",
+      "compiler_version": "1.0.0",
+      "configuration_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "source_intent_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "policy_refs": [
+      {
+        "reference_id": "safety.active.1",
+        "policy_id": "CO1-GOV-006",
+        "policy_version": "2026-08-26",
+        "policy_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "rule_ids": ["SAFE-CMP-008", "SAFE-CMP-009"]
+      }
+    ],
+    "channels": [
+      {
+        "channel_id": "active.optical",
+        "modality_id": "active_sensing",
+        "emitted_energy_modality_id": "optical_emitter",
+        "site": {
+          "site_id": "wrist",
+          "laterality": "left",
+          "placement": "dorsal",
+          "reference_frame": "subject"
+        },
+        "delivery_mode": "live_output",
+        "qualification_state": "constrained_output",
+        "route": {
+          "device_profile_id": "device.active.1",
+          "setup_profile_id": "setup.active.1",
+          "actuator_id": "ppg.led",
+          "physical_channel_ids": ["led.green"],
+          "calibration_ref": "cal.optical.emit.1"
+        },
+        "command_ttl_ns": 10000000,
+        "stop_group_id": "stop.active.1",
+        "safety_policy_ref_ids": ["safety.active.1"],
+        "limits": [
+          {
+            "limit_id": "limit.optical.power.1",
+            "quantity_id": "optical_power",
+            "unit_ucum": "mW",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "certainty": "qualified_device_profile",
+            "policy_ref_id": "safety.active.1",
+            "source_refs": ["qualification.active.ppg.1"]
+          }
+        ],
+        "segments": [
+          {
+            "segment_id": "segment.optical.1",
+            "offset_ns": 0,
+            "duration_ns": 1000000000,
+            "quantity_id": "optical_power",
+            "target": {"value": 0.5, "unit_ucum": "mW"}
+          }
+        ]
+      }
+    ],
+    "coupling_groups": [
+      {
+        "group_id": "stop.active.1",
+        "channel_ids": ["active.optical"],
+        "combination_profile_id": null,
+        "stop_together": true
+      }
+    ]
+  },
+  "capability": {
+    "schema": "fluctara.capability-descriptor.v1",
+    "descriptor_id": "device.active.1",
+    "revision": 3,
+    "observed_at_ns": 1000000000,
+    "identity": {
+      "runtime_device_id": "device.active.1",
+      "manufacturer": "Fixture Labs",
+      "model_name": "Active One",
+      "hardware_revision": "1.0.0",
+      "firmware_version": "2.1.0",
+      "application_version": "0.2.0",
+      "catalogue_type": "active.ppg",
+      "unknown_device": false
+    },
+    "state": "present",
+    "authority": "measured",
+    "permissions": [
+      {"permission_id": "optical.emit", "state": "granted", "scope": "emit optical energy", "observed_at_ns": 1000000000},
+      {"permission_id": "ppg.read", "state": "granted", "scope": "read ppg samples", "observed_at_ns": 1000000000}
+    ],
+    "transports": [
+      {"transport_id": "ble.active.1", "kind": "ble", "protocol": "gatt", "bidirectional": true, "encrypted": true, "authority": "measured"}
+    ],
+    "channels": [
+      {
+        "channel_id": "optical.emit",
+        "role": "actuator",
+        "modality_id": "optical_emitter",
+        "site_ids": ["wrist"],
+        "rate": {"minimum_hz": 1.0, "maximum_hz": 100.0, "preferred_hz": 50.0, "supported_hz": [50.0]},
+        "formats": [{"format_id": "command.float32", "media_type": "application/x-fluctara-command", "sample_type": "float32", "channel_count": 1, "byte_order": "little_endian", "layout": "scalar"}],
+        "clock": {"clock_id": "clock.active.1", "domain": "device.active.monotonic", "synchronization": "device_monotonic", "resolution_ns": 1000, "maximum_error_ns": 1000000, "drift_ppm": 10.0, "authority": "measured"},
+        "transport_ids": ["ble.active.1"],
+        "permission_ids": ["optical.emit"],
+        "telemetry": [],
+        "calibration": {"state": "current", "calibration_id": "cal.optical.emit.1", "observed_at_ns": 900000000, "expires_at_ns": 1900000000, "authority": "measured", "source_ref": "urn:calibration:optical:1"},
+        "limits": [{"limit_id": "limit.optical.1", "quantity": "optical_power", "unit": "mW", "minimum": 0.0, "maximum": 1.0, "certainty": "qualified_device_profile", "source_ref": "qualification.active.ppg.1"}],
+        "qualification_state": "constrained_output",
+        "degraded_mode_ids": []
+      },
+      {
+        "channel_id": "ppg.receive",
+        "role": "sensor",
+        "modality_id": "ppg",
+        "site_ids": ["wrist"],
+        "rate": {"minimum_hz": 1.0, "maximum_hz": 100.0, "preferred_hz": 50.0, "supported_hz": [50.0]},
+        "formats": [{"format_id": "signal.float32", "media_type": "application/x-fluctara-signal", "sample_type": "float32", "channel_count": 1, "byte_order": "little_endian", "layout": "sample_major"}],
+        "clock": {"clock_id": "clock.active.1", "domain": "device.active.monotonic", "synchronization": "device_monotonic", "resolution_ns": 1000, "maximum_error_ns": 1000000, "drift_ppm": 10.0, "authority": "measured"},
+        "transport_ids": ["ble.active.1"],
+        "permission_ids": ["ppg.read"],
+        "telemetry": [],
+        "calibration": {"state": "current", "calibration_id": "cal.ppg.receive.1", "observed_at_ns": 900000000, "expires_at_ns": 1900000000, "authority": "measured", "source_ref": "urn:calibration:ppg:1"},
+        "limits": [],
+        "qualification_state": "passive_read_only",
+        "degraded_mode_ids": []
+      }
+    ],
+    "degraded_modes": []
+  },
+  "qualification": {
+    "schema": "fluctara.qualification-claim.v1",
+    "qualification_id": "qualification.active.ppg.1",
+    "version": 1,
+    "target": {
+      "device_id": "device.active.1",
+      "firmware_version": "2.1.0",
+      "operating_system": "linux",
+      "operating_system_version": "6.8",
+      "application_id": "fluctara",
+      "application_version": "0.2.0",
+      "site_ids": ["wrist"],
+      "protocol_id": "active.ppg",
+      "protocol_version": "1.0.0",
+      "measure_ids": ["measure.ppg"],
+      "actuator_ids": ["ppg.led"]
+    },
+    "status": "qualified",
+    "evidence": [
+      {
+        "evidence_id": "evidence.active.ppg.1",
+        "kind": "validation",
+        "result": "positive",
+        "artifact_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "observed_at": "2026-08-26T00:00:00Z",
+        "expires_at": "2027-08-26T00:00:00Z",
+        "dataset_id": "dataset.active.ppg.1",
+        "calibration_id": "cal.optical.emit.1",
+        "severity": null,
+        "resolves_evidence_ids": [],
+        "signature": null,
+        "source_uri": "urn:sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "notes": null
+      }
+    ],
+    "limitations": [],
+    "expires_at": "2027-08-26T00:00:00Z",
+    "created_at": "2026-08-26T00:01:00Z",
+    "operator_id": "operator.active.1",
+    "previous_claim_sha256": null,
+    "claim_sha256": "21fb918a25a917579ef76ebc9a8ee6c35cd4a6a45ce883b41d1db61308f27fa5"
+  },
+  "delivery_receipt": {
+    "schema": "fluctara.delivery-receipt.v1",
+    "receipt_id": "receipt.active.ppg.1",
+    "ir_id": "ir.active.ppg.1",
+    "ir_digest": "sha256:a0b620d75756c74ce9e82ebf89d0de3fefc108b6bbbdb48157cec8a33899e798",
+    "expected_channel_ids": ["active.optical"],
+    "events": [
+      {
+        "event_id": "delivery.active.optical.1",
+        "idempotency_key": "delivery.active.optical.1",
+        "channel_id": "active.optical",
+        "device_ref": "device.active.1",
+        "checkpoint": "measured",
+        "availability": "observed",
+        "observation_layer": "device_telemetry",
+        "observed_at": {"schema": "fluctara.scientific-time.v1", "role": "source_device", "origin": "device_measured", "domain_id": "device.active.monotonic", "epoch_id": "device.boot.1", "ticks": 1200000000, "sequence": 2, "uncertainty_ns": 1000000},
+        "clock_alignment": {"state": "aligned", "correction_ref": "clock.correction.1", "residual_uncertainty_ns": 1000000},
+        "reason_code": null,
+        "delay_ns": null,
+        "clipped_samples": null,
+        "delivery_fraction": 1.0,
+        "metadata": {"telemetry_revision": 1}
+      }
+    ]
+  },
+  "signal_frame": {
+    "schema": "fluctara.frame.v1",
+    "frame_type": "signal",
+    "frame_id": "frame.ppg.1",
+    "stream_id": "stream.ppg.1",
+    "source": {"source_id": "device.active.1", "source_kind": "device.ppg", "manufacturer": "Fixture Labs", "model": "Active One", "firmware": "2.1.0", "hardware_id_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555", "simulated": false},
+    "time": {"schema": "fluctara.scientific-time.v1", "role": "source_device", "origin": "device_measured", "domain_id": "device.active.monotonic", "epoch_id": "device.boot.1", "ticks": 1500000000, "sequence": 3, "uncertainty_ns": 1000000},
+    "privacy_class": "health",
+    "authorization_refs": [{"authority_id": "consent.active.1", "purpose_id": "active.ppg.acquisition", "basis": "explicit_consent", "policy_version": "2026-08-26"}],
+    "quality": [],
+    "calibration_refs": ["cal.ppg.receive.1"],
+    "transformation_refs": [],
+    "sampling_rate": {"numerator_hz": 50, "denominator": 1},
+    "sample_count": 1,
+    "layout": "sample_major",
+    "channels": [{"index": 0, "channel_id": "ppg.green", "measure_id": "measure.ppg", "unit_ucum": "1", "axes": [], "body_site": {"site_id": "wrist", "laterality": "left", "placement": "dorsal"}}],
+    "samples": {"encoding": "float32", "values": [0.25]},
+    "missing": []
+  }
+}

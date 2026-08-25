@@ -21,6 +21,8 @@
 //! identifiers and conservative legacy adapters are the compatibility boundary;
 //! synthetic timestamps cannot be relabelled as device measurements.
 
+/// Versioned active-emission and acquisition composition contracts.
+pub mod active_sensing;
 /// Versioned actuation-intent and deterministic intervention-IR contracts.
 pub mod actuation;
 /// Versioned device-capability discovery and negotiation contracts.

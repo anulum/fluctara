@@ -1,0 +1,1108 @@
+{
+  "$defs": {
+    "AcquiredFrameEvidence": {
+      "additionalProperties": false,
+      "description": "Digest and scientific-time window for one acquired frame.",
+      "properties": {
+        "binding_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Binding Id",
+          "type": "string"
+        },
+        "frame_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "frame_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Frame Sha256",
+          "type": "string"
+        },
+        "stream_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Stream Id",
+          "type": "string"
+        },
+        "window_end": {
+          "$ref": "#/$defs/TimePoint"
+        },
+        "window_start": {
+          "$ref": "#/$defs/TimePoint"
+        }
+      },
+      "required": [
+        "frame_id",
+        "frame_sha256",
+        "stream_id",
+        "binding_id",
+        "window_start",
+        "window_end"
+      ],
+      "title": "AcquiredFrameEvidence",
+      "type": "object"
+    },
+    "AcquisitionWindow": {
+      "additionalProperties": false,
+      "description": "Acquisition interval relative to the intervention start.",
+      "properties": {
+        "binding_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Binding Id",
+          "type": "string"
+        },
+        "blanking_ns": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Blanking Ns",
+          "type": "integer"
+        },
+        "clock_domain_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Clock Domain Id",
+          "type": "string"
+        },
+        "duration_ns": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Duration Ns",
+          "type": "integer"
+        },
+        "input_stream_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Input Stream Id",
+          "type": "string"
+        },
+        "offset_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Offset Ns",
+          "type": "integer"
+        },
+        "recovery_ns": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Recovery Ns",
+          "type": "integer"
+        },
+        "window_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Window Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "window_id",
+        "binding_id",
+        "input_stream_id",
+        "offset_ns",
+        "duration_ns",
+        "clock_domain_id"
+      ],
+      "title": "AcquisitionWindow",
+      "type": "object"
+    },
+    "ActiveSensingAdmissionResult": {
+      "additionalProperties": false,
+      "description": "Closed accepted or rejected active-sensing admission result.",
+      "properties": {
+        "accepted_binding_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Accepted Binding Ids",
+          "type": "array"
+        },
+        "admission_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Admission Id"
+        },
+        "fallback_mode": {
+          "$ref": "#/$defs/FallbackMode"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "plan_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Plan Sha256",
+          "type": "string"
+        },
+        "rejections": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AdmissionRejection"
+          },
+          "maxItems": 256,
+          "title": "Rejections",
+          "type": "array"
+        },
+        "schema": {
+          "const": "fluctara.active-sensing-admission-result.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/AdmissionStatus"
+        }
+      },
+      "required": [
+        "schema",
+        "status",
+        "plan_id",
+        "plan_sha256",
+        "fallback_mode"
+      ],
+      "title": "ActiveSensingAdmissionResult",
+      "type": "object"
+    },
+    "ActiveSensingBinding": {
+      "additionalProperties": false,
+      "description": "Bind one active IR channel to emitter and receiver capabilities.",
+      "properties": {
+        "active_channel_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Active Channel Id",
+          "type": "string"
+        },
+        "actuator_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Actuator Id",
+          "type": "string"
+        },
+        "binding_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Binding Id",
+          "type": "string"
+        },
+        "calibrations": {
+          "$ref": "#/$defs/CalibrationReferences"
+        },
+        "emitter_capability_channel_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Emitter Capability Channel Id",
+          "type": "string"
+        },
+        "maximum_clock_error_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Clock Error Ns",
+          "type": "integer"
+        },
+        "measure_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Measure Id",
+          "type": "string"
+        },
+        "receiver_capability_channel_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Receiver Capability Channel Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "binding_id",
+        "active_channel_id",
+        "emitter_capability_channel_id",
+        "receiver_capability_channel_id",
+        "measure_id",
+        "actuator_id",
+        "calibrations",
+        "maximum_clock_error_ns"
+      ],
+      "title": "ActiveSensingBinding",
+      "type": "object"
+    },
+    "ActiveSensingObservation": {
+      "additionalProperties": false,
+      "description": "Bind admitted active emission to delivery and acquired-frame evidence.",
+      "properties": {
+        "admission_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Admission Id",
+          "type": "string"
+        },
+        "admission_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Admission Sha256",
+          "type": "string"
+        },
+        "channel_evidence": {
+          "items": {
+            "$ref": "#/$defs/EmissionChannelEvidence"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Channel Evidence",
+          "type": "array"
+        },
+        "delivery_receipt_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Delivery Receipt Id",
+          "type": "string"
+        },
+        "delivery_receipt_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Delivery Receipt Sha256",
+          "type": "string"
+        },
+        "fallback_applied": {
+          "title": "Fallback Applied",
+          "type": "boolean"
+        },
+        "fallback_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FallbackMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "frame_evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AcquiredFrameEvidence"
+          },
+          "maxItems": 4096,
+          "title": "Frame Evidence",
+          "type": "array"
+        },
+        "measurement_attribution": {
+          "$ref": "#/$defs/MeasurementAttribution"
+        },
+        "observation_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "plan_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Plan Sha256",
+          "type": "string"
+        },
+        "schema": {
+          "const": "fluctara.active-sensing-observation.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Reason"
+        }
+      },
+      "required": [
+        "schema",
+        "observation_id",
+        "admission_id",
+        "admission_sha256",
+        "plan_id",
+        "plan_sha256",
+        "delivery_receipt_id",
+        "delivery_receipt_sha256",
+        "channel_evidence",
+        "measurement_attribution",
+        "fallback_applied"
+      ],
+      "title": "ActiveSensingObservation",
+      "type": "object"
+    },
+    "ActiveSensingPlan": {
+      "additionalProperties": false,
+      "description": "Immutable plan composing active emission and signal acquisition.",
+      "properties": {
+        "acquisition_windows": {
+          "items": {
+            "$ref": "#/$defs/AcquisitionWindow"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Acquisition Windows",
+          "type": "array"
+        },
+        "authorization_refs": {
+          "items": {
+            "$ref": "#/$defs/AuthorizationReference"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Authorization Refs",
+          "type": "array"
+        },
+        "bindings": {
+          "items": {
+            "$ref": "#/$defs/ActiveSensingBinding"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Bindings",
+          "type": "array"
+        },
+        "budgets": {
+          "items": {
+            "$ref": "#/$defs/EmissionBudget"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Budgets",
+          "type": "array"
+        },
+        "capability_descriptor_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Capability Descriptor Id",
+          "type": "string"
+        },
+        "capability_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Capability Revision",
+          "type": "integer"
+        },
+        "consent_revision": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Consent Revision",
+          "type": "string"
+        },
+        "evidence_ceiling": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Evidence Ceiling",
+          "type": "string"
+        },
+        "fallback_mode": {
+          "$ref": "#/$defs/FallbackMode"
+        },
+        "interference_rules": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/InterferenceRule"
+          },
+          "maxItems": 4096,
+          "title": "Interference Rules",
+          "type": "array"
+        },
+        "ir_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Ir Id",
+          "type": "string"
+        },
+        "ir_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Ir Sha256",
+          "type": "string"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "platform": {
+          "$ref": "#/$defs/PlatformIdentity"
+        },
+        "protocol_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Protocol Id",
+          "type": "string"
+        },
+        "protocol_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "qualification": {
+          "$ref": "#/$defs/QualificationReference"
+        },
+        "schema": {
+          "const": "fluctara.active-sensing-plan.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "stop_policy": {
+          "$ref": "#/$defs/ActiveStopPolicy"
+        }
+      },
+      "required": [
+        "schema",
+        "plan_id",
+        "protocol_id",
+        "protocol_version",
+        "ir_id",
+        "ir_sha256",
+        "capability_descriptor_id",
+        "capability_revision",
+        "platform",
+        "qualification",
+        "authorization_refs",
+        "consent_revision",
+        "bindings",
+        "acquisition_windows",
+        "budgets",
+        "stop_policy",
+        "fallback_mode",
+        "evidence_ceiling"
+      ],
+      "title": "ActiveSensingPlan",
+      "type": "object"
+    },
+    "ActiveStopPolicy": {
+      "additionalProperties": false,
+      "description": "Bound local stop behavior for active emission.",
+      "properties": {
+        "acknowledgement_required": {
+          "const": true,
+          "title": "Acknowledgement Required",
+          "type": "boolean"
+        },
+        "maximum_latency_ns": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Maximum Latency Ns",
+          "type": "integer"
+        },
+        "on_acknowledgement_timeout": {
+          "const": "stop",
+          "title": "On Acknowledgement Timeout",
+          "type": "string"
+        },
+        "on_disconnect": {
+          "const": "stop",
+          "title": "On Disconnect",
+          "type": "string"
+        },
+        "on_permission_loss": {
+          "const": "stop",
+          "title": "On Permission Loss",
+          "type": "string"
+        },
+        "on_stale_qualification": {
+          "const": "stop",
+          "title": "On Stale Qualification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "maximum_latency_ns",
+        "acknowledgement_required",
+        "on_acknowledgement_timeout",
+        "on_permission_loss",
+        "on_disconnect",
+        "on_stale_qualification"
+      ],
+      "title": "ActiveStopPolicy",
+      "type": "object"
+    },
+    "AdmissionRejection": {
+      "additionalProperties": false,
+      "description": "One deterministic reason that prevents active emission.",
+      "properties": {
+        "detail": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "reason_code": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "subject_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Subject Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason_code",
+        "subject_id",
+        "detail"
+      ],
+      "title": "AdmissionRejection",
+      "type": "object"
+    },
+    "AdmissionStatus": {
+      "description": "Outcome of deterministic active-sensing admission.",
+      "enum": [
+        "accepted",
+        "rejected"
+      ],
+      "title": "AdmissionStatus",
+      "type": "string"
+    },
+    "AuthorizationReference": {
+      "additionalProperties": false,
+      "description": "Reference to consent or another owner-approved processing basis.",
+      "properties": {
+        "authority_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Authority Id",
+          "type": "string"
+        },
+        "basis": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Basis",
+          "type": "string"
+        },
+        "policy_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "purpose_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Purpose Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authority_id",
+        "purpose_id",
+        "basis",
+        "policy_version"
+      ],
+      "title": "AuthorizationReference",
+      "type": "object"
+    },
+    "CalibrationReferences": {
+      "additionalProperties": false,
+      "description": "Emitter, receiver, and optional interference calibration evidence.",
+      "properties": {
+        "crosstalk": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crosstalk"
+        },
+        "emitter": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Emitter",
+          "type": "string"
+        },
+        "receiver": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Receiver",
+          "type": "string"
+        }
+      },
+      "required": [
+        "emitter",
+        "receiver"
+      ],
+      "title": "CalibrationReferences",
+      "type": "object"
+    },
+    "EmissionBudget": {
+      "additionalProperties": false,
+      "description": "Bound duty, command target, and source-calculated exposure.",
+      "properties": {
+        "binding_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Binding Id",
+          "type": "string"
+        },
+        "duty_window_ns": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Duty Window Ns",
+          "type": "integer"
+        },
+        "exposure_calculation_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Exposure Calculation Sha256",
+          "type": "string"
+        },
+        "exposure_quantity_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Exposure Quantity Id",
+          "type": "string"
+        },
+        "exposure_unit_ucum": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Exposure Unit Ucum",
+          "type": "string"
+        },
+        "maximum_exposure": {
+          "minimum": 0.0,
+          "title": "Maximum Exposure",
+          "type": "number"
+        },
+        "maximum_instantaneous": {
+          "minimum": 0.0,
+          "title": "Maximum Instantaneous",
+          "type": "number"
+        },
+        "maximum_on_time_ns": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Maximum On Time Ns",
+          "type": "integer"
+        },
+        "planned_exposure": {
+          "minimum": 0.0,
+          "title": "Planned Exposure",
+          "type": "number"
+        },
+        "quantity_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Quantity Id",
+          "type": "string"
+        },
+        "unit_ucum": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Unit Ucum",
+          "type": "string"
+        }
+      },
+      "required": [
+        "binding_id",
+        "quantity_id",
+        "unit_ucum",
+        "duty_window_ns",
+        "maximum_on_time_ns",
+        "maximum_instantaneous",
+        "exposure_quantity_id",
+        "exposure_unit_ucum",
+        "planned_exposure",
+        "maximum_exposure",
+        "exposure_calculation_sha256"
+      ],
+      "title": "EmissionBudget",
+      "type": "object"
+    },
+    "EmissionChannelEvidence": {
+      "additionalProperties": false,
+      "description": "Observed, declared, or unavailable evidence for one active channel.",
+      "properties": {
+        "availability": {
+          "$ref": "#/$defs/EvidenceAvailability"
+        },
+        "channel_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "delivery_event_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "title": "Delivery Event Ids",
+          "type": "array"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
+        }
+      },
+      "required": [
+        "channel_id",
+        "availability"
+      ],
+      "title": "EmissionChannelEvidence",
+      "type": "object"
+    },
+    "EvidenceAvailability": {
+      "description": "Authority state for one active-emission observation.",
+      "enum": [
+        "declared",
+        "observed",
+        "unavailable"
+      ],
+      "title": "EvidenceAvailability",
+      "type": "string"
+    },
+    "FallbackMode": {
+      "description": "Fail-closed behavior when active sensing is not admitted.",
+      "enum": [
+        "reject",
+        "passive_measurement_only"
+      ],
+      "title": "FallbackMode",
+      "type": "string"
+    },
+    "InterferenceRule": {
+      "additionalProperties": false,
+      "description": "Decision for one active and concurrent intervention-channel pair.",
+      "properties": {
+        "active_channel_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Active Channel Id",
+          "type": "string"
+        },
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "calibration_ref": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calibration Ref"
+        },
+        "concurrent_channel_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Concurrent Channel Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "active_channel_id",
+        "concurrent_channel_id",
+        "allowed"
+      ],
+      "title": "InterferenceRule",
+      "type": "object"
+    },
+    "MeasurementAttribution": {
+      "description": "Whether acquired frames can be attributed to observed active emission.",
+      "enum": [
+        "active_emission_observed",
+        "unattributed",
+        "unavailable"
+      ],
+      "title": "MeasurementAttribution",
+      "type": "string"
+    },
+    "PlatformIdentity": {
+      "additionalProperties": false,
+      "description": "Exact software platform bound by the qualification target.",
+      "properties": {
+        "application_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Application Id",
+          "type": "string"
+        },
+        "application_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Application Version",
+          "type": "string"
+        },
+        "operating_system": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Operating System",
+          "type": "string"
+        },
+        "operating_system_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Operating System Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operating_system",
+        "operating_system_version",
+        "application_id",
+        "application_version"
+      ],
+      "title": "PlatformIdentity",
+      "type": "object"
+    },
+    "QualificationReference": {
+      "additionalProperties": false,
+      "description": "Immutable qualification claim identity expected at admission.",
+      "properties": {
+        "allow_limited": {
+          "default": false,
+          "title": "Allow Limited",
+          "type": "boolean"
+        },
+        "claim_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Claim Sha256",
+          "type": "string"
+        },
+        "qualification_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Qualification Id",
+          "type": "string"
+        },
+        "version": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "qualification_id",
+        "version",
+        "claim_sha256"
+      ],
+      "title": "QualificationReference",
+      "type": "object"
+    },
+    "TimeOrigin": {
+      "description": "Origin of a time point.",
+      "enum": [
+        "device_measured",
+        "host_observed",
+        "corrected_estimate",
+        "wall_clock_observed",
+        "synthetic"
+      ],
+      "title": "TimeOrigin",
+      "type": "string"
+    },
+    "TimePoint": {
+      "additionalProperties": false,
+      "description": "Raw time point referencing a separately registered clock domain.",
+      "properties": {
+        "domain_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Domain Id",
+          "type": "string"
+        },
+        "epoch_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Epoch Id",
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/TimeOrigin"
+        },
+        "role": {
+          "$ref": "#/$defs/TimeRole"
+        },
+        "schema": {
+          "const": "fluctara.scientific-time.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sequence"
+        },
+        "ticks": {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "title": "Ticks",
+          "type": "integer"
+        },
+        "uncertainty_ns": {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "title": "Uncertainty Ns",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema",
+        "role",
+        "origin",
+        "domain_id",
+        "epoch_id",
+        "ticks",
+        "uncertainty_ns"
+      ],
+      "title": "TimePoint",
+      "type": "object"
+    },
+    "TimeRole": {
+      "description": "Semantic role of a time point.",
+      "enum": [
+        "source_device",
+        "host_receive",
+        "experiment_corrected",
+        "utc_wall",
+        "synthetic_simulation"
+      ],
+      "title": "TimeRole",
+      "type": "string"
+    }
+  },
+  "$id": "https://www.anulum.li/schemas/fluctara.active-sensing.v1.schema.json",
+  "description": "Structural wire schema only; validation does not establish physical qualification, safety, efficacy, deployment, publication, or release readiness.",
+  "discriminator": {
+    "mapping": {
+      "fluctara.active-sensing-admission-result.v1": "#/$defs/ActiveSensingAdmissionResult",
+      "fluctara.active-sensing-observation.v1": "#/$defs/ActiveSensingObservation",
+      "fluctara.active-sensing-plan.v1": "#/$defs/ActiveSensingPlan"
+    },
+    "propertyName": "schema"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ActiveSensingPlan"
+    },
+    {
+      "$ref": "#/$defs/ActiveSensingAdmissionResult"
+    },
+    {
+      "$ref": "#/$defs/ActiveSensingObservation"
+    }
+  ],
+  "title": "Fluctara active-sensing composition contracts v1"
+}
