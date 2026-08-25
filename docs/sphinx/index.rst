@@ -136,6 +136,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
 
    operations/commerce-fulfilment
    operations/commerce-delivery
+   operations/public-storefront
    operations/evidence-store-migration
    operations/observability-reconciliation
 

@@ -27,6 +27,8 @@ from typing import Any
 from urllib.parse import urlparse
 
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v1 -->"
+LANDING_START = "<!-- catalogue-feature:start -->"
+LANDING_END = "<!-- catalogue-feature:end -->"
 PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v1"
 PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
@@ -63,6 +65,11 @@ PRICE_KEYS = {
     "valid_from",
     "valid_until",
     "purchase_url",
+    "provider",
+    "checkout_kind",
+    "delivery_mode",
+    "downloadable_benefit_created",
+    "downloadable_artifact_sha256",
     "owner_approved",
     "provider_product_created",
     "provider_price_created",
@@ -154,7 +161,9 @@ def validate_review(value: dict[str, Any], field: str, at: datetime) -> None:
         raise PublicationError(f"{field}: review must precede expiry")
 
 
-def validate_price(value: Any, field: str, at: datetime) -> dict[str, Any] | None:
+def validate_price(
+    value: Any, field: str, at: datetime, assets: list[dict[str, Any]]
+) -> dict[str, Any] | None:
     if value is None:
         return None
     if not isinstance(value, dict):
@@ -162,9 +171,22 @@ def validate_price(value: Any, field: str, at: datetime) -> dict[str, Any] | Non
     require_keys(value, PRICE_KEYS, field)
     if not all(
         value.get(key) is True
-        for key in ("owner_approved", "provider_product_created", "provider_price_created")
+        for key in (
+            "owner_approved",
+            "provider_product_created",
+            "provider_price_created",
+            "downloadable_benefit_created",
+        )
     ):
-        raise PublicationError(f"{field}: owner and provider approvals must all be true")
+        raise PublicationError(f"{field}: owner, provider, price, and download approvals must all be true")
+    if value.get("provider") != "polar":
+        raise PublicationError(f"{field}.provider: only the reviewed Polar flow is allowed")
+    if value.get("checkout_kind") != "durable_link":
+        raise PublicationError(f"{field}.checkout_kind: must be durable_link")
+    if value.get("delivery_mode") != "provider_personal_download":
+        raise PublicationError(
+            f"{field}.delivery_mode: must be provider_personal_download"
+        )
     currency = value.get("currency")
     if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
         raise PublicationError(f"{field}.currency: expected ISO-style currency")
@@ -182,9 +204,41 @@ def validate_price(value: Any, field: str, at: datetime) -> dict[str, Any] | Non
     if valid_from > at or valid_until <= at or valid_from >= valid_until:
         raise PublicationError(f"{field}: price is not currently valid")
     purchase_url = require_string(value.get("purchase_url"), f"{field}.purchase_url")
-    parsed = urlparse(purchase_url)
-    if parsed.scheme != "https" or parsed.hostname != "app.fluctara.com":
-        raise PublicationError(f"{field}.purchase_url: must use https://app.fluctara.com")
+    try:
+        parsed = urlparse(purchase_url)
+        port = parsed.port
+    except ValueError as error:
+        raise PublicationError(f"{field}.purchase_url: invalid URL authority") from error
+    durable_path = re.fullmatch(
+        r"/api/v1/checkout-links/polar_cl_[A-Za-z0-9_-]+/redirect", parsed.path
+    )
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "polar.sh"
+        or port not in (None, 443)
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or durable_path is None
+    ):
+        raise PublicationError(
+            f"{field}.purchase_url: must be an exact durable https://polar.sh Checkout Link"
+        )
+    downloadable_digest = require_digest(
+        value.get("downloadable_artifact_sha256"),
+        f"{field}.downloadable_artifact_sha256",
+    )
+    eligible_digests = {
+        asset.get("artifact_sha256")
+        for asset in assets
+        if isinstance(asset, dict)
+        and asset.get("role") in {"source_master", "encoded_variant"}
+    }
+    if downloadable_digest not in eligible_digests:
+        raise PublicationError(
+            f"{field}.downloadable_artifact_sha256: must match a published audio asset"
+        )
     return value
 
 
@@ -298,7 +352,10 @@ def validate_inputs(
             require_keys(item, {"question", "answer"}, f"{field}.faq[{faq_index}]")
             require_string(item.get("question"), f"{field}.faq[{faq_index}].question", maximum=240)
             require_string(item.get("answer"), f"{field}.faq[{faq_index}].answer")
-        price = validate_price(approval.get("price"), f"{field}.price", at)
+        assets = product.get("assets")
+        if not isinstance(assets, list):
+            raise PublicationError(f"{field}: product assets must be an array")
+        price = validate_price(approval.get("price"), f"{field}.price", at, assets)
         if status != "published" and price is not None:
             raise PublicationError(f"{field}: non-published product cannot have a price")
 
@@ -390,7 +447,7 @@ def navigation(current: str) -> str:
       <li><a href="/#research-and-experimental">Research</a></li>
       <li><a href="/#safety">Safety</a></li>
       <li><a href="/#support">Support</a></li>
-      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Optional App</a></li>
       <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
     </ul>
     <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
@@ -404,8 +461,8 @@ def footer(depth: int) -> str:
 <footer id="support" class="footer">
   <div class="container">
     <div class="footer-grid footer-grid-expanded">
-      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
-      <div><h3>Explore</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h2 class="footer-brand">Fluctara</h2><p>Engineered audio programmes with exact file identity, direct delivery, and explicit evidence boundaries.</p></div>
+      <div><h3>Explore</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Optional App</a></div>
       <div><h3>Trust</h3><a href="/evidence/">Evidence</a><a href="/#research-and-experimental">Research</a><a href="/#safety">Safety</a></div>
       <div><h3>Help and legal</h3><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
     </div>
@@ -436,13 +493,59 @@ def format_price(price: dict[str, Any]) -> str:
     return f"{price['currency']} {amount:.2f}"
 
 
+def render_landing_catalogue(inputs: CatalogueInputs) -> str:
+    """Render the landing catalogue shelf from the exact publication authority."""
+    cards: list[str] = []
+    if inputs.projection is not None:
+        products = {product_key(item): item for item in inputs.projection["products"]}
+        for approval in inputs.publication["programmes"]:
+            if approval["publication_status"] != "published":
+                continue
+            product = products[approval["product_key"]]
+            price = approval["price"]
+            price_line = (
+                f'<p class="catalogue-feature-price">{escape(format_price(price))} '
+                f'<span>&middot; {approval["duration_minutes"]} min</span></p>'
+                if price is not None
+                else '<p class="catalogue-feature-price">Public price not approved</p>'
+            )
+            cards.append(
+                f"""<article class="catalogue-feature-card">
+  <div>{status_label(approval["publication_status"])}<span class="catalogue-version">v{escape(product["version"])}</span></div>
+  <h3>{escape(product["name"])}</h3>
+  <p>{escape(product["description"])}</p>
+  {price_line}
+  <a class="text-link" href="/programmes/{escape(approval["slug"], quote=True)}/">View files and purchase details <span aria-hidden="true">&rarr;</span></a>
+</article>"""
+            )
+    if not cards:
+        cards.append(
+            """<article class="catalogue-feature-card catalogue-feature-empty">
+  <span class="status-pill status-unavailable">Catalogue preparing</span>
+  <h3>The direct-download shelf is release-gated</h3>
+  <p>Only reviewed programmes with an exact file digest, current price, durable checkout link, and tested delivery benefit appear here. No draft product or invented price is substituted.</p>
+  <a class="text-link" href="/programmes/">Open the public catalogue <span aria-hidden="true">&rarr;</span></a>
+</article>"""
+        )
+    return f"{LANDING_START}\n{''.join(cards)}\n{LANDING_END}"
+
+
+def replace_landing_catalogue(html: str, fragment: str) -> str:
+    """Replace exactly one generated landing shelf without touching editorial copy."""
+    if html.count(LANDING_START) != 1 or html.count(LANDING_END) != 1:
+        raise PublicationError("site/index.html: expected one catalogue feature marker pair")
+    start = html.index(LANDING_START)
+    end = html.index(LANDING_END, start) + len(LANDING_END)
+    return html[:start] + fragment + html[end:]
+
+
 def render_index(inputs: CatalogueInputs, kind: str) -> str:
     is_programmes = kind == "programmes"
     approvals = inputs.publication["programmes" if is_programmes else "collections"]
     title = "Programmes — Fluctara" if is_programmes else "Collections — Fluctara"
     noun = "programme" if is_programmes else "collection"
     description = (
-        "Review approved Fluctara programmes with exact versions, availability, evidence, safety, accessibility, and app status."
+        "Review approved Fluctara programmes with exact versions, formats, direct-download availability, evidence, safety, and accessibility."
         if is_programmes
         else "Review approved Fluctara collections and the exact programme versions they contain."
     )
@@ -516,9 +619,13 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
   <meta itemprop="price" content="{Decimal(price["unit_amount_minor"]) / Decimal(100):.2f}">
   <link itemprop="availability" href="https://schema.org/InStock">
   <link itemprop="url" href="{escape(price["purchase_url"], quote=True)}">
+  <span class="status-pill status-implemented">Direct download</span>
   <p class="programme-price">{escape(format_price(price))}</p>
   <p>{"Tax included" if price["tax_included"] else "Tax treatment shown at purchase"} &middot; Territory {escape(price["territory"])} &middot; valid until {escape(price["valid_until"])}</p>
-  <a class="btn btn-primary" href="{escape(price["purchase_url"], quote=True)}" data-conversion="purchase-programme">Continue to secure purchase</a>
+  <h2>Buy the file directly</h2>
+  <p>One-time secure checkout by Polar. The personal download is delivered to your purchase email and remains accessible through the provider portal. A Fluctara app account is not required.</p>
+  <a class="btn btn-primary" href="{escape(price["purchase_url"], quote=True)}" data-conversion="purchase-programme">Buy directly &mdash; app not required</a>
+  <dl class="delivery-proof"><div><dt>Delivery</dt><dd>Personal download</dd></div><div><dt>File SHA-256</dt><dd>{escape(price["downloadable_artifact_sha256"])}</dd></div></dl>
 </div>"""
     else:
         purchase = """<div class="purchase-panel purchase-disabled"><span class="status-pill status-unavailable">Purchase unavailable</span><p>No approved public price or purchase action exists for this programme state.</p></div>"""
@@ -539,8 +646,8 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
   <section class="route-hero"><div class="container">{status_label(status)}<p class="section-label">Programme &middot; version {escape(product["version"])}</p><h1 itemprop="name">{escape(product["name"])}</h1><p itemprop="description">{escape(product["description"])}</p></div></section>
   <div class="container programme-layout">
     <div class="programme-content">
-      <section><h2>Exact programme details</h2><dl class="programme-facts"><div><dt>Version</dt><dd>{escape(product["version"])}</dd></div><div><dt>Duration</dt><dd>{approval["duration_minutes"]} minutes</dd></div><div><dt>Evidence status</dt><dd>{escape(product["evidence_state"].replace("_", " "))}</dd></div><div><dt>App unlock</dt><dd>{escape(product["app_unlock_state"].replace("_", " "))}</dd></div></dl></section>
-      <section><h2>Published formats</h2><ul class="format-list">{format_list}</ul></section>
+      <section><h2>Exact programme details</h2><dl class="programme-facts"><div><dt>Version</dt><dd>{escape(product["version"])}</dd></div><div><dt>Duration</dt><dd>{approval["duration_minutes"]} minutes</dd></div><div><dt>Evidence status</dt><dd>{escape(product["evidence_state"].replace("_", " "))}</dd></div><div><dt>Optional app status</dt><dd>{escape(product["app_unlock_state"].replace("_", " "))}</dd></div></dl></section>
+      <section><h2>Published formats</h2><ul class="format-list">{format_list}</ul><p>Purchase delivers the approved pre-generated file. The Fluctara app is optional and provides a separate adaptive playback layer where supported.</p></section>
       <section><h2>Safety</h2><p>{escape(approval["safety_summary"])}</p></section>
       <section><h2>Accessibility</h2><p>{escape(approval["accessibility_summary"])}</p></section>
       <section><h2>Questions</h2><div class="programme-faq">{faq}</div><p><a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20programme%20support">Contact support <span aria-hidden="true">&rarr;</span></a></p></section>
@@ -624,6 +731,13 @@ def build(inputs: CatalogueInputs, site: Path) -> None:
         path = site / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+    landing = site / "index.html"
+    if landing.is_file():
+        html = landing.read_text(encoding="utf-8")
+        landing.write_text(
+            replace_landing_catalogue(html, render_landing_catalogue(inputs)),
+            encoding="utf-8",
+        )
 
 
 def validate_output(inputs: CatalogueInputs, site: Path) -> None:
@@ -637,6 +751,11 @@ def validate_output(inputs: CatalogueInputs, site: Path) -> None:
     for relative, content in expected.items():
         if (site / relative).read_text(encoding="utf-8") != content:
             raise PublicationError(f"generated page differs from manifest: {relative}")
+    landing = site / "index.html"
+    if landing.is_file():
+        html = landing.read_text(encoding="utf-8")
+        if replace_landing_catalogue(html, render_landing_catalogue(inputs)) != html:
+            raise PublicationError("generated landing catalogue differs from manifest")
 
 
 def load_inputs(args: argparse.Namespace) -> CatalogueInputs:

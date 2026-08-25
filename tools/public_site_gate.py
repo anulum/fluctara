@@ -76,12 +76,13 @@ ALLOWED_EXTERNAL_HOSTS = {
     "app.fluctara.com",
     "fluctara.com",
     "orcid.org",
+    "polar.sh",
     "www.anulum.li",
     "www.gnu.org",
 }
 BYTE_BUDGETS = {
     "index.html": 45_000,
-    "css/main.css": 60_000,
+    "css/main.css": 68_000,
     "js/boot.js": 500,
     "js/main.js": 20_000,
 }
@@ -355,7 +356,7 @@ def validate_catalogue_page(
             "exact programme details",
             "duration",
             "evidence status",
-            "app unlock",
+            "optional app status",
             "published formats",
             "safety",
             "accessibility",
@@ -394,7 +395,6 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
     required_statuses = {
         "status-implemented",
         "status-boundary",
-        "status-unavailable",
         "status-qualified",
         "status-research",
         "status-experimental",
