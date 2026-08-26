@@ -23,6 +23,16 @@ from fluctara.platform.roles import is_operator
 # State-changing methods need CSRF protection when authenticated via cookie.
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _PUBLIC_GET_PREFIXES = ("/api/v1/catalogue",)
+_PUBLIC_PURCHASE_REQUESTS = frozenset(
+    {
+        ("POST", "/api/v1/public-purchases"),
+        ("POST", "/api/v1/public-purchases/checkout"),
+        ("POST", "/api/v1/public-purchases/recovery"),
+        ("POST", "/api/v1/public-purchases/access"),
+        ("GET", "/api/v1/public-purchases/access"),
+    }
+)
+_PUBLIC_PURCHASE_DOWNLOAD_PREFIX = "/api/v1/public-purchases/access/assets/"
 
 # User IDs with enterprise tier (no quota restrictions).
 # Comma-separated in FLUCTARA_ENTERPRISE_USERS env var.
@@ -66,7 +76,15 @@ class AuthMiddleware(BaseHTTPMiddleware):
         public_get = request.method == "GET" and any(
             path == prefix or path.startswith(f"{prefix}/") for prefix in _PUBLIC_GET_PREFIXES
         )
-        if public_get or any(path.startswith(p) for p in EXEMPT_PREFIXES) or path in EXEMPT_EXACT:
+        public_purchase = (request.method, path) in _PUBLIC_PURCHASE_REQUESTS or (
+            request.method == "POST" and path.startswith(_PUBLIC_PURCHASE_DOWNLOAD_PREFIX)
+        )
+        if (
+            public_get
+            or public_purchase
+            or any(path.startswith(p) for p in EXEMPT_PREFIXES)
+            or path in EXEMPT_EXACT
+        ):
             return await call_next(request)
 
         # Prefer the Bearer header (API clients); fall back to the httpOnly access

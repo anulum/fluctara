@@ -49,6 +49,36 @@ def _client() -> TestClient:
         routes=[
             Route("/api/v1/data", protected),
             Route("/api/v1/billing/webhook", public, methods=["POST"]),
+            Route(
+                "/api/v1/public-purchases",
+                public,
+                methods=["GET", "POST", "DELETE"],
+            ),
+            Route(
+                "/api/v1/public-purchases/checkout",
+                public,
+                methods=["POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/recovery",
+                public,
+                methods=["POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/access",
+                public,
+                methods=["GET", "POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/access/assets/asset-one/download",
+                public,
+                methods=["POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/access/claim",
+                protected,
+                methods=["POST"],
+            ),
             Route("/health", public),
             Route("/", public),
         ]
@@ -115,6 +145,33 @@ class TestAuthMiddleware:
         # exemption Stripe would be rejected with 401 before the handler runs.
         resp = _client().post("/api/v1/billing/webhook")
         assert resp.status_code == 200
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("POST", "/api/v1/public-purchases"),
+            ("POST", "/api/v1/public-purchases/checkout"),
+            ("POST", "/api/v1/public-purchases/recovery"),
+            ("POST", "/api/v1/public-purchases/access"),
+            ("GET", "/api/v1/public-purchases/access"),
+            ("POST", "/api/v1/public-purchases/access/assets/asset-one/download"),
+        ],
+    )
+    def test_guest_purchase_journey_bypasses_account_auth(self, method: str, path: str) -> None:
+        assert _client().request(method, path).status_code == 200
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("GET", "/api/v1/public-purchases"),
+            ("DELETE", "/api/v1/public-purchases"),
+            ("POST", "/api/v1/public-purchases/access/claim"),
+        ],
+    )
+    def test_purchase_account_and_wrong_method_surfaces_remain_protected(
+        self, method: str, path: str
+    ) -> None:
+        assert _client().request(method, path).status_code == 401
 
     def test_enterprise_tier_from_configured_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(auth_module, "_ENTERPRISE_IDS", frozenset({"vip"}))
