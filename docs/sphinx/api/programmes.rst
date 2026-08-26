@@ -278,6 +278,64 @@ authenticated publication channel; their self-hashes do not establish issuer
 identity. The wire contract is
 ``schemas/fluctara.programme-authenticity-report.v1.schema.json``.
 
+Curated Creator and Studio Pipeline
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The creator pipeline is invitation-bound product tooling, not an open
+marketplace. A submission inventories each local source and rights-evidence
+file by normalized relative path, byte length, media type, and SHA-256. The
+intake root permits at most 256 regular non-symlink files, one GiB per file and
+two GiB in aggregate. Missing, unexpected, traversing, unreadable, changed, or
+symlinked content fails closed. The submission's invitation digest must resolve
+to an exact supporting-evidence file; the invitation issuer and custody channel
+still require external authentication.
+
+The pipeline does not build a programme independently. It first invokes the
+existing complete candidate verifier and then requires exact agreement on the
+programme/version, passport digest, build-manifest digest, source-asset bytes,
+licence evidence, concluded commercial-use rights, expiry, and permitted use.
+This preserves the programme passport and build manifest as the build and
+release-evidence authorities.
+
+Two self-hashed reviews are mandatory. The rights reviewer and programme
+reviewer must be different people or service identities, and neither may be
+the creator or studio. Both approvals produce ``accepted_local``; either
+rejection produces ``correction_required``. A corrected review may follow only
+the same correction-required submission identity. Withdrawal appends another
+receipt and never deletes its predecessor. Every receipt remains
+``candidate_not_published`` and sets both ``publication_authorized`` and
+``payment_executed`` to false.
+
+Royalty shares are agreement-digest-bound basis points totalling exactly
+10,000, and each agreement digest must resolve to an inventoried evidence file.
+``reconcile`` distributes an owner-supplied integer-minor-unit pool by
+the deterministic largest-remainder method and conserves it exactly. The
+result is an accounting preview, not contract interpretation, an invoice, tax
+or withholding advice, a transfer, or payment execution.
+
+Offline CLI
+^^^^^^^^^^^
+
+.. code-block:: bash
+
+   PYTHONPATH=src python tools/creator_programme_pipeline.py review \
+     --receipt-id receipt.alpha-focus.1 \
+     --recorded-at 2026-08-26T03:22:00+00:00 \
+     --submission evidence/creator/submission.json \
+     --intake-root evidence/creator/intake \
+     --candidate evidence/programme-candidates/build.alpha-focus.1 \
+     --rights-review evidence/creator/rights-review.json \
+     --programme-review evidence/creator/programme-review.json \
+     --output evidence/creator/receipt.json
+
+Use ``verify`` to revalidate a receipt, ``withdraw`` to append an independent
+withdrawal, and ``reconcile`` to produce a no-payment accounting preview. None
+of the commands has a network, invitation, contract, provider, upload, publish,
+sale, or payment path. Creator onboarding, legal acceptance, monetary terms,
+live publication, and payments remain owner-gated external operations. The
+closed Draft 2020-12 wire contract is
+``schemas/fluctara.creator-programme-pipeline.v1.schema.json``.
+
 .. automodule:: fluctara.contracts.programme_passport
    :members:
 
@@ -288,4 +346,7 @@ identity. The wire contract is
    :members:
 
 .. automodule:: fluctara.programmes.authenticity
+   :members:
+
+.. automodule:: fluctara.programmes.creator_pipeline
    :members:

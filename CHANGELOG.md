@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Curated creator/studio programme pipeline (2026-08-26)
+- Added an invitation-bound offline intake that verifies bounded regular source
+  and rights-evidence files against an already verified programme candidate.
+- Independent rights and programme reviewers must be distinct from the creator,
+  studio, and each other; rejected corrections and withdrawals form an
+  immutable predecessor-linked receipt history.
+- Royalty shares reconcile deterministically in integer minor units, but the
+  output is an accounting preview only. Every record remains
+  `candidate_not_published`; there is no onboarding, contract, network,
+  provider, payment, upload, publication, or sale operation.
+
 ### Changed — Evidence-led landing and signal showcase (2026-08-26)
 - The zero-offer landing now leads with an honest first-release availability
   action and a release-standard preview; approved catalogue input switches the

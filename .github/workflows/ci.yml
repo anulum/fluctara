@@ -289,6 +289,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/programmes/authenticity.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/programmes/creator_pipeline.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/presets.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/wellnessai.py' \
@@ -518,6 +520,8 @@ jobs:
             tests/integration/test_immersive_compat_runtime.py \
             tests/unit/test_research_export.py \
             tests/unit/test_programme_authenticity.py \
+            tests/unit/test_creator_pipeline.py \
+            tests/integration/test_creator_programme_pipeline_cli.py \
             tests/unit/test_track_analysis.py \
             tests/integration/test_track_analyser_cli.py \
             tests/unit/test_evs_scorer.py \
