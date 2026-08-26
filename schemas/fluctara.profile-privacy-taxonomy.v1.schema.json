@@ -26,7 +26,7 @@
   ],
   "properties": {
     "schema_version": {"const": "fluctara.profile-privacy-taxonomy.v1"},
-    "record_id": {"const": "CO1-PER-001"},
+    "record_id": {"const": "profile-privacy-field-taxonomy"},
     "status": {"const": "review_candidate_not_collection_authority"},
     "default_decision": {"const": "deny"},
     "current_collection_authority": {"const": false},

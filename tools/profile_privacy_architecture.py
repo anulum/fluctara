@@ -453,8 +453,8 @@ def validate_registry(registry: Table) -> tuple[list[str], ValidationSummary]:
     errors: list[str] = []
     if registry.get("schema_version") != REGISTRY_SCHEMA:
         errors.append("registry.schema_version: unsupported value")
-    if registry.get("record_id") != "CO1-PER-001":
-        errors.append("registry.record_id: unexpected task")
+    if registry.get("record_id") != "profile-privacy-field-taxonomy":
+        errors.append("registry.record_id: unexpected record identity")
     if registry.get("status") != "review_candidate_not_collection_authority":
         errors.append("registry.status: collection-authorising state is forbidden")
     if registry.get("default_decision") != "deny":
@@ -604,7 +604,7 @@ def render_report(registry: Table) -> Table:
     preassessment = cast(Table, registry["high_risk_preassessment"])
     return {
         "schema_version": REGISTRY_SCHEMA,
-        "record_id": "CO1-PER-001",
+        "record_id": "profile-privacy-field-taxonomy",
         "status": registry["status"],
         "collection_authority": False,
         "profile_service_state": registry["profile_service_state"],

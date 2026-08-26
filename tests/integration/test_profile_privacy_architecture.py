@@ -125,7 +125,7 @@ def test_cli_validates_reports_and_executes_negative_controls(tmp_path: Path) ->
     )
     assert architecture.main(["--registry", str(REGISTRY_PATH), "self-test"]) == 0
     payload = json.loads(output.read_text(encoding="utf-8"))
-    assert payload["record_id"] == "CO1-PER-001"
+    assert payload["record_id"] == "profile-privacy-field-taxonomy"
     assert payload["field_count"] == 59
     assert payload["never_collect_count"] == 18
     assert not any("subject-a" in json.dumps(field) for field in payload["fields"])
@@ -135,7 +135,8 @@ def test_registry_metadata_sources_and_vocabulary_fail_closed() -> None:
     """Authority, source custody, and controlled vocabularies must not drift."""
 
     for key, replacement, finding in (
-        ("record_id", "CO1-PER-002", "unexpected task"),
+        # Stale coded contract (pre-2026-08-26 record identity) must be rejected exactly.
+        ("record_id", "CO1-PER-001", "unexpected record identity"),
         ("status", "approved", "collection-authorising state"),
         ("purpose_registry_version", "stale", "executable registry drift"),
         ("decision", "", "expected a non-empty string"),

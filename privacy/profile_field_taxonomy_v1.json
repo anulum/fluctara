@@ -1,6 +1,6 @@
 {
   "schema_version": "fluctara.profile-privacy-taxonomy.v1",
-  "record_id": "CO1-PER-001",
+  "record_id": "profile-privacy-field-taxonomy",
   "status": "review_candidate_not_collection_authority",
   "default_decision": "deny",
   "current_collection_authority": false,
