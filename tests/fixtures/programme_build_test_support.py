@@ -49,9 +49,9 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _master() -> bytes:
+def _master(duration_seconds: float) -> bytes:
     sample_rate = 48_000
-    time = np.arange(sample_rate // 2, dtype=np.float64) / sample_rate
+    time = np.arange(round(sample_rate * duration_seconds), dtype=np.float64) / sample_rate
     left = 0.1 * np.sin(2 * np.pi * 997 * time)
     right = 0.1 * np.sin(2 * np.pi * 1013 * time + 0.4)
     return stereo_to_wav_bytes(
@@ -93,10 +93,11 @@ def create_programme_build_fixture(
     *,
     mode: ReproducibilityMode = ReproducibilityMode.DETERMINISTIC_REBUILD,
     include_youtube: bool = False,
+    audio_duration_seconds: float = 0.5,
 ) -> ProgrammeBuildFixture:
     """Create exact source bytes, passport, release candidate and gate evidence."""
 
-    wav = _master()
+    wav = _master(audio_duration_seconds)
     source = b"fluctara-programme-source-v1\x00seed=42"
     primary = root / "primary"
     _write_inputs(primary, wav, source)
@@ -125,8 +126,8 @@ def create_programme_build_fixture(
             "container": "wav",
             "sample_rate_hz": 48_000,
             "bit_depth": 24,
-            "frame_count": 24_000,
-            "duration_ns": 500_000_000,
+            "frame_count": round(48_000 * audio_duration_seconds),
+            "duration_ns": round(1_000_000_000 * audio_duration_seconds),
             "channel_order": ["left", "right"],
             "publication_targets": [],
             "visual_intent": "none",

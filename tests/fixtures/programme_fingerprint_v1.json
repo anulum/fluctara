@@ -1,0 +1,76 @@
+{
+  "schema_id": "fluctara.programme-fingerprint-calibration.v1",
+  "algorithm": "fluctara-audio-fingerprint-v1",
+  "purpose": "Bounded deterministic engineering calibration; not a population FPR/FNR estimate.",
+  "configuration": {
+    "analysis_sample_rate_hz": 8000,
+    "segments": 32,
+    "window_frames": 2048,
+    "log_spectral_probes": 96,
+    "minimum_probe_hz": 60.0,
+    "maximum_probe_hz": 3800.0,
+    "features": 64,
+    "source_sample_rate_hz": 48000,
+    "duration_seconds": 2,
+    "signal_amplitude_by_component": "0.15 / (component_index + 1)",
+    "signal_phase_radians_by_component": "component_index * 0.2"
+  },
+  "canonical_signals": [
+    {
+      "id": "canonical-a",
+      "frequencies_hz": [997.0, 1013.0, 220.0, 37.0],
+      "fingerprint": "1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d1e1d",
+      "transcode_noise_seed": 1798
+    },
+    {
+      "id": "canonical-b",
+      "frequencies_hz": [440.0, 447.0, 90.0, 180.0],
+      "fingerprint": "2e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e092e09",
+      "transcode_noise_seed": 1799
+    },
+    {
+      "id": "canonical-c",
+      "frequencies_hz": [180.0, 310.0, 720.0, 1450.0],
+      "fingerprint": "19391939193919391939193919391939193919391939193919391939193919391939193919391939193919391939193919391939193919391939193919391939",
+      "transcode_noise_seed": 1800
+    },
+    {
+      "id": "canonical-d",
+      "frequencies_hz": [73.0, 151.0, 607.0, 2400.0],
+      "fingerprint": "04050405040504050405040504050405040504050405040504050405040504050405040504050405040504050405040504050405040504050405040504050405",
+      "transcode_noise_seed": 1801
+    }
+  ],
+  "codec_like_transform": {
+    "gain": 0.4,
+    "gaussian_noise_standard_deviation": 0.00001,
+    "quantisation": "signed-pcm16-round",
+    "output_sample_rate_hz": 44100,
+    "expected_feature_matches": [64, 64, 64, 64]
+  },
+  "unrelated_canonical_pairs": {
+    "pair_count": 6,
+    "expected_feature_matches": [0, 0, 0, 0, 0, 0]
+  },
+  "local_substitution": {
+    "region": "50%-75% of frames",
+    "replacement": "next canonical signal, wrapping d to a",
+    "expected_feature_matches": [42, 46, 44, 50]
+  },
+  "near_tone_adversaries": {
+    "base": "canonical-a",
+    "frequency_offsets_hz_for_first_two_components": [7.0, 13.0, 29.0, 61.0],
+    "expected_feature_matches": [32, 32, 32, 32]
+  },
+  "calibration": {
+    "positive_count": 4,
+    "positive_minimum_feature_matches": 64,
+    "negative_count": 14,
+    "negative_maximum_feature_matches": 50,
+    "midpoint_feature_matches": 57,
+    "threshold_feature_matches": 58,
+    "threshold": 0.90625,
+    "observed_false_negatives": 0,
+    "observed_false_positives": 0
+  }
+}

@@ -42,6 +42,8 @@ pub mod binaural;
 pub mod chaos;
 #[cfg(feature = "native")]
 pub mod cymatics;
+/// Bounded decoded-PCM fingerprints for similarity triage.
+pub mod fingerprint;
 #[cfg(feature = "native")]
 pub mod generative;
 pub mod isochronic;
@@ -59,6 +61,10 @@ pub mod webxr;
 
 pub use binaural::BinauralGenerator;
 pub use chaos::{AttractorType, ChaosEngine, ChaosPoint};
+pub use fingerprint::{
+    AUDIO_FINGERPRINT_ALGORITHM, FINGERPRINT_BANDS, FINGERPRINT_SAMPLE_RATE_HZ,
+    FINGERPRINT_SEGMENTS, FINGERPRINT_WINDOW_FRAMES, audio_fingerprint, fingerprint_similarity,
+};
 #[cfg(feature = "native")]
 pub use generative::{GenerativeConfig, GenerativeEngine};
 pub use isochronic::IsochronicGenerator;

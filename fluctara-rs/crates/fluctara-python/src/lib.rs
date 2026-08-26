@@ -36,6 +36,7 @@ use fluctara_audio::{
     AttractorType, BinauralGenerator, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine,
     HapticPattern, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator, Position3D,
     QualityConfig, QualityReport, SomaticEngine, SpatialProcessor, XRMapper, analyze_quality,
+    audio_fingerprint, fingerprint_similarity,
     mixer::{CarrierConfig, MixerConfig},
     observe_codec_survival, plan_mastering_gain,
 };
@@ -3189,6 +3190,18 @@ fn py_plan_audio_mastering(
     })
 }
 
+/// Compute the bounded decoded-PCM similarity fingerprint.
+#[pyfunction]
+fn py_audio_fingerprint(samples: Vec<f64>, sample_rate_hz: u32) -> PyResult<String> {
+    audio_fingerprint(&samples, sample_rate_hz).map_err(PyValueError::new_err)
+}
+
+/// Compare two version-one decoded-PCM fingerprints.
+#[pyfunction]
+fn py_fingerprint_similarity(left: &str, right: &str) -> PyResult<f64> {
+    fingerprint_similarity(left, right).map_err(PyValueError::new_err)
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -3223,6 +3236,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_analyze_audio_quality, m)?)?;
     m.add_function(wrap_pyfunction!(py_observe_codec_survival, m)?)?;
     m.add_function(wrap_pyfunction!(py_plan_audio_mastering, m)?)?;
+    m.add_function(wrap_pyfunction!(py_audio_fingerprint, m)?)?;
+    m.add_function(wrap_pyfunction!(py_fingerprint_similarity, m)?)?;
     // Signal processing
     m.add_class::<PyHRVAnalyzer>()?;
     m.add_class::<PyEEGProcessor>()?;

@@ -222,6 +222,62 @@ These commands have no network, provider, channel, upload or publication
 operation. Editorial title, description and thumbnail approval remain separate
 from exact technical packaging.
 
+Offline Authenticity Reference and Verifier
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An authenticity reference is issued only after the complete local programme
+candidate, passport, build manifest, release evidence, and asset inventory
+have passed their existing verification. It binds those digests to the exact
+commercial-audio SHA-256 and to a versioned decoded-PCM fingerprint. The
+reference is deterministic and self-hashed; that self-hash detects accidental
+or malicious record changes but is not an issuer signature. Obtain references
+through an authenticated FLUCTARA publication channel before relying on an
+exact result.
+
+The verifier has four closed results:
+
+* ``exact_candidate_match`` means the local bytes have the asset SHA-256 from
+  the verified candidate reference.
+* ``perceptual_candidate`` means a non-identical decoded WAVE crossed the
+  frozen similarity threshold. It is triage only, never proof of authorship,
+  integrity, purchase, or entitlement.
+* ``no_match`` means the bounded comparison stayed below that threshold.
+* ``inactive_reference`` supersedes every match when the referenced programme
+  lifecycle is draft, withdrawn, or superseded, or when an authenticated
+  revocation list names the reference digest.
+
+Version one analyses decoded mono PCM at 8 kHz using 32 time anchors, a
+2,048-frame Hann window, and the strongest two of 96 log-spaced spectral probes
+per anchor. The resulting 64-feature signature is gain-invariant and bounded
+independently of programme duration. The threshold is 58/64 (``0.90625``), the
+first discrete step above the midpoint between the four codec-like positives
+(minimum 64/64) and 14 unrelated, locally substituted, and near-tone negatives
+(maximum 50/64) in ``tests/fixtures/programme_fingerprint_v1.json``. The
+observed 0/4 false negatives and 0/14 false positives describe only this named
+synthetic corpus; they are not population error-rate estimates.
+
+.. code-block:: bash
+
+   PYTHONPATH=src python tools/programme_build.py issue-authenticity-reference \
+     --candidate evidence/programme-candidates/build.alpha-focus.1 \
+     --asset-id asset.alpha-focus.master \
+     > evidence/alpha-focus-authenticity.json
+
+   PYTHONPATH=src python tools/programme_build.py verify-authenticity \
+     --reference evidence/alpha-focus-authenticity.json \
+     --revocations evidence/authenticity-revocations.json \
+     --audio downloads/alpha-focus.wav
+
+Both commands are local-only: no audio, fingerprint, report, counterfeit
+notice, or user identifier is uploaded. Unsupported, malformed, empty, short,
+non-finite, out-of-range, symlinked, or oversized media fails closed. Public
+service activation, reference or revocation-list publication, user uploads,
+counterfeit reports, and enforcement remain separate owner, security, and
+legal decisions. Both reference and revocation list must come through an
+authenticated publication channel; their self-hashes do not establish issuer
+identity. The wire contract is
+``schemas/fluctara.programme-authenticity-report.v1.schema.json``.
+
 .. automodule:: fluctara.contracts.programme_passport
    :members:
 
@@ -229,4 +285,7 @@ from exact technical packaging.
    :members:
 
 .. automodule:: fluctara.programmes.youtube_preview
+   :members:
+
+.. automodule:: fluctara.programmes.authenticity
    :members:

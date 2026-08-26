@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.anulum.li/schemas/fluctara.programme-authenticity-report.v1.schema.json",
+  "title": "FLUCTARA programme authenticity record v1",
+  "description": "Self-hashed offline programme reference or verification result. Perceptual similarity is candidate triage and is not proof of authorship, integrity, purchase, or entitlement.",
+  "oneOf": [
+    {"$ref": "#/$defs/reference"},
+    {"$ref": "#/$defs/revocationList"},
+    {"$ref": "#/$defs/verification"}
+  ],
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "fingerprint": {"type": "string", "pattern": "^[0-5][0-9a-f]([0-5][0-9a-f]){63}$"},
+    "identifier": {"type": "string", "minLength": 1, "maxLength": 128},
+    "limitations": {
+      "const": [
+        "Exact matching depends on a reference obtained through an authenticated publication channel.",
+        "Perceptual similarity is candidate triage, not proof of authorship, integrity, purchase, or entitlement.",
+        "The frozen threshold is calibrated only on the named synthetic v1 corpus, not a population FPR/FNR estimate."
+      ]
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_id", "record_type", "algorithm", "programme_id", "programme_version",
+        "lifecycle", "asset_id", "asset_sha256", "passport_sha256",
+        "build_manifest_sha256", "fingerprint", "threshold", "calibration_corpus",
+        "limitations", "report_sha256"
+      ],
+      "properties": {
+        "schema_id": {"const": "fluctara.programme-authenticity-report.v1"},
+        "record_type": {"const": "reference"},
+        "algorithm": {"const": "fluctara-audio-fingerprint-v1"},
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "programme_version": {"$ref": "#/$defs/identifier"},
+        "lifecycle": {"enum": ["draft", "active", "withdrawn", "superseded"]},
+        "asset_id": {"$ref": "#/$defs/identifier"},
+        "asset_sha256": {"$ref": "#/$defs/digest"},
+        "passport_sha256": {"$ref": "#/$defs/digest"},
+        "build_manifest_sha256": {"$ref": "#/$defs/digest"},
+        "fingerprint": {"$ref": "#/$defs/fingerprint"},
+        "threshold": {"const": 0.90625},
+        "calibration_corpus": {"const": "tests/fixtures/programme_fingerprint_v1.json"},
+        "limitations": {"$ref": "#/$defs/limitations"},
+        "report_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "revocationList": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_id", "record_type", "revision", "revoked_references", "limitations",
+        "report_sha256"
+      ],
+      "properties": {
+        "schema_id": {"const": "fluctara.programme-authenticity-report.v1"},
+        "record_type": {"const": "revocation_list"},
+        "revision": {"type": "integer", "minimum": 1},
+        "revoked_references": {
+          "type": "array",
+          "maxItems": 100000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reference_sha256", "disposition", "replacement_reference_sha256"
+            ],
+            "properties": {
+              "reference_sha256": {"$ref": "#/$defs/digest"},
+              "disposition": {"enum": ["withdrawn", "superseded", "corrected"]},
+              "replacement_reference_sha256": {
+                "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+              }
+            }
+          }
+        },
+        "limitations": {
+          "const": [
+            "Use only a revocation list obtained through an authenticated FLUCTARA publication channel.",
+            "A self-hash detects list changes but does not establish issuer identity or publication authority."
+          ]
+        },
+        "report_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_id", "record_type", "reference_sha256", "revocation_list_sha256",
+        "revocation_disposition", "replacement_reference_sha256", "programme_id",
+        "programme_version", "lifecycle", "asset_id", "expected_asset_sha256",
+        "observed_asset_sha256", "cryptographic_match", "algorithm",
+        "observed_fingerprint", "perceptual_similarity", "threshold", "result",
+        "limitations", "report_sha256"
+      ],
+      "properties": {
+        "schema_id": {"const": "fluctara.programme-authenticity-report.v1"},
+        "record_type": {"const": "verification"},
+        "reference_sha256": {"$ref": "#/$defs/digest"},
+        "revocation_list_sha256": {
+          "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+        },
+        "revocation_disposition": {
+          "type": ["string", "null"],
+          "enum": ["withdrawn", "superseded", "corrected", null]
+        },
+        "replacement_reference_sha256": {
+          "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+        },
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "programme_version": {"$ref": "#/$defs/identifier"},
+        "lifecycle": {"enum": ["draft", "active", "withdrawn", "superseded"]},
+        "asset_id": {"$ref": "#/$defs/identifier"},
+        "expected_asset_sha256": {"$ref": "#/$defs/digest"},
+        "observed_asset_sha256": {"$ref": "#/$defs/digest"},
+        "cryptographic_match": {"type": "boolean"},
+        "algorithm": {"const": "fluctara-audio-fingerprint-v1"},
+        "observed_fingerprint": {
+          "oneOf": [{"$ref": "#/$defs/fingerprint"}, {"type": "null"}]
+        },
+        "perceptual_similarity": {
+          "type": ["number", "null"], "minimum": 0.0, "maximum": 1.0
+        },
+        "threshold": {"const": 0.90625},
+        "result": {
+          "enum": ["exact_candidate_match", "perceptual_candidate", "no_match", "inactive_reference"]
+        },
+        "limitations": {"$ref": "#/$defs/limitations"},
+        "report_sha256": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

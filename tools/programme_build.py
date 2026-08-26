@@ -20,6 +20,11 @@ from fluctara.contracts.programme_passport import (
     ProgrammePassportV1,
     canonical_programme_build_json,
 )
+from fluctara.programmes.authenticity import (
+    canonical_authenticity_json,
+    issue_authenticity_reference,
+    verify_programme_audio,
+)
 from fluctara.programmes.build import build_programme_candidate, load_programme_candidate
 from fluctara.programmes.youtube_preview import (
     build_youtube_preview_package,
@@ -72,6 +77,13 @@ def main(argv: list[str] | None = None) -> int:
     package_youtube.add_argument("--output-root", type=Path, required=True)
     verify_youtube = commands.add_parser("verify-youtube-package")
     verify_youtube.add_argument("--package", type=Path, required=True)
+    issue_authenticity = commands.add_parser("issue-authenticity-reference")
+    issue_authenticity.add_argument("--candidate", type=Path, required=True)
+    issue_authenticity.add_argument("--asset-id", required=True)
+    verify_authenticity = commands.add_parser("verify-authenticity")
+    verify_authenticity.add_argument("--reference", type=Path, required=True)
+    verify_authenticity.add_argument("--audio", type=Path, required=True)
+    verify_authenticity.add_argument("--revocations", type=Path)
     args = parser.parse_args(argv)
 
     if args.command == "build":
@@ -102,9 +114,16 @@ def main(argv: list[str] | None = None) -> int:
             output_root=args.output_root,
         )
         print(canonical_youtube_preview_json(load_youtube_preview_package(package)))
-    else:
+    elif args.command == "verify-youtube-package":
         preview_result = load_youtube_preview_package(args.package)
         print(canonical_youtube_preview_json(preview_result))
+    elif args.command == "issue-authenticity-reference":
+        authenticity = issue_authenticity_reference(args.candidate, args.asset_id)
+        print(canonical_authenticity_json(authenticity))
+    else:
+        revocations = None if args.revocations is None else _json_object(args.revocations)
+        authenticity = verify_programme_audio(_json_object(args.reference), args.audio, revocations)
+        print(canonical_authenticity_json(authenticity))
     return 0
 
 
