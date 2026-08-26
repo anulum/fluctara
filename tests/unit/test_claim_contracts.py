@@ -43,9 +43,7 @@ def _submission(**changes: object) -> dict[str, object]:
             "source_version": "1",
             "source_sha256": DIGEST,
         },
-        "evidence": (
-            {"graph_id": "graph-1", "graph_revision": 1, "graph_sha256": DIGEST},
-        ),
+        "evidence": ({"graph_id": "graph-1", "graph_revision": 1, "graph_sha256": DIGEST},),
         "expires_at": NOW + timedelta(days=30),
     }
     body.update(changes)

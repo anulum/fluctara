@@ -920,11 +920,7 @@ def programme_passport_digest(value: ProgrammePassportV1 | Mapping[str, Any]) ->
     if isinstance(claim_states, (list, tuple)):
         normalized_claims: list[dict[str, Any]] = []
         for item in claim_states:
-            claim = (
-                item.model_dump(mode="json")
-                if isinstance(item, BaseModel)
-                else dict(item)
-            )
+            claim = item.model_dump(mode="json") if isinstance(item, BaseModel) else dict(item)
             claim.setdefault("intended_use", ClaimIntendedUse.EVIDENCE_STATEMENT.value)
             claim.setdefault("claim_lifecycle_revision", None)
             claim.setdefault("claim_lifecycle_sha256", None)

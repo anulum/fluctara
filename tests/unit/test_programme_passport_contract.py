@@ -686,11 +686,14 @@ def test_receipt_gate_and_manifest_failures() -> None:
         BuildGateResult(gate_id="PAS-001", status=BuildGateStatus.PASS)
     with pytest.raises(ValidationError, match="require a reason_code"):
         BuildGateResult(gate_id="PAS-001", status=BuildGateStatus.BLOCKED)
-    assert BuildGateResult(
-        gate_id="PAS-001",
-        status=BuildGateStatus.FAIL,
-        reason_code="review_failed",
-    ).reason_code == "review_failed"
+    assert (
+        BuildGateResult(
+            gate_id="PAS-001",
+            status=BuildGateStatus.FAIL,
+            reason_code="review_failed",
+        ).reason_code
+        == "review_failed"
+    )
 
     body = copy.deepcopy(fixture["manifest"])
     body["gate_results"] = body["gate_results"][1:]
@@ -783,9 +786,7 @@ def test_reproducibility_and_manifest_digests_reject_tamper() -> None:
     with pytest.raises(ValidationError, match="public projection digest mismatch"):
         ProgrammePassportPublicV1.model_validate(public)
 
-    assert len(
-        programme_passport_digest({"recorded_at": datetime(2026, 8, 26, tzinfo=UTC)})
-    ) == 64
+    assert len(programme_passport_digest({"recorded_at": datetime(2026, 8, 26, tzinfo=UTC)})) == 64
 
 
 def test_unknown_fields_and_unsupported_canonical_values_fail() -> None:

@@ -113,13 +113,16 @@ def test_real_store_covers_owner_history_review_and_build_authority(tmp_path: Pa
     assert [item.revision for item in store.list_history("owner", initial.claim_id) or ()] == list(
         range(1, 7)
     )
-    assert store.authorise_build(
-        current.claim_id,
-        current.revision,
-        current.record_sha256,
-        current.integrity_mac,
-        now=NOW,
-    ) == current
+    assert (
+        store.authorise_build(
+            current.claim_id,
+            current.revision,
+            current.record_sha256,
+            current.integrity_mac,
+            now=NOW,
+        )
+        == current
+    )
     store.close()
 
     reopened = _store(path)
@@ -136,9 +139,7 @@ def test_correction_and_revocation_preserve_history_and_fail_closed() -> None:
         expected_revision=1,
         statement="Corrected evidence statement.",
         intended_use="evidence_statement",
-        evidence=(
-            {"graph_id": "graph-2", "graph_revision": 1, "graph_sha256": DIGEST},
-        ),
+        evidence=({"graph_id": "graph-2", "graph_revision": 1, "graph_sha256": DIGEST},),
         reason="Source correction",
         expires_at=NOW + timedelta(days=20),
     )

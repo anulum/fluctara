@@ -306,6 +306,7 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         validate_build_eligibility(current, now=now or self._now())
         return current
 
+
 __all__ = [
     "ClaimIdempotencyConflict",
     "ClaimIntegrityError",

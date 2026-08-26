@@ -234,54 +234,75 @@ def test_routes_reject_automation_bad_evidence_origins_and_conflicts(claim_app: 
     assert contradiction.status_code == 422
     assert "contradictory" in contradiction.json()["detail"]
     unlinked = _create_graph(owner, "unlinked")
-    assert reviewer.post(
-        f"{API}/{claim_id}/promotions",
-        json=_promotion(1, "exploratory", unlinked),
-    ).status_code == 422
+    assert (
+        reviewer.post(
+            f"{API}/{claim_id}/promotions",
+            json=_promotion(1, "exploratory", unlinked),
+        ).status_code
+        == 422
+    )
 
     missing = _create_graph(owner, "missing", state="missing")
-    assert owner.post(
-        API,
-        json=_submission(missing, idempotency_key="missing-evidence"),
-    ).status_code == 422
-    assert owner.post(
-        f"{API}/{claim_id}/corrections",
-        json={
-            "expected_revision": 1,
-            "statement": "Correction",
-            "intended_use": "evidence_statement",
-            "evidence": [missing],
-            "reason": "Missing evidence",
-            "expires_at": (NOW + timedelta(days=10)).isoformat(),
-        },
-    ).status_code == 422
-    assert owner.post(
-        f"{API}/{claim_id}/corrections",
-        json={
-            "expected_revision": 2,
-            "statement": "Correction",
-            "intended_use": "evidence_statement",
-            "evidence": [initial],
-            "reason": "Stale revision",
-            "expires_at": (NOW + timedelta(days=10)).isoformat(),
-        },
-    ).status_code == 409
-    assert owner.post(
-        f"{API}/{claim_id}/revocations",
-        json={"expected_revision": 2, "reason": "Stale revision"},
-    ).status_code == 409
+    assert (
+        owner.post(
+            API,
+            json=_submission(missing, idempotency_key="missing-evidence"),
+        ).status_code
+        == 422
+    )
+    assert (
+        owner.post(
+            f"{API}/{claim_id}/corrections",
+            json={
+                "expected_revision": 1,
+                "statement": "Correction",
+                "intended_use": "evidence_statement",
+                "evidence": [missing],
+                "reason": "Missing evidence",
+                "expires_at": (NOW + timedelta(days=10)).isoformat(),
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        owner.post(
+            f"{API}/{claim_id}/corrections",
+            json={
+                "expected_revision": 2,
+                "statement": "Correction",
+                "intended_use": "evidence_statement",
+                "evidence": [initial],
+                "reason": "Stale revision",
+                "expires_at": (NOW + timedelta(days=10)).isoformat(),
+            },
+        ).status_code
+        == 409
+    )
+    assert (
+        owner.post(
+            f"{API}/{claim_id}/revocations",
+            json={"expected_revision": 2, "reason": "Stale revision"},
+        ).status_code
+        == 409
+    )
     stale = dict(initial)
     stale["graph_revision"] = 2
-    assert owner.post(
-        API,
-        json=_submission(stale, idempotency_key="stale-evidence"),
-    ).status_code == 422
+    assert (
+        owner.post(
+            API,
+            json=_submission(stale, idempotency_key="stale-evidence"),
+        ).status_code
+        == 422
+    )
     absent = dict(initial)
     absent["graph_id"] = "graph-absent"
-    assert owner.post(
-        API,
-        json=_submission(absent, idempotency_key="absent-evidence"),
-    ).status_code == 422
+    assert (
+        owner.post(
+            API,
+            json=_submission(absent, idempotency_key="absent-evidence"),
+        ).status_code
+        == 422
+    )
 
     lab = owner.post(
         API,
@@ -307,32 +328,44 @@ def test_routes_reject_automation_bad_evidence_origins_and_conflicts(claim_app: 
     assert cultural.status_code == 201
     cultural_id = cultural.json()["claim_id"]
     cultural_evidence = _create_graph(owner, "cultural-promotion", claim_id=cultural_id)
-    assert reviewer.post(
-        f"{API}/{cultural_id}/promotions",
-        json=_promotion(1, "exploratory", cultural_evidence),
-    ).status_code == 422
+    assert (
+        reviewer.post(
+            f"{API}/{cultural_id}/promotions",
+            json=_promotion(1, "exploratory", cultural_evidence),
+        ).status_code
+        == 422
+    )
 
-    assert reviewer.post(
-        f"{API}/missing/promotions",
-        json=_promotion(1, "exploratory", fresh),
-    ).status_code == 409
+    assert (
+        reviewer.post(
+            f"{API}/missing/promotions",
+            json=_promotion(1, "exploratory", fresh),
+        ).status_code
+        == 409
+    )
     assert owner.get(f"{API}/missing").status_code == 404
     assert owner.get(f"{API}/missing/history").status_code == 404
-    assert owner.post(
-        f"{API}/missing/corrections",
-        json={
-            "expected_revision": 1,
-            "statement": "Correction",
-            "intended_use": "evidence_statement",
-            "evidence": [initial],
-            "reason": "Correction",
-            "expires_at": (NOW + timedelta(days=10)).isoformat(),
-        },
-    ).status_code == 404
-    assert owner.post(
-        f"{API}/missing/revocations",
-        json={"expected_revision": 1, "reason": "Withdraw"},
-    ).status_code == 404
+    assert (
+        owner.post(
+            f"{API}/missing/corrections",
+            json={
+                "expected_revision": 1,
+                "statement": "Correction",
+                "intended_use": "evidence_statement",
+                "evidence": [initial],
+                "reason": "Correction",
+                "expires_at": (NOW + timedelta(days=10)).isoformat(),
+            },
+        ).status_code
+        == 404
+    )
+    assert (
+        owner.post(
+            f"{API}/missing/revocations",
+            json={"expected_revision": 1, "reason": "Withdraw"},
+        ).status_code
+        == 404
+    )
 
 
 def test_routes_fail_closed_on_claim_storage_tamper(claim_app: Any, tmp_path: Path) -> None:
@@ -375,10 +408,13 @@ def test_write_routes_translate_real_evidence_integrity_and_unexpected_store_fai
     failing_client = TestClient(claim_app, raise_server_exceptions=False)
     failing_client.headers["Authorization"] = owner.headers["Authorization"]
     try:
-        assert failing_client.post(
-            API,
-            json=_submission(clean_evidence, idempotency_key="unexpected-store"),
-        ).status_code == 500
+        assert (
+            failing_client.post(
+                API,
+                json=_submission(clean_evidence, idempotency_key="unexpected-store"),
+            ).status_code
+            == 500
+        )
     finally:
         claim_app.dependency_overrides.clear()
 
