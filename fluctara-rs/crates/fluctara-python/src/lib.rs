@@ -53,6 +53,8 @@ use fluctara_physics::{
 use fluctara_sc::StochasticSCPN;
 use fluctara_ssgf::{SSGFConfig, SSGFEngine};
 
+mod sonification;
+
 // ─── PyFluctaraConfig ───────────────────────────────────────────────
 
 /// Python-visible configuration for the Fluctara Engine.
@@ -3319,6 +3321,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_mix_environmental_soundscape, m)?)?;
     m.add_function(wrap_pyfunction!(py_verify_environmental_mix_receipt, m)?)?;
     m.add_function(wrap_pyfunction!(py_build_procedural_soundscape_asset, m)?)?;
+    sonification::register(m)?;
     // Temporal intelligence
     m.add_function(wrap_pyfunction!(py_detect_cycles, m)?)?;
     m.add_function(wrap_pyfunction!(py_detect_trend, m)?)?;

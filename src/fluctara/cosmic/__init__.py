@@ -16,6 +16,15 @@ from fluctara.cosmic.provenance import (
     CosmicSource,
     get_cosmic_record_store,
 )
+from fluctara.cosmic.sonification import (
+    DimensionMapping,
+    SonificationCompileRequest,
+    SonificationConfig,
+    SonificationDataset,
+    SonificationIR,
+    SonificationPoint,
+    compile_sonification,
+)
 
 __all__ = [
     "AstrologyCalculator",
@@ -25,6 +34,13 @@ __all__ = [
     "CosmicRecord",
     "CosmicRecordStore",
     "CosmicSource",
+    "DimensionMapping",
+    "SonificationCompileRequest",
+    "SonificationConfig",
+    "SonificationDataset",
+    "SonificationIR",
+    "SonificationPoint",
+    "compile_sonification",
     "get_catalogue",
     "get_cosmic_record_store",
 ]

@@ -53,6 +53,8 @@ pub mod noise;
 pub mod quality;
 pub mod sacred_geometry;
 pub mod somatic;
+/// Deterministic phase-continuous sinusoidal sonification rendering.
+pub mod sonification;
 pub mod soundscape;
 /// Governed procedural source catalogue and deterministic asset builds.
 pub mod soundscape_library;
@@ -78,6 +80,11 @@ pub use quality::{
 };
 pub use sacred_geometry::{VisualSyncResult, sync_with_entrainment};
 pub use somatic::{HapticPattern, SomaticEngine, SomaticNode};
+pub use sonification::{
+    SONIFICATION_RENDER_SCHEMA, SONIFICATION_RENDERER_VERSION, SonificationEvent,
+    SonificationRenderManifest, SonificationRenderOutcome, SonificationRenderRequest,
+    render_sonification,
+};
 pub use soundscape::{
     BedRoute, ENVIRONMENTAL_INTEGRITY_ALGORITHM, ENVIRONMENTAL_MIX_SCHEMA,
     ENVIRONMENTAL_RECEIPT_SCHEMA, EnvironmentalCrossfade, EnvironmentalKind,

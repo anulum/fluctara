@@ -9,14 +9,16 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from datetime import datetime
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.cosmic.astrology import AstrologyCalculator
 from fluctara.cosmic.catalogue import (
     CatalogueBody,
@@ -31,6 +33,11 @@ from fluctara.cosmic.provenance import (
     cosmic_schema_bundle,
     get_cosmic_record_store,
 )
+from fluctara.cosmic.sonification import (
+    SonificationCompileRequest,
+    compile_sonification,
+    sonification_schema_bundle,
+)
 
 _DISCLAIMER = (
     "Experimental/entertainment. Astrological interpretations are cultural tradition, "
@@ -38,6 +45,7 @@ _DISCLAIMER = (
 )
 
 router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic (experimental)"])
+UserId = Annotated[str, Depends(get_current_user_id)]
 
 _geo: CosmicGeometry | None = None
 _astro: AstrologyCalculator | None = None
@@ -340,6 +348,41 @@ def catalogue_provenance_record(record_id: str) -> Any:
     if record is None:
         raise HTTPException(404, f"Unknown cosmic provenance record: {record_id}")
     return record.model_dump(mode="json")
+
+
+@router.get("/sonification/schema")
+def sonification_schema() -> dict[str, Any]:
+    """Return discoverable data-to-sonification request and IR schemas."""
+
+    return sonification_schema_bundle()
+
+
+@router.post("/sonification/compile")
+def compile_sonification_audition(
+    request: SonificationCompileRequest,
+    user_id: UserId,
+) -> Response:
+    """Return a bounded quality-gated audition package without physical output."""
+
+    del user_id
+    from fluctara.audio.quality import AudioQualityViolation
+
+    try:
+        package = compile_sonification(request)
+    except (ValueError, AudioQualityViolation) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return Response(
+        content=package.archive,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": "attachment; filename=fluctara-sonification-audition.zip",
+            "X-Fluctara-Sonification-Passport-SHA256": str(package.passport["passport_sha256"]),
+            "X-Fluctara-Sonification-Package-SHA256": package.archive_sha256,
+            "X-Fluctara-Sonification-Authority": "representation-only",
+        },
+    )
 
 
 @router.get("/catalogue/metronome")

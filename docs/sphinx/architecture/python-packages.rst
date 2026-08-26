@@ -147,6 +147,18 @@ cannot build. Standalone packages cannot claim carrier preservation; programme
 packages fail closed unless an exact passing AUD-009 environmental-mix receipt
 binds the same source ID, generator version, seed, and PCM hash.
 
+COSMIC Sonification Compiler
+----------------------------
+
+``fluctara.cosmic.sonification`` compiles bounded datasets and embedded cosmic
+provenance snapshots into versioned sinusoidal IR and deterministic audition
+packages. Explicit mapping ranges, scaling, outlier handling, missingness,
+uncertainty, staleness and time compression remain visible in the passport.
+Python owns package composition and the Audio Quality Kernel decision; the
+phase-continuous numerical renderer is Rust-owned with a documented Python
+fallback. The PyO3 boundary lives in its own ``sonification`` module rather
+than adding implementation to the legacy aggregate binding file.
+
 Intervention Evidence Graph
 ---------------------------
 

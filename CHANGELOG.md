@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Provenance-preserving COSMIC sonification compiler (2026-08-26)
+- Added a Rust-owned, Python-mirrored phase-continuous sinusoidal renderer and
+  authenticated compiler API for bounded, versioned datasets with embedded
+  COSMIC provenance snapshots.
+- Mapping passports preserve scaling, ranges, outlier and missingness policy,
+  uncertainty, staleness, time compression, renderer backend and accessible
+  explanations; deterministic archives include WAV, IR, quality and build
+  receipts, and a text transcript.
+- Every audition passes the objective Audio Quality Kernel and explicitly
+  remains a representation, not evidence of causal, physical, astronomical,
+  biological or therapeutic influence.
+
 ### Added — Public reliability and correction ledger (2026-08-26)
 - Added a fail-closed static ``/reliability/`` trust surface for reviewed
   aggregate release quality, known issues, corrections, withdrawals,

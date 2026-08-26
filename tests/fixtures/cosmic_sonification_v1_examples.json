@@ -1,0 +1,19 @@
+{
+  "renderer_request": {
+    "schema_version": "fluctara.sonification-render.v1",
+    "sample_rate_hz": 8000,
+    "frames_per_event": 800,
+    "events": [
+      {"frequency_hz": 220.0, "amplitude": 0.1, "pan": -1.0},
+      {"frequency_hz": 440.0, "amplitude": 0.2, "pan": 1.0}
+    ]
+  },
+  "expected": {
+    "schema_version": "fluctara.sonification-render.v1",
+    "renderer_version": "fluctara-sinusoidal-linear-v1",
+    "sample_rate_hz": 8000,
+    "channels": 2,
+    "frames": 1600,
+    "pcm_sha256": "7896f13583fd99bbea8b157dabd10396002775ad56855df44a2557cc662211f6"
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.fluctara.com/schemas/fluctara.cosmic-sonification.v1.schema.json",
+  "title": "FLUCTARA COSMIC sonification compilation request v1",
+  "description": "Bounded provenance-preserving data-to-sonification request. Runtime validators additionally enforce cross-field provenance, mapping, staleness, missingness, uncertainty and frame-budget invariants.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["compiled_at", "dataset", "config"],
+  "properties": {
+    "schema_version": {
+      "const": "fluctara.cosmic-sonification-request.v1",
+      "default": "fluctara.cosmic-sonification-request.v1"
+    },
+    "compiled_at": {"type": "string", "format": "date-time"},
+    "dataset": {"$ref": "#/$defs/dataset"},
+    "config": {"$ref": "#/$defs/config"}
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"
+    },
+    "cosmic_identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$"
+    },
+    "cosmic_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_id",
+        "subject_id",
+        "layer",
+        "source_id",
+        "time",
+        "freshness",
+        "provenance_note"
+      ],
+      "properties": {
+        "schema_id": {"const": "fluctara.cosmic-record.v1"},
+        "record_id": {"$ref": "#/$defs/cosmic_identifier"},
+        "subject_id": {"$ref": "#/$defs/cosmic_identifier"},
+        "source_id": {"$ref": "#/$defs/cosmic_identifier"},
+        "layer": {
+          "enum": [
+            "measured_astronomy",
+            "space_weather_measurement",
+            "astronomical_catalogue",
+            "computed_ephemeris",
+            "user_annotation",
+            "synthetic",
+            "cultural_interpretation",
+            "speculative_hypothesis",
+            "speculative_mapping"
+          ]
+        },
+        "time": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["epoch", "time_scale"]
+        },
+        "coordinates": {"type": "array"},
+        "transformations": {"type": "array"},
+        "astronomical_data": {"type": ["object", "null"]},
+        "interpretive_data": {"type": ["object", "null"]},
+        "freshness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["generated_at", "cache_status", "availability", "offline_available"],
+          "properties": {
+            "generated_at": {"type": "string", "format": "date-time"},
+            "valid_until": {"type": ["string", "null"], "format": "date-time"},
+            "cache_status": {"enum": ["immutable_snapshot", "fresh", "stale"]},
+            "availability": {
+              "enum": ["available", "cached_offline", "stale", "unavailable", "simulated"]
+            },
+            "offline_available": {"type": "boolean"},
+            "availability_reason": {"type": ["string", "null"], "maxLength": 1000},
+            "fallback_used": {"type": "boolean", "default": false},
+            "fallback_reason": {"type": ["string", "null"], "maxLength": 1000}
+          }
+        },
+        "provenance_note": {"type": "string", "minLength": 1, "maxLength": 2000}
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time_offset_ns", "source_record_ids", "values"],
+      "properties": {
+        "time_offset_ns": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "source_record_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "values": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {"$ref": "#/$defs/identifier"},
+          "additionalProperties": {"type": ["number", "null"]}
+        },
+        "uncertainties": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {"$ref": "#/$defs/identifier"},
+          "additionalProperties": {"type": "number", "minimum": 0}
+        }
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataset_id", "dataset_version", "source_records", "points"],
+      "properties": {
+        "dataset_id": {"$ref": "#/$defs/identifier"},
+        "dataset_version": {"$ref": "#/$defs/identifier"},
+        "source_records": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/cosmic_record"}
+        },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 256,
+          "items": {"$ref": "#/$defs/point"}
+        }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mapping_id",
+        "dimension_id",
+        "parameter",
+        "input_minimum",
+        "input_maximum",
+        "output_minimum",
+        "output_maximum"
+      ],
+      "properties": {
+        "mapping_id": {"$ref": "#/$defs/identifier"},
+        "dimension_id": {"$ref": "#/$defs/identifier"},
+        "parameter": {"enum": ["frequency_hz", "amplitude", "stereo_pan"]},
+        "scaling": {"enum": ["linear", "log10"], "default": "linear"},
+        "input_minimum": {"type": "number"},
+        "input_maximum": {"type": "number"},
+        "output_minimum": {"type": "number"},
+        "output_maximum": {"type": "number"},
+        "outlier_policy": {"enum": ["clip", "reject"], "default": "clip"},
+        "missing_policy": {"enum": ["silence", "hold_previous"], "default": "silence"},
+        "uncertainty_policy": {
+          "enum": ["label_only", "attenuate_amplitude"],
+          "default": "label_only"
+        },
+        "uncertainty_maximum": {"type": ["number", "null"], "exclusiveMinimum": 0}
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mappings"],
+      "properties": {
+        "compiler_version": {
+          "const": "fluctara-cosmic-sonification-v1",
+          "default": "fluctara-cosmic-sonification-v1"
+        },
+        "renderer_version": {
+          "const": "fluctara-sinusoidal-linear-v1",
+          "default": "fluctara-sinusoidal-linear-v1"
+        },
+        "sample_rate_hz": {"type": "integer", "minimum": 8000, "maximum": 48000, "default": 48000},
+        "frames_per_point": {"type": "integer", "minimum": 80, "maximum": 96000, "default": 4800},
+        "mappings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {"$ref": "#/$defs/mapping"}
+        },
+        "stale_policy": {"enum": ["reject", "label_and_compile"], "default": "reject"},
+        "default_amplitude": {"type": "number", "minimum": 0, "maximum": 0.25, "default": 0.12},
+        "default_pan": {"type": "number", "minimum": -1, "maximum": 1, "default": 0}
+      }
+    }
+  }
+}
