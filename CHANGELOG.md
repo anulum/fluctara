@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Public reliability and correction ledger (2026-08-26)
+- Added a fail-closed static ``/reliability/`` trust surface for reviewed
+  aggregate release quality, known issues, corrections, withdrawals,
+  compatibility, recovery status, and evidence changes.
+- Exact owner and security approval, disclosure delay, redacted non-exploit
+  content, source digests, immutable revision ancestry, review expiry, and
+  visible stale-status alarms are required before a record can render.
+- The tracked projection remains disabled and empty; this change publishes no
+  incident, operational detail, or reliability claim.
+
 ### Added — Calibration-first onboarding (2026-08-26)
 - Replaced the one-screen health-oriented setup with a progressive, fully
   skippable comfort and accessibility journey covering audio, motion, tactile

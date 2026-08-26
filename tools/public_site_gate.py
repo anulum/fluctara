@@ -327,6 +327,51 @@ def validate_evidence_page(site_root: Path, path: Path, parser: SiteParser, html
     return errors
 
 
+def validate_reliability_page(
+    site_root: Path, path: Path, parser: SiteParser, html: str
+) -> list[str]:
+    """Validate the public ledger's disclosure, freshness, and custody boundary."""
+
+    relative = path.relative_to(site_root).as_posix()
+    canonical = f"https://fluctara.com{public_path(site_root, path)}"
+    errors = validate_strict_page(
+        relative,
+        parser,
+        html,
+        canonical,
+        generated_marker="generated-by: fluctara-public-reliability-v1",
+    )
+    itemtypes = Counter(parser.itemtypes)
+    if itemtypes["https://schema.org/BreadcrumbList"] != 1:
+        errors.append(f"{relative}: expected one BreadcrumbList")
+    prohibited = {
+        "https://schema.org/AggregateRating",
+        "https://schema.org/ClaimReview",
+        "https://schema.org/Offer",
+        "https://schema.org/Product",
+        "https://schema.org/Review",
+    }
+    found_prohibited = sorted(prohibited & set(itemtypes))
+    if found_prohibited:
+        errors.append(f"{relative}: commerce or review data is forbidden: {found_prohibited}")
+    lowered = " ".join(parser.text).lower()
+    required_copy = {
+        "reviewed, delayed, and redacted",
+        "known public impact without exploit detail",
+        "every prior public revision remains visible",
+        "overdue status checks display an explicit warning",
+        "aggregate, redacted, non-exploit",
+        "silence or delay is not proof",
+    }
+    missing_copy = sorted(value for value in required_copy if value not in lowered)
+    if missing_copy:
+        errors.append(f"{relative}: reliability boundary missing: {', '.join(missing_copy)}")
+    for private_value in ("subject:", "docs/internal", "/home/", "/media/"):
+        if private_value in html.lower():
+            errors.append(f"{relative}: private locator leaked: {private_value}")
+    return errors
+
+
 def validate_catalogue_page(
     site_root: Path, path: Path, parser: SiteParser, html: str
 ) -> list[str]:
@@ -512,6 +557,7 @@ def validate(site_root: Path) -> list[str]:
         site_root / "programmes/index.html",
         site_root / "collections/index.html",
         site_root / "evidence/index.html",
+        site_root / "reliability/index.html",
     )
     for path in (index, css_path, boot_js_path, js_path, *required_routes):
         if not path.is_file():
@@ -543,6 +589,8 @@ def validate(site_root: Path) -> list[str]:
             errors.extend(validate_catalogue_page(site_root, path, parser, html))
         elif relative.startswith("evidence/"):
             errors.extend(validate_evidence_page(site_root, path, parser, html))
+        elif relative.startswith("reliability/"):
+            errors.extend(validate_reliability_page(site_root, path, parser, html))
         else:
             errors.extend(validate_page_basics(relative, parser))
 

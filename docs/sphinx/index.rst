@@ -139,6 +139,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    operations/public-storefront
    operations/evidence-store-migration
    operations/observability-reconciliation
+   operations/public-reliability-ledger
 
 .. toctree::
    :maxdepth: 2

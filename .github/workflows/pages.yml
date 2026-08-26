@@ -10,8 +10,10 @@ on:
       - 'docs/site/**'
       - 'schemas/fluctara.public-catalogue-publication.v1.schema.json'
       - 'schemas/fluctara.public-evidence-publication.v1.schema.json'
+      - 'schemas/fluctara.public-reliability-publication.v1.schema.json'
       - 'tools/public_catalogue_site.py'
       - 'tools/public_evidence_site.py'
+      - 'tools/public_reliability_site.py'
       - 'tools/public_seo_site.py'
       - 'tools/public_search_operations.py'
       - 'tools/public_site_gate.py'
@@ -48,6 +50,12 @@ jobs:
           python -m json.tool schemas/fluctara.public-evidence-publication.v1.schema.json >/dev/null
           python tools/public_evidence_site.py validate \
             --publication docs/site/data/public_evidence.json \
+            --site docs/site
+      - name: Validate public reliability ledger
+        run: |
+          python -m json.tool schemas/fluctara.public-reliability-publication.v1.schema.json >/dev/null
+          python tools/public_reliability_site.py validate \
+            --publication docs/site/data/public_reliability.json \
             --site docs/site
       - name: Validate technical SEO
         run: python tools/public_seo_site.py validate --site docs/site

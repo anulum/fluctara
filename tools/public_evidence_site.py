@@ -358,10 +358,12 @@ def page_head(title: str, description: str, canonical: str, depth: int) -> str:
 </head>"""
 
 
-def navigation() -> str:
-    """Render shared public navigation with the Evidence route current."""
+def navigation(current: str = "evidence") -> str:
+    """Render shared public trust navigation with one current route."""
 
-    return """<body>
+    evidence_current = ' aria-current="page"' if current == "evidence" else ""
+    reliability_current = ' aria-current="page"' if current == "reliability" else ""
+    return f"""<body>
 <a href="#main-content" class="skip-link">Skip to content</a>
 <nav class="nav nav-scrolled" aria-label="Main navigation">
   <div class="container">
@@ -370,7 +372,8 @@ def navigation() -> str:
       <li><a href="/programmes/">Programmes</a></li>
       <li><a href="/collections/">Collections</a></li>
       <li><a href="/#how-it-works">How it works</a></li>
-      <li><a href="/evidence/" aria-current="page">Evidence</a></li>
+      <li><a href="/evidence/"{evidence_current}>Evidence</a></li>
+      <li><a href="/reliability/"{reliability_current}>Reliability</a></li>
       <li><a href="/#research-and-experimental">Research</a></li>
       <li><a href="/#safety">Safety</a></li>
       <li><a href="/#support">Support</a></li>
@@ -392,7 +395,7 @@ def footer(depth: int) -> str:
     <div class="footer-grid footer-grid-expanded">
       <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
       <div><h3>Explore</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
-      <div><h3>Trust</h3><a href="/evidence/">Evidence</a><a href="/#research-and-experimental">Research</a><a href="/#safety">Safety</a></div>
+      <div><h3>Trust</h3><a href="/evidence/">Evidence</a><a href="/reliability/">Reliability</a><a href="/#research-and-experimental">Research</a><a href="/#safety">Safety</a></div>
       <div><h3>Help and legal</h3><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
     </div>
     <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
