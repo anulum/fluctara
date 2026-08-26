@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
-from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
+from jsonschema import Draft202012Validator
 
 from fluctara.audio.quality import decode_wav
 from fluctara.audio.synthesizer import stereo_to_wav_bytes

@@ -17,8 +17,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 import pytest
-from jsonschema import Draft202012Validator  # type: ignore[import-untyped]  # no type data
+from jsonschema import Draft202012Validator
 
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 from fluctara.audio.track_analysis import (
@@ -41,7 +42,7 @@ ROOT = Path(__file__).parents[2]
 SCHEMA_PATH = ROOT / "schemas/fluctara.track-analysis-report.v1.schema.json"
 
 
-def _signal(seconds: float = 2.0, sample_rate_hz: int = 48_000) -> np.ndarray:
+def _signal(seconds: float = 2.0, sample_rate_hz: int = 48_000) -> npt.NDArray[np.float64]:
     time = np.arange(round(seconds * sample_rate_hz), dtype=np.float64) / sample_rate_hz
     return 0.18 * np.sin(2.0 * np.pi * 220.0 * time) + 0.03
 

@@ -14,7 +14,7 @@ import json
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias, cast
 
 import pytest
 
@@ -38,19 +38,7 @@ from fluctara.contracts.qualification import (
 )
 
 FIXTURE_PATH = Path("tests/fixtures/active_sensing_v1_examples.json")
-
-
-@pytest.fixture(scope="module")
-def payloads() -> dict[str, Any]:
-    """Load shared active-sensing and bound-authority fixtures."""
-
-    return json.loads(FIXTURE_PATH.read_text())
-
-
-@pytest.fixture(scope="module")
-def contracts(
-    payloads: dict[str, Any],
-) -> tuple[
+ActiveSensingContracts: TypeAlias = tuple[
     ActiveSensingPlan,
     InterventionIR,
     CapabilityDescriptor,
@@ -59,7 +47,20 @@ def contracts(
     ActiveSensingObservation,
     DeliveryReceipt,
     FrameEnvelope,
-]:
+]
+
+
+@pytest.fixture(scope="module")
+def payloads() -> dict[str, Any]:
+    """Load shared active-sensing and bound-authority fixtures."""
+
+    return cast(dict[str, Any], json.loads(FIXTURE_PATH.read_text()))
+
+
+@pytest.fixture(scope="module")
+def contracts(
+    payloads: dict[str, Any],
+) -> ActiveSensingContracts:
     """Validate every production object used by the admission fixture."""
 
     return (
@@ -124,7 +125,7 @@ def _rehashed_qualification(
 
 
 def test_exact_bound_authorities_are_admitted(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Accept the shared real-surface composition deterministically."""
 
@@ -133,7 +134,7 @@ def test_exact_bound_authorities_are_admitted(
 
 
 def test_plan_authority_mismatches_are_rejected(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Reject stale IR, capability, application, and qualification bindings."""
 
@@ -196,7 +197,7 @@ def test_plan_authority_mismatches_are_rejected(
 
 
 def test_unavailable_capability_and_stale_qualification_are_rejected(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Fail closed after permission loss or qualification suspension."""
 
@@ -220,7 +221,7 @@ def test_unavailable_capability_and_stale_qualification_are_rejected(
 
 
 def test_invalid_qualification_digest_target_and_io_are_rejected(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Require authentic claims for the exact platform, site, measure, and actuator."""
 
@@ -309,7 +310,7 @@ def test_invalid_qualification_digest_target_and_io_are_rejected(
     ],
 )
 def test_plan_binding_budget_and_fallback_fail_closed(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
     mutate: Callable[[dict[str, Any]], None],
     expected: str,
 ) -> None:
@@ -323,7 +324,7 @@ def test_plan_binding_budget_and_fallback_fail_closed(
 
 
 def test_active_channel_stop_contract_is_required(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Require active live output, bounded TTL, and stop-together coupling."""
 
@@ -392,7 +393,7 @@ def test_active_channel_stop_contract_is_required(
     ],
 )
 def test_capability_channels_must_remain_qualified_and_current(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
     mutate: Callable[[dict[str, Any]], None],
     expected: str,
 ) -> None:
@@ -406,7 +407,7 @@ def test_capability_channels_must_remain_qualified_and_current(
 
 
 def test_emitter_and_receiver_roles_cannot_be_exchanged(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Reject role-swapped channels even when each descriptor is structurally valid."""
 
@@ -429,7 +430,7 @@ def test_emitter_and_receiver_roles_cannot_be_exchanged(
 
 
 def test_current_capability_limits_must_cover_ir_segments(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Reject an IR command outside the emitter's current discovered limit."""
 
@@ -443,7 +444,7 @@ def test_current_capability_limits_must_cover_ir_segments(
 
 
 def test_disabled_channel_and_interference_decisions_fail_closed(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Reject a degraded emitter and every unknown or forbidden overlap."""
 
@@ -545,7 +546,7 @@ def test_disabled_channel_and_interference_decisions_fail_closed(
 
 
 def test_observed_delivery_and_frame_evidence_verify(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Accept exact observed emission and acquired-frame evidence."""
 
@@ -560,7 +561,7 @@ def test_observed_delivery_and_frame_evidence_verify(
 
 
 def test_lower_authority_delivery_and_incomplete_frames_are_rejected(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Keep declared delivery and incomplete frame sets below active attribution."""
 
@@ -614,7 +615,7 @@ def test_lower_authority_delivery_and_incomplete_frames_are_rejected(
 
 
 def test_delivery_event_channel_identity_must_match_evidence(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
 ) -> None:
     """Reject an observed event borrowed from another receipt channel."""
 
@@ -643,7 +644,7 @@ def test_delivery_event_channel_identity_must_match_evidence(
     ],
 )
 def test_frame_authorization_calibration_and_measure_are_bound(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
     field: str,
     value: object,
     expected: str,
@@ -673,7 +674,7 @@ def test_frame_authorization_calibration_and_measure_are_bound(
 
 @pytest.mark.parametrize("frame_type", ["event", "feature"])
 def test_event_and_feature_frames_use_explicit_measure_identity(
-    contracts: tuple[ActiveSensingPlan, ...], frame_type: str
+    contracts: ActiveSensingContracts, frame_type: str
 ) -> None:
     """Verify non-signal frame variants through the same public evidence boundary."""
 
@@ -738,7 +739,7 @@ def test_event_and_feature_frames_use_explicit_measure_identity(
     ],
 )
 def test_observation_verifier_reports_exact_evidence_mismatch(
-    contracts: tuple[ActiveSensingPlan, ...],
+    contracts: ActiveSensingContracts,
     target: str,
     value: object,
     expected: str,

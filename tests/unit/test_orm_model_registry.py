@@ -13,9 +13,20 @@ import hashlib
 import importlib
 import json
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, create_engine, inspect
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    DefaultClause,
+    Float,
+    Integer,
+    String,
+    Table,
+    create_engine,
+    inspect,
+)
 from sqlalchemy.orm import Session, configure_mappers
 
 import fluctara.db.models as model_facade
@@ -230,7 +241,9 @@ def _metadata_fingerprint() -> str:
                         "default": _default_fingerprint(column.default),
                         "onupdate": _default_fingerprint(column.onupdate),
                         "server_default": (
-                            str(column.server_default.arg) if column.server_default else None
+                            str(cast(DefaultClause, column.server_default).arg)
+                            if column.server_default
+                            else None
                         ),
                         "foreign_keys": sorted(
                             foreign_key.target_fullname for foreign_key in column.foreign_keys
@@ -254,7 +267,7 @@ def _metadata_fingerprint() -> str:
         mappers.append(
             {
                 "class": mapper.class_.__name__,
-                "table": mapper.local_table.name,
+                "table": cast(Table, mapper.local_table).name,
                 "relationships": [
                     {
                         "key": relationship.key,
@@ -311,7 +324,8 @@ def test_facade_preserves_exact_model_inventory_and_registration_order() -> None
 
     expected_inventory = dict(zip(expected_names, EXPECTED_TABLE_ORDER, strict=True))
     actual_inventory = {
-        mapper.class_.__name__: mapper.local_table.name for mapper in Base.registry.mappers
+        mapper.class_.__name__: cast(Table, mapper.local_table).name
+        for mapper in Base.registry.mappers
     }
     assert actual_inventory == expected_inventory
 
@@ -372,7 +386,9 @@ def test_metadata_fingerprint_and_real_sqlite_reflection_are_exact() -> None:
 def test_every_model_persists_and_queries_through_a_real_session() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    mapper_by_table = {mapper.local_table.name: mapper for mapper in Base.registry.mappers}
+    mapper_by_table = {
+        cast(Table, mapper.local_table).name: mapper for mapper in Base.registry.mappers
+    }
     inserted: dict[str, Any] = {}
 
     with Session(engine) as session:
@@ -403,7 +419,9 @@ def test_every_model_persists_and_queries_through_a_real_session() -> None:
         session.commit()
         for table_name, record in inserted.items():
             mapper = mapper_by_table[table_name]
-            identity = tuple(getattr(record, column.key) for column in mapper.primary_key)
+            identity = tuple(
+                getattr(record, cast(str, column.key)) for column in mapper.primary_key
+            )
             lookup = identity[0] if len(identity) == 1 else identity
             assert session.get(mapper.class_, lookup) is not None
 

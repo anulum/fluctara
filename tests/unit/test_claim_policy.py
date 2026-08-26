@@ -111,7 +111,7 @@ def test_promotions_are_adjacent_human_clear_and_live() -> None:
     targets = ["exploratory", "measured", "analysed", "replicated", "product_supported"]
     for stage, target in zip(stages, targets, strict=True):
         validate_promotion(
-            _claim(stage=stage),  # type: ignore[arg-type]
+            _claim(stage=stage),
             ClaimEvidenceStage(target),
             ReviewerKind.ACCOUNTABLE_HUMAN,
             evidence_clear=True,

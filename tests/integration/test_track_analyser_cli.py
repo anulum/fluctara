@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from jsonschema import Draft202012Validator  # type: ignore[import-untyped]  # no type data
+from jsonschema import Draft202012Validator
 
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 

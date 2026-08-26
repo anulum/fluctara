@@ -415,7 +415,7 @@ def test_dataset_validators_fail_closed(factory: Any, message: str) -> None:
 
 def test_point_source_references_are_explicit_unique_and_resolved() -> None:
     with pytest.raises(ValidationError, match="Field required"):
-        _SonificationPoint(time_offset_ns=0, values={"a": 1.0})
+        _SonificationPoint.model_validate({"time_offset_ns": 0, "values": {"a": 1.0}})
     with pytest.raises(ValidationError, match="unique and ascending"):
         _SonificationPoint(
             time_offset_ns=0,

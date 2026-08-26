@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 import tools.public_reliability_site as reliability
-from jsonschema import Draft202012Validator, FormatChecker  # type: ignore[import-untyped]
+from jsonschema import Draft202012Validator, FormatChecker
 from tools.public_site_gate import validate as validate_public_site
 
 ROOT = Path(__file__).parents[2]

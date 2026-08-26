@@ -73,6 +73,19 @@ def _promotion(revision: int, stage: str, **changes: object) -> ClaimPromotion:
     return ClaimPromotion.model_validate(body)
 
 
+def _correction(**changes: object) -> ClaimCorrection:
+    body: dict[str, object] = {
+        "expected_revision": 1,
+        "statement": "Corrected evidence statement.",
+        "intended_use": "evidence_statement",
+        "evidence": ({"graph_id": "graph-2", "graph_revision": 1, "graph_sha256": DIGEST},),
+        "reason": "Source correction",
+        "expires_at": NOW + timedelta(days=20),
+    }
+    body.update(changes)
+    return ClaimCorrection.model_validate(body)
+
+
 def _to_product_supported(store: ClaimLifecycleStore) -> object:
     current = store.submit_claim("owner", _submission())
     for target in ("exploratory", "measured", "analysed", "replicated", "product_supported"):
@@ -135,14 +148,7 @@ def test_correction_and_revocation_preserve_history_and_fail_closed() -> None:
 
     store = _store()
     initial = store.submit_claim("owner", _submission())
-    correction = ClaimCorrection(
-        expected_revision=1,
-        statement="Corrected evidence statement.",
-        intended_use="evidence_statement",
-        evidence=({"graph_id": "graph-2", "graph_revision": 1, "graph_sha256": DIGEST},),
-        reason="Source correction",
-        expires_at=NOW + timedelta(days=20),
-    )
+    correction = _correction()
     assert store.correct_claim("other", initial.claim_id, correction) is None
     corrected = store.correct_claim("owner", initial.claim_id, correction)
     assert corrected is not None
@@ -163,19 +169,21 @@ def test_correction_and_revocation_preserve_history_and_fail_closed() -> None:
         store.correct_claim(
             "owner",
             initial.claim_id,
-            ClaimCorrection(
-                expected_revision=3,
-                statement="No resurrection.",
-                intended_use="evidence_statement",
-                evidence=(
-                    {
-                        "graph_id": "graph-3",
-                        "graph_revision": 1,
-                        "graph_sha256": DIGEST,
-                    },
-                ),
-                reason="attempt",
-                expires_at=NOW + timedelta(days=1),
+            ClaimCorrection.model_validate(
+                {
+                    "expected_revision": 3,
+                    "statement": "No resurrection.",
+                    "intended_use": "evidence_statement",
+                    "evidence": (
+                        {
+                            "graph_id": "graph-3",
+                            "graph_revision": 1,
+                            "graph_sha256": DIGEST,
+                        },
+                    ),
+                    "reason": "attempt",
+                    "expires_at": NOW + timedelta(days=1),
+                }
             ),
         )
 
@@ -214,19 +222,21 @@ def test_store_rejects_conflicts_invalid_time_and_bad_receipts() -> None:
         store.correct_claim(
             "owner",
             initial.claim_id,
-            ClaimCorrection(
-                expected_revision=1,
-                statement="Correction",
-                intended_use="product_claim",
-                evidence=(
-                    {
-                        "graph_id": "graph-2",
-                        "graph_revision": 1,
-                        "graph_sha256": DIGEST,
-                    },
-                ),
-                reason="expired",
-                expires_at=NOW,
+            ClaimCorrection.model_validate(
+                {
+                    "expected_revision": 1,
+                    "statement": "Correction",
+                    "intended_use": "product_claim",
+                    "evidence": (
+                        {
+                            "graph_id": "graph-2",
+                            "graph_revision": 1,
+                            "graph_sha256": DIGEST,
+                        },
+                    ),
+                    "reason": "expired",
+                    "expires_at": NOW,
+                }
             ),
         )
     with pytest.raises(ClaimRevisionConflict, match="not current"):
@@ -239,13 +249,15 @@ def test_store_rejects_conflicts_invalid_time_and_bad_receipts() -> None:
         store.promote_claim(
             "reviewer",
             initial.claim_id,
-            ClaimPromotion(
-                expected_revision=1,
-                target_stage="exploratory",
-                evidence=initial.evidence,
-                reason="same evidence",
-                expires_at=NOW + timedelta(days=1),
-                reviewer_kind="accountable_human",
+            ClaimPromotion.model_validate(
+                {
+                    "expected_revision": 1,
+                    "target_stage": "exploratory",
+                    "evidence": initial.evidence,
+                    "reason": "same evidence",
+                    "expires_at": NOW + timedelta(days=1),
+                    "reviewer_kind": "accountable_human",
+                }
             ),
             evidence_clear=True,
         )
@@ -253,13 +265,15 @@ def test_store_rejects_conflicts_invalid_time_and_bad_receipts() -> None:
         store.correct_claim(
             "owner",
             initial.claim_id,
-            ClaimCorrection(
-                expected_revision=1,
-                statement="Correction",
-                intended_use="product_claim",
-                evidence=initial.evidence,
-                reason="same evidence",
-                expires_at=NOW + timedelta(days=1),
+            ClaimCorrection.model_validate(
+                {
+                    "expected_revision": 1,
+                    "statement": "Correction",
+                    "intended_use": "product_claim",
+                    "evidence": initial.evidence,
+                    "reason": "same evidence",
+                    "expires_at": NOW + timedelta(days=1),
+                }
             ),
         )
     for revision, digest, mac in (

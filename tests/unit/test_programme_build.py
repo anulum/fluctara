@@ -66,25 +66,27 @@ def _product_claim(store: ClaimLifecycleStore) -> dict[str, object]:
     expires_at = datetime(2027, 8, 26, tzinfo=UTC)
     current = store.submit_claim(
         "owner",
-        ClaimSubmission(
-            idempotency_key="programme-product-claim",
-            statement="This programme has passed its bounded evidence review.",
-            origin="evidence_review",
-            intended_use="product_claim",
-            stage="speculative",
-            source={
-                "source_id": "source.alpha-focus",
-                "source_version": "1.0.0",
-                "source_sha256": f"sha256:{'1' * 64}",
-            },
-            evidence=(
-                {
-                    "graph_id": "graph.alpha-focus.1",
-                    "graph_revision": 1,
-                    "graph_sha256": f"sha256:{'2' * 64}",
+        ClaimSubmission.model_validate(
+            {
+                "idempotency_key": "programme-product-claim",
+                "statement": "This programme has passed its bounded evidence review.",
+                "origin": "evidence_review",
+                "intended_use": "product_claim",
+                "stage": "speculative",
+                "source": {
+                    "source_id": "source.alpha-focus",
+                    "source_version": "1.0.0",
+                    "source_sha256": f"sha256:{'1' * 64}",
                 },
-            ),
-            expires_at=expires_at,
+                "evidence": (
+                    {
+                        "graph_id": "graph.alpha-focus.1",
+                        "graph_revision": 1,
+                        "graph_sha256": f"sha256:{'2' * 64}",
+                    },
+                ),
+                "expires_at": expires_at,
+            }
         ),
     )
     for stage in ("exploratory", "measured", "analysed", "replicated", "product_supported"):
@@ -92,19 +94,21 @@ def _product_claim(store: ClaimLifecycleStore) -> dict[str, object]:
         current = store.promote_claim(
             "reviewer",
             current.claim_id,
-            ClaimPromotion(
-                expected_revision=current.revision,
-                target_stage=stage,
-                evidence=(
-                    {
-                        "graph_id": f"graph.alpha-focus.{revision}",
-                        "graph_revision": revision,
-                        "graph_sha256": f"sha256:{revision:064x}",
-                    },
-                ),
-                reason=f"Accountable review for {stage}",
-                expires_at=expires_at,
-                reviewer_kind="accountable_human",
+            ClaimPromotion.model_validate(
+                {
+                    "expected_revision": current.revision,
+                    "target_stage": stage,
+                    "evidence": (
+                        {
+                            "graph_id": f"graph.alpha-focus.{revision}",
+                            "graph_revision": revision,
+                            "graph_sha256": f"sha256:{revision:064x}",
+                        },
+                    ),
+                    "reason": f"Accountable review for {stage}",
+                    "expires_at": expires_at,
+                    "reviewer_kind": "accountable_human",
+                }
             ),
             evidence_clear=True,
         )
@@ -160,11 +164,13 @@ def test_product_build_requires_current_accountable_claim_authority(tmp_path: Pa
         _build(fixture)
     assert _build(fixture, claim_authority=store).is_dir()
 
+    claim_revision = claim_state["claim_lifecycle_revision"]
+    assert isinstance(claim_revision, int)
     store.revoke_claim(
         "owner",
         str(claim_state["claim_id"]),
         ClaimRevocation(
-            expected_revision=int(claim_state["claim_lifecycle_revision"]),
+            expected_revision=claim_revision,
             reason="Evidence withdrawn after assembly",
         ),
     )

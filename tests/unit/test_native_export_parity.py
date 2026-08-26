@@ -7,7 +7,12 @@
 # Fluctara — Test Native Export Parity
 """Freeze the Python-visible API while PyO3 binding ownership is decomposed."""
 
-import fluctara_engine
+import pytest
+
+fluctara_engine = pytest.importorskip(
+    "fluctara_engine",
+    reason="native export parity runs in the compiled-runtime CI job",
+)
 
 EXPECTED_EXPORTS = (
     "CoherenceScore",

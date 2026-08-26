@@ -13,7 +13,7 @@ import json
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -36,7 +36,7 @@ SCHEMA_PATH = Path("schemas/fluctara.active-sensing.v1.schema.json")
 def examples() -> dict[str, Any]:
     """Load shared Python/Rust wire examples."""
 
-    return json.loads(FIXTURE_PATH.read_text())
+    return cast(dict[str, Any], json.loads(FIXTURE_PATH.read_text()))
 
 
 def test_shared_wire_examples_parse_from_mapping_json_and_bytes(

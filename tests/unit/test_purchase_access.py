@@ -99,7 +99,7 @@ def purchase(tmp_path: Path) -> PurchaseHarness:
     asset = _seed_catalogue(db)
     clock = Clock()
     store = CommerceStore(db, token_key=TOKEN_KEY, now=clock)
-    mail = SQLiteMailStore(tmp_path / "mail.db")
+    mail = SQLiteMailStore(str(tmp_path / "mail.db"))
     service = PurchaseAccessService(
         db,
         store=store,
@@ -688,15 +688,17 @@ def test_purchase_contracts_normalize_email_and_absolute_times() -> None:
         redirect_url="https://sandbox.polar.sh/checkout",
         expires_at=START,
     )
-    authorization = PurchaseDownloadAuthorization(
-        asset={
-            "asset_id": ASSET_ID,
-            "artifact_sha256": DIGEST,
-            "byte_length": 1024,
-            "media_type": "audio/flac",
-        },
-        download_url="https://private.example/object",
-        expires_at=START,
+    authorization = PurchaseDownloadAuthorization.model_validate(
+        {
+            "asset": {
+                "asset_id": ASSET_ID,
+                "artifact_sha256": DIGEST,
+                "byte_length": 1024,
+                "media_type": "audio/flac",
+            },
+            "download_url": "https://private.example/object",
+            "expires_at": START,
+        }
     )
     assert checkout.expires_at.tzinfo is UTC
     assert authorization.expires_at.tzinfo is UTC
@@ -721,13 +723,15 @@ def test_purchase_contracts_reject_naive_absolute_times() -> None:
             expires_at=datetime(2026, 8, 26, 16),
         )
     with pytest.raises(ValueError, match="UTC offset"):
-        PurchaseDownloadAuthorization(
-            asset={
-                "asset_id": ASSET_ID,
-                "artifact_sha256": DIGEST,
-                "byte_length": 1024,
-                "media_type": "audio/flac",
-            },
-            download_url="https://private.example/object",
-            expires_at=datetime(2026, 8, 26, 16),
+        PurchaseDownloadAuthorization.model_validate(
+            {
+                "asset": {
+                    "asset_id": ASSET_ID,
+                    "artifact_sha256": DIGEST,
+                    "byte_length": 1024,
+                    "media_type": "audio/flac",
+                },
+                "download_url": "https://private.example/object",
+                "expires_at": datetime(2026, 8, 26, 16),
+            }
         )

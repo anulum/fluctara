@@ -186,6 +186,8 @@ fn decode_signature(value: &str) -> Result<Vec<u8>, String> {
         .map(|index| u8::from_str_radix(&value[index..index + 2], 16))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| "fingerprint hexadecimal decoding failed".to_string())?;
+    // `slice::as_chunks` requires Rust 1.88; this workspace supports 1.85.
+    #[allow(unknown_lints, clippy::chunks_exact_to_as_chunks)]
     if decoded.chunks_exact(2).any(|pair| {
         pair[0] as usize >= FINGERPRINT_BANDS
             || pair[1] as usize >= FINGERPRINT_BANDS
@@ -200,6 +202,8 @@ fn decode_signature(value: &str) -> Result<Vec<u8>, String> {
 pub fn fingerprint_similarity(left: &str, right: &str) -> Result<f64, String> {
     let left = decode_signature(left)?;
     let right = decode_signature(right)?;
+    // `slice::as_chunks` requires Rust 1.88; this workspace supports 1.85.
+    #[allow(unknown_lints, clippy::chunks_exact_to_as_chunks)]
     let matched = left
         .chunks_exact(2)
         .zip(right.chunks_exact(2))

@@ -14,10 +14,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-import boto3
-from botocore.client import Config
-from botocore.exceptions import BotoCoreError, ClientError
-
 from fluctara.contracts.purchase_access import PurchaseAsset
 
 _HETZNER_REGIONS = frozenset({"fsn1", "nbg1", "hel1"})
@@ -95,7 +91,16 @@ class PrivateObjectDelivery:
     """Verify private object metadata before issuing a bounded signed GET URL."""
 
     def __init__(self, settings: ObjectStorageSettings) -> None:
+        # S3 support is optional for application surfaces that do not configure
+        # private delivery. Import the adapter only when this concrete runtime
+        # is constructed so the API server can start without the object-storage
+        # extra installed.
+        import boto3
+        from botocore.client import Config
+        from botocore.exceptions import BotoCoreError, ClientError
+
         self._settings = settings
+        self._storage_errors = (BotoCoreError, ClientError)
         local_endpoint = urlparse(settings.endpoint_url).hostname in {"127.0.0.1", "localhost"}
         self._client: Any = boto3.client(
             "s3",
@@ -123,7 +128,7 @@ class PrivateObjectDelivery:
         key = self.object_key(asset.artifact_sha256)
         try:
             metadata = self._client.head_object(Bucket=self._settings.bucket, Key=key)
-        except (BotoCoreError, ClientError) as exc:
+        except self._storage_errors as exc:
             raise ObjectStorageUnavailable("private object metadata is unavailable") from exc
         stored_digest = metadata.get("Metadata", {}).get("sha256")
         stored_length = metadata.get("ContentLength")

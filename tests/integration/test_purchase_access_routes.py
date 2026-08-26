@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import base64
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import httpx
 import pytest
@@ -53,6 +54,7 @@ from fluctara.contracts.commerce import (
     PaymentAttemptCreate,
     PaymentEventApply,
 )
+from fluctara.contracts.purchase_access import PublicPurchaseCreate
 from fluctara.db.models import (
     Base,
     CommerceCheckoutRecord,
@@ -98,7 +100,7 @@ def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHar
     db = sessionmaker(bind=engine, expire_on_commit=False)()
     _seed_catalogue(db)
     store = CommerceStore(db, token_key=TOKEN_KEY, now=lambda: NOW)
-    mail = SQLiteMailStore(tmp_path / "mail.db")
+    mail = SQLiteMailStore(str(tmp_path / "mail.db"))
     with object_origin() as endpoint:
         access = PurchaseAccessService(
             db,
@@ -156,6 +158,7 @@ def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHar
         app.dependency_overrides[get_current_user_id] = lambda: "account-alice"
         with TestClient(app) as client:
             yield RouteHarness(client, db, mail, store, access, fulfilment, provider)
+        assert provider._client is not None  # noqa: SLF001 - test owns the injected client
         provider._client.close()  # noqa: SLF001 - owns the real test HTTP client
     mail.close()
     db.close()
@@ -178,7 +181,7 @@ def _create(routes: RouteHarness) -> dict[str, object]:
         },
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    return cast(dict[str, object], response.json())
 
 
 def _form_data() -> dict[str, str]:
@@ -195,7 +198,7 @@ def _form_data() -> dict[str, str]:
 
 
 def _signed_event(
-    checkout: dict[str, object],
+    checkout: Mapping[str, object],
     *,
     event_type: str = "order.paid",
     event_id: str | None = None,
@@ -471,7 +474,7 @@ def test_public_route_dependencies_build_only_from_complete_configuration(
         provider = purchase_api._provider()
         fulfilment = purchase_api._fulfilment(routes.db, store, provider, access)
         assert isinstance(fulfilment, CommerceFulfilment)
-        request = purchase_api.PublicPurchaseCreate(
+        request = PublicPurchaseCreate(
             idempotency_key="dependency-unconfigured-delivery",
             sku_id=SKU_ID,
             email="buyer@example.com",

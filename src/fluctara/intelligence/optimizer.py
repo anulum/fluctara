@@ -129,6 +129,8 @@ class UCBOptimizer:
         return _indexed_params(best_idx, self._n)
 
     def update(self, params: dict[str, float], reward: float) -> None:
+        """Attribute ``reward`` to the oldest outstanding suggestion."""
+
         # The caller may transform or round the delivered parameters after the
         # arm is selected (ProtocolOptimizer applies user intensity). Attribute
         # outcomes to the actual suggested arm, in request order, rather than
