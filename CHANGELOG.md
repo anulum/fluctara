@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Local bring-your-own-track analysis (2026-08-26)
+- Added a bounded, upload-free WAVE analyser for objective loudness, peak, DC,
+  silence, spectrum, channel and caller-declared seam observations, with an
+  optional local comparison to an authenticated programme reference.
+- The closed self-hashed report omits file paths and raw audio, states its
+  derivative-identification risk, and never emits a therapeutic-quality,
+  efficacy, authorship, ownership, entitlement or copyright verdict.
+- Version one accepts regular non-symlink RIFF/WAVE PCM16, PCM24 and
+  IEEE-float32 files only; it invokes no external codec or subprocess.
+
 ### Added — PostgreSQL support for the ORM layer (2026-07-22)
 - The GenericStore upsert now dispatches the INSERT flavour by the bound
   dialect (SQLite and PostgreSQL share the `on_conflict_do_update` API;

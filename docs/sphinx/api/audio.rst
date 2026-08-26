@@ -181,6 +181,42 @@ Schema and Fixture
 Python API
 ----------
 
+Local Bring-your-own-track Analysis
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``fluctara.audio.track_analysis.analyse_track`` reads one bounded regular local
+WAVE and returns objective loudness, sample/true peak, DC, silence, spectrum,
+channel and caller-declared seam observations. The module performs no network
+request, stores no input after return, omits the local path and raw samples
+from its report, and invokes no codec subprocess. A content digest and an
+optional audio fingerprint remain identifying derivatives and should be
+handled as user data.
+
+Version one deliberately accepts only RIFF/WAVE PCM16, PCM24 and
+IEEE-float32. Unsupported containers fail closed instead of being handed to an
+external parser. Callers may tighten the 256 MiB, two-hour and 128-seam caps
+through ``TrackAnalysisLimits`` but cannot raise them.
+
+.. code-block:: bash
+
+   PYTHONPATH=src python tools/track_analyser.py recordings/example.wav \
+     --seam-frame 48000 \
+     --reference downloads/owned-programme-reference.json
+
+The default output is a colour-free labelled text summary suitable for a
+terminal or screen reader. Add ``--output-format json`` for the closed
+machine-readable report.
+
+The optional reference comparison uses the offline programme-authenticity
+contract. Similarity remains candidate triage, never proof of authorship,
+ownership, purchase, entitlement or copyright status. All metrics are
+engineering observations rather than therapeutic-quality, efficacy, safety or
+audibility evidence. The closed Draft 2020-12 wire contract is
+``schemas/fluctara.track-analysis-report.v1.schema.json``.
+
+.. automodule:: fluctara.audio.track_analysis
+   :members:
+
 .. automodule:: fluctara.audio.soundscape_library
    :members:
    :undoc-members:

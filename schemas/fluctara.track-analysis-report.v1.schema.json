@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.anulum.li/schemas/fluctara.track-analysis-report.v1.schema.json",
+  "title": "FLUCTARA local track analysis report v1",
+  "description": "Self-hashed local-only engineering observations with optional programme-similarity triage. This is not a therapeutic-quality, efficacy, safety, authorship, ownership, entitlement, or copyright verdict.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id", "record_type", "algorithm", "authority", "privacy", "limits",
+    "source", "metrics", "programme_comparison", "limitations", "report_sha256"
+  ],
+  "properties": {
+    "schema_id": {"const": "fluctara.track-analysis-report.v1"},
+    "record_type": {"const": "local_track_analysis"},
+    "algorithm": {"const": "fluctara-local-track-analysis-v1"},
+    "authority": {
+      "const": "objective local engineering observations; no therapeutic quality, efficacy, safety, audibility, authorship, ownership, entitlement, or copyright verdict"
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "processing", "network_requests", "input_retention", "path_in_report",
+        "raw_audio_in_report", "derived_identifiers"
+      ],
+      "properties": {
+        "processing": {"const": "local_only"},
+        "network_requests": {"const": 0},
+        "input_retention": {"const": "none_after_return"},
+        "path_in_report": {"const": false},
+        "raw_audio_in_report": {"const": false},
+        "derived_identifiers": {
+          "const": ["source_container_sha256", "optional_audio_fingerprint"]
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_file_bytes", "max_duration_seconds", "max_seam_frames"],
+      "properties": {
+        "max_file_bytes": {"type": "integer", "minimum": 44, "maximum": 268435456},
+        "max_duration_seconds": {"type": "integer", "minimum": 1, "maximum": 7200},
+        "max_seam_frames": {"type": "integer", "minimum": 0, "maximum": 128}
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container", "encoding", "file_bytes", "source_container_sha256",
+        "sample_rate_hz", "channels", "frames", "duration_s"
+      ],
+      "properties": {
+        "container": {"const": "riff_wave"},
+        "encoding": {"enum": ["pcm_s16le", "pcm_s24le", "ieee_float32le"]},
+        "file_bytes": {"type": "integer", "minimum": 44, "maximum": 268435456},
+        "source_container_sha256": {"$ref": "#/$defs/digest"},
+        "sample_rate_hz": {"type": "integer", "minimum": 8000, "maximum": 384000},
+        "channels": {"type": "integer", "minimum": 1, "maximum": 2},
+        "frames": {"type": "integer", "minimum": 1},
+        "duration_s": {"type": "number", "exclusiveMinimum": 0, "maximum": 7200}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quality_algorithm", "standards_conformance", "loudness_method",
+        "true_peak_method", "integrated_lufs", "sample_peak_linear",
+        "true_peak_dbtp", "silence_fraction", "channel_observations",
+        "channel_pair_observations", "spectral", "seams", "engineering_flags",
+        "quality_configuration_sha256"
+      ],
+      "properties": {
+        "quality_algorithm": {"const": "fluctara-aqk-bs1770-5-v1"},
+        "standards_conformance": {
+          "const": "not claimed until the current EBU Loudness Test Set passes"
+        },
+        "loudness_method": {"type": "string", "minLength": 1},
+        "true_peak_method": {"type": "string", "minLength": 1},
+        "integrated_lufs": {"type": ["number", "null"]},
+        "sample_peak_linear": {"type": "number", "minimum": 0},
+        "true_peak_dbtp": {"type": ["number", "null"]},
+        "silence_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "channel_observations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {"$ref": "#/$defs/channelObservation"}
+        },
+        "channel_pair_observations": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {"$ref": "#/$defs/channelPairObservation"}
+        },
+        "spectral": {"$ref": "#/$defs/spectralObservation"},
+        "seams": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "items": {"$ref": "#/$defs/seamObservation"}
+          }
+        },
+        "engineering_flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["metric", "observed", "limit"],
+            "properties": {
+              "metric": {"type": "string", "minLength": 1},
+              "observed": {"type": "string"},
+              "limit": {"type": "string"}
+            }
+          }
+        },
+        "quality_configuration_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "programme_comparison": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/programmeComparison"}
+      ]
+    },
+    "limitations": {
+      "const": [
+        "Only RIFF/WAVE PCM16, PCM24, and IEEE-float32 inputs are decoded; no external codec or subprocess is invoked.",
+        "Metrics are objective engineering observations, not therapeutic quality, efficacy, safety, or audibility evidence.",
+        "Programme similarity is optional candidate triage and is not proof of authorship, ownership, purchase, entitlement, or copyright status.",
+        "The report omits the local path and raw audio, but its content digest and optional fingerprint can still be identifying derivatives."
+      ]
+    },
+    "report_sha256": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "identifier": {"type": "string", "minLength": 1, "maxLength": 128},
+    "channelObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dc_offset", "rms", "sample_peak", "full_scale_samples"],
+      "properties": {
+        "dc_offset": {"type": "number"},
+        "rms": {"type": "number", "minimum": 0},
+        "sample_peak": {"type": "number", "minimum": 0},
+        "full_scale_samples": {"type": "integer", "minimum": 0}
+      }
+    },
+    "channelPairObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "left_index", "right_index", "correlation", "mid_to_side_power_ratio",
+        "polarity_warning"
+      ],
+      "properties": {
+        "left_index": {"type": "integer", "minimum": 0},
+        "right_index": {"type": "integer", "minimum": 1},
+        "correlation": {"type": "number", "minimum": -1, "maximum": 1},
+        "mid_to_side_power_ratio": {"type": "number", "minimum": 0},
+        "polarity_warning": {"type": "boolean"}
+      }
+    },
+    "spectralObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["centroid_hz", "high_band_fraction", "window_frames", "windows_observed"],
+      "properties": {
+        "centroid_hz": {"type": "number", "minimum": 0},
+        "high_band_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "window_frames": {"type": "integer", "minimum": 64},
+        "windows_observed": {"type": "integer", "minimum": 1}
+      }
+    },
+    "seamObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "boundary_frame", "sample_jump", "slope_jump", "jump_over_derivative_rms",
+        "high_band_fraction", "edge_rms", "shoulder_rms", "edge_to_shoulder_rms"
+      ],
+      "properties": {
+        "boundary_frame": {"type": "integer", "minimum": 2},
+        "sample_jump": {"type": "number"},
+        "slope_jump": {"type": "number"},
+        "jump_over_derivative_rms": {"type": "number", "minimum": 0},
+        "high_band_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "edge_rms": {"type": "number", "minimum": 0},
+        "shoulder_rms": {"type": "number", "minimum": 0},
+        "edge_to_shoulder_rms": {"type": "number", "minimum": 0}
+      }
+    },
+    "programmeComparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_id", "record_type", "reference_sha256", "revocation_list_sha256",
+        "revocation_disposition", "replacement_reference_sha256", "programme_id",
+        "programme_version", "lifecycle", "asset_id", "expected_asset_sha256",
+        "observed_asset_sha256", "cryptographic_match", "algorithm",
+        "observed_fingerprint", "perceptual_similarity", "threshold", "result",
+        "limitations", "report_sha256"
+      ],
+      "properties": {
+        "schema_id": {"const": "fluctara.programme-authenticity-report.v1"},
+        "record_type": {"const": "verification"},
+        "reference_sha256": {"$ref": "#/$defs/digest"},
+        "revocation_list_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "revocation_disposition": {
+          "type": ["string", "null"],
+          "enum": ["withdrawn", "superseded", "corrected", null]
+        },
+        "replacement_reference_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "programme_id": {"$ref": "#/$defs/identifier"},
+        "programme_version": {"$ref": "#/$defs/identifier"},
+        "lifecycle": {"enum": ["draft", "active", "withdrawn", "superseded"]},
+        "asset_id": {"$ref": "#/$defs/identifier"},
+        "expected_asset_sha256": {"$ref": "#/$defs/digest"},
+        "observed_asset_sha256": {"$ref": "#/$defs/digest"},
+        "cryptographic_match": {"type": "boolean"},
+        "algorithm": {"const": "fluctara-audio-fingerprint-v1"},
+        "observed_fingerprint": {"type": ["string", "null"], "pattern": "^[0-9a-f]{128}$"},
+        "perceptual_similarity": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "threshold": {"const": 0.90625},
+        "result": {
+          "enum": ["exact_candidate_match", "perceptual_candidate", "no_match", "inactive_reference"]
+        },
+        "limitations": {
+          "const": [
+            "Exact matching depends on a reference obtained through an authenticated publication channel.",
+            "Perceptual similarity is candidate triage, not proof of authorship, integrity, purchase, or entitlement.",
+            "The frozen threshold is calibrated only on the named synthetic v1 corpus, not a population FPR/FNR estimate."
+          ]
+        },
+        "report_sha256": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}
