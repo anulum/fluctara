@@ -104,6 +104,7 @@ class SiteParser(HTMLParser):
         self.csp = ""
         self.html_lang = ""
         self.primary_conversions: list[str] = []
+        self.primary_actions: list[tuple[str, str]] = []
         self.conversions: list[str] = []
         self.status_labels: set[str] = set()
         self.canonical: list[str] = []
@@ -129,7 +130,9 @@ class SiteParser(HTMLParser):
             self.links.append((values.get("href", ""), values))
             classes = set(values.get("class", "").split())
             if "btn-primary" in classes:
-                self.primary_conversions.append(values.get("data-conversion", ""))
+                conversion = values.get("data-conversion", "")
+                self.primary_conversions.append(conversion)
+                self.primary_actions.append((values.get("href", ""), conversion))
         if values.get("data-conversion"):
             self.conversions.append(values["data-conversion"])
         if values.get("itemtype"):
@@ -390,8 +393,26 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
     missing_legacy = sorted(LEGACY_IDS - set(parser.ids))
     if missing_legacy:
         errors.append(f"index.html: missing legacy ids: {', '.join(missing_legacy)}")
-    if not parser.primary_conversions or set(parser.primary_conversions) != {"explore-programmes"}:
-        errors.append("index.html: all visually primary CTAs must explore programmes")
+    direct_primary = bool(parser.primary_conversions) and set(parser.primary_conversions) == {
+        "explore-programmes"
+    }
+    availability_primary = (
+        bool(parser.primary_conversions)
+        and set(parser.primary_conversions) == {"programme-updates"}
+        and all(
+            href.startswith("mailto:protoscience@anulum.li?")
+            for href, conversion in parser.primary_actions
+            if conversion == "programme-updates"
+        )
+        and "first release in preparation" in " ".join(parser.text).lower()
+        and "purchase-programme" not in parser.conversions
+        and "https://schema.org/Offer" not in parser.itemtypes
+    )
+    if not direct_primary and not availability_primary:
+        errors.append(
+            "index.html: primary CTAs must explore approved programmes or use the "
+            "fail-closed first-release availability path"
+        )
     required_statuses = {
         "status-implemented",
         "status-boundary",

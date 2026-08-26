@@ -36,7 +36,26 @@ content digest. A price block must additionally prove all of the following:
 The generator rejects an unrecognised provider, app-hosted purchase route,
 temporary session URL, stale approval, missing benefit, digest mismatch, or
 price on a withdrawn or superseded programme. The disabled manifest must remain
-empty and produces no Product Offer or purchase action.
+empty and produces no Product Offer or purchase action. In that state, both
+landing-page primary actions become a first-release email link and the catalogue
+indexes present the same availability path. They must not lead with a direct-
+download label until at least one exact programme has a current approved price
+and delivery benefit.
+
+Public showcase boundary
+------------------------
+
+The landing page includes self-hosted static studies of phase geometry,
+simulated cymatics, and visual-stimulus design. Each study is classified in its
+caption and remains meaningful without JavaScript or motion. The showcase is an
+explanatory and artistic surface; it is not measurement, efficacy evidence, a
+physical cymatics record, or a calibrated visual dose.
+
+A dedicated video channel is preparatory only until the owner separately
+approves the channel and each release. Future platform-hosted videos are
+transcoded previews for discovery and education. They must retain captions,
+static alternatives, stimulus intent and safety context, and must never be
+presented as the exact downloadable programme or calibrated delivery surface.
 
 Activation sequence
 -------------------
@@ -56,7 +75,9 @@ Activation sequence
    and review time.
 7. Run the catalogue validator, public-site gate, and a browser journey from the
    landing shelf through the programme page to provider checkout. Confirm that
-   no Fluctara login is encountered.
+   no Fluctara login is encountered. Also confirm that the landing primary CTA
+   changes from availability email to direct programme discovery only for the
+   approved-offer build.
 8. Publish only under separate deployment authority. Verify the exact deployed
    revision and complete one approved end-to-end delivery check.
 

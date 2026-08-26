@@ -10,20 +10,41 @@ from __future__ import annotations
 
 import copy
 import json
+import runpy
 import shutil
+import sys
+from argparse import Namespace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+import tools.public_catalogue_site as catalogue
 from jsonschema import Draft202012Validator, FormatChecker
 from tools.public_catalogue_site import (
     PublicationError,
     build,
+    calculate_projection_digest,
+    expected_pages,
+    generated_files,
+    load_inputs,
+    load_json,
+    main,
+    parse_time,
+    render_index,
     render_landing_catalogue,
+    render_landing_cta,
     render_programme,
+    replace_landing_catalogue,
+    replace_landing_ctas,
+    require_digest,
+    require_keys,
+    require_string,
+    status_label,
     validate_inputs,
     validate_output,
+    validate_price,
+    validate_review,
 )
 from tools.public_site_gate import validate as validate_public_site
 
@@ -96,6 +117,11 @@ def approved_publication() -> tuple[dict[str, Any], dict[str, Any]]:
     return publication, projection
 
 
+def rebind_projection(publication: dict[str, Any], projection: dict[str, Any]) -> None:
+    projection["projection_sha256"] = calculate_projection_digest(projection)
+    publication["source_projection_sha256"] = projection["projection_sha256"]
+
+
 def test_approved_direct_download_renders_without_app_gate() -> None:
     publication, projection = approved_publication()
     inputs = validate_inputs(publication, projection, AT)
@@ -164,10 +190,38 @@ def test_disabled_landing_invents_no_offer() -> None:
 
     html = render_landing_catalogue(inputs)
 
-    assert "Catalogue preparing" in html
+    assert "First release in preparation" in html
+    assert "Full SHA-256 digest" in html
     assert "invented price" in html
     assert "purchase-programme" not in html
     assert "schema.org/Offer" not in html
+
+    cta = render_landing_cta(inputs)
+    assert "Join the first-release list" in cta
+    assert "Browse direct downloads" not in cta
+    assert validate_public_site(SITE) == []
+
+
+def test_landing_cta_tracks_purchase_authority() -> None:
+    publication, projection = approved_publication()
+    inputs = validate_inputs(publication, projection, AT)
+
+    assert "Browse direct downloads" in render_landing_cta(inputs)
+
+    publication["programmes"][0]["price"] = None
+    inputs = validate_inputs(publication, projection, AT)
+    cta = render_landing_cta(inputs)
+    assert "Review published programmes" in cta
+    assert "Ask when purchase opens" in cta
+
+
+def test_landing_cta_replacement_requires_two_marker_pairs() -> None:
+    fragment = "<!-- catalogue-cta:start -->actions<!-- catalogue-cta:end -->"
+    template = f"before{fragment}middle{fragment}after"
+
+    assert replace_landing_ctas(template, fragment) == template
+    with pytest.raises(PublicationError, match="two catalogue CTA marker pairs"):
+        replace_landing_ctas(fragment, fragment)
 
 
 def test_approved_build_is_exact_idempotent_and_passes_public_gate(tmp_path: Path) -> None:
@@ -205,3 +259,636 @@ def test_published_programme_without_price_has_no_offer() -> None:
     assert "schema.org/Offer" not in html
     assert "purchase-programme" not in html
     assert "Public price not approved" in render_landing_catalogue(inputs)
+
+
+def test_primitive_validators_reject_every_invalid_shape(tmp_path: Path) -> None:
+    object_path = tmp_path / "object.json"
+    object_path.write_text('{"ok": true}', encoding="utf-8")
+    assert load_json(object_path) == {"ok": True}
+
+    list_path = tmp_path / "list.json"
+    list_path.write_text("[]", encoding="utf-8")
+    with pytest.raises(PublicationError, match="root must be an object"):
+        load_json(list_path)
+
+    assert parse_time("2026-08-26T10:00:00Z", "at") == datetime(2026, 8, 26, 10, tzinfo=UTC)
+    for value, match in (
+        (None, "expected ISO"),
+        ("not-a-time", "invalid ISO"),
+        ("2026-08-26T10:00:00", "timezone is required"),
+    ):
+        with pytest.raises(PublicationError, match=match):
+            parse_time(value, "at")
+
+    require_keys({"one": 1}, {"one"}, "keys")
+    with pytest.raises(PublicationError, match="missing"):
+        require_keys({}, {"one"}, "keys")
+    with pytest.raises(PublicationError, match="extra"):
+        require_keys({"one": 1, "two": 2}, {"one"}, "keys")
+
+    assert require_string(" value ", "text") == "value"
+    for value in (None, "   ", "xx"):
+        with pytest.raises(PublicationError, match="non-empty string"):
+            require_string(value, "text", maximum=1)
+
+    assert require_digest("a" * 64, "digest") == "a" * 64
+    for value in (None, "A" * 64):
+        with pytest.raises(PublicationError, match="lowercase SHA-256"):
+            require_digest(value, "digest")
+
+
+def test_projection_digest_rejects_malformed_products() -> None:
+    _, projection = approved_publication()
+    invalid_values: list[tuple[object, str]] = [
+        ({"products": None}, "expected array"),
+        ({"products": [None]}, "expected object"),
+        ({"products": [{}]}, "structured_data: expected object"),
+        ({"products": [{"structured_data": {"@type": "Product"}}]}, "aliases are missing"),
+        (
+            {"products": [{"structured_data": {"@context": "https://schema.org"}}]},
+            "aliases are missing",
+        ),
+    ]
+    for value, match in invalid_values:
+        with pytest.raises(PublicationError, match=match):
+            calculate_projection_digest(value)  # type: ignore[arg-type]
+
+    assert calculate_projection_digest(projection) == projection["projection_sha256"]
+
+
+def test_review_validation_rejects_unapproved_future_and_expired() -> None:
+    publication, _ = approved_publication()
+    baseline = publication["programmes"][0]
+
+    for field, value, match in (
+        ("owner_approved", False, "owner_approved"),
+        ("claim_owner", "", "non-empty string"),
+        ("reviewed_at", "2026-08-27T10:00:00Z", "future"),
+        ("expires_at", "2026-08-26T11:00:00Z", "stale or expired"),
+    ):
+        approval = copy.deepcopy(baseline)
+        approval[field] = value
+        with pytest.raises(PublicationError, match=match):
+            validate_review(approval, "approval", AT)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "match"),
+    [
+        ("provider", "other", "reviewed Polar"),
+        ("delivery_mode", "app", "provider_personal_download"),
+        ("currency", None, "ISO-style currency"),
+        ("currency", "chf", "ISO-style currency"),
+        ("unit_amount_minor", "1900", "non-negative integer"),
+        ("unit_amount_minor", True, "non-negative integer"),
+        ("unit_amount_minor", -1, "non-negative integer"),
+        ("tax_included", "yes", "expected boolean"),
+        ("territory", None, "country code"),
+        ("territory", "ch", "country code"),
+        ("valid_from", "2026-08-27T10:00:00Z", "not currently valid"),
+        ("valid_until", "2026-08-26T11:00:00Z", "not currently valid"),
+        ("downloadable_artifact_sha256", "B" * 64, "lowercase SHA-256"),
+    ],
+)
+def test_price_validation_rejects_invalid_fields(field: str, value: object, match: str) -> None:
+    publication, projection = approved_publication()
+    price = copy.deepcopy(publication["programmes"][0]["price"])
+    price[field] = value
+
+    with pytest.raises(PublicationError, match=match):
+        validate_price(price, "price", AT, projection["products"][0]["assets"])
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://polar.sh/api/v1/checkout-links/polar_cl_x/redirect",
+        "https://example.com/api/v1/checkout-links/polar_cl_x/redirect",
+        "https://polar.sh:444/api/v1/checkout-links/polar_cl_x/redirect",
+        "https://user@polar.sh/api/v1/checkout-links/polar_cl_x/redirect",
+        "https://user:pass@polar.sh/api/v1/checkout-links/polar_cl_x/redirect",
+        "https://polar.sh/api/v1/checkout-links/polar_cl_x/redirect?x=1",
+        "https://polar.sh/api/v1/checkout-links/polar_cl_x/redirect#x",
+        "https://polar.sh/api/v1/checkout-links/not-a-link/redirect",
+    ],
+)
+def test_price_validation_rejects_every_url_boundary(url: str) -> None:
+    publication, projection = approved_publication()
+    price = copy.deepcopy(publication["programmes"][0]["price"])
+    price["purchase_url"] = url
+
+    with pytest.raises(PublicationError, match="exact durable"):
+        validate_price(price, "price", AT, projection["products"][0]["assets"])
+
+
+def test_price_validation_rejects_shape_keys_and_approval_gaps() -> None:
+    publication, projection = approved_publication()
+    baseline = publication["programmes"][0]["price"]
+    assets = projection["products"][0]["assets"]
+
+    with pytest.raises(PublicationError, match="object or null"):
+        validate_price([], "price", AT, assets)
+    extra = copy.deepcopy(baseline)
+    extra["extra"] = True
+    with pytest.raises(PublicationError, match="extra"):
+        validate_price(extra, "price", AT, assets)
+    unapproved = copy.deepcopy(baseline)
+    unapproved["owner_approved"] = False
+    with pytest.raises(PublicationError, match="approvals"):
+        validate_price(unapproved, "price", AT, assets)
+
+    mixed_assets = [None, {"role": "artwork", "artifact_sha256": "0" * 64}, *assets]
+    assert validate_price(copy.deepcopy(baseline), "price", AT, mixed_assets) == baseline
+
+
+def test_publication_top_level_states_fail_closed() -> None:
+    publication, projection = approved_publication()
+    cases: list[tuple[dict[str, Any], dict[str, Any] | None, str]] = []
+
+    missing = copy.deepcopy(publication)
+    del missing["schema_id"]
+    cases.append((missing, projection, "missing"))
+    wrong_schema = copy.deepcopy(publication)
+    wrong_schema["schema_id"] = "wrong"
+    cases.append((wrong_schema, projection, "unsupported schema"))
+    wrong_programmes = copy.deepcopy(publication)
+    wrong_programmes["programmes"] = {}
+    cases.append((wrong_programmes, projection, "must be arrays"))
+    wrong_collections = copy.deepcopy(publication)
+    wrong_collections["collections"] = {}
+    cases.append((wrong_collections, projection, "must be arrays"))
+    wrong_state = copy.deepcopy(publication)
+    wrong_state["publication_state"] = "draft"
+    cases.append((wrong_state, projection, "disabled or approved"))
+    cases.append((copy.deepcopy(publication), None, "requires a catalogue projection"))
+    wrong_projection_schema = copy.deepcopy(projection)
+    wrong_projection_schema["schema_id"] = "wrong"
+    cases.append((copy.deepcopy(publication), wrong_projection_schema, "projection.schema_id"))
+    invalid_digest = copy.deepcopy(projection)
+    invalid_digest["projection_sha256"] = "UPPER"
+    cases.append((copy.deepcopy(publication), invalid_digest, "lowercase SHA-256"))
+    mismatched_digest = copy.deepcopy(projection)
+    mismatched_digest["projection_sha256"] = "a" * 64
+    cases.append((copy.deepcopy(publication), mismatched_digest, "digest does not match"))
+    wrong_binding = copy.deepcopy(publication)
+    wrong_binding["source_projection_sha256"] = "a" * 64
+    cases.append((wrong_binding, projection, "does not bind"))
+
+    for candidate, candidate_projection, match in cases:
+        with pytest.raises(PublicationError, match=match):
+            validate_inputs(candidate, candidate_projection, AT)
+
+
+def test_disabled_publication_rejects_every_bound_state() -> None:
+    baseline = json.loads((SITE / "data/public_catalogue.json").read_text(encoding="utf-8"))
+    cases: list[tuple[dict[str, Any], dict[str, Any] | None, str]] = []
+
+    bound = copy.deepcopy(baseline)
+    bound["source_projection_sha256"] = "a" * 64
+    cases.append((bound, None, "must not bind"))
+    with_programme = copy.deepcopy(baseline)
+    with_programme["programmes"] = [{}]
+    cases.append((with_programme, None, "zero objects"))
+    with_collection = copy.deepcopy(baseline)
+    with_collection["collections"] = [{}]
+    cases.append((with_collection, None, "zero objects"))
+    _, projection = approved_publication()
+    cases.append((copy.deepcopy(baseline), projection, "must not receive"))
+
+    for candidate, candidate_projection, match in cases:
+        with pytest.raises(PublicationError, match=match):
+            validate_inputs(candidate, candidate_projection, AT)
+
+
+@pytest.mark.parametrize(
+    "field", ["pricing_experiment_active", "personalized_pricing", "provider_mutation"]
+)
+def test_projection_rejects_each_active_commercial_state(field: str) -> None:
+    publication, projection = approved_publication()
+    projection[field] = True
+    rebind_projection(publication, projection)
+
+    with pytest.raises(PublicationError, match="prohibited active"):
+        validate_inputs(publication, projection, AT)
+
+
+def test_projection_rejects_duplicate_products() -> None:
+    publication, projection = approved_publication()
+    projection["products"].append(copy.deepcopy(projection["products"][0]))
+    rebind_projection(publication, projection)
+
+    with pytest.raises(PublicationError, match="duplicate programme.alpha"):
+        validate_inputs(publication, projection, AT)
+
+
+def assert_programme_invalid(
+    publication: dict[str, Any], projection: dict[str, Any], match: str
+) -> None:
+    rebind_projection(publication, projection)
+    with pytest.raises(PublicationError, match=match):
+        validate_inputs(publication, projection, AT)
+
+
+def test_programme_review_rejects_identity_and_projection_mismatches() -> None:
+    publication, projection = approved_publication()
+    publication["programmes"][0] = None
+    assert_programme_invalid(publication, projection, "expected object")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["slug"] = "Bad Slug"
+    assert_programme_invalid(publication, projection, "slug: invalid")
+
+    publication, projection = approved_publication()
+    duplicate = copy.deepcopy(publication["programmes"][0])
+    duplicate["slug"] = "other-slug"
+    publication["programmes"].append(duplicate)
+    assert_programme_invalid(publication, projection, "duplicate key or slug")
+
+    publication, projection = approved_publication()
+    second_product = copy.deepcopy(projection["products"][0])
+    second_product["programme_id"] = "programme.beta"
+    projection["products"].append(second_product)
+    duplicate_slug = copy.deepcopy(publication["programmes"][0])
+    duplicate_slug["product_key"] = "programme.beta:1.0.0"
+    publication["programmes"].append(duplicate_slug)
+    assert_programme_invalid(publication, projection, "duplicate key or slug")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["product_key"] = "programme.missing:1.0.0"
+    assert_programme_invalid(publication, projection, "missing from exact projection")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["source_content_sha256"] = "d" * 64
+    assert_programme_invalid(publication, projection, "content digest mismatch")
+
+
+def test_programme_review_rejects_lifecycle_mismatches() -> None:
+    publication, projection = approved_publication()
+    projection["products"][0]["availability"] = "withdrawn"
+    assert_programme_invalid(publication, projection, "not eligible and available")
+
+    publication, projection = approved_publication()
+    projection["products"][0]["eligibility"]["eligible"] = False
+    assert_programme_invalid(publication, projection, "not eligible and available")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["publication_status"] = "withdrawn"
+    publication["programmes"][0]["price"] = None
+    assert_programme_invalid(publication, projection, "withdrawn approval")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["publication_status"] = "superseded"
+    publication["programmes"][0]["price"] = None
+    assert_programme_invalid(publication, projection, "superseded approval")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["publication_status"] = "draft"
+    publication["programmes"][0]["price"] = None
+    assert_programme_invalid(publication, projection, "publication_status: invalid")
+
+
+@pytest.mark.parametrize("duration", [None, True, 0, 1441])
+def test_programme_review_rejects_invalid_duration(duration: object) -> None:
+    publication, projection = approved_publication()
+    publication["programmes"][0]["duration_minutes"] = duration
+    assert_programme_invalid(publication, projection, "duration_minutes")
+
+
+def test_programme_review_rejects_invalid_faq_assets_and_price_state() -> None:
+    publication, projection = approved_publication()
+    publication["programmes"][0]["faq"] = {}
+    assert_programme_invalid(publication, projection, "expected up to 12")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["faq"] = [{"question": "Q", "answer": "A"} for _ in range(13)]
+    assert_programme_invalid(publication, projection, "expected up to 12")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["faq"] = [None]
+    assert_programme_invalid(publication, projection, r"faq\[0\]: expected object")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["faq"][0]["extra"] = "x"
+    assert_programme_invalid(publication, projection, "extra")
+
+    publication, projection = approved_publication()
+    projection["products"][0]["assets"] = None
+    assert_programme_invalid(publication, projection, "assets must be an array")
+
+    publication, projection = approved_publication()
+    publication["programmes"][0]["publication_status"] = "withdrawn"
+    projection["products"][0]["availability"] = "withdrawn"
+    assert_programme_invalid(publication, projection, "cannot have a price")
+
+
+def assert_collection_invalid(
+    publication: dict[str, Any], projection: dict[str, Any], match: str
+) -> None:
+    rebind_projection(publication, projection)
+    with pytest.raises(PublicationError, match=match):
+        validate_inputs(publication, projection, AT)
+
+
+def test_collection_review_rejects_identity_and_lifecycle_mismatches() -> None:
+    publication, projection = approved_publication()
+    publication["collections"][0] = None
+    assert_collection_invalid(publication, projection, "expected object")
+
+    publication, projection = approved_publication()
+    publication["collections"][0]["slug"] = "Bad Slug"
+    assert_collection_invalid(publication, projection, "slug: invalid")
+
+    publication, projection = approved_publication()
+    duplicate = copy.deepcopy(publication["collections"][0])
+    duplicate["slug"] = "other-collection"
+    publication["collections"].append(duplicate)
+    assert_collection_invalid(publication, projection, "duplicate id or slug")
+
+    publication, projection = approved_publication()
+    second_collection = copy.deepcopy(projection["collections"][0])
+    second_collection["collection_id"] = "collection.beta"
+    second_collection["title"] = "Beta"
+    projection["collections"].append(second_collection)
+    duplicate_slug = copy.deepcopy(publication["collections"][0])
+    duplicate_slug["collection_id"] = "collection.beta"
+    publication["collections"].append(duplicate_slug)
+    assert_collection_invalid(publication, projection, "duplicate id or slug")
+
+    publication, projection = approved_publication()
+    publication["collections"][0]["collection_id"] = "collection.missing"
+    assert_collection_invalid(publication, projection, "missing from exact projection")
+
+    publication, projection = approved_publication()
+    projection["collections"][0]["availability"] = "withdrawn"
+    assert_collection_invalid(publication, projection, "not fully available")
+
+    publication, projection = approved_publication()
+    publication["collections"][0]["publication_status"] = "withdrawn"
+    assert_collection_invalid(publication, projection, "conflicts with projection")
+
+    publication, projection = approved_publication()
+    publication["collections"][0]["publication_status"] = "draft"
+    assert_collection_invalid(publication, projection, "publication_status: invalid")
+
+
+def test_collection_review_rejects_invalid_members() -> None:
+    publication, projection = approved_publication()
+    projection["collections"][0]["member_product_keys"] = None
+    assert_collection_invalid(publication, projection, "every collection member")
+
+    publication, projection = approved_publication()
+    projection["collections"][0]["member_product_keys"] = ["programme.missing:1.0.0"]
+    assert_collection_invalid(publication, projection, "every collection member")
+
+
+def test_render_helpers_cover_withdrawn_empty_and_plural_states() -> None:
+    publication, projection = approved_publication()
+    publication["programmes"][0]["publication_status"] = "withdrawn"
+    publication["programmes"][0]["price"] = None
+    projection["products"][0]["availability"] = "withdrawn"
+    rebind_projection(publication, projection)
+    inputs = validate_inputs(publication, projection, AT)
+
+    assert "First release in preparation" in render_landing_catalogue(inputs)
+    assert "Withdrawn" in status_label("withdrawn")
+    assert "Superseded" in status_label("superseded")
+
+    product = copy.deepcopy(projection["products"][0])
+    product["assets"] = []
+    approval = copy.deepcopy(publication["programmes"][0])
+    approval["faq"] = []
+    html = render_programme(product, approval)
+    assert "Not published" in html
+    assert "No programme-specific FAQ" in html
+
+    published, published_projection = approved_publication()
+    published["programmes"][0]["price"]["tax_included"] = False
+    html = render_programme(published_projection["products"][0], published["programmes"][0])
+    assert "Tax treatment shown at purchase" in html
+
+    plural_inputs = catalogue.CatalogueInputs(
+        publication={
+            "programmes": [],
+            "collections": [published["collections"][0]],
+        },
+        projection={
+            "products": [],
+            "collections": [
+                {
+                    **published_projection["collections"][0],
+                    "member_product_keys": ["one", "two"],
+                }
+            ],
+        },
+        at=AT,
+    )
+    assert "2 exact programme versions" in render_index(plural_inputs, "collections")
+
+
+def test_landing_catalogue_replacement_requires_one_marker_pair() -> None:
+    fragment = "<!-- catalogue-feature:start -->cards<!-- catalogue-feature:end -->"
+    assert replace_landing_catalogue(f"before{fragment}after", fragment) == f"before{fragment}after"
+    with pytest.raises(PublicationError, match="one catalogue feature marker pair"):
+        replace_landing_catalogue("no markers", fragment)
+
+
+def test_disabled_page_inventory_and_missing_roots(tmp_path: Path) -> None:
+    publication = json.loads((SITE / "data/public_catalogue.json").read_text(encoding="utf-8"))
+    inputs = validate_inputs(publication, None, AT)
+    assert set(expected_pages(inputs)) == {
+        Path("programmes/index.html"),
+        Path("collections/index.html"),
+    }
+    assert generated_files(tmp_path) == set()
+
+    manual = tmp_path / "programmes/manual/index.html"
+    manual.parent.mkdir(parents=True)
+    manual.write_text("manual page", encoding="utf-8")
+    assert generated_files(tmp_path) == set()
+
+    site = tmp_path / "site"
+    build(inputs, site)
+    validate_output(inputs, site)
+    assert not (site / "index.html").exists()
+
+
+def test_build_removes_stale_generated_pages_even_with_nonempty_parent(tmp_path: Path) -> None:
+    publication, projection = approved_publication()
+    inputs = validate_inputs(publication, projection, AT)
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    stale = site / "programmes/stale/index.html"
+    stale.parent.mkdir(parents=True)
+    stale.write_text(catalogue.MARKER, encoding="utf-8")
+    (stale.parent / "keep.txt").write_text("keep", encoding="utf-8")
+
+    build(inputs, site)
+
+    assert not stale.exists()
+    assert (stale.parent / "keep.txt").is_file()
+
+
+def test_validate_output_rejects_page_inventory_content_and_landing_drift(tmp_path: Path) -> None:
+    publication, projection = approved_publication()
+    inputs = validate_inputs(publication, projection, AT)
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    build(inputs, site)
+
+    missing = site / "programmes/alpha-focus/index.html"
+    missing.unlink()
+    with pytest.raises(PublicationError, match="page set mismatch"):
+        validate_output(inputs, site)
+    build(inputs, site)
+
+    missing.write_text(
+        missing.read_text(encoding="utf-8").replace("Alpha Focus One", "Drift", 1),
+        encoding="utf-8",
+    )
+    with pytest.raises(PublicationError, match="differs from manifest"):
+        validate_output(inputs, site)
+    build(inputs, site)
+
+    landing = site / "index.html"
+    landing.write_text(
+        landing.read_text(encoding="utf-8").replace("Alpha Focus One", "Drift", 1), encoding="utf-8"
+    )
+    with pytest.raises(PublicationError, match="landing catalogue differs"):
+        validate_output(inputs, site)
+    build(inputs, site)
+
+    landing.write_text(
+        landing.read_text(encoding="utf-8").replace("Browse direct downloads", "Drift", 1),
+        encoding="utf-8",
+    )
+    with pytest.raises(PublicationError, match="landing actions differ"):
+        validate_output(inputs, site)
+
+
+def test_load_inputs_covers_optional_projection_and_time(tmp_path: Path) -> None:
+    disabled_path = tmp_path / "disabled.json"
+    disabled_path.write_text(
+        (SITE / "data/public_catalogue.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    disabled = load_inputs(Namespace(publication=disabled_path, projection=None, at=None))
+    assert disabled.projection is None
+
+    publication, projection = approved_publication()
+    publication_path = tmp_path / "approved.json"
+    projection_path = tmp_path / "projection.json"
+    publication_path.write_text(json.dumps(publication), encoding="utf-8")
+    projection_path.write_text(json.dumps(projection), encoding="utf-8")
+    approved = load_inputs(
+        Namespace(
+            publication=publication_path,
+            projection=projection_path,
+            at="2026-08-26T12:00:00Z",
+        )
+    )
+    assert approved.at == AT
+
+
+def test_cli_main_build_validate_self_test_and_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disabled_path = tmp_path / "disabled.json"
+    disabled_path.write_text(
+        (SITE / "data/public_catalogue.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    site = tmp_path / "site"
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "public_catalogue_site.py",
+            "build",
+            "--publication",
+            str(disabled_path),
+            "--site",
+            str(site),
+            "--at",
+            "2026-08-26T12:00:00Z",
+        ],
+    )
+    assert main() == 0
+
+    monkeypatch.setattr(sys, "argv", [*sys.argv[:1], "validate", *sys.argv[2:]])
+    assert main() == 0
+
+    publication, _ = approved_publication()
+    approved_path = tmp_path / "approved.json"
+    approved_path.write_text(json.dumps(publication), encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "public_catalogue_site.py",
+            "self-test",
+            "--publication",
+            str(approved_path),
+            "--projection",
+            str(PROJECTION_FIXTURE),
+            "--at",
+            "2026-08-26T12:00:00Z",
+        ],
+    )
+    assert main() == 0
+
+    invalid_path = tmp_path / "invalid.json"
+    invalid_path.write_text("{", encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "public_catalogue_site.py",
+            "validate",
+            "--publication",
+            str(invalid_path),
+            "--site",
+            str(site),
+        ],
+    )
+    assert main() == 1
+
+
+def test_module_entrypoint_exits_with_main_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disabled_path = tmp_path / "disabled.json"
+    disabled_path.write_text(
+        (SITE / "data/public_catalogue.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "public_catalogue_site.py",
+            "build",
+            "--publication",
+            str(disabled_path),
+            "--site",
+            str(tmp_path / "site"),
+            "--at",
+            "2026-08-26T12:00:00Z",
+        ],
+    )
+
+    with pytest.raises(SystemExit, match="0"):
+        runpy.run_path(catalogue.__file__, run_name="__main__")
+
+
+def test_public_site_gate_rejects_mislabeled_availability_primary(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    index = site / "index.html"
+    index.write_text(
+        index.read_text(encoding="utf-8").replace(
+            "mailto:protoscience@anulum.li?subject=Fluctara%20first%20release",
+            "/programmes/",
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_public_site(site)
+    assert any("fail-closed first-release availability path" in error for error in errors)

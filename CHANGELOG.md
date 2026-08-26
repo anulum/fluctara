@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Evidence-led landing and signal showcase (2026-08-26)
+- The zero-offer landing now leads with an honest first-release availability
+  action and a release-standard preview; approved catalogue input switches the
+  same generated CTA surface back to direct programme discovery.
+- Added a self-hosted, static-by-default showcase for sinusoidal phase geometry,
+  simulated cymatics, and visual-stimulus design, including the future YouTube
+  transcode and calibrated-delivery boundaries.
+- Demoted the optional app action, restored Collections to landing navigation,
+  tightened heading and empty-state composition, removed the unshipped Inter
+  declaration, and removed unused legacy landing CSS without raising the site
+  byte budget.
+
 ### Added — Local bring-your-own-track analysis (2026-08-26)
 - Added a bounded, upload-free WAVE analyser for objective loudness, peak, DC,
   silence, spectrum, channel and caller-declared seam observations, with an

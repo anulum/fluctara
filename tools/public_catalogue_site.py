@@ -29,6 +29,8 @@ from urllib.parse import urlparse
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v1 -->"
 LANDING_START = "<!-- catalogue-feature:start -->"
 LANDING_END = "<!-- catalogue-feature:end -->"
+LANDING_CTA_START = "<!-- catalogue-cta:start -->"
+LANDING_CTA_END = "<!-- catalogue-cta:end -->"
 PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v1"
 PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
@@ -157,8 +159,6 @@ def validate_review(value: dict[str, Any], field: str, at: datetime) -> None:
         raise PublicationError(f"{field}: review is in the future")
     if expires <= at:
         raise PublicationError(f"{field}: approval is stale or expired")
-    if reviewed >= expires:
-        raise PublicationError(f"{field}: review must precede expiry")
 
 
 def validate_price(
@@ -201,7 +201,7 @@ def validate_price(
         raise PublicationError(f"{field}.territory: expected country code")
     valid_from = parse_time(value.get("valid_from"), f"{field}.valid_from")
     valid_until = parse_time(value.get("valid_until"), f"{field}.valid_until")
-    if valid_from > at or valid_until <= at or valid_from >= valid_until:
+    if valid_from > at or valid_until <= at:
         raise PublicationError(f"{field}: price is not currently valid")
     purchase_url = require_string(value.get("purchase_url"), f"{field}.purchase_url")
     try:
@@ -291,8 +291,6 @@ def validate_inputs(
 
     product_map: dict[str, dict[str, Any]] = {}
     for product in projection.get("products", []):
-        if not isinstance(product, dict):
-            raise PublicationError("projection.products: expected objects")
         key = f"{product.get('programme_id')}:{product.get('version')}"
         if key in product_map:
             raise PublicationError(f"projection.products: duplicate {key}")
@@ -441,11 +439,10 @@ def navigation(current: str) -> str:
     <ul class="nav-links" id="primary-navigation">
       <li><a href="/programmes/"{programme_current}>Programmes</a></li>
       <li><a href="/collections/"{collection_current}>Collections</a></li>
-      <li><a href="/#how-it-works">How it works</a></li>
+      <li><a href="/#how-it-works">Technology</a></li>
+      <li><a href="/#signal-showcase">Showcase</a></li>
       <li><a href="/evidence/">Evidence</a></li>
-      <li><a href="/#research-and-experimental">Research</a></li>
       <li><a href="/#safety">Safety</a></li>
-      <li><a href="/#support">Support</a></li>
       <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Optional App</a></li>
       <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
     </ul>
@@ -510,7 +507,7 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
             )
             cards.append(
                 f"""<article class="catalogue-feature-card">
-  <div>{status_label(approval["publication_status"])}<span class="catalogue-version">v{escape(product["version"])}</span></div>
+  <div class="catalogue-card-head">{status_label(approval["publication_status"])}<span class="catalogue-version">v{escape(product["version"])}</span></div>
   <h3>{escape(product["name"])}</h3>
   <p>{escape(product["description"])}</p>
   {price_line}
@@ -520,13 +517,57 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
     if not cards:
         cards.append(
             """<article class="catalogue-feature-card catalogue-feature-empty">
-  <span class="status-pill status-unavailable">Catalogue preparing</span>
-  <h3>The direct-download shelf is release-gated</h3>
-  <p>Only reviewed programmes with an exact file digest, current price, durable checkout link, and tested delivery benefit appear here. No draft product or invented price is substituted.</p>
-  <a class="text-link" href="/programmes/">Open the public catalogue <span aria-hidden="true">&rarr;</span></a>
+  <div class="release-preview-copy">
+    <span class="status-pill status-unavailable">First release in preparation</span>
+    <h3>The direct-download shelf opens only with an exact approved file</h3>
+    <p>Only reviewed programmes with a current price, durable checkout link, tested delivery benefit, and matching file digest appear here. No draft product or invented price is substituted.</p>
+    <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" data-conversion="programme-updates">Join the first-release list <span aria-hidden="true">&rarr;</span></a>
+  </div>
+  <dl class="release-preview" aria-label="Fields published for every approved release">
+    <div><dt>Version</dt><dd>Published at release</dd></div>
+    <div><dt>Format</dt><dd>Exact codec + container</dd></div>
+    <div><dt>File identity</dt><dd>Full SHA-256 digest</dd></div>
+    <div><dt>Delivery</dt><dd>Verified personal download</dd></div>
+  </dl>
 </article>"""
         )
     return f"{LANDING_START}\n{''.join(cards)}\n{LANDING_END}"
+
+
+def render_landing_cta(inputs: CatalogueInputs) -> str:
+    """Render landing actions without implying that an unavailable offer exists."""
+    has_published_programme = any(
+        approval["publication_status"] == "published"
+        for approval in inputs.publication["programmes"]
+    )
+    has_direct_offer = any(
+        approval["publication_status"] == "published" and approval["price"] is not None
+        for approval in inputs.publication["programmes"]
+    )
+    if has_direct_offer:
+        primary = (
+            '<a href="/programmes/" class="btn btn-primary" '
+            'data-conversion="explore-programmes">Browse direct downloads</a>'
+        )
+        secondary = '<a href="#how-it-works" class="btn btn-outline">Review the technology</a>'
+    elif has_published_programme:
+        primary = (
+            '<a href="/programmes/" class="btn btn-primary" '
+            'data-conversion="explore-programmes">Review published programmes</a>'
+        )
+        secondary = (
+            '<a href="mailto:protoscience@anulum.li?subject=Fluctara%20purchase%20availability" '
+            'class="btn btn-outline" data-conversion="programme-updates">Ask when purchase opens</a>'
+        )
+    else:
+        primary = (
+            '<a href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" '
+            'class="btn btn-primary" data-conversion="programme-updates">Join the first-release list</a>'
+        )
+        secondary = (
+            '<a href="#release-standard" class="btn btn-outline">Preview the release standard</a>'
+        )
+    return f"{LANDING_CTA_START}\n{primary}\n{secondary}\n{LANDING_CTA_END}"
 
 
 def replace_landing_catalogue(html: str, fragment: str) -> str:
@@ -536,6 +577,22 @@ def replace_landing_catalogue(html: str, fragment: str) -> str:
     start = html.index(LANDING_START)
     end = html.index(LANDING_END, start) + len(LANDING_END)
     return html[:start] + fragment + html[end:]
+
+
+def replace_landing_ctas(html: str, fragment: str) -> str:
+    """Replace both generated landing action groups with one authority state."""
+    if html.count(LANDING_CTA_START) != 2 or html.count(LANDING_CTA_END) != 2:
+        raise PublicationError("site/index.html: expected two catalogue CTA marker pairs")
+    rendered: list[str] = []
+    cursor = 0
+    for _ in range(2):
+        start = html.index(LANDING_CTA_START, cursor)
+        end = html.index(LANDING_CTA_END, start) + len(LANDING_CTA_END)
+        rendered.append(html[cursor:start])
+        rendered.append(fragment)
+        cursor = end
+    rendered.append(html[cursor:])
+    return "".join(rendered)
 
 
 def render_index(inputs: CatalogueInputs, kind: str) -> str:
@@ -577,17 +634,18 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
     if not cards:
         cards.append(
             f"""<section class="catalogue-empty" aria-labelledby="empty-title">
-  <span class="status-pill status-unavailable">Publication disabled</span>
+  <div><span class="status-pill status-unavailable">First release in preparation</span>
   <h2 id="empty-title">No public {noun}s are currently approved</h2>
-  <p>We publish only exact, reviewed catalogue objects. An empty page is intentional and does not mean that a draft, experiment, private record, or future plan is available.</p>
-  <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20{noun}%20availability">Ask about current availability <span aria-hidden="true">&rarr;</span></a>
+  <p>We publish only exact, reviewed catalogue objects. No draft, experiment, private record, future plan, price, or purchase action is presented as available.</p>
+  <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20{noun}%20availability" data-conversion="programme-updates">Join the availability list <span aria-hidden="true">&rarr;</span></a></div>
+  <aside class="catalogue-empty-next" aria-label="Explore while publication is pending"><strong>While the shelf is preparing</strong><p>Review the release standard and the visual signal studies behind Fluctara.</p><a href="/#release-standard">Release standard</a><a href="/#signal-showcase">Signal showcase</a></aside>
 </section>"""
         )
     canonical = f"https://fluctara.com/{kind}/"
     return (
         page_head(title, description, canonical, 1)
         + navigation(kind)
-        + f"""<main id="main-content" class="route-main">
+        + f"""<main id="main-content" class="route-main catalogue-index-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
 <section class="route-hero"><div class="container"><p class="section-label">Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
 <div class="container catalogue-grid">{"".join(cards)}</div>
@@ -723,9 +781,8 @@ def build(inputs: CatalogueInputs, site: Path) -> None:
     for relative in sorted(stale, reverse=True):
         path = site / relative
         path.unlink()
-        if path.parent != site:
-            with contextlib.suppress(OSError):
-                path.parent.rmdir()
+        with contextlib.suppress(OSError):
+            path.parent.rmdir()
     for relative, content in pages.items():
         path = site / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -733,8 +790,10 @@ def build(inputs: CatalogueInputs, site: Path) -> None:
     landing = site / "index.html"
     if landing.is_file():
         html = landing.read_text(encoding="utf-8")
+        html = replace_landing_catalogue(html, render_landing_catalogue(inputs))
+        html = replace_landing_ctas(html, render_landing_cta(inputs))
         landing.write_text(
-            replace_landing_catalogue(html, render_landing_catalogue(inputs)),
+            html,
             encoding="utf-8",
         )
 
@@ -755,6 +814,8 @@ def validate_output(inputs: CatalogueInputs, site: Path) -> None:
         html = landing.read_text(encoding="utf-8")
         if replace_landing_catalogue(html, render_landing_catalogue(inputs)) != html:
             raise PublicationError("generated landing catalogue differs from manifest")
+        if replace_landing_ctas(html, render_landing_cta(inputs)) != html:
+            raise PublicationError("generated landing actions differ from manifest")
 
 
 def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
