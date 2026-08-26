@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Calibration-first onboarding (2026-08-26)
+- Replaced the one-screen health-oriented setup with a progressive, fully
+  skippable comfort and accessibility journey covering audio, motion, tactile
+  support, devices, accessibility, goals, consent, and uncertainty.
+- Drafts remain browser-local until explicit optional personalisation consent;
+  saving reuses the encrypted revisioned Body and Sensory Profile and exposes
+  its digest as a calibration receipt plus an owner-visible profile diff.
+- Goals choose an immediate preset from the value-free server catalogue but are
+  not persisted until a reviewed selectively revocable goal field exists.
+- Added direct withdrawal and exact-field deletion, existing sovereignty export
+  routing, no-device and prefer-not-to-answer paths, and a real HTTP composition
+  test. Calibration is explicitly not medical testing.
+
 ### Added — Curated creator/studio programme pipeline (2026-08-26)
 - Added an invitation-bound offline intake that verifies bounded regular source
   and rights-evidence files against an already verified programme candidate.

@@ -29,6 +29,32 @@ Owner inspection
 A different authenticated owner receives an empty personal projection, not the
 target owner's existence or values. Anonymous requests are rejected.
 
+Calibration-first onboarding composition
+----------------------------------------
+
+The current frontend onboarding is a progressive, optional client of these
+existing authorities; it does not create another profile store. An interrupted
+draft remains in first-party browser storage and is not sent to the service.
+Saving requires an explicit ``PUR-PERSONALISE`` grant, then appends only
+allowlisted self-reported comfort and accessibility fields through
+``POST /api/v1/body-profile/revisions``. The returned revision digest is shown
+as the calibration receipt and the before/after values are shown as a profile
+diff.
+
+``prefer_not_to_say`` and ``unknown`` are explicit value-free field states. A
+no-device answer is used only to shape the browser journey; unsupported tactile
+output and the current device answer are not persisted. Goal selection uses the
+existing value-free goal catalogue for the immediate recommendation but is not
+persisted because no reviewed, selectively revocable goal field exists. The UI
+always retains a skip path and states that comfort setup is not hearing, vision,
+neurological, or medical testing.
+
+The completion view links to the same inspection and portable export surface
+described below. Its revoke action first withdraws ``PUR-PERSONALISE`` and then
+submits the exact receipt field identifiers and revision to the selective
+deletion route. A concurrent revision fails closed instead of deleting against
+stale state.
+
 Correction and selective deletion
 ----------------------------------
 
