@@ -21,6 +21,11 @@ from fluctara.contracts.programme_passport import (
     canonical_programme_build_json,
 )
 from fluctara.programmes.build import build_programme_candidate, load_programme_candidate
+from fluctara.programmes.youtube_preview import (
+    build_youtube_preview_package,
+    canonical_youtube_preview_json,
+    load_youtube_preview_package,
+)
 
 
 def _json_object(path: Path) -> dict[str, Any]:
@@ -60,6 +65,13 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("--candidate", type=Path, required=True)
     project = commands.add_parser("project-public")
     project.add_argument("--candidate", type=Path, required=True)
+    package_youtube = commands.add_parser("package-youtube")
+    package_youtube.add_argument("--package-id", required=True)
+    package_youtube.add_argument("--candidate", type=Path, required=True)
+    package_youtube.add_argument("--upload-asset-id", required=True)
+    package_youtube.add_argument("--output-root", type=Path, required=True)
+    verify_youtube = commands.add_parser("verify-youtube-package")
+    verify_youtube.add_argument("--package", type=Path, required=True)
     args = parser.parse_args(argv)
 
     if args.command == "build":
@@ -79,9 +91,20 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "verify":
         result = load_programme_candidate(args.candidate)
         print(canonical_programme_build_json(result))
-    else:
+    elif args.command == "project-public":
         result = load_programme_candidate(args.candidate)
         print(canonical_programme_build_json(result.public_projection))
+    elif args.command == "package-youtube":
+        package = build_youtube_preview_package(
+            package_id=args.package_id,
+            candidate_dir=args.candidate,
+            upload_asset_id=args.upload_asset_id,
+            output_root=args.output_root,
+        )
+        print(canonical_youtube_preview_json(load_youtube_preview_package(package)))
+    else:
+        preview_result = load_youtube_preview_package(args.package)
+        print(canonical_youtube_preview_json(preview_result))
     return 0
 
 

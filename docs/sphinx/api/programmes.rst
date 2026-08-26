@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Programme Catalogue Documentation
+
 Programme Catalogue
 ===================
 
@@ -180,8 +188,45 @@ assets. These records preserve provenance and accessibility boundaries; they
 do not establish display calibration, photosafety, efficacy, publication
 approval, or human-subject qualification.
 
+Local YouTube Preview Package
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``package-youtube`` selects one passport asset already declared for the
+``youtube`` target, revalidates the complete programme candidate, and writes a
+self-verifying local package. The package copies the exact upload master plus
+its linked captions, transcript and static alternative. Its manifest preserves
+the source build/passport/public-projection digests, direct source-asset hashes,
+visual intent, visual-dose receipt and cymatics provenance class. Commercial
+audio lineage remains a hash reference and is not duplicated into the upload
+package.
+
+The directory and every packaged byte are independently checked before an
+atomic rename. Existing destinations, symlinks, tampering, unexpected files,
+wrong asset roles, missing accessibility companions and non-YouTube delivery
+classes fail closed. A successful package remains ``not_uploaded`` and carries
+the explicit boundary that later platform output is a transcode, not exact
+product bytes or calibrated delivery.
+
+.. code-block:: bash
+
+   PYTHONPATH=src python tools/programme_build.py package-youtube \
+     --package-id youtube.alpha-focus.1 \
+     --candidate evidence/programme-candidates/build.alpha-focus.1 \
+     --upload-asset-id asset.alpha-focus.youtube \
+     --output-root evidence/youtube-packages
+
+   PYTHONPATH=src python tools/programme_build.py verify-youtube-package \
+     --package evidence/youtube-packages/youtube.alpha-focus.1
+
+These commands have no network, provider, channel, upload or publication
+operation. Editorial title, description and thumbnail approval remain separate
+from exact technical packaging.
+
 .. automodule:: fluctara.contracts.programme_passport
    :members:
 
 .. automodule:: fluctara.programmes.build
+   :members:
+
+.. automodule:: fluctara.programmes.youtube_preview
    :members:

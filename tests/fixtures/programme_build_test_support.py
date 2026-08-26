@@ -26,6 +26,7 @@ from fluctara.contracts.programme_passport import (
     REQUIRED_BUILD_GATE_IDS,
     BuildGateResult,
     BuildGateStatus,
+    ProgrammeBuildAsset,
     ProgrammePassportV1,
     ReproducibilityMode,
     seal_programme_passport,
@@ -68,10 +69,30 @@ def _write_inputs(root: Path, wav: bytes, source: bytes) -> None:
     (root / "source" / "source.bin").write_bytes(source)
 
 
+def _youtube_bytes() -> tuple[bytes, bytes, bytes, bytes]:
+    video = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2avc1mp41"
+    captions = b"WEBVTT\n\n00:00.000 --> 00:00.500\nFLUCTARA preview\n"
+    transcript = b"FLUCTARA preview. Platform playback is a transcoded demonstration.\n"
+    static = bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+        "0000000d49444154789c6360f8cff000000401010018dd8db10000000049454e44ae426082"
+    )
+    return video, captions, transcript, static
+
+
+def _write_youtube_inputs(root: Path) -> None:
+    video, captions, transcript, static = _youtube_bytes()
+    (root / "media" / "preview.mp4").write_bytes(video)
+    (root / "media" / "preview.en.vtt").write_bytes(captions)
+    (root / "media" / "preview.en.txt").write_bytes(transcript)
+    (root / "media" / "preview-static.png").write_bytes(static)
+
+
 def create_programme_build_fixture(
     root: Path,
     *,
     mode: ReproducibilityMode = ReproducibilityMode.DETERMINISTIC_REBUILD,
+    include_youtube: bool = False,
 ) -> ProgrammeBuildFixture:
     """Create exact source bytes, passport, release candidate and gate evidence."""
 
@@ -79,11 +100,116 @@ def create_programme_build_fixture(
     source = b"fluctara-programme-source-v1\x00seed=42"
     primary = root / "primary"
     _write_inputs(primary, wav, source)
+    if include_youtube:
+        _write_youtube_inputs(primary)
     confirmation: Path | None = None
     retained = mode is ReproducibilityMode.RETAINED_NONDETERMINISTIC_SOURCE
     if not retained:
         confirmation = root / "confirmation"
         _write_inputs(confirmation, wav, source)
+        if include_youtube:
+            _write_youtube_inputs(confirmation)
+    video, captions, transcript, static = _youtube_bytes()
+    asset_records: list[dict[str, object]] = [
+        {
+            "asset_id": "asset.alpha-focus.master",
+            "role": "commercial_audio",
+            "filename": "media/master.wav",
+            "media_type": "audio/wav",
+            "artifact_sha256": _sha(wav),
+            "byte_length": len(wav),
+            "delivery_class": "exact_download",
+            "source_asset_ids": ["asset.alpha-focus.source"],
+            "rights_ids": ["rights.alpha-focus"],
+            "codec": "pcm_s24le",
+            "container": "wav",
+            "sample_rate_hz": 48_000,
+            "bit_depth": 24,
+            "frame_count": 24_000,
+            "duration_ns": 500_000_000,
+            "channel_order": ["left", "right"],
+            "publication_targets": [],
+            "visual_intent": "none",
+            "spoken_content": False,
+            "release_id": "release.alpha-focus.1",
+        },
+        {
+            "asset_id": "asset.alpha-focus.source",
+            "role": "source_material",
+            "filename": "source/source.bin",
+            "media_type": "application/octet-stream",
+            "artifact_sha256": _sha(source),
+            "byte_length": len(source),
+            "delivery_class": "internal_evidence",
+            "source_asset_ids": [],
+            "rights_ids": ["rights.alpha-focus"],
+            "publication_targets": [],
+            "visual_intent": "none",
+            "spoken_content": False,
+        },
+    ]
+    if include_youtube:
+        asset_records.extend(
+            [
+                {
+                    "asset_id": "asset.alpha-focus.caption",
+                    "role": "captions",
+                    "filename": "media/preview.en.vtt",
+                    "media_type": "text/vtt",
+                    "artifact_sha256": _sha(captions),
+                    "byte_length": len(captions),
+                    "delivery_class": "exact_download",
+                    "rights_ids": ["rights.alpha-focus"],
+                },
+                {
+                    "asset_id": "asset.alpha-focus.static",
+                    "role": "artwork",
+                    "filename": "media/preview-static.png",
+                    "media_type": "image/png",
+                    "artifact_sha256": _sha(static),
+                    "byte_length": len(static),
+                    "delivery_class": "exact_download",
+                    "rights_ids": ["rights.alpha-focus"],
+                },
+                {
+                    "asset_id": "asset.alpha-focus.transcript",
+                    "role": "transcript",
+                    "filename": "media/preview.en.txt",
+                    "media_type": "text/plain",
+                    "artifact_sha256": _sha(transcript),
+                    "byte_length": len(transcript),
+                    "delivery_class": "exact_download",
+                    "rights_ids": ["rights.alpha-focus"],
+                },
+                {
+                    "asset_id": "asset.alpha-focus.youtube",
+                    "role": "preview_video",
+                    "filename": "media/preview.mp4",
+                    "media_type": "video/mp4",
+                    "artifact_sha256": _sha(video),
+                    "byte_length": len(video),
+                    "delivery_class": "platform_transcoded_preview",
+                    "source_asset_ids": ["asset.alpha-focus.master"],
+                    "rights_ids": ["rights.alpha-focus"],
+                    "codec": "h264",
+                    "container": "mp4",
+                    "duration_ns": 500_000_000,
+                    "pixel_width": 1920,
+                    "pixel_height": 1080,
+                    "frame_rate_numerator": 30,
+                    "frame_rate_denominator": 1,
+                    "publication_targets": ["youtube"],
+                    "visual_intent": "rhythmic_visual_stimulus",
+                    "visual_dose_receipt_sha256": "a" * 64,
+                    "static_alternative_asset_id": "asset.alpha-focus.static",
+                    "spoken_content": True,
+                    "caption_asset_id": "asset.alpha-focus.caption",
+                    "transcript_asset_id": "asset.alpha-focus.transcript",
+                },
+            ]
+        )
+    asset_records.sort(key=lambda item: str(item["asset_id"]))
+    assets = tuple(ProgrammeBuildAsset.model_validate(item) for item in asset_records)
     passport = seal_programme_passport(
         {
             "passport_id": "passport.alpha-focus.1",
@@ -133,70 +259,7 @@ def create_programme_build_fixture(
             "mastering_plan_sha256": "d" * 64,
             "quality_profile_sha256": "e" * 64,
             "release_policy_sha256": "f" * 64,
-            "assets": [
-                {
-                    "asset_id": "asset.alpha-focus.master",
-                    "role": "commercial_audio",
-                    "filename": "media/master.wav",
-                    "media_type": "audio/wav",
-                    "artifact_sha256": _sha(wav),
-                    "byte_length": len(wav),
-                    "delivery_class": "exact_download",
-                    "source_asset_ids": ["asset.alpha-focus.source"],
-                    "rights_ids": ["rights.alpha-focus"],
-                    "codec": "pcm_s24le",
-                    "container": "wav",
-                    "sample_rate_hz": 48_000,
-                    "bit_depth": 24,
-                    "frame_count": 24_000,
-                    "duration_ns": 500_000_000,
-                    "channel_order": ["left", "right"],
-                    "pixel_width": None,
-                    "pixel_height": None,
-                    "frame_rate_numerator": None,
-                    "frame_rate_denominator": None,
-                    "publication_targets": [],
-                    "visual_intent": "none",
-                    "visual_dose_receipt_sha256": None,
-                    "static_alternative_asset_id": None,
-                    "cymatics_source_class": None,
-                    "spoken_content": False,
-                    "caption_asset_id": None,
-                    "transcript_asset_id": None,
-                    "release_id": "release.alpha-focus.1",
-                },
-                {
-                    "asset_id": "asset.alpha-focus.source",
-                    "role": "source_material",
-                    "filename": "source/source.bin",
-                    "media_type": "application/octet-stream",
-                    "artifact_sha256": _sha(source),
-                    "byte_length": len(source),
-                    "delivery_class": "internal_evidence",
-                    "source_asset_ids": [],
-                    "rights_ids": ["rights.alpha-focus"],
-                    "codec": None,
-                    "container": None,
-                    "sample_rate_hz": None,
-                    "bit_depth": None,
-                    "frame_count": None,
-                    "duration_ns": None,
-                    "channel_order": [],
-                    "pixel_width": None,
-                    "pixel_height": None,
-                    "frame_rate_numerator": None,
-                    "frame_rate_denominator": None,
-                    "publication_targets": [],
-                    "visual_intent": "none",
-                    "visual_dose_receipt_sha256": None,
-                    "static_alternative_asset_id": None,
-                    "cymatics_source_class": None,
-                    "spoken_content": False,
-                    "caption_asset_id": None,
-                    "transcript_asset_id": None,
-                    "release_id": None,
-                },
-            ],
+            "assets": assets,
             "claim_states": [
                 {
                     "claim_id": "claim.alpha-focus.technical",
