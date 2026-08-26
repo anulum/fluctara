@@ -178,12 +178,9 @@ class TestORMMarketplacePerformance:
         eng = _engine()
         d = must(eng.register_developer("u1", "Dev"))
         did = d["developer_id"]
-        # This is an in-process SQLite CPU budget. Wall time also counts periods
-        # when a shared CI runner deschedules pytest, which makes the same work
-        # fail nondeterministically without detecting a marketplace regression.
-        start = time.process_time()
+        start = time.perf_counter()
         for i in range(200):
             eng.publish_plugin(did, f"Plugin {i}", "desc")
         eng.search_plugins(query="plugin", limit=20)
-        elapsed = time.process_time() - start
+        elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(6.0), f"marketplace orm too slow: {elapsed:.3f}s"
