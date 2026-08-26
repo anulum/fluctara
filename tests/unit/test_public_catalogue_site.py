@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from jsonschema import Draft202012Validator, FormatChecker  # type: ignore[import-untyped]
+from jsonschema import Draft202012Validator, FormatChecker
 from tools.public_catalogue_site import (
     PublicationError,
     build,
@@ -112,7 +112,7 @@ def test_approved_direct_download_renders_without_app_gate() -> None:
     assert "/programmes/alpha-focus/" in landing
 
 
-@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+@pytest.mark.parametrize(
     ("field", "value", "match"),
     [
         (
@@ -152,8 +152,7 @@ def test_publication_schema_requires_direct_delivery_evidence() -> None:
     del publication["programmes"][0]["price"]["downloadable_artifact_sha256"]
     errors = list(validator.iter_errors(publication))
     assert any(
-        child.validator == "required"
-        and "downloadable_artifact_sha256" in child.validator_value
+        child.validator == "required" and "downloadable_artifact_sha256" in child.validator_value
         for error in errors
         for child in error.context
     )
@@ -200,9 +199,7 @@ def test_published_programme_without_price_has_no_offer() -> None:
     publication_without_price["programmes"][0]["price"] = None
     inputs = validate_inputs(publication_without_price, projection, AT)
 
-    html = render_programme(
-        projection["products"][0], publication_without_price["programmes"][0]
-    )
+    html = render_programme(projection["products"][0], publication_without_price["programmes"][0])
 
     assert "Purchase unavailable" in html
     assert "schema.org/Offer" not in html

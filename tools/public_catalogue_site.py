@@ -178,15 +178,15 @@ def validate_price(
             "downloadable_benefit_created",
         )
     ):
-        raise PublicationError(f"{field}: owner, provider, price, and download approvals must all be true")
+        raise PublicationError(
+            f"{field}: owner, provider, price, and download approvals must all be true"
+        )
     if value.get("provider") != "polar":
         raise PublicationError(f"{field}.provider: only the reviewed Polar flow is allowed")
     if value.get("checkout_kind") != "durable_link":
         raise PublicationError(f"{field}.checkout_kind: must be durable_link")
     if value.get("delivery_mode") != "provider_personal_download":
-        raise PublicationError(
-            f"{field}.delivery_mode: must be provider_personal_download"
-        )
+        raise PublicationError(f"{field}.delivery_mode: must be provider_personal_download")
     currency = value.get("currency")
     if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
         raise PublicationError(f"{field}.currency: expected ISO-style currency")
@@ -232,8 +232,7 @@ def validate_price(
     eligible_digests = {
         asset.get("artifact_sha256")
         for asset in assets
-        if isinstance(asset, dict)
-        and asset.get("role") in {"source_master", "encoded_variant"}
+        if isinstance(asset, dict) and asset.get("role") in {"source_master", "encoded_variant"}
     }
     if downloadable_digest not in eligible_digests:
         raise PublicationError(
@@ -505,7 +504,7 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
             price = approval["price"]
             price_line = (
                 f'<p class="catalogue-feature-price">{escape(format_price(price))} '
-                f'<span>&middot; {approval["duration_minutes"]} min</span></p>'
+                f"<span>&middot; {approval['duration_minutes']} min</span></p>"
                 if price is not None
                 else '<p class="catalogue-feature-price">Public price not approved</p>'
             )

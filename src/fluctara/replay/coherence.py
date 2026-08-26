@@ -216,6 +216,7 @@ def validate_coherence(
     epoch_samples = int(epoch_seconds * fs)
     if epoch_samples < 1:
         raise ValueError("epoch_seconds is shorter than one sample")
+    weight_column: npt.NDArray[np.float64]
     if channel_weights is None:
         weight_column = np.ones(len(channels))
     elif len(channel_weights) != len(channels):

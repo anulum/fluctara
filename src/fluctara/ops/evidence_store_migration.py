@@ -470,11 +470,12 @@ def _backup_sqlite_source(
     migration_id: str,
 ) -> Path | None:
     url = make_url(source_url)
-    if url.get_backend_name() != "sqlite" or url.database in (None, "", ":memory:"):
+    database = url.database
+    if url.get_backend_name() != "sqlite" or database is None or database in ("", ":memory:"):
         return None
     if backup_root is None:
         raise EvidenceMigrationError("file-backed SQLite migration requires --backup-root")
-    database_path = Path(url.database)
+    database_path = Path(database)
     return create_sqlite_backups(
         [DatabaseSpec(role="evidence-store", path=database_path)],
         backup_root,
