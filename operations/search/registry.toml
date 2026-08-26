@@ -69,6 +69,15 @@ last_reviewed = 2026-08-01
 review_interval_days = 60
 
 [[pages]]
+id = "reliability"
+path = "/reliability/"
+indexable = true
+content_owner = "FLUCTARA reliability owner"
+query_groups = ["reliability", "corrections", "incident disclosure"]
+last_reviewed = 2026-08-26
+review_interval_days = 45
+
+[[pages]]
 id = "privacy"
 path = "/privacy-policy.html"
 indexable = false

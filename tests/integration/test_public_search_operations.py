@@ -62,7 +62,7 @@ def test_production_validation_and_negative_controls_are_executable() -> None:
     self_test = run_tool("self-test")
 
     assert validation.returncode == 0, validation.stderr
-    assert "8 pages, 4 events, 6 monitors; mode=zero_data" in validation.stdout
+    assert "9 pages, 4 events, 6 monitors; mode=zero_data" in validation.stdout
     assert self_test.returncode == 0, self_test.stderr
     assert "4 privacy/evidence negative controls rejected" in self_test.stdout
 
@@ -308,7 +308,7 @@ def test_dashboard_reports_aggregate_totals_and_due_content() -> None:
     observed = cast(dict[str, object], dashboard["observed_conversions"])
     assert observed["total_count"] == 3
     alerts = cast(list[dict[str, object]], dashboard["alerts"])
-    assert len(alerts) == 8
+    assert len(alerts) == 9
     assert {alert["owner"] for alert in alerts} >= {"FLUCTARA editorial owner"}
 
 
@@ -371,7 +371,7 @@ def test_embedded_controls_and_cli_paths(
     assert output.is_file()
     written = cast(dict[str, object], json.loads(output.read_text(encoding="utf-8")))
     assert written["as_of"] == "2027-01-01"
-    assert len(cast(list[object], written["alerts"])) == 8
+    assert len(cast(list[object], written["alerts"])) == 9
 
     monkeypatch.setattr(
         sys,
