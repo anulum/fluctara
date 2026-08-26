@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -496,7 +497,11 @@ def test_missing_asset_metadata_fails_closed(purchase: PurchaseHarness) -> None:
 def test_encrypted_custody_rejects_tampering(purchase: PurchaseHarness) -> None:
     _activate(purchase)
     row = purchase.db.query(CommercePurchaseAccessRecord).one()
-    row.email_ciphertext = row.email_ciphertext[:-1] + "A"
+    # Change a decoded payload byte rather than a Base64 padding bit, which a
+    # lenient decoder may ignore without changing the authenticated ciphertext.
+    body = bytearray(base64.urlsafe_b64decode(row.email_ciphertext.removeprefix("purchase1:")))
+    body[len(body) // 2] ^= 0x01
+    row.email_ciphertext = "purchase1:" + base64.urlsafe_b64encode(bytes(body)).decode("ascii")
     row.access_generation += 1
     row.access_token_digest = None
     purchase.db.commit()
