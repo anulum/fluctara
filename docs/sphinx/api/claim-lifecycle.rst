@@ -82,6 +82,9 @@ Persistence and build gate
 .. automodule:: fluctara.claims.store
    :members:
 
+.. automodule:: fluctara.claims.persistence
+   :members:
+
 .. automodule:: fluctara.claims.build
    :members:
 
