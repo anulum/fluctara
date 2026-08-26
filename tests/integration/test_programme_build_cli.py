@@ -59,6 +59,8 @@ def test_cli_build_verify_and_public_projection(tmp_path: Path) -> None:
         str(gates_path),
         "--output-root",
         str(fixture.output_root),
+        "--claim-lifecycle-db",
+        str(tmp_path / "claims.db"),
     ]
     built = _run(*command)
     assert built.returncode == 0, built.stderr

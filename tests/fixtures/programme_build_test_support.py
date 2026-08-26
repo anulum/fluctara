@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -94,6 +95,7 @@ def create_programme_build_fixture(
     mode: ReproducibilityMode = ReproducibilityMode.DETERMINISTIC_REBUILD,
     include_youtube: bool = False,
     audio_duration_seconds: float = 0.5,
+    claim_state: Mapping[str, object] | None = None,
 ) -> ProgrammeBuildFixture:
     """Create exact source bytes, passport, release candidate and gate evidence."""
 
@@ -262,7 +264,9 @@ def create_programme_build_fixture(
             "release_policy_sha256": "f" * 64,
             "assets": assets,
             "claim_states": [
-                {
+                dict(claim_state)
+                if claim_state is not None
+                else {
                     "claim_id": "claim.alpha-focus.technical",
                     "status": "supported",
                     "evidence_graph_id": "graph.alpha-focus",

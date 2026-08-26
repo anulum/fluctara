@@ -128,6 +128,23 @@ pub enum ClaimLifecycle {
     Contradicted,
     Withdrawn,
     Expired,
+    Cultural,
+    Speculative,
+    Exploratory,
+    Measured,
+    Analysed,
+    Replicated,
+    ProductSupported,
+}
+
+/// Declared downstream use of one passport claim reference.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClaimIntendedUse {
+    #[default]
+    EvidenceStatement,
+    ProductClaim,
+    HealthRecommendation,
 }
 
 /// Commercial-use conclusion for one rights record.
@@ -221,6 +238,14 @@ pub struct ClaimStateReference {
     pub evidence_graph_sha256: String,
     pub claim_object_sha256: String,
     pub expires_at: Option<String>,
+    #[serde(default)]
+    pub intended_use: ClaimIntendedUse,
+    #[serde(default)]
+    pub claim_lifecycle_revision: Option<u64>,
+    #[serde(default)]
+    pub claim_lifecycle_sha256: Option<String>,
+    #[serde(default)]
+    pub claim_lifecycle_mac: Option<String>,
 }
 
 /// Exact qualification-claim snapshot.
@@ -405,6 +430,8 @@ pub struct PublicClaimState {
     pub claim_id: String,
     pub status: ClaimLifecycle,
     pub expires_at: Option<String>,
+    #[serde(default)]
+    pub intended_use: ClaimIntendedUse,
 }
 
 /// Public-safe qualification status.
@@ -623,6 +650,27 @@ impl ProgrammePassportV1 {
         {
             return invalid("source record does not resolve to an asset");
         }
+        for claim in &self.claim_states {
+            let receipt_fields = [
+                claim.claim_lifecycle_revision.is_some(),
+                claim.claim_lifecycle_sha256.is_some(),
+                claim.claim_lifecycle_mac.is_some(),
+            ];
+            if receipt_fields.iter().any(|present| *present)
+                != receipt_fields.iter().all(|present| *present)
+            {
+                return invalid("claim lifecycle receipt is incomplete");
+            }
+            if claim.intended_use == ClaimIntendedUse::HealthRecommendation {
+                return invalid("health recommendations are outside current intended use");
+            }
+            if claim.intended_use == ClaimIntendedUse::ProductClaim
+                && (claim.status != ClaimLifecycle::ProductSupported
+                    || !receipt_fields.iter().all(|present| *present))
+            {
+                return invalid("product claims lack product-supported lifecycle authority");
+            }
+        }
         let expected = programme_passport_digest(self)?;
         if self.passport_sha256 != expected
             || self
@@ -796,6 +844,7 @@ pub fn project_public_passport(
             claim_id: item.claim_id.clone(),
             status: item.status,
             expires_at: item.expires_at.clone(),
+            intended_use: item.intended_use,
         })
         .collect();
     let qualifications = passport

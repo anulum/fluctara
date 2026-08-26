@@ -47,6 +47,7 @@ Identifier = Annotated[
     Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"),
 ]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+PrefixedDigest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 Version = Annotated[str, Field(min_length=1, max_length=128)]
 SafeFilename = Annotated[str, Field(min_length=1, max_length=240)]
 
@@ -143,6 +144,21 @@ class ClaimLifecycle(StrEnum):
     CONTRADICTED = "contradicted"
     WITHDRAWN = "withdrawn"
     EXPIRED = "expired"
+    CULTURAL = "cultural"
+    SPECULATIVE = "speculative"
+    EXPLORATORY = "exploratory"
+    MEASURED = "measured"
+    ANALYSED = "analysed"
+    REPLICATED = "replicated"
+    PRODUCT_SUPPORTED = "product_supported"
+
+
+class ClaimIntendedUse(StrEnum):
+    """Declared downstream use of one passport claim reference."""
+
+    EVIDENCE_STATEMENT = "evidence_statement"
+    PRODUCT_CLAIM = "product_claim"
+    HEALTH_RECOMMENDATION = "health_recommendation"
 
 
 class RightsStatus(StrEnum):
@@ -291,6 +307,10 @@ class ClaimStateReference(FrozenModel):
     evidence_graph_sha256: Digest
     claim_object_sha256: Digest
     expires_at: datetime | None = None
+    intended_use: ClaimIntendedUse = ClaimIntendedUse.EVIDENCE_STATEMENT
+    claim_lifecycle_revision: Annotated[int, Field(ge=1)] | None = None
+    claim_lifecycle_sha256: PrefixedDigest | None = None
+    claim_lifecycle_mac: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
 
     @field_validator("expires_at")
     @classmethod
@@ -298,6 +318,25 @@ class ClaimStateReference(FrozenModel):
         """Normalize an optional claim expiry."""
 
         return None if value is None else _aware(value, "expires_at")
+
+    @model_validator(mode="after")
+    def validate_claim_authority(self) -> Self:
+        """Require a complete lifecycle receipt for product-facing claims."""
+
+        receipt = (
+            self.claim_lifecycle_revision,
+            self.claim_lifecycle_sha256,
+            self.claim_lifecycle_mac,
+        )
+        if any(item is not None for item in receipt) != all(item is not None for item in receipt):
+            raise ValueError("claim lifecycle receipt must be complete or absent")
+        if self.intended_use is ClaimIntendedUse.HEALTH_RECOMMENDATION:
+            raise ValueError("health recommendations are outside current intended use")
+        if self.intended_use is ClaimIntendedUse.PRODUCT_CLAIM and (
+            self.status is not ClaimLifecycle.PRODUCT_SUPPORTED or not all(receipt)
+        ):
+            raise ValueError("product claims require a product-supported lifecycle receipt")
+        return self
 
 
 class QualificationStateReference(FrozenModel):
@@ -734,6 +773,7 @@ class PublicClaimState(FrozenModel):
     claim_id: Identifier
     status: ClaimLifecycle
     expires_at: datetime | None = None
+    intended_use: ClaimIntendedUse
 
 
 class PublicQualificationState(FrozenModel):
@@ -876,6 +916,21 @@ def programme_passport_digest(value: ProgrammePassportV1 | Mapping[str, Any]) ->
     )
     for key in ("schema", "schema_id", "passport_sha256", "signature"):
         payload.pop(key, None)
+    claim_states = payload.get("claim_states")
+    if isinstance(claim_states, (list, tuple)):
+        normalized_claims: list[dict[str, Any]] = []
+        for item in claim_states:
+            claim = (
+                item.model_dump(mode="json")
+                if isinstance(item, BaseModel)
+                else dict(item)
+            )
+            claim.setdefault("intended_use", ClaimIntendedUse.EVIDENCE_STATEMENT.value)
+            claim.setdefault("claim_lifecycle_revision", None)
+            claim.setdefault("claim_lifecycle_sha256", None)
+            claim.setdefault("claim_lifecycle_mac", None)
+            normalized_claims.append(claim)
+        payload["claim_states"] = normalized_claims
     return _digest(payload)
 
 
@@ -971,7 +1026,12 @@ def project_public_passport(passport: ProgrammePassportV1) -> ProgrammePassportP
         "supersedes_passport_sha256": passport.supersedes_passport_sha256,
         "assets": public_assets,
         "claim_states": tuple(
-            PublicClaimState(claim_id=item.claim_id, status=item.status, expires_at=item.expires_at)
+            PublicClaimState(
+                claim_id=item.claim_id,
+                status=item.status,
+                expires_at=item.expires_at,
+                intended_use=item.intended_use,
+            )
             for item in passport.claim_states
         ),
         "qualifications": tuple(

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.claim-lifecycle.v1.schema.json",
+  "title": "Fluctara Claim Lifecycle v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "claim_id",
+    "revision",
+    "owner_id",
+    "statement",
+    "origin",
+    "intended_use",
+    "stage",
+    "disposition",
+    "source",
+    "evidence",
+    "expires_at",
+    "recorded_at",
+    "action",
+    "reason",
+    "reviewer_id",
+    "reviewer_kind",
+    "previous_record_sha256",
+    "record_sha256",
+    "integrity_mac"
+  ],
+  "properties": {
+    "schema": {"const": "fluctara.claim-lifecycle.v1"},
+    "claim_id": {"$ref": "#/$defs/identifier"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "owner_id": {"$ref": "#/$defs/identifier"},
+    "statement": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "origin": {
+      "enum": ["cultural_record", "experimental_lab", "evidence_review"]
+    },
+    "intended_use": {
+      "enum": [
+        "cultural_context",
+        "exploratory_hypothesis",
+        "evidence_statement",
+        "product_claim",
+        "health_recommendation"
+      ]
+    },
+    "stage": {
+      "enum": [
+        "cultural",
+        "speculative",
+        "exploratory",
+        "measured",
+        "analysed",
+        "replicated",
+        "product_supported"
+      ]
+    },
+    "disposition": {"enum": ["active", "revoked"]},
+    "source": {"$ref": "#/$defs/source"},
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {"$ref": "#/$defs/evidence"}
+    },
+    "expires_at": {"type": "string", "format": "date-time"},
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "action": {"enum": ["submit", "promote", "correct", "revoke"]},
+    "reason": {"type": ["string", "null"], "minLength": 1, "maxLength": 1000},
+    "reviewer_id": {"oneOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+    "reviewer_kind": {
+      "type": ["string", "null"],
+      "enum": ["accountable_human", "automated_system", null]
+    },
+    "previous_record_sha256": {
+      "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+    },
+    "record_sha256": {"$ref": "#/$defs/digest"},
+    "integrity_mac": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "source_version", "source_sha256"],
+      "properties": {
+        "source_id": {"$ref": "#/$defs/identifier"},
+        "source_version": {"$ref": "#/$defs/identifier"},
+        "source_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["graph_id", "graph_revision", "graph_sha256"],
+      "properties": {
+        "graph_id": {"$ref": "#/$defs/identifier"},
+        "graph_revision": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "graph_sha256": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

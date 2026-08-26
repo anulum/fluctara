@@ -15,6 +15,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from fluctara.claims.store import ClaimLifecycleStore
+from fluctara.config import claim_lifecycle_db_path
 from fluctara.contracts.programme_passport import (
     BuildGateResult,
     ProgrammePassportV1,
@@ -66,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--gates", type=Path, required=True)
     build.add_argument("--output-root", type=Path, required=True)
     build.add_argument("--previous-build-manifest-sha256")
+    build.add_argument("--claim-lifecycle-db", type=Path)
     verify = commands.add_parser("verify")
     verify.add_argument("--candidate", type=Path, required=True)
     project = commands.add_parser("project-public")
@@ -87,17 +90,22 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "build":
-        candidate = build_programme_candidate(
-            build_id=args.build_id,
-            built_at=datetime.fromisoformat(args.built_at),
-            passport=_passport(args.passport),
-            primary_root=args.primary_root,
-            confirmation_root=args.confirmation_root,
-            release_root=args.release_root,
-            gate_results=_gates(args.gates),
-            output_root=args.output_root,
-            previous_build_manifest_sha256=args.previous_build_manifest_sha256,
-        )
+        claim_store = ClaimLifecycleStore(args.claim_lifecycle_db or claim_lifecycle_db_path())
+        try:
+            candidate = build_programme_candidate(
+                build_id=args.build_id,
+                built_at=datetime.fromisoformat(args.built_at),
+                passport=_passport(args.passport),
+                primary_root=args.primary_root,
+                confirmation_root=args.confirmation_root,
+                release_root=args.release_root,
+                gate_results=_gates(args.gates),
+                output_root=args.output_root,
+                previous_build_manifest_sha256=args.previous_build_manifest_sha256,
+                claim_authority=claim_store,
+            )
+        finally:
+            claim_store.close()
         result = load_programme_candidate(candidate)
         print(canonical_programme_build_json(result))
     elif args.command == "verify":

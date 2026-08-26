@@ -112,6 +112,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/delivery
    api/session-history
    api/evidence_graph
+   api/claim-lifecycle
    api/mail
    api/billing
    api/spaceweather

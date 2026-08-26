@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import copy
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from fluctara.contracts.programme_passport import (
     BuildGateResult,
     BuildGateStatus,
     BuildOutput,
+    ClaimStateReference,
     ProgrammeBuildAsset,
     ProgrammeBuildManifestV1,
     ProgrammePassportPublicV1,
@@ -552,6 +554,45 @@ def test_ordering_text_and_time_validators_fail_closed() -> None:
         ProgrammeBuildAsset.model_validate(asset)
 
 
+def test_claim_state_authority_boundaries_fail_closed() -> None:
+    base: dict[str, Any] = {
+        "claim_id": "claim.product",
+        "status": "supported",
+        "evidence_graph_id": "graph.product",
+        "evidence_graph_revision": 1,
+        "evidence_graph_sha256": _sha("1"),
+        "claim_object_sha256": _sha("2"),
+        "expires_at": "2027-08-26T00:00:00Z",
+    }
+    assert ClaimStateReference.model_validate(base).intended_use.value == "evidence_statement"
+
+    partial = copy.deepcopy(base)
+    partial["claim_lifecycle_revision"] = 1
+    with pytest.raises(ValidationError, match="complete or absent"):
+        ClaimStateReference.model_validate(partial)
+
+    health = copy.deepcopy(base)
+    health["intended_use"] = "health_recommendation"
+    with pytest.raises(ValidationError, match="outside current intended use"):
+        ClaimStateReference.model_validate(health)
+
+    unsupported_product = copy.deepcopy(base)
+    unsupported_product["intended_use"] = "product_claim"
+    with pytest.raises(ValidationError, match="product-supported lifecycle receipt"):
+        ClaimStateReference.model_validate(unsupported_product)
+
+    supported_product = copy.deepcopy(unsupported_product)
+    supported_product.update(
+        {
+            "status": "product_supported",
+            "claim_lifecycle_revision": 6,
+            "claim_lifecycle_sha256": f"sha256:{_sha('3')}",
+            "claim_lifecycle_mac": _sha("4"),
+        }
+    )
+    assert ClaimStateReference.model_validate(supported_product).claim_lifecycle_revision == 6
+
+
 def test_superseded_passport_and_detached_signature_binding() -> None:
     body = copy.deepcopy(_fixture_payload()["passport"])
     body["lifecycle"] = "superseded"
@@ -645,6 +686,11 @@ def test_receipt_gate_and_manifest_failures() -> None:
         BuildGateResult(gate_id="PAS-001", status=BuildGateStatus.PASS)
     with pytest.raises(ValidationError, match="require a reason_code"):
         BuildGateResult(gate_id="PAS-001", status=BuildGateStatus.BLOCKED)
+    assert BuildGateResult(
+        gate_id="PAS-001",
+        status=BuildGateStatus.FAIL,
+        reason_code="review_failed",
+    ).reason_code == "review_failed"
 
     body = copy.deepcopy(fixture["manifest"])
     body["gate_results"] = body["gate_results"][1:]
@@ -731,6 +777,15 @@ def test_reproducibility_and_manifest_digests_reject_tamper() -> None:
     manifest["build_manifest_sha256"] = _sha("0")
     with pytest.raises(ValidationError, match="does not authenticate the manifest"):
         ProgrammeBuildManifestV1.model_validate(manifest)
+
+    public = copy.deepcopy(fixture["public_projection"])
+    public["public_projection_sha256"] = _sha("0")
+    with pytest.raises(ValidationError, match="public projection digest mismatch"):
+        ProgrammePassportPublicV1.model_validate(public)
+
+    assert len(
+        programme_passport_digest({"recorded_at": datetime(2026, 8, 26, tzinfo=UTC)})
+    ) == 64
 
 
 def test_unknown_fields_and_unsupported_canonical_values_fail() -> None:

@@ -26,6 +26,8 @@ from fluctara.audio.release import (
     load_release_candidate,
     verify_release_receipt,
 )
+from fluctara.claims.build import ClaimBuildAuthority, verify_programme_claims
+from fluctara.claims.policy import ClaimPolicyViolation
 from fluctara.contracts.programme_passport import (
     BuildGateResult,
     BuildOutput,
@@ -211,11 +213,16 @@ def build_programme_candidate(
     gate_results: Sequence[BuildGateResult],
     output_root: Path,
     previous_build_manifest_sha256: str | None = None,
+    claim_authority: ClaimBuildAuthority | None = None,
 ) -> Path:
     """Atomically write and re-verify one complete local programme candidate."""
 
     if PurePosixPath(build_id).name != build_id:
         raise ProgrammeBuildViolation("build_id must be a single safe directory component")
+    try:
+        verify_programme_claims(passport.claim_states, claim_authority)
+    except ClaimPolicyViolation as exc:
+        raise ProgrammeBuildViolation("programme claim authority failed closed") from exc
     primary_outputs = _observe_outputs(passport, primary_root)
     reproducibility = _reproducibility(passport, primary_outputs, confirmation_root)
     release_references, release_receipts = _release_evidence(

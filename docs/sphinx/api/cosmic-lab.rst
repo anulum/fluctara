@@ -54,8 +54,9 @@ All routes require authentication:
 
 There is deliberately no public-token, gallery, community, commerce, programme,
 claim-promotion or automatic-review endpoint. Public sharing requires separate
-moderation and legal authority. Promotion requires the future human-reviewed
-claim firewall.
+moderation and legal authority. Any public statement must instead begin as a
+separate evidence-review record in the accountable claim lifecycle; the Lab
+record itself cannot be promoted.
 
 Python API
 ----------

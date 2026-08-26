@@ -16,6 +16,7 @@ from fluctara.config import (
     auth_db_path,
     auth_secret,
     billing_db_path,
+    claim_lifecycle_db_path,
     commerce_token_secret,
     db_path,
     delivery_db_path,
@@ -58,6 +59,7 @@ def test_defaults() -> None:
     assert cfg.rights_db_path == "rights.db"
     assert cfg.delivery_db_path == "delivery.db"
     assert cfg.evidence_graph_db_path == "evidence-graph.db"
+    assert cfg.claim_lifecycle_db_path == "claim-lifecycle.db"
     assert cfg.log_level == "INFO"
     assert cfg.cors_origins == DEFAULT_CORS_ORIGINS
 
@@ -71,6 +73,7 @@ def test_load_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FLUCTARA_RIGHTS_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_DELIVERY_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", raising=False)
     cfg = load_config()
     assert cfg.server_port == 8000
     assert cfg.db_path == "fluctara.db"
@@ -80,6 +83,7 @@ def test_load_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cfg.rights_db_path == ":memory:"
     assert cfg.delivery_db_path == ":memory:"
     assert cfg.evidence_graph_db_path == ":memory:"
+    assert cfg.claim_lifecycle_db_path == ":memory:"
 
 
 def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,6 +95,7 @@ def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", "/secure/rights.db")
     monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/secure/delivery.db")
     monkeypatch.setenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", "/secure/evidence-graph.db")
+    monkeypatch.setenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", "/secure/claim-lifecycle.db")
     monkeypatch.setenv("FLUCTARA_SAMPLE_RATE", "48000")
     monkeypatch.setenv("FLUCTARA_LOG_LEVEL", "DEBUG")
     cfg = load_config()
@@ -102,6 +107,7 @@ def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cfg.rights_db_path == "/secure/rights.db"
     assert cfg.delivery_db_path == "/secure/delivery.db"
     assert cfg.evidence_graph_db_path == "/secure/evidence-graph.db"
+    assert cfg.claim_lifecycle_db_path == "/secure/claim-lifecycle.db"
     assert cfg.sample_rate == 48000
     assert cfg.log_level == "DEBUG"
 
@@ -158,6 +164,10 @@ def test_auth_and_billing_db_paths_prefer_explicit_env(
         "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
         "/var/lib/fluctara/evidence-graph.db",
     )
+    monkeypatch.setenv(
+        "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH",
+        "/var/lib/fluctara/claim-lifecycle.db",
+    )
 
     assert auth_db_path() == "/var/lib/fluctara/auth.db"
     assert billing_db_path() == "/var/lib/fluctara/billing.db"
@@ -165,6 +175,7 @@ def test_auth_and_billing_db_paths_prefer_explicit_env(
     assert rights_db_path() == "/var/lib/fluctara/rights.db"
     assert delivery_db_path() == "/var/lib/fluctara/delivery.db"
     assert evidence_graph_db_path() == "/var/lib/fluctara/evidence-graph.db"
+    assert claim_lifecycle_db_path() == "/var/lib/fluctara/claim-lifecycle.db"
 
 
 def test_auth_and_billing_db_paths_fall_back_beside_app_db(
@@ -177,6 +188,7 @@ def test_auth_and_billing_db_paths_fall_back_beside_app_db(
     monkeypatch.delenv("FLUCTARA_RIGHTS_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_DELIVERY_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", raising=False)
 
     assert auth_db_path() == "/var/lib/fluctara/auth.db"
     assert billing_db_path() == "/var/lib/fluctara/billing.db"
@@ -184,6 +196,7 @@ def test_auth_and_billing_db_paths_fall_back_beside_app_db(
     assert rights_db_path() == "/var/lib/fluctara/rights.db"
     assert delivery_db_path() == "/var/lib/fluctara/delivery.db"
     assert evidence_graph_db_path() == "/var/lib/fluctara/evidence-graph.db"
+    assert claim_lifecycle_db_path() == "/var/lib/fluctara/claim-lifecycle.db"
 
 
 def test_production_mode_requires_explicit_auxiliary_db_paths(
@@ -198,6 +211,7 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
     monkeypatch.delenv("FLUCTARA_RIGHTS_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_DELIVERY_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", raising=False)
 
     with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_DB_PATH"):
         load_config()
@@ -226,6 +240,13 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
         "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
         "/var/lib/fluctara/evidence-graph.db",
     )
+    with pytest.raises(RuntimeError, match="FLUCTARA_CLAIM_LIFECYCLE_DB_PATH"):
+        load_config()
+
+    monkeypatch.setenv(
+        "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH",
+        "/var/lib/fluctara/claim-lifecycle.db",
+    )
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.com")
@@ -234,6 +255,7 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
     assert load_config().rights_db_path == "/var/lib/fluctara/rights.db"
     assert load_config().delivery_db_path == "/var/lib/fluctara/delivery.db"
     assert load_config().evidence_graph_db_path == "/var/lib/fluctara/evidence-graph.db"
+    assert load_config().claim_lifecycle_db_path == "/var/lib/fluctara/claim-lifecycle.db"
 
 
 def test_production_mode_requires_explicit_auth_secret(
@@ -248,6 +270,10 @@ def test_production_mode_requires_explicit_auth_secret(
     monkeypatch.setenv(
         "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
         "/var/lib/fluctara/evidence-graph.db",
+    )
+    monkeypatch.setenv(
+        "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH",
+        "/var/lib/fluctara/claim-lifecycle.db",
     )
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "   ")
 
@@ -267,6 +293,10 @@ def test_production_mode_requires_strong_privacy_hmac_key(
     monkeypatch.setenv(
         "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
         "/var/lib/fluctara/evidence-graph.db",
+    )
+    monkeypatch.setenv(
+        "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH",
+        "/var/lib/fluctara/claim-lifecycle.db",
     )
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
@@ -315,6 +345,10 @@ def test_production_hibp_endpoint_requires_https(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv(
         "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
         "/var/lib/fluctara/evidence-graph.db",
+    )
+    monkeypatch.setenv(
+        "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH",
+        "/var/lib/fluctara/claim-lifecycle.db",
     )
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)

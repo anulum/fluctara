@@ -1,0 +1,403 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Claim Lifecycle Route Tests
+"""Real FastAPI, auth, Evidence Graph and SQLite claim workflow proof."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1.claims import get_claim_lifecycle_store, reset_claim_lifecycle_store
+from fluctara.api.v1.evidence_graph import reset_evidence_graph_store
+from fluctara.claims.store import ClaimLifecycleStore
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+NOW = datetime(2026, 8, 26, 12, tzinfo=UTC)
+DIGEST = f"sha256:{'a' * 64}"
+API = "/api/v1/claims"
+
+
+@pytest.fixture
+def claim_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """Create one isolated real app with durable claim and evidence stores."""
+
+    monkeypatch.setenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", str(tmp_path / "claims.db"))
+    monkeypatch.setenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", str(tmp_path / "evidence.db"))
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "reviewer")
+    reset_claim_lifecycle_store()
+    reset_evidence_graph_store()
+    try:
+        yield create_app()
+    finally:
+        reset_claim_lifecycle_store()
+        reset_evidence_graph_store()
+
+
+def _client(app: Any, user_id: str) -> TestClient:
+    client = TestClient(app)
+    client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return client
+
+
+def _create_graph(
+    client: TestClient,
+    identity: str,
+    *,
+    claim_id: str | None = None,
+    state: str = "present",
+    contradict: bool = False,
+) -> dict[str, object]:
+    objects: list[dict[str, object]] = [
+        {
+            "object_id": f"source-{identity}",
+            "kind": "measure",
+            "version": "1",
+            "state": state,
+            "digest": None if state == "missing" else DIGEST,
+            "recorded_at": NOW.isoformat(),
+            "metadata": {},
+        }
+    ]
+    relations: list[dict[str, str]] = []
+    if claim_id is not None:
+        objects.append(
+            {
+                "object_id": claim_id,
+                "kind": "claim_state",
+                "version": "1",
+                "state": "present",
+                "digest": DIGEST,
+                "recorded_at": NOW.isoformat(),
+                "metadata": {},
+            }
+        )
+        relations.append(
+            {
+                "relation_id": f"relation-{identity}",
+                "source_object_id": f"source-{identity}",
+                "target_object_id": claim_id,
+                "relation_type": "contradicts_claim" if contradict else "supports_claim",
+            }
+        )
+    response = client.post(
+        "/api/v1/evidence-graphs",
+        json={
+            "subject_id": "claim-subject",
+            "idempotency_key": f"graph-{identity}",
+            "purpose_id": "claim-review",
+            "objects": objects,
+            "relations": relations,
+        },
+    )
+    assert response.status_code == 201
+    envelope = response.json()
+    return {
+        "graph_id": envelope["graph"]["graph_id"],
+        "graph_revision": envelope["graph"]["revision"],
+        "graph_sha256": envelope["revision_digest"],
+    }
+
+
+def _submission(evidence: dict[str, object], **changes: object) -> dict[str, object]:
+    body: dict[str, object] = {
+        "idempotency_key": "claim-submission-1",
+        "statement": "A bounded non-clinical product statement.",
+        "origin": "evidence_review",
+        "intended_use": "product_claim",
+        "stage": "speculative",
+        "source": {
+            "source_id": "research-record-1",
+            "source_version": "1",
+            "source_sha256": DIGEST,
+        },
+        "evidence": [evidence],
+        "expires_at": (NOW + timedelta(days=365)).isoformat(),
+    }
+    body.update(changes)
+    return body
+
+
+def _promotion(
+    revision: int,
+    target: str,
+    evidence: dict[str, object],
+    **changes: object,
+) -> dict[str, object]:
+    body: dict[str, object] = {
+        "expected_revision": revision,
+        "target_stage": target,
+        "evidence": [evidence],
+        "reason": f"Accountable review for {target}",
+        "expires_at": (NOW + timedelta(days=365)).isoformat(),
+        "reviewer_kind": "accountable_human",
+    }
+    body.update(changes)
+    return body
+
+
+def test_real_routes_cover_submission_human_promotion_history_and_revocation(
+    claim_app: Any,
+) -> None:
+    """One real HTTP flow crosses auth, evidence, persistence and every mutation."""
+
+    owner = _client(claim_app, "owner")
+    reviewer = _client(claim_app, "reviewer")
+    non_operator = _client(claim_app, "other")
+    anonymous = TestClient(claim_app)
+    initial_evidence = _create_graph(owner, "initial")
+
+    assert anonymous.get(API).status_code == 401
+    created_response = owner.post(API, json=_submission(initial_evidence))
+    assert created_response.status_code == 201
+    current = created_response.json()
+    claim_id = current["claim_id"]
+    assert current["stage"] == "speculative"
+    assert owner.post(API, json=_submission(initial_evidence)).json() == current
+    assert owner.get(API).json()["items"] == [current]
+    assert owner.get(f"{API}/{claim_id}").json() == current
+    assert non_operator.get(f"{API}/{claim_id}").status_code == 404
+    assert non_operator.get(f"{API}/review-queue").status_code == 403
+    assert reviewer.get(f"{API}/review-queue").json()["items"] == [current]
+
+    for number, target in enumerate(
+        ("exploratory", "measured", "analysed", "replicated", "product_supported"),
+        start=2,
+    ):
+        evidence = _create_graph(owner, f"promotion-{number}", claim_id=claim_id)
+        response = reviewer.post(
+            f"{API}/{claim_id}/promotions",
+            json=_promotion(current["revision"], target, evidence),
+        )
+        assert response.status_code == 201
+        current = response.json()
+        assert current["stage"] == target
+        assert current["reviewer_id"] == "reviewer"
+
+    history = owner.get(f"{API}/{claim_id}/history").json()
+    assert [item["revision"] for item in history] == [1, 2, 3, 4, 5, 6]
+    correction_evidence = _create_graph(owner, "correction")
+    corrected = owner.post(
+        f"{API}/{claim_id}/corrections",
+        json={
+            "expected_revision": 6,
+            "statement": "A corrected evidence statement.",
+            "intended_use": "evidence_statement",
+            "evidence": [correction_evidence],
+            "reason": "Source correction",
+            "expires_at": (NOW + timedelta(days=300)).isoformat(),
+        },
+    )
+    assert corrected.status_code == 201
+    assert corrected.json()["stage"] == "speculative"
+    revoked = owner.post(
+        f"{API}/{claim_id}/revocations",
+        json={"expected_revision": 7, "reason": "Evidence withdrawn"},
+    )
+    assert revoked.status_code == 201
+    assert revoked.json()["disposition"] == "revoked"
+
+
+def test_routes_reject_automation_bad_evidence_origins_and_conflicts(claim_app: Any) -> None:
+    """Automation, stale evidence, contradiction, Lab relabelling and BOLA fail closed."""
+
+    owner = _client(claim_app, "owner")
+    reviewer = _client(claim_app, "reviewer")
+    initial = _create_graph(owner, "valid-initial")
+    created = owner.post(API, json=_submission(initial)).json()
+    claim_id = created["claim_id"]
+
+    fresh = _create_graph(owner, "automation", claim_id=claim_id)
+    automated = reviewer.post(
+        f"{API}/{claim_id}/promotions",
+        json=_promotion(1, "exploratory", fresh, reviewer_kind="automated_system"),
+    )
+    assert automated.status_code == 422
+    assert "accountable human" in automated.json()["detail"]
+
+    contradicted = _create_graph(owner, "contradicted", claim_id=claim_id, contradict=True)
+    contradiction = reviewer.post(
+        f"{API}/{claim_id}/promotions",
+        json=_promotion(1, "exploratory", contradicted),
+    )
+    assert contradiction.status_code == 422
+    assert "contradictory" in contradiction.json()["detail"]
+    unlinked = _create_graph(owner, "unlinked")
+    assert reviewer.post(
+        f"{API}/{claim_id}/promotions",
+        json=_promotion(1, "exploratory", unlinked),
+    ).status_code == 422
+
+    missing = _create_graph(owner, "missing", state="missing")
+    assert owner.post(
+        API,
+        json=_submission(missing, idempotency_key="missing-evidence"),
+    ).status_code == 422
+    assert owner.post(
+        f"{API}/{claim_id}/corrections",
+        json={
+            "expected_revision": 1,
+            "statement": "Correction",
+            "intended_use": "evidence_statement",
+            "evidence": [missing],
+            "reason": "Missing evidence",
+            "expires_at": (NOW + timedelta(days=10)).isoformat(),
+        },
+    ).status_code == 422
+    assert owner.post(
+        f"{API}/{claim_id}/corrections",
+        json={
+            "expected_revision": 2,
+            "statement": "Correction",
+            "intended_use": "evidence_statement",
+            "evidence": [initial],
+            "reason": "Stale revision",
+            "expires_at": (NOW + timedelta(days=10)).isoformat(),
+        },
+    ).status_code == 409
+    assert owner.post(
+        f"{API}/{claim_id}/revocations",
+        json={"expected_revision": 2, "reason": "Stale revision"},
+    ).status_code == 409
+    stale = dict(initial)
+    stale["graph_revision"] = 2
+    assert owner.post(
+        API,
+        json=_submission(stale, idempotency_key="stale-evidence"),
+    ).status_code == 422
+    absent = dict(initial)
+    absent["graph_id"] = "graph-absent"
+    assert owner.post(
+        API,
+        json=_submission(absent, idempotency_key="absent-evidence"),
+    ).status_code == 422
+
+    lab = owner.post(
+        API,
+        json=_submission(
+            initial,
+            idempotency_key="lab-relabel",
+            origin="experimental_lab",
+            intended_use="product_claim",
+            stage="product_supported",
+        ),
+    )
+    assert lab.status_code == 422
+    cultural = owner.post(
+        API,
+        json=_submission(
+            initial,
+            idempotency_key="cultural",
+            origin="cultural_record",
+            intended_use="cultural_context",
+            stage="cultural",
+        ),
+    )
+    assert cultural.status_code == 201
+    cultural_id = cultural.json()["claim_id"]
+    cultural_evidence = _create_graph(owner, "cultural-promotion", claim_id=cultural_id)
+    assert reviewer.post(
+        f"{API}/{cultural_id}/promotions",
+        json=_promotion(1, "exploratory", cultural_evidence),
+    ).status_code == 422
+
+    assert reviewer.post(
+        f"{API}/missing/promotions",
+        json=_promotion(1, "exploratory", fresh),
+    ).status_code == 409
+    assert owner.get(f"{API}/missing").status_code == 404
+    assert owner.get(f"{API}/missing/history").status_code == 404
+    assert owner.post(
+        f"{API}/missing/corrections",
+        json={
+            "expected_revision": 1,
+            "statement": "Correction",
+            "intended_use": "evidence_statement",
+            "evidence": [initial],
+            "reason": "Correction",
+            "expires_at": (NOW + timedelta(days=10)).isoformat(),
+        },
+    ).status_code == 404
+    assert owner.post(
+        f"{API}/missing/revocations",
+        json={"expected_revision": 1, "reason": "Withdraw"},
+    ).status_code == 404
+
+
+def test_routes_fail_closed_on_claim_storage_tamper(claim_app: Any, tmp_path: Path) -> None:
+    """Authenticated route reads and writes translate persisted tamper to 503."""
+
+    owner = _client(claim_app, "owner")
+    initial = _create_graph(owner, "tamper")
+    claim = owner.post(API, json=_submission(initial)).json()
+    with sqlite3.connect(tmp_path / "claims.db") as connection:
+        connection.execute(
+            "UPDATE claim_lifecycle_heads SET head_mac='tampered' WHERE claim_id=?",
+            (claim["claim_id"],),
+        )
+    assert owner.get(API).status_code == 503
+    assert _client(claim_app, "reviewer").get(f"{API}/review-queue").status_code == 503
+    assert owner.get(f"{API}/{claim['claim_id']}").status_code == 503
+    assert owner.get(f"{API}/{claim['claim_id']}/history").status_code == 503
+
+
+def test_write_routes_translate_real_evidence_integrity_and_unexpected_store_failure(
+    claim_app: Any,
+    tmp_path: Path,
+) -> None:
+    """Public writes expose authenticated corruption as 503 and unexpected faults as 500."""
+
+    owner = _client(claim_app, "owner")
+    evidence = _create_graph(owner, "evidence-tamper")
+    with sqlite3.connect(tmp_path / "evidence.db") as connection:
+        connection.execute(
+            "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id=?",
+            (evidence["graph_id"],),
+        )
+    assert owner.post(API, json=_submission(evidence)).status_code == 503
+
+    reset_evidence_graph_store()
+    clean_evidence = _create_graph(owner, "unexpected-store")
+    closed_store = ClaimLifecycleStore(":memory:", integrity_key=b"x" * 32)
+    closed_store.close()
+    claim_app.dependency_overrides[get_claim_lifecycle_store] = lambda: closed_store
+    failing_client = TestClient(claim_app, raise_server_exceptions=False)
+    failing_client.headers["Authorization"] = owner.headers["Authorization"]
+    try:
+        assert failing_client.post(
+            API,
+            json=_submission(clean_evidence, idempotency_key="unexpected-store"),
+        ).status_code == 500
+    finally:
+        claim_app.dependency_overrides.clear()
+
+
+def test_claim_store_rotates_when_configured_path_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lazy process authority closes and replaces a stale configured path."""
+
+    first = tmp_path / "first.db"
+    second = tmp_path / "second.db"
+    monkeypatch.setenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", str(first))
+    reset_claim_lifecycle_store()
+    initial = get_claim_lifecycle_store()
+    monkeypatch.setenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", str(second))
+    replacement = get_claim_lifecycle_store()
+    try:
+        assert replacement is not initial
+        assert replacement.path == str(second)
+    finally:
+        reset_claim_lifecycle_store()

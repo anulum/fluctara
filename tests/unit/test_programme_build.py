@@ -17,6 +17,12 @@ from pathlib import Path
 
 import pytest
 
+from fluctara.claims.contracts import (
+    ClaimPromotion,
+    ClaimRevocation,
+    ClaimSubmission,
+)
+from fluctara.claims.store import ClaimLifecycleStore
 from fluctara.contracts.programme_passport import (
     BuildGateResult,
     BuildGateStatus,
@@ -37,7 +43,12 @@ from tests.fixtures.programme_build_test_support import (
 )
 
 
-def _build(fixture: ProgrammeBuildFixture, *, build_id: str = "build.alpha-focus.1") -> Path:
+def _build(
+    fixture: ProgrammeBuildFixture,
+    *,
+    build_id: str = "build.alpha-focus.1",
+    claim_authority: ClaimLifecycleStore | None = None,
+) -> Path:
     return build_programme_candidate(
         build_id=build_id,
         built_at=datetime(2026, 8, 26, tzinfo=UTC),
@@ -47,7 +58,69 @@ def _build(fixture: ProgrammeBuildFixture, *, build_id: str = "build.alpha-focus
         release_root=fixture.release_root,
         gate_results=fixture.gates,
         output_root=fixture.output_root,
+        claim_authority=claim_authority,
     )
+
+
+def _product_claim(store: ClaimLifecycleStore) -> dict[str, object]:
+    expires_at = datetime(2027, 8, 26, tzinfo=UTC)
+    current = store.submit_claim(
+        "owner",
+        ClaimSubmission(
+            idempotency_key="programme-product-claim",
+            statement="This programme has passed its bounded evidence review.",
+            origin="evidence_review",
+            intended_use="product_claim",
+            stage="speculative",
+            source={
+                "source_id": "source.alpha-focus",
+                "source_version": "1.0.0",
+                "source_sha256": f"sha256:{'1' * 64}",
+            },
+            evidence=(
+                {
+                    "graph_id": "graph.alpha-focus.1",
+                    "graph_revision": 1,
+                    "graph_sha256": f"sha256:{'2' * 64}",
+                },
+            ),
+            expires_at=expires_at,
+        ),
+    )
+    for stage in ("exploratory", "measured", "analysed", "replicated", "product_supported"):
+        revision = current.revision + 1
+        current = store.promote_claim(
+            "reviewer",
+            current.claim_id,
+            ClaimPromotion(
+                expected_revision=current.revision,
+                target_stage=stage,
+                evidence=(
+                    {
+                        "graph_id": f"graph.alpha-focus.{revision}",
+                        "graph_revision": revision,
+                        "graph_sha256": f"sha256:{revision:064x}",
+                    },
+                ),
+                reason=f"Accountable review for {stage}",
+                expires_at=expires_at,
+                reviewer_kind="accountable_human",
+            ),
+            evidence_clear=True,
+        )
+    return {
+        "claim_id": current.claim_id,
+        "status": "product_supported",
+        "evidence_graph_id": current.evidence[0].graph_id,
+        "evidence_graph_revision": current.evidence[0].graph_revision,
+        "evidence_graph_sha256": current.evidence[0].graph_sha256.removeprefix("sha256:"),
+        "claim_object_sha256": "3" * 64,
+        "expires_at": expires_at,
+        "intended_use": "product_claim",
+        "claim_lifecycle_revision": current.revision,
+        "claim_lifecycle_sha256": current.record_sha256,
+        "claim_lifecycle_mac": current.integrity_mac,
+    }
 
 
 def test_deterministic_build_is_exact_atomic_and_public_safe(tmp_path: Path) -> None:
@@ -72,6 +145,45 @@ def test_deterministic_build_is_exact_atomic_and_public_safe(tmp_path: Path) -> 
     public_text = (candidate / PUBLIC_PROJECTION_FILENAME).read_text()
     assert "source/source.bin" not in public_text
     assert manifest.build_state == "candidate_not_published"
+
+
+def test_product_build_requires_current_accountable_claim_authority(tmp_path: Path) -> None:
+    store = ClaimLifecycleStore(
+        ":memory:",
+        integrity_key=b"programme-build-claim-authority-key" * 2,
+        clock=lambda: datetime(2026, 8, 26, tzinfo=UTC),
+    )
+    claim_state = _product_claim(store)
+    fixture = create_programme_build_fixture(tmp_path, claim_state=claim_state)
+
+    with pytest.raises(ProgrammeBuildViolation, match="claim authority failed closed"):
+        _build(fixture)
+    assert _build(fixture, claim_authority=store).is_dir()
+
+    store.revoke_claim(
+        "owner",
+        str(claim_state["claim_id"]),
+        ClaimRevocation(
+            expected_revision=int(claim_state["claim_lifecycle_revision"]),
+            reason="Evidence withdrawn after assembly",
+        ),
+    )
+    with pytest.raises(ProgrammeBuildViolation, match="claim authority failed closed"):
+        _build(fixture, build_id="build.alpha-focus.revoked", claim_authority=store)
+
+
+def test_product_build_rejects_a_fabricated_lifecycle_receipt(tmp_path: Path) -> None:
+    store = ClaimLifecycleStore(
+        ":memory:",
+        integrity_key=b"programme-build-claim-authority-key" * 2,
+        clock=lambda: datetime(2026, 8, 26, tzinfo=UTC),
+    )
+    claim_state = _product_claim(store)
+    claim_state["claim_lifecycle_mac"] = "0" * 64
+    fixture = create_programme_build_fixture(tmp_path, claim_state=claim_state)
+
+    with pytest.raises(ProgrammeBuildViolation, match="claim authority failed closed"):
+        _build(fixture, claim_authority=store)
 
 
 def test_retained_source_build_records_custody_without_false_rebuild(tmp_path: Path) -> None:

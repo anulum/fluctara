@@ -251,9 +251,26 @@
         "limited",
         "contradicted",
         "withdrawn",
-        "expired"
+        "expired",
+        "cultural",
+        "speculative",
+        "exploratory",
+        "measured",
+        "analysed",
+        "replicated",
+        "product_supported"
       ],
       "title": "ClaimLifecycle",
+      "type": "string"
+    },
+    "ClaimIntendedUse": {
+      "description": "Declared downstream use of one passport claim reference.",
+      "enum": [
+        "evidence_statement",
+        "product_claim",
+        "health_recommendation"
+      ],
+      "title": "ClaimIntendedUse",
       "type": "string"
     },
     "ClaimStateReference": {
@@ -304,6 +321,34 @@
           ],
           "default": null,
           "title": "Expires At"
+        },
+        "intended_use": {
+          "$ref": "#/$defs/ClaimIntendedUse",
+          "default": "evidence_statement"
+        },
+        "claim_lifecycle_revision": {
+          "anyOf": [
+            {"minimum": 1, "type": "integer"},
+            {"type": "null"}
+          ],
+          "default": null,
+          "title": "Claim Lifecycle Revision"
+        },
+        "claim_lifecycle_sha256": {
+          "anyOf": [
+            {"pattern": "^sha256:[0-9a-f]{64}$", "type": "string"},
+            {"type": "null"}
+          ],
+          "default": null,
+          "title": "Claim Lifecycle Sha256"
+        },
+        "claim_lifecycle_mac": {
+          "anyOf": [
+            {"pattern": "^[0-9a-f]{64}$", "type": "string"},
+            {"type": "null"}
+          ],
+          "default": null,
+          "title": "Claim Lifecycle Mac"
         }
       },
       "required": [
@@ -312,7 +357,11 @@
         "evidence_graph_id",
         "evidence_graph_revision",
         "evidence_graph_sha256",
-        "claim_object_sha256"
+        "claim_object_sha256",
+        "intended_use",
+        "claim_lifecycle_revision",
+        "claim_lifecycle_sha256",
+        "claim_lifecycle_mac"
       ],
       "title": "ClaimStateReference",
       "type": "object"
@@ -1230,11 +1279,15 @@
           ],
           "default": null,
           "title": "Expires At"
+        },
+        "intended_use": {
+          "$ref": "#/$defs/ClaimIntendedUse"
         }
       },
       "required": [
         "claim_id",
-        "status"
+        "status",
+        "intended_use"
       ],
       "title": "PublicClaimState",
       "type": "object"

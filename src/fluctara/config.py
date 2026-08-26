@@ -121,6 +121,21 @@ def evidence_graph_db_path() -> str:
     return explicit if explicit else sibling_db_path("evidence-graph.db")
 
 
+def claim_lifecycle_db_path() -> str:
+    """Return the isolated claim lifecycle authority database path.
+
+    Production must name this append-only review store explicitly so claim
+    corrections, promotions, revocations and build receipts survive restarts
+    and participate in backup and restore.
+    """
+    explicit = os.environ.get("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH")
+    if _production_mode() and not explicit:
+        raise RuntimeError(
+            "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH must be explicit when FLUCTARA_PRODUCTION=true"
+        )
+    return explicit if explicit else sibling_db_path("claim-lifecycle.db")
+
+
 def _production_mode() -> bool:
     return os.environ.get("FLUCTARA_PRODUCTION", "").strip().lower() in {"1", "true", "yes"}
 
@@ -559,6 +574,7 @@ class FluctaraConfig:
     rights_db_path: str = "rights.db"
     delivery_db_path: str = "delivery.db"
     evidence_graph_db_path: str = "evidence-graph.db"
+    claim_lifecycle_db_path: str = "claim-lifecycle.db"
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     auth_secret: str | None = None
@@ -603,6 +619,7 @@ def load_config() -> FluctaraConfig:
     configured_rights_db_path = rights_db_path()
     configured_delivery_db_path = delivery_db_path()
     configured_evidence_graph_db_path = evidence_graph_db_path()
+    configured_claim_lifecycle_db_path = claim_lifecycle_db_path()
     configured_auth_secret = auth_secret()
     if _production_mode() and not (configured_auth_secret and configured_auth_secret.strip()):
         raise RuntimeError("FLUCTARA_AUTH_SECRET must be explicit in production")
@@ -627,6 +644,7 @@ def load_config() -> FluctaraConfig:
         rights_db_path=configured_rights_db_path,
         delivery_db_path=configured_delivery_db_path,
         evidence_graph_db_path=configured_evidence_graph_db_path,
+        claim_lifecycle_db_path=configured_claim_lifecycle_db_path,
         log_level=log_level(),
         cors_origins=origins or _default_origins(),
         auth_secret=configured_auth_secret,
