@@ -113,7 +113,7 @@ jobs:
   # research export, EVS, SCPN and SSGF
   # surfaces; compiled branches cannot execute in these Python-only
   # environments. `coverage-gate`
-  # combines all five files (including live PostgreSQL) and enforces the 95.5 %
+  # combines all five files (including live PostgreSQL) and enforces the 96.68 %
   # floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
@@ -132,8 +132,8 @@ jobs:
       - run: pip install -e . --no-deps
       - name: Run coverage shard ${{ matrix.shard }} of 3
         # --cov-fail-under=0 because a single shard sees only ~1/3 of the tests
-        # and would otherwise trip pyproject's fail_under=95.5; the gate enforces
-        # 95.5 % on the combined data. --timeout is 90 s: coverage tracing inflates
+        # and would otherwise trip pyproject's fail_under=96.68; the gate enforces
+        # 96.68 % on the combined data. --timeout is 90 s: coverage tracing inflates
         # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
         # without their being hung.
         run: |
@@ -181,7 +181,7 @@ jobs:
         with:
           pattern: coverage-data-*
           merge-multiple: true
-      - name: Combine shard coverage and enforce the 95.5% floor
+      - name: Combine shard coverage and enforce the 96.68% floor
         # Guard all producer files: three Python-only shards, one PostgreSQL
         # runtime file, and one compiled-runtime file. A missing producer could
         # otherwise pass falsely.
@@ -349,7 +349,7 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --show-missing --fail-under=95.5
+          coverage report --show-missing --precision=2 --fail-under=96.68
 
   # Live PostgreSQL/Timescale parity for the ORM and frame evidence store. The
   # service container is disposable; tests skip elsewhere without the URL.
