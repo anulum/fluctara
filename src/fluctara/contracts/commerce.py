@@ -191,7 +191,7 @@ class PaymentAttempt(CommerceModel):
 
 
 class PaymentEventApply(CommerceModel):
-    """Apply one signed-provider event after PRD-007 verifies its boundary."""
+    """Apply one signed-provider event after the provider signature boundary verifies it."""
 
     event_id: Identifier
     provider_sequence: int = Field(ge=1, le=9_223_372_036_854_775_807)
@@ -317,7 +317,7 @@ class DownloadGrantRedeem(CommerceModel):
 
 
 class DownloadGrantRedemption(CommerceModel):
-    """Authorised asset identities for the future PRD-008 delivery boundary."""
+    """Authorised asset identities for the future secure-delivery boundary."""
 
     grant_id: Identifier
     asset_ids: tuple[Identifier, ...]

@@ -118,8 +118,8 @@ The PostgreSQL/Timescale provider must supply base backups, WAL/PITR, replicas,
 promotion and regional recovery; the application does not claim to be an HA
 orchestrator. The live parity test terminates a real pooled PostgreSQL backend
 and proves ``pool_pre_ping`` reconnects before the next query. A provider/node/
-region recovery-time claim remains blocked until the separately authorised
-``CO1-OPS-004`` drill measures it.
+region recovery-time claim remains blocked until a separately authorised
+provider recovery drill measures it.
 
 Owner export
 ------------

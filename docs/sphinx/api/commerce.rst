@@ -81,7 +81,7 @@ persisting plaintext.
 Redemption is account-scoped, increments the bounded use count, and returns
 only authorised asset identifiers. It returns no bytes, object key, filesystem
 path, signed URL, or storage location. Secure range/resume delivery and offline
-custody remain the separate ``CO1-PRD-008`` boundary.
+custody remain the separate secure-delivery boundary.
 
 Persistence and Audit
 ---------------------
