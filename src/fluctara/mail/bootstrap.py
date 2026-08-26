@@ -393,3 +393,29 @@ def ensure_account_recovery_mail_contract(store: SQLiteMailStore) -> None:
             "version": 1,
         }
     )
+
+
+def ensure_purchase_access_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the required passwordless purchase-access message idempotently."""
+
+    _ensure_no_reply_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-purchase-passwordless-access",
+            "key": "purchase.passwordless_access",
+            "message_class": "product_notice",
+            "locale": "en",
+            "subject_template": "Access your Fluctara purchase",
+            "text_template": (
+                "Open your private Fluctara purchase vault at {access_url}. "
+                "The link is time-limited; request a new link if it expires."
+            ),
+            "html_template": None,
+            "required_variables": ["access_url"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )

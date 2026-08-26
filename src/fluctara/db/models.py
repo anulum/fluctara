@@ -72,6 +72,7 @@ from fluctara.db.orm.commerce import (
     CommerceCheckoutRecord,
     CommerceProviderEventRecord,
     CommerceDeliveryRecord,
+    CommercePurchaseAccessRecord,
 )
 from fluctara.db.orm.questionnaires import (
     QuestionnaireResponseRecord,
@@ -148,6 +149,7 @@ __all__ = [
     "CommerceCheckoutRecord",
     "CommerceProviderEventRecord",
     "CommerceDeliveryRecord",
+    "CommercePurchaseAccessRecord",
     "QuestionnaireResponseRecord",
     "EvidenceFrameKeyRecord",
     "EvidenceFrameRecord",

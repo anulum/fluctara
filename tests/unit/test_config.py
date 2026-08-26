@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
+
 import pytest
 
 from fluctara.config import (
@@ -17,6 +20,15 @@ from fluctara.config import (
     auth_secret,
     billing_db_path,
     claim_lifecycle_db_path,
+    commerce_asset_root,
+    commerce_checkout_return_url,
+    commerce_checkout_success_url,
+    commerce_delivery_asset_map,
+    commerce_object_storage_config,
+    commerce_polar_access_token,
+    commerce_polar_product_map,
+    commerce_polar_webhook_secret,
+    commerce_purchase_access_url,
     commerce_token_secret,
     db_path,
     delivery_db_path,
@@ -35,6 +47,9 @@ from fluctara.config import (
     token_signing_kid,
     token_signing_private_key,
     token_verify_keys,
+    webauthn_origin,
+    webauthn_rp_id,
+    webauthn_rp_name,
 )
 
 
@@ -46,6 +61,131 @@ def test_commerce_token_secret_is_dedicated_and_optional(
     monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "commerce-only-secret")
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "different-auth-secret")
     assert commerce_token_secret() == "commerce-only-secret"
+
+
+def test_commerce_provider_and_customer_urls_are_centralized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN",
+        "FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET",
+        "FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL",
+        "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
+        "FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    assert commerce_polar_access_token() is None
+    assert commerce_polar_webhook_secret() is None
+    assert commerce_purchase_access_url() == "https://fluctara.com/purchase/access/"
+    assert "{CHECKOUT_ID}" in commerce_checkout_success_url()
+    assert commerce_checkout_return_url() == "https://fluctara.com/programmes"
+
+    monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", "polar-token")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", "polar-secret")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL", "https://example.test/access/")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL", "https://example.test/success")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL", "https://example.test/return")
+    assert commerce_polar_access_token() == "polar-token"
+    assert commerce_polar_webhook_secret() == "polar-secret"
+    assert commerce_purchase_access_url() == "https://example.test/access/"
+    assert commerce_checkout_success_url() == "https://example.test/success"
+    assert commerce_checkout_return_url() == "https://example.test/return"
+
+
+@pytest.mark.parametrize(
+    ("function", "environment", "invalid_values", "valid_value"),
+    [
+        (
+            commerce_polar_product_map,
+            "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON",
+            [
+                "{",
+                "[]",
+                "{}",
+                '{"": "product"}',
+                f'{{"{"s" * 129}": "product"}}',
+                '{"sku": 1}',
+                '{"sku": ""}',
+                f'{{"sku": "{"p" * 257}"}}',
+            ],
+            '{"sku": "product"}',
+        ),
+        (
+            commerce_delivery_asset_map,
+            "FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON",
+            [
+                "{",
+                "[]",
+                "{}",
+                '{"": "asset"}',
+                f'{{"{"s" * 129}": "asset"}}',
+                '{"sku": 1}',
+                '{"sku": ""}',
+                f'{{"sku": "{"a" * 129}"}}',
+            ],
+            '{"sku": "asset"}',
+        ),
+    ],
+)
+def test_commerce_maps_reject_every_incomplete_shape(
+    monkeypatch: pytest.MonkeyPatch,
+    function: Callable[[], dict[str, str]],
+    environment: str,
+    invalid_values: list[str],
+    valid_value: str,
+) -> None:
+    monkeypatch.delenv(environment, raising=False)
+    assert function() == {}
+    for invalid in invalid_values:
+        monkeypatch.setenv(environment, invalid)
+        with pytest.raises(RuntimeError):
+            function()
+    monkeypatch.setenv(environment, valid_value)
+    assert function() == {"sku": "product" if "POLAR" in environment else "asset"}
+
+
+def test_private_object_storage_configuration_is_all_or_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    names = {
+        "FLUCTARA_COMMERCE_OBJECT_ENDPOINT": "https://fsn1.your-objectstorage.com",
+        "FLUCTARA_COMMERCE_OBJECT_REGION": "fsn1",
+        "FLUCTARA_COMMERCE_OBJECT_BUCKET": "private-bucket",
+        "FLUCTARA_COMMERCE_OBJECT_PREFIX": "paid/v1",
+        "FLUCTARA_COMMERCE_OBJECT_ACCESS_KEY": "access",
+        "FLUCTARA_COMMERCE_OBJECT_SECRET_KEY": "secret",
+    }
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("FLUCTARA_COMMERCE_OBJECT_URL_TTL_SECONDS", raising=False)
+    assert commerce_object_storage_config() is None
+
+    monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_REGION", "fsn1")
+    with pytest.raises(RuntimeError, match="configured completely"):
+        commerce_object_storage_config()
+    for name, value in names.items():
+        monkeypatch.setenv(name, f"  {value}  ")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_URL_TTL_SECONDS", "invalid")
+    with pytest.raises(RuntimeError, match="integer"):
+        commerce_object_storage_config()
+    monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_URL_TTL_SECONDS", "120")
+    configured = commerce_object_storage_config()
+    assert configured is not None
+    assert configured["endpoint_url"] == "https://fsn1.your-objectstorage.com"
+    assert configured["authorization_seconds"] == 120
+
+
+def test_legacy_asset_root_is_absolute_or_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.delenv("FLUCTARA_COMMERCE_ASSET_ROOT", raising=False)
+    assert commerce_asset_root() is None
+    monkeypatch.setenv("FLUCTARA_COMMERCE_ASSET_ROOT", "relative")
+    with pytest.raises(RuntimeError, match="absolute path"):
+        commerce_asset_root()
+    monkeypatch.setenv("FLUCTARA_COMMERCE_ASSET_ROOT", str(tmp_path))
+    assert commerce_asset_root() == tmp_path
 
 
 def test_defaults() -> None:
@@ -356,6 +496,98 @@ def test_production_hibp_endpoint_requires_https(monkeypatch: pytest.MonkeyPatch
 
     with pytest.raises(RuntimeError, match="must use HTTPS"):
         load_config()
+
+
+def test_hibp_endpoint_requires_an_absolute_http_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", "not-an-origin")
+    with pytest.raises(RuntimeError, match="absolute HTTP"):
+        hibp_range_url()
+
+
+def test_webauthn_relying_party_id_is_explicit_and_bounded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+    monkeypatch.delenv("FLUCTARA_WEBAUTHN_RP_ID", raising=False)
+    assert webauthn_rp_id() == "localhost"
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "Login.Fluctara.COM")
+    assert webauthn_rp_id() == "login.fluctara.com"
+    for invalid in ("-bad.example", "bad_.example", "a" * 254):
+        monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", invalid)
+        with pytest.raises(RuntimeError, match="bare domain"):
+            webauthn_rp_id()
+
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.delenv("FLUCTARA_WEBAUTHN_RP_ID", raising=False)
+    with pytest.raises(RuntimeError, match="explicit in production"):
+        webauthn_rp_id()
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "localhost")
+    with pytest.raises(RuntimeError, match="cannot be localhost"):
+        webauthn_rp_id()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "ftp://fluctara.com",
+        "https:///missing-host",
+        "https://user@fluctara.com",
+        "https://user:pass@fluctara.com",
+        "https://fluctara.com/path",
+        "https://fluctara.com?query=1",
+        "https://fluctara.com#fragment",
+    ],
+)
+def test_webauthn_origin_rejects_every_non_origin_shape(
+    monkeypatch: pytest.MonkeyPatch,
+    origin: str,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.com")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", origin)
+    with pytest.raises(RuntimeError, match="absolute origin"):
+        webauthn_origin()
+
+
+def test_webauthn_origin_enforces_port_host_transport_and_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+    monkeypatch.delenv("FLUCTARA_WEBAUTHN_RP_ID", raising=False)
+    monkeypatch.delenv("FLUCTARA_WEBAUTHN_ORIGIN", raising=False)
+    assert webauthn_origin() == "http://localhost"
+
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.com")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://fluctara.com:invalid")
+    with pytest.raises(RuntimeError, match="invalid port"):
+        webauthn_origin()
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://other.example")
+    with pytest.raises(RuntimeError, match="equal or be below"):
+        webauthn_origin()
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "http://fluctara.com")
+    with pytest.raises(RuntimeError, match="HTTPS outside"):
+        webauthn_origin()
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://login.fluctara.com/")
+    assert webauthn_origin() == "https://login.fluctara.com"
+
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.delenv("FLUCTARA_WEBAUTHN_ORIGIN", raising=False)
+    with pytest.raises(RuntimeError, match="explicit in production"):
+        webauthn_origin()
+
+
+def test_webauthn_relying_party_name_is_nonempty_and_bounded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("FLUCTARA_WEBAUTHN_RP_NAME", raising=False)
+    assert webauthn_rp_name() == "Fluctara"
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_NAME", "  Fluctara Research  ")
+    assert webauthn_rp_name() == "Fluctara Research"
+    for invalid in ("", "x" * 129):
+        monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_NAME", invalid)
+        with pytest.raises(RuntimeError, match="1 to 128"):
+            webauthn_rp_name()
 
 
 # --- Single-read-site field helpers (the os.environ-bypass fix) ------------------

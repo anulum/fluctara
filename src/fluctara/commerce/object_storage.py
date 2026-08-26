@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Private Object Delivery
+"""Integrity-gated S3-compatible authorization for purchased media objects."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from urllib.parse import urlparse
+
+import boto3
+from botocore.client import Config
+from botocore.exceptions import BotoCoreError, ClientError
+
+from fluctara.contracts.purchase_access import PurchaseAsset
+
+_HETZNER_REGIONS = frozenset({"fsn1", "nbg1", "hel1"})
+_MAX_AUTHORIZATION_SECONDS = 900
+
+
+class ObjectStorageError(RuntimeError):
+    """Base class for private object-delivery failures."""
+
+
+class ObjectStorageUnavailable(ObjectStorageError):
+    """The private origin could not provide authoritative object metadata."""
+
+
+class ObjectStorageIntegrityError(ObjectStorageError):
+    """Stored object metadata does not match the purchased asset passport."""
+
+
+@dataclass(frozen=True)
+class ObjectStorageSettings:
+    """Validated runtime settings for one private S3-compatible bucket."""
+
+    endpoint_url: str
+    region: str
+    bucket: str
+    prefix: str
+    access_key: str
+    secret_key: str
+    authorization_seconds: int = 300
+
+    def __post_init__(self) -> None:
+        parsed = urlparse(self.endpoint_url)
+        local_test_endpoint = parsed.hostname in {"127.0.0.1", "localhost"}
+        expected_host = f"{self.region}.your-objectstorage.com"
+        if self.region not in _HETZNER_REGIONS:
+            raise ValueError("object-storage region is not a supported Hetzner location")
+        if (
+            parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or parsed.path not in {"", "/"}
+            or (
+                not local_test_endpoint
+                and (
+                    parsed.scheme != "https"
+                    or parsed.hostname != expected_host
+                    or parsed.port not in {None, 443}
+                )
+            )
+            or (local_test_endpoint and parsed.scheme != "http")
+        ):
+            raise ValueError("object-storage endpoint is not an exact Hetzner or local-test origin")
+        if not self.bucket or len(self.bucket) > 63:
+            raise ValueError("object-storage bucket is invalid")
+        normalized_prefix = self.prefix.strip("/")
+        if not normalized_prefix or ".." in normalized_prefix.split("/"):
+            raise ValueError("object-storage prefix is invalid")
+        object.__setattr__(self, "prefix", normalized_prefix)
+        if not self.access_key or not self.secret_key:
+            raise ValueError("object-storage credentials are not configured")
+        if not 60 <= self.authorization_seconds <= _MAX_AUTHORIZATION_SECONDS:
+            raise ValueError("object-storage authorization must last 60..900 seconds")
+
+
+@dataclass(frozen=True)
+class ObjectAuthorization:
+    """Short-lived signed GET request for one verified private object."""
+
+    url: str
+    expires_at: datetime
+
+
+class PrivateObjectDelivery:
+    """Verify private object metadata before issuing a bounded signed GET URL."""
+
+    def __init__(self, settings: ObjectStorageSettings) -> None:
+        self._settings = settings
+        local_endpoint = urlparse(settings.endpoint_url).hostname in {"127.0.0.1", "localhost"}
+        self._client: Any = boto3.client(
+            "s3",
+            region_name=settings.region,
+            endpoint_url=settings.endpoint_url.rstrip("/"),
+            aws_access_key_id=settings.access_key,
+            aws_secret_access_key=settings.secret_key,
+            config=Config(
+                signature_version="s3v4",
+                s3={
+                    "addressing_style": "path" if local_endpoint else "virtual",
+                    "payload_signing_enabled": False,
+                },
+                retries={"max_attempts": 1, "mode": "standard"},
+                connect_timeout=3,
+                read_timeout=3,
+            ),
+        )
+
+    def authorize(
+        self, asset: PurchaseAsset, *, now: datetime | None = None
+    ) -> ObjectAuthorization:
+        """Verify exact metadata and sign a short-lived GET for ``asset``."""
+
+        key = self.object_key(asset.artifact_sha256)
+        try:
+            metadata = self._client.head_object(Bucket=self._settings.bucket, Key=key)
+        except (BotoCoreError, ClientError) as exc:
+            raise ObjectStorageUnavailable("private object metadata is unavailable") from exc
+        stored_digest = metadata.get("Metadata", {}).get("sha256")
+        stored_length = metadata.get("ContentLength")
+        stored_type = metadata.get("ContentType")
+        if (
+            stored_digest != asset.artifact_sha256
+            or stored_length != asset.byte_length
+            or stored_type != asset.media_type
+        ):
+            raise ObjectStorageIntegrityError("private object metadata does not match the asset")
+        url = self._client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": self._settings.bucket,
+                "Key": key,
+                "ResponseContentDisposition": f'attachment; filename="{asset.asset_id}"',
+                "ResponseContentType": asset.media_type,
+            },
+            ExpiresIn=self._settings.authorization_seconds,
+            HttpMethod="GET",
+        )
+        issued_at = _utc(now or datetime.now(UTC))
+        return ObjectAuthorization(
+            url=url,
+            expires_at=issued_at + timedelta(seconds=self._settings.authorization_seconds),
+        )
+
+    def object_key(self, digest: str) -> str:
+        """Return the non-enumerable content-addressed key for a validated digest."""
+
+        if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+            raise ValueError("object digest must be lowercase SHA-256")
+        return f"{self._settings.prefix}/{digest[:2]}/{digest}"
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

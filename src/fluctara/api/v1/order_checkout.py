@@ -21,6 +21,7 @@ from fluctara.commerce.provider import (
     CommerceProviderError,
     PolarSandboxProvider,
 )
+from fluctara.commerce.purchase_access import PurchaseAccessService
 from fluctara.commerce.store import (
     CommerceConflictError,
     CommerceNotFoundError,
@@ -44,6 +45,8 @@ from fluctara.contracts.checkout import (
     WebhookResult,
 )
 from fluctara.db.deps import Session, get_db
+
+from .purchase_access import _purchase_access
 
 router = APIRouter(prefix="/api/v1/order-checkout", tags=["order-checkout"])
 
@@ -74,6 +77,7 @@ def _provider() -> CommerceProvider:
 def _fulfilment(
     db: Session = Depends(get_db),
     provider: CommerceProvider = Depends(_provider),
+    purchase_access: PurchaseAccessService = Depends(_purchase_access),
 ) -> CommerceFulfilment:
     secret = commerce_token_secret()
     if secret is None or len(secret.encode()) < 32:
@@ -85,6 +89,7 @@ def _fulfilment(
         store=CommerceStore(db, token_key=secret.encode()),
         provider=provider,
         product_map=commerce_polar_product_map(),
+        purchase_access=purchase_access,
     )
 
 

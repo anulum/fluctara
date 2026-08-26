@@ -14,6 +14,7 @@ import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 import httpx
 
@@ -36,6 +37,7 @@ class CommerceProvider(Protocol):
         external_customer_id: str,
         order_id: str,
         attempt_id: str,
+        customer_email: str | None = None,
     ) -> Mapping[str, object]:
         """Create a test-mode provider checkout."""
 
@@ -78,6 +80,7 @@ class PolarSandboxProvider:
         external_customer_id: str,
         order_id: str,
         attempt_id: str,
+        customer_email: str | None = None,
     ) -> Mapping[str, object]:
         """Create one Polar sandbox checkout without creating a product or price."""
 
@@ -92,6 +95,8 @@ class PolarSandboxProvider:
             },
             "allow_trial": False,
         }
+        if customer_email is not None:
+            payload["customer_email"] = customer_email
         try:
             request = self._client.post if self._client is not None else httpx.post
             response = request(
@@ -109,6 +114,22 @@ class PolarSandboxProvider:
         required = ("id", "url", "expires_at", "product_id")
         if any(not isinstance(body.get(key), str) or not body[key] for key in required):
             raise CommerceProviderError("Polar sandbox checkout response is incomplete")
+        try:
+            checkout_url = urlparse(body["url"])
+            checkout_port = checkout_url.port
+        except ValueError as exc:
+            raise CommerceProviderError("Polar sandbox checkout response URL is invalid") from exc
+        if (
+            checkout_url.scheme != "https"
+            or checkout_url.hostname != "sandbox.polar.sh"
+            or checkout_port not in {None, 443}
+            or checkout_url.username is not None
+            or checkout_url.password is not None
+            or checkout_url.query
+            or checkout_url.fragment
+            or not checkout_url.path.startswith("/checkout/")
+        ):
+            raise CommerceProviderError("Polar sandbox checkout response URL is invalid")
         return body
 
     def verify_event(self, payload: bytes, headers: Mapping[str, str]) -> ProviderEvent:
@@ -172,6 +193,13 @@ def _polar_event(raw: Mapping[str, Any], *, payload_sha256: str) -> ProviderEven
     provider_order_id = _required_string(data, "id")
     provider_checkout_id = _required_string(data, "checkout_id")
     provider_product_id = _required_string(data, "product_id")
+    customer = data.get("customer")
+    customer_email = None
+    customer_email_verified = False
+    if isinstance(customer, Mapping):
+        email = customer.get("email")
+        customer_email = email if isinstance(email, str) and email else None
+        customer_email_verified = customer.get("email_verified") is True
     timestamp = _datetime(raw.get("timestamp"))
     currency = _required_string(data, "currency").upper()
     receipt = ReceiptSummary(
@@ -194,6 +222,8 @@ def _polar_event(raw: Mapping[str, Any], *, payload_sha256: str) -> ProviderEven
         provider_checkout_id=provider_checkout_id,
         provider_order_id=provider_order_id,
         provider_product_id=provider_product_id,
+        customer_email=customer_email,
+        customer_email_verified=customer_email_verified,
         paid=bool(data.get("paid")),
         receipt=receipt,
     )

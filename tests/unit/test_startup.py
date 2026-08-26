@@ -1069,6 +1069,7 @@ def test_registry_load_produces_all_routers() -> None:
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()
         assert hasattr(router, "routes"), f"{lazy._module}.{lazy._attr} is not a router"
+        assert lazy.load() is router
 
 
 def test_registry_lazy_entries_are_not_preloaded() -> None:

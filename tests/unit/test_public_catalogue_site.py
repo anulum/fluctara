@@ -50,7 +50,7 @@ from tools.public_site_gate import validate as validate_public_site
 
 ROOT = Path(__file__).parents[2]
 PROJECTION_FIXTURE = ROOT / "tests/fixtures/catalogue_projection_v1.json"
-PUBLICATION_SCHEMA = ROOT / "schemas/fluctara.public-catalogue-publication.v1.schema.json"
+PUBLICATION_SCHEMA = ROOT / "schemas/fluctara.public-catalogue-publication.v2.schema.json"
 SITE = ROOT / "docs/site"
 AT = datetime(2026, 8, 26, 12, tzinfo=UTC)
 
@@ -58,7 +58,7 @@ AT = datetime(2026, 8, 26, 12, tzinfo=UTC)
 def approved_publication() -> tuple[dict[str, Any], dict[str, Any]]:
     projection = json.loads(PROJECTION_FIXTURE.read_text(encoding="utf-8"))
     publication: dict[str, Any] = {
-        "schema_id": "fluctara.public-catalogue-publication.v1",
+        "schema_id": "fluctara.public-catalogue-publication.v2",
         "publication_state": "approved",
         "generated_at": "2026-08-26T10:00:00Z",
         "source_projection_sha256": projection["projection_sha256"],
@@ -89,15 +89,24 @@ def approved_publication() -> tuple[dict[str, Any], dict[str, Any]]:
                     "territory": "CH",
                     "valid_from": "2026-08-25T10:00:00Z",
                     "valid_until": "2026-09-25T10:00:00Z",
-                    "purchase_url": "https://polar.sh/api/v1/checkout-links/polar_cl_contract123/redirect",
+                    "purchase_endpoint": "https://fluctara.com/api/v1/public-purchases/checkout",
+                    "sku_id": "alpha-focus-one-chf",
                     "provider": "polar",
-                    "checkout_kind": "durable_link",
-                    "delivery_mode": "provider_personal_download",
-                    "downloadable_benefit_created": True,
+                    "checkout_kind": "guest_session",
+                    "delivery_mode": "owner_controlled_passwordless_download",
+                    "object_custody": "private_s3_compatible_storage",
+                    "object_delivery_verified": True,
                     "downloadable_artifact_sha256": "b" * 64,
                     "owner_approved": True,
                     "provider_product_created": True,
                     "provider_price_created": True,
+                    "consumer_terms_reviewed": True,
+                    "media_licence_reviewed": True,
+                    "tax_reviewed": True,
+                    "purchase_recovery_verified": True,
+                    "terms_version": "terms-v1",
+                    "media_licence_version": "media-v1",
+                    "statutory_rights_notice_version": "rights-v1",
                 },
                 "owner_approved": True,
             }
@@ -129,10 +138,11 @@ def test_approved_direct_download_renders_without_app_gate() -> None:
     html = render_programme(projection["products"][0], publication["programmes"][0])
     landing = render_landing_catalogue(inputs)
 
-    assert "Buy directly &mdash; app not required" in html
-    assert "personal download" in html.lower()
+    assert "Continue to secure Polar checkout" in html
+    assert "passwordless private download" in html.lower()
     assert "b" * 64 in html
-    assert publication["programmes"][0]["price"]["purchase_url"] in html
+    assert publication["programmes"][0]["price"]["purchase_endpoint"] in html
+    assert 'method="post"' in html
     assert "Alpha Focus One" in landing
     assert "CHF 19.00" in landing
     assert "/programmes/alpha-focus/" in landing
@@ -142,22 +152,22 @@ def test_approved_direct_download_renders_without_app_gate() -> None:
     ("field", "value", "match"),
     [
         (
-            "purchase_url",
+            "purchase_endpoint",
             "https://app.fluctara.com/checkout/session_123",
-            "exact durable",
+            "exact Fluctara",
         ),
         (
-            "purchase_url",
+            "purchase_endpoint",
             "https://polar.sh/checkout/polar_cs_temporary",
-            "exact durable",
+            "exact Fluctara",
         ),
         (
-            "purchase_url",
+            "purchase_endpoint",
             "https://polar.sh:invalid/api/v1/checkout-links/polar_cl_contract123/redirect",
             "invalid URL authority",
         ),
-        ("checkout_kind", "temporary_session", "durable_link"),
-        ("downloadable_benefit_created", False, "download approvals"),
+        ("checkout_kind", "temporary_session", "guest_session"),
+        ("object_delivery_verified", False, "delivery reviews"),
         ("downloadable_artifact_sha256", "d" * 64, "published audio asset"),
     ],
 )
@@ -336,7 +346,11 @@ def test_review_validation_rejects_unapproved_future_and_expired() -> None:
     ("field", "value", "match"),
     [
         ("provider", "other", "reviewed Polar"),
-        ("delivery_mode", "app", "provider_personal_download"),
+        ("checkout_kind", "link", "guest_session"),
+        ("delivery_mode", "app", "owner_controlled_passwordless_download"),
+        ("object_custody", "public_bucket", "private_s3_compatible_storage"),
+        ("sku_id", "", "non-empty string"),
+        ("terms_version", "bad version", "invalid contract version"),
         ("currency", None, "ISO-style currency"),
         ("currency", "chf", "ISO-style currency"),
         ("unit_amount_minor", "1900", "non-negative integer"),
@@ -362,22 +376,22 @@ def test_price_validation_rejects_invalid_fields(field: str, value: object, matc
 @pytest.mark.parametrize(
     "url",
     [
-        "http://polar.sh/api/v1/checkout-links/polar_cl_x/redirect",
-        "https://example.com/api/v1/checkout-links/polar_cl_x/redirect",
-        "https://polar.sh:444/api/v1/checkout-links/polar_cl_x/redirect",
-        "https://user@polar.sh/api/v1/checkout-links/polar_cl_x/redirect",
-        "https://user:pass@polar.sh/api/v1/checkout-links/polar_cl_x/redirect",
-        "https://polar.sh/api/v1/checkout-links/polar_cl_x/redirect?x=1",
-        "https://polar.sh/api/v1/checkout-links/polar_cl_x/redirect#x",
-        "https://polar.sh/api/v1/checkout-links/not-a-link/redirect",
+        "http://fluctara.com/api/v1/public-purchases/checkout",
+        "https://example.com/api/v1/public-purchases/checkout",
+        "https://fluctara.com:444/api/v1/public-purchases/checkout",
+        "https://user@fluctara.com/api/v1/public-purchases/checkout",
+        "https://user:pass@fluctara.com/api/v1/public-purchases/checkout",
+        "https://fluctara.com/api/v1/public-purchases/checkout?x=1",
+        "https://fluctara.com/api/v1/public-purchases/checkout#x",
+        "https://fluctara.com/api/v1/not-public-purchases",
     ],
 )
 def test_price_validation_rejects_every_url_boundary(url: str) -> None:
     publication, projection = approved_publication()
     price = copy.deepcopy(publication["programmes"][0]["price"])
-    price["purchase_url"] = url
+    price["purchase_endpoint"] = url
 
-    with pytest.raises(PublicationError, match="exact durable"):
+    with pytest.raises(PublicationError, match="exact Fluctara"):
         validate_price(price, "price", AT, projection["products"][0]["assets"])
 
 
@@ -394,7 +408,7 @@ def test_price_validation_rejects_shape_keys_and_approval_gaps() -> None:
         validate_price(extra, "price", AT, assets)
     unapproved = copy.deepcopy(baseline)
     unapproved["owner_approved"] = False
-    with pytest.raises(PublicationError, match="approvals"):
+    with pytest.raises(PublicationError, match="reviews"):
         validate_price(unapproved, "price", AT, assets)
 
     mixed_assets = [None, {"role": "artwork", "artifact_sha256": "0" * 64}, *assets]

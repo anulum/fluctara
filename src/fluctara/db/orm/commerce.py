@@ -243,3 +243,42 @@ class CommerceDeliveryRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CommercePurchaseAccessRecord(Base):
+    """Encrypted payer custody and digest-only passwordless access state."""
+
+    __tablename__ = "commerce_purchase_access"
+    __table_args__ = (
+        Index("uq_commerce_purchase_access_id", "merchant_id", "purchase_id", unique=True),
+        Index("uq_commerce_purchase_access_order", "merchant_id", "order_id", unique=True),
+        Index("ix_commerce_purchase_access_email", "merchant_id", "email_digest", "created_at"),
+        Index("uq_commerce_purchase_access_token", "access_token_digest", unique=True),
+        Index("uq_commerce_purchase_session_token", "session_token_digest", unique=True),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    purchase_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    checkout_id: Mapped[str | None] = mapped_column(String(128))
+    email_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    email_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    claim_token_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    consent_json: Mapped[str] = mapped_column(Text, nullable=False)
+    consent_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    asset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    access_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    access_token_digest: Mapped[str | None] = mapped_column(String(64))
+    access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    session_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    session_token_digest: Mapped[str | None] = mapped_column(String(64))
+    session_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recovery_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recovery_window_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payer_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

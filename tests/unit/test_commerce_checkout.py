@@ -57,6 +57,10 @@ def _order_data(**updates: Any) -> dict[str, Any]:
         "is_invoice_generated": True,
         "checkout_id": "provider-checkout",
         "product_id": "provider-product",
+        "customer": {
+            "email": "buyer@example.com",
+            "email_verified": True,
+        },
         "created_at": NOW.isoformat(),
         "modified_at": NOW.isoformat(),
         "metadata": {
@@ -150,6 +154,65 @@ def test_create_checkout_uses_exact_sandbox_contract() -> None:
     assert result["id"] == "provider-checkout"
 
 
+def test_guest_checkout_prefills_verified_purchase_email() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["external_customer_id"] == "purchase-opaque"
+        assert body["customer_email"] == "buyer@example.com"
+        return httpx.Response(
+            201,
+            json={
+                "id": "provider-checkout",
+                "url": "https://sandbox.polar.sh/checkout/1",
+                "expires_at": NOW.isoformat(),
+                "product_id": "provider-product",
+            },
+        )
+
+    result = _provider(httpx.MockTransport(handler)).create_checkout(
+        product_id="provider-product",
+        external_customer_id="purchase-opaque",
+        customer_email="buyer@example.com",
+        order_id="order-1",
+        attempt_id="attempt-1",
+    )
+    assert result["id"] == "provider-checkout"
+
+
+@pytest.mark.parametrize(
+    "checkout_url",
+    [
+        "http://sandbox.polar.sh/checkout/one",
+        "https://polar.sh/checkout/one",
+        "https://sandbox.polar.sh:444/checkout/one",
+        "https://user@sandbox.polar.sh/checkout/one",
+        "https://user:pass@sandbox.polar.sh/checkout/one",
+        "https://sandbox.polar.sh/checkout/one?next=bad",
+        "https://sandbox.polar.sh/checkout/one#bad",
+        "https://sandbox.polar.sh/not-checkout/one",
+        "https://sandbox.polar.sh:invalid/checkout/one",
+    ],
+)
+def test_create_checkout_rejects_unsafe_redirect_url(checkout_url: str) -> None:
+    response = httpx.Response(
+        201,
+        json={
+            "id": "provider-checkout",
+            "url": checkout_url,
+            "expires_at": NOW.isoformat(),
+            "product_id": "provider-product",
+        },
+    )
+    provider = _provider(httpx.MockTransport(lambda request: response))
+    with pytest.raises(CommerceProviderError, match="response URL is invalid"):
+        provider.create_checkout(
+            product_id="provider-product",
+            external_customer_id="alice",
+            order_id="order-1",
+            attempt_id="attempt-1",
+        )
+
+
 def test_verified_event_uses_real_standard_webhooks_signature() -> None:
     provider = _provider()
     event = {
@@ -172,6 +235,8 @@ def test_verified_event_uses_real_standard_webhooks_signature() -> None:
     assert parsed.event_id == "evt-1"
     assert parsed.receipt.tax_amount_minor == 350
     assert parsed.receipt.currency == "CHF"
+    assert parsed.customer_email == "buyer@example.com"
+    assert parsed.customer_email_verified is True
     with pytest.raises(CommerceProviderError, match="signature"):
         provider.verify_event(body, {})
 
@@ -230,12 +295,19 @@ def test_polar_event_fallback_id_and_optional_receipt_fields() -> None:
     raw = {
         "type": "order.created",
         "timestamp": NOW.isoformat(),
-        "data": _order_data(invoice_number=None, is_invoice_generated=False, paid=False),
+        "data": _order_data(
+            invoice_number=None,
+            is_invoice_generated=False,
+            paid=False,
+            customer=None,
+        ),
     }
     event = _polar_event(raw, payload_sha256="a" * 64)
     assert event.event_id == f"polar-{'a' * 64}"
     assert event.receipt.invoice_number == ""
     assert event.receipt.receipt_available is False
+    assert event.customer_email is None
+    assert event.customer_email_verified is False
 
 
 def test_get_order_maps_paid_refunded_and_provider_errors() -> None:

@@ -106,6 +106,8 @@ class ProviderEvent(CheckoutModel):
     provider_checkout_id: ProviderIdentifier
     provider_order_id: ProviderIdentifier
     provider_product_id: ProviderIdentifier
+    customer_email: str | None = Field(default=None, min_length=3, max_length=320)
+    customer_email_verified: bool = False
     paid: bool
     receipt: ReceiptSummary
 

@@ -243,6 +243,61 @@ def commerce_polar_product_map() -> dict[str, str]:
     return result
 
 
+def commerce_delivery_asset_map() -> dict[str, str]:
+    """Return the local SKU to exact private delivery-asset mapping."""
+
+    raw = os.environ.get("FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON", "")
+    if not raw.strip():
+        return {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON must be valid JSON") from exc
+    if not isinstance(value, dict) or not value:
+        raise RuntimeError("FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON must be a non-empty object")
+    result: dict[str, str] = {}
+    for sku_id, asset_id in value.items():
+        if not isinstance(sku_id, str) or not sku_id or len(sku_id) > 128:
+            raise RuntimeError("commerce delivery-asset SKU is invalid")
+        if not isinstance(asset_id, str) or not asset_id or len(asset_id) > 128:
+            raise RuntimeError("commerce delivery-asset ID is invalid")
+        result[sku_id] = asset_id
+    return result
+
+
+def commerce_purchase_access_url() -> str:
+    """Return the customer-facing directory used for emailed access tokens."""
+
+    return os.environ.get(
+        "FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL",
+        "https://fluctara.com/purchase/access/",
+    )
+
+
+def commerce_object_storage_config() -> dict[str, str | int] | None:
+    """Return complete private S3-compatible object-delivery configuration."""
+
+    names = {
+        "endpoint_url": "FLUCTARA_COMMERCE_OBJECT_ENDPOINT",
+        "region": "FLUCTARA_COMMERCE_OBJECT_REGION",
+        "bucket": "FLUCTARA_COMMERCE_OBJECT_BUCKET",
+        "prefix": "FLUCTARA_COMMERCE_OBJECT_PREFIX",
+        "access_key": "FLUCTARA_COMMERCE_OBJECT_ACCESS_KEY",
+        "secret_key": "FLUCTARA_COMMERCE_OBJECT_SECRET_KEY",
+    }
+    values = {key: os.environ.get(name, "").strip() for key, name in names.items()}
+    if not any(values.values()):
+        return None
+    if not all(values.values()):
+        raise RuntimeError("private commerce object storage must be configured completely")
+    raw_lifetime = os.environ.get("FLUCTARA_COMMERCE_OBJECT_URL_TTL_SECONDS", "300")
+    try:
+        lifetime = int(raw_lifetime)
+    except ValueError as exc:
+        raise RuntimeError("private commerce object URL lifetime must be an integer") from exc
+    return {**values, "authorization_seconds": lifetime}
+
+
 def commerce_checkout_success_url() -> str:
     """Return the fixed informational redirect after Polar sandbox checkout."""
 

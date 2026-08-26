@@ -235,3 +235,66 @@ def test_programme_catalogue_migration_is_reversible() -> None:
     assert "programmes" not in tables
     assert "programme_idempotency" not in tables
     assert "qualification_claims" in tables
+
+
+def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> None:
+    """The purchase custody revision owns one table with five exact indexes."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
+        db_path = file.name
+    db_url = f"sqlite:///{db_path}"
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(config, "b1c2d3e4f5a6")
+    engine = create_engine(db_url)
+    assert "commerce_purchase_access" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    assert [column["name"] for column in inspector.get_columns("commerce_purchase_access")] == [
+        "row_id",
+        "merchant_id",
+        "purchase_id",
+        "order_id",
+        "checkout_id",
+        "email_digest",
+        "email_ciphertext",
+        "claim_token_ciphertext",
+        "consent_json",
+        "consent_sha256",
+        "asset_id",
+        "asset_sha256",
+        "state",
+        "access_generation",
+        "access_token_digest",
+        "access_expires_at",
+        "session_generation",
+        "session_token_digest",
+        "session_expires_at",
+        "recovery_count",
+        "recovery_window_started_at",
+        "payer_verified_at",
+        "activated_at",
+        "created_at",
+        "updated_at",
+    ]
+    assert {index["name"] for index in inspector.get_indexes("commerce_purchase_access")} == {
+        "ix_commerce_purchase_access_email",
+        "uq_commerce_purchase_access_id",
+        "uq_commerce_purchase_access_order",
+        "uq_commerce_purchase_access_token",
+        "uq_commerce_purchase_session_token",
+    }
+    engine.dispose()
+
+    command.downgrade(config, "b1c2d3e4f5a6")
+    engine = create_engine(db_url)
+    assert "commerce_purchase_access" not in inspect(engine).get_table_names()
+    engine.dispose()
+    command.upgrade(config, "head")
+    engine = create_engine(db_url)
+    assert "commerce_purchase_access" in inspect(engine).get_table_names()
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)

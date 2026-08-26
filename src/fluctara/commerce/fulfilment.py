@@ -13,6 +13,7 @@ import hashlib
 import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -45,9 +46,23 @@ from fluctara.db.models import (
     CommerceOrderRecord,
     CommercePaymentAttemptRecord,
     CommerceProviderEventRecord,
+    CommercePurchaseAccessRecord,
 )
 
 MAX_RETRIES = 5
+
+
+class PurchaseAccessEvents(Protocol):
+    """Passwordless purchase hooks invoked only after provider verification."""
+
+    def capture_payer(self, merchant_id: str, event: ProviderEvent) -> None:
+        """Encrypt and bind the verified payer identity."""
+
+    def activate_paid(self, merchant_id: str, event: ProviderEvent) -> None:
+        """Activate owner-controlled access after capture."""
+
+    def revoke_from_refund(self, merchant_id: str, event: ProviderEvent) -> None:
+        """Revoke passwordless access after a verified full refund."""
 
 
 class CommerceFulfilment:
@@ -63,12 +78,14 @@ class CommerceFulfilment:
         store: CommerceStore,
         provider: CommerceProvider,
         product_map: Mapping[str, str],
+        purchase_access: PurchaseAccessEvents | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
         self._db = db
         self._store = store
         self._provider = provider
         self._products = dict(product_map)
+        self._purchase_access = purchase_access
         self._now = now or (lambda: datetime.now(UTC))
 
     def create_checkout(
@@ -80,25 +97,65 @@ class CommerceFulfilment:
     ) -> CheckoutSession:
         """Create or replay one account-bound Polar sandbox checkout."""
 
+        view = self._store.get_order(merchant_id, user_id, order_id)
+        return self._open_checkout(
+            merchant_id,
+            customer_id=user_id,
+            external_customer_id=user_id,
+            customer_email=None,
+            order=view.order,
+            request=request,
+        )
+
+    def create_guest_checkout(
+        self,
+        merchant_id: str,
+        purchase_id: str,
+        order: Order,
+        customer_email: str,
+        request: CheckoutCreate,
+    ) -> CheckoutSession:
+        """Create or replay one unbound guest checkout without an app account."""
+
+        if order.merchant_id != merchant_id or order.purchaser_user_id is not None:
+            raise CommerceTransitionError("guest checkout requires an unbound merchant order")
+        return self._open_checkout(
+            merchant_id,
+            customer_id=purchase_id,
+            external_customer_id=purchase_id,
+            customer_email=customer_email,
+            order=order,
+            request=request,
+        )
+
+    def _open_checkout(
+        self,
+        merchant_id: str,
+        *,
+        customer_id: str,
+        external_customer_id: str,
+        customer_email: str | None,
+        order: Order,
+        request: CheckoutCreate,
+    ) -> CheckoutSession:
         identity = hashlib.sha256(
-            f"{merchant_id}\0{user_id}\0{order_id}\0{request.idempotency_key}".encode()
+            f"{merchant_id}\0{customer_id}\0{order.order_id}\0{request.idempotency_key}".encode()
         ).hexdigest()[:32]
         checkout_id = f"checkout-{identity}"
         attempt_id = f"attempt-{identity}"
         with self._lock(checkout_id):
             existing = self._checkout_row(merchant_id, checkout_id)
             if existing is not None:
-                if existing.customer_id != user_id or existing.order_id != order_id:
+                if existing.customer_id != customer_id or existing.order_id != order.order_id:
                     raise CommerceConflictError("checkout idempotency identity conflicts")
                 return CheckoutSession.model_validate_json(existing.snapshot_json)
-            view = self._store.get_order(merchant_id, user_id, order_id)
-            product_id = self._products.get(view.order.sku_id)
+            product_id = self._products.get(order.sku_id)
             if not product_id:
                 raise CommerceTransitionError("order SKU has no sandbox provider product mapping")
             self._store.create_payment_attempt(
                 merchant_id,
-                user_id,
-                order_id,
+                customer_id,
+                order.order_id,
                 PaymentAttemptCreate(
                     idempotency_key=f"checkout-attempt-{identity}",
                     attempt_id=attempt_id,
@@ -106,8 +163,9 @@ class CommerceFulfilment:
             )
             body = self._provider.create_checkout(
                 product_id=product_id,
-                external_customer_id=user_id,
-                order_id=order_id,
+                external_customer_id=external_customer_id,
+                customer_email=customer_email,
+                order_id=order.order_id,
                 attempt_id=attempt_id,
             )
             now = self._utcnow()
@@ -117,7 +175,7 @@ class CommerceFulfilment:
                 raise CommerceProviderError("provider checkout selected an unexpected product")
             session = CheckoutSession(
                 checkout_id=checkout_id,
-                order_id=order_id,
+                order_id=order.order_id,
                 attempt_id=attempt_id,
                 provider_checkout_id=provider_checkout_id,
                 provider_product_id=provider_product_id,
@@ -131,9 +189,9 @@ class CommerceFulfilment:
                 CommerceCheckoutRecord(
                     merchant_id=merchant_id,
                     checkout_id=checkout_id,
-                    order_id=order_id,
+                    order_id=order.order_id,
                     attempt_id=attempt_id,
-                    customer_id=user_id,
+                    customer_id=customer_id,
                     provider="polar",
                     provider_checkout_id=provider_checkout_id,
                     provider_product_id=provider_product_id,
@@ -151,7 +209,7 @@ class CommerceFulfilment:
             self._store.apply_payment_event(
                 merchant_id,
                 "provider:polar:sandbox",
-                order_id,
+                order.order_id,
                 attempt_id,
                 PaymentEventApply(
                     event_id=f"{provider_checkout_id}.created",
@@ -192,7 +250,10 @@ class CommerceFulfilment:
                     duplicate=True,
                 )
             self._validate_binding(merchant_id, event)
+            if self._purchase_access is not None:
+                self._purchase_access.capture_payer(merchant_id, event)
             now = self._utcnow()
+            journal_event = event.model_copy(update={"customer_email": None})
             row = CommerceProviderEventRecord(
                 merchant_id=merchant_id,
                 provider="polar",
@@ -201,7 +262,7 @@ class CommerceFulfilment:
                 order_id=event.order_id,
                 attempt_id=event.attempt_id,
                 payload_sha256=digest,
-                event_json=event.model_dump_json(),
+                event_json=journal_event.model_dump_json(),
                 state=JournalState.RECEIVED,
                 retry_count=0,
                 last_error="",
@@ -251,7 +312,9 @@ class CommerceFulfilment:
                 processed += 1
             elif state is JournalState.RETRY:
                 retried += 1
-            elif state is JournalState.DEAD_LETTER:
+            else:
+                # PROCESS/IGNORE and RETRY are handled above; the journal
+                # transition contract leaves DEAD_LETTER as the sole remainder.
                 dead_lettered += 1
         return RecoveryResult(
             examined=len(rows),
@@ -298,9 +361,20 @@ class CommerceFulfilment:
                     reason_code=f"provider.{event.event_type.replace('.', '_')}",
                 ),
             )
-            expected_order_state = "refunded" if target is PaymentState.REFUNDED else "fulfilled"
+            expected_order_state = (
+                "refunded"
+                if target is PaymentState.REFUNDED
+                else "fulfilled"
+                if view.order.purchaser_user_id is not None
+                else "paid"
+            )
             if view.order.state.value != expected_order_state:
                 raise CommerceTransitionError("provider event did not reach its required state")
+            if self._purchase_access is not None:
+                if target is PaymentState.CAPTURED:
+                    self._purchase_access.activate_paid(row.merchant_id, event)
+                else:
+                    self._purchase_access.revoke_from_refund(row.merchant_id, event)
             self._mark_checkout_succeeded(row.merchant_id, event.provider_checkout_id)
             return self._finish(row, JournalState.PROCESSED)
         except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
@@ -368,7 +442,20 @@ class CommerceFulfilment:
             )
             .first()
         )
-        if order_row is None or attempt_row is None or order_row.customer_id is None:
+        if order_row is None or attempt_row is None:
+            raise CommerceNotFoundError("provider checkout is not registered")
+        purchase_row = (
+            self._db.query(CommercePurchaseAccessRecord)
+            .filter(
+                CommercePurchaseAccessRecord.merchant_id == merchant_id,
+                CommercePurchaseAccessRecord.order_id == event.order_id,
+            )
+            .first()
+        )
+        customer_id = order_row.customer_id or (
+            None if purchase_row is None else purchase_row.purchase_id
+        )
+        if customer_id is None:
             raise CommerceNotFoundError("provider checkout is not registered")
         order = Order.model_validate_json(order_row.snapshot_json)
         if self._products.get(order.sku_id) != event.provider_product_id:
@@ -402,7 +489,7 @@ class CommerceFulfilment:
             checkout_id=checkout_id,
             order_id=event.order_id,
             attempt_id=event.attempt_id,
-            customer_id=order_row.customer_id,
+            customer_id=customer_id,
             provider="polar",
             provider_checkout_id=event.provider_checkout_id,
             provider_product_id=event.provider_product_id,

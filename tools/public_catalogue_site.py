@@ -31,7 +31,7 @@ LANDING_START = "<!-- catalogue-feature:start -->"
 LANDING_END = "<!-- catalogue-feature:end -->"
 LANDING_CTA_START = "<!-- catalogue-cta:start -->"
 LANDING_CTA_END = "<!-- catalogue-cta:end -->"
-PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v1"
+PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v2"
 PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -66,15 +66,24 @@ PRICE_KEYS = {
     "territory",
     "valid_from",
     "valid_until",
-    "purchase_url",
+    "purchase_endpoint",
+    "sku_id",
     "provider",
     "checkout_kind",
     "delivery_mode",
-    "downloadable_benefit_created",
+    "object_custody",
+    "object_delivery_verified",
     "downloadable_artifact_sha256",
     "owner_approved",
     "provider_product_created",
     "provider_price_created",
+    "consumer_terms_reviewed",
+    "media_licence_reviewed",
+    "tax_reviewed",
+    "purchase_recovery_verified",
+    "terms_version",
+    "media_licence_version",
+    "statutory_rights_notice_version",
 }
 
 
@@ -175,18 +184,35 @@ def validate_price(
             "owner_approved",
             "provider_product_created",
             "provider_price_created",
-            "downloadable_benefit_created",
+            "object_delivery_verified",
+            "consumer_terms_reviewed",
+            "media_licence_reviewed",
+            "tax_reviewed",
+            "purchase_recovery_verified",
         )
     ):
         raise PublicationError(
-            f"{field}: owner, provider, price, and download approvals must all be true"
+            f"{field}: owner, provider, legal, tax, recovery, and delivery reviews must all be true"
         )
     if value.get("provider") != "polar":
         raise PublicationError(f"{field}.provider: only the reviewed Polar flow is allowed")
-    if value.get("checkout_kind") != "durable_link":
-        raise PublicationError(f"{field}.checkout_kind: must be durable_link")
-    if value.get("delivery_mode") != "provider_personal_download":
-        raise PublicationError(f"{field}.delivery_mode: must be provider_personal_download")
+    if value.get("checkout_kind") != "guest_session":
+        raise PublicationError(f"{field}.checkout_kind: must be guest_session")
+    if value.get("delivery_mode") != "owner_controlled_passwordless_download":
+        raise PublicationError(
+            f"{field}.delivery_mode: must be owner_controlled_passwordless_download"
+        )
+    if value.get("object_custody") != "private_s3_compatible_storage":
+        raise PublicationError(f"{field}.object_custody: must be private_s3_compatible_storage")
+    require_string(value.get("sku_id"), f"{field}.sku_id", maximum=128)
+    for version_field in (
+        "terms_version",
+        "media_licence_version",
+        "statutory_rights_notice_version",
+    ):
+        version = require_string(value.get(version_field), f"{field}.{version_field}", maximum=64)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", version):
+            raise PublicationError(f"{field}.{version_field}: invalid contract version")
     currency = value.get("currency")
     if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
         raise PublicationError(f"{field}.currency: expected ISO-style currency")
@@ -203,27 +229,24 @@ def validate_price(
     valid_until = parse_time(value.get("valid_until"), f"{field}.valid_until")
     if valid_from > at or valid_until <= at:
         raise PublicationError(f"{field}: price is not currently valid")
-    purchase_url = require_string(value.get("purchase_url"), f"{field}.purchase_url")
+    purchase_endpoint = require_string(value.get("purchase_endpoint"), f"{field}.purchase_endpoint")
     try:
-        parsed = urlparse(purchase_url)
+        parsed = urlparse(purchase_endpoint)
         port = parsed.port
     except ValueError as error:
-        raise PublicationError(f"{field}.purchase_url: invalid URL authority") from error
-    durable_path = re.fullmatch(
-        r"/api/v1/checkout-links/polar_cl_[A-Za-z0-9_-]+/redirect", parsed.path
-    )
+        raise PublicationError(f"{field}.purchase_endpoint: invalid URL authority") from error
     if (
         parsed.scheme != "https"
-        or parsed.hostname != "polar.sh"
+        or parsed.hostname != "fluctara.com"
         or port not in (None, 443)
         or parsed.username is not None
         or parsed.password is not None
         or parsed.query
         or parsed.fragment
-        or durable_path is None
+        or parsed.path != "/api/v1/public-purchases/checkout"
     ):
         raise PublicationError(
-            f"{field}.purchase_url: must be an exact durable https://polar.sh Checkout Link"
+            f"{field}.purchase_endpoint: must be the exact Fluctara public purchase endpoint"
         )
     downloadable_digest = require_digest(
         value.get("downloadable_artifact_sha256"),
@@ -520,14 +543,14 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
   <div class="release-preview-copy">
     <span class="status-pill status-unavailable">First release in preparation</span>
     <h3>The direct-download shelf opens only with an exact approved file</h3>
-    <p>Only reviewed programmes with a current price, durable checkout link, tested delivery benefit, and matching file digest appear here. No draft product or invented price is substituted.</p>
+    <p>Only reviewed programmes with a current price, tested guest checkout, verified private-object delivery, and matching file digest appear here. No draft product or invented price is substituted.</p>
     <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" data-conversion="programme-updates">Join the first-release list <span aria-hidden="true">&rarr;</span></a>
   </div>
   <dl class="release-preview" aria-label="Fields published for every approved release">
     <div><dt>Version</dt><dd>Published at release</dd></div>
     <div><dt>Format</dt><dd>Exact codec + container</dd></div>
     <div><dt>File identity</dt><dd>Full SHA-256 digest</dd></div>
-    <div><dt>Delivery</dt><dd>Verified personal download</dd></div>
+    <div><dt>Delivery</dt><dd>Passwordless private download</dd></div>
   </dl>
 </article>"""
         )
@@ -675,14 +698,25 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
   <meta itemprop="priceCurrency" content="{price["currency"]}">
   <meta itemprop="price" content="{Decimal(price["unit_amount_minor"]) / Decimal(100):.2f}">
   <link itemprop="availability" href="https://schema.org/InStock">
-  <link itemprop="url" href="{escape(price["purchase_url"], quote=True)}">
-  <span class="status-pill status-implemented">Direct download</span>
+  <link itemprop="url" href="{escape(canonical, quote=True)}">
+  <span class="status-pill status-implemented">Passwordless download</span>
   <p class="programme-price">{escape(format_price(price))}</p>
   <p>{"Tax included" if price["tax_included"] else "Tax treatment shown at purchase"} &middot; Territory {escape(price["territory"])} &middot; valid until {escape(price["valid_until"])}</p>
   <h2>Buy the file directly</h2>
-  <p>One-time secure checkout by Polar. The personal download is delivered to your purchase email and remains accessible through the provider portal. A Fluctara app account is not required.</p>
-  <a class="btn btn-primary" href="{escape(price["purchase_url"], quote=True)}" data-conversion="purchase-programme">Buy directly &mdash; app not required</a>
-  <dl class="delivery-proof"><div><dt>Delivery</dt><dd>Personal download</dd></div><div><dt>File SHA-256</dt><dd>{escape(price["downloadable_artifact_sha256"])}</dd></div></dl>
+  <p>Polar handles the secure payment. Fluctara sends a one-use access link to the purchase email and authorises only the exact file from private object storage. No app account is required; an account can be linked later.</p>
+  <form class="purchase-form" action="{escape(price["purchase_endpoint"], quote=True)}" method="post">
+    <input type="hidden" name="sku_id" value="{escape(price["sku_id"], quote=True)}">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="{escape(price["terms_version"], quote=True)}">
+    <input type="hidden" name="media_licence_version" value="{escape(price["media_licence_version"], quote=True)}">
+    <input type="hidden" name="statutory_rights_notice_version" value="{escape(price["statutory_rights_notice_version"], quote=True)}">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required> I request immediate delivery of the digital file after payment.</label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required> I acknowledge the digital-delivery and statutory-rights notice.</label>
+    <p>The file is licensed under the reviewed Fluctara proprietary media licence. Statutory consumer rights remain unaffected. <a href="../../terms.html">Review the purchase terms</a>.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure Polar checkout</button>
+  </form>
+  <dl class="delivery-proof"><div><dt>Delivery</dt><dd>Passwordless private download</dd></div><div><dt>File SHA-256</dt><dd>{escape(price["downloadable_artifact_sha256"])}</dd></div></dl>
 </div>"""
     else:
         purchase = """<div class="purchase-panel purchase-disabled"><span class="status-pill status-unavailable">Purchase unavailable</span><p>No approved public price or purchase action exists for this programme state.</p></div>"""
