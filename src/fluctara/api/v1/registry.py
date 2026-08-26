@@ -206,6 +206,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.personal_constraint_compiler"),
     LazyRouter("fluctara.api.v1.temporal"),
     LazyRouter("fluctara.api.v1.cosmic"),
+    LazyRouter("fluctara.api.v1.cosmic_lab"),
     LazyRouter("fluctara.api.v1.spaceweather"),
     LazyRouter("fluctara.api.v1.spaceweather", "compat_router"),
     LazyRouter("fluctara.api.v1.crossmodal"),

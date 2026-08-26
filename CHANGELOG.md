@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Private COSMIC Experimental Lab workspace (2026-08-26)
+- Added encrypted owner-scoped custody for bounded hypotheses, exact COSMIC
+  source snapshots, datasets, mappings and annotations with immutable optimistic
+  revisions and value-free deletion evidence.
+- Added authenticated create, list, read, revise, audition, deterministic
+  reproducibility-export and deletion routes with BOLA-safe lookups and a lower
+  Lab-specific resource ceiling.
+- Every response and export is fixed to ``exploratory_not_validated`` and
+  structurally forbids public sharing, product conversion and claim promotion;
+  the accessible workspace never autoplays.
+
 ### Changed — PyO3 binding ownership decomposition (2026-08-26)
 - Replaced the 3,358-line compiled-extension GODFILE with a 67-line top-level
   initializer and cohesive engine, physics, audio, signal/control, protocol,
