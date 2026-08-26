@@ -64,8 +64,8 @@ def test_same_complete_input_produces_byte_identical_ir(examples: dict[str, Any]
     assert _canonical(first) == _canonical(second)
     assert first.ir_sha256 == second.ir_sha256
     assert first.ir.ir_id == f"ir-{first.inputs_sha256[:32]}"
-    assert first.inputs_sha256 == "9ede0636ede1566aa9a1c88f94dba77618376bc7952100d51b922e33c0733f95"
-    assert first.ir_sha256 == "ba96f170d5bc1b3b7a33270ba7a5fa7a72582eb392bb8305548981343e80bb44"
+    assert first.inputs_sha256 == "6d5c0f50a9fd89fbb0cbb1f7632d5dd6da8c9f9333ad85e596fe9b6273d63091"
+    assert first.ir_sha256 == "060357f6b9be52cbcb60d1990b9043d425572ace0b58f43f3a4663821deb7bf9"
 
 
 def test_generated_boundary_matrix_preserves_constraints_and_resources(

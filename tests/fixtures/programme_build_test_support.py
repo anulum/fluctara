@@ -294,7 +294,7 @@ def create_programme_build_fixture(
             ],
             "safety_evidence": [
                 {
-                    "policy_id": "CO1-GOV-006",
+                    "policy_id": "multimodal-safety-policy",
                     "policy_version": "2026-07-30",
                     "evidence_sha256": "6" * 64,
                     "rule_ids": ["SAFE-CMP-001", "SAFE-CMP-008"],

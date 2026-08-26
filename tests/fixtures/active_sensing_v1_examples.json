@@ -5,7 +5,7 @@
     "protocol_id": "active.ppg",
     "protocol_version": "1.0.0",
     "ir_id": "ir.active.ppg.1",
-    "ir_sha256": "sha256:a0b620d75756c74ce9e82ebf89d0de3fefc108b6bbbdb48157cec8a33899e798",
+    "ir_sha256": "sha256:445ac24a5f2b82de5e6d80f7d0d528e332dd3780f98aa62ac71366de7994c8e7",
     "capability_descriptor_id": "device.active.1",
     "capability_revision": 3,
     "platform": {
@@ -88,8 +88,8 @@
     "schema": "fluctara.active-sensing-admission-result.v1",
     "status": "accepted",
     "plan_id": "active.plan.1",
-    "plan_sha256": "sha256:a5746c906863092c4173ca222a7eccf160ab41d07dd587ff3111ec8ba7172821",
-    "admission_id": "admission.98135df8739393dc38270980cef58d2b",
+    "plan_sha256": "sha256:232eb5f08eaf2a9561ac9911dcbe55412d4a65ddde4f187c75597a58e4c16a18",
+    "admission_id": "admission.71876d4c008a7232a31016710e22cea5",
     "accepted_binding_ids": ["binding.optical.ppg"],
     "rejections": [],
     "fallback_mode": "reject"
@@ -98,7 +98,7 @@
     "schema": "fluctara.active-sensing-admission-result.v1",
     "status": "rejected",
     "plan_id": "active.plan.1",
-    "plan_sha256": "sha256:a5746c906863092c4173ca222a7eccf160ab41d07dd587ff3111ec8ba7172821",
+    "plan_sha256": "sha256:232eb5f08eaf2a9561ac9911dcbe55412d4a65ddde4f187c75597a58e4c16a18",
     "admission_id": null,
     "accepted_binding_ids": [],
     "rejections": [
@@ -113,12 +113,12 @@
   "observation": {
     "schema": "fluctara.active-sensing-observation.v1",
     "observation_id": "observation.active.ppg.1",
-    "admission_id": "admission.98135df8739393dc38270980cef58d2b",
-    "admission_sha256": "sha256:dbeda3a0b0797bd9eedae07b472dbd138421d38aaff9dc9f7551feeb9d7a3631",
+    "admission_id": "admission.71876d4c008a7232a31016710e22cea5",
+    "admission_sha256": "sha256:19253ebc4f555ef5bafce0e97da41f83c7f853cbe96d906f90d33effa25a5106",
     "plan_id": "active.plan.1",
-    "plan_sha256": "sha256:a5746c906863092c4173ca222a7eccf160ab41d07dd587ff3111ec8ba7172821",
+    "plan_sha256": "sha256:232eb5f08eaf2a9561ac9911dcbe55412d4a65ddde4f187c75597a58e4c16a18",
     "delivery_receipt_id": "receipt.active.ppg.1",
-    "delivery_receipt_sha256": "sha256:d5e902305c76e63b507ad2330f521b5a6c683882c8e6cc91604bbe989f7034a7",
+    "delivery_receipt_sha256": "sha256:aa185c4561407644badbc40417e1075ab423a074fe4bf769747a8082f59144f8",
     "channel_evidence": [
       {
         "channel_id": "active.optical",
@@ -187,7 +187,7 @@
     "policy_refs": [
       {
         "reference_id": "safety.active.1",
-        "policy_id": "CO1-GOV-006",
+        "policy_id": "multimodal-safety-policy",
         "policy_version": "2026-08-26",
         "policy_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
         "rule_ids": ["SAFE-CMP-008", "SAFE-CMP-009"]
@@ -354,7 +354,7 @@
     "schema": "fluctara.delivery-receipt.v1",
     "receipt_id": "receipt.active.ppg.1",
     "ir_id": "ir.active.ppg.1",
-    "ir_digest": "sha256:a0b620d75756c74ce9e82ebf89d0de3fefc108b6bbbdb48157cec8a33899e798",
+    "ir_digest": "sha256:445ac24a5f2b82de5e6d80f7d0d528e332dd3780f98aa62ac71366de7994c8e7",
     "expected_channel_ids": ["active.optical"],
     "events": [
       {

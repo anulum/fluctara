@@ -600,7 +600,7 @@ mod tests {
         package.validate().unwrap();
         assert_eq!(
             protocol_package_digest(&package.body).unwrap(),
-            "4c20cea63df40998da7c9f6a6c8246881b4038dfc6cd71cf546bde155afb2930"
+            "88e7bd723bbbd29b5dee4fc4bcad6077f44a9ce79a374f226d1f8a10c3f21708"
         );
 
         let legacy: LegacyProtocolPackageV0 =
@@ -621,7 +621,7 @@ mod tests {
         request.validate().unwrap();
         assert_eq!(
             request.inputs_sha256().unwrap(),
-            "9ede0636ede1566aa9a1c88f94dba77618376bc7952100d51b922e33c0733f95"
+            "6d5c0f50a9fd89fbb0cbb1f7632d5dd6da8c9f9333ad85e596fe9b6273d63091"
         );
 
         let mut unsafe_package: ProtocolPackageV1 =

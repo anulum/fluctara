@@ -19,7 +19,7 @@
     "policy_refs": [
       {
         "reference_id": "safety-v1",
-        "policy_id": "CO1-GOV-006",
+        "policy_id": "multimodal-safety-policy",
         "policy_version": "2026-07-30",
         "policy_digest": "sha256:1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
         "rule_ids": [
@@ -172,12 +172,12 @@
       "compiler_id": "fluctara-intervention-compiler",
       "compiler_version": "1.0.0",
       "configuration_digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-      "source_intent_digest": "sha256:64f2e5c86052d952de0d13dbd20bae45c45ab36509a1fab1a2840bd9b5c3833b"
+      "source_intent_digest": "sha256:bf18a036219500c29d04bae480a0363dc044ce959af7f056aa6e2ff1609174be"
     },
     "policy_refs": [
       {
         "reference_id": "safety-v1",
-        "policy_id": "CO1-GOV-006",
+        "policy_id": "multimodal-safety-policy",
         "policy_version": "2026-07-30",
         "policy_digest": "sha256:1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
         "rule_ids": [
