@@ -71,9 +71,12 @@ Crate Map
      - Generative AI integration: ONNX local LLM runtime, cognitive
        coach backend, tokenisation helpers.
    * - ``fluctara-python``
-     - PyO3 bindings: exposes all crate functions to Python via
-       ``maturin``. This is the only crate with I/O — it handles the
-       Python ↔ Rust serialisation boundary.
+     - PyO3 bindings: exposes selected crate functions to Python via
+       ``maturin``. A narrow top-level initializer delegates registration to
+       cohesive engine, physics, audio, signal/control, protocol,
+       intelligence, scientific/analytics, and sonification modules. This is
+       the only crate with I/O — it handles the Python ↔ Rust serialisation
+       boundary.
 
 Dependency Graph
 -----------------
@@ -127,8 +130,10 @@ The Rust extension is built with ``maturin``:
    # Build wheel for distribution
    maturin build --release
 
-The resulting Python extension module is importable as
-``fluctara._fluctara_rs`` (or via the facade modules that wrap it).
+The resulting Python extension module is importable as ``fluctara_engine``
+(or via the Python facade modules that wrap it). Its Python-visible export
+inventory is frozen by the native parity test so domain ownership changes
+cannot silently remove or add symbols.
 
 Testing
 --------

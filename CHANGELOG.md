@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — PyO3 binding ownership decomposition (2026-08-26)
+- Replaced the 3,358-line compiled-extension GODFILE with a 67-line top-level
+  initializer and cohesive engine, physics, audio, signal/control, protocol,
+  intelligence, and scientific/analytics binding modules.
+- Preserved the exact 122-name Python-visible export inventory and kept each
+  domain's registration beside its implementation; no numerical or API
+  contract changed.
+
 ### Added — Provenance-preserving COSMIC sonification compiler (2026-08-26)
 - Added a Rust-owned, Python-mirrored phase-continuous sinusoidal renderer and
   authenticated compiler API for bounded, versioned datasets with embedded
