@@ -104,3 +104,84 @@ Python API
 
 .. automodule:: fluctara.api.v1.programmes
    :members:
+
+Programme Passport and Reproducible Candidate Build
+---------------------------------------------------
+
+The catalogue describes product identity and lifecycle. A programme passport
+binds one exact catalogue version to its protocol compilation, build recipe,
+source provenance, calibration assumptions, expected asset bytes, claim and
+qualification snapshots, rights evidence, safety-policy evidence, and
+limitations. Its ``passport_sha256`` authenticates that semantic body. The
+schema and signature wrapper are deliberately outside that digest so the same
+programme identity can be transported and signed without changing its content
+address.
+
+The offline builder then observes real files and creates a second immutable
+envelope, ``fluctara.programme-build-manifest.v1``. Its
+``build_manifest_sha256`` binds the passport, exact output inventory,
+reproducibility receipt, commercial-audio release receipts, required gate
+evidence, and derived public projection. This second digest avoids a circular
+manifest hash. Every successful output remains
+``candidate_not_published``: building does not publish, sell, deploy, upload,
+or create provider products.
+
+Reproducibility is stated in one of two truthful modes:
+
+* ``deterministic_rebuild`` requires two independently supplied roots whose
+  complete output inventories are byte-identical.
+* ``retained_nondeterministic_source`` records the exact retained source IDs
+  and a reason; it cannot claim a confirmation rebuild.
+
+The builder rejects missing, changed, escaping, or symlinked inputs; mismatched
+release evidence; missing or failed mandatory gates; unexpected candidate
+files; and existing destinations. It writes into a temporary directory,
+atomically renames the completed candidate, and immediately verifies every
+byte and receipt.
+
+Offline CLI
+~~~~~~~~~~~
+
+The command has no database or provider mutation route. Inputs are local
+evidence files and directories only:
+
+.. code-block:: bash
+
+   PYTHONPATH=src python tools/programme_build.py build \
+     --build-id build.alpha-focus.1 \
+     --built-at 2026-08-26T00:00:00+00:00 \
+     --passport evidence/programme-passport.json \
+     --primary-root evidence/build-primary \
+     --confirmation-root evidence/build-confirmation \
+     --release-root evidence/audio-release-candidates \
+     --gates evidence/build-gates.json \
+     --output-root evidence/programme-candidates
+
+Use ``verify --candidate PATH`` to revalidate a candidate and
+``project-public --candidate PATH`` to emit only the derived public-safe
+projection. The machine-readable Draft 2020-12 contract is
+``schemas/fluctara.programme-passport.v1.schema.json``.
+
+Audiovisual and YouTube Boundary
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A public video can identify a FLUCTARA visualization as decorative,
+explanatory, cymatics, or rhythmic visual stimulus. YouTube is accepted only
+as a ``platform_transcoded_preview`` target: platform output is not the exact
+commercial master and must never be presented as authenticated product bytes.
+The passport retains the hash of the exact upload master so the source remains
+auditable even though the platform transcodes it.
+
+Cymatics content must state whether imagery is a physical measurement, a
+simulation, or an artistic render. A rhythmic visual stimulus additionally
+requires a hash-bound visual-dose receipt and a static or non-flicker
+alternative. Spoken audiovisual content requires both caption and transcript
+assets. These records preserve provenance and accessibility boundaries; they
+do not establish display calibration, photosafety, efficacy, publication
+approval, or human-subject qualification.
+
+.. automodule:: fluctara.contracts.programme_passport
+   :members:
+
+.. automodule:: fluctara.programmes.build
+   :members:

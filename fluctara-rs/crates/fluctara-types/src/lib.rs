@@ -9,7 +9,7 @@
 //! Shared actuation, delivery, configuration, error, score, frame, and time contracts.
 //!
 //! [`actuation`], [`capability`], [`delivery`], [`evidence_graph`], [`frame`],
-//! [`protocol_package`], [`qualification`], and [`time`] define versioned
+//! [`programme_passport`], [`protocol_package`], [`qualification`], and [`time`] define versioned
 //! interchange data; the
 //! older score/session types remain compatibility contracts for the text engine.
 //! Validation enforces structural invariants, bounds, finite values, declared
@@ -39,6 +39,8 @@ pub mod error;
 pub mod evidence_graph;
 /// Canonical interoperable signal, event, and feature frame contracts.
 pub mod frame;
+/// Content-addressed programme passports and completed build manifests.
+pub mod programme_passport;
 /// Versioned protocol packages and deterministic compilation records.
 pub mod protocol_package;
 /// Versioned device, measure, actuator, and setup qualification contracts.

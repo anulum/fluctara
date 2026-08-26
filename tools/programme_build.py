@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Programme Build CLI
+"""Build, verify or project one content-addressed programme candidate."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from fluctara.contracts.programme_passport import (
+    BuildGateResult,
+    ProgrammePassportV1,
+    canonical_programme_build_json,
+)
+from fluctara.programmes.build import build_programme_candidate, load_programme_candidate
+
+
+def _json_object(path: Path) -> dict[str, Any]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    return value
+
+
+def _passport(path: Path) -> ProgrammePassportV1:
+    return ProgrammePassportV1.model_validate(_json_object(path))
+
+
+def _gates(path: Path) -> tuple[BuildGateResult, ...]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, list):
+        raise ValueError("gate results must be a JSON array")
+    return tuple(BuildGateResult.model_validate(item) for item in value)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the offline programme-build lifecycle."""
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    build = commands.add_parser("build")
+    build.add_argument("--build-id", required=True)
+    build.add_argument("--built-at", required=True)
+    build.add_argument("--passport", type=Path, required=True)
+    build.add_argument("--primary-root", type=Path, required=True)
+    build.add_argument("--confirmation-root", type=Path)
+    build.add_argument("--release-root", type=Path, required=True)
+    build.add_argument("--gates", type=Path, required=True)
+    build.add_argument("--output-root", type=Path, required=True)
+    build.add_argument("--previous-build-manifest-sha256")
+    verify = commands.add_parser("verify")
+    verify.add_argument("--candidate", type=Path, required=True)
+    project = commands.add_parser("project-public")
+    project.add_argument("--candidate", type=Path, required=True)
+    args = parser.parse_args(argv)
+
+    if args.command == "build":
+        candidate = build_programme_candidate(
+            build_id=args.build_id,
+            built_at=datetime.fromisoformat(args.built_at),
+            passport=_passport(args.passport),
+            primary_root=args.primary_root,
+            confirmation_root=args.confirmation_root,
+            release_root=args.release_root,
+            gate_results=_gates(args.gates),
+            output_root=args.output_root,
+            previous_build_manifest_sha256=args.previous_build_manifest_sha256,
+        )
+        result = load_programme_candidate(candidate)
+        print(canonical_programme_build_json(result))
+    elif args.command == "verify":
+        result = load_programme_candidate(args.candidate)
+        print(canonical_programme_build_json(result))
+    else:
+        result = load_programme_candidate(args.candidate)
+        print(canonical_programme_build_json(result.public_projection))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

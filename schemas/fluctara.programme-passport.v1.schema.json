@@ -1,0 +1,1821 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.anulum.li/schemas/fluctara.programme-passport.v1.schema.json",
+  "title": "FLUCTARA Programme Passport and Build Contracts v1",
+  "description": "Closed programme passport, derived public projection, reproducibility receipt, and candidate build manifest. A valid record is evidence only and grants no publication, sale, safety, efficacy, certification, or regulatory authority.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ProgrammePassportV1"
+    },
+    {
+      "$ref": "#/$defs/ProgrammePassportPublicV1"
+    },
+    {
+      "$ref": "#/$defs/ReproducibilityReceipt"
+    },
+    {
+      "$ref": "#/$defs/ProgrammeBuildManifestV1"
+    }
+  ],
+  "x-fluctara-boundaries": {
+    "youtube": "platform-transcoded preview only; never exact product bytes",
+    "rhythmic_visual_stimulus": "requires visual-dose evidence and a static alternative",
+    "cymatics": "must identify physical measurement, simulation, or artistic render",
+    "build_state": "candidate_not_published"
+  },
+  "$defs": {
+    "BuildGateResult": {
+      "additionalProperties": false,
+      "description": "Hash-bound result of one programme release-policy gate.",
+      "properties": {
+        "gate_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Gate Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/BuildGateStatus"
+        },
+        "evidence_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Sha256"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
+        }
+      },
+      "required": [
+        "gate_id",
+        "status"
+      ],
+      "title": "BuildGateResult",
+      "type": "object"
+    },
+    "BuildGateStatus": {
+      "description": "Result of one release-policy gate at build time.",
+      "enum": [
+        "pass",
+        "fail",
+        "blocked",
+        "not_applicable_with_proof"
+      ],
+      "title": "BuildGateStatus",
+      "type": "string"
+    },
+    "BuildOutput": {
+      "additionalProperties": false,
+      "description": "Observed bytes for one expected passport asset.",
+      "properties": {
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "filename": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "artifact_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Sha256",
+          "type": "string"
+        },
+        "byte_length": {
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "asset_id",
+        "filename",
+        "artifact_sha256",
+        "byte_length"
+      ],
+      "title": "BuildOutput",
+      "type": "object"
+    },
+    "BuildRecipe": {
+      "additionalProperties": false,
+      "description": "Declarative build identity; it never contains an executable command.",
+      "properties": {
+        "builder_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Builder Id",
+          "type": "string"
+        },
+        "builder_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Builder Version",
+          "type": "string"
+        },
+        "repository_commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Repository Commit",
+          "type": "string"
+        },
+        "repository_tree": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Repository Tree",
+          "type": "string"
+        },
+        "dependency_lock_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dependency Lock Sha256",
+          "type": "string"
+        },
+        "environment_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Environment Sha256",
+          "type": "string"
+        },
+        "configuration_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Configuration Sha256",
+          "type": "string"
+        },
+        "seeds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SeedRecord"
+          },
+          "maxItems": 128,
+          "title": "Seeds",
+          "type": "array"
+        },
+        "calibrations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CalibrationAssumption"
+          },
+          "maxItems": 128,
+          "title": "Calibrations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "builder_id",
+        "builder_version",
+        "repository_commit",
+        "repository_tree",
+        "dependency_lock_sha256",
+        "environment_sha256",
+        "configuration_sha256"
+      ],
+      "title": "BuildRecipe",
+      "type": "object"
+    },
+    "CalibrationAssumption": {
+      "additionalProperties": false,
+      "description": "Hash-bound calibration assumption and its authority.",
+      "properties": {
+        "calibration_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Calibration Id",
+          "type": "string"
+        },
+        "quantity_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Quantity Id",
+          "type": "string"
+        },
+        "unit_ucum": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Unit Ucum",
+          "type": "string"
+        },
+        "authority": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Authority",
+          "type": "string"
+        },
+        "evidence_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "calibration_id",
+        "quantity_id",
+        "unit_ucum",
+        "authority",
+        "evidence_sha256"
+      ],
+      "title": "CalibrationAssumption",
+      "type": "object"
+    },
+    "ClaimLifecycle": {
+      "description": "Bounded evidence-claim lifecycle snapshot.",
+      "enum": [
+        "draft",
+        "supported",
+        "limited",
+        "contradicted",
+        "withdrawn",
+        "expired"
+      ],
+      "title": "ClaimLifecycle",
+      "type": "string"
+    },
+    "ClaimStateReference": {
+      "additionalProperties": false,
+      "description": "Exact evidence-graph claim-state snapshot without status promotion.",
+      "properties": {
+        "claim_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ClaimLifecycle"
+        },
+        "evidence_graph_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Evidence Graph Id",
+          "type": "string"
+        },
+        "evidence_graph_revision": {
+          "minimum": 1,
+          "title": "Evidence Graph Revision",
+          "type": "integer"
+        },
+        "evidence_graph_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Graph Sha256",
+          "type": "string"
+        },
+        "claim_object_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Claim Object Sha256",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        }
+      },
+      "required": [
+        "claim_id",
+        "status",
+        "evidence_graph_id",
+        "evidence_graph_revision",
+        "evidence_graph_sha256",
+        "claim_object_sha256"
+      ],
+      "title": "ClaimStateReference",
+      "type": "object"
+    },
+    "CymaticsSourceClass": {
+      "description": "Provenance class for cymatics imagery.",
+      "enum": [
+        "measured_physical",
+        "simulated",
+        "artistic_render"
+      ],
+      "title": "CymaticsSourceClass",
+      "type": "string"
+    },
+    "DeliveryClass": {
+      "description": "Whether bytes are exact deliverables or platform-transcoded previews.",
+      "enum": [
+        "exact_download",
+        "platform_transcoded_preview",
+        "internal_evidence"
+      ],
+      "title": "DeliveryClass",
+      "type": "string"
+    },
+    "DetachedSignature": {
+      "additionalProperties": false,
+      "description": "Verifiable Ed25519 signature over one SHA-256 artifact digest.",
+      "properties": {
+        "algorithm": {
+          "const": "ed25519",
+          "default": "ed25519",
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "key_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Key Id",
+          "type": "string"
+        },
+        "public_key_b64": {
+          "maxLength": 44,
+          "minLength": 44,
+          "title": "Public Key B64",
+          "type": "string"
+        },
+        "signature_b64": {
+          "maxLength": 88,
+          "minLength": 88,
+          "title": "Signature B64",
+          "type": "string"
+        },
+        "signed_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Signed Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key_id",
+        "public_key_b64",
+        "signature_b64",
+        "signed_sha256"
+      ],
+      "title": "DetachedSignature",
+      "type": "object"
+    },
+    "ProgrammeAssetRole": {
+      "description": "Role of one exact build asset.",
+      "enum": [
+        "source_material",
+        "commercial_audio",
+        "preview_audio",
+        "preview_video",
+        "explanatory_visualisation",
+        "cymatics_video",
+        "artwork",
+        "thumbnail",
+        "captions",
+        "transcript",
+        "document"
+      ],
+      "title": "ProgrammeAssetRole",
+      "type": "string"
+    },
+    "ProgrammeBuildAsset": {
+      "additionalProperties": false,
+      "description": "One expected source, deliverable or presentation artifact.",
+      "properties": {
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ProgrammeAssetRole"
+        },
+        "filename": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "media_type": {
+          "maxLength": 128,
+          "minLength": 3,
+          "title": "Media Type",
+          "type": "string"
+        },
+        "artifact_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Sha256",
+          "type": "string"
+        },
+        "byte_length": {
+          "maximum": 17592186044416,
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        },
+        "delivery_class": {
+          "$ref": "#/$defs/DeliveryClass"
+        },
+        "source_asset_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Source Asset Ids",
+          "type": "array"
+        },
+        "rights_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Rights Ids",
+          "type": "array"
+        },
+        "codec": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Codec"
+        },
+        "container": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Container"
+        },
+        "sample_rate_hz": {
+          "anyOf": [
+            {
+              "maximum": 768000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Rate Hz"
+        },
+        "bit_depth": {
+          "anyOf": [
+            {
+              "maximum": 64,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bit Depth"
+        },
+        "frame_count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Count"
+        },
+        "duration_ns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ns"
+        },
+        "channel_order": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Channel Order",
+          "type": "array"
+        },
+        "pixel_width": {
+          "anyOf": [
+            {
+              "maximum": 32768,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pixel Width"
+        },
+        "pixel_height": {
+          "anyOf": [
+            {
+              "maximum": 32768,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pixel Height"
+        },
+        "frame_rate_numerator": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Rate Numerator"
+        },
+        "frame_rate_denominator": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Rate Denominator"
+        },
+        "publication_targets": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Publication Targets",
+          "type": "array"
+        },
+        "visual_intent": {
+          "$ref": "#/$defs/VisualIntent",
+          "default": "none"
+        },
+        "visual_dose_receipt_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visual Dose Receipt Sha256"
+        },
+        "static_alternative_asset_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Static Alternative Asset Id"
+        },
+        "cymatics_source_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CymaticsSourceClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "spoken_content": {
+          "default": false,
+          "title": "Spoken Content",
+          "type": "boolean"
+        },
+        "caption_asset_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Caption Asset Id"
+        },
+        "transcript_asset_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transcript Asset Id"
+        },
+        "release_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Id"
+        }
+      },
+      "required": [
+        "asset_id",
+        "role",
+        "filename",
+        "media_type",
+        "artifact_sha256",
+        "byte_length",
+        "delivery_class",
+        "rights_ids"
+      ],
+      "title": "ProgrammeBuildAsset",
+      "type": "object"
+    },
+    "ProgrammeBuildManifestV1": {
+      "additionalProperties": false,
+      "description": "Completed build envelope binding passport, receipts and exact bytes.",
+      "properties": {
+        "schema": {
+          "const": "fluctara.programme-build-manifest.v1",
+          "default": "fluctara.programme-build-manifest.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "build_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Build Id",
+          "type": "string"
+        },
+        "build_state": {
+          "const": "candidate_not_published",
+          "default": "candidate_not_published",
+          "title": "Build State",
+          "type": "string"
+        },
+        "built_at": {
+          "format": "date-time",
+          "title": "Built At",
+          "type": "string"
+        },
+        "passport": {
+          "$ref": "#/$defs/ProgrammePassportV1"
+        },
+        "outputs": {
+          "items": {
+            "$ref": "#/$defs/BuildOutput"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
+        "reproducibility": {
+          "$ref": "#/$defs/ReproducibilityReceipt"
+        },
+        "release_evidence": {
+          "items": {
+            "$ref": "#/$defs/ReleaseEvidenceReference"
+          },
+          "title": "Release Evidence",
+          "type": "array"
+        },
+        "gate_results": {
+          "items": {
+            "$ref": "#/$defs/BuildGateResult"
+          },
+          "title": "Gate Results",
+          "type": "array"
+        },
+        "public_projection": {
+          "$ref": "#/$defs/ProgrammePassportPublicV1"
+        },
+        "previous_build_manifest_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Build Manifest Sha256"
+        },
+        "authority": {
+          "default": "build evidence only; not publication, sale, calibrated platform delivery, hearing safety, visual safety, efficacy, certification, or regulatory approval",
+          "title": "Authority",
+          "type": "string"
+        },
+        "build_manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Build Manifest Sha256",
+          "type": "string"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DetachedSignature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "build_id",
+        "built_at",
+        "passport",
+        "outputs",
+        "reproducibility",
+        "release_evidence",
+        "gate_results",
+        "public_projection",
+        "build_manifest_sha256"
+      ],
+      "title": "ProgrammeBuildManifestV1",
+      "type": "object"
+    },
+    "ProgrammeLifecycleSnapshot": {
+      "description": "Lifecycle state copied from one exact catalogue version.",
+      "enum": [
+        "draft",
+        "active",
+        "withdrawn",
+        "superseded"
+      ],
+      "title": "ProgrammeLifecycleSnapshot",
+      "type": "string"
+    },
+    "ProgrammePassportPublicV1": {
+      "additionalProperties": false,
+      "description": "Derived publication-safe projection; publication still needs approval.",
+      "properties": {
+        "schema": {
+          "const": "fluctara.programme-passport-public.v1",
+          "default": "fluctara.programme-passport-public.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "programme_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Programme Id",
+          "type": "string"
+        },
+        "programme_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Programme Version",
+          "type": "string"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/ProgrammeLifecycleSnapshot"
+        },
+        "passport_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Passport Sha256",
+          "type": "string"
+        },
+        "supersedes_passport_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes Passport Sha256"
+        },
+        "assets": {
+          "items": {
+            "$ref": "#/$defs/PublicProgrammeAsset"
+          },
+          "title": "Assets",
+          "type": "array"
+        },
+        "claim_states": {
+          "items": {
+            "$ref": "#/$defs/PublicClaimState"
+          },
+          "title": "Claim States",
+          "type": "array"
+        },
+        "qualifications": {
+          "items": {
+            "$ref": "#/$defs/PublicQualificationState"
+          },
+          "title": "Qualifications",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "authority": {
+          "const": "public-safe build facts only; not publication, safety, efficacy, or certification",
+          "default": "public-safe build facts only; not publication, safety, efficacy, or certification",
+          "title": "Authority",
+          "type": "string"
+        },
+        "public_projection_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Public Projection Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "programme_id",
+        "programme_version",
+        "lifecycle",
+        "passport_sha256",
+        "assets",
+        "claim_states",
+        "qualifications",
+        "limitations",
+        "public_projection_sha256"
+      ],
+      "title": "ProgrammePassportPublicV1",
+      "type": "object"
+    },
+    "ProgrammePassportV1": {
+      "additionalProperties": false,
+      "description": "Immutable semantic identity of one exact programme build recipe.",
+      "properties": {
+        "schema": {
+          "const": "fluctara.programme-passport.v1",
+          "default": "fluctara.programme-passport.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "passport_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Passport Id",
+          "type": "string"
+        },
+        "programme_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Programme Id",
+          "type": "string"
+        },
+        "programme_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Programme Version",
+          "type": "string"
+        },
+        "catalogue_content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Catalogue Content Sha256",
+          "type": "string"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/ProgrammeLifecycleSnapshot"
+        },
+        "supersedes_passport_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes Passport Sha256"
+        },
+        "reproducibility_mode": {
+          "$ref": "#/$defs/ReproducibilityMode"
+        },
+        "nondeterminism_reason": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nondeterminism Reason"
+        },
+        "protocol": {
+          "$ref": "#/$defs/ProtocolBuildReference"
+        },
+        "recipe": {
+          "$ref": "#/$defs/BuildRecipe"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/SourceRecord"
+          },
+          "maxItems": 512,
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        },
+        "mastering_plan_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Mastering Plan Sha256",
+          "type": "string"
+        },
+        "quality_profile_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Quality Profile Sha256",
+          "type": "string"
+        },
+        "release_policy_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Release Policy Sha256",
+          "type": "string"
+        },
+        "assets": {
+          "items": {
+            "$ref": "#/$defs/ProgrammeBuildAsset"
+          },
+          "maxItems": 1024,
+          "minItems": 1,
+          "title": "Assets",
+          "type": "array"
+        },
+        "claim_states": {
+          "items": {
+            "$ref": "#/$defs/ClaimStateReference"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Claim States",
+          "type": "array"
+        },
+        "qualifications": {
+          "items": {
+            "$ref": "#/$defs/QualificationStateReference"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Qualifications",
+          "type": "array"
+        },
+        "rights": {
+          "items": {
+            "$ref": "#/$defs/RightsReference"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Rights",
+          "type": "array"
+        },
+        "safety_evidence": {
+          "items": {
+            "$ref": "#/$defs/SafetyEvidenceReference"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Safety Evidence",
+          "type": "array"
+        },
+        "accessibility_statement_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Accessibility Statement Sha256",
+          "type": "string"
+        },
+        "support_policy_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Support Policy Sha256",
+          "type": "string"
+        },
+        "rollback_policy_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Rollback Policy Sha256",
+          "type": "string"
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "passport_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Passport Sha256",
+          "type": "string"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DetachedSignature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "passport_id",
+        "programme_id",
+        "programme_version",
+        "catalogue_content_sha256",
+        "lifecycle",
+        "reproducibility_mode",
+        "protocol",
+        "recipe",
+        "sources",
+        "mastering_plan_sha256",
+        "quality_profile_sha256",
+        "release_policy_sha256",
+        "assets",
+        "claim_states",
+        "qualifications",
+        "rights",
+        "safety_evidence",
+        "accessibility_statement_sha256",
+        "support_policy_sha256",
+        "rollback_policy_sha256",
+        "passport_sha256"
+      ],
+      "title": "ProgrammePassportV1",
+      "type": "object"
+    },
+    "ProtocolBuildReference": {
+      "additionalProperties": false,
+      "description": "Exact protocol package and compilation-result identity.",
+      "properties": {
+        "package_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Package Id",
+          "type": "string"
+        },
+        "package_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Package Version",
+          "type": "string"
+        },
+        "package_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Package Sha256",
+          "type": "string"
+        },
+        "compilation_inputs_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Compilation Inputs Sha256",
+          "type": "string"
+        },
+        "ir_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Ir Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "package_id",
+        "package_version",
+        "package_sha256",
+        "compilation_inputs_sha256",
+        "ir_sha256"
+      ],
+      "title": "ProtocolBuildReference",
+      "type": "object"
+    },
+    "PublicClaimState": {
+      "additionalProperties": false,
+      "description": "Public-safe claim identity, status and expiry.",
+      "properties": {
+        "claim_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ClaimLifecycle"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        }
+      },
+      "required": [
+        "claim_id",
+        "status"
+      ],
+      "title": "PublicClaimState",
+      "type": "object"
+    },
+    "PublicProgrammeAsset": {
+      "additionalProperties": false,
+      "description": "Public-safe exact asset facts and platform delivery limitation.",
+      "properties": {
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ProgrammeAssetRole"
+        },
+        "filename": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "artifact_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Sha256",
+          "type": "string"
+        },
+        "byte_length": {
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        },
+        "delivery_class": {
+          "$ref": "#/$defs/DeliveryClass"
+        },
+        "codec": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Codec"
+        },
+        "container": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Container"
+        },
+        "duration_ns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ns"
+        },
+        "channel_order": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "title": "Channel Order",
+          "type": "array"
+        },
+        "publication_targets": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "title": "Publication Targets",
+          "type": "array"
+        },
+        "visual_intent": {
+          "$ref": "#/$defs/VisualIntent",
+          "default": "none"
+        },
+        "cymatics_source_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CymaticsSourceClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "platform_boundary": {
+          "const": "exact_bytes_or_platform_transcoded_preview_not_calibrated_delivery",
+          "default": "exact_bytes_or_platform_transcoded_preview_not_calibrated_delivery",
+          "title": "Platform Boundary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "role",
+        "filename",
+        "media_type",
+        "artifact_sha256",
+        "byte_length",
+        "delivery_class"
+      ],
+      "title": "PublicProgrammeAsset",
+      "type": "object"
+    },
+    "PublicQualificationState": {
+      "additionalProperties": false,
+      "description": "Public-safe qualification identity, status and limitations.",
+      "properties": {
+        "qualification_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Qualification Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/QualificationStatus"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "qualification_id",
+        "version",
+        "status"
+      ],
+      "title": "PublicQualificationState",
+      "type": "object"
+    },
+    "QualificationStateReference": {
+      "additionalProperties": false,
+      "description": "Exact qualification-claim snapshot and retained limitations.",
+      "properties": {
+        "qualification_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Qualification Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/QualificationStatus"
+        },
+        "claim_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Claim Sha256",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "qualification_id",
+        "version",
+        "status",
+        "claim_sha256"
+      ],
+      "title": "QualificationStateReference",
+      "type": "object"
+    },
+    "QualificationStatus": {
+      "description": "Lifecycle status of one exact qualification tuple.",
+      "enum": [
+        "draft",
+        "under_review",
+        "qualified",
+        "limited",
+        "suspended",
+        "rejected",
+        "revoked",
+        "expired"
+      ],
+      "title": "QualificationStatus",
+      "type": "string"
+    },
+    "ReleaseEvidenceReference": {
+      "additionalProperties": false,
+      "description": "Verified commercial-audio release receipt stored with the build.",
+      "properties": {
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "release_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Release Id",
+          "type": "string"
+        },
+        "passport_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Passport Sha256",
+          "type": "string"
+        },
+        "receipt_filename": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Receipt Filename",
+          "type": "string"
+        },
+        "release_receipt_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Release Receipt Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "release_id",
+        "passport_sha256",
+        "receipt_filename",
+        "release_receipt_sha256"
+      ],
+      "title": "ReleaseEvidenceReference",
+      "type": "object"
+    },
+    "ReproducibilityMode": {
+      "description": "Truthful source regeneration classification.",
+      "enum": [
+        "deterministic_rebuild",
+        "retained_nondeterministic_source"
+      ],
+      "title": "ReproducibilityMode",
+      "type": "string"
+    },
+    "ReproducibilityReceipt": {
+      "additionalProperties": false,
+      "description": "Observed deterministic rebuild or retained-source custody evidence.",
+      "properties": {
+        "schema": {
+          "const": "fluctara.programme-reproducibility-receipt.v1",
+          "default": "fluctara.programme-reproducibility-receipt.v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/ReproducibilityMode"
+        },
+        "primary_inventory_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Primary Inventory Sha256",
+          "type": "string"
+        },
+        "confirmation_inventory_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirmation Inventory Sha256"
+        },
+        "retained_source_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 512,
+          "title": "Retained Source Ids",
+          "type": "array"
+        },
+        "receipt_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Receipt Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "primary_inventory_sha256",
+        "receipt_sha256"
+      ],
+      "title": "ReproducibilityReceipt",
+      "type": "object"
+    },
+    "RightsReference": {
+      "additionalProperties": false,
+      "description": "Exact rights evidence and bounded customer-use conclusion.",
+      "properties": {
+        "rights_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Rights Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/RightsStatus"
+        },
+        "evidence_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Sha256",
+          "type": "string"
+        },
+        "territories": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Territories",
+          "type": "array"
+        },
+        "customer_use_policy_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Customer Use Policy Sha256",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        }
+      },
+      "required": [
+        "rights_id",
+        "status",
+        "evidence_sha256",
+        "territories",
+        "customer_use_policy_sha256"
+      ],
+      "title": "RightsReference",
+      "type": "object"
+    },
+    "RightsStatus": {
+      "description": "Commercial-use conclusion for one rights record.",
+      "enum": [
+        "concluded_commercial_use",
+        "restricted",
+        "expired",
+        "missing"
+      ],
+      "title": "RightsStatus",
+      "type": "string"
+    },
+    "SafetyEvidenceReference": {
+      "additionalProperties": false,
+      "description": "Exact safety or release-policy evidence artifact.",
+      "properties": {
+        "policy_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "policy_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "evidence_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Sha256",
+          "type": "string"
+        },
+        "rule_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Rule Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "policy_id",
+        "policy_version",
+        "evidence_sha256",
+        "rule_ids"
+      ],
+      "title": "SafetyEvidenceReference",
+      "type": "object"
+    },
+    "SeedRecord": {
+      "additionalProperties": false,
+      "description": "Named deterministic seed without implied secrecy.",
+      "properties": {
+        "seed_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Seed Id",
+          "type": "string"
+        },
+        "algorithm": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed_id",
+        "algorithm",
+        "value"
+      ],
+      "title": "SeedRecord",
+      "type": "object"
+    },
+    "SourceRecord": {
+      "additionalProperties": false,
+      "description": "Immutable source custody mapped to one passport asset.",
+      "properties": {
+        "source_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "source_class": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Source Class",
+          "type": "string"
+        },
+        "provenance_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Provenance Sha256",
+          "type": "string"
+        },
+        "licence_evidence_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Licence Evidence Sha256",
+          "type": "string"
+        },
+        "retained": {
+          "title": "Retained",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_id",
+        "asset_id",
+        "source_class",
+        "provenance_sha256",
+        "licence_evidence_sha256",
+        "retained"
+      ],
+      "title": "SourceRecord",
+      "type": "object"
+    },
+    "VisualIntent": {
+      "description": "Declared purpose of time-varying visual content.",
+      "enum": [
+        "none",
+        "decorative_non_rhythmic",
+        "explanatory_visualisation",
+        "cymatics_demonstration",
+        "rhythmic_visual_stimulus"
+      ],
+      "title": "VisualIntent",
+      "type": "string"
+    }
+  }
+}

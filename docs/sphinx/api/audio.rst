@@ -206,5 +206,11 @@ The gate records objective digital-signal evidence only. It does not establish
 listening acceptance, audibility, sound pressure at the ear, hearing safety,
 efficacy, EBU conformance, publication approval, or sale authority.
 
+For a complete sellable-file candidate, the audio receipt is embedded by
+:doc:`programmes` into a programme build manifest and must bind the same
+``programme_id``, version, asset, release ID, passport hash, and exact master
+bytes. Public YouTube or audiovisual samples remain platform-transcoded
+previews; they are never substitutes for the authenticated commercial WAV.
+
 .. automodule:: fluctara.audio.release
    :members:
