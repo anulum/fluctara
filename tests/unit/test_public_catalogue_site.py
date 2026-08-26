@@ -89,7 +89,9 @@ def approved_publication() -> tuple[dict[str, Any], dict[str, Any]]:
                     "territory": "CH",
                     "valid_from": "2026-08-25T10:00:00Z",
                     "valid_until": "2026-09-25T10:00:00Z",
-                    "purchase_endpoint": "https://fluctara.com/api/v1/public-purchases/checkout",
+                    "purchase_endpoint": (
+                        "https://api.fluctara.com/api/v1/public-purchases/checkout"
+                    ),
                     "sku_id": "alpha-focus-one-chf",
                     "provider": "polar",
                     "checkout_kind": "guest_session",
@@ -142,6 +144,7 @@ def test_approved_direct_download_renders_without_app_gate() -> None:
     assert "passwordless private download" in html.lower()
     assert "b" * 64 in html
     assert publication["programmes"][0]["price"]["purchase_endpoint"] in html
+    assert "form-action 'self' https://api.fluctara.com" in html
     assert 'method="post"' in html
     assert "Alpha Focus One" in landing
     assert "CHF 19.00" in landing
@@ -376,14 +379,15 @@ def test_price_validation_rejects_invalid_fields(field: str, value: object, matc
 @pytest.mark.parametrize(
     "url",
     [
-        "http://fluctara.com/api/v1/public-purchases/checkout",
+        "http://api.fluctara.com/api/v1/public-purchases/checkout",
         "https://example.com/api/v1/public-purchases/checkout",
-        "https://fluctara.com:444/api/v1/public-purchases/checkout",
-        "https://user@fluctara.com/api/v1/public-purchases/checkout",
-        "https://user:pass@fluctara.com/api/v1/public-purchases/checkout",
-        "https://fluctara.com/api/v1/public-purchases/checkout?x=1",
-        "https://fluctara.com/api/v1/public-purchases/checkout#x",
-        "https://fluctara.com/api/v1/not-public-purchases",
+        "https://fluctara.com/api/v1/public-purchases/checkout",
+        "https://api.fluctara.com:444/api/v1/public-purchases/checkout",
+        "https://user@api.fluctara.com/api/v1/public-purchases/checkout",
+        "https://user:pass@api.fluctara.com/api/v1/public-purchases/checkout",
+        "https://api.fluctara.com/api/v1/public-purchases/checkout?x=1",
+        "https://api.fluctara.com/api/v1/public-purchases/checkout#x",
+        "https://api.fluctara.com/api/v1/not-public-purchases",
     ],
 )
 def test_price_validation_rejects_every_url_boundary(url: str) -> None:
@@ -906,3 +910,41 @@ def test_public_site_gate_rejects_mislabeled_availability_primary(tmp_path: Path
 
     errors = validate_public_site(site)
     assert any("fail-closed first-release availability path" in error for error in errors)
+
+
+def test_public_site_gate_rejects_purchase_form_on_static_origin(tmp_path: Path) -> None:
+    publication, projection = approved_publication()
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    build(validate_inputs(publication, projection, AT), site)
+    programme = site / "programmes/alpha-focus/index.html"
+    programme.write_text(
+        programme.read_text(encoding="utf-8").replace(
+            "https://api.fluctara.com/api/v1/public-purchases/checkout",
+            "https://fluctara.com/api/v1/public-purchases/checkout",
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_public_site(site)
+
+    assert any("purchase form must POST once" in error for error in errors)
+
+
+def test_public_site_gate_rejects_purchase_csp_without_api_origin(tmp_path: Path) -> None:
+    publication, projection = approved_publication()
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    build(validate_inputs(publication, projection, AT), site)
+    programme = site / "programmes/alpha-focus/index.html"
+    programme.write_text(
+        programme.read_text(encoding="utf-8").replace(
+            "form-action 'self' https://api.fluctara.com",
+            "form-action 'self'",
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_public_site(site)
+
+    assert any("CSP must authorise the exact public API form origin" in error for error in errors)

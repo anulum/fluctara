@@ -114,7 +114,7 @@
         "valid_from": {"type": "string", "format": "date-time"},
         "valid_until": {"type": "string", "format": "date-time"},
         "purchase_endpoint": {
-          "const": "https://fluctara.com/api/v1/public-purchases/checkout"
+          "const": "https://api.fluctara.com/api/v1/public-purchases/checkout"
         },
         "sku_id": {"$ref": "#/$defs/identifier"},
         "provider": {"const": "polar"},

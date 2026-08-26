@@ -44,11 +44,12 @@ recovery review, digest mismatch, or a price on a withdrawn or superseded
 programme. The disabled manifest remains empty and produces no Product Offer or
 purchase action.
 
-The public web origin must reverse-proxy
-``/api/v1/public-purchases/checkout`` to the backend without changing the path.
-The generated form intentionally uses a same-origin POST, so it remains usable
-without JavaScript while the static-site CSP keeps ``connect-src 'none'`` and
-``form-action 'self'``.
+The generated form posts directly to
+``https://api.fluctara.com/api/v1/public-purchases/checkout``. This is a normal
+top-level HTML form navigation, so it remains usable without JavaScript or a
+static-host reverse proxy. The backend admits only the exact reviewed public
+web origin, while the static-site CSP keeps ``connect-src 'none'`` and limits
+``form-action`` to self plus ``https://api.fluctara.com``.
 
 Public showcase boundary
 ------------------------

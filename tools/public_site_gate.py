@@ -59,7 +59,6 @@ REQUIRED_CSP = {
     "connect-src 'none'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
 }
 STALE_OR_UNSAFE_COPY = {
     "verified by real-time eeg",
@@ -73,6 +72,7 @@ STALE_OR_UNSAFE_COPY = {
     "560 python modules",
 }
 ALLOWED_EXTERNAL_HOSTS = {
+    "api.fluctara.com",
     "app.fluctara.com",
     "fluctara.com",
     "orcid.org",
@@ -94,6 +94,7 @@ class SiteParser(HTMLParser):
         self.ids: list[str] = []
         self.section_ids: set[str] = set()
         self.links: list[tuple[str, dict[str, str]]] = []
+        self.purchase_forms: list[tuple[str, str]] = []
         self.resources: list[str] = []
         self.inline_scripts = 0
         self.inline_styles = 0
@@ -133,6 +134,8 @@ class SiteParser(HTMLParser):
                 conversion = values.get("data-conversion", "")
                 self.primary_conversions.append(conversion)
                 self.primary_actions.append((values.get("href", ""), conversion))
+        if tag == "form" and "purchase-form" in values.get("class", "").split():
+            self.purchase_forms.append((values.get("action", ""), values.get("method", "").lower()))
         if values.get("data-conversion"):
             self.conversions.append(values["data-conversion"])
         if values.get("itemtype"):
@@ -219,7 +222,7 @@ def validate_strict_page(
     html: str,
     canonical: str,
     *,
-    generated_marker: str | None = "generated-by: fluctara-public-catalogue-v1",
+    generated_marker: str | None = "generated-by: fluctara-public-catalogue-v2",
     enforce_hreflang: bool = True,
 ) -> list[str]:
     errors = validate_page_basics(relative, parser)
@@ -237,6 +240,11 @@ def validate_strict_page(
     missing_csp = sorted(REQUIRED_CSP - csp_directives)
     if missing_csp:
         errors.append(f"{relative}: missing CSP directives: {', '.join(missing_csp)}")
+    form_actions = [
+        directive for directive in csp_directives if directive.startswith("form-action ")
+    ]
+    if len(form_actions) != 1 or "'self'" not in form_actions[0].split()[1:]:
+        errors.append(f"{relative}: form-action must include self exactly once")
     if "'unsafe-inline'" in parser.csp or "'unsafe-eval'" in parser.csp:
         errors.append(f"{relative}: CSP contains an unsafe script/style source")
     if parser.canonical != [canonical]:
@@ -393,6 +401,18 @@ def validate_catalogue_page(
     purchase_count = parser.conversions.count("purchase-programme")
     if offer_count != purchase_count or offer_count > 1:
         errors.append(f"{relative}: Offer and purchase CTA must be a one-to-one approved pair")
+    expected_purchase_forms = (
+        [("https://api.fluctara.com/api/v1/public-purchases/checkout", "post")]
+        if purchase_count
+        else []
+    )
+    if parser.purchase_forms != expected_purchase_forms:
+        errors.append(f"{relative}: purchase form must POST once to the exact public API endpoint")
+    page_csp_directives = {
+        directive.strip() for directive in parser.csp.split(";") if directive.strip()
+    }
+    if purchase_count and "form-action 'self' https://api.fluctara.com" not in page_csp_directives:
+        errors.append(f"{relative}: CSP must authorise the exact public API form origin")
     if is_programme_detail:
         if itemtypes["https://schema.org/Product"] != 1:
             errors.append(f"{relative}: expected one Product")

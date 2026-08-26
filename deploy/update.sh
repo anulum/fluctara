@@ -60,15 +60,17 @@ main() {
   RIGHTS_DB="${FLUCTARA_RIGHTS_DB_PATH:?FLUCTARA_RIGHTS_DB_PATH must be set}"
   DELIVERY_DB="${FLUCTARA_DELIVERY_DB_PATH:?FLUCTARA_DELIVERY_DB_PATH must be set}"
   EVIDENCE_GRAPH_DB="${FLUCTARA_EVIDENCE_GRAPH_DB_PATH:?FLUCTARA_EVIDENCE_GRAPH_DB_PATH must be set}"
+  CLAIM_LIFECYCLE_DB="${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH:?FLUCTARA_CLAIM_LIFECYCLE_DB_PATH must be set}"
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
   PREDEPLOY_BACKUP="${BACKUP_BASE}/predeploy/${STAMP}"
   GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"
   GATE_STAGING="${STAGING_BASE}/${STAMP}"
 
-  # Evidence stores are lazy. Materialize empty SQLite files before backup so a
-  # deployment with no traffic still protects the exact database set.
+  # Evidence and claim authorities are lazy. Materialize empty SQLite files
+  # before backup so a deployment with no traffic still protects the exact set.
   run_as_app "${VENV}/bin/python" -c \
-    "import sqlite3; sqlite3.connect('${DELIVERY_DB}').close(); sqlite3.connect('${EVIDENCE_GRAPH_DB}').close()"
+    'import sqlite3, sys; [sqlite3.connect(path).close() for path in sys.argv[1:]]' \
+    "${DELIVERY_DB}" "${EVIDENCE_GRAPH_DB}" "${CLAIM_LIFECYCLE_DB}"
 
   # Backup before code changes touch the checkout.
   run_as_app "${VENV}/bin/fluctara" ops sqlite-backup \
@@ -80,6 +82,7 @@ main() {
     --database "rights=${RIGHTS_DB}" \
     --database "delivery=${DELIVERY_DB}" \
     --database "evidence-graph=${EVIDENCE_GRAPH_DB}" \
+    --database "claim-lifecycle=${CLAIM_LIFECYCLE_DB}" \
     --database "app=${APP_DB}"
 
   # Pull latest (fast-forward only — anything else on prod is a red flag).
@@ -118,6 +121,7 @@ main() {
       --database 'rights=${RIGHTS_DB}' \
       --database 'delivery=${DELIVERY_DB}' \
       --database 'evidence-graph=${EVIDENCE_GRAPH_DB}' \
+      --database 'claim-lifecycle=${CLAIM_LIFECYCLE_DB}' \
       --database 'app=${APP_DB}' \
       --migration-command 'alembic upgrade head' \
       --smoke-command 'python validation/scripts/smoke_test.py'"

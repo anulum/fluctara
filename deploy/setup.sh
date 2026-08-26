@@ -4,6 +4,7 @@
 set -euo pipefail
 
 echo "=== Fluctara Production Setup ==="
+# shellcheck disable=SC2016  # $PATH must expand in the target shell, not here
 RUST_PATH='export PATH="/home/fluctara/.cargo/bin:/root/.cargo/bin:$PATH";'
 APP_DIR="${FLUCTARA_APP_DIR:-/opt/fluctara/app}"
 DATA_DIR="${FLUCTARA_DATA_DIR:-/var/lib/fluctara}"
@@ -23,6 +24,7 @@ apt-get install -y \
 # 2. Install Rust
 if ! command -v rustup &>/dev/null; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    # shellcheck disable=SC1091  # created by rustup at runtime
     source "$HOME/.cargo/env"
 fi
 
@@ -77,6 +79,7 @@ FLUCTARA_MAIL_DB_PATH=${DATA_DIR}/mail.db
 FLUCTARA_RIGHTS_DB_PATH=${DATA_DIR}/rights.db
 FLUCTARA_DELIVERY_DB_PATH=${DATA_DIR}/delivery.db
 FLUCTARA_EVIDENCE_GRAPH_DB_PATH=${DATA_DIR}/evidence-graph.db
+FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=${DATA_DIR}/claim-lifecycle.db
 FLUCTARA_MAIL_TRANSPORT=sink
 FLUCTARA_MAIL_ALLOW_REAL_SEND=false
 FLUCTARA_IMAP_ALLOW_REAL_POLL=false
@@ -94,7 +97,7 @@ fi
 
 # 8b. Materialize lazy evidence authorities so the first backup includes them
 sudo -u fluctara python3.12 -c \
-    "import sqlite3; sqlite3.connect('${DATA_DIR}/delivery.db').close(); sqlite3.connect('${DATA_DIR}/evidence-graph.db').close()"
+    "import sqlite3; [sqlite3.connect(path).close() for path in ('${DATA_DIR}/delivery.db', '${DATA_DIR}/evidence-graph.db', '${DATA_DIR}/claim-lifecycle.db')]"
 
 # 9. Database migrations
 sudo -u fluctara bash -c "source '${APP_DIR}/.venv/bin/activate' && cd '${APP_DIR}' && set -a && source '${ENV_FILE}' && set +a && alembic upgrade head"

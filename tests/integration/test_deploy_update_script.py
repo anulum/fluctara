@@ -77,6 +77,7 @@ class DeployHarness:
             f"FLUCTARA_RIGHTS_DB_PATH={tmp_path}/db/rights.db\n"
             f"FLUCTARA_DELIVERY_DB_PATH={tmp_path}/db/delivery.db\n"
             f"FLUCTARA_EVIDENCE_GRAPH_DB_PATH={tmp_path}/db/evidence-graph.db\n"
+            f"FLUCTARA_CLAIM_LIFECYCLE_DB_PATH={tmp_path}/db/claim-lifecycle.db\n"
             "FLUCTARA_TEST_SENTINEL=env-file-propagated\n"
             # systemd EnvironmentFiles hold credentials LITERALLY — $ ! ` * ~
             # must survive un-expanded (a real prod SMTP password aborted the
@@ -183,6 +184,8 @@ def test_split_layout_docs_change_skips_rust_and_migrations(tmp_path: Path) -> N
     assert "--database rights=" in calls
     assert "--database delivery=" in calls
     assert "--database evidence-graph=" in calls
+    assert "--database claim-lifecycle=" in calls
+    assert "--database app=" in calls
     assert "pip install -e .[all]" in calls
     assert "maturin" not in calls
     assert "sqlite-safety-gate" not in calls
@@ -206,6 +209,8 @@ def test_split_layout_rust_and_migration_change_runs_full_path(tmp_path: Path) -
     assert "--database rights=" in calls
     assert "--database delivery=" in calls
     assert "--database evidence-graph=" in calls
+    assert "--database claim-lifecycle=" in calls
+    assert "--database app=" in calls
     assert "alembic upgrade head" in calls
     # Rehearsal gates the live migration; both precede the restart.
     gate = calls.index("sqlite-safety-gate")
@@ -261,6 +266,27 @@ def test_env_values_with_shell_metacharacters_survive_literally(tmp_path: Path) 
     backup_line = next(line for line in harness.calls.splitlines() if "sqlite-backup" in line)
     assert "METACHAR=p?@ss~word*$!?`x`*" in backup_line
     assert "QUOTED=quoted value" in backup_line
+
+
+def test_missing_claim_lifecycle_database_aborts_before_backup(tmp_path: Path) -> None:
+    harness = DeployHarness(tmp_path, split=True)
+    env_text = harness.env_file.read_text(encoding="utf-8")
+    harness.env_file.write_text(
+        "\n".join(
+            line
+            for line in env_text.splitlines()
+            if not line.startswith("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=")
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = harness.run()
+
+    assert result.returncode != 0
+    assert "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH must be set" in result.stderr
+    assert "sqlite-backup" not in harness.calls
+    assert "systemctl restart" not in harness.calls
 
 
 def test_dry_run_failure_aborts_before_restart(tmp_path: Path) -> None:

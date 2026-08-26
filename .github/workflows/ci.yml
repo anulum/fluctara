@@ -90,6 +90,16 @@ jobs:
         # here (playwright importorskip — the e2e extra is not in these
         # lockfiles) and runs for real in the dedicated browser-smoke job.
         timeout-minutes: 90
+      - name: Enforce exact public catalogue publication coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-public-catalogue-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-public-catalogue-coverage
+          coverage run --branch --source=tools.public_catalogue_site \
+            -m pytest tests/unit/test_public_catalogue_site.py -q --timeout=30
+          coverage report --include='tools/public_catalogue_site.py' \
+            --show-missing --precision=2 --fail-under=100
 
   # Python-only coverage is measured on 3.12 and SHARDED so no single leg runs
   # the whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
@@ -312,6 +322,32 @@ jobs:
           coverage report --include='src/fluctara/ws/orchestrator.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/vibrana.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/order_checkout.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/purchase_access.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/commerce/fulfilment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/commerce/object_storage.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/commerce/provider.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/commerce/purchase_access.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/config.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/checkout.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/purchase_access.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/migrations/versions/c2d3e4f5a6b7_add_passwordless_purchase_access.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/models.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/orm/commerce.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --fail-under=95.5
 

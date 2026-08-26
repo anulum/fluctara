@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-MARKER = "<!-- generated-by: fluctara-public-catalogue-v1 -->"
+MARKER = "<!-- generated-by: fluctara-public-catalogue-v2 -->"
+PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 LANDING_START = "<!-- catalogue-feature:start -->"
 LANDING_END = "<!-- catalogue-feature:end -->"
 LANDING_CTA_START = "<!-- catalogue-cta:start -->"
@@ -232,19 +233,10 @@ def validate_price(
     purchase_endpoint = require_string(value.get("purchase_endpoint"), f"{field}.purchase_endpoint")
     try:
         parsed = urlparse(purchase_endpoint)
-        port = parsed.port
+        _ = parsed.port
     except ValueError as error:
         raise PublicationError(f"{field}.purchase_endpoint: invalid URL authority") from error
-    if (
-        parsed.scheme != "https"
-        or parsed.hostname != "fluctara.com"
-        or port not in (None, 443)
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-        or parsed.path != "/api/v1/public-purchases/checkout"
-    ):
+    if purchase_endpoint != PUBLIC_PURCHASE_ENDPOINT:
         raise PublicationError(
             f"{field}.purchase_endpoint: must be the exact Fluctara public purchase endpoint"
         )
@@ -422,7 +414,7 @@ def page_head(title: str, description: str, canonical: str, depth: int) -> str:
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://api.fluctara.com; upgrade-insecure-requests">
   <script src="{prefix}js/boot.js"></script>
   <title>{escape(title)}</title>
   <meta name="description" content="{escape(description, quote=True)}">
