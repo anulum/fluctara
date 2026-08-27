@@ -6,12 +6,12 @@
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
   <script src="js/boot.js"></script>
-  <title>Fluctara — Engineered Audio Files, Direct to You</title>
-  <meta name="description" content="Discover how Fluctara turns explicit parameters into quality-checked audio programmes you can buy and download directly, with the app available as an optional adaptive layer.">
+  <title>Fluctara — Structured Audio Sessions in Motion</title>
+  <meta name="description" content="Design, run, and inspect structured audio sessions in the Fluctara app. Explore the signal technology, evidence boundaries, visual studies, and supplementary prebuilt programmes.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Fluctara — Engineered Audio Files, Direct to You">
-  <meta property="og:description" content="Pre-generated audio programmes with exact files, visible provenance, direct delivery, and an optional adaptive app.">
+  <meta property="og:title" content="Fluctara — Structured Audio Sessions in Motion">
+  <meta property="og:description" content="A working surface for structured audio sessions, with inspectable signal technology, explicit evidence boundaries, and ready-made programmes when you want a simpler path.">
   <meta property="og:url" content="https://fluctara.com/">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
   <meta property="og:image:width" content="1521">
@@ -20,8 +20,8 @@
   <meta property="og:locale" content="en_GB">
   <meta property="og:site_name" content="Fluctara">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Fluctara — Engineered Audio Files, Direct to You">
-  <meta name="twitter:description" content="Engineered audio programmes with direct file delivery and an optional adaptive app.">
+  <meta name="twitter:title" content="Fluctara — Structured Audio Sessions in Motion">
+  <meta name="twitter:description" content="Design, run, and inspect structured audio sessions in the Fluctara app.">
   <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
   <meta name="twitter:image:alt" content="Fluctara public site preview">
   <link rel="canonical" href="https://fluctara.com/">
@@ -29,106 +29,157 @@
   <link rel="alternate" hreflang="x-default" href="https://fluctara.com/">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/landing.css">
   <script src="js/main.js" defer></script>
 </head>
-<body>
+<body class="landing-page">
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
-<nav class="nav" aria-label="Main navigation">
+<nav class="nav landing-nav" aria-label="Main navigation">
   <div class="container">
-    <a href="#hero" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <a href="#hero" class="nav-brand" aria-label="Fluctara home">Fluctara<span aria-hidden="true">/</span></a>
     <ul class="nav-links" id="primary-navigation">
-      <li><a href="/programmes/">Programmes</a></li>
-      <li><a href="/collections/">Collections</a></li>
+      <li><a href="#application">The app</a></li>
       <li><a href="#how-it-works">Technology</a></li>
-      <li><a href="#signal-showcase">Showcase</a></li>
+      <li><a href="#signal-showcase">Visual studies</a></li>
+      <li><a href="#prebuilt-programmes">Prebuilt</a></li>
       <li><a href="/evidence/">Evidence</a></li>
-      <li><a href="/reliability/">Reliability</a></li>
       <li><a href="#safety">Safety</a></li>
-      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Optional App</a></li>
-      <li>
-        <button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme">
-          <span class="icon-sun" aria-hidden="true">&#9728;</span>
-          <span class="icon-moon" aria-hidden="true">&#9790;</span>
-        </button>
-      </li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Enter app <span aria-hidden="true">↗</span></a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
     </ul>
-    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation">
-      <span></span><span></span><span></span>
-    </button>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
   </div>
   <div class="scroll-progress" aria-hidden="true"></div>
 </nav>
 
 <main id="main-content">
 
-<section id="hero" class="hero">
+<section id="hero" class="hero landing-hero">
   <canvas id="hero-canvas" aria-hidden="true"></canvas>
-  <div class="eq-overlay" aria-hidden="true">
-    <span class="eq eq-lg eq-position-one">d&theta;&#8345;/dt = &omega;&#8345; + &Sigma; K&#8345;&#8344; sin(&theta;&#8344; &minus; &theta;&#8345;)</span>
-    <span class="eq eq-md eq-purple eq-position-two">R = |N&macr;&sup1; &Sigma; e^(i&theta;&#8345;)|</span>
-    <span class="eq eq-sm eq-position-three">&nabla;&sup2;&Psi; + V(&Psi;) = E&Psi;</span>
-    <span class="eq eq-sm eq-purple eq-position-four">L = I &minus; D^(&minus;&frac12;) W D^(&minus;&frac12;)</span>
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="container landing-hero-layout">
+    <div class="landing-hero-copy">
+      <p class="eyebrow"><span>01</span> Structured audio environment</p>
+      <h1>Shape the signal.<br><em>Run the session.</em></h1>
+      <p class="hero-lede">Fluctara is a working surface for structured audio: choose a protocol, set the session, compile within declared limits, and inspect what was delivered.</p>
+      <div class="hero-actions">
+        <a href="https://app.fluctara.com/session" class="btn btn-primary app-primary-action" data-conversion="open-app">Enter Fluctara App <span aria-hidden="true">↗</span></a>
+        <a href="#application" class="btn btn-outline">Explore the system <span aria-hidden="true">↓</span></a>
+      </div>
+      <dl class="hero-facts" aria-label="Fluctara app capabilities">
+        <div><dt>Session</dt><dd>Protocol + duration</dd></div>
+        <div><dt>Output</dt><dd>Audio + visual layer</dd></div>
+        <div><dt>Boundary</dt><dd>Evidence stays explicit</dd></div>
+      </dl>
+      <p class="boundary-note">Fluctara is not a medical device and does not diagnose, treat, or replace professional care.</p>
+    </div>
+
+    <aside class="session-console" aria-label="Illustrative Fluctara session interface">
+      <div class="console-topline"><span>Session surface</span><span class="console-state"><i></i> Interface preview</span></div>
+      <div class="console-wave" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="console-readout">
+        <div><span>Protocol</span><strong>Catalogue selection</strong></div>
+        <div><span>Duration</span><strong>2 / 5 / 10 / full</strong></div>
+        <div><span>Preflight</span><strong>Checked before compile</strong></div>
+        <div><span>Delivery</span><strong>Receipt-aware</strong></div>
+      </div>
+      <div class="console-timeline" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p>Illustrative interface map. Live availability and qualification are determined inside the app.</p>
+    </aside>
   </div>
-  <div class="container hero-layout">
-    <div class="hero-content">
-      <span class="status-pill status-implemented">Engineered audio system</span>
-      <p class="hero-kicker">Fluctara / signal programmes</p>
-      <h1>Own the file.<br>Understand the signal.</h1>
-      <p class="tagline">Pre-generated audio programmes with a technical memory.</p>
-      <p class="sub">Choose a reviewed programme, buy it once on this website, and receive the exact audio file directly. Every public offer identifies its version, format, safety context, and file checksum. The adaptive app is a separate, optional layer.</p>
-      <div class="cta-group">
+  <div class="hero-index" aria-hidden="true"><span>FLUCTARA</span><span>PARAMETERS → SIGNAL → OUTPUT</span></div>
+</section>
+
+<section id="application" class="app-section">
+  <span id="overview" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="vision" class="legacy-anchor" aria-hidden="true"></span>
+  <span id="usecases" class="legacy-anchor" aria-hidden="true"></span>
+  <div class="container">
+    <header class="section-intro app-intro fade-in">
+      <p class="eyebrow"><span>02</span> The main product</p>
+      <h2>Not a passive library.<br>A live operating surface.</h2>
+      <p>Inside the application, a session is assembled from explicit choices and current constraints. The interface keeps configuration, execution, and delivery state visible instead of hiding them behind a single play button.</p>
+    </header>
+    <div class="app-map fade-in">
+      <article class="app-map-primary">
+        <div class="app-map-title"><span>Fluctara App</span><span>Primary environment</span></div>
+        <ol class="operating-loop">
+          <li><span>01</span><div><h3>Choose</h3><p>Select a protocol and a supported session length.</p></div></li>
+          <li><span>02</span><div><h3>Check</h3><p>Review the current profile, context, output route, and declared limits.</p></div></li>
+          <li><span>03</span><div><h3>Compile</h3><p>Scale the protocol into its phases and prepare the exact browser output.</p></div></li>
+          <li><span>04</span><div><h3>Run</h3><p>Play the structured audio session with its supported visual layer and stop controls.</p></div></li>
+        </ol>
+        <a href="https://app.fluctara.com/session" class="text-link app-map-link" data-conversion="open-app">Open the session surface <span aria-hidden="true">↗</span></a>
+      </article>
+      <aside class="app-map-aside">
+        <p class="app-map-aside-label">A simpler access path</p>
+        <h3>Prefer a finished file?</h3>
+        <p>Prebuilt programmes let you purchase a reviewed, pre-generated file without entering the application. They extend Fluctara; they do not replace its working environment.</p>
+        <a href="#prebuilt-programmes" class="text-link" data-conversion="explore-programmes">See prebuilt programmes <span aria-hidden="true">↓</span></a>
+      </aside>
+    </div>
+    <div class="capability-line" aria-label="Application capability map"><span>Protocol catalogue</span><i aria-hidden="true"></i><span>Constraint preflight</span><i aria-hidden="true"></i><span>Multi-phase render</span><i aria-hidden="true"></i><span>Delivery record</span></div>
+  </div>
+</section>
+
+<section id="how-it-works" class="technology-section dark">
+  <span id="architecture" class="legacy-anchor" aria-hidden="true"></span><span id="api" class="legacy-anchor" aria-hidden="true"></span><span id="protocols" class="legacy-anchor" aria-hidden="true"></span><span id="demo" class="legacy-anchor" aria-hidden="true"></span><span id="technology" class="legacy-anchor" aria-hidden="true"></span><span id="audio-engine" class="legacy-anchor" aria-hidden="true"></span><span id="biometrics" class="legacy-anchor" aria-hidden="true"></span><span id="cli" class="legacy-anchor" aria-hidden="true"></span><span id="devices" class="legacy-anchor" aria-hidden="true"></span><span id="examples" class="legacy-anchor" aria-hidden="true"></span><span id="access" class="legacy-anchor" aria-hidden="true"></span>
+  <div class="container">
+    <header class="section-intro technology-intro-v2 fade-in">
+      <p class="eyebrow"><span>03</span> Inside the signal</p>
+      <h2>From declared parameters<br>to observable delivery.</h2>
+      <p>Fluctara separates the steps that are often collapsed into one opaque media object. That separation makes the technical path inspectable and keeps a technical result from silently becoming an outcome claim.</p>
+    </header>
+    <ol class="signal-stack">
+      <li class="fade-in"><span class="stack-index">A</span><div><p class="stack-label">Input layer</p><h3>Protocol and session intent</h3></div><p>A programme describes phases and signal inputs. The chosen duration scales those phases while preserving their order.</p><code>protocol → phases → duration</code></li>
+      <li class="fade-in"><span class="stack-index">B</span><div><p class="stack-label">Constraint layer</p><h3>Current route and declared limits</h3></div><p>Live preflight distinguishes ready, limited, unavailable, disconnected, and unsafe states before compilation.</p><code>profile + context + capability</code></li>
+      <li class="fade-in"><span class="stack-index">C</span><div><p class="stack-label">Render layer</p><h3>Structured browser output</h3></div><p>The session prepares its multi-phase audio output and supported visual runtime for the selected route.</p><code>compile → deliver → stop</code></li>
+      <li class="fade-in"><span class="stack-index">D</span><div><p class="stack-label">Evidence layer</p><h3>What happened, with limits attached</h3></div><p>Delivery records can describe compilation and observation. They do not prove a perceptual, therapeutic, or personal outcome.</p><code>technical result ≠ outcome</code></li>
+    </ol>
+    <div id="calibration-demo" class="coherence-lab fade-in">
+      <div class="coherence-copy"><p class="eyebrow"><span>Live model</span> The sinusoidal language</p><h3>Move four oscillators toward coherence.</h3><p>This browser model demonstrates a mathematical order parameter. It is not EEG input or a brain measurement. It is not evidence of a personal outcome.</p><p class="model-equation" aria-label="Order parameter R equals the magnitude of the mean phase vector">R = |N⁻¹ Σ e<sup>iθₙ</sup>|</p></div>
+      <div class="coherence-runtime">
+        <div class="demo-canvas-wrap"><div class="demo-static" aria-hidden="true"><span></span><span></span><span></span><span></span></div><canvas id="demo-canvas" aria-label="Animated illustration of oscillator coherence"></canvas></div>
+        <div class="demo-controls">
+          <label for="coherence-slider">Illustrative coherence</label><input type="range" id="coherence-slider" min="0" max="1" step="0.01" value="0.15" aria-valuetext="Illustrative coherence 0.15, low"><output id="coherence-val" for="coherence-slider" aria-live="polite">0.15</output>
+          <dl class="demo-readout"><div><dt>Order parameter</dt><dd id="r-display">0.15</dd></div><div><dt>Example beat difference</dt><dd id="freq-display">12.2 Hz</dd></div><div><dt>Model regime</dt><dd id="sep-display">Low</dd></div></dl>
+          <button id="demo-audio-btn" class="btn btn-demo" type="button" aria-pressed="false">&#9654; Enable example audio</button><p class="demo-hint">Start at a low device volume. Stop if uncomfortable. Headphones change the example but are not required.</p>
+        </div>
+      </div>
+      <noscript><p class="noscript-note">JavaScript is off. The explanation and static signal view remain available; only the slider animation and generated example audio are disabled.</p></noscript>
+    </div>
+  </div>
+</section>
+
+<section id="signal-showcase" class="showcase-section-v2">
+  <div class="container">
+    <header class="section-intro showcase-intro-v2 fade-in"><p class="eyebrow"><span>04</span> Visual studies</p><h2>Sound becomes visible.<br>Form becomes a question.</h2><div><p>Fluctara uses visual studies to explain phase and geometry, explore visual stimulation, and create an aesthetic companion to sound. These frames are explanations and artworks—not measurements of a listener.</p><p class="channel-note-v2"><strong>Film channel in preparation.</strong> Selected programme excerpts, simulated cymatics, and visual-stimulus studies are planned for a dedicated YouTube channel. No channel URL or publication date is claimed yet.</p></div></header>
+    <div class="showcase-grid-v2">
+      <figure class="study study-wide fade-in"><div class="showcase-visual showcase-phase"><svg viewBox="0 0 640 360" role="img" aria-labelledby="phase-desc" focusable="false"><desc id="phase-desc">Layered sinusoidal phase geometry. Four static sinusoidal lines cross a dark field at different phases.</desc><path class="wave wave-one" d="M0 184 C52 72 108 72 160 184 S268 296 320 184 S428 72 480 184 S588 296 640 184"/><path class="wave wave-two" d="M0 218 C62 120 98 120 160 218 S258 316 320 218 S418 120 480 218 S578 316 640 218"/><path class="wave wave-three" d="M0 142 C44 246 116 246 160 142 S276 38 320 142 S436 246 480 142 S596 38 640 142"/><path class="axis" d="M28 180 H612"/></svg></div><figcaption><span>01 / Illustrative</span><h3>Phase geometry</h3><p>A static view of relative phase. The moving sinusoidal identity remains on the live canvas; this frame keeps the relationship readable without motion.</p></figcaption></figure>
+      <figure class="study fade-in"><div class="showcase-visual showcase-cymatics"><svg viewBox="0 0 640 360" role="img" aria-labelledby="cymatics-desc" focusable="false"><desc id="cymatics-desc">Simulated radial cymatics study. A static radial line pattern labelled as a simulation, not a physical experiment.</desc><g class="cymatics-rings"><circle cx="320" cy="180" r="46"/><circle cx="320" cy="180" r="88"/><circle cx="320" cy="180" r="132"/><path d="M320 32 V328 M172 180 H468 M215 75 L425 285 M425 75 L215 285"/><path d="M320 48 C370 94 406 130 452 180 C406 230 370 266 320 312 C270 266 234 230 188 180 C234 130 270 94 320 48Z"/></g></svg><span class="visual-stamp">Simulated</span></div><figcaption><span>02 / Simulation</span><h3>Cymatics as form</h3><p>A computational study of symmetry and nodal structure. It is not footage of a material experiment and does not claim a biological effect.</p></figcaption></figure>
+      <figure class="study fade-in"><div class="showcase-visual showcase-stimulus"><svg viewBox="0 0 640 360" role="img" aria-labelledby="stimulus-desc" focusable="false"><desc id="stimulus-desc">Static visual-stimulus protocol frame. A low-density static field of concentric arcs and vertical markers, shown without flashing or animation.</desc><g class="stimulus-field"><circle cx="320" cy="180" r="44"/><circle cx="320" cy="180" r="92"/><circle cx="320" cy="180" r="146"/><path d="M90 180 H550 M320 38 V322"/><path d="M132 102 C218 140 422 140 508 102 M132 258 C218 220 422 220 508 258"/></g></svg></div><figcaption><span>03 / Static alternative</span><h3>Visual stimulus design</h3><p>Future motion studies will declare rate, duration, intent, and a static alternative. This non-flashing frame is illustrative, not a calibrated visual dose.</p></figcaption></figure>
+    </div>
+    <aside class="showcase-boundary-v2 fade-in"><span>Distribution boundary</span><p>YouTube versions will be transcoded previews for discovery and education. They will not substitute for an exact downloadable programme or a calibrated delivery surface.</p></aside>
+  </div>
+</section>
+
+<section id="prebuilt-programmes" class="prebuilt-section dark">
+  <span id="programmes-and-app" class="legacy-anchor" aria-hidden="true"></span><span id="release-standard" class="legacy-anchor" aria-hidden="true"></span>
+  <div class="container">
+    <header class="section-intro prebuilt-intro fade-in">
+      <div><p class="eyebrow"><span>05</span> Supplementary access</p><h2>Ready-made when<br>you want it simple.</h2></div>
+      <div><p>Prebuilt programmes are reviewed, pre-generated audio files that can be purchased directly on this website. No app account is required for that purchase path.</p><div class="prebuilt-actions">
 <!-- catalogue-cta:start -->
 <a href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" class="btn btn-primary" data-conversion="programme-updates">Join the first-release list</a>
 <a href="#release-standard" class="btn btn-outline">Preview the release standard</a>
 <!-- catalogue-cta:end -->
-      </div>
-      <ul class="hero-assurances" aria-label="Purchase and file assurances">
-        <li>One-time purchase</li><li>App not required</li><li>SHA-256 identified</li>
-      </ul>
-      <p class="boundary-note">Fluctara is not a medical device and does not diagnose, treat, or replace professional care.</p>
-    </div>
-    <aside class="signal-dossier" aria-label="Illustrative signal file dossier">
-      <div class="dossier-head"><span>Signal dossier</span><span>PUBLIC / EXACT</span></div>
-      <div class="dossier-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <dl><div><dt>Object</dt><dd>Audio programme</dd></div><div><dt>Source</dt><dd>Explicit parameters</dd></div><div><dt>Identity</dt><dd>Version + <span class="nowrap">SHA-256</span></dd></div><div><dt>Access</dt><dd>Direct download</dd></div></dl>
-      <p>What arrives is a file you can keep—not a promise hidden behind an account.</p>
-    </aside>
-  </div>
-</section>
-
-<section id="what-is-fluctara" class="orientation-section">
-  <span id="vision" class="legacy-anchor" aria-hidden="true"></span>
-  <div class="container editorial-split">
-    <div>
-      <p class="section-label fade-in">The product</p>
-      <h2 class="section-title fade-in">A listening file with an inspectable history.</h2>
-    </div>
-    <div class="editorial-copy fade-in">
-      <p>Most digital audio arrives as an opaque media object. A Fluctara programme begins as declared signal parameters, moves through a versioned render and quality path, and is published only when the exact deliverable can be identified.</p>
-      <p>The result is intentionally simple to own: a pre-generated audio file, a clear programme description, and the information needed to distinguish technical verification from research evidence or personal outcomes.</p>
-    </div>
-    <div class="object-strip fade-in" aria-label="Programme publication chain">
-      <div><span>01</span><strong>Parameters</strong><small>Declared inputs</small></div>
-      <div><span>02</span><strong>Render</strong><small>Versioned path</small></div>
-      <div><span>03</span><strong>Qualify</strong><small>Technical checks</small></div>
-      <div><span>04</span><strong>Publish</strong><small>Exact file identity</small></div>
-    </div>
-  </div>
-</section>
-
-<section id="programmes-and-app" class="dark product-section">
-  <span id="release-standard" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="usecases" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="protocols" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="access" class="legacy-anchor" aria-hidden="true"></span>
-  <div class="container">
-    <div class="catalogue-heading fade-in">
-      <div><p class="section-label">Direct-download programmes</p><h2 class="section-title">Choose the file first.</h2></div>
-      <p>Published offers can be purchased directly here. Checkout and personal file delivery use the purchase email; entering the Fluctara app is not part of that path.</p>
-    </div>
-    <div class="catalogue-feature-grid fade-in">
+      </div></div>
+    </header>
+<div class="catalogue-feature-grid prebuilt-shelf">
 <!-- catalogue-feature:start -->
 <article class="catalogue-feature-card catalogue-feature-empty">
   <div class="release-preview-copy">
@@ -146,229 +197,8 @@
 </article>
 <!-- catalogue-feature:end -->
     </div>
-    <div class="access-choice fade-in">
-      <article><span class="choice-index">A</span><h3>Direct file</h3><p>Buy once, receive the approved pre-generated asset, verify its SHA-256 identity, and play it with compatible audio software.</p><a href="/programmes/" class="text-link" data-conversion="explore-programmes">Browse programmes <span aria-hidden="true">&rarr;</span></a></article>
-      <article><span class="choice-index">B</span><h3>Optional adaptive layer</h3><p>Use the authenticated app when you want supported session controls, account continuity, or adaptive functions. It is not a checkout gate.</p><a href="https://app.fluctara.com/session" class="text-link" data-conversion="open-app">Open the optional app <span aria-hidden="true">&rarr;</span></a></article>
-    </div>
-  </div>
-</section>
-
-<section id="how-it-works">
-  <span id="technology" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="audio-engine" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="biometrics" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="cli" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="api" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="devices" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="examples" class="legacy-anchor" aria-hidden="true"></span>
-  <div class="container">
-    <div class="technology-intro fade-in">
-      <div><p class="section-label">Inside the signal</p><h2 class="section-title">From parameters to a file you can verify.</h2></div>
-      <p>Fluctara separates composition, rendering, technical qualification, and publication. That separation makes the provenance of an audio asset inspectable and prevents a research idea from quietly becoming a product claim.</p>
-    </div>
-    <ol class="process-grid">
-      <li class="process-card fade-in">
-        <span class="process-number">01</span>
-        <h3>Parameter model</h3>
-        <p>A programme declares its signal and session inputs. Content identity, version, compatibility, and availability remain explicit rather than being inferred from a filename.</p>
-        <span class="process-meta">Inputs / identity / version</span>
-      </li>
-      <li class="process-card fade-in">
-        <span class="process-number">02</span>
-        <h3>Native render path</h3>
-        <p>Procedural audio is rendered through bounded native and Python stages. The source path records the software and parameters used to create the PCM material.</p>
-        <span class="process-meta">Rust / Python / source PCM</span>
-      </li>
-      <li class="process-card fade-in">
-        <span class="process-number">03</span>
-        <h3>Quality receipt</h3>
-        <p>The Audio Quality Kernel applies declared technical checks. Its receipt concerns the generated audio object; it is not a perceptual or health-outcome claim.</p>
-        <span class="process-meta">Structure / quality / limits</span>
-      </li>
-      <li class="process-card fade-in">
-        <span class="process-number">04</span>
-        <h3>Passport and delivery</h3>
-        <p>The deliverable is bound to format, length, and SHA-256 identity. Only a separately approved publication record may expose its price and direct purchase link.</p>
-        <span class="process-meta">Format / digest / custody</span>
-      </li>
-    </ol>
-    <div class="technical-note fade-in">
-      <div>
-        <span class="status-pill status-qualified">Technical qualification</span>
-        <h3>What verification can—and cannot—say</h3>
-      </div>
-      <p>Checksums, manifests, render receipts, and measured signal properties can identify and technically characterise a file. They cannot establish that listening will create a specific personal, medical, or therapeutic outcome.</p>
-    </div>
-  </div>
-</section>
-
-<section id="calibration-demo" class="dark demo-section">
-  <span id="demo" class="legacy-anchor" aria-hidden="true"></span>
-  <div class="container">
-    <p class="section-label fade-in">The sinusoidal language</p>
-    <h2 class="section-title fade-in">See four oscillators move toward coherence.</h2>
-    <p class="section-desc fade-in">This interactive model demonstrates a mathematical order parameter. It is not EEG input or a brain measurement, and it is not evidence of a personal outcome.</p>
-    <div class="demo-wrap fade-in">
-      <div class="demo-canvas-wrap">
-        <canvas id="demo-canvas" aria-hidden="true"></canvas>
-        <div class="demo-static" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
-        </div>
-      </div>
-      <div class="demo-controls">
-        <label for="coherence-slider">Illustrative coherence</label>
-        <input type="range" id="coherence-slider" min="0" max="1" step="0.01" value="0.15" aria-valuetext="Illustrative coherence 0.15, low">
-        <output class="demo-value" id="coherence-val" for="coherence-slider">0.15</output>
-        <p class="demo-readout" aria-live="polite">
-          Order parameter: <span id="r-display">0.15</span><br>
-          Example beat difference: <span id="freq-display">12.2 Hz</span><br>
-          Model regime: <span id="sep-display">Low</span>
-        </p>
-        <button class="btn btn-outline btn-demo" id="demo-audio-btn" type="button" aria-pressed="false">&#x25B6; Enable example audio</button>
-        <p class="demo-hint">Start at a low device volume. Stop if uncomfortable. Headphones change the example but are not required.</p>
-      </div>
-    </div>
-    <noscript>
-      <p class="noscript-note">JavaScript is off. The explanation and static signal view remain available; only the slider animation and generated example audio are disabled.</p>
-    </noscript>
-  </div>
-</section>
-
-<section id="signal-showcase" class="showcase-section">
-  <div class="container">
-    <div class="showcase-intro fade-in">
-      <div>
-        <p class="section-label">Signal studies</p>
-        <h2 class="section-title">A visual language for sound, phase, and form.</h2>
-      </div>
-      <div class="showcase-copy">
-        <p>Fluctara uses visual studies to make signal structure legible and to explore the relationship between motion, frequency, and geometry. These frames are explanations and artworks—not measurements of a listener or evidence of an outcome.</p>
-        <p class="channel-note"><span class="status-pill status-unavailable">Film channel in preparation</span> Selected programme excerpts, simulated cymatics, and visual-stimulus studies will later appear on a dedicated YouTube channel with the same evidence and safety labels used here.</p>
-      </div>
-    </div>
-    <div class="showcase-grid">
-      <figure class="showcase-card fade-in">
-        <div class="showcase-visual showcase-phase">
-          <svg viewBox="0 0 640 360" role="img" aria-labelledby="phase-desc" focusable="false">
-            <desc id="phase-desc">Layered sinusoidal phase geometry. Four static sinusoidal lines cross a dark field at different phases.</desc>
-            <path class="wave wave-one" d="M0 184 C52 72 108 72 160 184 S268 296 320 184 S428 72 480 184 S588 296 640 184"/>
-            <path class="wave wave-two" d="M0 218 C62 120 98 120 160 218 S258 316 320 218 S418 120 480 218 S578 316 640 218"/>
-            <path class="wave wave-three" d="M0 142 C44 246 116 246 160 142 S276 38 320 142 S436 246 480 142 S596 38 640 142"/>
-            <path class="axis" d="M28 180 H612"/>
-          </svg>
-        </div>
-        <figcaption><span>01 / Illustrative</span><h3>Phase geometry</h3><p>A static view of relative phase. The moving sinusoidal identity remains on the live canvas; this frame keeps the idea readable without motion.</p></figcaption>
-      </figure>
-      <figure class="showcase-card fade-in">
-        <div class="showcase-visual showcase-cymatics">
-          <svg viewBox="0 0 640 360" role="img" aria-labelledby="cymatics-desc" focusable="false">
-            <desc id="cymatics-desc">Simulated radial cymatics study. A static radial line pattern labelled as a simulation, not a physical experiment.</desc>
-            <g class="cymatics-rings">
-              <circle cx="320" cy="180" r="46"/><circle cx="320" cy="180" r="88"/><circle cx="320" cy="180" r="132"/>
-              <path d="M320 32 V328 M172 180 H468 M215 75 L425 285 M425 75 L215 285"/>
-              <path d="M320 48 C370 94 406 130 452 180 C406 230 370 266 320 312 C270 266 234 230 188 180 C234 130 270 94 320 48Z"/>
-            </g>
-          </svg>
-          <span class="visual-stamp">Simulated</span>
-        </div>
-        <figcaption><span>02 / Simulation</span><h3>Cymatics as form</h3><p>A computational study of symmetry and nodal structure. It is not footage of a material experiment and does not claim a biological effect.</p></figcaption>
-      </figure>
-      <figure class="showcase-card fade-in">
-        <div class="showcase-visual showcase-stimulus">
-          <svg viewBox="0 0 640 360" role="img" aria-labelledby="stimulus-desc" focusable="false">
-            <desc id="stimulus-desc">Static visual-stimulus protocol frame. A low-density static field of concentric arcs and vertical markers, shown without flashing or animation.</desc>
-            <g class="stimulus-field">
-              <circle cx="320" cy="180" r="44"/><circle cx="320" cy="180" r="92"/><circle cx="320" cy="180" r="146"/>
-              <path d="M90 180 H550 M320 38 V322"/>
-              <path d="M132 102 C218 140 422 140 508 102 M132 258 C218 220 422 220 508 258"/>
-            </g>
-          </svg>
-        </div>
-        <figcaption><span>03 / Static alternative</span><h3>Visual stimulus design</h3><p>Future motion studies will declare rate, duration, intent, and a static alternative. This non-flashing frame is illustrative, not a calibrated visual dose.</p></figcaption>
-      </figure>
-    </div>
-    <div class="showcase-boundary fade-in">
-      <strong>Platform boundary</strong>
-      <p>YouTube versions will be transcoded previews for discovery and education. They will not substitute for an exact downloadable programme or a calibrated delivery surface.</p>
-    </div>
-  </div>
-</section>
-
-<section id="evidence-and-safety" class="trust-section">
-  <span id="science" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="comparison" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="benchmarks" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="glossary" class="legacy-anchor" aria-hidden="true"></span>
-  <div class="eq-overlay" aria-hidden="true">
-    <span class="eq eq-md eq-position-five">R = |N&macr;&sup1; &Sigma; e^(i&theta;&#8345;)|</span>
-    <span class="eq eq-sm eq-purple eq-position-six">result &ne; outcome</span>
-  </div>
-  <div class="container">
-    <p class="section-label fade-in">Evidence and safety</p>
-    <h2 class="section-title fade-in">A file can be exact. Its effects still require evidence.</h2>
-    <p class="section-desc fade-in">Technical verification, research findings, and personal outcomes answer different questions. Fluctara keeps them separate and shows uncertainty rather than converting it into a promise.</p>
-    <div class="trust-grid">
-      <article class="trust-card fade-in">
-        <span class="status-pill status-research">Evidence lens</span>
-        <h3>Inspect the status, not just the headline</h3>
-        <p>Public evidence records are designed to show the evidence type, setup or population, result, uncertainty, limitations, expiry, and correction state.</p>
-        <ul class="status-key" aria-label="Evidence status examples">
-          <li><span class="status-dot status-dot-implemented"></span> Implemented</li>
-          <li><span class="status-dot status-dot-qualified"></span> Qualified — limited</li>
-          <li><span class="status-dot status-dot-research"></span> Research</li>
-          <li><span class="status-dot status-dot-experimental"></span> Experimental</li>
-        </ul>
-        <a href="/evidence/" class="text-link">Open the public Evidence Lens <span aria-hidden="true">&rarr;</span></a>
-        <a href="/reliability/" class="text-link">Review reliability and corrections <span aria-hidden="true">&rarr;</span></a>
-      </article>
-      <article id="safety" class="trust-card trust-card-safety fade-in">
-        <span class="status-pill status-boundary">Safety boundary</span>
-        <h3>Review before listening</h3>
-        <p>Use a comfortable volume and stop if you experience discomfort, distress, dizziness, headache, or other unwanted effects. Do not use audio in situations requiring full environmental attention.</p>
-        <p>Individual circumstances vary. Seek qualified professional guidance for medical concerns or uncertainty about suitability.</p>
-        <a href="mailto:protoscience@anulum.li?subject=Fluctara%20safety%20question" class="text-link">Ask a safety question <span aria-hidden="true">&rarr;</span></a>
-      </article>
-    </div>
-  </div>
-</section>
-
-<section id="research-and-experimental" class="dark lanes-section">
-  <span id="research" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="citation" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="team" class="legacy-anchor" aria-hidden="true"></span>
-  <div class="container">
-    <p class="section-label fade-in">Research and exploration</p>
-    <h2 class="section-title fade-in">Two lanes, deliberately separated</h2>
-    <p class="section-desc fade-in">Research records can describe methods and findings. Experimental work can describe hypotheses and prototypes. Neither automatically becomes an available product or outcome claim.</p>
-    <div class="lane-grid">
-      <article class="lane-card lane-research fade-in">
-        <span class="status-pill status-research">Research</span>
-        <h3>Methods, records, and collaboration</h3>
-        <p>Research material is presented with citation context, setup, limitations, and a clear boundary from product availability.</p>
-        <div class="lane-meta">
-          <span>Methods</span><span>Publications</span><span>Limitations</span>
-        </div>
-        <a href="https://orcid.org/0009-0009-3560-0851" class="text-link" target="_blank" rel="noopener">View the founder's ORCID record <span aria-hidden="true">&rarr;</span></a>
-      </article>
-      <article class="lane-card lane-experimental fade-in">
-        <span class="status-pill status-experimental">Experimental</span>
-        <h3>COSMIC / Experimental Lab</h3>
-        <p>Speculative models and exploratory prototypes belong here with known unknowns and criteria for changing status. They are not programmes, medical claims, or app features unless separately reviewed and released.</p>
-        <div class="experimental-boundary">No purchase or app-launch CTA appears in this lane.</div>
-        <a href="mailto:protoscience@anulum.li?subject=Fluctara%20experimental%20research" class="text-link text-link-experimental">Discuss experimental research <span aria-hidden="true">&rarr;</span></a>
-      </article>
-    </div>
-  </div>
-</section>
-
-<section id="final-orientation" class="final-section">
-  <span id="roadmap" class="legacy-anchor" aria-hidden="true"></span>
-  <span id="faq" class="legacy-anchor" aria-hidden="true"></span>
-  <div class="container container--center">
-    <p class="section-label fade-in">Your next step</p>
-    <h2 class="section-title fade-in">Choose with the evidence in view. Keep the exact file.</h2>
-    <p class="section-desc fade-in">When a release is approved, its version, format, price, delivery status, evidence context, and safety notes appear together. The app remains optional.</p>
-    <div class="cta-group fade-in">
+    <div class="prebuilt-standard fade-in"><p><strong>Exact file.</strong> Version, format, duration, and SHA-256 identity travel with every approved release.</p><p><strong>Direct delivery.</strong> Approved purchases use guest checkout and private passwordless delivery without an app gate.</p><p><strong>Explicit limits.</strong> Safety context and evidence status appear beside the offer instead of being converted into a promise.</p></div>
+    <div class="prebuilt-secondary-action fade-in">
 <!-- catalogue-cta:start -->
 <a href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" class="btn btn-primary" data-conversion="programme-updates">Join the first-release list</a>
 <a href="#release-standard" class="btn btn-outline">Preview the release standard</a>
@@ -377,46 +207,32 @@
   </div>
 </section>
 
+<section id="evidence-and-safety" class="evidence-section-v2">
+  <span id="science" class="legacy-anchor" aria-hidden="true"></span><span id="comparison" class="legacy-anchor" aria-hidden="true"></span><span id="benchmarks" class="legacy-anchor" aria-hidden="true"></span><span id="glossary" class="legacy-anchor" aria-hidden="true"></span><span id="research-and-experimental" class="legacy-anchor" aria-hidden="true"></span><span id="research" class="legacy-anchor" aria-hidden="true"></span><span id="citation" class="legacy-anchor" aria-hidden="true"></span><span id="team" class="legacy-anchor" aria-hidden="true"></span>
+  <div class="container">
+    <header class="section-intro evidence-intro-v2 fade-in"><p class="eyebrow"><span>06</span> Evidence architecture</p><h2>Exact output.<br><em>Uninvented outcome.</em></h2><p>Technical verification, research findings, and personal outcomes answer different questions. Fluctara labels the layer, exposes uncertainty, and keeps correction paths visible.</p></header>
+    <div class="evidence-ledger fade-in">
+      <article><span>Technical</span><h3>Can this object be identified?</h3><p>Checksums, manifests, render receipts, measured properties, and delivery records describe an exact technical object or event.</p><a href="/reliability/" class="text-link">Review reliability <span aria-hidden="true">→</span></a></article>
+      <article><span>Research</span><h3>What does a study support?</h3><p>Public evidence records should expose the method, setup or population, result, uncertainty, limitations, expiry, and correction state.</p><a href="/evidence/" class="text-link">Open the Evidence Lens <span aria-hidden="true">→</span></a></article>
+      <article id="safety"><span>Safety</span><h3>What should the listener know?</h3><p>Use a comfortable volume and stop if you experience discomfort, distress, dizziness, headache, or other unwanted effects. Do not use audio when full environmental attention is required.</p><a href="mailto:protoscience@anulum.li?subject=Fluctara%20safety%20question" class="text-link">Ask a safety question <span aria-hidden="true">→</span></a></article>
+    </div>
+    <aside class="research-boundary fade-in"><div><span>Research lane</span><strong>Methods, records, and collaboration</strong><a href="https://orcid.org/0009-0009-3560-0851" target="_blank" rel="noopener">Founder ORCID ↗</a></div><div><span>Experimental lane</span><strong>Hypotheses and prototypes remain labelled</strong><a href="mailto:protoscience@anulum.li?subject=Fluctara%20experimental%20research">Discuss research →</a></div><p>Neither lane automatically becomes an available product, an app feature, or an outcome claim.</p></aside>
+  </div>
+</section>
+
+<section id="final-orientation" class="app-closing dark">
+  <span id="roadmap" class="legacy-anchor" aria-hidden="true"></span><span id="faq" class="legacy-anchor" aria-hidden="true"></span>
+  <div class="container app-closing-layout"><p class="eyebrow"><span>07</span> Start a session</p><h2>Enter the system.<br>Keep the limits visible.</h2><p>Choose a protocol, review the current route, and run the structured session from Fluctara's primary application surface.</p><div class="hero-actions"><a href="https://app.fluctara.com/session" class="btn btn-primary app-primary-action" data-conversion="open-app">Enter Fluctara App <span aria-hidden="true">↗</span></a><a href="#prebuilt-programmes" class="btn btn-outline">Browse the ready-made path</a></div></div>
+</section>
+
 <span id="license" class="legacy-anchor" aria-hidden="true"></span>
 <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top">&uarr;</button>
-
 </main>
 
-<footer id="support" class="footer">
+<footer id="support" class="footer landing-footer">
   <div class="container">
-    <div class="footer-grid footer-grid-expanded">
-      <div>
-        <h2 class="footer-brand">Fluctara</h2>
-        <p>Engineered audio programmes with exact file identity, direct delivery, and explicit evidence boundaries.</p>
-        <p class="footer-copyright">&copy; 2026 Miroslav Sotek. All rights reserved.</p>
-      </div>
-      <div>
-        <h3>Explore</h3>
-        <a href="/programmes/">Programmes</a>
-        <a href="/collections/">Collections</a>
-        <a href="mailto:protoscience@anulum.li?subject=Fluctara%20programme%20availability" data-conversion="programme-updates">Programme availability</a>
-        <a href="https://app.fluctara.com/session" data-conversion="open-app">Optional App</a>
-        <a href="#signal-showcase">Signal showcase</a>
-      </div>
-      <div>
-        <h3>Trust</h3>
-        <a href="/evidence/">Evidence</a>
-        <a href="/reliability/">Reliability</a>
-        <a href="#research-and-experimental">Research</a>
-        <a href="#safety">Safety</a>
-      </div>
-      <div>
-        <h3>Help and legal</h3>
-        <a href="mailto:protoscience@anulum.li">Contact support</a>
-        <a href="/accessibility.html">Accessibility</a>
-        <a href="/privacy-policy.html">Privacy Policy</a>
-        <a href="/terms.html">Terms of Service</a>
-      </div>
-    </div>
-    <div class="footer-bottom">
-      <span>Fluctara &middot; Anulum Institute &middot; 2026</span>
-      <span>English source &middot; German publication pending reviewed translation</span>
-    </div>
+    <div class="footer-grid footer-grid-expanded"><div><h2 class="footer-brand">Fluctara</h2><p>Structured audio sessions, inspectable signal technology, and explicit evidence boundaries.</p><p class="footer-copyright">&copy; 2026 Miroslav Sotek. All rights reserved.</p></div><div><h3>Product</h3><a href="https://app.fluctara.com/session" data-conversion="open-app">Enter app</a><a href="#application">App workflow</a><a href="/programmes/">Prebuilt programmes</a><a href="/collections/">Collections</a></div><div><h3>Explore</h3><a href="#how-it-works">Technology</a><a href="#signal-showcase">Visual studies</a><a href="/evidence/">Evidence</a><a href="/reliability/">Reliability</a><a href="#safety">Safety</a></div><div><h3>Help and legal</h3><a href="mailto:protoscience@anulum.li">Contact support</a><a href="/accessibility.html">Accessibility</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/terms.html">Terms of Service</a></div></div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
   </div>
 </footer>
 

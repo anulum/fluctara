@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — App-first public landing contract tests
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from tools.public_site_gate import SiteParser, validate, validate_landing
+
+ROOT = Path(__file__).parents[2]
+SITE = ROOT / "docs/site"
+LANDING = SITE / "index.html"
+LANDING_CSS = SITE / "css/landing.css"
+APP_SESSION = "https://app.fluctara.com/session"
+
+
+def parse_landing() -> tuple[str, SiteParser]:
+    html = LANDING.read_text(encoding="utf-8")
+    parser = SiteParser()
+    parser.feed(html)
+    return html, parser
+
+
+def validate_landing_html(html: str) -> list[str]:
+    parser = SiteParser()
+    parser.feed(html)
+    return validate_landing(
+        parser,
+        html,
+        (SITE / "css/main.css").read_text(encoding="utf-8"),
+        (SITE / "js/boot.js").read_text(encoding="utf-8"),
+        (SITE / "js/main.js").read_text(encoding="utf-8"),
+    )
+
+
+def test_landing_is_app_first_with_supplementary_prebuilt_access() -> None:
+    html, parser = parse_landing()
+
+    assert parser.primary_actions[0] == (APP_SESSION, "open-app")
+    assert [
+        (href, attributes["data-conversion"])
+        for href, attributes in parser.links
+        if "app-primary-action" in attributes.get("class", "").split()
+    ] == [(APP_SESSION, "open-app"), (APP_SESSION, "open-app")]
+    assert html.index('id="application"') < html.index('id="prebuilt-programmes"')
+    assert "The main product" in html
+    assert "Supplementary access" in html
+    assert 'data-conversion="explore-programmes"' in html
+    assert "optional app" not in html.lower()
+
+
+def test_landing_preserves_exact_catalogue_authority_markers() -> None:
+    html, _ = parse_landing()
+
+    assert html.count("<!-- catalogue-feature:start -->") == 1
+    assert html.count("<!-- catalogue-feature:end -->") == 1
+    assert html.count("<!-- catalogue-cta:start -->") == 2
+    assert html.count("<!-- catalogue-cta:end -->") == 2
+    assert html.index('id="prebuilt-programmes"') < html.index("<!-- catalogue-feature:start -->")
+
+
+def test_landing_visual_identity_is_sinusoidal_without_violet_design_tokens() -> None:
+    html, parser = parse_landing()
+    css = LANDING_CSS.read_text(encoding="utf-8").lower()
+
+    assert {"hero-canvas", "demo-canvas", "signal-showcase"} <= set(parser.ids)
+    assert "layered sinusoidal phase geometry" in html.lower()
+    assert "violet" not in css
+    assert "#7c3aed" not in css
+    assert "#6d28d9" not in css
+    assert "co1-" not in html.lower()
+    assert "co1-" not in css
+
+
+def test_landing_keeps_accessibility_and_evidence_boundaries() -> None:
+    html, parser = parse_landing()
+
+    assert parser.h1_count == 1
+    assert {"main-content", "safety", "research-and-experimental"} <= set(parser.ids)
+    assert "prefers-reduced-motion: reduce" in LANDING_CSS.read_text(encoding="utf-8")
+    assert "forced-colors: active" in LANDING_CSS.read_text(encoding="utf-8")
+    assert "not a medical device" in html.lower()
+    assert "not eeg input" in html.lower()
+    assert "neither lane automatically becomes an available product" in html.lower()
+
+
+def test_complete_public_site_passes_app_first_gate() -> None:
+    assert validate(SITE) == []
+
+
+@pytest.mark.parametrize(
+    ("mutate", "expected"),
+    [
+        (
+            lambda html: html.replace(
+                "btn btn-primary app-primary-action",
+                "btn app-primary-action",
+                1,
+            ),
+            "first primary CTA must open the Fluctara app",
+        ),
+        (
+            lambda html: html.replace(APP_SESSION, "https://example.invalid/session"),
+            "app primary CTAs must target the exact session surface",
+        ),
+        (
+            lambda html: html.replace('data-conversion="open-app"', ""),
+            "app primary CTAs must target the exact session surface",
+        ),
+        (
+            lambda html: html.replace("programme-updates", "catalogue-unknown"),
+            "supplementary catalogue CTAs must explore approved programmes",
+        ),
+        (
+            lambda html: html.replace("The main product", "Product"),
+            "app-first product hierarchy is missing",
+        ),
+        (
+            lambda html: html.replace(
+                "Structured audio environment",
+                "Structured audio environment — optional app",
+            ),
+            "superseded optional-app hierarchy remains",
+        ),
+        (
+            lambda html: html.replace('href="css/landing.css"', 'href="css/missing.css"'),
+            "dedicated landing stylesheet is missing",
+        ),
+        (
+            lambda html: html.replace('id="hero-canvas"', 'id="missing-canvas"'),
+            "sinusoidal visual identity is incomplete",
+        ),
+        (
+            lambda html: html.replace(
+                "Neither lane automatically becomes an available product",
+                "No automatic product transition occurs",
+            ),
+            "experimental conversion boundary is missing",
+        ),
+    ],
+)
+def test_app_first_gate_rejects_regressions(mutate: Callable[[str], str], expected: str) -> None:
+    html = LANDING.read_text(encoding="utf-8")
+
+    errors = validate_landing_html(mutate(html))
+
+    assert any(expected in error for error in errors)

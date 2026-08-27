@@ -19,12 +19,11 @@ from urllib.parse import unquote, urlparse
 
 REQUIRED_SECTIONS = {
     "hero",
-    "what-is-fluctara",
-    "programmes-and-app",
+    "application",
     "how-it-works",
-    "calibration-demo",
+    "signal-showcase",
+    "prebuilt-programmes",
     "evidence-and-safety",
-    "research-and-experimental",
     "final-orientation",
 }
 LEGACY_IDS = {
@@ -83,6 +82,7 @@ ALLOWED_EXTERNAL_HOSTS = {
 BYTE_BUDGETS = {
     "index.html": 45_000,
     "css/main.css": 68_000,
+    "css/landing.css": 40_000,
     "js/boot.js": 500,
     "js/main.js": 20_000,
 }
@@ -104,10 +104,8 @@ class SiteParser(HTMLParser):
         self.buttons_without_type = 0
         self.csp = ""
         self.html_lang = ""
-        self.primary_conversions: list[str] = []
         self.primary_actions: list[tuple[str, str]] = []
         self.conversions: list[str] = []
-        self.status_labels: set[str] = set()
         self.canonical: list[str] = []
         self.hreflangs: list[tuple[str, str]] = []
         self.itemtypes: list[str] = []
@@ -132,7 +130,6 @@ class SiteParser(HTMLParser):
             classes = set(values.get("class", "").split())
             if "btn-primary" in classes:
                 conversion = values.get("data-conversion", "")
-                self.primary_conversions.append(conversion)
                 self.primary_actions.append((values.get("href", ""), conversion))
         if tag == "form" and "purchase-form" in values.get("class", "").split():
             self.purchase_forms.append((values.get("action", ""), values.get("method", "").lower()))
@@ -172,9 +169,6 @@ class SiteParser(HTMLParser):
                 self.inline_handlers.append(name)
         if tag == "meta" and values.get("http-equiv", "").lower() == "content-security-policy":
             self.csp = values.get("content", "")
-        classes = set(values.get("class", "").split())
-        if "status-pill" in classes:
-            self.status_labels.update(classes - {"status-pill"})
 
     def handle_data(self, data: str) -> None:
         stripped = data.strip()
@@ -458,16 +452,34 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
     missing_legacy = sorted(LEGACY_IDS - set(parser.ids))
     if missing_legacy:
         errors.append(f"index.html: missing legacy ids: {', '.join(missing_legacy)}")
-    direct_primary = bool(parser.primary_conversions) and set(parser.primary_conversions) == {
+    first_primary = parser.primary_actions[0] if parser.primary_actions else None
+    if first_primary != ("https://app.fluctara.com/session", "open-app"):
+        errors.append("index.html: first primary CTA must open the Fluctara app")
+    app_primary_actions = [
+        (href, conversion)
+        for href, conversion in parser.primary_actions
+        if conversion == "open-app"
+    ]
+    if not app_primary_actions or any(
+        href != "https://app.fluctara.com/session" for href, _ in app_primary_actions
+    ):
+        errors.append("index.html: app primary CTAs must target the exact session surface")
+
+    catalogue_primary_actions = [
+        (href, conversion)
+        for href, conversion in parser.primary_actions
+        if conversion != "open-app"
+    ]
+    catalogue_conversions = {conversion for _, conversion in catalogue_primary_actions}
+    direct_primary = bool(catalogue_primary_actions) and catalogue_conversions == {
         "explore-programmes"
     }
     availability_primary = (
-        bool(parser.primary_conversions)
-        and set(parser.primary_conversions) == {"programme-updates"}
+        bool(catalogue_primary_actions)
+        and catalogue_conversions == {"programme-updates"}
         and all(
             href.startswith("mailto:protoscience@anulum.li?")
-            for href, conversion in parser.primary_actions
-            if conversion == "programme-updates"
+            for href, _ in catalogue_primary_actions
         )
         and "first release in preparation" in " ".join(parser.text).lower()
         and "purchase-programme" not in parser.conversions
@@ -475,20 +487,18 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
     )
     if not direct_primary and not availability_primary:
         errors.append(
-            "index.html: primary CTAs must explore approved programmes or use the "
-            "fail-closed first-release availability path"
+            "index.html: supplementary catalogue CTAs must explore approved programmes "
+            "or use the fail-closed first-release availability path"
         )
-    required_statuses = {
-        "status-implemented",
-        "status-boundary",
-        "status-qualified",
-        "status-research",
-        "status-experimental",
-    }
-    missing_statuses = sorted(required_statuses - parser.status_labels)
-    if missing_statuses:
-        errors.append(f"index.html: missing public status labels: {', '.join(missing_statuses)}")
     html_lower = html.lower()
+    if "the main product" not in html_lower or "supplementary access" not in html_lower:
+        errors.append("index.html: app-first product hierarchy is missing")
+    if "optional app" in html_lower or "app remains optional" in html_lower:
+        errors.append("index.html: superseded optional-app hierarchy remains")
+    if 'href="css/landing.css"' not in html:
+        errors.append("index.html: dedicated landing stylesheet is missing")
+    if 'id="hero-canvas"' not in html or 'id="demo-canvas"' not in html:
+        errors.append("index.html: sinusoidal visual identity is incomplete")
     for phrase in sorted(STALE_OR_UNSAFE_COPY):
         if phrase in html_lower:
             errors.append(f"index.html: stale or unsafe copy remains: {phrase}")
@@ -496,7 +506,7 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
         errors.append("index.html: non-medical boundary is missing")
     if "not eeg input" not in html_lower or "not evidence of a personal outcome" not in html_lower:
         errors.append("index.html: illustrative demo boundary is incomplete")
-    if "no purchase or app-launch cta" not in html_lower:
+    if "neither lane automatically becomes an available product" not in html_lower:
         errors.append("index.html: experimental conversion boundary is missing")
     if not re.search(r"^\.fade-in\s*\{[^}]*opacity:\s*1", css, re.MULTILINE | re.DOTALL):
         errors.append("fade-in content is not visible by default")
