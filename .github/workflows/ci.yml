@@ -373,6 +373,24 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/db/migrations/versions/c5d6e7f8a9b0_add_outcome_registry.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/self_tracking_study.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/self_tracking_results.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/experiments/assignment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/experiments/analysis.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/experiments/eligibility.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/experiments/persistence.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/experiments/store.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/experiment_studio.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/migrations/versions/e7f8a9b0c1d2_add_self_tracking_studies.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/contracts/measure_qualification.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/qualification/registry.py' \

@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — N-of-1 Experiment Studio (2026-08-27)
+- Added owner-scoped, content-addressed personal A/B studies that freeze exact
+  active and qualified programme versions, a prespecified primary outcome,
+  deterministic paired assignment, washout, early-period exclusion, adherence,
+  missingness, stop rules, deviations and adverse events before interpretation.
+- Added descriptive complete-period analysis, an exact sign-flip randomisation
+  result, deterministic AR(1) null calibration, current safety re-checks and a
+  digest-authenticated export. The contract explicitly forbids causal,
+  efficacy, diagnostic, therapeutic and population-generalisation claims.
+- Added the authenticated `/experiments` application workspace with readable
+  programme names, protocol and safety status, observation and event capture,
+  and limitations-first results. Backend and frontend owners have exact 100
+  percent statement/line, branch and function coverage ratchets.
+
 ### Changed — Honest exposure projection and carryover labels (2026-08-27)
 - Reframed fixed ceiling, half-maximum exposure, decay-rate and half-life
   parameters as explicitly uncalibrated population priors with bounded,

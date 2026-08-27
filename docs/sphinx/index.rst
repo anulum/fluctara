@@ -92,6 +92,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/measure_qualification
    api/timing_qualification
    api/outcome_registry
+   api/self_tracking_studies
    api/programmes
    api/catalogue
    api/commerce

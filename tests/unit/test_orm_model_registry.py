@@ -112,7 +112,12 @@ EXPECTED_MODELS = {
         "CosmicLabRevisionRecord",
         "CosmicLabTombstoneRecord",
     ),
-    "research": ("OutcomeRegistryRevisionRecord",),
+    "research": (
+        "OutcomeRegistryRevisionRecord",
+        "SelfTrackingStudyRecord",
+        "SelfTrackingPeriodRecord",
+        "SelfTrackingEventRecord",
+    ),
     "measure_qualification": ("MeasureQualificationRevisionRecord",),
 }
 
@@ -179,10 +184,13 @@ EXPECTED_TABLE_ORDER = (
     "cosmic_lab_revisions",
     "cosmic_lab_tombstones",
     "outcome_registry_revisions",
+    "self_tracking_studies",
+    "self_tracking_periods",
+    "self_tracking_events",
     "measure_qualification_revisions",
 )
 
-EXPECTED_METADATA_SHA256 = "b5a67fa04286dcf1371e0196bdd7041db3adc014e0e095254098727111e4be2e"
+EXPECTED_METADATA_SHA256 = "5310e724f12842f0dcc65d5f87149f8c060c87f4ceb84c8a889f2316ab11ba49"
 
 
 def _default_fingerprint(value: Any) -> str | None:

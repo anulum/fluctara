@@ -47,6 +47,9 @@ def test_upgrade_creates_tables() -> None:
     assert "programme_audit_events" in tables
     assert "programme_idempotency" in tables
     assert "outcome_registry_revisions" in tables
+    assert "self_tracking_studies" in tables
+    assert "self_tracking_periods" in tables
+    assert "self_tracking_events" in tables
     assert "measure_qualification_revisions" in tables
     assert "alembic_version" in tables
 
@@ -73,6 +76,45 @@ def test_downgrade_and_upgrade() -> None:
         os.unlink(db_path)
     assert "users" not in tables_after_down
     assert "users" in tables_after_up
+
+
+def test_self_tracking_study_migration_is_reversible() -> None:
+    """The Experiment Studio revision creates and removes only its three tables."""
+
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(cfg, "d6e7f8a9b0c1")
+    engine = create_engine(db_url)
+    assert "self_tracking_studies" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    assert {
+        "self_tracking_studies",
+        "self_tracking_periods",
+        "self_tracking_events",
+    } <= tables
+    assert "uq_self_tracking_owner_id" in {
+        item["name"] for item in inspector.get_indexes("self_tracking_studies")
+    }
+    engine.dispose()
+
+    command.downgrade(cfg, "d6e7f8a9b0c1")
+    engine = create_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+    assert "self_tracking_studies" not in tables
+    assert "self_tracking_periods" not in tables
+    assert "self_tracking_events" not in tables
+    assert "outcome_registry_revisions" in tables
 
 
 def test_generic_store_dedup_migration_keeps_newest_and_adds_unique_index() -> None:
