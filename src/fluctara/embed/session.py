@@ -165,18 +165,18 @@ class RegulationSession:
         return self._record(decision)
 
     def guidance(self, model: DoseResponseModel) -> list[Advisory]:
-        """Return dose-response advisories for the host's personal model.
+        """Return prior-labelled exposure advisories for the host's observations.
 
         Parameters
         ----------
         model:
-            The user's fitted
+            The user's observed exposure with an unfitted
             :class:`~fluctara.intelligence.dose_response.DoseResponseModel`.
 
         Returns
         -------
         list[Advisory]
-            Evidence-cited advisories (tolerance, washout, ceiling, dosing).
+            Evidence-cited observations and population-prior projections.
         """
         return self._advisor.advise(model)
 

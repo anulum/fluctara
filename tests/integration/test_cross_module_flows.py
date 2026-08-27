@@ -65,21 +65,21 @@ class TestDoseResponseToWashout:
         # Build up dose
         dr = DoseResponseModel()
         state = dr.add_session(70, 30)  # EVS=70, 30 min
-        assert state.peak_effect > 0
+        assert state.projected_peak_response_units > 0
 
         # Track washout from peak
         wt = WashoutTracker()
-        wt.set_peak(state.peak_effect)
-        wt.record_baseline(state.peak_effect * 0.8, 2.0)
-        wt.record_baseline(state.peak_effect * 0.5, 6.0)
-        wt.record_baseline(state.peak_effect * 0.3, 12.0)
+        wt.set_peak(state.projected_peak_response_units)
+        wt.record_baseline(state.projected_peak_response_units * 0.8, 2.0)
+        wt.record_baseline(state.projected_peak_response_units * 0.5, 6.0)
+        wt.record_baseline(state.projected_peak_response_units * 0.3, 12.0)
 
         half_life = wt.estimate_half_life()
         assert half_life is not None
         assert half_life > 0
 
         remaining = wt.effect_remaining(24.0)
-        assert remaining < state.peak_effect
+        assert remaining < state.projected_peak_response_units
 
 
 class TestPolyvagalToProtocol:

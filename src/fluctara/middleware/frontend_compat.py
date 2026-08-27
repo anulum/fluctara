@@ -150,10 +150,13 @@ _r(r"/api/v1/marketplace/installs/[^/]+$", "/api/v1/marketplace/installs")
 # ── Discovery ────────────────────────────────────────────────────────
 _r(r"/api/v1/discovery/insights/[^/]+$", "/api/v1/discovery/insights")
 _r(
-    r"/api/v1/discovery/dose/(?!optimal-timing)[^/]+/optimal-timing$",
-    "/api/v1/discovery/dose/optimal-timing",
+    r"/api/v1/discovery/dose/(?!prior-timing)[^/]+/optimal-timing$",
+    "/api/v1/discovery/dose/prior-timing",
 )
-_r(r"/api/v1/discovery/dose/(?!optimal-timing)[^/]+$", "/api/v1/discovery/dose")
+_r(
+    r"/api/v1/discovery/dose/(?!optimal-timing|prior-timing)[^/]+$",
+    "/api/v1/discovery/dose",
+)
 
 # ── Advanced AI ──────────────────────────────────────────────────────
 _r(

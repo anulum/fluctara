@@ -103,22 +103,30 @@ Discovery Insights
 Dose-Response Model
 -------------------
 
-.. http:post:: /api/v1/discovery/dose/{user_id}
+.. http:post:: /api/v1/discovery/dose
 
-   Record a session dose. Cumulative Emax pharmacokinetic model.
+   Record session response and duration as model-defined exposure units. The
+   exponential projection is not pharmacokinetics and does not fit personal
+   parameters.
 
    **Request:** ``{"evs_score": 70, "duration_min": 30}``
 
-   **Response:** Full ``DoseResponseState`` including cumulative_dose,
-   peak_effect, current_effect, estimated_half_life_h.
+   **Response:** Observed ``cumulative_exposure_units`` and session count plus
+   explicitly projected response units. Response ceiling, half-maximum exposure,
+   decay rate and decay half-life are nested records labelled
+   ``uncalibrated_population_prior`` with bounded, unquantified or undefined
+   uncertainty. ``personal_parameter_fit_available`` is false.
 
-.. http:get:: /api/v1/discovery/dose/{user_id}
+.. http:get:: /api/v1/discovery/dose
 
    Get current dose-response state without adding a session.
 
-.. http:get:: /api/v1/discovery/dose/{user_id}/optimal-timing
+.. http:get:: /api/v1/discovery/dose/prior-timing
 
-   Predict optimal hours until next session.
+   Return the population-prior decay interval as a scheduling hypothesis. The
+   response explicitly states that it is not a personalised optimum. A legacy
+   frontend URL containing a user id and ``optimal-timing`` is rewritten to
+   this owner-scoped route but receives the same prior-labelled payload.
 
 
 Reproducibility

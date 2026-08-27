@@ -142,19 +142,35 @@ def test_dose_add_and_get() -> None:
     assert r.status_code == 200
     data = r.json()
     assert data["session_count"] == 1
-    assert data["cumulative_dose"] > 0
+    assert data["cumulative_exposure_units"] > 0
+    assert data["personal_parameter_fit_available"] is False
+    assert data["response_ceiling_prior"]["basis"] == "uncalibrated_population_prior"
 
     r2 = c.get("/api/v1/discovery/dose")
     assert r2.status_code == 200
     assert r2.json()["session_count"] == 1
 
 
-def test_dose_optimal_timing() -> None:
+def test_dose_population_prior_timing() -> None:
     c = _client()
     c.post("/api/v1/discovery/dose", json={"evs_score": 60, "duration_min": 20})
-    r = c.get("/api/v1/discovery/dose/optimal-timing")
+    r = c.get("/api/v1/discovery/dose/prior-timing")
     assert r.status_code == 200
-    assert r.json()["optimal_next_session_hours"] > 0
+    payload = r.json()
+    assert payload["population_prior_next_session_interval_hours"] > 0
+    assert payload["basis"] == "uncalibrated_population_prior"
+    assert payload["uncertainty"] == "unquantified"
+    assert payload["decay_half_life_prior"]["value"] > 0
+    assert payload["decay_half_life_prior"]["uncertainty"] == "unquantified"
+    assert payload["personal_parameter_fit_available"] is False
+    assert "not a personalised optimum" in payload["claim_boundary"]
+
+
+def test_dose_population_prior_timing_without_observations_is_not_a_recommendation() -> None:
+    payload = _client().get("/api/v1/discovery/dose/prior-timing").json()
+    assert payload["population_prior_next_session_interval_hours"] is None
+    assert payload["decay_half_life_prior"]["basis"] == "uncalibrated_population_prior"
+    assert payload["personal_parameter_fit_available"] is False
 
 
 # --- Washout endpoints ---

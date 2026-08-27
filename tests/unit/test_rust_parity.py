@@ -697,11 +697,11 @@ class TestPipelineIntegration:
 
         model = DoseResponseModel(e_max=85.0, ed50=500.0, decay_rate=0.015)
         s1 = model.add_session(evs_score=70.0, duration_min=30.0)
-        assert s1.cumulative_dose > 0
-        assert s1.peak_effect > 0
+        assert s1.cumulative_exposure_units > 0
+        assert s1.projected_peak_response_units > 0
         s2 = model.add_session(evs_score=80.0, duration_min=45.0)
-        assert s2.cumulative_dose > s1.cumulative_dose
-        assert s2.peak_effect > s1.peak_effect
+        assert s2.cumulative_exposure_units > s1.cumulative_exposure_units
+        assert s2.projected_peak_response_units > s1.projected_peak_response_units
 
     def test_session_predictor_pipeline(self) -> None:
         """SessionPredictor predict+update cycle uses Rust kernels."""

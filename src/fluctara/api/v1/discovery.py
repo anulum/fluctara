@@ -15,9 +15,9 @@ model** and the **washout tracker** are per-caller resources keyed by the
 authenticated token subject, and both are durable — persisted per owner in the
 ``"intelligence_dose"`` (``DoseStore``) and ``"intelligence_washout"``
 (``WashoutStore``) engines respectively. They hold health-adjacent state
-(cumulative entrainment exposure and its current effect; post-session
-effect-decay observations with an estimated personal half-life) that now survives
-a restart.
+(cumulative entrainment exposure and its current prior-model response projection;
+post-session effect-decay observations with an estimated personal half-life) that
+now survives a restart.
 
 The washout surface exposes two route families for the same tracker: the
 token-only variants (``/washout/peak`` · ``/washout/baseline`` ·
@@ -140,12 +140,24 @@ def get_dose_state(
     return asdict(store.current_state(user_id))
 
 
-@router.get("/dose/optimal-timing")
-def optimal_timing(
+@router.get("/dose/prior-timing")
+def population_prior_timing(
     user_id: str = Depends(get_current_user_id),
     store: DoseStore = Depends(_dose_store),
 ) -> Any:
-    return {"optimal_next_session_hours": round(store.optimal_next_session_hours(user_id), 1)}
+    """Return the unfitted decay interval as a scheduling hypothesis, never an optimum."""
+    interval = store.population_prior_next_session_interval_hours(user_id)
+    half_life_prior = store.current_state(user_id).decay_half_life_prior
+    return {
+        "population_prior_next_session_interval_hours": (
+            round(interval, 1) if interval is not None else None
+        ),
+        "decay_half_life_prior": asdict(half_life_prior),
+        "basis": half_life_prior.basis.value,
+        "uncertainty": half_life_prior.uncertainty.value,
+        "personal_parameter_fit_available": False,
+        "claim_boundary": "Scheduling hypothesis only; not a personalised optimum",
+    }
 
 
 # ─── Reproducibility ────────────────────────────────────────────────

@@ -4,14 +4,15 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Dose-Response Advisor
-"""Exercise the grounded advisor over every advisory kind and severity."""
+# Fluctara — Exposure Projection Advisor Tests
+"""Every advisory preserves observed-versus-prior evidence boundaries."""
 
 from __future__ import annotations
 
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.dose_response_advisor import (
     Advisory,
+    AdvisoryBasis,
     AdvisoryKind,
     AdvisorySeverity,
     DoseResponseAdvisor,
@@ -19,11 +20,14 @@ from fluctara.intelligence.dose_response_advisor import (
 
 
 def _model(
-    responses: list[float], *, duration_min: float = 20.0, **kwargs: float
+    responses: list[float],
+    *,
+    duration_min: float = 20.0,
+    **kwargs: float,
 ) -> DoseResponseModel:
     model = DoseResponseModel(**kwargs)
-    for evs in responses:
-        model.add_session(evs_score=evs, duration_min=duration_min)
+    for response in responses:
+        model.add_session(response, duration_min)
     return model
 
 
@@ -31,65 +35,94 @@ def _kinds(advisories: list[Advisory]) -> set[AdvisoryKind]:
     return {advisory.kind for advisory in advisories}
 
 
-def test_insufficient_data_when_no_sessions() -> None:
-    advisories = DoseResponseAdvisor().advise(DoseResponseModel())
-    assert len(advisories) == 1
-    assert advisories[0].kind is AdvisoryKind.INSUFFICIENT_DATA
-    assert advisories[0].severity is AdvisorySeverity.INFO
+def test_no_observations_exposes_no_personal_estimate() -> None:
+    advisory = DoseResponseAdvisor().advise(DoseResponseModel())[0]
+
+    assert advisory.kind is AdvisoryKind.INSUFFICIENT_DATA
+    assert advisory.basis is AdvisoryBasis.OBSERVED_UNCONTROLLED_PATTERN
+    assert advisory.severity is AdvisorySeverity.INFO
+    assert "uncalibrated population priors" in advisory.message
+    assert "No personal parameter" in advisory.claim_boundary
 
 
-def test_strong_decline_warns_and_recommends_washout() -> None:
-    advisories = DoseResponseAdvisor().advise(_model([80, 80, 50, 50]))  # retention 0.625
+def test_reduced_response_is_observed_not_causal_tolerance() -> None:
+    advisories = DoseResponseAdvisor().advise(_model([80.0, 80.0, 50.0, 50.0]))
     kinds = _kinds(advisories)
-    assert AdvisoryKind.TOLERANCE in kinds
-    assert AdvisoryKind.WASHOUT in kinds
-    tolerance = next(a for a in advisories if a.kind is AdvisoryKind.TOLERANCE)
-    assert tolerance.severity is AdvisorySeverity.WARNING
-    assert "tolerance is building" in tolerance.message
-    # grounded in the model's own numbers: response 80 → 50 is a retention of 0.625
-    assert dict(tolerance.evidence)["retention"] == 0.625
-    # the washout duration is the model's own effect half-life, not a fabricated number
-    washout = next(a for a in advisories if a.kind is AdvisoryKind.WASHOUT)
-    assert dict(washout.evidence)["effect_half_life_h"] > 0
+
+    assert AdvisoryKind.OBSERVED_RESPONSE_CHANGE in kinds
+    assert AdvisoryKind.POPULATION_PRIOR_INTERVAL in kinds
+    observed = next(
+        item for item in advisories if item.kind is AdvisoryKind.OBSERVED_RESPONSE_CHANGE
+    )
+    assert observed.severity is AdvisorySeverity.WARNING
+    assert observed.basis is AdvisoryBasis.OBSERVED_UNCONTROLLED_PATTERN
+    assert "not a fitted tolerance effect" in observed.message
+    assert dict(observed.evidence)["observed_retention_fraction"] == 0.625
+    assert dict(observed.evidence)["confounders_controlled"] is False
+
+    interval = next(
+        item for item in advisories if item.kind is AdvisoryKind.POPULATION_PRIOR_INTERVAL
+    )
+    assert interval.basis is AdvisoryBasis.UNCALIBRATED_POPULATION_PRIOR
+    assert "not your half-life" in interval.message
+    assert dict(interval.evidence)["prior_uncertainty"] == "unquantified"
 
 
-def test_mild_decline_is_a_notice() -> None:
-    advisories = DoseResponseAdvisor().advise(_model([80, 80, 64, 64]))  # retention 0.8
-    tolerance = next(a for a in advisories if a.kind is AdvisoryKind.TOLERANCE)
-    assert tolerance.severity is AdvisorySeverity.NOTICE
+def test_mild_observed_reduction_is_a_notice() -> None:
+    advisories = DoseResponseAdvisor().advise(_model([80.0, 80.0, 64.0, 64.0]))
+    observed = next(
+        item for item in advisories if item.kind is AdvisoryKind.OBSERVED_RESPONSE_CHANGE
+    )
+    assert observed.severity is AdvisorySeverity.NOTICE
 
 
-def test_stable_response_raises_no_tolerance() -> None:
-    advisories = DoseResponseAdvisor().advise(_model([70, 72, 71, 73]))
-    assert AdvisoryKind.TOLERANCE not in _kinds(advisories)
+def test_stable_or_short_history_never_creates_a_change_claim() -> None:
+    stable = DoseResponseAdvisor().advise(_model([70.0, 72.0, 71.0, 73.0]))
+    short = DoseResponseAdvisor().advise(_model([70.0, 40.0]))
+    zero = DoseResponseAdvisor().advise(_model([0.0, 0.0, 50.0, 50.0]))
+
+    assert AdvisoryKind.OBSERVED_RESPONSE_CHANGE not in _kinds(stable)
+    assert AdvisoryKind.OBSERVED_RESPONSE_CHANGE not in _kinds(short)
+    assert AdvisoryKind.OBSERVED_RESPONSE_CHANGE not in _kinds(zero)
 
 
-def test_no_tolerance_below_three_sessions() -> None:
-    advisories = DoseResponseAdvisor().advise(_model([70, 40]))  # steep but only 2 points
-    assert AdvisoryKind.TOLERANCE not in _kinds(advisories)
+def test_near_ceiling_is_only_a_prior_projection() -> None:
+    advisories = DoseResponseAdvisor().advise(
+        _model([100.0, 100.0, 100.0], duration_min=60.0, ed50=50.0)
+    )
+    projection = next(
+        item for item in advisories if item.kind is AdvisoryKind.POPULATION_PRIOR_PROJECTION
+    )
+
+    assert projection.basis is AdvisoryBasis.UNCALIBRATED_POPULATION_PRIOR
+    assert "not a personal ceiling or evidence of benefit" in projection.message
+    evidence = dict(projection.evidence)
+    assert evidence["personal_parameter_fit_available"] is False
+    assert "population_prior_response_ceiling" in evidence
+    assert "population_prior_effect_ceiling" not in evidence
 
 
-def test_zero_baseline_response_is_not_tolerance() -> None:
-    advisories = DoseResponseAdvisor().advise(_model([0, 0, 50, 50]))
-    assert AdvisoryKind.TOLERANCE not in _kinds(advisories)
+def test_below_ceiling_interval_is_not_an_optimised_recommendation() -> None:
+    projection = DoseResponseAdvisor().advise(_model([70.0]))[-1]
+    assert "not an optimised personal recommendation" in projection.message
+    assert dict(projection.evidence)["population_prior_next_interval_h"] is not None
 
 
-def test_near_ceiling_advises_spacing() -> None:
-    advisories = DoseResponseAdvisor().advise(_model([100, 100, 100], duration_min=60.0, ed50=50.0))
-    ceiling = next(a for a in advisories if a.kind is AdvisoryKind.CEILING)
-    assert ceiling.severity is AdvisorySeverity.INFO
-    assert "ceiling" in ceiling.message
+def test_zero_decay_emits_no_timing_hypothesis() -> None:
+    advisories = DoseResponseAdvisor().advise(_model([80.0, 80.0, 50.0, 50.0], decay_rate=0.0))
+    interval = next(
+        item for item in advisories if item.kind is AdvisoryKind.POPULATION_PRIOR_INTERVAL
+    )
+    projection = next(
+        item for item in advisories if item.kind is AdvisoryKind.POPULATION_PRIOR_PROJECTION
+    )
+
+    assert "undefined" in interval.message
+    assert dict(interval.evidence)["population_prior_decay_half_life_h"] is None
+    assert "no timing hypothesis" in projection.message
 
 
-def test_below_ceiling_gives_dosing_guidance() -> None:
-    advisories = DoseResponseAdvisor().advise(_model([70, 72, 71, 73]))
-    dosing = next(a for a in advisories if a.kind is AdvisoryKind.DOSING)
-    assert "next session" in dosing.message
-    assert dict(dosing.evidence)["next_session_h"] > 0
-
-
-def test_zero_ceiling_falls_back_to_dosing() -> None:
-    # A degenerate ceiling exercises the divide-by-zero guard → dosing, not ceiling.
-    advisories = DoseResponseAdvisor().advise(_model([50], e_max=0.0))
-    assert AdvisoryKind.DOSING in _kinds(advisories)
-    assert AdvisoryKind.CEILING not in _kinds(advisories)
+def test_zero_ceiling_is_still_labelled_as_a_prior_projection() -> None:
+    projection = DoseResponseAdvisor().advise(_model([50.0], e_max=0.0))[-1]
+    assert projection.kind is AdvisoryKind.POPULATION_PRIOR_PROJECTION
+    assert "configured 0 ceiling" in projection.message

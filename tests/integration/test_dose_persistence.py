@@ -89,12 +89,13 @@ class TestStoreRoundTrip:
         store.add_session("srt_a", 70.0, 30.0)
         state = _store().current_state("srt_a")
         assert state.session_count == 2
-        assert state.cumulative_dose > 0
+        assert state.cumulative_exposure_units > 0
+        assert state.personal_parameter_fit_available is False
 
     def test_absent_owner_loads_empty(self) -> None:
         state = _store().current_state("nobody")
         assert state.session_count == 0
-        assert state.cumulative_dose == 0.0
+        assert state.cumulative_exposure_units == 0.0
 
     def test_guidance_is_grounded_in_the_persisted_model(self) -> None:
         from fluctara.intelligence.dose_response_advisor import AdvisoryKind
@@ -103,8 +104,8 @@ class TestStoreRoundTrip:
         for evs in (80.0, 80.0, 50.0, 50.0):  # a declining per-session response
             store.add_session("guid_a", evs, 20.0)
         kinds = {advisory.kind for advisory in _store().guidance("guid_a")}
-        assert AdvisoryKind.TOLERANCE in kinds
-        assert AdvisoryKind.WASHOUT in kinds
+        assert AdvisoryKind.OBSERVED_RESPONSE_CHANGE in kinds
+        assert AdvisoryKind.POPULATION_PRIOR_INTERVAL in kinds
 
     def test_guidance_for_absent_owner_reports_insufficient(self) -> None:
         from fluctara.intelligence.dose_response_advisor import AdvisoryKind
@@ -127,10 +128,12 @@ class TestCoachGuidanceRoute:
         assert resp.status_code == 200
         advisories = resp.json()["advisories"]
         kinds = {a["kind"] for a in advisories}
-        assert "tolerance" in kinds
-        assert "washout" in kinds
-        tolerance = next(a for a in advisories if a["kind"] == "tolerance")
-        assert "retention" in tolerance["evidence"]  # grounded in a measured number
+        assert "observed_response_change" in kinds
+        assert "population_prior_interval" in kinds
+        observed = next(item for item in advisories if item["kind"] == "observed_response_change")
+        assert "observed_retention_fraction" in observed["evidence"]
+        assert observed["basis"] == "observed_uncontrolled_pattern"
+        assert "uncontrolled" in observed["claim_boundary"]
 
     def test_route_reports_insufficient_for_a_fresh_user(self) -> None:
         resp = _as("route_bob").get(self._GUIDANCE)
@@ -152,7 +155,9 @@ class TestRestartSurvival:
 
         after = _as("dose_alice").get(_BASE).json()
         assert after["session_count"] == before["session_count"] == 2
-        assert after["cumulative_dose"] == pytest.approx(before["cumulative_dose"])
+        assert after["cumulative_exposure_units"] == pytest.approx(
+            before["cumulative_exposure_units"]
+        )
 
     def test_wall_clock_decay_is_correct_across_a_restart(self) -> None:
         # A session recorded 100 wall-clock hours ago must, once reloaded into a
@@ -166,14 +171,16 @@ class TestRestartSurvival:
             db_store = DoseStore(db=db)
             db_store._store("model", "clk", model.to_dict(), user_id="clk")
         state = _store().current_state("clk")
-        assert state.current_effect < state.peak_effect
+        assert state.projected_current_response_units < state.projected_peak_response_units
 
-    def test_optimal_timing_survives_a_restart(self) -> None:
+    def test_population_prior_timing_survives_a_restart(self) -> None:
         client = _as("dose_ot")
         client.post(_BASE, json={"evs_score": 60, "duration_min": 20})
-        r = _as("dose_ot").get(f"{_BASE}/optimal-timing")
+        r = _as("dose_ot").get(f"{_BASE}/prior-timing")
         assert r.status_code == 200
-        assert r.json()["optimal_next_session_hours"] > 0
+        assert r.json()["population_prior_next_session_interval_hours"] > 0
+        assert r.json()["basis"] == "uncalibrated_population_prior"
+        assert r.json()["decay_half_life_prior"]["uncertainty"] == "unquantified"
 
 
 class TestOwnerIsolation:
@@ -182,7 +189,7 @@ class TestOwnerIsolation:
         alice.post(_BASE, json={"evs_score": 80, "duration_min": 40})
         bob = _as("iso_b").get(_BASE).json()
         assert bob["session_count"] == 0
-        assert bob["cumulative_dose"] == 0.0
+        assert bob["cumulative_exposure_units"] == 0.0
 
     def test_row_carries_the_owner(self) -> None:
         _as("iso_row").post(_BASE, json={"evs_score": 70, "duration_min": 20})

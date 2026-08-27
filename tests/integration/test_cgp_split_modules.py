@@ -361,6 +361,10 @@ def test_coach_roundtrip_start_message_debrief() -> None:
     )
     assert debrief.status_code == 200
 
+    frontend_debrief = c.get(f"/api/v1/coach/{sid}/debrief")
+    assert frontend_debrief.status_code == 200
+    assert frontend_debrief.json()["messages"] == 3
+
 
 # --- CGM Reports ---------------------------------------------------------
 

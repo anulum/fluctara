@@ -23,14 +23,15 @@ def test_dose_response_guidance_is_grounded_in_the_model() -> None:
     for evs in (80.0, 80.0, 50.0, 50.0):  # a declining per-session response
         model.add_session(evs_score=evs, duration_min=20.0)
     lines = BrainCoach().dose_response_guidance(model)
-    assert any("tolerance" in line.lower() for line in lines)
-    assert any("washout" in line.lower() for line in lines)
+    assert any("not a fitted tolerance effect" in line.lower() for line in lines)
+    assert any("not your half-life" in line.lower() for line in lines)
 
 
 def test_dose_response_guidance_empty_model() -> None:
     lines = BrainCoach().dose_response_guidance(DoseResponseModel())
     assert len(lines) == 1
-    assert "no sessions" in lines[0].lower()
+    assert "no session observations" in lines[0].lower()
+    assert "population priors" in lines[0].lower()
 
 
 def test_start_session() -> None:

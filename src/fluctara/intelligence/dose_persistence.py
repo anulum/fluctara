@@ -5,13 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Dose-response model persistence
-"""Durable per-user persistence for the cumulative dose-response model.
+"""Durable per-user persistence for the population-prior exposure model.
 
 The dose routes accumulated each user's ``DoseResponseModel`` (the
-pharmacokinetic analogue: cumulative entrainment exposure, its session log and
-the wall-clock of the last session, from which the current effect and an optimal
-next-session time are derived) in a process-global ``_dose_models`` dict, so a
-user's exposure curve reset on every restart.
+uncalibrated scheduling hypothesis: cumulative exposure, its session log,
+population priors and their uncertainty) in a process-global ``_dose_models``
+dict, so a user's observed exposure reset on every restart.
 
 Like the washout store, the dose endpoints are low-frequency (a handful of calls
 per session, not a per-sample hot path), so this store is the **authority**: each
@@ -66,8 +65,9 @@ class DoseStore(PersistentEngineMixin):
     def current_state(self, user_id: str) -> DoseResponseState:
         return self._load_model(user_id).current_state()
 
-    def optimal_next_session_hours(self, user_id: str) -> float:
-        return self._load_model(user_id).optimal_next_session_hours()
+    def population_prior_next_session_interval_hours(self, user_id: str) -> float | None:
+        """Return the unfitted prior interval, never a personalised optimum."""
+        return self._load_model(user_id).population_prior_next_session_interval_hours()
 
     def guidance(
         self, user_id: str, *, advisor: DoseResponseAdvisor | None = None
@@ -77,7 +77,7 @@ class DoseStore(PersistentEngineMixin):
         The read authority for the moat surface: it rebuilds the owner's model from
         its row and hands it to :class:`~fluctara.intelligence.dose_response_advisor
         .DoseResponseAdvisor`, so a route (or the coach) gets evidence-cited dosing /
-        washout guidance without re-deriving the exposure curve.
+        prior-labelled guidance without re-deriving the exposure curve.
         """
         advisor = advisor or DoseResponseAdvisor()
         return advisor.advise(self._load_model(user_id))

@@ -370,17 +370,25 @@ Classifies EEG segments as Clean, Blink, Muscle, or Movement:
 Wave 2: Domain Intelligence
 ============================
 
-Dose-Response Model (Pharmacokinetic)
----------------------------------------
+Population-Prior Exposure Projection
+------------------------------------
 
 **Module:** ``intelligence/dose_response.py``
 
 .. math::
 
-   E(t) = E_{max} \cdot \left(1 - e^{-D/ED_{50}}\right) \cdot e^{-\lambda(t - t_{last})}
+   R(t) = R_{max} \cdot \left(1 - e^{-D/D_{50}}\right) \cdot e^{-\lambda(t - t_{last})}
 
-where D = cumulative dose (EVS × duration), ED₅₀ = half-maximal dose,
-λ = decay rate. Predicts optimal session timing.
+where D is model-defined exposure (observed response score × duration), and
+D₅₀, Rmax, and λ are unfitted population-prior parameters. The implementation
+labels their uncertainty as bounded, unquantified, or undefined and labels R(t)
+as a projection. It does not estimate personal pharmacokinetics, efficacy,
+ceiling, half-life, or optimal timing.
+
+Early-versus-recent response comparison is exposed as an uncontrolled
+carryover diagnostic. A reduced recent mean may reflect context, adherence,
+noise, regression to the mean, habituation, or carryover; it is not a causal
+tolerance result.
 
 
 Washout Period Tracker
@@ -390,6 +398,9 @@ Washout Period Tracker
 
 Estimates personal entrainment half-life from post-session baseline
 decay measurements using log-linear regression.
+
+This observation-fitted washout estimate is separate from the exposure
+projection's unfitted population-prior decay interval.
 
 
 Reproducibility Coefficient

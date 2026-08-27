@@ -10,9 +10,13 @@ URL patterns to the FastAPI backend routes."""
 
 from __future__ import annotations
 
-import pytest
+import asyncio
+from typing import Any
 
-from fluctara.middleware.frontend_compat import _RULES
+import pytest
+from starlette.types import Message, Scope
+
+from fluctara.middleware.frontend_compat import _RULES, FrontendCompatMiddleware
 
 
 def _rewrite(path: str) -> str:
@@ -213,7 +217,10 @@ class TestDiscoveryRewrites:
     def test_dose_timing(self) -> None:
         assert (
             _rewrite("/api/v1/discovery/dose/user1/optimal-timing")
-            == "/api/v1/discovery/dose/optimal-timing"
+            == "/api/v1/discovery/dose/prior-timing"
+        )
+        assert (
+            _rewrite("/api/v1/discovery/dose/prior-timing") == "/api/v1/discovery/dose/prior-timing"
         )
 
 
@@ -301,3 +308,48 @@ class TestNoRewrite:
 def test_rule_count() -> None:
     """Ensure we have the expected number of rewrite rules."""
     assert len(_RULES) >= 50, f"Expected >=50 rules, got {len(_RULES)}"
+
+
+def _run_middleware(scope: Scope) -> Scope:
+    received: list[Scope] = []
+
+    async def downstream(forwarded: Scope, receive: Any, send: Any) -> None:
+        received.append(forwarded)
+
+    async def receive() -> Message:
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        return None
+
+    asyncio.run(FrontendCompatMiddleware(downstream)(scope, receive, send))
+    return received[0]
+
+
+class TestAsgiMiddleware:
+    """Exercise the public ASGI surface, including scope-copy boundaries."""
+
+    def test_rewrite_updates_path_and_raw_path(self) -> None:
+        original: Scope = {
+            "type": "http",
+            "path": "/api/v1/discovery/dose/user-1/optimal-timing",
+            "raw_path": b"/api/v1/discovery/dose/user-1/optimal-timing",
+        }
+        forwarded = _run_middleware(original)
+
+        assert forwarded["path"] == "/api/v1/discovery/dose/prior-timing"
+        assert forwarded["raw_path"] == b"/api/v1/discovery/dose/prior-timing"
+        assert original["path"] == "/api/v1/discovery/dose/user-1/optimal-timing"
+
+    def test_rewrite_without_raw_path(self) -> None:
+        forwarded = _run_middleware({"type": "http", "path": "/api/v1/discovery/dose/user-1"})
+        assert forwarded["path"] == "/api/v1/discovery/dose"
+        assert "raw_path" not in forwarded
+
+    def test_http_without_match_passes_through(self) -> None:
+        scope: Scope = {"type": "http", "path": "/health"}
+        assert _run_middleware(scope) is scope
+
+    def test_non_http_scope_passes_through(self) -> None:
+        scope: Scope = {"type": "lifespan"}
+        assert _run_middleware(scope) is scope

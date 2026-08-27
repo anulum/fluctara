@@ -30,6 +30,7 @@ from fluctara.embed.session import _MAX_DECISIONS, RegulationSession, _stream_co
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.dose_response_advisor import (
     Advisory,
+    AdvisoryBasis,
     AdvisoryKind,
     AdvisorySeverity,
     DoseResponseAdvisor,
@@ -141,10 +142,12 @@ class TestProtocolShift:
 class TestGuidance:
     def test_delegates_to_injected_advisor(self) -> None:
         advisory = Advisory(
-            kind=AdvisoryKind.DOSING,
+            kind=AdvisoryKind.POPULATION_PRIOR_PROJECTION,
             severity=AdvisorySeverity.INFO,
+            basis=AdvisoryBasis.UNCALIBRATED_POPULATION_PRIOR,
             message="stub",
             evidence=(),
+            claim_boundary="stub boundary",
         )
         stub = _StubAdvisor([advisory])
         session = RegulationSession(advisor=cast(DoseResponseAdvisor, stub))

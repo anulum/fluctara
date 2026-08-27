@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Honest exposure projection and carryover labels (2026-08-27)
+- Reframed fixed ceiling, half-maximum exposure, decay-rate and half-life
+  parameters as explicitly uncalibrated population priors with bounded,
+  unquantified or undefined uncertainty instead of personal estimates.
+- Renamed projected outputs to response units, added deterministic non-causal
+  carryover diagnostics, and removed optimal-timing and fitted-tolerance claims
+  from canonical API, coach, persistence and native documentation surfaces.
+- Kept the separately observation-fitted washout tracker distinct, preserved
+  legacy stored records and frontend routes through honest compatibility
+  translation, decomposed prior contracts from the projection model, and added
+  exact 100 percent line-and-branch coverage gates for every changed owner.
+
 ### Added — End-to-end timing truth qualification (2026-08-27)
 - Added a digest-bound, setup-specific timing contract for the complete path
   from sensor-to-frame capture through clock correction, controller, compiler,

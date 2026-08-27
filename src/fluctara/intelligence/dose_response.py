@@ -4,27 +4,43 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Dose Response
-"""Dose-response modelling for entrainment — pharmacokinetic analogy.
+# Fluctara — Exposure Projection
+"""Uncalibrated population-prior exposure projection.
 
-Rust path: current_state → py_dose_effect (191ns/call).
-
-No product models cumulative entrainment exposure. Like drug PK:
-each session adds 'dose', effect builds with repeated exposure,
-plateaus at ceiling, decays between sessions.
-
-Model: E(t) = E_max × (1 - e^{-D/ED50}) × e^{-λ(t - t_last)}
-
-where D = cumulative dose, ED50 = half-maximal dose,
-E_max = ceiling effect, λ = decay rate.
+The exponential model is a scheduling hypothesis, not pharmacokinetics and not
+a fitted personal dose-response curve. Observed session scores determine
+exposure accumulation and carryover diagnostics; ceiling, half-maximum
+exposure and decay remain explicitly labelled population priors.
 """
 
 from __future__ import annotations
 
 import math
 import time
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import asdict
 from typing import Any
+
+from fluctara.intelligence.exposure_priors import (
+    CarryoverDiagnostic,
+    CarryoverStatus,
+    DoseResponseState,
+    PopulationPrior,
+    PriorBasis,
+    PriorUncertainty,
+    SessionExposure,
+)
+
+__all__ = [
+    "CarryoverDiagnostic",
+    "CarryoverStatus",
+    "DoseResponseModel",
+    "DoseResponseState",
+    "PopulationPrior",
+    "PriorBasis",
+    "PriorUncertainty",
+    "SessionExposure",
+]
 
 try:
     from fluctara_engine import py_dose_effect as _rust_dose
@@ -34,143 +50,244 @@ except ImportError:
     _HAS_RUST = False
 
 
-@dataclass
-class SessionDose:
-    timestamp: float
-    evs_score: float
-    duration_min: float
-    dose_units: float  # evs × duration
+def _stored_bounds(value: Mapping[str, Any]) -> tuple[float, float] | None:
+    lower = value.get("lower_bound")
+    upper = value.get("upper_bound")
+    if lower is None and upper is None:
+        return None
+    if lower is None or upper is None:
+        raise ValueError("stored prior uncertainty requires both bounds")
+    return float(lower), float(upper)
 
 
-@dataclass
-class DoseResponseState:
-    cumulative_dose: float = 0.0
-    session_count: int = 0
-    last_session_time: float = 0.0
-    peak_effect: float = 0.0
-    current_effect: float = 0.0
-    estimated_half_life_h: float = 48.0
-    estimated_ceiling: float = 85.0
+def _validate_bounds(
+    label: str,
+    bounds: tuple[float, float] | None,
+    *,
+    strictly_positive: bool,
+) -> None:
+    if bounds is None:
+        return
+    lower, upper = bounds
+    lower_valid = lower > 0.0 if strictly_positive else lower >= 0.0
+    if not lower_valid or upper < lower:
+        qualifier = "positive" if strictly_positive else "non-negative"
+        raise ValueError(f"{label} bounds must be ordered and {qualifier}")
 
 
 class DoseResponseModel:
-    """Pharmacokinetic model for cumulative entrainment exposure."""
+    """Project cumulative exposure using explicitly uncalibrated priors."""
 
     def __init__(
         self,
         e_max: float = 85.0,
         ed50: float = 500.0,
         decay_rate: float = 0.015,
+        *,
+        effect_ceiling_bounds: tuple[float, float] | None = None,
+        half_maximum_exposure_bounds: tuple[float, float] | None = None,
+        decay_rate_bounds: tuple[float, float] | None = None,
     ) -> None:
-        self.e_max = e_max
-        self.ed50 = ed50
-        self.decay_rate = decay_rate  # per hour
-        self._sessions: list[SessionDose] = []
-        self._cumulative_dose = 0.0
+        if not math.isfinite(e_max) or e_max < 0.0:
+            raise ValueError("effect-ceiling prior must be finite and non-negative")
+        if not math.isfinite(ed50) or ed50 <= 0.0:
+            raise ValueError("half-maximum exposure prior must be finite and positive")
+        if not math.isfinite(decay_rate) or decay_rate < 0.0:
+            raise ValueError("decay-rate prior must be finite and non-negative")
+        _validate_bounds("response-ceiling prior", effect_ceiling_bounds, strictly_positive=False)
+        _validate_bounds(
+            "half-maximum exposure prior",
+            half_maximum_exposure_bounds,
+            strictly_positive=True,
+        )
+        _validate_bounds("decay-rate prior", decay_rate_bounds, strictly_positive=False)
+        self.response_ceiling_prior = PopulationPrior(
+            e_max,
+            "projected response units",
+            *(effect_ceiling_bounds or (None, None)),
+        )
+        self.half_maximum_exposure_prior = PopulationPrior(
+            ed50,
+            "exposure units",
+            *(half_maximum_exposure_bounds or (None, None)),
+        )
+        self.decay_rate_prior = PopulationPrior(
+            decay_rate,
+            "per hour",
+            *(decay_rate_bounds or (None, None)),
+        )
+        self._sessions: list[SessionExposure] = []
+        self._cumulative_exposure = 0.0
         self._last_time = 0.0
 
+    def _half_life_prior(self) -> PopulationPrior:
+        rate = self.decay_rate_prior.value
+        if rate is None or rate <= 0.0:
+            return PopulationPrior(None, "hours")
+        lower: float | None = None
+        upper: float | None = None
+        if (
+            self.decay_rate_prior.lower_bound is not None
+            and self.decay_rate_prior.upper_bound is not None
+            and self.decay_rate_prior.lower_bound > 0.0
+        ):
+            lower = math.log(2) / self.decay_rate_prior.upper_bound
+            upper = math.log(2) / self.decay_rate_prior.lower_bound
+        return PopulationPrior(math.log(2) / rate, "hours", lower, upper)
+
     def add_session(self, evs_score: float, duration_min: float) -> DoseResponseState:
-        # Wall clock (not monotonic): the decay tracks real hours since the last
-        # session and must stay correct across a restart, so the timestamp has to
-        # be a persistable absolute time rather than a process-relative one.
+        """Append observed inputs; they do not fit the population-prior parameters."""
+        if not math.isfinite(evs_score) or not math.isfinite(duration_min):
+            raise ValueError("session exposure inputs must be finite")
+        if not 0.0 <= evs_score <= 100.0 or duration_min <= 0.0:
+            raise ValueError("session exposure inputs are outside their supported range")
         now = time.time()
-        dose = evs_score * duration_min / 100.0
-        self._cumulative_dose += dose
+        exposure = evs_score * duration_min / 100.0
+        self._cumulative_exposure += exposure
         self._sessions.append(
-            SessionDose(
+            SessionExposure(
                 timestamp=now,
-                evs_score=evs_score,
+                observed_response_score=evs_score,
                 duration_min=duration_min,
-                dose_units=dose,
+                exposure_units=exposure,
             )
         )
         self._last_time = now
         return self.current_state()
 
     def current_state(self) -> DoseResponseState:
+        """Return observations and clearly labelled prior-model projections."""
         now = time.time()
         hours_since = (now - self._last_time) / 3600.0 if self._last_time > 0 else 0.0
-
+        ceiling = float(self.response_ceiling_prior.value or 0.0)
+        midpoint = float(self.half_maximum_exposure_prior.value or 1.0)
+        decay_rate = float(self.decay_rate_prior.value or 0.0)
         if _HAS_RUST:
-            peak, current, half_life = _rust_dose(
-                self._cumulative_dose,
-                self.e_max,
-                self.ed50,
-                self.decay_rate,
+            peak, current, _ = _rust_dose(
+                self._cumulative_exposure,
+                ceiling,
+                midpoint,
+                decay_rate,
                 hours_since,
             )
         else:
-            raw_effect = self.e_max * (1.0 - math.exp(-self._cumulative_dose / self.ed50))
-            decayed = raw_effect * math.exp(-self.decay_rate * hours_since)
-            half_life = math.log(2) / self.decay_rate if self.decay_rate > 0 else 999.0
-            peak = round(raw_effect, 2)
+            raw_response = ceiling * (1.0 - math.exp(-self._cumulative_exposure / midpoint))
+            decayed = raw_response * math.exp(-decay_rate * hours_since)
+            peak = round(raw_response, 2)
             current = round(max(0.0, decayed), 2)
-            half_life = round(half_life, 1)
-
         return DoseResponseState(
-            cumulative_dose=round(self._cumulative_dose, 2),
+            cumulative_exposure_units=round(self._cumulative_exposure, 2),
             session_count=len(self._sessions),
             last_session_time=self._last_time,
-            peak_effect=peak,
-            current_effect=current,
-            estimated_half_life_h=half_life,
-            estimated_ceiling=self.e_max,
+            projected_peak_response_units=peak,
+            projected_current_response_units=current,
+            response_ceiling_prior=self.response_ceiling_prior,
+            half_maximum_exposure_prior=self.half_maximum_exposure_prior,
+            decay_rate_prior=self.decay_rate_prior,
+            decay_half_life_prior=self._half_life_prior(),
         )
 
-    def optimal_next_session_hours(self) -> float:
-        """Predict optimal time for next session — when effect decays to 50%."""
+    def population_prior_next_session_interval_hours(self) -> float | None:
+        """Return the prior decay half-life after exposure, never an optimum."""
         if not self._sessions:
-            return 0.0
-        return math.log(2) / self.decay_rate if self.decay_rate > 0 else 24.0
+            return None
+        return self._half_life_prior().value
+
+    def carryover_diagnostic(self, *, reduced_below: float = 0.85) -> CarryoverDiagnostic:
+        """Compare early and recent observations without inferring causation."""
+        if not 0.0 < reduced_below <= 1.0:
+            raise ValueError("carryover diagnostic threshold must be in (0, 1]")
+        responses = self.session_responses
+        if len(responses) < 3:
+            return CarryoverDiagnostic(
+                CarryoverStatus.INSUFFICIENT_OBSERVATIONS,
+                len(responses),
+                None,
+                None,
+                None,
+            )
+        half = len(responses) // 2
+        baseline = sum(responses[:half]) / half
+        recent = sum(responses[half:]) / (len(responses) - half)
+        if baseline <= 0.0:
+            return CarryoverDiagnostic(
+                CarryoverStatus.INSUFFICIENT_OBSERVATIONS,
+                len(responses),
+                round(baseline, 2),
+                round(recent, 2),
+                None,
+            )
+        retention = recent / baseline
+        status = (
+            CarryoverStatus.REDUCED_RECENT_RESPONSE
+            if retention < reduced_below
+            else CarryoverStatus.STABLE_OBSERVED_PATTERN
+        )
+        return CarryoverDiagnostic(
+            status,
+            len(responses),
+            round(baseline, 2),
+            round(recent, 2),
+            round(retention, 3),
+        )
 
     @property
     def session_responses(self) -> list[float]:
-        """Per-session EVS response scores, oldest first.
-
-        The cumulative-dose model tracks the effect *building* toward the ceiling; it
-        does not by itself reveal a *declining* per-session response (tolerance). This
-        raw series lets :class:`~fluctara.intelligence.dose_response_advisor` detect
-        that habituation and ground a washout recommendation in it.
-        """
-        return [session.evs_score for session in self._sessions]
+        """Observed per-session response scores, oldest first."""
+        return [session.observed_response_score for session in self._sessions]
 
     def reset(self) -> None:
+        """Clear observed exposure without changing declared priors."""
         self._sessions.clear()
-        self._cumulative_dose = 0.0
+        self._cumulative_exposure = 0.0
         self._last_time = 0.0
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialise the model's config and accumulated exposure (JSON-safe)."""
+        """Serialize priors, uncertainty and observed exposure as JSON-safe values."""
         return {
-            "e_max": self.e_max,
-            "ed50": self.ed50,
-            "decay_rate": self.decay_rate,
-            "cumulative_dose": self._cumulative_dose,
+            "response_ceiling_prior": asdict(self.response_ceiling_prior),
+            "half_maximum_exposure_prior": asdict(self.half_maximum_exposure_prior),
+            "decay_rate_prior": asdict(self.decay_rate_prior),
+            "cumulative_exposure_units": self._cumulative_exposure,
             "last_time": self._last_time,
             "sessions": [
-                [s.timestamp, s.evs_score, s.duration_min, s.dose_units] for s in self._sessions
+                [
+                    item.timestamp,
+                    item.observed_response_score,
+                    item.duration_min,
+                    item.exposure_units,
+                ]
+                for item in self._sessions
             ],
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DoseResponseModel:
-        """Rebuild a model from a serialised payload (a fresh one for ``None``)."""
+        """Read current and legacy records without promoting legacy defaults to fits."""
         if not data:
             return cls()
+        ceiling = data.get("response_ceiling_prior", data.get("effect_ceiling_prior", {}))
+        midpoint = data.get("half_maximum_exposure_prior", {})
+        decay = data.get("decay_rate_prior", {})
         model = cls(
-            e_max=float(data.get("e_max", 85.0)),
-            ed50=float(data.get("ed50", 500.0)),
-            decay_rate=float(data.get("decay_rate", 0.015)),
+            e_max=float(ceiling.get("value", data.get("e_max", 85.0))),
+            ed50=float(midpoint.get("value", data.get("ed50", 500.0))),
+            decay_rate=float(decay.get("value", data.get("decay_rate", 0.015))),
+            effect_ceiling_bounds=_stored_bounds(ceiling),
+            half_maximum_exposure_bounds=_stored_bounds(midpoint),
+            decay_rate_bounds=_stored_bounds(decay),
         )
-        model._cumulative_dose = float(data.get("cumulative_dose", 0.0))
+        model._cumulative_exposure = float(
+            data.get("cumulative_exposure_units", data.get("cumulative_dose", 0.0))
+        )
         model._last_time = float(data.get("last_time", 0.0))
         model._sessions = [
-            SessionDose(
-                timestamp=float(ts),
-                evs_score=float(evs),
-                duration_min=float(dur),
-                dose_units=float(units),
+            SessionExposure(
+                timestamp=float(timestamp),
+                observed_response_score=float(response),
+                duration_min=float(duration),
+                exposure_units=float(exposure),
             )
-            for ts, evs, dur, units in data.get("sessions", [])
+            for timestamp, response, duration, exposure in data.get("sessions", [])
         ]
         return model

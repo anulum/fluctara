@@ -148,19 +148,20 @@ async def coach_dose_response_guidance(
     user_id: str = Depends(get_current_user_id),
     store: DoseStore = Depends(_dose_store),
 ) -> Any:
-    """Grounded dose-response guidance for the caller — tolerance / washout / dosing.
+    """Observed-pattern and population-prior projection explanations.
 
-    Every advisory is derived from the caller's own persisted dose-response model
-    (never another user's), each carrying the model numbers it was grounded in — the
-    "efficacy over time / dosing" surface a generic coach cannot produce.
+    Observed response changes remain non-causal. Fixed parameters and scheduling
+    intervals remain uncalibrated population priors rather than personal fits.
     """
     return {
         "advisories": [
             {
                 "kind": advisory.kind.value,
                 "severity": advisory.severity.value,
+                "basis": advisory.basis.value,
                 "message": advisory.message,
                 "evidence": dict(advisory.evidence),
+                "claim_boundary": advisory.claim_boundary,
             }
             for advisory in store.guidance(user_id)
         ]
