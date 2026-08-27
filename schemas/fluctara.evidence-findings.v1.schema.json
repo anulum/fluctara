@@ -1,0 +1,499 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.evidence-findings.v1.schema.json",
+  "$defs": {
+    "AdherenceState": {
+      "description": "Observed adherence state retained beside the result.",
+      "enum": [
+        "adherent",
+        "partial",
+        "non_adherent",
+        "unknown",
+        "not_applicable"
+      ],
+      "title": "AdherenceState",
+      "type": "string"
+    },
+    "ConcernLevel": {
+      "description": "Bounded review priority that is not a diagnosis or triage decision.",
+      "enum": [
+        "informational",
+        "review",
+        "urgent_review"
+      ],
+      "title": "ConcernLevel",
+      "type": "string"
+    },
+    "EvidenceBasis": {
+      "description": "Authority class that produced a finding without upgrading its meaning.",
+      "enum": [
+        "participant_report",
+        "device_observation",
+        "protocol_audit",
+        "prespecified_analysis",
+        "replication_result",
+        "operator_review"
+      ],
+      "title": "EvidenceBasis",
+      "type": "string"
+    },
+    "EvidenceFindingKind": {
+      "description": "Descriptive classification of one evidence finding.",
+      "enum": [
+        "null_result",
+        "worsening_observation",
+        "intolerance_report",
+        "non_adherence",
+        "device_artifact",
+        "subgroup_difference",
+        "protocol_deviation",
+        "contradictory_replication",
+        "withdrawal",
+        "safety_signal"
+      ],
+      "title": "EvidenceFindingKind",
+      "type": "string"
+    },
+    "EvidenceGraphReference": {
+      "additionalProperties": false,
+      "description": "Exact owner-scoped evidence graph revision used for verification.",
+      "properties": {
+        "graph_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Graph Id",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "graph_id",
+        "revision",
+        "sha256"
+      ],
+      "title": "EvidenceGraphReference",
+      "type": "object"
+    },
+    "FindingLifecycle": {
+      "description": "Current additive lifecycle of an immutable finding revision.",
+      "enum": [
+        "active",
+        "corrected",
+        "withdrawn",
+        "pseudonymised_by_rights_request"
+      ],
+      "title": "FindingLifecycle",
+      "type": "string"
+    },
+    "MissingnessState": {
+      "description": "Observed missingness state retained beside the result.",
+      "enum": [
+        "complete",
+        "partial",
+        "missing",
+        "not_applicable"
+      ],
+      "title": "MissingnessState",
+      "type": "string"
+    },
+    "ObservationDirection": {
+      "description": "Prespecified directional interpretation of the structured observation.",
+      "enum": [
+        "null",
+        "improved",
+        "worsened",
+        "different",
+        "not_assessed"
+      ],
+      "title": "ObservationDirection",
+      "type": "string"
+    },
+    "SourceReference": {
+      "additionalProperties": false,
+      "description": "Exact source object, version and content digest.",
+      "properties": {
+        "object_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Object Id",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Version",
+          "type": "string"
+        },
+        "source_type": {
+          "$ref": "#/$defs/SourceType"
+        },
+        "sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object_id",
+        "version",
+        "source_type",
+        "sha256"
+      ],
+      "title": "SourceReference",
+      "type": "object"
+    },
+    "SourceType": {
+      "description": "Immutable source authority referenced by one finding.",
+      "enum": [
+        "evidence_graph_object",
+        "self_tracking_event",
+        "outcome_registry_analysis",
+        "qualification_record",
+        "delivery_receipt",
+        "external_replication"
+      ],
+      "title": "SourceType",
+      "type": "string"
+    },
+    "StructuredObservation": {
+      "additionalProperties": false,
+      "description": "Bounded non-identifying observation summary.",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/ObservationDirection"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "expected_category": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Category"
+        },
+        "observed_category": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Category"
+        },
+        "missingness": {
+          "$ref": "#/$defs/MissingnessState",
+          "default": "not_applicable"
+        },
+        "adherence": {
+          "$ref": "#/$defs/AdherenceState",
+          "default": "not_applicable"
+        },
+        "reason_code": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "affects_prespecified_endpoint": {
+          "default": false,
+          "title": "Affects Prespecified Endpoint",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "direction",
+        "reason_code"
+      ],
+      "title": "StructuredObservation",
+      "type": "object"
+    },
+    "VersionedReference": {
+      "additionalProperties": false,
+      "description": "Exact identifier and immutable version of an external domain object.",
+      "properties": {
+        "object_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Object Id",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object_id",
+        "version"
+      ],
+      "title": "VersionedReference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One complete predecessor-linked and authenticated finding revision.",
+  "properties": {
+    "subject_ref": {
+      "pattern": "^subject:[0-9a-f]{32}$",
+      "title": "Subject Ref",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/EvidenceFindingKind"
+    },
+    "basis": {
+      "$ref": "#/$defs/EvidenceBasis"
+    },
+    "concern_level": {
+      "$ref": "#/$defs/ConcernLevel"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceReference"
+    },
+    "evidence_graph": {
+      "$ref": "#/$defs/EvidenceGraphReference"
+    },
+    "observation": {
+      "$ref": "#/$defs/StructuredObservation"
+    },
+    "programme": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VersionedReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "protocol": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VersionedReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "qualification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VersionedReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "setup": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VersionedReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "delivery_receipt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VersionedReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "outcome_registry": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VersionedReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "claim": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VersionedReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "contradicts_finding_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Contradicts Finding Id"
+    },
+    "schema": {
+      "const": "fluctara.evidence-finding.v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "finding_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "operator_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "title": "Operator Id",
+      "type": "string"
+    },
+    "recorded_at": {
+      "format": "date-time",
+      "title": "Recorded At",
+      "type": "string"
+    },
+    "previous_revision_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Previous Revision Sha256"
+    },
+    "previous_revision_mac": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Previous Revision Mac",
+      "type": "string"
+    },
+    "correction_reason": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Correction Reason"
+    },
+    "lifecycle": {
+      "$ref": "#/$defs/FindingLifecycle"
+    },
+    "finding_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Finding Sha256",
+      "type": "string"
+    },
+    "revision_mac": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Revision Mac",
+      "type": "string"
+    }
+  },
+  "required": [
+    "subject_ref",
+    "kind",
+    "basis",
+    "concern_level",
+    "occurred_at",
+    "source",
+    "evidence_graph",
+    "observation",
+    "schema",
+    "finding_id",
+    "revision",
+    "operator_id",
+    "recorded_at",
+    "previous_revision_mac",
+    "lifecycle",
+    "finding_sha256",
+    "revision_mac"
+  ],
+  "title": "Fluctara Evidence Finding Revision v1",
+  "type": "object"
+}

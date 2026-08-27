@@ -439,6 +439,9 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/contracts/evidence_findings.py,src/fluctara/evidence_findings/*.py,src/fluctara/api/v1/evidence_findings.py,src/fluctara/api/v1/registry.py,src/fluctara/db/models.py,src/fluctara/db/orm/evidence_findings.py,src/fluctara/db/migrations/versions/f8a9b0c1d2e3_add_evidence_findings.py,src/fluctara/config.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --precision=2 --fail-under=96.68
 
   # Live PostgreSQL/Timescale parity for the ORM and frame evidence store. The
@@ -475,7 +478,9 @@ jobs:
           COVERAGE_FILE: .coverage.postgres-runtime
         run: |
           coverage run --branch --source=src/fluctara -m pytest \
-            tests/integration/test_postgres_parity.py tests/unit/test_persistent_dialect.py \
+            tests/integration/test_postgres_parity.py \
+            tests/integration/test_evidence_findings_postgres.py \
+            tests/unit/test_persistent_dialect.py \
             tests/unit/test_alembic.py::test_questionnaire_session_fk_dropped_but_user_fk_kept \
             -q --timeout=90
           coverage report \

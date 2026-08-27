@@ -116,6 +116,10 @@ from fluctara.db.orm.research import (
 from fluctara.db.orm.measure_qualification import (
     MeasureQualificationRevisionRecord,
 )
+from fluctara.db.orm.evidence_findings import (
+    EvidenceFindingHeadRecord,
+    EvidenceFindingRevisionRecord,
+)
 
 __all__ = [
     "Base",
@@ -185,4 +189,6 @@ __all__ = [
     "SelfTrackingPeriodRecord",
     "SelfTrackingEventRecord",
     "MeasureQualificationRevisionRecord",
+    "EvidenceFindingHeadRecord",
+    "EvidenceFindingRevisionRecord",
 ]

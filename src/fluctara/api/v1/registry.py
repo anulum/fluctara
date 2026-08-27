@@ -166,6 +166,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.context_profiles"),
     LazyRouter("fluctara.api.v1.delivery"),
     LazyRouter("fluctara.api.v1.evidence_graph"),
+    LazyRouter("fluctara.api.v1.evidence_findings"),
     LazyRouter("fluctara.api.v1.outcome_registry"),
     LazyRouter("fluctara.api.v1.experiment_studio"),
     LazyRouter("fluctara.api.v1.claims"),

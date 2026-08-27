@@ -1,0 +1,40 @@
+{
+  "null_result": {
+    "finding_id": "finding.null.1",
+    "idempotency_key": "request.null.1",
+    "subject_ref": "subject:11111111111111111111111111111111",
+    "kind": "null_result",
+    "basis": "prespecified_analysis",
+    "concern_level": "informational",
+    "occurred_at": "2026-08-27T18:00:00+00:00",
+    "source": {
+      "object_id": "analysis.source.1",
+      "version": "analysis-v1",
+      "source_type": "outcome_registry_analysis",
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "evidence_graph": {
+      "graph_id": "graph.example.1",
+      "revision": 1,
+      "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "observation": {
+      "direction": "null",
+      "unit": "standardised_change",
+      "expected_category": "improvement",
+      "observed_category": "no_detected_difference",
+      "missingness": "complete",
+      "adherence": "adherent",
+      "reason_code": "prespecified_interval_includes_null",
+      "affects_prespecified_endpoint": true
+    },
+    "programme": {"object_id": "programme.1", "version": "programme-v3"},
+    "protocol": {"object_id": "protocol.1", "version": "protocol-v2"},
+    "qualification": {"object_id": "qualification.1", "version": "qualification-v1"},
+    "setup": {"object_id": "setup.1", "version": "setup-v4"},
+    "delivery_receipt": {"object_id": "delivery.1", "version": "delivery-v1"},
+    "outcome_registry": {"object_id": "registry.1", "version": "registry-v2"},
+    "claim": {"object_id": "claim.1", "version": "claim-v1"},
+    "contradicts_finding_id": null
+  }
+}

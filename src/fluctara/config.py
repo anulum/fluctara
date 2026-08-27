@@ -406,6 +406,33 @@ def privacy_hmac_key() -> str | None:
     return os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY")
 
 
+def evidence_findings_min_aggregate_subjects() -> int:
+    """Return the bounded privacy threshold for evidence-finding aggregates.
+
+    Returns
+    -------
+    int
+        Minimum distinct pseudonymous subjects required for a visible cell.
+
+    Raises
+    ------
+    RuntimeError
+        If the configured value is not an integer from 5 through 100.
+    """
+    raw = os.environ.get("FLUCTARA_EVIDENCE_FINDINGS_MIN_AGGREGATE_SUBJECTS", "5")
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise RuntimeError(
+            "FLUCTARA_EVIDENCE_FINDINGS_MIN_AGGREGATE_SUBJECTS must be an integer"
+        ) from exc
+    if not 5 <= value <= 100:
+        raise RuntimeError(
+            "FLUCTARA_EVIDENCE_FINDINGS_MIN_AGGREGATE_SUBJECTS must be between 5 and 100"
+        )
+    return value
+
+
 def phi_encryption_key() -> str | None:
     """Return the PHI at-rest encryption key material (``FLUCTARA_PHI_ENCRYPTION_KEY``).
 
@@ -635,6 +662,7 @@ class FluctaraConfig:
     auth_secret: str | None = None
     trusted_proxies: frozenset[str] = field(default_factory=frozenset)
     privacy_hmac_key: str | None = None
+    evidence_findings_min_aggregate_subjects: int = 5
     phi_encryption_key: str | None = None
     stream_token_secret: str | None = None
     stream_token_ttl_seconds: int = 21600
@@ -679,6 +707,7 @@ def load_config() -> FluctaraConfig:
     if _production_mode() and not (configured_auth_secret and configured_auth_secret.strip()):
         raise RuntimeError("FLUCTARA_AUTH_SECRET must be explicit in production")
     configured_privacy_hmac_key = privacy_hmac_key()
+    configured_evidence_findings_minimum = evidence_findings_min_aggregate_subjects()
     if _production_mode() and not configured_privacy_hmac_key:
         raise RuntimeError("FLUCTARA_PRIVACY_HMAC_KEY must be explicit in production")
     if (
@@ -705,6 +734,7 @@ def load_config() -> FluctaraConfig:
         auth_secret=configured_auth_secret,
         trusted_proxies=proxies,
         privacy_hmac_key=configured_privacy_hmac_key,
+        evidence_findings_min_aggregate_subjects=configured_evidence_findings_minimum,
         phi_encryption_key=phi_encryption_key(),
         stream_token_secret=os.environ.get("FLUCTARA_STREAM_TOKEN_SECRET"),
         stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),

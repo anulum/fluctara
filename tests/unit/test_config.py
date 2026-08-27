@@ -32,6 +32,7 @@ from fluctara.config import (
     commerce_token_secret,
     db_path,
     delivery_db_path,
+    evidence_findings_min_aggregate_subjects,
     evidence_graph_db_path,
     hibp_enabled,
     hibp_range_url,
@@ -199,6 +200,7 @@ def test_defaults() -> None:
     assert cfg.rights_db_path == "rights.db"
     assert cfg.delivery_db_path == "delivery.db"
     assert cfg.evidence_graph_db_path == "evidence-graph.db"
+    assert cfg.evidence_findings_min_aggregate_subjects == 5
     assert cfg.claim_lifecycle_db_path == "claim-lifecycle.db"
     assert cfg.log_level == "INFO"
     assert cfg.cors_origins == DEFAULT_CORS_ORIGINS
@@ -236,6 +238,7 @@ def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", "/secure/delivery.db")
     monkeypatch.setenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", "/secure/evidence-graph.db")
     monkeypatch.setenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", "/secure/claim-lifecycle.db")
+    monkeypatch.setenv("FLUCTARA_EVIDENCE_FINDINGS_MIN_AGGREGATE_SUBJECTS", "12")
     monkeypatch.setenv("FLUCTARA_SAMPLE_RATE", "48000")
     monkeypatch.setenv("FLUCTARA_LOG_LEVEL", "DEBUG")
     cfg = load_config()
@@ -248,8 +251,19 @@ def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cfg.delivery_db_path == "/secure/delivery.db"
     assert cfg.evidence_graph_db_path == "/secure/evidence-graph.db"
     assert cfg.claim_lifecycle_db_path == "/secure/claim-lifecycle.db"
+    assert cfg.evidence_findings_min_aggregate_subjects == 12
     assert cfg.sample_rate == 48000
     assert cfg.log_level == "DEBUG"
+
+
+@pytest.mark.parametrize("value", ["4", "101", "not-an-integer"])
+def test_evidence_finding_aggregate_threshold_is_bounded(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    """The privacy threshold accepts only integers from five through one hundred."""
+    monkeypatch.setenv("FLUCTARA_EVIDENCE_FINDINGS_MIN_AGGREGATE_SUBJECTS", value)
+    with pytest.raises(RuntimeError, match="must be"):
+        evidence_findings_min_aggregate_subjects()
 
 
 def test_cors_origins_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
