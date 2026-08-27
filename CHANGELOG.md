@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Portable disaster recovery and provider exit (2026-08-27)
+- Added encrypted, authenticated recovery bundles spanning databases, private
+  object masters, passports, receipts, evidence, catalogue/site builds, queues,
+  user exports and value-free secret/configuration references.
+- Added explicit SQLite, PostgreSQL custom-archive, filesystem and
+  S3-compatible export adapters plus isolated restore, key-loss, RPO/RTO,
+  continuity-preparation and marker-safe rollback controls.
+- Added fail-closed deletion-tombstone reconciliation and a real restored
+  commerce canary that proves entitlement, complete digest-bound download and
+  provider-independent purchase export, with Draft 2020-12 contracts and exact
+  100 percent statement-and-branch coverage.
+
 ### Added — Privacy-sovereign edge runtime (2026-08-27)
 - Added authenticated, expiring and monotonic local protocol-package custody
   with pinned Ed25519 release keys, exact optional attestation tuples and the

@@ -202,6 +202,37 @@ results, host, timestamp, and operational reason.
 Use this before production deploys and migrations. Do not copy live SQLite files
 with ``cp`` or ``rsync`` while the service is running.
 
+ops recovery-bundle, recovery-verify, recovery-drill, recovery-rollback
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Create an encrypted provider-neutral bundle, authenticate it without
+decrypting, restore it into a new isolated target, reconcile privacy and
+commerce continuity, then remove only that marker-owned drill target:
+
+.. code-block:: bash
+
+   fluctara ops recovery-bundle \
+     --plan /secure/recovery-plan.json \
+     --bundle-root /secure/backups/fluctara/20260827T220000Z
+   fluctara ops recovery-verify \
+     --plan /secure/recovery-plan.json \
+     --manifest /secure/backups/fluctara/20260827T220000Z/recovery-manifest.json
+   fluctara ops recovery-drill \
+     --plan /secure/recovery-plan.json \
+     --manifest /secure/backups/fluctara/20260827T220000Z/recovery-manifest.json \
+     --drill-root /srv/fluctara-recovery/drill-20260827 \
+     --report /secure/evidence/recovery-drill-20260827.json
+   fluctara ops recovery-rollback \
+     --drill-root /srv/fluctara-recovery/drill-20260827
+
+Plans contain environment-variable names, never secret values. A passing drill
+requires primary-key loss, authenticated payload checksums, complete database
+and resource restore, zero pending deletion tombstones, an active-entitlement
+download and purchase export, and measured RPO/RTO compliance. No command sends
+continuity messages or changes live infrastructure. See
+:doc:`../operations/disaster-recovery` for the complete contract and operator
+boundary.
+
 ops sqlite-verify-backup
 ^^^^^^^^^^^^^^^^^^^^^^^^
 

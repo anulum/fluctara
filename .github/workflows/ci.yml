@@ -100,6 +100,20 @@ jobs:
             -m pytest tests/unit/test_public_catalogue_site.py -q --timeout=30
           coverage report --include='tools/public_catalogue_site.py' \
             --show-missing --precision=2 --fail-under=100
+      - name: Enforce exact portable recovery coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-recovery-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-recovery-coverage
+          coverage run --branch \
+            --source=fluctara.contracts.recovery,fluctara.ops.recovery_bundle,fluctara.ops.recovery_sources,fluctara.ops.recovery_restore,fluctara.ops.recovery_reconciliation \
+            -m pytest tests/unit/test_recovery_contracts.py \
+            tests/unit/test_recovery_bundle.py \
+            tests/integration/test_recovery_drill_cli.py -q --timeout=90
+          coverage report \
+            --include='src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py,src/fluctara/ops/recovery_reconciliation.py' \
+            --show-missing --precision=2 --fail-under=100
 
   # Python-only coverage is measured on 3.12 and SHARDED so no single leg runs
   # the whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
@@ -232,6 +246,9 @@ jobs:
           coverage report --include='src/fluctara/contracts/edge_sync.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/edge_runtime/*.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py,src/fluctara/ops/recovery_reconciliation.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/content/library.py' \
             --show-missing --precision=2 --fail-under=100

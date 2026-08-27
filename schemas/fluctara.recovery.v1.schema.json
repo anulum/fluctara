@@ -1,0 +1,873 @@
+{
+  "$defs": {
+    "BundleEntry": {
+      "additionalProperties": false,
+      "description": "Authenticated metadata for one encrypted portable payload.",
+      "properties": {
+        "encrypted_path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Encrypted Path",
+          "type": "string"
+        },
+        "encrypted_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Encrypted Sha256",
+          "type": "string"
+        },
+        "encrypted_size": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Encrypted Size",
+          "type": "integer"
+        },
+        "file_kind": {
+          "$ref": "#/$defs/BundleFileKind"
+        },
+        "nonce_base64": {
+          "maxLength": 32,
+          "minLength": 16,
+          "title": "Nonce Base64",
+          "type": "string"
+        },
+        "plaintext_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Plaintext Sha256",
+          "type": "string"
+        },
+        "plaintext_size": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Plaintext Size",
+          "type": "integer"
+        },
+        "relative_path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Relative Path",
+          "type": "string"
+        },
+        "resource_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "relative_path",
+        "file_kind",
+        "plaintext_size",
+        "plaintext_sha256",
+        "encrypted_path",
+        "encrypted_size",
+        "encrypted_sha256",
+        "nonce_base64"
+      ],
+      "title": "BundleEntry",
+      "type": "object"
+    },
+    "BundleFileKind": {
+      "description": "Plaintext role represented by one encrypted bundle payload.",
+      "enum": [
+        "sqlite_database",
+        "postgres_archive",
+        "resource"
+      ],
+      "title": "BundleFileKind",
+      "type": "string"
+    },
+    "CheckState": {
+      "description": "Outcome of one recovery reconciliation check.",
+      "enum": [
+        "passed",
+        "failed"
+      ],
+      "title": "CheckState",
+      "type": "string"
+    },
+    "CommerceContinuityCanary": {
+      "additionalProperties": false,
+      "description": "Account-scoped canary proving restored entitlement and asset delivery.",
+      "properties": {
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "asset_resource_role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Asset Resource Role",
+          "type": "string"
+        },
+        "database_role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Database Role",
+          "type": "string"
+        },
+        "entitlement_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Entitlement Id",
+          "type": "string"
+        },
+        "merchant_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Merchant Id",
+          "type": "string"
+        },
+        "subject_user_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Subject User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_role",
+        "asset_resource_role",
+        "merchant_id",
+        "subject_user_id",
+        "entitlement_id",
+        "asset_id"
+      ],
+      "title": "CommerceContinuityCanary",
+      "type": "object"
+    },
+    "ConfigReference": {
+      "additionalProperties": false,
+      "description": "A secret or configuration dependency named without its value.",
+      "properties": {
+        "environment_name": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Environment Name",
+          "type": "string"
+        },
+        "purpose": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "environment_name",
+        "purpose"
+      ],
+      "title": "ConfigReference",
+      "type": "object"
+    },
+    "ContinuityPreparation": {
+      "additionalProperties": false,
+      "description": "Evidence that one communication step was prepared but never sent.",
+      "properties": {
+        "audience": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Audience",
+          "type": "string"
+        },
+        "channel_reference": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Channel Reference",
+          "type": "string"
+        },
+        "stage": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Stage",
+          "type": "string"
+        },
+        "state": {
+          "const": "prepared_not_sent",
+          "default": "prepared_not_sent",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "audience",
+        "channel_reference"
+      ],
+      "title": "ContinuityPreparation",
+      "type": "object"
+    },
+    "ContinuityStep": {
+      "additionalProperties": false,
+      "description": "Prepared, non-sending continuity communication step.",
+      "properties": {
+        "audience": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Audience",
+          "type": "string"
+        },
+        "channel_reference": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Channel Reference",
+          "type": "string"
+        },
+        "stage": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "audience",
+        "channel_reference"
+      ],
+      "title": "ContinuityStep",
+      "type": "object"
+    },
+    "DeletionGuard": {
+      "additionalProperties": false,
+      "description": "Rights authority whose pending restore tombstones must remain zero.",
+      "properties": {
+        "database_role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Database Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_role"
+      ],
+      "title": "DeletionGuard",
+      "type": "object"
+    },
+    "FilesystemResourceSource": {
+      "additionalProperties": false,
+      "description": "One regular-file tree copied into a provider-neutral bundle.",
+      "properties": {
+        "kind": {
+          "const": "filesystem",
+          "title": "Kind",
+          "type": "string"
+        },
+        "resource_class": {
+          "$ref": "#/$defs/ResourceClass"
+        },
+        "role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Role",
+          "type": "string"
+        },
+        "source_path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Source Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "role",
+        "resource_class",
+        "source_path"
+      ],
+      "title": "FilesystemResourceSource",
+      "type": "object"
+    },
+    "PostgreSQLDatabaseSource": {
+      "additionalProperties": false,
+      "description": "One PostgreSQL database exported as a portable custom archive.",
+      "properties": {
+        "dump_executable": {
+          "default": "pg_dump",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Dump Executable",
+          "type": "string"
+        },
+        "kind": {
+          "const": "postgres_custom",
+          "title": "Kind",
+          "type": "string"
+        },
+        "restore_executable": {
+          "default": "pg_restore",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Restore Executable",
+          "type": "string"
+        },
+        "restore_url_env": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Restore Url Env",
+          "type": "string"
+        },
+        "role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Role",
+          "type": "string"
+        },
+        "source_url_env": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Source Url Env",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "role",
+        "source_url_env",
+        "restore_url_env"
+      ],
+      "title": "PostgreSQLDatabaseSource",
+      "type": "object"
+    },
+    "RecoveryCheck": {
+      "additionalProperties": false,
+      "description": "Value-minimised result of one recovery assertion.",
+      "properties": {
+        "count": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "name",
+        "state",
+        "count"
+      ],
+      "title": "RecoveryCheck",
+      "type": "object"
+    },
+    "RecoveryManifest": {
+      "additionalProperties": false,
+      "description": "Authenticated inventory of one encrypted append-only bundle.",
+      "properties": {
+        "config_references": {
+          "items": {
+            "$ref": "#/$defs/ConfigReference"
+          },
+          "title": "Config References",
+          "type": "array"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/BundleEntry"
+          },
+          "maxItems": 100000,
+          "minItems": 1,
+          "title": "Entries",
+          "type": "array"
+        },
+        "maximum_rpo_seconds": {
+          "maximum": 31536000,
+          "minimum": 1,
+          "title": "Maximum Rpo Seconds",
+          "type": "integer"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "plan_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Plan Sha256",
+          "type": "string"
+        },
+        "primary_key_reference": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Primary Key Reference",
+          "type": "string"
+        },
+        "recovery_key_reference": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Recovery Key Reference",
+          "type": "string"
+        },
+        "recovery_point_at": {
+          "format": "date-time",
+          "title": "Recovery Point At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "fluctara.recovery-manifest.v1",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "plan_id",
+        "plan_sha256",
+        "created_at",
+        "recovery_point_at",
+        "maximum_rpo_seconds",
+        "primary_key_reference",
+        "recovery_key_reference",
+        "config_references",
+        "entries"
+      ],
+      "title": "RecoveryManifest",
+      "type": "object"
+    },
+    "RecoveryPlan": {
+      "additionalProperties": false,
+      "description": "Complete operator-authored input for bundle creation and a local drill.",
+      "properties": {
+        "commerce_canary": {
+          "$ref": "#/$defs/CommerceContinuityCanary"
+        },
+        "config_references": {
+          "items": {
+            "$ref": "#/$defs/ConfigReference"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Config References",
+          "type": "array"
+        },
+        "continuity_steps": {
+          "items": {
+            "$ref": "#/$defs/ContinuityStep"
+          },
+          "maxItems": 16,
+          "minItems": 3,
+          "title": "Continuity Steps",
+          "type": "array"
+        },
+        "databases": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "postgres_custom": "#/$defs/PostgreSQLDatabaseSource",
+                "sqlite_online": "#/$defs/SQLiteDatabaseSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SQLiteDatabaseSource"
+              },
+              {
+                "$ref": "#/$defs/PostgreSQLDatabaseSource"
+              }
+            ]
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Databases",
+          "type": "array"
+        },
+        "deletion_guard": {
+          "$ref": "#/$defs/DeletionGuard"
+        },
+        "maximum_rpo_seconds": {
+          "maximum": 31536000,
+          "minimum": 1,
+          "title": "Maximum Rpo Seconds",
+          "type": "integer"
+        },
+        "maximum_rto_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Maximum Rto Seconds",
+          "type": "integer"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "primary_key_env": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Primary Key Env",
+          "type": "string"
+        },
+        "recovery_key_env": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Recovery Key Env",
+          "type": "string"
+        },
+        "recovery_point_at": {
+          "format": "date-time",
+          "title": "Recovery Point At",
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "filesystem": "#/$defs/FilesystemResourceSource",
+                "s3_compatible": "#/$defs/S3ResourceSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/FilesystemResourceSource"
+              },
+              {
+                "$ref": "#/$defs/S3ResourceSource"
+              }
+            ]
+          },
+          "maxItems": 64,
+          "minItems": 7,
+          "title": "Resources",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "fluctara.recovery-plan.v1",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "plan_id",
+        "recovery_point_at",
+        "maximum_rpo_seconds",
+        "maximum_rto_seconds",
+        "primary_key_env",
+        "recovery_key_env",
+        "databases",
+        "resources",
+        "config_references",
+        "commerce_canary",
+        "deletion_guard",
+        "continuity_steps"
+      ],
+      "title": "RecoveryPlan",
+      "type": "object"
+    },
+    "RecoveryReport": {
+      "additionalProperties": false,
+      "description": "Redacted result of an isolated timed recovery drill.",
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/RecoveryCheck"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        },
+        "communications": {
+          "items": {
+            "$ref": "#/$defs/ContinuityPreparation"
+          },
+          "maxItems": 16,
+          "minItems": 3,
+          "title": "Communications",
+          "type": "array"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "title": "Completed At",
+          "type": "string"
+        },
+        "duration_milliseconds": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Duration Milliseconds",
+          "type": "integer"
+        },
+        "isolated_restore": {
+          "title": "Isolated Restore",
+          "type": "boolean"
+        },
+        "manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Manifest Sha256",
+          "type": "string"
+        },
+        "maximum_rto_seconds": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Rto Seconds",
+          "type": "integer"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "primary_key_unavailable": {
+          "title": "Primary Key Unavailable",
+          "type": "boolean"
+        },
+        "rollback_ready": {
+          "title": "Rollback Ready",
+          "type": "boolean"
+        },
+        "rpo_seconds": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Rpo Seconds",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": "fluctara.recovery-report.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "plan_id",
+        "manifest_sha256",
+        "started_at",
+        "completed_at",
+        "duration_milliseconds",
+        "rpo_seconds",
+        "maximum_rto_seconds",
+        "primary_key_unavailable",
+        "isolated_restore",
+        "rollback_ready",
+        "checks",
+        "communications",
+        "passed"
+      ],
+      "title": "RecoveryReport",
+      "type": "object"
+    },
+    "ResourceClass": {
+      "description": "Portable non-database evidence classes required by a complete plan.",
+      "enum": [
+        "object_masters",
+        "passports",
+        "receipts",
+        "evidence",
+        "catalogue_site_build",
+        "queue_export",
+        "user_export"
+      ],
+      "title": "ResourceClass",
+      "type": "string"
+    },
+    "S3ResourceSource": {
+      "additionalProperties": false,
+      "description": "One bounded prefix exported from a private S3-compatible origin.",
+      "properties": {
+        "access_key_env": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Access Key Env",
+          "type": "string"
+        },
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 3,
+          "title": "Bucket",
+          "type": "string"
+        },
+        "endpoint_url": {
+          "maxLength": 512,
+          "minLength": 12,
+          "title": "Endpoint Url",
+          "type": "string"
+        },
+        "kind": {
+          "const": "s3_compatible",
+          "title": "Kind",
+          "type": "string"
+        },
+        "prefix": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Prefix",
+          "type": "string"
+        },
+        "region": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Region",
+          "type": "string"
+        },
+        "resource_class": {
+          "$ref": "#/$defs/ResourceClass"
+        },
+        "role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Role",
+          "type": "string"
+        },
+        "secret_key_env": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[A-Z][A-Z0-9_]{2,127}$",
+          "title": "Secret Key Env",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "role",
+        "resource_class",
+        "endpoint_url",
+        "region",
+        "bucket",
+        "prefix",
+        "access_key_env",
+        "secret_key_env"
+      ],
+      "title": "S3ResourceSource",
+      "type": "object"
+    },
+    "SQLiteDatabaseSource": {
+      "additionalProperties": false,
+      "description": "One SQLite database protected through the online backup API.",
+      "properties": {
+        "kind": {
+          "const": "sqlite_online",
+          "title": "Kind",
+          "type": "string"
+        },
+        "role": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Role",
+          "type": "string"
+        },
+        "source_path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Source Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "role",
+        "source_path"
+      ],
+      "title": "SQLiteDatabaseSource",
+      "type": "object"
+    }
+  },
+  "$id": "https://anulum.li/schemas/fluctara.recovery.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Private recovery plans, authenticated encrypted-bundle manifests, and redacted isolated-drill reports. Secret values are never represented by this contract.",
+  "discriminator": {
+    "mapping": {
+      "fluctara.recovery-manifest.v1": "#/$defs/RecoveryManifest",
+      "fluctara.recovery-plan.v1": "#/$defs/RecoveryPlan",
+      "fluctara.recovery-report.v1": "#/$defs/RecoveryReport"
+    },
+    "propertyName": "schema_version"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RecoveryPlan"
+    },
+    {
+      "$ref": "#/$defs/RecoveryManifest"
+    },
+    {
+      "$ref": "#/$defs/RecoveryReport"
+    }
+  ],
+  "title": "Fluctara portable recovery v1"
+}

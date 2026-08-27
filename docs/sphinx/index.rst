@@ -150,6 +150,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    operations/evidence-store-migration
    operations/observability-reconciliation
    operations/public-reliability-ledger
+   operations/disaster-recovery
 
 .. toctree::
    :maxdepth: 2

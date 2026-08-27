@@ -85,6 +85,55 @@ def main(argv: list[str] | None = None) -> int:
         help="Command to run after migration rehearsal; may be repeated",
     )
 
+    recovery_bundle = ops_sub.add_parser(
+        "recovery-bundle",
+        help="Create an encrypted provider-neutral recovery bundle",
+    )
+    recovery_bundle.add_argument("--plan", required=True, help="Private recovery plan JSON")
+    recovery_bundle.add_argument(
+        "--bundle-root",
+        required=True,
+        help="New append-only bundle directory",
+    )
+
+    recovery_verify = ops_sub.add_parser(
+        "recovery-verify",
+        help="Authenticate a recovery bundle without restoring it",
+    )
+    recovery_verify.add_argument("--plan", required=True, help="Private recovery plan JSON")
+    recovery_verify.add_argument(
+        "--manifest",
+        required=True,
+        help="Authenticated recovery-manifest.json path",
+    )
+
+    recovery_drill = ops_sub.add_parser(
+        "recovery-drill",
+        help="Restore and reconcile a bundle in an isolated target",
+    )
+    recovery_drill.add_argument("--plan", required=True, help="Private recovery plan JSON")
+    recovery_drill.add_argument(
+        "--manifest",
+        required=True,
+        help="Authenticated recovery-manifest.json path",
+    )
+    recovery_drill.add_argument(
+        "--drill-root",
+        required=True,
+        help="New isolated restore directory",
+    )
+    recovery_drill.add_argument("--report", required=True, help="New redacted report path")
+
+    recovery_rollback = ops_sub.add_parser(
+        "recovery-rollback",
+        help="Remove one marker-owned isolated recovery drill",
+    )
+    recovery_rollback.add_argument(
+        "--drill-root",
+        required=True,
+        help="Previously created isolated restore directory",
+    )
+
     evidence_migrate = ops_sub.add_parser(
         "evidence-migrate",
         help="Copy a frozen SQLite frame store to PostgreSQL/Timescale",
@@ -286,6 +335,7 @@ def _ops(args: argparse.Namespace) -> int:
     from sqlalchemy.exc import SQLAlchemyError
     from sqlalchemy.orm import Session
 
+    from fluctara.contracts.recovery import recovery_digest
     from fluctara.db.field_seal import PHISealError
     from fluctara.evidence.store import EvidenceFrameStore, EvidenceStoreError
     from fluctara.ops.evidence_store_migration import (
@@ -296,6 +346,15 @@ def _ops(args: argparse.Namespace) -> int:
     from fluctara.ops.mail_readiness import (
         MailReadinessConfig,
         run_webhouse_mail_readiness,
+    )
+    from fluctara.ops.recovery_bundle import (
+        create_recovery_bundle,
+        load_recovery_plan,
+        verify_recovery_bundle,
+    )
+    from fluctara.ops.recovery_restore import (
+        rollback_recovery_drill,
+        run_recovery_drill,
     )
     from fluctara.ops.sqlite_backup import (
         BackupError,
@@ -345,6 +404,44 @@ def _ops(args: argparse.Namespace) -> int:
                 smoke_commands=[parse_command_spec(value) for value in args.smoke_command],
             )
             print(f"Safety gate passed: {report.manifest_path}")
+            return 0
+        if args.ops_command == "recovery-bundle":
+            recovery_plan = load_recovery_plan(Path(args.plan))
+            recovery_manifest = create_recovery_bundle(
+                recovery_plan,
+                Path(args.bundle_root),
+            )
+            print(f"Recovery manifest: {recovery_manifest}")
+            return 0
+        if args.ops_command == "recovery-verify":
+            recovery_plan = load_recovery_plan(Path(args.plan))
+            verified_manifest = verify_recovery_bundle(
+                Path(args.manifest),
+                recovery_key_env=recovery_plan.recovery_key_env,
+            )
+            if verified_manifest.plan_sha256 != recovery_digest(recovery_plan):
+                raise RuntimeError("recovery plan does not match the authenticated manifest")
+            print(f"Recovery bundle verified: entries={len(verified_manifest.entries)}")
+            return 0
+        if args.ops_command == "recovery-drill":
+            recovery_report = run_recovery_drill(
+                load_recovery_plan(Path(args.plan)),
+                Path(args.manifest),
+                Path(args.drill_root),
+            )
+            _write_json_atomic(
+                Path(args.report),
+                recovery_report.model_dump(mode="json"),
+            )
+            print(
+                "Recovery drill "
+                f"{'passed' if recovery_report.passed else 'failed'}: "
+                f"duration_ms={recovery_report.duration_milliseconds}"
+            )
+            return 0 if recovery_report.passed else 1
+        if args.ops_command == "recovery-rollback":
+            rollback_recovery_drill(Path(args.drill_root))
+            print("Recovery drill rolled back")
             return 0
         if args.ops_command == "evidence-migrate":
             migration = migrate_evidence_store(
