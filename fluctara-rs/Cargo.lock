@@ -393,6 +393,8 @@ dependencies = [
  "rand",
  "rand_distr",
  "serde",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]

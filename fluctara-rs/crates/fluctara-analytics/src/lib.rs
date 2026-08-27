@@ -20,6 +20,8 @@
 //! whether a statistic is appropriate for the population under study.
 
 pub mod astrology;
+/// Bounded randomisation, deterministic draw, and WCLS numerical kernels.
+pub mod causal;
 pub mod correlation;
 pub mod distributions;
 pub mod dp;

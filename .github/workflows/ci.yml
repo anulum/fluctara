@@ -415,6 +415,28 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/timing/registry.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/__init__.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/adaptation.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/analysis_data.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/assignment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/calibration.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/contracts.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/estimation.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/integrity.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/native.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/results.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/causal/sensitivity.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --precision=2 --fail-under=96.68
@@ -633,7 +655,15 @@ jobs:
             tests/integration/test_scpn_bridge_runtime.py \
             tests/integration/test_ws_scpn.py \
             tests/integration/test_ssgf_routes.py \
-            tests/integration/test_ws_ssgf.py -q --timeout=90
+            tests/integration/test_ws_ssgf.py \
+            tests/unit/test_causal_contracts.py \
+            tests/unit/test_causal_integrity.py \
+            tests/unit/test_causal_assignment.py \
+            tests/unit/test_causal_adaptation.py \
+            tests/unit/test_causal_native.py \
+            tests/unit/test_causal_estimation.py \
+            tests/unit/test_causal_sensitivity.py \
+            tests/integration/test_causal_calibration_runtime.py -q --timeout=90
           coverage report --include='src/fluctara/api/v1/biometrics.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/entrainment.py' \

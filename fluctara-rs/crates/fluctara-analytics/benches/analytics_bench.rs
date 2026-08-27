@@ -7,6 +7,7 @@
 // Fluctara — Analytics Benchmarks
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use fluctara_analytics::causal::wcls_constant_effect;
 use fluctara_analytics::correlation::{lagged_correlation, pearson_r};
 use fluctara_analytics::distributions::{f_sf, normal_ppf, student_t_two_tailed_p};
 use fluctara_analytics::dp::analytic_gaussian_sigma;
@@ -56,6 +57,29 @@ fn bench_analytic_gaussian_sigma(c: &mut Criterion) {
     });
 }
 
+fn bench_causal_wcls_256(c: &mut Criterion) {
+    let actions: Vec<bool> = (0..256).map(|index| index % 2 == 0).collect();
+    let propensities: Vec<f64> = (0..256)
+        .map(|index| 0.2 + 0.6 * (index % 17) as f64 / 16.0)
+        .collect();
+    let outcomes: Vec<f64> = actions
+        .iter()
+        .enumerate()
+        .map(|(index, action)| (index as f64 * 0.1).sin() + 0.4 * f64::from(*action))
+        .collect();
+    c.bench_function("causal_wcls_256", |b| {
+        b.iter(|| {
+            wcls_constant_effect(
+                black_box(&actions),
+                black_box(&propensities),
+                black_box(&outcomes),
+                black_box(0.5),
+                black_box(3),
+            )
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_pearson_r_1024,
@@ -64,6 +88,7 @@ criterion_group!(
     bench_student_t_two_tailed,
     bench_f_sf,
     bench_normal_ppf,
-    bench_analytic_gaussian_sigma
+    bench_analytic_gaussian_sigma,
+    bench_causal_wcls_256
 );
 criterion_main!(benches);

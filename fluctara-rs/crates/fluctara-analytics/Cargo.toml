@@ -9,6 +9,8 @@ description = "Analytics computation — correlation, sensor fusion, UCB optimiz
 serde = { workspace = true }
 rand = { workspace = true }
 rand_distr = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
 libm = "0.2"
 
 [dev-dependencies]
