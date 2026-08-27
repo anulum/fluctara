@@ -1,0 +1,206 @@
+{
+  "self_regulation": {
+    "registry_id": "outcome-registry.self-regulation",
+    "context_of_use": "Non-clinical self-directed relaxation sessions for adults",
+    "outcomes": [
+      {
+        "outcome_id": "goal.relaxation",
+        "label": "User-selected relaxation goal",
+        "role": "subjective_goal",
+        "concept": "The experience the user wants from this session",
+        "method": "Unselected user choice recorded before delivery",
+        "source": "user_report",
+        "unit": "{goal}",
+        "direction": "not_applicable",
+        "windows": [{"start_offset_s": -60.0, "end_offset_s": 0.0, "aggregation": "single_observation"}],
+        "missingness_rule": "Record goal_not_selected and do not infer a goal",
+        "multiplicity_family_id": null,
+        "responsiveness": {"state": "not_evaluated", "context": null, "hypothesis_refs": []},
+        "meaningful_change": {"basis": "not_established", "threshold": null, "unit": null, "population_context": null, "evidence_refs": []},
+        "provenance_refs": ["registry:fluctara.intended-use.v1"],
+        "validation_evidence_refs": [],
+        "claim_ceiling": "nonclinical_self_report"
+      },
+      {
+        "outcome_id": "measure.session_calm_rating",
+        "label": "Post-session calmness rating",
+        "role": "digital_measure",
+        "concept": "User-reported calmness immediately after the session",
+        "method": "Single 0 to 10 user rating with no clinical interpretation",
+        "source": "user_report",
+        "unit": "{score}",
+        "direction": "higher_better",
+        "windows": [{"start_offset_s": 0.0, "end_offset_s": 300.0, "aggregation": "single_observation"}],
+        "missingness_rule": "Retain missing and do not impute a user report",
+        "multiplicity_family_id": "family.experience",
+        "responsiveness": {"state": "not_evaluated", "context": null, "hypothesis_refs": []},
+        "meaningful_change": {"basis": "not_established", "threshold": null, "unit": null, "population_context": null, "evidence_refs": []},
+        "provenance_refs": ["registry:fluctara.intended-use.v1"],
+        "validation_evidence_refs": [],
+        "claim_ceiling": "nonclinical_self_report"
+      },
+      {
+        "outcome_id": "signal.hrv_rmssd",
+        "label": "Windowed HRV RMSSD",
+        "role": "proximal_signal",
+        "concept": "Successive beat-interval variability in the observed window",
+        "method": "RMSSD from a qualified RR interval source",
+        "source": "derived",
+        "unit": "ms",
+        "direction": "context_dependent",
+        "windows": [{"start_offset_s": 60.0, "end_offset_s": 300.0, "aggregation": "mean"}],
+        "missingness_rule": "Retain source-quality failure and omit the derived value",
+        "multiplicity_family_id": "family.physiology",
+        "responsiveness": {"state": "not_evaluated", "context": null, "hypothesis_refs": []},
+        "meaningful_change": {"basis": "not_established", "threshold": null, "unit": null, "population_context": null, "evidence_refs": []},
+        "provenance_refs": ["url:https://www.ncbi.nlm.nih.gov/books/NBK338448/"],
+        "validation_evidence_refs": [],
+        "claim_ceiling": "association_hypothesis"
+      },
+      {
+        "outcome_id": "harm.session_discomfort",
+        "label": "Session discomfort report",
+        "role": "harm",
+        "concept": "User-reported discomfort during or after sensory delivery",
+        "method": "Immediate stop report and post-session 0 to 10 rating",
+        "source": "user_report",
+        "unit": "{score}",
+        "direction": "higher_worse",
+        "windows": [{"start_offset_s": 0.0, "end_offset_s": 600.0, "aggregation": "maximum"}],
+        "missingness_rule": "Absence of a report is unknown and never encoded as no harm",
+        "multiplicity_family_id": "family.safety",
+        "responsiveness": {"state": "not_evaluated", "context": null, "hypothesis_refs": []},
+        "meaningful_change": {"basis": "not_established", "threshold": null, "unit": null, "population_context": null, "evidence_refs": []},
+        "provenance_refs": ["registry:fluctara.intended-use.v1"],
+        "validation_evidence_refs": [],
+        "claim_ceiling": "nonclinical_self_report"
+      },
+      {
+        "outcome_id": "adherence.session_completion",
+        "label": "Session completion fraction",
+        "role": "adherence",
+        "concept": "Delivered duration divided by requested duration",
+        "method": "Delivery receipt duration ratio clamped to zero through one",
+        "source": "derived",
+        "unit": "1",
+        "direction": "context_dependent",
+        "windows": [{"start_offset_s": 0.0, "end_offset_s": 3600.0, "aggregation": "proportion"}],
+        "missingness_rule": "Missing receipt produces unknown adherence",
+        "multiplicity_family_id": null,
+        "responsiveness": {"state": "not_evaluated", "context": null, "hypothesis_refs": []},
+        "meaningful_change": {"basis": "not_established", "threshold": null, "unit": null, "population_context": null, "evidence_refs": []},
+        "provenance_refs": ["registry:fluctara.delivery-receipt.v1"],
+        "validation_evidence_refs": [],
+        "claim_ceiling": "measurement_description"
+      },
+      {
+        "outcome_id": "context.local_time_band",
+        "label": "Local time band",
+        "role": "context",
+        "concept": "Prespecified local-time category at session start",
+        "method": "Timezone-aware session-start mapping",
+        "source": "system",
+        "unit": "{category}",
+        "direction": "not_applicable",
+        "windows": [{"start_offset_s": -1.0, "end_offset_s": 0.0, "aggregation": "single_observation"}],
+        "missingness_rule": "Unknown timezone remains unknown",
+        "multiplicity_family_id": null,
+        "responsiveness": {"state": "not_evaluated", "context": null, "hypothesis_refs": []},
+        "meaningful_change": {"basis": "not_established", "threshold": null, "unit": null, "population_context": null, "evidence_refs": []},
+        "provenance_refs": ["registry:fluctara.scientific-time.v1"],
+        "validation_evidence_refs": [],
+        "claim_ceiling": "operational_description"
+      },
+      {
+        "outcome_id": "operational.delivery_underrun",
+        "label": "Delivery underrun duration",
+        "role": "operational",
+        "concept": "Requested duration minus acknowledged delivered duration",
+        "method": "Difference between protocol request and delivery receipt",
+        "source": "derived",
+        "unit": "s",
+        "direction": "higher_worse",
+        "windows": [{"start_offset_s": 0.0, "end_offset_s": 3600.0, "aggregation": "sum"}],
+        "missingness_rule": "Missing receipt is a delivery-evidence failure, not zero underrun",
+        "multiplicity_family_id": null,
+        "responsiveness": {"state": "not_evaluated", "context": null, "hypothesis_refs": []},
+        "meaningful_change": {"basis": "not_established", "threshold": null, "unit": null, "population_context": null, "evidence_refs": []},
+        "provenance_refs": ["registry:fluctara.delivery-receipt.v1"],
+        "validation_evidence_refs": [],
+        "claim_ceiling": "operational_description"
+      }
+    ],
+    "analyses": [
+      {
+        "analysis_id": "analysis.session_experience",
+        "label": "Non-clinical session experience analysis",
+        "objective": "Describe calmness reports and explore association with a proximal signal",
+        "endpoints": [
+          {"outcome_id": "measure.session_calm_rating", "purpose": "primary", "surrogate_status": "not_surrogate", "surrogate_evidence_refs": []},
+          {"outcome_id": "signal.hrv_rmssd", "purpose": "exploratory", "surrogate_status": "candidate_not_validated", "surrogate_evidence_refs": ["url:https://www.ncbi.nlm.nih.gov/books/NBK338448/"]},
+          {"outcome_id": "harm.session_discomfort", "purpose": "safety", "surrogate_status": "not_surrogate", "surrogate_evidence_refs": []},
+          {"outcome_id": "adherence.session_completion", "purpose": "adherence", "surrogate_status": "not_surrogate", "surrogate_evidence_refs": []},
+          {"outcome_id": "context.local_time_band", "purpose": "context", "surrogate_status": "not_surrogate", "surrogate_evidence_refs": []},
+          {"outcome_id": "operational.delivery_underrun", "purpose": "operational", "surrogate_status": "not_surrogate", "surrogate_evidence_refs": []}
+        ],
+        "estimand": {
+          "population": "Adults choosing a self-directed non-clinical session",
+          "condition": "One completed or stopped session under its delivered programme version",
+          "variable": "Post-session calmness rating",
+          "summary_measure": "Median rating with its observed distribution",
+          "intercurrent_event_strategy": "Stopped and incomplete sessions remain in safety and adherence summaries"
+        },
+        "missing_data": {"strategy": "descriptive_only", "assumptions": ["Missing user reports remain missing"], "sensitivity_analyses": []},
+        "multiplicity": {"family_id": "family.experience", "method": "not_applicable", "familywise_alpha": null},
+        "claim_ceiling": "association_hypothesis",
+        "provenance_refs": [
+          "url:https://www.fda.gov/regulatory-information/search-fda-guidance-documents/digital-health-technologies-remote-data-acquisition-clinical-investigations",
+          "url:https://database.ich.org/sites/default/files/E9-R1_Step4_Guideline_2019_1203.pdf"
+        ]
+      }
+    ],
+    "provenance_refs": [
+      "url:https://www.fda.gov/drugs/development-resources/best-resource-taxonomy",
+      "url:https://www.fda.gov/media/162416/download",
+      "url:https://www.cosmin.nl/wp-content/uploads/COSMIN-manual-V2_final.pdf"
+    ]
+  },
+  "synthetic_research_contract": {
+    "registry_id": "outcome-registry.synthetic-research",
+    "context_of_use": "Synthetic contract fixture for validated-outcome schema testing",
+    "outcomes": [
+      {
+        "outcome_id": "outcome.synthetic_instrument",
+        "label": "Synthetic instrument score",
+        "role": "validated_outcome",
+        "concept": "Synthetic construct used only to exercise the closed contract",
+        "method": "Synthetic versioned instrument fixture",
+        "source": "user_report",
+        "unit": "{score}",
+        "direction": "higher_better",
+        "windows": [{"start_offset_s": 0.0, "end_offset_s": 300.0, "aggregation": "single_observation"}],
+        "missingness_rule": "Missing synthetic score remains missing",
+        "multiplicity_family_id": "family.synthetic",
+        "responsiveness": {"state": "hypotheses_supported", "context": "Synthetic test population only", "hypothesis_refs": ["urn:fluctara:test:responsiveness"]},
+        "meaningful_change": {"basis": "anchor_supported", "threshold": 1.0, "unit": "{score}", "population_context": "Synthetic test population only", "evidence_refs": ["urn:fluctara:test:meaningful-change"]},
+        "provenance_refs": ["urn:fluctara:test:outcome-contract"],
+        "validation_evidence_refs": ["urn:fluctara:test:validation"],
+        "claim_ceiling": "measurement_description"
+      }
+    ],
+    "analyses": [
+      {
+        "analysis_id": "analysis.synthetic",
+        "label": "Synthetic analysis contract",
+        "objective": "Exercise versioned validated-outcome contract rules without a real claim",
+        "endpoints": [{"outcome_id": "outcome.synthetic_instrument", "purpose": "primary", "surrogate_status": "not_surrogate", "surrogate_evidence_refs": []}],
+        "estimand": {"population": "Synthetic records", "condition": "Synthetic fixture execution", "variable": "Synthetic score", "summary_measure": "Synthetic median", "intercurrent_event_strategy": "No real intervention or participant exists"},
+        "missing_data": {"strategy": "complete_case", "assumptions": ["Synthetic missingness is explicit"], "sensitivity_analyses": ["Repeat with all synthetic missing records retained"]},
+        "multiplicity": {"family_id": "family.synthetic", "method": "not_applicable", "familywise_alpha": null},
+        "claim_ceiling": "measurement_description",
+        "provenance_refs": ["urn:fluctara:test:analysis-contract"]
+      }
+    ],
+    "provenance_refs": ["urn:fluctara:test:synthetic-fixture"]
+  }
+}

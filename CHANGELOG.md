@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Outcome and endpoint registry (2026-08-27)
+- Added authenticated owner-scoped outcome registries with immutable,
+  predecessor-linked revisions, canonical SHA-256 receipts, exact history,
+  optimistic revision checks, and fail-closed integrity verification.
+- The closed vocabulary separates subjective goals, observed signals, digital
+  measures, validated outcomes, harms, adherence, context, and operations; it
+  also keeps responsiveness separate from meaningful-change interpretation.
+- Analysis contracts prespecify endpoint purpose, estimand, observation window,
+  aggregation, missingness, multiplicity, surrogate status, and a bounded
+  non-clinical claim ceiling. A Draft 2020-12 JSON Schema is included.
+
 ### Added — Private COSMIC Experimental Lab workspace (2026-08-26)
 - Added encrypted owner-scoped custody for bounded hypotheses, exact COSMIC
   source snapshots, datasets, mappings and annotations with immutable optimistic

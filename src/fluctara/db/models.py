@@ -107,6 +107,9 @@ from fluctara.db.orm.cosmic_lab import (
     CosmicLabRevisionRecord,
     CosmicLabTombstoneRecord,
 )
+from fluctara.db.orm.research import (
+    OutcomeRegistryRevisionRecord,
+)
 
 __all__ = [
     "Base",
@@ -171,4 +174,5 @@ __all__ = [
     "CosmicLabExplorationRecord",
     "CosmicLabRevisionRecord",
     "CosmicLabTombstoneRecord",
+    "OutcomeRegistryRevisionRecord",
 ]

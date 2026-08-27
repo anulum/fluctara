@@ -1,0 +1,745 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.outcome-registry.v1.schema.json",
+  "$defs": {
+    "AggregationMethod": {
+      "description": "Prespecified reduction over one observation window.",
+      "enum": [
+        "single_observation",
+        "mean",
+        "median",
+        "minimum",
+        "maximum",
+        "sum",
+        "proportion",
+        "count",
+        "area_under_curve"
+      ],
+      "title": "AggregationMethod",
+      "type": "string"
+    },
+    "AnalysisContract": {
+      "additionalProperties": false,
+      "description": "Prespecified endpoint, estimand, missingness and interpretation plan.",
+      "properties": {
+        "analysis_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Analysis Id",
+          "type": "string"
+        },
+        "claim_ceiling": {
+          "$ref": "#/$defs/ClaimCeiling"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/AnalysisEndpoint"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "estimand": {
+          "$ref": "#/$defs/EstimandContract"
+        },
+        "label": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Label",
+          "type": "string"
+        },
+        "missing_data": {
+          "$ref": "#/$defs/MissingDataPlan"
+        },
+        "multiplicity": {
+          "$ref": "#/$defs/MultiplicityPlan"
+        },
+        "objective": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Objective",
+          "type": "string"
+        },
+        "provenance_refs": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 5,
+            "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Provenance Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "analysis_id",
+        "label",
+        "objective",
+        "endpoints",
+        "estimand",
+        "missing_data",
+        "multiplicity",
+        "claim_ceiling",
+        "provenance_refs"
+      ],
+      "title": "AnalysisContract",
+      "type": "object"
+    },
+    "AnalysisEndpoint": {
+      "additionalProperties": false,
+      "description": "One outcome's declared analysis purpose and surrogate boundary.",
+      "properties": {
+        "outcome_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Outcome Id",
+          "type": "string"
+        },
+        "purpose": {
+          "$ref": "#/$defs/EndpointPurpose"
+        },
+        "surrogate_evidence_refs": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 5,
+            "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Surrogate Evidence Refs",
+          "type": "array"
+        },
+        "surrogate_status": {
+          "$ref": "#/$defs/SurrogateStatus",
+          "default": "not_surrogate"
+        }
+      },
+      "required": [
+        "outcome_id",
+        "purpose"
+      ],
+      "title": "AnalysisEndpoint",
+      "type": "object"
+    },
+    "ClaimCeiling": {
+      "description": "Maximum inference admitted by this non-clinical registry.",
+      "enum": [
+        "operational_description",
+        "measurement_description",
+        "association_hypothesis",
+        "nonclinical_self_report"
+      ],
+      "title": "ClaimCeiling",
+      "type": "string"
+    },
+    "EndpointPurpose": {
+      "description": "Prespecified use of an outcome in one analysis.",
+      "enum": [
+        "primary",
+        "secondary",
+        "safety",
+        "adherence",
+        "context",
+        "operational",
+        "exploratory"
+      ],
+      "title": "EndpointPurpose",
+      "type": "string"
+    },
+    "EstimandContract": {
+      "additionalProperties": false,
+      "description": "Clinical-question-shaped analysis target without a clinical claim.",
+      "properties": {
+        "condition": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Condition",
+          "type": "string"
+        },
+        "intercurrent_event_strategy": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Intercurrent Event Strategy",
+          "type": "string"
+        },
+        "population": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Population",
+          "type": "string"
+        },
+        "summary_measure": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Summary Measure",
+          "type": "string"
+        },
+        "variable": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Variable",
+          "type": "string"
+        }
+      },
+      "required": [
+        "population",
+        "condition",
+        "variable",
+        "summary_measure",
+        "intercurrent_event_strategy"
+      ],
+      "title": "EstimandContract",
+      "type": "object"
+    },
+    "MeaningfulChange": {
+      "additionalProperties": false,
+      "description": "Interpretation threshold kept distinct from responsiveness.",
+      "properties": {
+        "basis": {
+          "$ref": "#/$defs/MeaningfulChangeBasis"
+        },
+        "evidence_refs": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 5,
+            "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "population_context": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Population Context"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9%{}\\[\\]./_*-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "basis"
+      ],
+      "title": "MeaningfulChange",
+      "type": "object"
+    },
+    "MeaningfulChangeBasis": {
+      "description": "Provenance class for interpreting change magnitude.",
+      "enum": [
+        "not_established",
+        "anchor_supported",
+        "instrument_manual"
+      ],
+      "title": "MeaningfulChangeBasis",
+      "type": "string"
+    },
+    "MeasurementSource": {
+      "description": "Origin of one observed or reported value.",
+      "enum": [
+        "user_report",
+        "sensor",
+        "derived",
+        "observer",
+        "system"
+      ],
+      "title": "MeasurementSource",
+      "type": "string"
+    },
+    "MissingDataPlan": {
+      "additionalProperties": false,
+      "description": "Missingness assumptions and sensitivity analyses.",
+      "properties": {
+        "assumptions": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "sensitivity_analyses": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Sensitivity Analyses",
+          "type": "array"
+        },
+        "strategy": {
+          "$ref": "#/$defs/MissingDataStrategy"
+        }
+      },
+      "required": [
+        "strategy"
+      ],
+      "title": "MissingDataPlan",
+      "type": "object"
+    },
+    "MissingDataStrategy": {
+      "description": "Declared handling of unavailable endpoint observations.",
+      "enum": [
+        "not_applicable",
+        "descriptive_only",
+        "complete_case",
+        "multiple_imputation",
+        "mixed_model",
+        "inverse_probability_weighting",
+        "worst_case"
+      ],
+      "title": "MissingDataStrategy",
+      "type": "string"
+    },
+    "MultiplicityMethod": {
+      "description": "Prespecified handling of multiple confirmatory comparisons.",
+      "enum": [
+        "not_applicable",
+        "descriptive_only",
+        "fixed_sequence",
+        "holm",
+        "bonferroni",
+        "gatekeeping"
+      ],
+      "title": "MultiplicityMethod",
+      "type": "string"
+    },
+    "MultiplicityPlan": {
+      "additionalProperties": false,
+      "description": "Error-control or descriptive policy for one endpoint family.",
+      "properties": {
+        "family_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Family Id",
+          "type": "string"
+        },
+        "familywise_alpha": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Familywise Alpha"
+        },
+        "method": {
+          "$ref": "#/$defs/MultiplicityMethod"
+        }
+      },
+      "required": [
+        "family_id",
+        "method"
+      ],
+      "title": "MultiplicityPlan",
+      "type": "object"
+    },
+    "ObservationWindow": {
+      "additionalProperties": false,
+      "description": "Relative interval and aggregation for one outcome observation.",
+      "properties": {
+        "aggregation": {
+          "$ref": "#/$defs/AggregationMethod"
+        },
+        "end_offset_s": {
+          "maximum": 31536000,
+          "minimum": -31536000,
+          "title": "End Offset S",
+          "type": "number"
+        },
+        "start_offset_s": {
+          "maximum": 31536000,
+          "minimum": -31536000,
+          "title": "Start Offset S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start_offset_s",
+        "end_offset_s",
+        "aggregation"
+      ],
+      "title": "ObservationWindow",
+      "type": "object"
+    },
+    "OutcomeDefinition": {
+      "additionalProperties": false,
+      "description": "One versioned goal, measure, outcome, harm or supporting metric.",
+      "properties": {
+        "claim_ceiling": {
+          "$ref": "#/$defs/ClaimCeiling"
+        },
+        "concept": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Concept",
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/OutcomeDirection"
+        },
+        "label": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Label",
+          "type": "string"
+        },
+        "meaningful_change": {
+          "$ref": "#/$defs/MeaningfulChange"
+        },
+        "method": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Method",
+          "type": "string"
+        },
+        "missingness_rule": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Missingness Rule",
+          "type": "string"
+        },
+        "multiplicity_family_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Multiplicity Family Id"
+        },
+        "outcome_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+          "title": "Outcome Id",
+          "type": "string"
+        },
+        "provenance_refs": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 5,
+            "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Provenance Refs",
+          "type": "array"
+        },
+        "responsiveness": {
+          "$ref": "#/$defs/ResponsivenessEvidence"
+        },
+        "role": {
+          "$ref": "#/$defs/OutcomeRole"
+        },
+        "source": {
+          "$ref": "#/$defs/MeasurementSource"
+        },
+        "unit": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9%{}\\[\\]./_*-]+$",
+          "title": "Unit",
+          "type": "string"
+        },
+        "validation_evidence_refs": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 5,
+            "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Validation Evidence Refs",
+          "type": "array"
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/ObservationWindow"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Windows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "outcome_id",
+        "label",
+        "role",
+        "concept",
+        "method",
+        "source",
+        "unit",
+        "direction",
+        "windows",
+        "missingness_rule",
+        "responsiveness",
+        "meaningful_change",
+        "provenance_refs",
+        "claim_ceiling"
+      ],
+      "title": "OutcomeDefinition",
+      "type": "object"
+    },
+    "OutcomeDirection": {
+      "description": "Interpretive direction without claiming causality.",
+      "enum": [
+        "higher_better",
+        "lower_better",
+        "higher_worse",
+        "lower_worse",
+        "context_dependent",
+        "not_applicable"
+      ],
+      "title": "OutcomeDirection",
+      "type": "string"
+    },
+    "OutcomeRole": {
+      "description": "Scientific responsibility of one recorded concept.",
+      "enum": [
+        "subjective_goal",
+        "proximal_signal",
+        "digital_measure",
+        "validated_outcome",
+        "harm",
+        "adherence",
+        "context",
+        "operational"
+      ],
+      "title": "OutcomeRole",
+      "type": "string"
+    },
+    "ResponsivenessEvidence": {
+      "additionalProperties": false,
+      "description": "Context-bound evidence about validity of change scores.",
+      "properties": {
+        "context": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context"
+        },
+        "hypothesis_refs": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 5,
+            "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Hypothesis Refs",
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/ResponsivenessState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "ResponsivenessEvidence",
+      "type": "object"
+    },
+    "ResponsivenessState": {
+      "description": "Evidence state for detecting change in the intended construct.",
+      "enum": [
+        "not_evaluated",
+        "hypotheses_supported",
+        "inconclusive",
+        "hypotheses_not_supported"
+      ],
+      "title": "ResponsivenessState",
+      "type": "string"
+    },
+    "SurrogateStatus": {
+      "description": "Whether an endpoint substitutes for a benefit of interest.",
+      "enum": [
+        "not_surrogate",
+        "candidate_not_validated"
+      ],
+      "title": "SurrogateStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One immutable, predecessor-linked outcome registry snapshot.",
+  "properties": {
+    "analyses": {
+      "items": {
+        "$ref": "#/$defs/AnalysisContract"
+      },
+      "maxItems": 128,
+      "minItems": 1,
+      "title": "Analyses",
+      "type": "array"
+    },
+    "context_of_use": {
+      "maxLength": 256,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "title": "Context Of Use",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "operator_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+      "title": "Operator Id",
+      "type": "string"
+    },
+    "outcomes": {
+      "items": {
+        "$ref": "#/$defs/OutcomeDefinition"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Outcomes",
+      "type": "array"
+    },
+    "previous_revision_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Previous Revision Sha256"
+    },
+    "provenance_refs": {
+      "items": {
+        "maxLength": 512,
+        "minLength": 5,
+        "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Provenance Refs",
+      "type": "array"
+    },
+    "registry_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+      "title": "Registry Id",
+      "type": "string"
+    },
+    "registry_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Registry Sha256",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schema": {
+      "const": "fluctara.outcome-registry.v1",
+      "title": "Schema",
+      "type": "string"
+    }
+  },
+  "required": [
+    "context_of_use",
+    "outcomes",
+    "analyses",
+    "provenance_refs",
+    "schema",
+    "registry_id",
+    "revision",
+    "operator_id",
+    "created_at",
+    "registry_sha256"
+  ],
+  "title": "OutcomeRegistryRevision",
+  "type": "object"
+}

@@ -46,6 +46,7 @@ def test_upgrade_creates_tables() -> None:
     assert "programme_collection_revisions" in tables
     assert "programme_audit_events" in tables
     assert "programme_idempotency" in tables
+    assert "outcome_registry_revisions" in tables
     assert "alembic_version" in tables
 
 
@@ -298,3 +299,45 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
     engine.dispose()
     with contextlib.suppress(OSError):
         os.unlink(db_path)
+
+
+def test_outcome_registry_migration_is_exact_and_reversible() -> None:
+    """The outcome registry owns one immutable revision table and two indexes."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
+        db_path = file.name
+    db_url = f"sqlite:///{db_path}"
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(config, "c2d3e4f5a6b7")
+    engine = create_engine(db_url)
+    assert "outcome_registry_revisions" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    assert [column["name"] for column in inspector.get_columns("outcome_registry_revisions")] == [
+        "row_id",
+        "owner_id",
+        "registry_id",
+        "revision",
+        "context_of_use",
+        "registry_sha256",
+        "registry_json",
+        "created_at",
+    ]
+    assert {index["name"] for index in inspector.get_indexes("outcome_registry_revisions")} == {
+        "ix_outcome_registry_owner_context",
+        "uq_outcome_registry_owner_id_revision",
+    }
+    assert inspector.get_unique_constraints("outcome_registry_revisions") == []
+    engine.dispose()
+
+    command.downgrade(config, "c2d3e4f5a6b7")
+    engine = create_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+    assert "outcome_registry_revisions" not in tables
+    assert "commerce_purchase_access" in tables
