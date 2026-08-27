@@ -1072,6 +1072,58 @@ def test_registry_load_produces_all_routers() -> None:
         assert lazy.load() is router
 
 
+def test_registry_entries_resolve_to_unique_runtime_routers() -> None:
+    """Reject repeated registrations of the same production router object."""
+    from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
+
+    selectors_by_router_id: dict[int, str] = {}
+    duplicate_selectors: list[tuple[str, str]] = []
+    for lazy in ROUTERS + WS_ROUTERS:
+        selector = f"{lazy._module}.{lazy._attr}"
+        router_id = id(lazy.load())
+        previous_selector = selectors_by_router_id.get(router_id)
+        if previous_selector is not None:
+            duplicate_selectors.append((previous_selector, selector))
+        else:
+            selectors_by_router_id[router_id] = selector
+
+    assert duplicate_selectors == []
+
+
+def test_multi_router_modules_preserve_distinct_versioned_prefixes() -> None:
+    """Keep intentional versioned routers that share one implementation module."""
+    from fluctara.api.v1.registry import ROUTERS
+
+    expected_prefixes = {
+        "fluctara.api.v1.coachcompat": {
+            "router_v2": "/api/v2/coach",
+            "router_v3": "/api/v3/coach",
+        },
+        "fluctara.api.v1.cosmiccompat": {
+            "router": "/api/v3/cosmic",
+            "router_v1": "/api/v1/cosmic",
+        },
+        "fluctara.api.v1.devicescompat": {
+            "router_v1": "/api/v1/devices",
+            "router_v3": "/api/v3/devices",
+        },
+        "fluctara.api.v1.hubcompat": {
+            "router_v3_hub": "/api/v3/hub",
+            "router_v4": "/api/v4",
+        },
+        "fluctara.api.v1.spaceweather": {
+            "compat_router": "/api/v2/space-weather",
+            "router": "/api/v1/spaceweather",
+        },
+    }
+    actual_prefixes: dict[str, dict[str, str]] = {module: {} for module in expected_prefixes}
+    for lazy in ROUTERS:
+        if lazy._module in actual_prefixes:
+            actual_prefixes[lazy._module][lazy._attr] = lazy.load().prefix
+
+    assert actual_prefixes == expected_prefixes
+
+
 def test_registry_lazy_entries_are_not_preloaded() -> None:
     """LazyRouter entries should defer actual imports until .load() is called."""
     from fluctara.api.v1.registry import ROUTERS
