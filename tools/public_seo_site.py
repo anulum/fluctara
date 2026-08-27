@@ -25,9 +25,9 @@ BASE_URL = "https://fluctara.com"
 INDEX_ROBOTS = "index,follow,max-image-preview:large"
 NOINDEX_ROBOTS = "noindex,follow"
 SOCIAL_IMAGE = f"{BASE_URL}/assets/screenshot.png"
-SOCIAL_IMAGE_ALT = "Fluctara public site preview"
-SOCIAL_IMAGE_WIDTH = 1521
-SOCIAL_IMAGE_HEIGHT = 1141
+SOCIAL_IMAGE_ALT = "Fluctara app-first session surface with a cyan sinusoidal signal"
+SOCIAL_IMAGE_WIDTH = 1200
+SOCIAL_IMAGE_HEIGHT = 630
 VERIFICATION_FILE = re.compile(r"google[0-9a-f]+\.html")
 NOINDEX_PAGES = {"404.html", "privacy-policy.html", "terms.html"}
 ROBOTS = f"""User-agent: *
@@ -349,8 +349,8 @@ def self_test(site: Path) -> int:
             "social dimension mismatch",
             lambda root: replace_once(
                 root / "index.html",
-                '<meta property="og:image:width" content="1521">',
                 '<meta property="og:image:width" content="1200">',
+                '<meta property="og:image:width" content="1521">',
             ),
         ),
         (

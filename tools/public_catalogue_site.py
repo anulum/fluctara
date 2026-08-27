@@ -424,16 +424,16 @@ def page_head(title: str, description: str, canonical: str, depth: int) -> str:
   <meta property="og:description" content="{escape(description, quote=True)}">
   <meta property="og:url" content="{escape(canonical, quote=True)}">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
-  <meta property="og:image:width" content="1521">
-  <meta property="og:image:height" content="1141">
-  <meta property="og:image:alt" content="Fluctara public site preview">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
   <meta property="og:locale" content="en_GB">
   <meta property="og:site_name" content="Fluctara">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{escape(title, quote=True)}">
   <meta name="twitter:description" content="{escape(description, quote=True)}">
   <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
-  <meta name="twitter:image:alt" content="Fluctara public site preview">
+  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
   <link rel="canonical" href="{escape(canonical, quote=True)}">
   <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">
   <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">

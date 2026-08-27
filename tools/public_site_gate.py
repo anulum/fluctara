@@ -438,7 +438,14 @@ def validate_catalogue_page(
     return errors
 
 
-def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: str) -> list[str]:
+def validate_landing(
+    parser: SiteParser,
+    html: str,
+    css: str,
+    landing_css: str,
+    boot_js: str,
+    js: str,
+) -> list[str]:
     errors = validate_strict_page(
         "index.html",
         parser,
@@ -499,6 +506,22 @@ def validate_landing(parser: SiteParser, html: str, css: str, boot_js: str, js: 
         errors.append("index.html: dedicated landing stylesheet is missing")
     if 'id="hero-canvas"' not in html or 'id="demo-canvas"' not in html:
         errors.append("index.html: sinusoidal visual identity is incomplete")
+    if not re.search(r'<canvas\s+id="demo-canvas"\s+role="img"\s+aria-label="[^"]+"', html):
+        errors.append("index.html: oscillator canvas image semantics are incomplete")
+    release_anchor = html.find('id="release-standard"')
+    release_content = html.find('class="prebuilt-standard')
+    feature_end = html.find("<!-- catalogue-feature:end -->")
+    if (
+        release_anchor < 0
+        or release_content < 0
+        or release_anchor > release_content
+        or release_anchor < feature_end
+    ):
+        errors.append("index.html: release-standard anchor must identify the standard strip")
+    if "--accent-purple" in css or "--accent-purple" in landing_css:
+        errors.append("landing styles: stale colour-specific accent token remains")
+    if "--accent-secondary" not in css or "--accent-secondary" not in landing_css:
+        errors.append("landing styles: semantic secondary accent token is missing")
     for phrase in sorted(STALE_OR_UNSAFE_COPY):
         if phrase in html_lower:
             errors.append(f"index.html: stale or unsafe copy remains: {phrase}")
@@ -580,6 +603,7 @@ def validate(site_root: Path) -> list[str]:
     errors: list[str] = []
     index = site_root / "index.html"
     css_path = site_root / "css/main.css"
+    landing_css_path = site_root / "css/landing.css"
     boot_js_path = site_root / "js/boot.js"
     js_path = site_root / "js/main.js"
     required_routes = (
@@ -589,13 +613,14 @@ def validate(site_root: Path) -> list[str]:
         site_root / "evidence/index.html",
         site_root / "reliability/index.html",
     )
-    for path in (index, css_path, boot_js_path, js_path, *required_routes):
+    for path in (index, css_path, landing_css_path, boot_js_path, js_path, *required_routes):
         if not path.is_file():
             errors.append(f"missing required file: {path}")
     if errors:
         return errors
 
     css = css_path.read_text(encoding="utf-8")
+    landing_css = landing_css_path.read_text(encoding="utf-8")
     boot_js = boot_js_path.read_text(encoding="utf-8")
     js = js_path.read_text(encoding="utf-8")
     html_paths = sorted(
@@ -612,7 +637,7 @@ def validate(site_root: Path) -> list[str]:
         page_html[resolved] = html
         relative = path.relative_to(site_root).as_posix()
         if relative == "index.html":
-            errors.extend(validate_landing(parser, html, css, boot_js, js))
+            errors.extend(validate_landing(parser, html, css, landing_css, boot_js, js))
         elif relative == "accessibility.html":
             errors.extend(validate_accessibility_statement(parser, html))
         elif relative.startswith(("programmes/", "collections/")):

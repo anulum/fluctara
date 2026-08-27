@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -28,13 +29,19 @@ def parse_landing() -> tuple[str, SiteParser]:
     return html, parser
 
 
-def validate_landing_html(html: str) -> list[str]:
+def validate_landing_html(
+    html: str,
+    *,
+    main_css: str | None = None,
+    landing_css: str | None = None,
+) -> list[str]:
     parser = SiteParser()
     parser.feed(html)
     return validate_landing(
         parser,
         html,
-        (SITE / "css/main.css").read_text(encoding="utf-8"),
+        main_css or (SITE / "css/main.css").read_text(encoding="utf-8"),
+        landing_css or LANDING_CSS.read_text(encoding="utf-8"),
         (SITE / "js/boot.js").read_text(encoding="utf-8"),
         (SITE / "js/main.js").read_text(encoding="utf-8"),
     )
@@ -64,17 +71,24 @@ def test_landing_preserves_exact_catalogue_authority_markers() -> None:
     assert html.count("<!-- catalogue-cta:start -->") == 2
     assert html.count("<!-- catalogue-cta:end -->") == 2
     assert html.index('id="prebuilt-programmes"') < html.index("<!-- catalogue-feature:start -->")
+    assert html.index("<!-- catalogue-feature:end -->") < html.index('id="release-standard"')
+    assert '<div id="release-standard" class="prebuilt-standard' in html
 
 
 def test_landing_visual_identity_is_sinusoidal_without_violet_design_tokens() -> None:
     html, parser = parse_landing()
     css = LANDING_CSS.read_text(encoding="utf-8").lower()
+    main_css = (SITE / "css/main.css").read_text(encoding="utf-8").lower()
 
     assert {"hero-canvas", "demo-canvas", "signal-showcase"} <= set(parser.ids)
     assert "layered sinusoidal phase geometry" in html.lower()
     assert "violet" not in css
     assert "#7c3aed" not in css
     assert "#6d28d9" not in css
+    assert "--accent-purple" not in css
+    assert "--accent-purple" not in main_css
+    assert "--accent-secondary" in css
+    assert "--accent-secondary" in main_css
     assert "co1-" not in html.lower()
     assert "co1-" not in css
 
@@ -86,6 +100,7 @@ def test_landing_keeps_accessibility_and_evidence_boundaries() -> None:
     assert {"main-content", "safety", "research-and-experimental"} <= set(parser.ids)
     assert "prefers-reduced-motion: reduce" in LANDING_CSS.read_text(encoding="utf-8")
     assert "forced-colors: active" in LANDING_CSS.read_text(encoding="utf-8")
+    assert '<canvas id="demo-canvas" role="img" aria-label=' in html
     assert "not a medical device" in html.lower()
     assert "not eeg input" in html.lower()
     assert "neither lane automatically becomes an available product" in html.lower()
@@ -93,6 +108,16 @@ def test_landing_keeps_accessibility_and_evidence_boundaries() -> None:
 
 def test_complete_public_site_passes_app_first_gate() -> None:
     assert validate(SITE) == []
+
+
+def test_complete_public_site_requires_dedicated_landing_stylesheet(tmp_path: Path) -> None:
+    fixture = tmp_path / "site"
+    shutil.copytree(SITE, fixture)
+    (fixture / "css/landing.css").unlink()
+
+    errors = validate(fixture)
+
+    assert any("missing required file" in error and "landing.css" in error for error in errors)
 
 
 @pytest.mark.parametrize(
@@ -138,6 +163,22 @@ def test_complete_public_site_passes_app_first_gate() -> None:
             "sinusoidal visual identity is incomplete",
         ),
         (
+            lambda html: html.replace(' role="img"', "", 1),
+            "oscillator canvas image semantics are incomplete",
+        ),
+        (
+            lambda html: html.replace(
+                '<div id="release-standard"',
+                "<div",
+            ).replace(
+                '<span id="programmes-and-app" class="legacy-anchor" aria-hidden="true"></span>',
+                '<span id="programmes-and-app" class="legacy-anchor" '
+                'aria-hidden="true"></span><span id="release-standard" '
+                'class="legacy-anchor" aria-hidden="true"></span>',
+            ),
+            "release-standard anchor must identify the standard strip",
+        ),
+        (
             lambda html: html.replace(
                 "Neither lane automatically becomes an available product",
                 "No automatic product transition occurs",
@@ -150,5 +191,44 @@ def test_app_first_gate_rejects_regressions(mutate: Callable[[str], str], expect
     html = LANDING.read_text(encoding="utf-8")
 
     errors = validate_landing_html(mutate(html))
+
+    assert any(expected in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    ("main_css_mutation", "landing_css_mutation", "expected"),
+    [
+        (
+            lambda css: css.replace("--accent-secondary", "--accent-purple", 1),
+            lambda css: css,
+            "stale colour-specific accent token remains",
+        ),
+        (
+            lambda css: css,
+            lambda css: css.replace("--accent-secondary", "--accent-purple", 1),
+            "stale colour-specific accent token remains",
+        ),
+        (
+            lambda css: css.replace("--accent-secondary", "--accent-tertiary"),
+            lambda css: css,
+            "semantic secondary accent token is missing",
+        ),
+        (
+            lambda css: css,
+            lambda css: css.replace("--accent-secondary", "--accent-tertiary"),
+            "semantic secondary accent token is missing",
+        ),
+    ],
+)
+def test_landing_gate_rejects_stale_or_missing_semantic_tokens(
+    main_css_mutation: Callable[[str], str],
+    landing_css_mutation: Callable[[str], str],
+    expected: str,
+) -> None:
+    html = LANDING.read_text(encoding="utf-8")
+    main_css = main_css_mutation((SITE / "css/main.css").read_text(encoding="utf-8"))
+    landing_css = landing_css_mutation(LANDING_CSS.read_text(encoding="utf-8"))
+
+    errors = validate_landing_html(html, main_css=main_css, landing_css=landing_css)
 
     assert any(expected in error for error in errors)
