@@ -1,0 +1,189 @@
+{
+  "create_request": {
+    "measure_qualification_id": "measure-qualification.alpha",
+    "qualification_id": "qualification.alpha",
+    "base_claim_version": 1,
+    "base_claim_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "context_of_use": "Non-clinical seated EEG signal-quality research",
+    "population_context": "Consenting adult research volunteers; no diagnostic use"
+  },
+  "verification_positive": {
+    "evidence_id": "measure-evidence.verification.positive",
+    "stage": "verification",
+    "result": "positive",
+    "artifact_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "protocol_sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+    "analysis_code_sha256": "1313131313131313131313131313131313131313131313131313131313131313",
+    "environment_sha256": "1414141414141414141414141414141414141414141414141414141414141414",
+    "observed_at": "2026-08-27T12:00:00Z",
+    "expires_at": "2027-08-27T12:00:00Z",
+    "reference_standard": "Traceable synthetic voltage source and bench timing reference",
+    "population_context": "Bench and in-silico evaluation; no participant inference",
+    "dataset": {
+      "dataset_id": "dataset.verification.alpha",
+      "dataset_sha256": "1515151515151515151515151515151515151515151515151515151515151515",
+      "manifest_sha256": "1616161616161616161616161616161616161616161616161616161616161616",
+      "custody_class": "owner_controlled",
+      "storage_ref": "urn:fluctara:dataset:verification-alpha",
+      "access_conditions": "Private engineering review with recorded access",
+      "retention_policy": "Retain through qualification expiry and correction window",
+      "deletion_or_withdrawal_policy": "Preserve manifest and deletion evidence after payload withdrawal"
+    },
+    "metrics": [
+      {
+        "kind": "accuracy",
+        "estimate": 0.98,
+        "unit": "fraction",
+        "confidence_lower": 0.97,
+        "confidence_upper": 0.99,
+        "acceptance_minimum": 0.95,
+        "acceptance_maximum": null,
+        "method": "Absolute agreement against traceable source"
+      },
+      {
+        "kind": "precision",
+        "estimate": 0.02,
+        "unit": "fraction coefficient of variation",
+        "confidence_lower": 0.01,
+        "confidence_upper": 0.03,
+        "acceptance_minimum": null,
+        "acceptance_maximum": 0.05,
+        "method": "Repeated bench capture across exact setup instances"
+      }
+    ],
+    "limitations": [],
+    "resolves_evidence_ids": [],
+    "study_registration_ref": null,
+    "ethics_or_regulatory_ref": null
+  },
+  "verification_review": {
+    "review_id": "measure-review.verification.engineering",
+    "stage": "verification",
+    "reviewer_id": "reviewer.engineering.alpha",
+    "role": "engineering",
+    "decision": "support",
+    "eligibility_evidence_sha256": "1717171717171717171717171717171717171717171717171717171717171717",
+    "review_artifact_sha256": "1818181818181818181818181818181818181818181818181818181818181818",
+    "reviewed_at": "2026-08-27T13:00:00Z",
+    "limitations": []
+  },
+  "analytical_positive": {
+    "evidence_id": "measure-evidence.analytical.positive",
+    "stage": "analytical_validation",
+    "result": "positive",
+    "artifact_sha256": "2121212121212121212121212121212121212121212121212121212121212121",
+    "protocol_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "analysis_code_sha256": "2323232323232323232323232323232323232323232323232323232323232323",
+    "environment_sha256": "2424242424242424242424242424242424242424242424242424242424242424",
+    "observed_at": "2026-08-27T14:00:00Z",
+    "expires_at": "2027-08-27T14:00:00Z",
+    "reference_standard": "Prespecified research reference pipeline on the same retained signals",
+    "population_context": "Synthetic and consented non-clinical research signal corpus",
+    "dataset": {
+      "dataset_id": "dataset.analytical.alpha",
+      "dataset_sha256": "2525252525252525252525252525252525252525252525252525252525252525",
+      "manifest_sha256": "2626262626262626262626262626262626262626262626262626262626262626",
+      "custody_class": "partner_controlled",
+      "storage_ref": "registry:partner-dataset:analytical-alpha",
+      "access_conditions": "Analysis through approved partner workspace only",
+      "retention_policy": "Partner contract controls payload retention",
+      "deletion_or_withdrawal_policy": "Partner withdrawal retains manifest, hash and result correction"
+    },
+    "metrics": [
+      {
+        "kind": "agreement",
+        "estimate": 0.92,
+        "unit": "fraction",
+        "acceptance_minimum": 0.85,
+        "acceptance_maximum": null,
+        "method": "Prespecified concordance statistic"
+      },
+      {
+        "kind": "reliability",
+        "estimate": 0.9,
+        "unit": "fraction",
+        "acceptance_minimum": 0.8,
+        "acceptance_maximum": null,
+        "method": "Repeated-measure reliability on held-out records"
+      },
+      {
+        "kind": "bias",
+        "estimate": 0.01,
+        "unit": "normalized difference",
+        "acceptance_minimum": -0.05,
+        "acceptance_maximum": 0.05,
+        "method": "Mean signed difference by prespecified subgroup"
+      },
+      {
+        "kind": "missingness",
+        "estimate": 0.03,
+        "unit": "fraction",
+        "acceptance_minimum": null,
+        "acceptance_maximum": 0.1,
+        "method": "Unavailable outputs divided by eligible windows"
+      },
+      {
+        "kind": "change_detection",
+        "estimate": 0.85,
+        "unit": "fraction",
+        "acceptance_minimum": 0.75,
+        "acceptance_maximum": null,
+        "method": "Prespecified synthetic change recovery"
+      }
+    ],
+    "limitations": [],
+    "resolves_evidence_ids": [],
+    "study_registration_ref": null,
+    "ethics_or_regulatory_ref": null
+  },
+  "analytical_review": {
+    "review_id": "measure-review.analytical.independent",
+    "stage": "analytical_validation",
+    "reviewer_id": "reviewer.analytical.alpha",
+    "role": "analytical",
+    "decision": "support",
+    "eligibility_evidence_sha256": "2727272727272727272727272727272727272727272727272727272727272727",
+    "review_artifact_sha256": "2828282828282828282828282828282828282828282828282828282828282828",
+    "reviewed_at": "2026-08-27T15:00:00Z",
+    "limitations": []
+  },
+  "verification_negative": {
+    "evidence_id": "measure-evidence.verification.negative",
+    "stage": "verification",
+    "result": "negative",
+    "artifact_sha256": "3131313131313131313131313131313131313131313131313131313131313131",
+    "protocol_sha256": "3232323232323232323232323232323232323232323232323232323232323232",
+    "analysis_code_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "environment_sha256": "3434343434343434343434343434343434343434343434343434343434343434",
+    "observed_at": "2026-08-28T12:00:00Z",
+    "expires_at": null,
+    "reference_standard": "Traceable synthetic voltage source after firmware drift",
+    "population_context": "Bench evaluation; no participant inference",
+    "dataset": {
+      "dataset_id": "dataset.verification.drift",
+      "dataset_sha256": "3535353535353535353535353535353535353535353535353535353535353535",
+      "manifest_sha256": "3636363636363636363636363636363636363636363636363636363636363636",
+      "custody_class": "owner_controlled",
+      "storage_ref": "urn:fluctara:dataset:verification-drift",
+      "access_conditions": "Private engineering review",
+      "retention_policy": "Retain as negative evidence",
+      "deletion_or_withdrawal_policy": "Retain manifest and correction history"
+    },
+    "metrics": [
+      {
+        "kind": "accuracy",
+        "estimate": 0.8,
+        "unit": "fraction",
+        "acceptance_minimum": 0.95,
+        "acceptance_maximum": null,
+        "method": "Absolute agreement after firmware drift"
+      }
+    ],
+    "limitations": [
+      "Accuracy failed after firmware drift; affected setup cannot remain active"
+    ],
+    "resolves_evidence_ids": [],
+    "study_registration_ref": null,
+    "ethics_or_regulatory_ref": null
+  }
+}

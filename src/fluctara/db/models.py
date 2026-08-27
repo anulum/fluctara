@@ -110,6 +110,9 @@ from fluctara.db.orm.cosmic_lab import (
 from fluctara.db.orm.research import (
     OutcomeRegistryRevisionRecord,
 )
+from fluctara.db.orm.measure_qualification import (
+    MeasureQualificationRevisionRecord,
+)
 
 __all__ = [
     "Base",
@@ -175,4 +178,5 @@ __all__ = [
     "CosmicLabRevisionRecord",
     "CosmicLabTombstoneRecord",
     "OutcomeRegistryRevisionRecord",
+    "MeasureQualificationRevisionRecord",
 ]

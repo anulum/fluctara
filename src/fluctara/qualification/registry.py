@@ -9,20 +9,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import threading
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.qualification import (
-    EvidenceKind,
-    EvidenceResult,
     QualificationAuditEvent,
     QualificationClaim,
     QualificationClaimCreate,
@@ -35,113 +31,30 @@ from fluctara.contracts.qualification import (
     qualification_target_digest,
 )
 from fluctara.db.models import QualificationAuditRecord, QualificationClaimRecord
-
-
-class QualificationNotFoundError(LookupError):
-    """Qualification is absent or belongs to another owner."""
-
-
-class QualificationConflictError(RuntimeError):
-    """Optimistic version, identifier or immutable-content conflict."""
-
-
-class QualificationTransitionError(RuntimeError):
-    """Requested status change violates qualification safety rules."""
-
-
-_TRANSITIONS: dict[QualificationStatus, frozenset[QualificationStatus]] = {
-    QualificationStatus.DRAFT: frozenset(
-        {
-            QualificationStatus.UNDER_REVIEW,
-            QualificationStatus.REJECTED,
-            QualificationStatus.REVOKED,
-        }
-    ),
-    QualificationStatus.UNDER_REVIEW: frozenset(
-        {
-            QualificationStatus.QUALIFIED,
-            QualificationStatus.LIMITED,
-            QualificationStatus.REJECTED,
-            QualificationStatus.SUSPENDED,
-            QualificationStatus.REVOKED,
-            QualificationStatus.EXPIRED,
-        }
-    ),
-    QualificationStatus.QUALIFIED: frozenset(
-        {
-            QualificationStatus.LIMITED,
-            QualificationStatus.SUSPENDED,
-            QualificationStatus.REVOKED,
-            QualificationStatus.EXPIRED,
-        }
-    ),
-    QualificationStatus.LIMITED: frozenset(
-        {
-            QualificationStatus.QUALIFIED,
-            QualificationStatus.SUSPENDED,
-            QualificationStatus.REVOKED,
-            QualificationStatus.EXPIRED,
-        }
-    ),
-    QualificationStatus.SUSPENDED: frozenset(
-        {
-            QualificationStatus.UNDER_REVIEW,
-            QualificationStatus.REVOKED,
-            QualificationStatus.EXPIRED,
-        }
-    ),
-    QualificationStatus.REJECTED: frozenset(
-        {QualificationStatus.UNDER_REVIEW, QualificationStatus.REVOKED}
-    ),
-    QualificationStatus.EXPIRED: frozenset(
-        {QualificationStatus.UNDER_REVIEW, QualificationStatus.REVOKED}
-    ),
-    QualificationStatus.REVOKED: frozenset(),
-}
-
-_ACTIVE = frozenset({QualificationStatus.QUALIFIED, QualificationStatus.LIMITED})
-_REVIEW_OR_ACTIVE = frozenset(
-    {
-        QualificationStatus.UNDER_REVIEW,
-        QualificationStatus.QUALIFIED,
-        QualificationStatus.LIMITED,
-    }
+from fluctara.qualification.persistence import (
+    decode_claim,
+    event_digest,
+    persist_claim,
+)
+from fluctara.qualification.policy import (
+    ACTIVE_STATUSES,
+    REVIEW_OR_ACTIVE_STATUSES,
+    TRANSITIONS,
+    QualificationConflictError,
+    QualificationNotFoundError,
+    QualificationTransitionError,
+    expect_version,
+    has_current_positive,
+    unresolved_harm,
+    validate_resolutions,
 )
 
-
-def _canonical_bytes(value: object) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
-
-
-def _event_digest(
-    *,
-    event_id: str,
-    qualification_id: str,
-    claim_version: int,
-    operator_id: str,
-    action: str,
-    from_status: QualificationStatus | None,
-    to_status: QualificationStatus,
-    reason_code: str,
-    evidence_ids: tuple[str, ...],
-    occurred_at: datetime,
-    previous_event_sha256: str | None,
-) -> str:
-    payload = {
-        "schema": "fluctara.qualification-audit.v1",
-        "event_id": event_id,
-        "qualification_id": qualification_id,
-        "claim_version": claim_version,
-        "operator_id": operator_id,
-        "action": action,
-        "from_status": from_status.value if from_status is not None else None,
-        "to_status": to_status.value,
-        "reason_code": reason_code,
-        "evidence_ids": list(evidence_ids),
-        "occurred_at": occurred_at,
-        "previous_event_sha256": previous_event_sha256,
-    }
-    return hashlib.sha256(_canonical_bytes(payload)).hexdigest()
+__all__ = [
+    "QualificationConflictError",
+    "QualificationNotFoundError",
+    "QualificationRegistry",
+    "QualificationTransitionError",
+]
 
 
 class QualificationRegistry:
@@ -174,7 +87,7 @@ class QualificationRegistry:
         now = self._now()
         if request.expires_at is not None and request.expires_at <= now:
             raise QualificationTransitionError("claim expiry must be in the future")
-        self._validate_resolutions(request.evidence)
+        validate_resolutions(request.evidence)
         qualification_id = request.qualification_id or f"qualification-{uuid.uuid4().hex}"
         with self._lock(owner_id, qualification_id):
             existing = self._latest_row(owner_id, qualification_id)
@@ -329,7 +242,7 @@ class QualificationRegistry:
 
         with self._lock(owner_id, qualification_id):
             current = self._expire_if_due(owner_id, self._latest(owner_id, qualification_id))
-            self._expect_version(current, request.expected_version)
+            expect_version(current, request.expected_version)
             if current.status is QualificationStatus.REVOKED:
                 raise QualificationTransitionError("revoked qualification is terminal")
             existing_ids = {item.evidence_id for item in current.evidence}
@@ -340,7 +253,7 @@ class QualificationRegistry:
                     f"evidence id already retained: {sorted(overlap)[0]}"
                 )
             all_evidence = current.evidence + request.evidence
-            self._validate_resolutions(all_evidence)
+            validate_resolutions(all_evidence)
             limitations = (
                 current.limitations
                 if request.limitations is None
@@ -352,7 +265,7 @@ class QualificationRegistry:
             target_status = current.status
             action = "evidence_appended"
             reason_code = "evidence_retained"
-            if current.status in _ACTIVE and self._unresolved_harm(all_evidence):
+            if current.status in ACTIVE_STATUSES and unresolved_harm(all_evidence, now=self._now()):
                 target_status = QualificationStatus.SUSPENDED
                 action = "evidence_quarantine"
                 reason_code = "adverse_or_negative_evidence"
@@ -385,9 +298,9 @@ class QualificationRegistry:
 
         with self._lock(owner_id, qualification_id):
             current = self._expire_if_due(owner_id, self._latest(owner_id, qualification_id))
-            self._expect_version(current, request.expected_version)
+            expect_version(current, request.expected_version)
             target = request.target_status
-            if target not in _TRANSITIONS[current.status]:
+            if target not in TRANSITIONS[current.status]:
                 raise QualificationTransitionError(
                     f"transition {current.status.value}->{target.value} is not allowed"
                 )
@@ -398,14 +311,14 @@ class QualificationRegistry:
                     f"transition references unknown evidence: {sorted(missing)[0]}"
                 )
             selected = tuple(evidence_by_id[item_id] for item_id in request.evidence_ids)
-            if target in _REVIEW_OR_ACTIVE and not selected:
+            if target in REVIEW_OR_ACTIVE_STATUSES and not selected:
                 raise QualificationTransitionError("review or active status requires evidence")
-            if target in _ACTIVE:
-                if not self._has_current_positive(selected):
+            if target in ACTIVE_STATUSES:
+                if not has_current_positive(selected, now=self._now()):
                     raise QualificationTransitionError(
                         "active qualification requires current positive evidence"
                     )
-                if self._unresolved_harm(current.evidence):
+                if unresolved_harm(current.evidence, now=self._now()):
                     raise QualificationTransitionError(
                         "unresolved negative or adverse evidence blocks qualification"
                     )
@@ -444,7 +357,7 @@ class QualificationRegistry:
         for event in self.list_audit(owner_id, qualification_id):
             if event.previous_event_sha256 != previous:
                 return False
-            expected = _event_digest(
+            expected = event_digest(
                 event_id=event.event_id,
                 qualification_id=event.qualification_id,
                 claim_version=event.claim_version,
@@ -485,10 +398,7 @@ class QualificationRegistry:
 
     @staticmethod
     def _decode(row: QualificationClaimRecord) -> QualificationClaim:
-        claim = QualificationClaim.model_validate_json(row.claim_json)
-        if not claim.verify_hash() or claim.claim_sha256 != row.claim_sha256:
-            raise QualificationConflictError("persisted qualification digest mismatch")
-        return claim
+        return decode_claim(row)
 
     def _expire_if_due(self, owner_id: str, claim: QualificationClaim) -> QualificationClaim:
         if (
@@ -588,117 +498,13 @@ class QualificationRegistry:
         reason_code: str,
         evidence_ids: tuple[str, ...],
     ) -> None:
-        previous = (
-            self._db.query(QualificationAuditRecord)
-            .filter(
-                QualificationAuditRecord.owner_id == owner_id,
-                QualificationAuditRecord.qualification_id == claim.qualification_id,
-            )
-            .order_by(QualificationAuditRecord.sequence.desc())
-            .first()
-        )
-        event_id = f"qualification-event-{uuid.uuid4().hex}"
-        event_sha256 = _event_digest(
-            event_id=event_id,
-            qualification_id=claim.qualification_id,
-            claim_version=claim.version,
-            operator_id=claim.operator_id,
+        persist_claim(
+            self._db,
+            owner_id=owner_id,
+            claim=claim,
             action=action,
             from_status=from_status,
-            to_status=claim.status,
             reason_code=reason_code,
             evidence_ids=evidence_ids,
-            occurred_at=claim.created_at,
-            previous_event_sha256=previous.event_sha256 if previous is not None else None,
+            target_sha256=qualification_target_digest(claim.target),
         )
-        self._db.add(
-            QualificationClaimRecord(
-                owner_id=owner_id,
-                qualification_id=claim.qualification_id,
-                version=claim.version,
-                status=claim.status.value,
-                target_sha256=qualification_target_digest(claim.target),
-                claim_sha256=claim.claim_sha256,
-                claim_json=claim.model_dump_json(by_alias=True),
-                created_at=claim.created_at,
-            )
-        )
-        self._db.add(
-            QualificationAuditRecord(
-                event_id=event_id,
-                owner_id=owner_id,
-                qualification_id=claim.qualification_id,
-                claim_version=claim.version,
-                operator_id=claim.operator_id,
-                action=action,
-                from_status=from_status.value if from_status is not None else None,
-                to_status=claim.status.value,
-                reason_code=reason_code,
-                evidence_ids_json=json.dumps(evidence_ids),
-                occurred_at=claim.created_at,
-                previous_event_sha256=previous.event_sha256 if previous is not None else None,
-                event_sha256=event_sha256,
-            )
-        )
-        try:
-            self._db.commit()
-        except IntegrityError as exc:
-            self._db.rollback()
-            raise QualificationConflictError("concurrent qualification version conflict") from exc
-
-    @staticmethod
-    def _expect_version(claim: QualificationClaim, expected: int) -> None:
-        if claim.version != expected:
-            raise QualificationConflictError(
-                f"expected version {expected}, current version is {claim.version}"
-            )
-
-    def _has_current_positive(self, evidence: Iterable[QualificationEvidence]) -> bool:
-        now = self._now()
-        return any(
-            item.result is EvidenceResult.POSITIVE
-            and (item.expires_at is None or item.expires_at > now)
-            for item in evidence
-        )
-
-    def _unresolved_harm(self, evidence: Iterable[QualificationEvidence]) -> set[str]:
-        items = tuple(evidence)
-        harmful = {
-            item.evidence_id
-            for item in items
-            if item.result is EvidenceResult.NEGATIVE
-            or item.kind in {EvidenceKind.NEGATIVE_RESULT, EvidenceKind.ADVERSE_EVENT}
-        }
-        resolved = {
-            evidence_id
-            for item in items
-            if item.kind is EvidenceKind.CORRECTIVE_ACTION
-            and item.result is EvidenceResult.POSITIVE
-            and (item.expires_at is None or item.expires_at > self._now())
-            for evidence_id in item.resolves_evidence_ids
-        }
-        return harmful - resolved
-
-    @staticmethod
-    def _validate_resolutions(evidence: Iterable[QualificationEvidence]) -> None:
-        items = tuple(evidence)
-        by_id = {item.evidence_id: item for item in items}
-        for item in items:
-            unknown = set(item.resolves_evidence_ids) - by_id.keys()
-            if unknown:
-                raise QualificationTransitionError(
-                    f"corrective evidence references unknown evidence: {sorted(unknown)[0]}"
-                )
-            for resolved_id in item.resolves_evidence_ids:
-                resolved = by_id[resolved_id]
-                if resolved.result is not EvidenceResult.NEGATIVE and resolved.kind not in {
-                    EvidenceKind.NEGATIVE_RESULT,
-                    EvidenceKind.ADVERSE_EVENT,
-                }:
-                    raise QualificationTransitionError(
-                        f"corrective evidence cannot resolve non-harmful evidence: {resolved_id}"
-                    )
-                if item.observed_at < resolved.observed_at:
-                    raise QualificationTransitionError(
-                        f"corrective evidence predates resolved evidence: {resolved_id}"
-                    )

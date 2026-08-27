@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Independent V3 measure qualification (2026-08-27)
+- Added owner-scoped verification, analytical-validation, and
+  clinical-validation states for one exact base qualification, with no
+  composite validated flag and no promotion from engineering evidence to a
+  clinical claim.
+- Immutable revisions retain objective acceptance metrics, eligible reviews,
+  negative and inconclusive results, correction links, automatic expiry, and
+  digest-only external dataset custody. Clinical evidence remains separately
+  authority-gated and requires distinct clinical and statistical reviewers.
+- Added authenticated reads, operator-only mutations, a Draft 2020-12 partner
+  schema, reversible relational migration, native documentation, and exact
+  100 percent line-and-branch gates for the new pipeline and decomposed legacy
+  qualification owners.
+
 ### Added — Outcome and endpoint registry (2026-08-27)
 - Added authenticated owner-scoped outcome registries with immutable,
   predecessor-linked revisions, canonical SHA-256 receipts, exact history,

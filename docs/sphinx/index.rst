@@ -27,15 +27,15 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    * - **Python**
      - >= 3.11
    * - **Rust**
-     - 2024 edition, 16 crates, 169 modules, 685 tests
+     - 2024 edition, 16 crates, 190 modules, 693 tests
    * - **API routers**
-     - 189 REST (2,195 operations) + 15 WebSocket (25 endpoints)
+     - 198 REST (2,260 operations) + 15 WebSocket (25 endpoints)
    * - **Engines**
-     - 88 domain packages, 55 ORM-backed persistent stores
+     - 93 domain packages, 57 ORM-backed persistent stores
    * - **Device adapters**
      - 30 (EEG, HRV, fNIRS, CGM, wearables)
    * - **Tests**
-     - 11,288 (10,603 Python + 685 Rust), 95 % coverage gate
+     - 11,975 (11,282 Python + 693 Rust), 96.68 % coverage gate
 
 .. toctree::
    :maxdepth: 2
@@ -89,6 +89,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/device_conformance
    api/edge_sync
    api/qualification
+   api/measure_qualification
    api/outcome_registry
    api/programmes
    api/catalogue

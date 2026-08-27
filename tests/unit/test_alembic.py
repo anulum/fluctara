@@ -47,6 +47,7 @@ def test_upgrade_creates_tables() -> None:
     assert "programme_audit_events" in tables
     assert "programme_idempotency" in tables
     assert "outcome_registry_revisions" in tables
+    assert "measure_qualification_revisions" in tables
     assert "alembic_version" in tables
 
 
@@ -341,3 +342,55 @@ def test_outcome_registry_migration_is_exact_and_reversible() -> None:
         os.unlink(db_path)
     assert "outcome_registry_revisions" not in tables
     assert "commerce_purchase_access" in tables
+
+
+def test_measure_qualification_migration_is_exact_and_reversible() -> None:
+    """The measure pipeline owns one immutable revision table and three indexes."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
+        db_path = file.name
+    db_url = f"sqlite:///{db_path}"
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(config, "c5d6e7f8a9b0")
+    engine = create_engine(db_url)
+    assert "measure_qualification_revisions" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    assert [
+        column["name"] for column in inspector.get_columns("measure_qualification_revisions")
+    ] == [
+        "row_id",
+        "owner_id",
+        "measure_qualification_id",
+        "revision",
+        "qualification_id",
+        "context_of_use",
+        "revision_sha256",
+        "revision_json",
+        "created_at",
+    ]
+    assert {
+        index["name"] for index in inspector.get_indexes("measure_qualification_revisions")
+    } == {
+        "ix_measure_qualification_owner_base_claim",
+        "ix_measure_qualification_owner_context",
+        "uq_measure_qualification_owner_id_revision",
+    }
+    assert inspector.get_unique_constraints("measure_qualification_revisions") == []
+    engine.dispose()
+
+    command.downgrade(config, "c5d6e7f8a9b0")
+    engine = create_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    engine.dispose()
+    command.upgrade(config, "head")
+    engine = create_engine(db_url)
+    assert "measure_qualification_revisions" in inspect(engine).get_table_names()
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+    assert "measure_qualification_revisions" not in tables
+    assert "outcome_registry_revisions" in tables

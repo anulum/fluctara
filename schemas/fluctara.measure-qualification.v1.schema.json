@@ -1,0 +1,755 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.measure-qualification.v1.schema.json",
+  "$defs": {
+    "AssessmentState": {
+      "description": "State of one stage, deliberately not a composite validation state.",
+      "enum": [
+        "not_evaluated",
+        "planned",
+        "in_progress",
+        "passed",
+        "limited",
+        "failed",
+        "inconclusive",
+        "suspended",
+        "expired",
+        "withdrawn"
+      ],
+      "title": "AssessmentState",
+      "type": "string"
+    },
+    "DatasetCustodyClass": {
+      "description": "Where externally governed data remain; raw data are not embedded.",
+      "enum": [
+        "owner_controlled",
+        "partner_controlled",
+        "public_repository"
+      ],
+      "title": "DatasetCustodyClass",
+      "type": "string"
+    },
+    "EligibleReview": {
+      "additionalProperties": false,
+      "description": "One reviewer decision with digest-addressed eligibility evidence.",
+      "properties": {
+        "review_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+          "title": "Review Id",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/QualificationStage"
+        },
+        "reviewer_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+          "title": "Reviewer Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/ReviewRole"
+        },
+        "decision": {
+          "$ref": "#/$defs/ReviewDecision"
+        },
+        "eligibility_evidence_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Eligibility Evidence Sha256",
+          "type": "string"
+        },
+        "review_artifact_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Review Artifact Sha256",
+          "type": "string"
+        },
+        "reviewed_at": {
+          "format": "date-time",
+          "title": "Reviewed At",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_id",
+        "stage",
+        "reviewer_id",
+        "role",
+        "decision",
+        "eligibility_evidence_sha256",
+        "review_artifact_sha256",
+        "reviewed_at"
+      ],
+      "title": "EligibleReview",
+      "type": "object"
+    },
+    "ExternalDatasetCustody": {
+      "additionalProperties": false,
+      "description": "Digest-addressed external dataset custody without participant payload.",
+      "properties": {
+        "dataset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "dataset_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Sha256",
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Manifest Sha256",
+          "type": "string"
+        },
+        "custody_class": {
+          "$ref": "#/$defs/DatasetCustodyClass"
+        },
+        "storage_ref": {
+          "maxLength": 2048,
+          "minLength": 5,
+          "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+          "title": "Storage Ref",
+          "type": "string"
+        },
+        "access_conditions": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Access Conditions",
+          "type": "string"
+        },
+        "retention_policy": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Retention Policy",
+          "type": "string"
+        },
+        "deletion_or_withdrawal_policy": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Deletion Or Withdrawal Policy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "dataset_sha256",
+        "manifest_sha256",
+        "custody_class",
+        "storage_ref",
+        "access_conditions",
+        "retention_policy",
+        "deletion_or_withdrawal_policy"
+      ],
+      "title": "ExternalDatasetCustody",
+      "type": "object"
+    },
+    "MetricCriterion": {
+      "additionalProperties": false,
+      "description": "One observed metric and its prespecified acceptance interval.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MetricKind"
+        },
+        "estimate": {
+          "title": "Estimate",
+          "type": "number"
+        },
+        "unit": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Unit",
+          "type": "string"
+        },
+        "confidence_lower": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Lower"
+        },
+        "confidence_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Upper"
+        },
+        "acceptance_minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Acceptance Minimum"
+        },
+        "acceptance_maximum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Acceptance Maximum"
+        },
+        "method": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "estimate",
+        "unit",
+        "method"
+      ],
+      "title": "MetricCriterion",
+      "type": "object"
+    },
+    "MetricKind": {
+      "description": "Objective properties required by stage-specific evidence templates.",
+      "enum": [
+        "accuracy",
+        "precision",
+        "agreement",
+        "reliability",
+        "bias",
+        "missingness",
+        "change_detection",
+        "construct_validity",
+        "responsiveness"
+      ],
+      "title": "MetricKind",
+      "type": "string"
+    },
+    "QualificationEvidence": {
+      "additionalProperties": false,
+      "description": "One immutable stage-specific evaluation artifact and objective result.",
+      "properties": {
+        "evidence_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/QualificationStage"
+        },
+        "result": {
+          "$ref": "#/$defs/QualificationEvidenceResult"
+        },
+        "artifact_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Sha256",
+          "type": "string"
+        },
+        "protocol_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Protocol Sha256",
+          "type": "string"
+        },
+        "analysis_code_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Analysis Code Sha256",
+          "type": "string"
+        },
+        "environment_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Environment Sha256",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "reference_standard": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Reference Standard",
+          "type": "string"
+        },
+        "population_context": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Population Context",
+          "type": "string"
+        },
+        "dataset": {
+          "$ref": "#/$defs/ExternalDatasetCustody"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/MetricCriterion"
+          },
+          "maxItems": 32,
+          "title": "Metrics",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "resolves_evidence_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Resolves Evidence Ids",
+          "type": "array"
+        },
+        "study_registration_ref": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "minLength": 5,
+              "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Study Registration Ref"
+        },
+        "ethics_or_regulatory_ref": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "minLength": 5,
+              "pattern": "^(?:doi:|sha256:|urn:|url:https://|registry:)[^\\x00-\\x20\\x7f-\\x9f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ethics Or Regulatory Ref"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "stage",
+        "result",
+        "artifact_sha256",
+        "protocol_sha256",
+        "analysis_code_sha256",
+        "environment_sha256",
+        "observed_at",
+        "reference_standard",
+        "population_context",
+        "dataset"
+      ],
+      "title": "QualificationEvidence",
+      "type": "object"
+    },
+    "QualificationEvidenceResult": {
+      "description": "Direction retained for one stage-specific evidence artifact.",
+      "enum": [
+        "positive",
+        "negative",
+        "inconclusive"
+      ],
+      "title": "QualificationEvidenceResult",
+      "type": "string"
+    },
+    "QualificationStage": {
+      "description": "Independent responsibility in the V3 evidence sequence.",
+      "enum": [
+        "verification",
+        "analytical_validation",
+        "clinical_validation"
+      ],
+      "title": "QualificationStage",
+      "type": "string"
+    },
+    "QualificationTarget": {
+      "additionalProperties": false,
+      "description": "Exact hardware, software, site, protocol and signal/output tuple.",
+      "properties": {
+        "device_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "firmware_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Firmware Version",
+          "type": "string"
+        },
+        "operating_system": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Operating System",
+          "type": "string"
+        },
+        "operating_system_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Operating System Version",
+          "type": "string"
+        },
+        "application_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Application Id",
+          "type": "string"
+        },
+        "application_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Application Version",
+          "type": "string"
+        },
+        "site_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Site Ids",
+          "type": "array"
+        },
+        "protocol_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Protocol Id",
+          "type": "string"
+        },
+        "protocol_version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "measure_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Measure Ids",
+          "type": "array"
+        },
+        "actuator_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Actuator Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "device_id",
+        "firmware_version",
+        "operating_system",
+        "operating_system_version",
+        "application_id",
+        "application_version",
+        "site_ids",
+        "protocol_id",
+        "protocol_version"
+      ],
+      "title": "QualificationTarget",
+      "type": "object"
+    },
+    "ReviewDecision": {
+      "description": "Direction of an eligible independent review.",
+      "enum": [
+        "support",
+        "oppose",
+        "inconclusive"
+      ],
+      "title": "ReviewDecision",
+      "type": "string"
+    },
+    "ReviewRole": {
+      "description": "Independent review responsibility for a stage decision.",
+      "enum": [
+        "engineering",
+        "analytical",
+        "clinical",
+        "statistical"
+      ],
+      "title": "ReviewRole",
+      "type": "string"
+    },
+    "StageAssessment": {
+      "additionalProperties": false,
+      "description": "Independent state and cited evidence for exactly one V3 stage.",
+      "properties": {
+        "stage": {
+          "$ref": "#/$defs/QualificationStage"
+        },
+        "state": {
+          "$ref": "#/$defs/AssessmentState",
+          "default": "not_evaluated"
+        },
+        "evidence_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 512,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "review_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Review Ids",
+          "type": "array"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "stage"
+      ],
+      "title": "StageAssessment",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One complete immutable pipeline snapshot without a composite status.",
+  "properties": {
+    "schema": {
+      "const": "fluctara.measure-qualification.v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "measure_qualification_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+      "title": "Measure Qualification Id",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "qualification_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+      "title": "Qualification Id",
+      "type": "string"
+    },
+    "base_claim_version": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Base Claim Version",
+      "type": "integer"
+    },
+    "base_claim_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Base Claim Sha256",
+      "type": "string"
+    },
+    "target": {
+      "$ref": "#/$defs/QualificationTarget"
+    },
+    "context_of_use": {
+      "maxLength": 512,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "title": "Context Of Use",
+      "type": "string"
+    },
+    "population_context": {
+      "maxLength": 512,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "title": "Population Context",
+      "type": "string"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageAssessment"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Stages",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/QualificationEvidence"
+      },
+      "maxItems": 1024,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "reviews": {
+      "items": {
+        "$ref": "#/$defs/EligibleReview"
+      },
+      "maxItems": 512,
+      "title": "Reviews",
+      "type": "array"
+    },
+    "operator_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+      "title": "Operator Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "previous_revision_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Previous Revision Sha256"
+    },
+    "revision_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Revision Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "measure_qualification_id",
+    "revision",
+    "qualification_id",
+    "base_claim_version",
+    "base_claim_sha256",
+    "target",
+    "context_of_use",
+    "population_context",
+    "stages",
+    "operator_id",
+    "created_at",
+    "revision_sha256"
+  ],
+  "title": "MeasureQualificationRevision",
+  "type": "object"
+}

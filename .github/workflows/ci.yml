@@ -359,6 +359,22 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/db/migrations/versions/c5d6e7f8a9b0_add_outcome_registry.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/measure_qualification.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/qualification/registry.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/qualification/policy.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/qualification/persistence.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/qualification/measure_pipeline.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/measure_qualification.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/orm/measure_qualification.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/db/migrations/versions/d6e7f8a9b0c1_add_measure_qualification.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --precision=2 --fail-under=96.68
