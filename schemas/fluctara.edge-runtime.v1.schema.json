@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.fluctara.com/fluctara.edge-runtime.v1.schema.json",
+  "title": "Fluctara privacy-sovereign edge runtime v1",
+  "description": "Signed monotonic package updates, value-free encrypted-event headers, selective-disclosure batches, and exact acknowledgements.",
+  "x-fluctara-schemas": [
+    "fluctara.edge-package-update.v1",
+    "fluctara.edge-runtime-sync-batch.v1",
+    "fluctara.edge-runtime-sync-ack.v1"
+  ],
+  "x-boundary": "A valid record does not qualify hardware, verify platform attestation, authorize output, widen data purpose, prove provider availability, establish efficacy, or permit raw-signal disclosure.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/packageUpdate"
+    },
+    {
+      "$ref": "#/$defs/syncBatch"
+    },
+    {
+      "$ref": "#/$defs/syncAcknowledgement"
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9._:/+\\-]*$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "eventKind": {
+      "enum": [
+        "package_installed",
+        "protocol_compiled",
+        "regulation_derived",
+        "output_stopped",
+        "payloads_deleted"
+      ]
+    },
+    "disclosureField": {
+      "enum": [
+        "event_kind",
+        "package_sha256",
+        "result_sha256",
+        "stop_reason",
+        "deletion_receipt"
+      ]
+    },
+    "packageUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "release_sequence": {
+                "const": 1
+              }
+            },
+            "required": [
+              "release_sequence"
+            ]
+          },
+          "then": {
+            "properties": {
+              "previous_package_sha256": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "previous_package_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          }
+        }
+      ],
+      "required": [
+        "schema",
+        "update_id",
+        "release_sequence",
+        "package",
+        "previous_package_sha256",
+        "issued_at",
+        "expires_at",
+        "required_attestation",
+        "update_sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.edge-package-update.v1"
+        },
+        "update_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "release_sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "package": {
+          "allOf": [
+            {
+              "$ref": "https://schemas.fluctara.com/fluctara.protocol-package.v1.schema.json"
+            },
+            {
+              "properties": {
+                "signature": {
+                  "$ref": "https://schemas.fluctara.com/fluctara.protocol-package.v1.schema.json#/$defs/signature"
+                }
+              },
+              "required": [
+                "signature"
+              ]
+            }
+          ]
+        },
+        "previous_package_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "required_attestation": {
+          "enum": [
+            "none",
+            "host_verified",
+            "platform_verified"
+          ]
+        },
+        "update_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "eventHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "sequence",
+        "kind",
+        "created_at",
+        "payload_sha256",
+        "previous_event_sha256",
+        "event_sha256",
+        "acknowledged",
+        "payload_deleted"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "$ref": "#/$defs/eventKind"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "previous_event_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "acknowledged": {
+          "type": "boolean"
+        },
+        "payload_deleted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "disclosureItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "header",
+        "fields"
+      ],
+      "properties": {
+        "header": {
+          "$ref": "#/$defs/eventHeader"
+        },
+        "fields": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/disclosureField"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "syncBatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "batch_id",
+        "runtime_id",
+        "policy_id",
+        "purpose_id",
+        "generated_at",
+        "items",
+        "head_event_sha256",
+        "batch_sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.edge-runtime-sync-batch.v1"
+        },
+        "batch_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "runtime_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "policy_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "purpose_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "items": {
+            "$ref": "#/$defs/disclosureItem"
+          }
+        },
+        "head_event_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "batch_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "syncAcknowledgement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "acknowledgement_id",
+        "batch_sha256",
+        "acknowledged_event_ids",
+        "received_at",
+        "receipt_sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "fluctara.edge-runtime-sync-ack.v1"
+        },
+        "acknowledgement_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "batch_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "acknowledged_event_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "received_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "receipt_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    }
+  }
+}

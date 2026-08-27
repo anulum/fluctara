@@ -2,8 +2,8 @@ CLI Reference
 =============
 
 Fluctara provides a command-line interface for server management, audio
-generation, device calibration, deterministic adapter replay conformance, and
-smartwatch edge-sync replay.
+generation, device calibration, deterministic adapter replay conformance,
+smartwatch edge-sync replay, and local encrypted edge-runtime custody.
 The entry point is the ``fluctara``
 command (installed via ``pip install -e .``).
 
@@ -141,6 +141,45 @@ canonical hash-bound receipt:
 bounded offline buffering, relay acknowledgements, duplicates, corrections,
 clock epochs, retention and cursor reset. A passing receipt remains documented
 architecture and replay evidence only; see :doc:`../api/edge_sync`.
+
+edge runtime
+------------
+
+The privacy-sovereign edge runtime has a separate local process entry point so
+that its database key is never mixed with the server command surface:
+
+.. code-block:: bash
+
+   python -m fluctara.edge_runtime \
+     --database edge.db \
+     --key-file /path/from/secure-storage/edge.key \
+     --runtime-id approved-client-1 \
+     --trusted-keys trusted-package-keys.json \
+     status
+
+The key file contains exactly 32 raw bytes or 64 hexadecimal characters.
+``trusted-package-keys.json`` is a non-empty mapping from release key IDs to
+base64-encoded Ed25519 public keys. Do not place either file in the repository.
+
+Available operations are ``status``, ``install``, ``compile``, ``stop``,
+``sync-batch``, ``acknowledge`` and ``delete``. JSON input is validated against
+the same closed records as the embedded API. For example:
+
+.. code-block:: bash
+
+   python -m fluctara.edge_runtime [shared options] \
+     install --update signed-update.json --attestation host-proof.json
+   python -m fluctara.edge_runtime [shared options] \
+     compile --request exact-compilation-request.json
+   python -m fluctara.edge_runtime [shared options] \
+     sync-batch --policy owner-purpose-policy.json
+
+Every invocation opens and verifies encrypted custody in safe ``idle`` state.
+The ``compile`` command proves that one exact request compiles but does not leave
+output running after the process exits. Approved applications that regulate a
+live session keep ``EdgeRuntime`` in-process and retain their own permission,
+output and stop controls. See :doc:`../api/edge_runtime` for custody, recovery,
+attestation and selective-disclosure boundaries.
 
 ops sqlite-backup
 ^^^^^^^^^^^^^^^^^

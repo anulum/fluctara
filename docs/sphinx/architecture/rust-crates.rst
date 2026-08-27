@@ -21,8 +21,8 @@ Crate Map
    * - ``fluctara-types``
      - Shared types, error definitions, and configuration structs used by
        all other crates. Owns frame, capability, qualification, delivery,
-       evidence-graph, adapter replay-conformance and smartwatch edge-sync
-       wire contracts.
+       evidence-graph, adapter replay-conformance, privacy-sovereign
+       edge-runtime and smartwatch edge-sync wire contracts.
    * - ``fluctara-core``
      - Scoring engine, token gating, and safety kernel. Provides the
        foundational computation primitives that other crates depend on.
@@ -110,6 +110,12 @@ hardware qualification.
 The ``edge_sync`` module validates the official-source platform matrix,
 versioned edge-node replay suites and hash-bound receipts against the shared
 Python fixture. It keeps exact-device qualification false.
+The ``edge_runtime`` module owns monotonic package-update,
+selective-disclosure batch and exact acknowledgement records. It validates
+closed schemas, identifiers, bounds, ordering and canonical SHA-256 identities.
+Encryption, platform attestation verification and I/O remain in the approved
+edge client; Rust contract validity cannot authorize physical output or widen
+data purpose.
 The ``fluctara-python`` crate aggregates the entire workspace for the
 Python bridge. The ``fluctara-wasm`` crate provides browser-side
 bindings via ``wasm-bindgen``.

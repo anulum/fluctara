@@ -65,6 +65,20 @@ edge-node, event and hash-bound receipt records.
 relay, acknowledgement, correction, ordering, clock-epoch and cursor-recovery
 replay. Neither module connects to a provider or qualifies physical hardware.
 
+Privacy-Sovereign Edge Runtime
+------------------------------
+
+``fluctara.edge_runtime`` is the client-agnostic reference runtime for approved
+Fluctara applications. Cohesive modules separate package and runtime contracts,
+sync contracts, canonical encrypted values, storage records, authority policy,
+SQLite custody, orchestration and the local process interface.
+
+The runtime reuses ``fluctara.protocol_compiler`` rather than maintaining an
+edge-only safety implementation. Raw samples remain transient; AES-256-GCM
+protects packages and derived-event payloads, a SHA-256 chain protects recovery,
+and purpose-scoped projection admits only a closed non-raw field vocabulary.
+Restarts require fresh compilation and offline transition stops runnable state.
+
 Qualification Registry
 ----------------------
 

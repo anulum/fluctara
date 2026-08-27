@@ -231,6 +231,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/contracts/edge_sync.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/edge_runtime/*.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/content/library.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/datacollection/collector.py' \

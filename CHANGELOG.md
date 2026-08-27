@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Privacy-sovereign edge runtime (2026-08-27)
+- Added authenticated, expiring and monotonic local protocol-package custody
+  with pinned Ed25519 release keys, exact optional attestation tuples and the
+  same capability, qualification and safety compiler used by the server.
+- Added bounded transient signal conditioning, AES-256-GCM package and derived
+  event custody, tamper-evident recovery, safe offline/restart behavior and
+  acknowledgement-gated ciphertext deletion without retaining raw samples.
+- Added purpose-bound selective-disclosure batches and exact acknowledgements
+  shared across Python, Rust and Draft 2020-12 JSON Schema, plus a local process
+  interface and an exact 100 percent statement-and-branch coverage ratchet.
+
 ### Added — N-of-1 Experiment Studio (2026-08-27)
 - Added owner-scoped, content-addressed personal A/B studies that freeze exact
   active and qualified programme versions, a prespecified primary outcome,

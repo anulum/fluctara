@@ -154,3 +154,8 @@ Use ``fluctara.contracts.edge_sync`` to parse, canonicalise and validate the
 wire records. Use ``fluctara.devices.edge_sync.run_edge_sync_suite`` to execute
 replay and ``fluctara.devices.edge_sync.verify_edge_sync_receipt`` to
 authenticate a receipt.
+
+For authenticated protocol custody, local compilation, encrypted derived-event
+queues and purpose-bound selective disclosure, see :doc:`edge_runtime`. That
+runtime does not change this page's provider and physical-hardware evidence
+boundary.

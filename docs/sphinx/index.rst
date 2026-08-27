@@ -87,6 +87,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/capabilities
    api/active_sensing
    api/device_conformance
+   api/edge_runtime
    api/edge_sync
    api/qualification
    api/measure_qualification
