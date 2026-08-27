@@ -1,0 +1,45 @@
+{
+  "request": {
+    "measure_qualification_id": "measure-qualification.alpha",
+    "base_revision": 1,
+    "base_revision_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "exact_setup_ref": "setup.alpha",
+    "phase": "replay",
+    "budget": {
+      "budget_id": "timing-budget.alpha",
+      "thresholds": [
+        {"stage": "sensor_to_frame", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1},
+        {"stage": "clock_correction", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1},
+        {"stage": "controller", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1},
+        {"stage": "protocol_compile", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1},
+        {"stage": "scheduler", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1},
+        {"stage": "actuator", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1},
+        {"stage": "physical_output", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1},
+        {"stage": "delivery_receipt", "maximum_latency_ns": 1000, "maximum_uncertainty_ns": 100, "maximum_absolute_drift_ppb": 50, "maximum_stall_ns": 200, "maximum_buffering_ns": 300, "maximum_loss_fraction": 0.0, "minimum_observations": 1}
+      ],
+      "maximum_total_latency_ns": 8000,
+      "maximum_total_uncertainty_ns": 800
+    },
+    "observations": [
+      {"trace_id": "trace.1", "stage": "sensor_to_frame", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1000, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1100, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1, "drift_ppb": 2},
+      {"trace_id": "trace.1", "stage": "clock_correction", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1100, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1200, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1},
+      {"trace_id": "trace.1", "stage": "controller", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1200, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1300, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1},
+      {"trace_id": "trace.1", "stage": "protocol_compile", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1300, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1400, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1},
+      {"trace_id": "trace.1", "stage": "scheduler", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1400, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1500, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1},
+      {"trace_id": "trace.1", "stage": "actuator", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1500, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1600, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1},
+      {"trace_id": "trace.1", "stage": "physical_output", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1600, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1700, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1},
+      {"trace_id": "trace.1", "stage": "delivery_receipt", "authority": "measured", "started_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1700, "uncertainty_ns": 10}, "completed_at": {"schema": "fluctara.scientific-time.v1", "role": "host_receive", "origin": "host_observed", "domain_id": "clock.alpha", "epoch_id": "epoch.1", "ticks": 1800, "uncertainty_ns": 10}, "tick_period_numerator_ns": 1, "tick_period_denominator": 1}
+    ],
+    "fault_injections": [
+      {"injection_id": "injection.drift", "trace_id": "trace.1", "stage": "clock_correction", "kind": "drift", "magnitude": 75, "unit": "parts per billion", "detected": true, "detection_ref": "receipt.drift"},
+      {"injection_id": "injection.stall", "trace_id": "trace.1", "stage": "controller", "kind": "stall", "magnitude": 500, "unit": "nanoseconds", "detected": true, "detection_ref": "receipt.stall"},
+      {"injection_id": "injection.loss", "trace_id": "trace.1", "stage": "scheduler", "kind": "loss", "magnitude": 1, "unit": "trace", "detected": true, "detection_ref": "receipt.loss"},
+      {"injection_id": "injection.buffering", "trace_id": "trace.1", "stage": "actuator", "kind": "buffering", "magnitude": 500, "unit": "nanoseconds", "detected": true, "detection_ref": "receipt.buffering"},
+      {"injection_id": "injection.clock-reset", "trace_id": "trace.1", "stage": "delivery_receipt", "kind": "clock_reset", "magnitude": 1, "unit": "clock epoch", "detected": true, "detection_ref": "receipt.clock-reset"}
+    ],
+    "analysis_code_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "environment_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "observed_at": "2026-08-27T12:00:00Z",
+    "expires_at": "2026-09-26T12:00:00Z"
+  }
+}

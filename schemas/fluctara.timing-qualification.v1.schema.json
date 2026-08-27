@@ -1,0 +1,464 @@
+{
+  "$defs": {
+    "EvidencePhase": {
+      "description": "Increasing authority of one timing-evidence campaign.",
+      "enum": [
+        "replay",
+        "loopback",
+        "instrumented"
+      ],
+      "title": "EvidencePhase",
+      "type": "string"
+    },
+    "StageTimingResult": {
+      "additionalProperties": false,
+      "description": "Derived evidence for one stage; callers cannot supply it as input.",
+      "properties": {
+        "detected_faults": {
+          "minimum": 0,
+          "title": "Detected Faults",
+          "type": "integer"
+        },
+        "inferred_count": {
+          "minimum": 0,
+          "title": "Inferred Count",
+          "type": "integer"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "loss_fraction": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Loss Fraction",
+          "type": "number"
+        },
+        "maximum_absolute_drift_ppb": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Absolute Drift Ppb"
+        },
+        "maximum_buffering_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Buffering Ns",
+          "type": "integer"
+        },
+        "maximum_latency_ns": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Latency Ns"
+        },
+        "maximum_stall_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Stall Ns",
+          "type": "integer"
+        },
+        "maximum_uncertainty_ns": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Uncertainty Ns"
+        },
+        "measured_count": {
+          "minimum": 0,
+          "title": "Measured Count",
+          "type": "integer"
+        },
+        "observation_count": {
+          "minimum": 0,
+          "title": "Observation Count",
+          "type": "integer"
+        },
+        "p95_latency_ns": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P95 Latency Ns"
+        },
+        "stage": {
+          "$ref": "#/$defs/TimingStage"
+        },
+        "state": {
+          "$ref": "#/$defs/TimingResultState"
+        },
+        "unavailable_count": {
+          "minimum": 0,
+          "title": "Unavailable Count",
+          "type": "integer"
+        },
+        "undetected_faults": {
+          "minimum": 0,
+          "title": "Undetected Faults",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage",
+        "state",
+        "observation_count",
+        "measured_count",
+        "inferred_count",
+        "unavailable_count",
+        "maximum_latency_ns",
+        "p95_latency_ns",
+        "maximum_uncertainty_ns",
+        "maximum_absolute_drift_ppb",
+        "maximum_stall_ns",
+        "maximum_buffering_ns",
+        "loss_fraction",
+        "detected_faults",
+        "undetected_faults"
+      ],
+      "title": "StageTimingResult",
+      "type": "object"
+    },
+    "TimingBudget": {
+      "additionalProperties": false,
+      "description": "Complete ordered per-stage and conservative total error budget.",
+      "properties": {
+        "budget_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+          "title": "Budget Id",
+          "type": "string"
+        },
+        "maximum_total_latency_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Total Latency Ns",
+          "type": "integer"
+        },
+        "maximum_total_uncertainty_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Total Uncertainty Ns",
+          "type": "integer"
+        },
+        "thresholds": {
+          "items": {
+            "$ref": "#/$defs/TimingThreshold"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "title": "Thresholds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "budget_id",
+        "thresholds",
+        "maximum_total_latency_ns",
+        "maximum_total_uncertainty_ns"
+      ],
+      "title": "TimingBudget",
+      "type": "object"
+    },
+    "TimingResultState": {
+      "description": "Evidence decision for one stage or the declared total budget.",
+      "enum": [
+        "within_budget",
+        "exceeds_budget",
+        "insufficient_evidence"
+      ],
+      "title": "TimingResultState",
+      "type": "string"
+    },
+    "TimingStage": {
+      "description": "Ordered boundaries from sensor observation to delivery receipt.",
+      "enum": [
+        "sensor_to_frame",
+        "clock_correction",
+        "controller",
+        "protocol_compile",
+        "scheduler",
+        "actuator",
+        "physical_output",
+        "delivery_receipt"
+      ],
+      "title": "TimingStage",
+      "type": "string"
+    },
+    "TimingThreshold": {
+      "additionalProperties": false,
+      "description": "Prespecified limits for one exact timing stage.",
+      "properties": {
+        "maximum_absolute_drift_ppb": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Absolute Drift Ppb",
+          "type": "integer"
+        },
+        "maximum_buffering_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Buffering Ns",
+          "type": "integer"
+        },
+        "maximum_latency_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Latency Ns",
+          "type": "integer"
+        },
+        "maximum_loss_fraction": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Maximum Loss Fraction",
+          "type": "number"
+        },
+        "maximum_stall_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Stall Ns",
+          "type": "integer"
+        },
+        "maximum_uncertainty_ns": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Maximum Uncertainty Ns",
+          "type": "integer"
+        },
+        "minimum_observations": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Minimum Observations",
+          "type": "integer"
+        },
+        "stage": {
+          "$ref": "#/$defs/TimingStage"
+        }
+      },
+      "required": [
+        "stage",
+        "maximum_latency_ns",
+        "maximum_uncertainty_ns",
+        "maximum_absolute_drift_ppb",
+        "maximum_stall_ns",
+        "maximum_buffering_ns",
+        "maximum_loss_fraction",
+        "minimum_observations"
+      ],
+      "title": "TimingThreshold",
+      "type": "object"
+    },
+    "TotalTimingResult": {
+      "additionalProperties": false,
+      "description": "Conservative sum across the complete ordered timing path.",
+      "properties": {
+        "limitations": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "maximum_latency_ns": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Latency Ns"
+        },
+        "maximum_uncertainty_ns": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Uncertainty Ns"
+        },
+        "p95_latency_ns": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P95 Latency Ns"
+        },
+        "state": {
+          "$ref": "#/$defs/TimingResultState"
+        }
+      },
+      "required": [
+        "state",
+        "maximum_latency_ns",
+        "p95_latency_ns",
+        "maximum_uncertainty_ns"
+      ],
+      "title": "TotalTimingResult",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.fluctara.com/fluctara.timing-qualification.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Canonical immutable analysis report for registry composition.",
+  "properties": {
+    "analysis_code_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Analysis Code Sha256",
+      "type": "string"
+    },
+    "base_revision": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Base Revision",
+      "type": "integer"
+    },
+    "base_revision_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Base Revision Sha256",
+      "type": "string"
+    },
+    "budget": {
+      "$ref": "#/$defs/TimingBudget"
+    },
+    "environment_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Environment Sha256",
+      "type": "string"
+    },
+    "exact_setup_ref": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+      "title": "Exact Setup Ref",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "measure_qualification_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+      "title": "Measure Qualification Id",
+      "type": "string"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "phase": {
+      "$ref": "#/$defs/EvidencePhase"
+    },
+    "report_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._:/+-]*$",
+      "title": "Report Id",
+      "type": "string"
+    },
+    "report_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Report Sha256",
+      "type": "string"
+    },
+    "schema": {
+      "const": "fluctara.timing-qualification.v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageTimingResult"
+      },
+      "maxItems": 8,
+      "minItems": 8,
+      "title": "Stages",
+      "type": "array"
+    },
+    "total": {
+      "$ref": "#/$defs/TotalTimingResult"
+    },
+    "trace_count": {
+      "minimum": 1,
+      "title": "Trace Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema",
+    "report_id",
+    "measure_qualification_id",
+    "base_revision",
+    "base_revision_sha256",
+    "exact_setup_ref",
+    "phase",
+    "budget",
+    "stages",
+    "total",
+    "trace_count",
+    "analysis_code_sha256",
+    "environment_sha256",
+    "observed_at",
+    "expires_at",
+    "report_sha256"
+  ],
+  "title": "TimingQualificationReport",
+  "type": "object"
+}

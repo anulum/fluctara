@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — End-to-end timing truth qualification (2026-08-27)
+- Added a digest-bound, setup-specific timing contract for the complete path
+  from sensor-to-frame capture through clock correction, controller, compiler,
+  scheduler, actuator, physical output, and delivery receipt.
+- Deterministic analysis keeps measured, inferred, and unavailable timestamps
+  distinct; enforces latency, uncertainty, drift, stall, buffering, loss and
+  fault-detection budgets; and separates replay, loopback, and instrumented
+  evidence authority.
+- Reports enter the independent V3 verification history without automatic
+  stage promotion. Replay and loopback cannot claim physical end-to-end
+  qualification, while hardware stages remain owner-gated until an exact setup
+  and instruments are available.
+
 ### Added — Independent V3 measure qualification (2026-08-27)
 - Added owner-scoped verification, analytical-validation, and
   clinical-validation states for one exact base qualification, with no

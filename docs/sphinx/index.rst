@@ -90,6 +90,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/edge_sync
    api/qualification
    api/measure_qualification
+   api/timing_qualification
    api/outcome_registry
    api/programmes
    api/catalogue

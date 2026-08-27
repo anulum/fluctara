@@ -375,6 +375,14 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/db/migrations/versions/d6e7f8a9b0c1_add_measure_qualification.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/timing_qualification.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/timing/__init__.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/timing/analysis.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/timing/registry.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --precision=2 --fail-under=96.68
