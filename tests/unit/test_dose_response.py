@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
+import sys
 from collections.abc import Callable
 from copy import deepcopy
 from typing import TypedDict
@@ -158,6 +160,16 @@ def test_python_projection_path_and_decay(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert state.projected_current_response_units < state.projected_peak_response_units
     assert state.projected_current_response_units >= 0.0
+
+
+def test_module_import_has_a_deterministic_python_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rust_available = module._HAS_RUST
+    with monkeypatch.context() as isolated:
+        isolated.setitem(sys.modules, "fluctara_engine", None)
+        assert importlib.reload(module)._HAS_RUST is False
+    assert importlib.reload(module)._HAS_RUST is rust_available
 
 
 def test_zero_decay_has_no_invented_half_life_or_timing() -> None:
