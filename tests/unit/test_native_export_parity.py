@@ -63,6 +63,9 @@ EXPECTED_EXPORTS = (
     "py_brainwave_bands",
     "py_breath_cycle_phase",
     "py_build_procedural_soundscape_asset",
+    "py_causal_bounded_probability",
+    "py_causal_deterministic_draw",
+    "py_causal_wcls_constant_effect",
     "py_cgp_angular_separation",
     "py_cgp_ecliptic_longitude",
     "py_chladni_pattern",
@@ -99,6 +102,7 @@ EXPECTED_EXPORTS = (
     "py_linear_slope",
     "py_lissajous_pattern",
     "py_list_protocols",
+    "py_measure_ebu_mode",
     "py_measure_pac",
     "py_metatron_cube",
     "py_mix_environmental_soundscape",
@@ -141,7 +145,13 @@ EXPECTED_EXPORTS = (
 
 
 def test_compiled_extension_preserves_exact_export_inventory() -> None:
-    """The post-refactor extension must expose the complete frozen baseline."""
+    """The post-refactor extension must expose the complete frozen baseline.
+
+    The baseline is exact in both directions: a dropped export is a break, and
+    an unlisted new one is an unreviewed public surface. Widening it is part of
+    the change that adds the export, not a follow-up — a compiled-runtime
+    failure here means the two moved apart.
+    """
     observed = tuple(sorted(name for name in dir(fluctara_engine) if not name.startswith("__")))
 
     assert observed == EXPECTED_EXPORTS
