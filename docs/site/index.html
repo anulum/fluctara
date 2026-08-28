@@ -31,6 +31,51 @@
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/landing.css">
   <script src="js/main.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://fluctara.com/#organization",
+        "name": "Fluctara",
+        "url": "https://fluctara.com/",
+        "logo": "https://fluctara.com/assets/favicon.svg",
+        "email": "protoscience@anulum.li",
+        "parentOrganization": {
+          "@type": "Organization",
+          "name": "Anulum Institute"
+        },
+        "founder": {
+          "@type": "Person",
+          "name": "Miroslav Šotek",
+          "identifier": "https://orcid.org/0009-0009-3560-0851"
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://fluctara.com/#website",
+        "name": "Fluctara",
+        "url": "https://fluctara.com/",
+        "inLanguage": "en-GB",
+        "publisher": {
+          "@id": "https://fluctara.com/#organization"
+        }
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://fluctara.com/#webpage",
+        "url": "https://fluctara.com/",
+        "name": "Fluctara — Structured Audio Sessions in Motion",
+        "description": "Design, run, and inspect structured audio sessions in the Fluctara app. Explore the signal technology, evidence boundaries, visual studies, and supplementary prebuilt programmes.",
+        "inLanguage": "en-GB",
+        "isPartOf": {
+          "@id": "https://fluctara.com/#website"
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body class="landing-page">
 

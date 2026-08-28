@@ -140,6 +140,24 @@ ownership_state = "not_configured"
 owner = "FLUCTARA owner"
 external_action = "Owner authority is required before account access, property creation, verification, submission, or export."
 
+[[search_services]]
+id = "indexnow"
+ownership_state = "key_published_no_submission_yet"
+owner = "FLUCTARA owner"
+external_action = "The ownership key is served from the site root and is not a credential. Submission is still an outbound publication to third-party endpoints: Owner authority is required before any URL is submitted, and before the key is rotated or withdrawn."
+
+[[search_services]]
+id = "yandex-webmaster"
+ownership_state = "not_configured"
+owner = "FLUCTARA owner"
+external_action = "Owner authority is required before account access, property creation, verification, submission, or export."
+
+[[search_services]]
+id = "seznam-webmaster"
+ownership_state = "not_configured"
+owner = "FLUCTARA owner"
+external_action = "Owner authority is required before account access, property creation, verification, submission, or export."
+
 [[monitors]]
 id = "crawl-integrity"
 surface = "local_artifact"

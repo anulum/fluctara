@@ -26,6 +26,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+if __package__ in {None, ""}:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.public_structured_data import render_block
+
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v2 -->"
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 LANDING_START = "<!-- catalogue-feature:start -->"
@@ -440,6 +445,7 @@ def page_head(title: str, description: str, canonical: str, depth: int) -> str:
   <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{prefix}css/main.css">
   <script src="{prefix}js/main.js" defer></script>
+{render_block(canonical, title, description, home=False)}
 </head>"""
 
 

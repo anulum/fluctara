@@ -16,6 +16,7 @@ on:
       - 'tools/public_evidence_site.py'
       - 'tools/public_reliability_site.py'
       - 'tools/public_seo_site.py'
+      - 'tools/public_structured_data.py'
       - 'tools/public_search_operations.py'
       - 'tools/public_site_gate.py'
       - 'operations/search/**'

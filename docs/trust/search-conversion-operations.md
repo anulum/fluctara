@@ -60,6 +60,50 @@ requires a frozen variant, owner, start/stop rules, consent and privacy review, 
 bias controls, and separate owner authority for public mutation or external processors.
 Observed and inferred results remain separate, including after an experiment ends.
 
+## Structured data
+
+Every indexable route carries exactly one `application/ld+json` block, built by
+`tools/public_structured_data.py` and enforced byte-for-byte in meaning (not in
+formatting) by `tools/public_seo_site.py`. The graph states only the publisher,
+the site, and the page itself, and it restates the page's own title, description,
+and canonical URL rather than asserting anything additional.
+
+The following are forbidden and are covered by fail-closed negative controls:
+`Offer`, `Product`, `AggregateRating`, `Review`, `SoftwareApplication`,
+`HealthApplication`, `MedicalEntity`, and `SearchAction`. A `SearchAction` would
+advertise a site search that does not exist; the rest would assert commercial,
+clinical, or reputational evidence that the product does not have. Draft
+`noindex` pages and the custom 404 carry no structured data at all.
+
+The block is a data element, not an executable script, so it neither requires
+nor received any Content-Security-Policy relaxation. `script-src 'self'` is
+unchanged and every other inline script stays forbidden.
+
+## IndexNow
+
+The site publishes an IndexNow ownership key at `/<key>.txt`. The key is public
+by construction — the protocol proves host control by serving it back — so it
+lives in the governed projection, not the credential vault. Rotation means
+changing the constant in `tools/public_seo_site.py`, rebuilding, redeploying,
+removing the superseded key file, and only then submitting under the new key.
+Validation fails closed when the key file is missing, altered, or when a
+superseded key file is left behind.
+
+Submission is an outbound publication to third-party endpoints and stays
+owner-gated. Submit only canonical URLs that are already live and indexable, and
+never a `noindex` route.
+
+## Application-surface exclusion
+
+`app.fluctara.com` is the working application, not a public search surface. It is
+excluded at three independent layers: `robots.txt` states the rule, the root
+layout emits `noindex, nofollow`, and the host sends `X-Robots-Tag`. Crawling is
+deliberately *permitted* there — a blanket `Disallow: /` would prevent a crawler
+from ever reading the `noindex`, and the application is linked from
+`fluctara.com`, so a blocked URL could still be indexed as a bare URL. Several of
+its routes (`verify-email`, `reset-password`, `unsubscribe`, `mail/preferences`)
+are addressed from transactional email and must never appear in a result page.
+
 ## Search-service ownership
 
 The local Google verification file is a repository fact only; it does not prove live

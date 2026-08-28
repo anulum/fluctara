@@ -24,6 +24,11 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+if __package__ in {None, ""}:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.public_structured_data import render_block
+
 MARKER = "<!-- generated-by: fluctara-public-evidence-v1 -->"
 SCHEMA_ID = "fluctara.public-evidence-publication.v1"
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -355,6 +360,7 @@ def page_head(title: str, description: str, canonical: str, depth: int) -> str:
   <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{prefix}css/main.css">
   <script src="{prefix}js/main.js" defer></script>
+{render_block(canonical, title, description, home=False)}
 </head>"""
 
 

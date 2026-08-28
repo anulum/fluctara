@@ -97,6 +97,7 @@ class SiteParser(HTMLParser):
         self.purchase_forms: list[tuple[str, str]] = []
         self.resources: list[str] = []
         self.inline_scripts = 0
+        self.structured_data_blocks = 0
         self.inline_styles = 0
         self.inline_handlers: list[str] = []
         self.h1_count = 0
@@ -156,8 +157,16 @@ class SiteParser(HTMLParser):
             resource = values.get("href") or values.get("src")
             if resource:
                 self.resources.append(resource)
+        # `application/ld+json` is a data block, not a script: the user agent
+        # never executes it, so `script-src 'self'` neither blocks it nor is
+        # weakened by it. Every other src-less <script> stays forbidden — the
+        # rule exists to keep executable inline JavaScript off the site, and
+        # this exemption is deliberately typed rather than general.
         if tag == "script" and not values.get("src"):
-            self.inline_scripts += 1
+            if values.get("type", "").lower() == "application/ld+json":
+                self.structured_data_blocks += 1
+            else:
+                self.inline_scripts += 1
         if tag == "style" or "style" in values:
             self.inline_styles += 1
         if tag == "img" and "alt" not in values:
@@ -226,6 +235,10 @@ def validate_strict_page(
         errors.append(f"{relative}: expected one h1, found {parser.h1_count}")
     if parser.inline_scripts:
         errors.append(f"{relative}: inline scripts are forbidden, found {parser.inline_scripts}")
+    if parser.structured_data_blocks > 1:
+        errors.append(
+            f"{relative}: expected one structured-data block, found {parser.structured_data_blocks}"
+        )
     if parser.inline_styles:
         errors.append(f"{relative}: inline styles are forbidden, found {parser.inline_styles}")
     if parser.inline_handlers:

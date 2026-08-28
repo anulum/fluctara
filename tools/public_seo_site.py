@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import struct
@@ -21,6 +22,11 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
+if __package__ in {None, ""}:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.public_structured_data import page_graph
+
 BASE_URL = "https://fluctara.com"
 INDEX_ROBOTS = "index,follow,max-image-preview:large"
 NOINDEX_ROBOTS = "noindex,follow"
@@ -30,6 +36,13 @@ SOCIAL_IMAGE_WIDTH = 1200
 SOCIAL_IMAGE_HEIGHT = 630
 VERIFICATION_FILE = re.compile(r"google[0-9a-f]+\.html")
 NOINDEX_PAGES = {"404.html", "privacy-policy.html", "terms.html"}
+# IndexNow ownership key. It is public by construction: the protocol proves
+# control of the host by serving the key back from `<key>.txt` at the site root,
+# so this is an ownership token rather than a credential and belongs in the
+# governed projection, not the vault. Rotating it means changing this constant,
+# rebuilding, redeploying, and only then submitting under the new key.
+INDEXNOW_KEY = "37874d7051c4ac77c8834a18bc482fc5"
+INDEXNOW_KEY_FILE = f"{INDEXNOW_KEY}.txt"
 ROBOTS = f"""User-agent: *
 Allow: /
 Disallow: /data/
@@ -56,9 +69,11 @@ class MetadataParser(HTMLParser):
         self.itemtypes: list[str] = []
         self.links: list[str] = []
         self.scripts: list[tuple[str, bool]] = []
+        self.structured_data: list[str] = []
         self.h1_count = 0
         self.meta_refresh = False
         self._title_parts: list[str] | None = None
+        self._structured_parts: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {name.lower(): value or "" for name, value in attrs}
@@ -85,8 +100,11 @@ class MetadataParser(HTMLParser):
                 self.hreflangs.append((values["hreflang"], values.get("href", "")))
         elif tag == "a":
             self.links.append(values.get("href", ""))
-        elif tag == "script" and values.get("src"):
-            self.scripts.append((values["src"], "defer" in values))
+        elif tag == "script":
+            if values.get("src"):
+                self.scripts.append((values["src"], "defer" in values))
+            elif values.get("type", "").lower() == "application/ld+json":
+                self._structured_parts = []
         if values.get("itemtype"):
             self.itemtypes.append(values["itemtype"])
 
@@ -94,10 +112,15 @@ class MetadataParser(HTMLParser):
         if tag == "title" and self._title_parts is not None:
             self.titles.append(" ".join(" ".join(self._title_parts).split()))
             self._title_parts = None
+        elif tag == "script" and self._structured_parts is not None:
+            self.structured_data.append("".join(self._structured_parts))
+            self._structured_parts = None
 
     def handle_data(self, data: str) -> None:
         if self._title_parts is not None:
             self._title_parts.append(data)
+        if self._structured_parts is not None:
+            self._structured_parts.append(data)
 
 
 @dataclass(frozen=True)
@@ -175,6 +198,51 @@ def validate_social(parser: MetadataParser, relative: str, canonical: str) -> No
             raise SEOError(f"{relative}: {field} must equal {expected!r}")
 
 
+def validate_structured_data(
+    parser: MetadataParser, relative: str, canonical: str, title: str, description: str
+) -> None:
+    """Require the exact governed JSON-LD graph on one indexable route.
+
+    The comparison is made on the parsed document rather than on the raw text,
+    so formatting is free to differ between the hand-maintained pages and the
+    three generators while the asserted facts stay identical to
+    :func:`tools.public_structured_data.page_graph`. A page that invents a node,
+    drops one, or describes a different URL, title, or description than the one
+    a reader sees fails closed here.
+
+    Parameters
+    ----------
+    parser:
+        The parsed document under validation.
+    relative:
+        The page's deploy-tree path, used for error context.
+    canonical:
+        The page's exact self-referencing canonical URL.
+    title:
+        The page's ``<title>`` text.
+    description:
+        The page's meta description.
+
+    Raises
+    ------
+    SEOError
+        When the block is absent, duplicated, malformed, or differs from the
+        governed graph.
+    """
+    if len(parser.structured_data) != 1:
+        raise SEOError(
+            f"{relative}: expected exactly one application/ld+json block, "
+            f"found {len(parser.structured_data)}"
+        )
+    try:
+        found = json.loads(parser.structured_data[0])
+    except json.JSONDecodeError as error:
+        raise SEOError(f"{relative}: structured data is not valid JSON ({error})") from error
+    expected = page_graph(canonical, title, description, home=relative == "index.html")
+    if found != expected:
+        raise SEOError(f"{relative}: structured data differs from the governed graph")
+
+
 def validate_page(site: Path, path: Path) -> PageRecord:
     """Validate one non-verification page and return its indexability record."""
 
@@ -203,7 +271,7 @@ def validate_page(site: Path, path: Path) -> PageRecord:
         raise SEOError(f"{relative}: robots must equal {expected_robots!r}")
 
     if relative == "404.html":
-        if parser.canonicals or parser.hreflangs or parser.itemtypes:
+        if parser.canonicals or parser.hreflangs or parser.itemtypes or parser.structured_data:
             raise SEOError("404.html: canonical, hreflang, and structured data are forbidden")
         return PageRecord(relative, None, title, description, False)
 
@@ -217,7 +285,8 @@ def validate_page(site: Path, path: Path) -> PageRecord:
         script_contract = [(Path(source).name, deferred) for source, deferred in parser.scripts]
         if script_contract != [("boot.js", False), ("main.js", True)]:
             raise SEOError(f"{relative}: scripts must be synchronous boot.js then deferred main.js")
-    elif parser.canonicals or parser.hreflangs or parser.itemtypes:
+        validate_structured_data(parser, relative, canonical, title, description)
+    elif parser.canonicals or parser.hreflangs or parser.itemtypes or parser.structured_data:
         raise SEOError(
             f"{relative}: draft noindex page cannot carry canonical, hreflang, or schema"
         )
@@ -285,11 +354,12 @@ def render_sitemap(records: list[PageRecord]) -> str:
 
 
 def build(site: Path) -> list[PageRecord]:
-    """Write deterministic robots and sitemap artifacts."""
+    """Write deterministic robots, sitemap, and IndexNow artifacts."""
 
     records = inventory(site)
     (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
     (site / "sitemap.xml").write_text(render_sitemap(records), encoding="utf-8")
+    (site / INDEXNOW_KEY_FILE).write_text(f"{INDEXNOW_KEY}\n", encoding="utf-8")
     return records
 
 
@@ -302,6 +372,16 @@ def validate(site: Path) -> list[PageRecord]:
     expected_sitemap = render_sitemap(records)
     if (site / "sitemap.xml").read_text(encoding="utf-8") != expected_sitemap:
         raise SEOError("sitemap.xml differs from indexable canonical routes")
+    key_file = site / INDEXNOW_KEY_FILE
+    if not key_file.is_file() or key_file.read_text(encoding="utf-8") != f"{INDEXNOW_KEY}\n":
+        raise SEOError(f"{INDEXNOW_KEY_FILE} must serve the exact IndexNow ownership key")
+    stray = sorted(
+        path.name
+        for path in site.glob("*.txt")
+        if re.fullmatch(r"[0-9a-f]{8,128}\.txt", path.name) and path.name != INDEXNOW_KEY_FILE
+    )
+    if stray:
+        raise SEOError(f"superseded IndexNow key files must be removed: {stray}")
     return records
 
 
@@ -312,6 +392,21 @@ def replace_once(path: Path, old: str, new: str) -> None:
     if content.count(old) != 1:
         raise SEOError(f"self-test fixture drift in {path.name}: {old!r}")
     path.write_text(content.replace(old, new), encoding="utf-8")
+
+
+def strip_structured_data(path: Path) -> None:
+    """Remove the one structured-data block from a self-test fixture page."""
+
+    content = path.read_text(encoding="utf-8")
+    stripped = re.sub(
+        r'[ \t]*<script type="application/ld\+json">.*?</script>\n',
+        "",
+        content,
+        flags=re.DOTALL,
+    )
+    if stripped == content:
+        raise SEOError(f"self-test fixture drift in {path.name}: no structured-data block")
+    path.write_text(stripped, encoding="utf-8")
 
 
 def write_fixture(path: Path, content: str) -> None:
@@ -376,6 +471,44 @@ def self_test(site: Path) -> int:
                 root / "programmes/index.html",
                 '<link rel="canonical" href="https://fluctara.com/programmes/">',
                 '<link rel="canonical" href="https://fluctara.com/collections/">',
+            ),
+        ),
+        (
+            "indexnow key drift",
+            lambda root: write_fixture(root / INDEXNOW_KEY_FILE, "0000\n"),
+        ),
+        (
+            "superseded indexnow key retained",
+            lambda root: write_fixture(root / "deadbeefdeadbeef.txt", "deadbeefdeadbeef\n"),
+        ),
+        (
+            "structured data removed",
+            lambda root: strip_structured_data(root / "evidence/index.html"),
+        ),
+        (
+            "structured data describes another route",
+            lambda root: replace_once(
+                root / "collections/index.html",
+                '"url": "https://fluctara.com/collections/"',
+                '"url": "https://fluctara.com/programmes/"',
+            ),
+        ),
+        (
+            "structured data node injected",
+            lambda root: replace_once(
+                root / "index.html",
+                '      "@type": "WebPage",',
+                '      "@type": "WebPage",\n'
+                '      "aggregateRating": {"@type": "AggregateRating", "ratingValue": "5"},',
+            ),
+        ),
+        (
+            "draft page carries structured data",
+            lambda root: replace_once(
+                root / "terms.html",
+                "</head>",
+                '  <script type="application/ld+json">{"@context":"https://schema.org",'
+                '"@type":"WebPage"}</script>\n</head>',
             ),
         ),
     ]

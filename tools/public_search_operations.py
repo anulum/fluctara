@@ -361,7 +361,12 @@ def validate_registry(
     if missing_fragments:
         errors.append(f"event seam: missing {missing_fragments}")
 
-    if service_ids != {"google-search-console", "bing-webmaster-tools"}:
+    # Google and Bing are the two services the site must always have a stated
+    # ownership plan for. Additional registered services (IndexNow, Yandex,
+    # Seznam) are permitted and are held to exactly the same field contract —
+    # the requirement is that no service is *missing* a plan, not that the list
+    # is frozen.
+    if not {"google-search-console", "bing-webmaster-tools"} <= service_ids:
         errors.append("search_services: Google and Bing ownership plans are required")
     for index, service in enumerate(services):
         context = f"search_services[{index}]"
