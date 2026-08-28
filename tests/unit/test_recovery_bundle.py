@@ -37,6 +37,7 @@ from fluctara.contracts.recovery import (
     RecoveryPlan,
     ResourceClass,
     S3ResourceSource,
+    SQLiteDatabaseSource,
 )
 from fluctara.ops import recovery_bundle
 from fluctara.ops.recovery_bundle import (
@@ -90,7 +91,13 @@ def _plan(tmp_path: Path, *, resources: tuple[Any, ...] | None = None) -> Recove
         maximum_rto_seconds=600,
         primary_key_env="FLUCTARA_PRIMARY_DATA_KEY",
         recovery_key_env="FLUCTARA_OFFLINE_RECOVERY_KEY",
-        databases=({"kind": "sqlite_online", "role": "commerce", "source_path": str(database)},),
+        databases=(
+            SQLiteDatabaseSource(
+                kind="sqlite_online",
+                role="commerce",
+                source_path=str(database),
+            ),
+        ),
         resources=resources or _resource_sources(tmp_path),
         config_references=(
             ConfigReference(environment_name="FLUCTARA_DB_URL", purpose="database-runtime"),
@@ -343,7 +350,9 @@ def test_filesystem_sources_reject_empty_symlink_and_special_paths(tmp_path: Pat
 
     linked_root = tmp_path / "linked"
     linked_root.mkdir()
-    (linked_root / "record").symlink_to(plan.databases[0].source_path)
+    database = plan.databases[0]
+    assert isinstance(database, SQLiteDatabaseSource)
+    (linked_root / "record").symlink_to(database.source_path)
     resources[0] = resources[0].model_copy(update={"source_path": str(linked_root)})
     with pytest.raises(RecoveryBundleError, match="symlink"):
         create_recovery_bundle(
@@ -550,9 +559,9 @@ def test_s3_contract_rejects_unsafe_prefix_and_embedded_credentials() -> None:
         "secret_key_env": "FLUCTARA_S3_SECRET_KEY",
     }
     with pytest.raises(ValidationError, match="unsafe"):
-        S3ResourceSource(**{**common, "prefix": "../masters"})
+        S3ResourceSource.model_validate({**common, "prefix": "../masters"})
     with pytest.raises(ValidationError, match="pattern"):
-        S3ResourceSource(**{**common, "secret_key_env": "embedded-secret"})
+        S3ResourceSource.model_validate({**common, "secret_key_env": "embedded-secret"})
 
 
 @pytest.mark.parametrize(

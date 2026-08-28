@@ -21,12 +21,14 @@ from pydantic import ValidationError
 from fluctara.contracts.timing_qualification import (
     MAX_WIRE_INTEGER,
     StageTimingResult,
+    TimestampAuthority,
     TimingBudget,
     TimingFaultInjection,
     TimingObservation,
     TimingQualificationReport,
     TimingQualificationRequest,
     TimingResultState,
+    TimingStage,
     canonical_timing_report_json,
     parse_timing_report,
     timing_observation_latency_ns,
@@ -167,8 +169,8 @@ def test_inferred_observation_requires_corrected_timepoints() -> None:
 def test_unavailable_observation_has_no_latency() -> None:
     observation = TimingObservation(
         trace_id="trace.absent",
-        stage="sensor_to_frame",
-        authority="unavailable",
+        stage=TimingStage.SENSOR_TO_FRAME,
+        authority=TimestampAuthority.UNAVAILABLE,
         unavailable_reason="source interval was not observed",
     )
     assert timing_observation_latency_ns(observation) is None

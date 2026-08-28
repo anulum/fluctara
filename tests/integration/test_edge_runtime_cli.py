@@ -14,7 +14,7 @@ import runpy
 import sys
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -56,7 +56,7 @@ def _base(tmp_path: Path) -> tuple[list[str], Path]:
 
 
 def _output(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
-    return json.loads(capsys.readouterr().out)
+    return cast(dict[str, Any], json.loads(capsys.readouterr().out))
 
 
 def test_cli_install_compile_stop_sync_acknowledge_delete_and_status(

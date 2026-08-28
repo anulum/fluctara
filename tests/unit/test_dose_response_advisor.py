@@ -23,9 +23,11 @@ def _model(
     responses: list[float],
     *,
     duration_min: float = 20.0,
-    **kwargs: float,
+    e_max: float = 85.0,
+    ed50: float = 500.0,
+    decay_rate: float = 0.015,
 ) -> DoseResponseModel:
-    model = DoseResponseModel(**kwargs)
+    model = DoseResponseModel(e_max=e_max, ed50=ed50, decay_rate=decay_rate)
     for response in responses:
         model.add_session(response, duration_min)
     return model

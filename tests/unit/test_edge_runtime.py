@@ -76,7 +76,11 @@ def test_real_local_flow_compiles_conditions_syncs_and_deletes(tmp_path: Path) -
         assert 1.0 <= derived.target_beat_hz <= 30.0
 
         phase = np.linspace(0.0, 8.0 * np.pi, 256, endpoint=False)
-        streamed = runtime.observe_stream((np.sin(phase), np.sin(phase + 0.1)), 64.0)
+        streamed = runtime.observe_stream(
+            (np.sin(phase).tolist(), np.sin(phase + 0.1).tolist()),
+            64.0,
+        )
+        assert streamed.coherence is not None
         assert 0.0 <= streamed.coherence <= 1.0
         pending = store.pending_events(tuple(RuntimeEventKind), 32)
         derived_payloads = [

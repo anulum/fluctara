@@ -26,6 +26,7 @@ from fluctara.contracts.self_tracking_study import (
     PeriodPlan,
     ProgrammeSelection,
     StudyProtocol,
+    StudyStatus,
 )
 from fluctara.experiments.assignment import build_protocol
 from tests.unit.test_experiment_assignment import NOW, _outcome, _programme, _request
@@ -262,16 +263,24 @@ def test_export_digest_detects_tampering() -> None:
 
     snapshot = StudySnapshot(
         protocol=protocol,
-        status="active",
+        status=StudyStatus.ACTIVE,
         observations=(),
         events=(),
         updated_at=NOW,
     )
     summary = ConditionSummary(
-        condition="A", observed_periods=0, missing_periods=2, low_adherence_periods=0, mean=None
+        condition=ConditionCode.A,
+        observed_periods=0,
+        missing_periods=2,
+        low_adherence_periods=0,
+        mean=None,
     )
     summary_b = ConditionSummary(
-        condition="B", observed_periods=0, missing_periods=2, low_adherence_periods=0, mean=None
+        condition=ConditionCode.B,
+        observed_periods=0,
+        missing_periods=2,
+        low_adherence_periods=0,
+        mean=None,
     )
     analysis = StudyAnalysis(
         study_id=protocol.study_id,

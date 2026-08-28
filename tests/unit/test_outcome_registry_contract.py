@@ -13,18 +13,23 @@ import json
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from fluctara.contracts.outcome_registry import (
+    AggregationMethod,
     AnalysisContract,
     AnalysisEndpoint,
     ClaimCeiling,
+    EndpointPurpose,
     MeaningfulChange,
+    MeaningfulChangeBasis,
     MissingDataPlan,
+    MissingDataStrategy,
+    MultiplicityMethod,
     MultiplicityPlan,
     ObservationWindow,
     OutcomeDefinition,
@@ -32,6 +37,8 @@ from fluctara.contracts.outcome_registry import (
     OutcomeRegistryRevision,
     RegistryContent,
     ResponsivenessEvidence,
+    ResponsivenessState,
+    SurrogateStatus,
     build_outcome_registry_revision,
     canonical_outcome_registry_json,
     outcome_registry_digest,
@@ -44,7 +51,7 @@ NOW = datetime(2026, 8, 27, 13, 33, 36, tzinfo=UTC)
 
 
 def _examples() -> dict[str, Any]:
-    return json.loads(FIXTURE.read_text())
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text()))
 
 
 def _payload() -> dict[str, Any]:
@@ -117,18 +124,25 @@ def test_revision_parser_accepts_bytes_and_mappings() -> None:
 
 def test_observation_window_rejects_empty_interval() -> None:
     with pytest.raises(ValidationError, match="end must follow"):
-        ObservationWindow(start_offset_s=1.0, end_offset_s=1.0, aggregation="mean")
+        ObservationWindow(
+            start_offset_s=1.0,
+            end_offset_s=1.0,
+            aggregation=AggregationMethod.MEAN,
+        )
 
 
 def test_evaluated_responsiveness_requires_context_and_evidence() -> None:
     with pytest.raises(ValidationError, match="requires context and evidence"):
-        ResponsivenessEvidence(state="hypotheses_supported", context="Synthetic context")
+        ResponsivenessEvidence(
+            state=ResponsivenessState.HYPOTHESES_SUPPORTED,
+            context="Synthetic context",
+        )
 
 
 def test_unevaluated_responsiveness_rejects_evidence() -> None:
     with pytest.raises(ValidationError, match="requires context and evidence"):
         ResponsivenessEvidence(
-            state="not_evaluated",
+            state=ResponsivenessState.NOT_EVALUATED,
             context="Unexpected context",
             hypothesis_refs=("urn:fluctara:test:unexpected",),
         )
@@ -137,7 +151,7 @@ def test_unevaluated_responsiveness_rejects_evidence() -> None:
 def test_unestablished_meaningful_change_rejects_threshold() -> None:
     with pytest.raises(ValidationError, match="cannot carry a threshold"):
         MeaningfulChange(
-            basis="not_established",
+            basis=MeaningfulChangeBasis.NOT_ESTABLISHED,
             threshold=1.0,
             unit="{score}",
             population_context="Synthetic context",
@@ -147,12 +161,16 @@ def test_unestablished_meaningful_change_rejects_threshold() -> None:
 
 def test_established_meaningful_change_requires_complete_provenance() -> None:
     with pytest.raises(ValidationError, match="requires threshold, unit, context and evidence"):
-        MeaningfulChange(basis="anchor_supported", threshold=1.0, unit="{score}")
+        MeaningfulChange(
+            basis=MeaningfulChangeBasis.ANCHOR_SUPPORTED,
+            threshold=1.0,
+            unit="{score}",
+        )
 
 
 def test_instrument_manual_meaningful_change_is_explicitly_grounded() -> None:
     value = MeaningfulChange(
-        basis="instrument_manual",
+        basis=MeaningfulChangeBasis.INSTRUMENT_MANUAL,
         threshold=2.0,
         unit="{score}",
         population_context="Synthetic manual context",
@@ -217,8 +235,8 @@ def test_candidate_surrogate_requires_evidence() -> None:
     with pytest.raises(ValidationError, match="candidate surrogate requires"):
         AnalysisEndpoint(
             outcome_id="signal.hrv_rmssd",
-            purpose="exploratory",
-            surrogate_status="candidate_not_validated",
+            purpose=EndpointPurpose.EXPLORATORY,
+            surrogate_status=SurrogateStatus.CANDIDATE_NOT_VALIDATED,
         )
 
 
@@ -226,8 +244,8 @@ def test_nonsurrogate_rejects_surrogate_evidence() -> None:
     with pytest.raises(ValidationError, match="candidate surrogate requires"):
         AnalysisEndpoint(
             outcome_id="signal.hrv_rmssd",
-            purpose="exploratory",
-            surrogate_status="not_surrogate",
+            purpose=EndpointPurpose.EXPLORATORY,
+            surrogate_status=SurrogateStatus.NOT_SURROGATE,
             surrogate_evidence_refs=("urn:fluctara:test:unexpected",),
         )
 
@@ -235,7 +253,7 @@ def test_nonsurrogate_rejects_surrogate_evidence() -> None:
 def test_descriptive_missingness_rejects_sensitivity_tests() -> None:
     with pytest.raises(ValidationError, match="descriptive missingness"):
         MissingDataPlan(
-            strategy="descriptive_only",
+            strategy=MissingDataStrategy.DESCRIPTIVE_ONLY,
             assumptions=("Missing remains missing",),
             sensitivity_analyses=("Unexpected model",),
         )
@@ -243,12 +261,12 @@ def test_descriptive_missingness_rejects_sensitivity_tests() -> None:
 
 def test_inferential_missingness_requires_assumptions_and_sensitivity() -> None:
     with pytest.raises(ValidationError, match="requires assumptions"):
-        MissingDataPlan(strategy="multiple_imputation")
+        MissingDataPlan(strategy=MissingDataStrategy.MULTIPLE_IMPUTATION)
 
 
 def test_inferential_missingness_accepts_prespecified_sensitivity() -> None:
     plan = MissingDataPlan(
-        strategy="multiple_imputation",
+        strategy=MissingDataStrategy.MULTIPLE_IMPUTATION,
         assumptions=("Missing at random conditional on observed context",),
         sensitivity_analyses=("Pattern-mixture departure",),
     )
@@ -257,14 +275,14 @@ def test_inferential_missingness_accepts_prespecified_sensitivity() -> None:
 
 def test_inferential_multiplicity_requires_familywise_alpha() -> None:
     with pytest.raises(ValidationError, match="requires familywise alpha"):
-        MultiplicityPlan(family_id="family.primary", method="holm")
+        MultiplicityPlan(family_id="family.primary", method=MultiplicityMethod.HOLM)
 
 
 def test_descriptive_multiplicity_rejects_familywise_alpha() -> None:
     with pytest.raises(ValidationError, match="requires familywise alpha"):
         MultiplicityPlan(
             family_id="family.primary",
-            method="descriptive_only",
+            method=MultiplicityMethod.DESCRIPTIVE_ONLY,
             familywise_alpha=0.05,
         )
 

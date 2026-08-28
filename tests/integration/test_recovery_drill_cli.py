@@ -52,6 +52,7 @@ from fluctara.contracts.recovery import (
     RecoveryPlan,
     ResourceClass,
     S3ResourceSource,
+    SQLiteDatabaseSource,
 )
 from fluctara.db.models import (
     Base,
@@ -214,11 +215,11 @@ def _plan(tmp_path: Path, entitlement_id: str) -> RecoveryPlan:
         primary_key_env="FLUCTARA_PRIMARY_DATA_KEY",
         recovery_key_env="FLUCTARA_OFFLINE_RECOVERY_KEY",
         databases=(
-            {
-                "kind": "sqlite_online",
-                "role": "commerce",
-                "source_path": str(tmp_path / "commerce.db"),
-            },
+            SQLiteDatabaseSource(
+                kind="sqlite_online",
+                role="commerce",
+                source_path=str(tmp_path / "commerce.db"),
+            ),
         ),
         resources=_resource_sources(tmp_path),
         config_references=(
@@ -574,12 +575,19 @@ def test_drill_rejects_failed_sqlite_integrity_and_database_kind_drift(
     entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
     plan = _plan(tmp_path, entitlement)
     _, manifest_path = _create_bundle(plan, tmp_path)
-    original_integrity_check = recovery_restore.sqlite_integrity_check
-    monkeypatch.setattr(recovery_restore, "sqlite_integrity_check", lambda path: "corrupt")
+    from fluctara.ops.sqlite_backup import sqlite_integrity_check
+
+    monkeypatch.setattr(
+        "fluctara.ops.recovery_restore.sqlite_integrity_check",
+        lambda path: "corrupt",
+    )
     with pytest.raises(RecoveryDrillError, match="integrity"):
         run_recovery_drill(plan, manifest_path, tmp_path / "integrity-failure")
 
-    monkeypatch.setattr(recovery_restore, "sqlite_integrity_check", original_integrity_check)
+    monkeypatch.setattr(
+        "fluctara.ops.recovery_restore.sqlite_integrity_check",
+        sqlite_integrity_check,
+    )
     from fluctara.ops.recovery_bundle import verify_recovery_bundle
 
     manifest = verify_recovery_bundle(
@@ -617,7 +625,10 @@ def test_rto_failure_is_reported_without_hiding_other_checks(
     plan = _plan(tmp_path, entitlement)
     _, manifest = _create_bundle(plan, tmp_path)
     ticks = iter((0, (plan.maximum_rto_seconds + 1) * 1_000_000_000))
-    monkeypatch.setattr(recovery_restore.time, "monotonic_ns", lambda: next(ticks))
+    monkeypatch.setattr(
+        "fluctara.ops.recovery_restore.time.monotonic_ns",
+        lambda: next(ticks),
+    )
     report = run_recovery_drill(plan, manifest, tmp_path / "slow-drill")
     assert report.passed is False
     timing = next(check for check in report.checks if check.name == "recovery_time_objective")
@@ -640,10 +651,14 @@ def test_rollback_rejects_invalid_unreadable_and_bundle_markers(
     unreadable_marker.write_text("fluctara.recovery-report.v1\n")
     original_read_text = Path.read_text
 
-    def unreadable_marker_only(path: Path, *args: object, **kwargs: object) -> str:
+    def unreadable_marker_only(
+        path: Path,
+        encoding: str | None = None,
+        errors: str | None = None,
+    ) -> str:
         if path == unreadable_marker:
             raise OSError("injected unreadable marker")
-        return original_read_text(path, *args, **kwargs)
+        return original_read_text(path, encoding, errors)
 
     monkeypatch.setattr(Path, "read_text", unreadable_marker_only)
     assert main(["ops", "recovery-rollback", "--drill-root", str(unreadable)]) == 1
@@ -662,7 +677,7 @@ def test_rollback_rejects_invalid_unreadable_and_bundle_markers(
     def fail_rollback(path: Path) -> None:
         raise OSError("injected rollback failure")
 
-    monkeypatch.setattr(recovery_restore.shutil, "rmtree", fail_rollback)
+    monkeypatch.setattr("fluctara.ops.recovery_restore.shutil.rmtree", fail_rollback)
     assert main(["ops", "recovery-rollback", "--drill-root", str(rollback_failure)]) == 1
     assert rollback_failure.exists()
 

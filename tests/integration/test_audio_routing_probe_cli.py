@@ -15,7 +15,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -534,14 +534,17 @@ def test_probe_rejects_capture_rate_drift_and_recorder_start_failure(
 
     monkeypatch.setattr(routing_probe, "_read_capture", original_read)
 
-    original_popen = routing_probe.subprocess.Popen
+    original_popen: Any = subprocess.Popen
 
     def refuse_recorder(command: Any, *args: object, **kwargs: object) -> Any:
         if command[0] == "pw-record":
             raise PermissionError("fixture denies execution")
         return original_popen(command, *args, **kwargs)
 
-    monkeypatch.setattr(routing_probe.subprocess, "Popen", refuse_recorder)
+    monkeypatch.setattr(
+        "fluctara.ops.audio_routing_probe.subprocess.Popen",
+        refuse_recorder,
+    )
     with pytest.raises(AudioRoutingProbeError, match="could not start"):
         run_audio_routing_probe(_plan())
 
@@ -568,11 +571,15 @@ def test_recorder_wait_and_stop_fail_closed(
             self.killed = True
 
     times = iter((0.0, 6.0))
-    monkeypatch.setattr(routing_probe.time, "monotonic", lambda: next(times))
+    monkeypatch.setattr(
+        "fluctara.ops.audio_routing_probe.time.monotonic",
+        lambda: next(times),
+    )
     recorder = Recorder()
+    process = cast(subprocess.Popen[bytes], recorder)
     with pytest.raises(AudioRoutingProbeError, match="did not become ready"):
-        routing_probe._wait_for_recorder(tmp_path / "missing.wav", recorder)
-    routing_probe._stop_recorder(recorder)
+        routing_probe._wait_for_recorder(tmp_path / "missing.wav", process)
+    routing_probe._stop_recorder(process)
     assert recorder.killed
 
 
@@ -583,13 +590,15 @@ def test_io_and_toolchain_defensive_failures(
     def fail_run(*_args: object, **_kwargs: object) -> None:
         raise subprocess.TimeoutExpired("pw-dump", 1.0)
 
-    monkeypatch.setattr(routing_probe.subprocess, "run", fail_run)
+    monkeypatch.setattr(
+        "fluctara.ops.audio_routing_probe.subprocess.run",
+        fail_run,
+    )
     with pytest.raises(AudioRoutingProbeError, match="subprocess failed"):
         discover_pipewire_inventory(_plan())
 
     monkeypatch.setattr(
-        routing_probe.sf,
-        "read",
+        "fluctara.ops.audio_routing_probe.sf.read",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("bad wave")),
     )
     with pytest.raises(AudioRoutingProbeError, match="capture artefact is unreadable"):
@@ -598,8 +607,7 @@ def test_io_and_toolchain_defensive_failures(
     source = tmp_path / "source.wav"
     source.write_bytes(b"fixture")
     monkeypatch.setattr(
-        routing_probe.os,
-        "open",
+        "fluctara.ops.audio_routing_probe.os.open",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(PermissionError("denied")),
     )
     destination = tmp_path / "private" / "capture.wav"

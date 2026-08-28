@@ -32,6 +32,7 @@ from fluctara.contracts.recovery import (
     RecoveryPlan,
     RecoveryReport,
     ResourceClass,
+    SQLiteDatabaseSource,
     recovery_digest,
 )
 
@@ -61,11 +62,11 @@ def _plan(tmp_path: Path) -> RecoveryPlan:
         primary_key_env="FLUCTARA_PRIMARY_DATA_KEY",
         recovery_key_env="FLUCTARA_OFFLINE_RECOVERY_KEY",
         databases=(
-            {
-                "kind": "sqlite_online",
-                "role": "commerce",
-                "source_path": str(tmp_path / "commerce.db"),
-            },
+            SQLiteDatabaseSource(
+                kind="sqlite_online",
+                role="commerce",
+                source_path=str(tmp_path / "commerce.db"),
+            ),
         ),
         resources=_resources(tmp_path),
         config_references=(
@@ -235,11 +236,13 @@ def test_report_verdict_is_derived_from_checks() -> None:
         "checks": (check,),
         "communications": (communication, communication, communication),
     }
-    assert RecoveryReport(**common, passed=True).passed
+    assert RecoveryReport.model_validate({**common, "passed": True}).passed
     with pytest.raises(ValidationError, match="verdict"):
-        RecoveryReport(**common, passed=False)
+        RecoveryReport.model_validate({**common, "passed": False})
     failed = RecoveryCheck(name="bundle-authentication", state=CheckState.FAILED, count=0)
     with pytest.raises(ValidationError, match="verdict"):
-        RecoveryReport(**{**common, "checks": (failed,)}, passed=True)
+        RecoveryReport.model_validate({**common, "checks": (failed,), "passed": True})
     with pytest.raises(ValidationError, match="UTC offset"):
-        RecoveryReport(**{**common, "started_at": datetime(2026, 8, 27)}, passed=True)
+        RecoveryReport.model_validate(
+            {**common, "started_at": datetime(2026, 8, 27), "passed": True}
+        )

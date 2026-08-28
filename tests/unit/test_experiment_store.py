@@ -27,6 +27,7 @@ from fluctara.contracts.self_tracking_study import (
     FrozenOutcomeRegistry,
     FrozenProgramme,
     PeriodPhase,
+    StudyProtocol,
     StudyStatus,
 )
 from fluctara.db.models import Base
@@ -50,7 +51,7 @@ def _fresh_db() -> Iterator[None]:
     yield
 
 
-def _protocol(study_id: str = "study-store", **changes: object):
+def _protocol(study_id: str = "study-store", **changes: object) -> StudyProtocol:
     return build_protocol(
         study_id=study_id,
         request=_request(**changes),

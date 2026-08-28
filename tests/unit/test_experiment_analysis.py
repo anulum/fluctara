@@ -14,13 +14,18 @@ from datetime import UTC, datetime
 import pytest
 
 from fluctara.contracts.self_tracking_results import PeriodObservation
-from fluctara.contracts.self_tracking_study import FrozenOutcomeRegistry, FrozenProgramme
+from fluctara.contracts.self_tracking_study import (
+    FrozenOutcomeRegistry,
+    FrozenProgramme,
+    PeriodPlan,
+    StudyProtocol,
+)
 from fluctara.experiments.analysis import analyse_study, calibrate_type_i_error
 from fluctara.experiments.assignment import build_protocol
 from tests.unit.test_experiment_assignment import NOW, _request
 
 
-def _protocol(cycles: int = 3):
+def _protocol(cycles: int = 3) -> StudyProtocol:
     return build_protocol(
         study_id=f"study-analysis-{cycles}",
         request=_request(cycles=cycles),
@@ -55,7 +60,12 @@ def _protocol(cycles: int = 3):
     )
 
 
-def _observation(protocol_sha256: str, index: int, value: float | None, adherence: float = 1.0):
+def _observation(
+    protocol_sha256: str,
+    index: int,
+    value: float | None,
+    adherence: float = 1.0,
+) -> PeriodObservation:
     return PeriodObservation(
         protocol_sha256=protocol_sha256,
         period_index=index,
@@ -66,23 +76,32 @@ def _observation(protocol_sha256: str, index: int, value: float | None, adherenc
     )
 
 
+def _condition_value(period: PeriodPlan) -> str:
+    assert period.condition is not None
+    return period.condition.value
+
+
 def test_analysis_uses_only_complete_adherent_prespecified_cycles() -> None:
     protocol = _protocol()
-    interventions = [item for item in protocol.schedule if item.cycle_index is not None]
+    interventions = [
+        item
+        for item in protocol.schedule
+        if item.cycle_index is not None and item.condition is not None
+    ]
     values = {0: {"A": 3.0, "B": 5.0}, 1: {"A": 4.0, "B": 7.0}, 2: {"A": 8.0, "B": 2.0}}
     observations = [
         _observation(
             protocol.protocol_sha256,
             item.period_index,
-            values[item.cycle_index or 0][item.condition.value],
-            0.4 if item.cycle_index == 2 and item.condition.value == "B" else 1.0,
+            values[item.cycle_index or 0][_condition_value(item)],
+            0.4 if item.cycle_index == 2 and _condition_value(item) == "B" else 1.0,
         )
         for item in interventions
     ]
     missing_a = next(
         index
         for index, item in enumerate(interventions)
-        if item.cycle_index == 1 and item.condition.value == "A"
+        if item.cycle_index == 1 and _condition_value(item) == "A"
     )
     observations[missing_a] = _observation(
         protocol.protocol_sha256,
@@ -104,12 +123,16 @@ def test_analysis_uses_only_complete_adherent_prespecified_cycles() -> None:
 
 def test_exact_randomisation_test_and_insufficient_result_are_explicit() -> None:
     protocol = _protocol(2)
-    interventions = [item for item in protocol.schedule if item.cycle_index is not None]
+    interventions = [
+        item
+        for item in protocol.schedule
+        if item.cycle_index is not None and item.condition is not None
+    ]
     complete = [
         _observation(
             protocol.protocol_sha256,
             item.period_index,
-            1.0 if item.condition.value == "A" else 4.0,
+            1.0 if _condition_value(item) == "A" else 4.0,
         )
         for item in interventions
     ]

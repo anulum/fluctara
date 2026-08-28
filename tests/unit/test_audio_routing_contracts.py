@@ -24,6 +24,7 @@ from fluctara.contracts.audio_routing import (
     AudioRoutingPlan,
     AudioRoutingReceipt,
     CheckState,
+    DownmixMode,
     DownmixPolicy,
     RouteExpectation,
     RouteObservation,
@@ -234,7 +235,7 @@ def test_fallback_requires_exact_calibration_reference() -> None:
 def test_downmix_policy_is_either_reject_or_a_bounded_exact_matrix() -> None:
     assert DownmixPolicy().matrix == ()
     explicit = DownmixPolicy(
-        mode="explicit_matrix",
+        mode=DownmixMode.EXPLICIT_MATRIX,
         source_channels=4,
         output_channels=2,
         matrix=((0.5, 0.0, 0.5, 0.0), (0.0, 0.5, 0.0, 0.5)),
@@ -311,7 +312,7 @@ def test_observations_and_checks_reject_non_finite_values() -> None:
     with pytest.raises(ValidationError, match="finite|less than or equal"):
         RoutingCheck(
             name="route-snr",
-            state="passed",
+            state=CheckState.PASSED,
             observed=float("inf"),
             limit=1.0,
             unit="db",
@@ -332,7 +333,13 @@ def test_receipt_requires_a_complete_capture_transfer_matrix() -> None:
     [
         {
             "checks": (
-                RoutingCheck(name="route-snr", state="failed", observed=0, limit=40, unit="db"),
+                RoutingCheck(
+                    name="route-snr",
+                    state=CheckState.FAILED,
+                    observed=0,
+                    limit=40,
+                    unit="db",
+                ),
             )
         },
         {"routes": (_route(dropped=True), _route(1))},
@@ -350,7 +357,11 @@ def test_receipt_cannot_claim_pass_with_failed_observations(updates: dict[str, o
 
 def test_failed_receipt_and_aware_times_are_validated() -> None:
     failed_check = RoutingCheck(
-        name="route-snr", state="failed", observed=0.0, limit=40.0, unit="db"
+        name="route-snr",
+        state=CheckState.FAILED,
+        observed=0.0,
+        limit=40.0,
+        unit="db",
     )
     assert not _receipt(checks=(failed_check,), passed=False).passed
     with pytest.raises(ValidationError, match="UTC offset"):

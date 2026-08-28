@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.contracts.measure_qualification import (
+    DatasetCustodyClass,
     ExternalDatasetCustody,
     MeasureQualificationCreate,
     MetricKind,
@@ -91,7 +92,7 @@ def _dataset() -> ExternalDatasetCustody:
         dataset_id="timing-dataset.alpha",
         dataset_sha256="d" * 64,
         manifest_sha256="e" * 64,
-        custody_class="owner_controlled",
+        custody_class=DatasetCustodyClass.OWNER_CONTROLLED,
         storage_ref="sha256:" + "d" * 64,
         access_conditions="Authorized operators only",
         retention_policy="Retain immutable traces for the evidence validity period",

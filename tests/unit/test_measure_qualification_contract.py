@@ -13,18 +13,20 @@ import json
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from fluctara.contracts.measure_qualification import (
+    AssessmentState,
     EligibleReview,
     MeasureQualificationCreate,
     MeasureQualificationEvidenceAppend,
     MeasureQualificationRevision,
     MetricCriterion,
+    MetricKind,
     QualificationEvidence,
     QualificationStage,
     StageAssessment,
@@ -45,7 +47,7 @@ NOW = datetime(2026, 8, 27, 14, 0, tzinfo=UTC)
 
 
 def _examples() -> dict[str, Any]:
-    return json.loads(FIXTURE.read_text())
+    return cast(dict[str, Any], json.loads(FIXTURE.read_text()))
 
 
 def _target() -> QualificationTarget:
@@ -118,13 +120,18 @@ def test_published_schema_accepts_canonical_partner_artifact() -> None:
 
 def test_metric_requires_acceptance_bound() -> None:
     with pytest.raises(ValidationError, match="requires an acceptance bound"):
-        MetricCriterion(kind="accuracy", estimate=1.0, unit="fraction", method="Exact")
+        MetricCriterion(
+            kind=MetricKind.ACCURACY,
+            estimate=1.0,
+            unit="fraction",
+            method="Exact",
+        )
 
 
 def test_metric_rejects_reversed_acceptance_bounds() -> None:
     with pytest.raises(ValidationError, match="minimum exceeds"):
         MetricCriterion(
-            kind="bias",
+            kind=MetricKind.BIAS,
             estimate=0.0,
             unit="fraction",
             method="Signed",
@@ -136,7 +143,7 @@ def test_metric_rejects_reversed_acceptance_bounds() -> None:
 def test_metric_requires_complete_confidence_interval() -> None:
     with pytest.raises(ValidationError, match="requires both bounds"):
         MetricCriterion(
-            kind="accuracy",
+            kind=MetricKind.ACCURACY,
             estimate=0.9,
             unit="fraction",
             method="Agreement",
@@ -148,7 +155,7 @@ def test_metric_requires_complete_confidence_interval() -> None:
 def test_metric_estimate_must_lie_in_confidence_interval() -> None:
     with pytest.raises(ValidationError, match="inside its confidence interval"):
         MetricCriterion(
-            kind="accuracy",
+            kind=MetricKind.ACCURACY,
             estimate=0.9,
             unit="fraction",
             method="Agreement",
@@ -248,20 +255,23 @@ def test_nonclinical_evidence_rejects_clinical_references() -> None:
 
 def test_evaluated_stage_requires_evidence() -> None:
     with pytest.raises(ValidationError, match="requires retained evidence"):
-        StageAssessment(stage="verification", state="failed")
+        StageAssessment(
+            stage=QualificationStage.VERIFICATION,
+            state=AssessmentState.FAILED,
+        )
 
 
 def test_active_stage_requires_expiry_and_limited_state_requires_limitations() -> None:
     with pytest.raises(ValidationError, match="requires an expiry"):
         StageAssessment(
-            stage="verification",
-            state="passed",
+            stage=QualificationStage.VERIFICATION,
+            state=AssessmentState.PASSED,
             evidence_ids=("measure-evidence.verification.positive",),
         )
     with pytest.raises(ValidationError, match="requires limitations"):
         StageAssessment(
-            stage="verification",
-            state="limited",
+            stage=QualificationStage.VERIFICATION,
+            state=AssessmentState.LIMITED,
             evidence_ids=("measure-evidence.verification.positive",),
             expires_at=NOW,
         )
@@ -269,11 +279,15 @@ def test_active_stage_requires_expiry_and_limited_state_requires_limitations() -
 
 def test_nonactive_stage_rejects_expiry_and_passed_rejects_limitations() -> None:
     with pytest.raises(ValidationError, match="only active or expired"):
-        StageAssessment(stage="verification", state="planned", expires_at=NOW)
+        StageAssessment(
+            stage=QualificationStage.VERIFICATION,
+            state=AssessmentState.PLANNED,
+            expires_at=NOW,
+        )
     with pytest.raises(ValidationError, match="cannot carry limitations"):
         StageAssessment(
-            stage="verification",
-            state="passed",
+            stage=QualificationStage.VERIFICATION,
+            state=AssessmentState.PASSED,
             evidence_ids=("measure-evidence.verification.positive",),
             expires_at=NOW,
             limitations=("Unexpected",),
@@ -299,15 +313,15 @@ def test_transition_references_are_sorted_unique() -> None:
     with pytest.raises(ValidationError, match="evidence ids must be unique"):
         StageTransitionRequest(
             expected_revision=1,
-            stage="verification",
-            target_state="in_progress",
+            stage=QualificationStage.VERIFICATION,
+            target_state=AssessmentState.IN_PROGRESS,
             evidence_ids=("z", "a"),
         )
     with pytest.raises(ValidationError, match="review ids must be unique"):
         StageTransitionRequest(
             expected_revision=1,
-            stage="verification",
-            target_state="in_progress",
+            stage=QualificationStage.VERIFICATION,
+            target_state=AssessmentState.IN_PROGRESS,
             review_ids=("z", "a"),
         )
 
@@ -351,15 +365,15 @@ def test_revision_rejects_absent_or_cross_stage_references() -> None:
     evidence = _evidence()
     stages = list(StageAssessment(stage=stage) for stage in QualificationStage)
     stages[0] = StageAssessment(
-        stage="verification",
-        state="failed",
+        stage=QualificationStage.VERIFICATION,
+        state=AssessmentState.FAILED,
         evidence_ids=("measure-evidence.absent",),
     )
     with pytest.raises(ValidationError, match="evidence reference is absent"):
         _revision(stages=tuple(stages), evidence=(evidence,))
     stages[0] = StageAssessment(
-        stage="verification",
-        state="failed",
+        stage=QualificationStage.VERIFICATION,
+        state=AssessmentState.FAILED,
         evidence_ids=("measure-evidence.analytical.positive",),
     )
     with pytest.raises(ValidationError, match="belongs to another stage"):
@@ -369,11 +383,14 @@ def test_revision_rejects_absent_or_cross_stage_references() -> None:
 def test_revision_rejects_absent_or_cross_stage_review_references() -> None:
     review = _review()
     stages = list(StageAssessment(stage=stage) for stage in QualificationStage)
-    stages[0] = StageAssessment(stage="verification", review_ids=("review.absent",))
+    stages[0] = StageAssessment(
+        stage=QualificationStage.VERIFICATION,
+        review_ids=("review.absent",),
+    )
     with pytest.raises(ValidationError, match="review reference is absent"):
         _revision(stages=tuple(stages), reviews=(review,))
     stages[0] = StageAssessment(
-        stage="verification",
+        stage=QualificationStage.VERIFICATION,
         review_ids=("measure-review.analytical.independent",),
     )
     with pytest.raises(ValidationError, match="belongs to another stage"):

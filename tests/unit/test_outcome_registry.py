@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, delete, event, update
+from sqlalchemy import create_engine, delete, event, insert, update
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -171,7 +171,7 @@ def test_real_unique_constraint_collision_is_returned_as_conflict(db: Session) -
             item for item in session.new if isinstance(item, OutcomeRegistryRevisionRecord)
         )
         session.connection().execute(
-            OutcomeRegistryRevisionRecord.__table__.insert().values(
+            insert(OutcomeRegistryRevisionRecord).values(
                 owner_id=pending.owner_id,
                 registry_id=pending.registry_id,
                 revision=pending.revision,

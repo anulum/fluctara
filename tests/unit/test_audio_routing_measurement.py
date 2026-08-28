@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TypedDict
 
 import numpy as np
 import pytest
@@ -32,6 +33,17 @@ from fluctara.contracts.audio_routing import (
 )
 
 NOW = datetime(2026, 8, 28, 0, 0, tzinfo=UTC)
+
+
+class PlanChanges(TypedDict, total=False):
+    mode: str
+    thresholds: RoutingThresholds
+
+
+class CaptureChanges(TypedDict, total=False):
+    shifts: tuple[int, ...]
+    gains: tuple[float, ...]
+    extra_channels: tuple[tuple[int, int, float], ...]
 
 
 def _plan(count: int = 2, **updates: object) -> AudioRoutingPlan:
@@ -303,8 +315,8 @@ def test_receipt_passes_exact_routes_and_binds_array_and_inventory_digests() -> 
     ],
 )
 def test_receipt_fails_prespecified_aggregate_bounds(
-    plan_updates: dict[str, object],
-    capture_kwargs: dict[str, object],
+    plan_updates: PlanChanges,
+    capture_kwargs: CaptureChanges,
     streams: int,
     post_delta: int,
     failed_check: str,

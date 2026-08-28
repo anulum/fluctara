@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from copy import deepcopy
+from typing import TypedDict
 
 import pytest
 
@@ -23,6 +25,18 @@ from fluctara.intelligence.dose_response import (
     PriorBasis,
     PriorUncertainty,
 )
+
+
+class ScalarPriorChanges(TypedDict, total=False):
+    e_max: float
+    ed50: float
+    decay_rate: float
+
+
+class BoundedPriorChanges(TypedDict, total=False):
+    effect_ceiling_bounds: tuple[float, float]
+    half_maximum_exposure_bounds: tuple[float, float]
+    decay_rate_bounds: tuple[float, float]
 
 
 def test_population_prior_never_implies_a_personal_fit() -> None:
@@ -63,7 +77,10 @@ def test_bounded_decay_prior_propagates_uncertainty_to_half_life() -> None:
         (lambda: PopulationPrior(1.0, "x", 2.0, 3.0), "lie within"),
     ],
 )
-def test_population_prior_rejects_false_precision(prior: object, message: str) -> None:
+def test_population_prior_rejects_false_precision(
+    prior: Callable[[], PopulationPrior],
+    message: str,
+) -> None:
     with pytest.raises(ValueError, match=message):
         prior()
 
@@ -84,7 +101,7 @@ def test_undefined_prior_has_explicit_uncertainty_state() -> None:
         ({"decay_rate": float("nan")}, "decay-rate"),
     ],
 )
-def test_model_rejects_invalid_priors(kwargs: dict[str, float], message: str) -> None:
+def test_model_rejects_invalid_priors(kwargs: ScalarPriorChanges, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         DoseResponseModel(**kwargs)
 
@@ -99,7 +116,7 @@ def test_model_rejects_invalid_priors(kwargs: dict[str, float], message: str) ->
     ],
 )
 def test_model_rejects_scientifically_impossible_bounds(
-    kwargs: dict[str, tuple[float, float]], message: str
+    kwargs: BoundedPriorChanges, message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
         DoseResponseModel(**kwargs)
