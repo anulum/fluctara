@@ -130,15 +130,15 @@ consent_purpose = "aggregate_conversion_measurement"
 
 [[search_services]]
 id = "google-search-console"
-ownership_state = "local_verification_file_present_live_state_unverified"
+ownership_state = "url_prefix_and_domain_properties_verified_sitemap_success"
 owner = "FLUCTARA owner"
-external_action = "Owner authority is required before account access, property mutation, verification, submission, or export."
+external_action = "Verified 2026-08-29: the URL-prefix property carries the root HTML token and the domain property is DNS-TXT verified; the sitemap reports six discovered pages. The zone TXT record must never be removed or the domain property un-verifies. Owner authority is required before any further account access, property mutation, verification, submission, or export."
 
 [[search_services]]
 id = "bing-webmaster-tools"
-ownership_state = "not_configured"
+ownership_state = "site_verified_sitemap_success_indexnow_not_activated"
 owner = "FLUCTARA owner"
-external_action = "Owner authority is required before account access, property creation, verification, submission, or export."
+external_action = "Verified 2026-08-29: the site is registered and its sitemap reports six discovered URLs. IndexNow is not activated in the console. Owner authority is required before account access, property mutation, verification, submission, or export."
 
 [[search_services]]
 id = "indexnow"
@@ -154,9 +154,9 @@ external_action = "Owner authority is required before account access, property c
 
 [[search_services]]
 id = "seznam-webmaster"
-ownership_state = "not_configured"
+ownership_state = "site_added_token_published_verification_pending_deployment"
 owner = "FLUCTARA owner"
-external_action = "Owner authority is required before account access, property creation, verification, submission, or export."
+external_action = "The ownership token file is committed but not yet deployed, so verification cannot succeed until the site is published. Owner authority is required before account access, property mutation, verification, submission, or export."
 
 [[monitors]]
 id = "crawl-integrity"
