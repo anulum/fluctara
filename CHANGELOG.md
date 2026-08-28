@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Measured physical multichannel routing (2026-08-28)
+- Added strict 2-, 4-, and 8-route PipeWire inventory, low-level full-duplex
+  probing and digest-bound receipts for channel identity, latency, skew, gain,
+  SNR, headroom, crosstalk, disconnects, fallback and downmix state.
+- Added fail-closed CLI operations, private raw-capture custody, a Draft 2020-12
+  plan/evidence schema and an operator calibration guide. The evidence boundary
+  is measured routing only, not acoustic pressure, hearing safety, tolerability
+  or efficacy.
+- Added exact 100 percent statement-and-branch coverage ratchets for the new
+  contracts, measurement engine and physical PipeWire adapter.
+
 ### Added — Portable disaster recovery and provider exit (2026-08-27)
 - Added encrypted, authenticated recovery bundles spanning databases, private
   object masters, passports, receipts, evidence, catalogue/site builds, queues,

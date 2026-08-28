@@ -456,6 +456,12 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/causal/sensitivity.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/contracts/audio_routing.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/audio/routing_measurement.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ops/audio_routing_probe.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \

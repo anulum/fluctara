@@ -1,0 +1,815 @@
+{
+  "$defs": {
+    "AudioEndpointInventory": {
+      "additionalProperties": false,
+      "description": "Observed PipeWire endpoint identity and exact raw audio format.",
+      "properties": {
+        "channel_positions": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Channel Positions",
+          "type": "array"
+        },
+        "channels": {
+          "maximum": 256,
+          "minimum": 1,
+          "title": "Channels",
+          "type": "integer"
+        },
+        "description": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "device_identity": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Device Identity",
+          "type": "string"
+        },
+        "driver": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Driver",
+          "type": "string"
+        },
+        "node_id": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Node Id",
+          "type": "integer"
+        },
+        "node_name": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Node Name",
+          "type": "string"
+        },
+        "object_serial": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Object Serial",
+          "type": "integer"
+        },
+        "resolution_bits": {
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Resolution Bits",
+          "type": "integer"
+        },
+        "sample_rate": {
+          "maximum": 384000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_id",
+        "object_serial",
+        "node_name",
+        "description",
+        "device_identity",
+        "driver",
+        "sample_rate",
+        "channels",
+        "channel_positions",
+        "resolution_bits"
+      ],
+      "title": "AudioEndpointInventory",
+      "type": "object"
+    },
+    "AudioRoutingEnvelope": {
+      "additionalProperties": false,
+      "description": "Digest-bound receipt envelope suitable for private evidence custody.",
+      "properties": {
+        "receipt": {
+          "$ref": "#/$defs/AudioRoutingReceipt"
+        },
+        "receipt_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Receipt Sha256",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "fluctara.audio-routing-envelope.v1",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "receipt",
+        "receipt_sha256"
+      ],
+      "title": "AudioRoutingEnvelope",
+      "type": "object"
+    },
+    "AudioRoutingInventory": {
+      "additionalProperties": false,
+      "description": "Full-duplex device observation made immediately before a probe.",
+      "properties": {
+        "capture": {
+          "$ref": "#/$defs/AudioEndpointInventory"
+        },
+        "concurrent_playback_streams": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Concurrent Playback Streams",
+          "type": "integer"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "playback": {
+          "$ref": "#/$defs/AudioEndpointInventory"
+        }
+      },
+      "required": [
+        "observed_at",
+        "playback",
+        "capture",
+        "concurrent_playback_streams"
+      ],
+      "title": "AudioRoutingInventory",
+      "type": "object"
+    },
+    "AudioRoutingPlan": {
+      "additionalProperties": false,
+      "description": "Operator-approved plan for one bounded physical routing measurement.",
+      "properties": {
+        "capture_channels": {
+          "maximum": 256,
+          "minimum": 2,
+          "title": "Capture Channels",
+          "type": "integer"
+        },
+        "capture_node": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Capture Node",
+          "type": "string"
+        },
+        "downmix": {
+          "$ref": "#/$defs/DownmixPolicy",
+          "default": {
+            "matrix": [],
+            "mode": "reject",
+            "output_channels": 0,
+            "source_channels": 0
+          }
+        },
+        "fallback": {
+          "$ref": "#/$defs/FallbackMode",
+          "default": "stop_and_report"
+        },
+        "fallback_calibration_ref": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fallback Calibration Ref"
+        },
+        "gap_frames": {
+          "maximum": 192000,
+          "minimum": 256,
+          "title": "Gap Frames",
+          "type": "integer"
+        },
+        "launch_uncertainty_frames": {
+          "maximum": 192000,
+          "minimum": 0,
+          "title": "Launch Uncertainty Frames",
+          "type": "integer"
+        },
+        "master_source_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Master Source Sha256"
+        },
+        "measurement_authority": {
+          "$ref": "#/$defs/MeasurementAuthority"
+        },
+        "mode": {
+          "$ref": "#/$defs/RoutingMode"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "playback_channels": {
+          "maximum": 256,
+          "minimum": 2,
+          "title": "Playback Channels",
+          "type": "integer"
+        },
+        "playback_node": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Playback Node",
+          "type": "string"
+        },
+        "pre_roll_frames": {
+          "maximum": 384000,
+          "minimum": 1024,
+          "title": "Pre Roll Frames",
+          "type": "integer"
+        },
+        "probe_frames": {
+          "maximum": 192000,
+          "minimum": 1024,
+          "title": "Probe Frames",
+          "type": "integer"
+        },
+        "probe_level_dbfs": {
+          "maximum": -12.0,
+          "minimum": -80.0,
+          "title": "Probe Level Dbfs",
+          "type": "number"
+        },
+        "retain_raw_capture": {
+          "default": false,
+          "title": "Retain Raw Capture",
+          "type": "boolean"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/RouteExpectation"
+          },
+          "maxItems": 8,
+          "minItems": 2,
+          "title": "Routes",
+          "type": "array"
+        },
+        "sample_rate": {
+          "maximum": 384000,
+          "minimum": 8000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": "fluctara.audio-routing-plan.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "setup_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Setup Id",
+          "type": "string"
+        },
+        "tail_frames": {
+          "maximum": 384000,
+          "minimum": 1024,
+          "title": "Tail Frames",
+          "type": "integer"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/RoutingThresholds"
+        }
+      },
+      "required": [
+        "schema_version",
+        "plan_id",
+        "setup_id",
+        "playback_node",
+        "capture_node",
+        "sample_rate",
+        "playback_channels",
+        "capture_channels",
+        "routes",
+        "mode",
+        "measurement_authority",
+        "probe_level_dbfs",
+        "probe_frames",
+        "gap_frames",
+        "pre_roll_frames",
+        "tail_frames",
+        "launch_uncertainty_frames",
+        "thresholds"
+      ],
+      "title": "AudioRoutingPlan",
+      "type": "object"
+    },
+    "AudioRoutingReceipt": {
+      "additionalProperties": false,
+      "description": "Redacted evidence from one exact full-duplex physical routing probe.",
+      "properties": {
+        "authority": {
+          "const": "measured routing only; not acoustic pressure, hearing safety, tolerability, or efficacy",
+          "title": "Authority",
+          "type": "string"
+        },
+        "capture_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Capture Sha256",
+          "type": "string"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/RoutingCheck"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "title": "Completed At",
+          "type": "string"
+        },
+        "disconnected": {
+          "title": "Disconnected",
+          "type": "boolean"
+        },
+        "downmix_applied": {
+          "title": "Downmix Applied",
+          "type": "boolean"
+        },
+        "fallback_activated": {
+          "title": "Fallback Activated",
+          "type": "boolean"
+        },
+        "inventory": {
+          "$ref": "#/$defs/AudioRoutingInventory"
+        },
+        "launch_offset_frames": {
+          "maximum": 1920000,
+          "minimum": 0,
+          "title": "Launch Offset Frames",
+          "type": "integer"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "plan_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "plan_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Plan Sha256",
+          "type": "string"
+        },
+        "post_run_inventory_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Post Run Inventory Sha256",
+          "type": "string"
+        },
+        "raw_capture_retained": {
+          "title": "Raw Capture Retained",
+          "type": "boolean"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/RouteObservation"
+          },
+          "maxItems": 8,
+          "minItems": 2,
+          "title": "Routes",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "fluctara.audio-routing-receipt.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "stimulus_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Stimulus Sha256",
+          "type": "string"
+        },
+        "toolchain_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Toolchain Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "plan_id",
+        "plan_sha256",
+        "started_at",
+        "completed_at",
+        "inventory",
+        "post_run_inventory_sha256",
+        "stimulus_sha256",
+        "capture_sha256",
+        "toolchain_sha256",
+        "launch_offset_frames",
+        "routes",
+        "checks",
+        "raw_capture_retained",
+        "downmix_applied",
+        "fallback_activated",
+        "disconnected",
+        "passed",
+        "authority"
+      ],
+      "title": "AudioRoutingReceipt",
+      "type": "object"
+    },
+    "CheckState": {
+      "description": "Outcome of one independently visible routing check.",
+      "enum": [
+        "passed",
+        "failed"
+      ],
+      "title": "CheckState",
+      "type": "string"
+    },
+    "DownmixMode": {
+      "description": "Policy for a source whose channel count differs from the measured route.",
+      "enum": [
+        "reject",
+        "explicit_matrix"
+      ],
+      "title": "DownmixMode",
+      "type": "string"
+    },
+    "DownmixPolicy": {
+      "additionalProperties": false,
+      "description": "Explicit source-to-output mixing policy; implicit remixing is forbidden.",
+      "properties": {
+        "matrix": {
+          "default": [],
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "maxItems": 256,
+          "title": "Matrix",
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/DownmixMode",
+          "default": "reject"
+        },
+        "output_channels": {
+          "default": 0,
+          "maximum": 256,
+          "minimum": 0,
+          "title": "Output Channels",
+          "type": "integer"
+        },
+        "source_channels": {
+          "default": 0,
+          "maximum": 256,
+          "minimum": 0,
+          "title": "Source Channels",
+          "type": "integer"
+        }
+      },
+      "title": "DownmixPolicy",
+      "type": "object"
+    },
+    "FallbackMode": {
+      "description": "Fail-closed response when the measured route is unavailable.",
+      "enum": [
+        "stop_and_report",
+        "explicit_stereo_route"
+      ],
+      "title": "FallbackMode",
+      "type": "string"
+    },
+    "MeasurementAuthority": {
+      "description": "Evidence boundary represented by a routing receipt.",
+      "enum": [
+        "digital_loopback",
+        "acoustic_microphone"
+      ],
+      "title": "MeasurementAuthority",
+      "type": "string"
+    },
+    "RouteExpectation": {
+      "additionalProperties": false,
+      "description": "Expected identity of one physical playback-to-capture route.",
+      "properties": {
+        "capture_channel": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Capture Channel",
+          "type": "integer"
+        },
+        "output_channel": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Output Channel",
+          "type": "integer"
+        },
+        "physical_capture_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Physical Capture Id",
+          "type": "string"
+        },
+        "physical_output_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Physical Output Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "output_channel",
+        "capture_channel",
+        "physical_output_id",
+        "physical_capture_id"
+      ],
+      "title": "RouteExpectation",
+      "type": "object"
+    },
+    "RouteObservation": {
+      "additionalProperties": false,
+      "description": "Measured transfer facts for one expected output route.",
+      "properties": {
+        "capture_gain_db": {
+          "items": {
+            "maximum": 120.0,
+            "minimum": -320.0,
+            "type": "number"
+          },
+          "maxItems": 256,
+          "minItems": 2,
+          "title": "Capture Gain Db",
+          "type": "array"
+        },
+        "clipped": {
+          "title": "Clipped",
+          "type": "boolean"
+        },
+        "crosstalk_rejection_db": {
+          "maximum": 320.0,
+          "minimum": -320.0,
+          "title": "Crosstalk Rejection Db",
+          "type": "number"
+        },
+        "detected_capture_channel": {
+          "anyOf": [
+            {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Detected Capture Channel"
+        },
+        "dropped": {
+          "title": "Dropped",
+          "type": "boolean"
+        },
+        "expected_capture_channel": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Expected Capture Channel",
+          "type": "integer"
+        },
+        "gain_db": {
+          "maximum": 120.0,
+          "minimum": -320.0,
+          "title": "Gain Db",
+          "type": "number"
+        },
+        "headroom_db": {
+          "maximum": 320.0,
+          "minimum": -12.0,
+          "title": "Headroom Db",
+          "type": "number"
+        },
+        "output_channel": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Output Channel",
+          "type": "integer"
+        },
+        "peak_dbfs": {
+          "maximum": 12.0,
+          "minimum": -320.0,
+          "title": "Peak Dbfs",
+          "type": "number"
+        },
+        "physical_capture_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Physical Capture Id",
+          "type": "string"
+        },
+        "physical_output_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Physical Output Id",
+          "type": "string"
+        },
+        "round_trip_latency_frames": {
+          "maximum": 1920000,
+          "minimum": -192000,
+          "title": "Round Trip Latency Frames",
+          "type": "integer"
+        },
+        "round_trip_latency_ms": {
+          "maximum": 40000.0,
+          "minimum": -4000.0,
+          "title": "Round Trip Latency Ms",
+          "type": "number"
+        },
+        "snr_db": {
+          "maximum": 320.0,
+          "minimum": -320.0,
+          "title": "Snr Db",
+          "type": "number"
+        },
+        "swapped": {
+          "title": "Swapped",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "output_channel",
+        "expected_capture_channel",
+        "detected_capture_channel",
+        "physical_output_id",
+        "physical_capture_id",
+        "round_trip_latency_frames",
+        "round_trip_latency_ms",
+        "gain_db",
+        "peak_dbfs",
+        "headroom_db",
+        "snr_db",
+        "crosstalk_rejection_db",
+        "capture_gain_db",
+        "dropped",
+        "swapped",
+        "clipped"
+      ],
+      "title": "RouteObservation",
+      "type": "object"
+    },
+    "RoutingCheck": {
+      "additionalProperties": false,
+      "description": "One redacted aggregate routing verdict.",
+      "properties": {
+        "limit": {
+          "title": "Limit",
+          "type": "number"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "observed": {
+          "title": "Observed",
+          "type": "number"
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState"
+        },
+        "unit": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._:+/-]*$",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "state",
+        "observed",
+        "limit",
+        "unit"
+      ],
+      "title": "RoutingCheck",
+      "type": "object"
+    },
+    "RoutingMode": {
+      "description": "Whether a route requires sole device custody or permits other streams.",
+      "enum": [
+        "exclusive",
+        "shared"
+      ],
+      "title": "RoutingMode",
+      "type": "string"
+    },
+    "RoutingThresholds": {
+      "additionalProperties": false,
+      "description": "Prespecified digital transfer bounds for one exact setup.",
+      "properties": {
+        "maximum_channel_skew_ms": {
+          "maximum": 1000.0,
+          "minimum": 0.0,
+          "title": "Maximum Channel Skew Ms",
+          "type": "number"
+        },
+        "maximum_gain_spread_db": {
+          "maximum": 120.0,
+          "minimum": 0.0,
+          "title": "Maximum Gain Spread Db",
+          "type": "number"
+        },
+        "maximum_round_trip_latency_ms": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 5000.0,
+          "title": "Maximum Round Trip Latency Ms",
+          "type": "number"
+        },
+        "minimum_crosstalk_rejection_db": {
+          "maximum": 200.0,
+          "minimum": 0.0,
+          "title": "Minimum Crosstalk Rejection Db",
+          "type": "number"
+        },
+        "minimum_headroom_db": {
+          "maximum": 120.0,
+          "minimum": 0.0,
+          "title": "Minimum Headroom Db",
+          "type": "number"
+        },
+        "minimum_route_gain_db": {
+          "maximum": 0.0,
+          "minimum": -160.0,
+          "title": "Minimum Route Gain Db",
+          "type": "number"
+        },
+        "minimum_route_snr_db": {
+          "maximum": 200.0,
+          "minimum": 0.0,
+          "title": "Minimum Route Snr Db",
+          "type": "number"
+        }
+      },
+      "required": [
+        "maximum_round_trip_latency_ms",
+        "maximum_channel_skew_ms",
+        "maximum_gain_spread_db",
+        "minimum_route_gain_db",
+        "minimum_route_snr_db",
+        "minimum_crosstalk_rejection_db",
+        "minimum_headroom_db"
+      ],
+      "title": "RoutingThresholds",
+      "type": "object"
+    }
+  },
+  "$id": "https://fluctara.com/schemas/fluctara.audio-routing.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/AudioRoutingPlan"
+    },
+    {
+      "$ref": "#/$defs/AudioRoutingEnvelope"
+    }
+  ],
+  "title": "Fluctara Audio Routing Plan or Evidence Envelope v1"
+}

@@ -134,6 +134,43 @@ def main(argv: list[str] | None = None) -> int:
         help="Previously created isolated restore directory",
     )
 
+    audio_routing_inventory = ops_sub.add_parser(
+        "audio-routing-inventory",
+        help="Inspect an exact PipeWire playback/capture pair without emitting audio",
+    )
+    audio_routing_inventory.add_argument(
+        "--plan", required=True, help="Private audio-routing plan JSON"
+    )
+    audio_routing_inventory.add_argument(
+        "--output", required=True, help="New private inventory JSON path"
+    )
+
+    audio_routing_probe = ops_sub.add_parser(
+        "audio-routing-probe",
+        help="Measure a physical multichannel route with a bounded low-level probe",
+    )
+    audio_routing_probe.add_argument(
+        "--plan", required=True, help="Private audio-routing plan JSON"
+    )
+    audio_routing_probe.add_argument(
+        "--receipt", required=True, help="New private routing receipt JSON path"
+    )
+    audio_routing_probe.add_argument(
+        "--raw-capture",
+        help="Optional new private WAVE path; plan must explicitly retain raw capture",
+    )
+
+    audio_routing_verify = ops_sub.add_parser(
+        "audio-routing-verify",
+        help="Verify a routing receipt and its exact plan binding",
+    )
+    audio_routing_verify.add_argument(
+        "--plan", required=True, help="Private audio-routing plan JSON"
+    )
+    audio_routing_verify.add_argument(
+        "--receipt", required=True, help="Existing routing receipt JSON path"
+    )
+
     evidence_migrate = ops_sub.add_parser(
         "evidence-migrate",
         help="Copy a frozen SQLite frame store to PostgreSQL/Timescale",
@@ -338,6 +375,12 @@ def _ops(args: argparse.Namespace) -> int:
     from fluctara.contracts.recovery import recovery_digest
     from fluctara.db.field_seal import PHISealError
     from fluctara.evidence.store import EvidenceFrameStore, EvidenceStoreError
+    from fluctara.ops.audio_routing_probe import (
+        discover_pipewire_inventory,
+        load_audio_routing_plan,
+        run_audio_routing_probe,
+        verify_audio_routing_envelope,
+    )
     from fluctara.ops.evidence_store_migration import (
         EvidenceMigrationError,
         migrate_evidence_store,
@@ -443,6 +486,42 @@ def _ops(args: argparse.Namespace) -> int:
             rollback_recovery_drill(Path(args.drill_root))
             print("Recovery drill rolled back")
             return 0
+        if args.ops_command == "audio-routing-inventory":
+            routing_inventory = discover_pipewire_inventory(
+                load_audio_routing_plan(Path(args.plan))
+            )
+            _write_json_atomic(Path(args.output), routing_inventory.model_dump(mode="json"))
+            print(
+                "Audio routing inventory: "
+                f"playback_channels={routing_inventory.playback.channels} "
+                f"capture_channels={routing_inventory.capture.channels}"
+            )
+            return 0
+        if args.ops_command == "audio-routing-probe":
+            routing_envelope = run_audio_routing_probe(
+                load_audio_routing_plan(Path(args.plan)),
+                raw_capture_path=(Path(args.raw_capture) if args.raw_capture is not None else None),
+            )
+            _write_json_atomic(
+                Path(args.receipt),
+                routing_envelope.model_dump(mode="json"),
+            )
+            print(
+                "Audio routing probe "
+                f"{'passed' if routing_envelope.receipt.passed else 'failed'}: "
+                f"routes={len(routing_envelope.receipt.routes)}"
+            )
+            return 0 if routing_envelope.receipt.passed else 1
+        if args.ops_command == "audio-routing-verify":
+            routing_envelope = verify_audio_routing_envelope(
+                load_audio_routing_plan(Path(args.plan)),
+                Path(args.receipt),
+            )
+            print(
+                "Audio routing receipt verified: "
+                f"passed={str(routing_envelope.receipt.passed).lower()}"
+            )
+            return 0 if routing_envelope.receipt.passed else 1
         if args.ops_command == "evidence-migrate":
             migration = migrate_evidence_store(
                 _database_url_from_env(args.source_url_env),

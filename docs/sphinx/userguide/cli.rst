@@ -341,3 +341,42 @@ role credentials are configured, and the mail-readiness JSON report has
 
 Inbound mail creates review events, bounce suppressions, and hash-only metadata.
 It never auto-executes support, billing, privacy, or security actions.
+
+ops audio-routing-inventory
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Inspect the exact PipeWire playback and capture nodes named by a private routing
+plan. This command emits no audio and writes a mode-0600 inventory artefact.
+
+.. code-block:: bash
+
+   fluctara ops audio-routing-inventory \
+     --plan /var/lib/fluctara/calibration/studio-eight-channel.json \
+     --output /var/lib/fluctara/evidence/studio-eight-channel-inventory.json
+
+ops audio-routing-probe
+^^^^^^^^^^^^^^^^^^^^^^^
+
+Measure a physical 2-, 4-, or 8-route setup using a bounded sequential probe.
+The command refuses incompatible endpoint formats, concurrent playback in
+exclusive mode, implicit downmixing, missing routes and receipt overwrites.
+
+.. code-block:: bash
+
+   fluctara ops audio-routing-probe \
+     --plan /var/lib/fluctara/calibration/studio-eight-channel.json \
+     --receipt /var/lib/fluctara/evidence/studio-eight-channel-receipt.json
+
+Raw capture is deleted by default. ``--raw-capture`` is accepted only when the
+plan explicitly enables retention and always creates a new mode-0600 file.
+
+ops audio-routing-verify
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Verify that a routing receipt is intact and bound to the exact plan digest.
+
+.. code-block:: bash
+
+   fluctara ops audio-routing-verify \
+     --plan /var/lib/fluctara/calibration/studio-eight-channel.json \
+     --receipt /var/lib/fluctara/evidence/studio-eight-channel-receipt.json
