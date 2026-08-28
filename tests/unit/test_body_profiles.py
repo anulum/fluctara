@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.models import Base, BodyProfileRevisionRecord, PersonalDataFieldTombstoneRecord
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.profiles.codec import unseal_fields
 from fluctara.profiles.contracts import (
     ProfileFieldDeletionRequest,
     ProfileFieldInput,
@@ -305,7 +306,22 @@ def test_selective_deletion_redacts_history_and_replays_without_values(
         .filter(BodyProfileRevisionRecord.owner_id == "owner")
         .all()
     ]
-    assert all("avoid" not in ciphertext and "low" not in ciphertext for ciphertext in ciphertexts)
+    # Every retained snapshot is sealed, and decrypting it proves the deleted
+    # values were rewritten out of storage rather than merely filtered on read.
+    #
+    # Do not substitute a substring probe for the decode. Searching the sealed
+    # payload for "avoid" or "low" tests random url-safe base64 for a plaintext
+    # word: `l`, `o`, and `w` are all in that alphabet, and a fresh nonce per
+    # write makes the match a coin flip rather than a property. Measured on this
+    # fixture it fails roughly once in every three hundred runs — which is how
+    # it reached CI as an unreproducible red.
+    assert all(ciphertext.startswith("phi1:") for ciphertext in ciphertexts)
+    stored_values = {
+        field.value for ciphertext in ciphertexts for field in unseal_fields(ciphertext)
+    }
+    assert "avoid" not in stored_values
+    assert "low" not in stored_values
+    assert stored_values == {"reduce"}
 
     with pytest.raises(ProfileConflictError, match="different input"):
         store.delete_fields(
