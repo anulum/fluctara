@@ -131,6 +131,32 @@ def test_codec_survival_detects_stereo_channel_swap() -> None:
     assert observation["frames_compared"] == 4_800
 
 
+def test_codec_survival_reports_host_reproducible_measurements() -> None:
+    """The reduction-derived measures carry a fixed reported precision.
+
+    `snr_db` and the per-channel correlation are `np.sum` reductions, so their
+    last ulp depends on the host's SIMD width and NumPy build. The soundscape
+    passport embeds them verbatim and hashes the result as a reproducible-build
+    claim, so an unrounded value made that digest disagree between a workstation
+    and a CI runner. Quantisation is what keeps the digest a property of the
+    audio rather than of the machine that measured it.
+    """
+    reference = _quality_fixture(seconds=0.05)
+    decoded = reference + 1.0e-4
+    observation = observe_codec_survival(reference, decoded)
+
+    snr_db = observation["snr_db"]
+    assert snr_db is not None
+    assert snr_db == round(snr_db, 6)
+    for correlation in observation["correlation_by_channel"]:
+        assert correlation == round(correlation, 12)
+
+    # A perturbation far below the reported precision must not move the report.
+    nudged = observe_codec_survival(reference, decoded + 1.0e-15)
+    assert nudged["snr_db"] == snr_db
+    assert nudged["correlation_by_channel"] == observation["correlation_by_channel"]
+
+
 def test_multichannel_quality_keeps_every_route_and_pair_visible() -> None:
     stereo = _quality_fixture(seconds=0.1)
     four_channel = np.column_stack([stereo, stereo[:, 0] * 0.5, stereo[:, 1] * -0.5])

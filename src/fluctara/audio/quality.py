@@ -643,8 +643,44 @@ def plan_mastering_gain(
     }
 
 
+#: Reported precision for the two reduction-derived codec-survival measures.
+#: `snr_db` and the per-channel correlation come from `np.sum` over the whole
+#: signal, and pairwise summation is free to associate differently on hosts with
+#: different SIMD widths or NumPy builds, so the raw values disagree in their
+#: last few ulp between machines. They are embedded verbatim in the soundscape
+#: passport, whose digest is a *reproducible-build* claim, so full float64
+#: precision made that digest host-dependent. Quantising here restores
+#: reproducibility at a precision still far finer than the measurements mean:
+#: a millionth of a decibel, and a correlation resolved to one part in 10^12.
+_SURVIVAL_SNR_DECIMALS = 6
+_SURVIVAL_CORRELATION_DECIMALS = 12
+
+
 def observe_codec_survival(reference: FloatArray, decoded: FloatArray) -> dict[str, Any]:
-    """Compare an already delay-aligned codec round-trip with exact PCM."""
+    """Compare an already delay-aligned codec round-trip with exact PCM.
+
+    Parameters
+    ----------
+    reference:
+        Frame-major exact PCM the codec was given.
+    decoded:
+        Frame-major PCM recovered from the codec, already delay-aligned to
+        ``reference`` and of identical shape.
+
+    Returns
+    -------
+    dict
+        Channel count, frames compared, per-channel correlation, signal-to-noise
+        ratio in dB, the largest absolute sample error, and whether the channels
+        look swapped. The correlation and SNR are quantised so the observation
+        is reproducible across hosts; ``max_absolute_error_linear`` needs no
+        quantisation because a maximum of exact differences is already exact.
+
+    Raises
+    ------
+    ValueError
+        When the two arrays are not equal, non-empty, frame-major shapes.
+    """
     reference = np.asarray(reference, dtype=np.float64)
     decoded = np.asarray(decoded, dtype=np.float64)
     if reference.ndim != 2 or reference.shape != decoded.shape or not reference.size:
@@ -664,15 +700,20 @@ def observe_codec_survival(reference: FloatArray, decoded: FloatArray) -> dict[s
             + _channel_pair(reference[:, 1], decoded[:, 0], -1.0)["correlation"]
         ) / 2.0
         suspected_swap = swapped > direct + 0.05
+    snr_db = (
+        10.0 * math.log10(signal_power / error_power)
+        if signal_power > 0.0 and error_power > 0.0
+        else None
+    )
+    # The swap decision is taken on the unrounded correlations above, so
+    # quantising the reported values cannot change the verdict.
     return {
         "channels": reference.shape[1],
         "frames_compared": reference.shape[0],
-        "correlation_by_channel": correlations,
-        "snr_db": (
-            10.0 * math.log10(signal_power / error_power)
-            if signal_power > 0.0 and error_power > 0.0
-            else None
-        ),
+        "correlation_by_channel": [
+            round(value, _SURVIVAL_CORRELATION_DECIMALS) for value in correlations
+        ],
+        "snr_db": None if snr_db is None else round(snr_db, _SURVIVAL_SNR_DECIMALS),
         "max_absolute_error_linear": float(np.max(np.abs(error))),
         "suspected_channel_swap": suspected_swap,
     }

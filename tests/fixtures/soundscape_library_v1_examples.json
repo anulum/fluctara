@@ -1,6 +1,6 @@
 {
   "build_example": {
-    "archive_sha256": "c43f310d8fcc9c298e90bbfb9b1212cbd20705c5943b149be3d75d6f98d7bb46",
+    "archive_sha256": "fdef6c3ed3ac1d52787e9553b5c2fdbec36e86277c5a5e4c470d041e8bb575f4",
     "carrier_integrity_status": "not_assessed_standalone_asset",
     "codec_ids": [
       "wav_pcm_s16le",
@@ -8,7 +8,7 @@
       "wav_ieee_float32le"
     ],
     "manifest_sha256": "a469c3d0529f2fd4fdf4993d799cd5f0d4bd04f96488f2365fa001b4eb08dcab",
-    "passport_sha256": "8eb10bb8037860bdf31119e040ac69f23081b9c00e560a6f2a2e91c5025bfcc0",
+    "passport_sha256": "1600bc6d8a92e06e05c37a5ea31fdd5dfbc344f138b9fbcab18c9f96148b4abe",
     "quality_audio_sha256": "588bb0980c639a8ab55fc707ad923dcf93407e422a8ed2738bae181b6bcc0d2b",
     "quality_configuration_sha256": "b311778e1c3f41f33f67ec9da91f90682806a5a50e31237e8fa592386b5de4d7",
     "quality_observations": {
