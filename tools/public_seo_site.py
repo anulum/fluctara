@@ -43,6 +43,12 @@ NOINDEX_PAGES = {"404.html", "privacy-policy.html", "terms.html"}
 # rebuilding, redeploying, and only then submitting under the new key.
 INDEXNOW_KEY = "37874d7051c4ac77c8834a18bc482fc5"
 INDEXNOW_KEY_FILE = f"{INDEXNOW_KEY}.txt"
+# Seznam Webmaster ownership token, served as a root file for the same reason
+# the Google token is: it proves host control and is public by construction.
+# Regenerating it in the Seznam console invalidates this one, so the constant,
+# the file, and the console state must move together.
+SEZNAM_TOKEN = "rC3A9m4HzXVENwCGcpzFOtT06nfLsBoT"
+SEZNAM_TOKEN_FILE = f"seznam-wmt-{SEZNAM_TOKEN}.txt"
 ROBOTS = f"""User-agent: *
 Allow: /
 Disallow: /data/
@@ -360,6 +366,8 @@ def build(site: Path) -> list[PageRecord]:
     (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
     (site / "sitemap.xml").write_text(render_sitemap(records), encoding="utf-8")
     (site / INDEXNOW_KEY_FILE).write_text(f"{INDEXNOW_KEY}\n", encoding="utf-8")
+    # Seznam compares the body byte-for-byte against the token, so no newline.
+    (site / SEZNAM_TOKEN_FILE).write_text(SEZNAM_TOKEN, encoding="utf-8")
     return records
 
 
@@ -382,6 +390,14 @@ def validate(site: Path) -> list[PageRecord]:
     )
     if stray:
         raise SEOError(f"superseded IndexNow key files must be removed: {stray}")
+    seznam_file = site / SEZNAM_TOKEN_FILE
+    if not seznam_file.is_file() or seznam_file.read_text(encoding="utf-8") != SEZNAM_TOKEN:
+        raise SEOError(f"{SEZNAM_TOKEN_FILE} must serve the exact Seznam ownership token")
+    superseded = sorted(
+        path.name for path in site.glob("seznam-wmt-*.txt") if path.name != SEZNAM_TOKEN_FILE
+    )
+    if superseded:
+        raise SEOError(f"superseded Seznam token files must be removed: {superseded}")
     return records
 
 
@@ -480,6 +496,14 @@ def self_test(site: Path) -> int:
         (
             "superseded indexnow key retained",
             lambda root: write_fixture(root / "deadbeefdeadbeef.txt", "deadbeefdeadbeef\n"),
+        ),
+        (
+            "seznam token drift",
+            lambda root: write_fixture(root / SEZNAM_TOKEN_FILE, "wrong-token"),
+        ),
+        (
+            "superseded seznam token retained",
+            lambda root: write_fixture(root / "seznam-wmt-old.txt", "old"),
         ),
         (
             "structured data removed",
