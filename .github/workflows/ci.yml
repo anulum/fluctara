@@ -219,6 +219,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/discovery.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/legacy_api_policy.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/eeg.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/entrainment.py' \
