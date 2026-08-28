@@ -1,0 +1,515 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — EBU Mode Audio Measurements
+
+//! File-based EBU Mode observations over decoded planar PCM.
+//!
+//! The implementation follows ITU-R BS.1770-5 and the file-based portions of
+//! EBU Tech 3341/3342. Passing supported minimum-requirement vectors is bounded
+//! engineering evidence, not certification, logo permission, hearing-safety
+//! evidence, or proof of accuracy outside the tested surface.
+
+use serde::Serialize;
+use std::f64::consts::PI;
+
+/// BS.1770 channel role used to select the declared energy weight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChannelRole {
+    Left,
+    Right,
+    Centre,
+    LowFrequencyEffects,
+    LeftSurround,
+    RightSurround,
+}
+
+impl ChannelRole {
+    fn weight(self) -> f64 {
+        match self {
+            Self::Left | Self::Right | Self::Centre => 1.0,
+            Self::LowFrequencyEffects => 0.0,
+            Self::LeftSurround | Self::RightSurround => 1.41,
+        }
+    }
+}
+
+/// File-based EBU Mode measures for one complete PCM object.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EbuModeMeasurement {
+    pub integrated_lufs: Option<f64>,
+    pub maximum_momentary_lufs: Option<f64>,
+    pub maximum_short_term_lufs: Option<f64>,
+    pub loudness_range_lu: Option<f64>,
+    pub maximum_true_peak_dbtp: Option<f64>,
+    pub sample_rate_hz: u32,
+    pub channel_roles: Vec<ChannelRole>,
+    pub authority: &'static str,
+}
+
+/// Native source-rate contract. An interpolation rate is a measurement detail,
+/// not a claim that upsampling adds source information.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct AudioRateProfile {
+    pub name: &'static str,
+    pub sample_rate_hz: u32,
+    pub rate_family: &'static str,
+    pub true_peak_oversampling_factor: u32,
+    pub interpolated_rate_hz: u32,
+    pub official_ebu_vector_scope: &'static str,
+}
+
+/// Resolve one declared native source-rate profile or fail closed.
+pub fn audio_rate_profile(sample_rate_hz: u32) -> Result<AudioRateProfile, String> {
+    let profile = match sample_rate_hz {
+        44_100 => AudioRateProfile {
+            name: "compact-disc-family",
+            sample_rate_hz,
+            rate_family: "44.1-kHz integer family",
+            true_peak_oversampling_factor: 4,
+            interpolated_rate_hz: 176_400,
+            official_ebu_vector_scope: "rate profile only; v5 corpus supplies 48 kHz vectors",
+        },
+        48_000 => AudioRateProfile {
+            name: "broadcast-family",
+            sample_rate_hz,
+            rate_family: "48-kHz integer family",
+            true_peak_oversampling_factor: 4,
+            interpolated_rate_hz: 192_000,
+            official_ebu_vector_scope: "EBU Loudness Test Set v5.0 minimum-requirement vectors",
+        },
+        88_200 => AudioRateProfile {
+            name: "double-compact-disc-family",
+            sample_rate_hz,
+            rate_family: "44.1-kHz integer family",
+            true_peak_oversampling_factor: 2,
+            interpolated_rate_hz: 176_400,
+            official_ebu_vector_scope: "rate profile only; v5 corpus supplies 48 kHz vectors",
+        },
+        96_000 => AudioRateProfile {
+            name: "double-broadcast-family",
+            sample_rate_hz,
+            rate_family: "48-kHz integer family",
+            true_peak_oversampling_factor: 2,
+            interpolated_rate_hz: 192_000,
+            official_ebu_vector_scope: "rate profile only; v5 corpus supplies 48 kHz vectors",
+        },
+        192_000 => AudioRateProfile {
+            name: "quad-broadcast-family",
+            sample_rate_hz,
+            rate_family: "48-kHz integer family",
+            true_peak_oversampling_factor: 1,
+            interpolated_rate_hz: 192_000,
+            official_ebu_vector_scope: "rate profile only; v5 corpus supplies 48 kHz vectors",
+        },
+        _ => {
+            return Err(
+                "unsupported audio quality rate; expected 44100, 48000, 88200, 96000 or 192000 Hz"
+                    .into(),
+            );
+        }
+    };
+    Ok(profile)
+}
+
+/// Resolve only unambiguous mono, stereo, 5.0 and conventional 5.1 layouts.
+pub fn default_channel_roles(channel_count: usize) -> Result<Vec<ChannelRole>, String> {
+    match channel_count {
+        1 => Ok(vec![ChannelRole::Centre]),
+        2 => Ok(vec![ChannelRole::Left, ChannelRole::Right]),
+        5 => Ok(vec![
+            ChannelRole::Left,
+            ChannelRole::Right,
+            ChannelRole::Centre,
+            ChannelRole::LeftSurround,
+            ChannelRole::RightSurround,
+        ]),
+        6 => Ok(vec![
+            ChannelRole::Left,
+            ChannelRole::Right,
+            ChannelRole::Centre,
+            ChannelRole::LowFrequencyEffects,
+            ChannelRole::LeftSurround,
+            ChannelRole::RightSurround,
+        ]),
+        _ => Err("channel roles are required for this channel count".into()),
+    }
+}
+
+fn convolve_three(left: [f64; 3], right: [f64; 3]) -> [f64; 5] {
+    let mut result = [0.0; 5];
+    for (left_index, left_value) in left.into_iter().enumerate() {
+        for (right_index, right_value) in right.into_iter().enumerate() {
+            result[left_index + right_index] += left_value * right_value;
+        }
+    }
+    result
+}
+
+fn filter_coefficients(sample_rate_hz: u32) -> Result<([f64; 5], [f64; 5]), String> {
+    if sample_rate_hz == 0 {
+        return Err("sample rate must be positive".into());
+    }
+    let frequency_hz = 1_681.974_450_955_533;
+    let gain_db = 3.999_843_853_973_347;
+    let q = 0.707_175_236_955_419_6;
+    let tangent = (PI * frequency_hz / f64::from(sample_rate_hz)).tan();
+    let high_gain = 10.0_f64.powf(gain_db / 20.0);
+    let middle_gain = high_gain.powf(0.499_666_774_154_541_6);
+    let denominator = 1.0 + tangent / q + tangent * tangent;
+    let prefilter_b = [
+        (high_gain + middle_gain * tangent / q + tangent * tangent) / denominator,
+        2.0 * (tangent * tangent - high_gain) / denominator,
+        (high_gain - middle_gain * tangent / q + tangent * tangent) / denominator,
+    ];
+    let prefilter_a = [
+        1.0,
+        2.0 * (tangent * tangent - 1.0) / denominator,
+        (1.0 - tangent / q + tangent * tangent) / denominator,
+    ];
+
+    let frequency_hz = 38.135_470_876_024_44;
+    let q = 0.500_327_037_323_877_3;
+    let tangent = (PI * frequency_hz / f64::from(sample_rate_hz)).tan();
+    let denominator = 1.0 + tangent / q + tangent * tangent;
+    let highpass_b = [1.0, -2.0, 1.0];
+    let highpass_a = [
+        1.0,
+        2.0 * (tangent * tangent - 1.0) / denominator,
+        (1.0 - tangent / q + tangent * tangent) / denominator,
+    ];
+    Ok((
+        convolve_three(prefilter_b, highpass_b),
+        convolve_three(prefilter_a, highpass_a),
+    ))
+}
+
+fn filter_channel(samples: &[f32], numerator: [f64; 5], denominator: [f64; 5]) -> Vec<f64> {
+    let mut state = [0.0; 5];
+    let mut output = Vec::with_capacity(samples.len());
+    for &sample in samples {
+        state[0] = f64::from(sample)
+            - denominator[1..]
+                .iter()
+                .zip(&state[1..])
+                .map(|(coefficient, value)| coefficient * value)
+                .sum::<f64>();
+        output.push(
+            numerator
+                .iter()
+                .zip(state)
+                .map(|(coefficient, value)| coefficient * value)
+                .sum(),
+        );
+        state.copy_within(1..4, 2);
+        state[1] = state[0];
+    }
+    output
+}
+
+fn validate_channels(channels: &[Vec<f32>], roles: &[ChannelRole]) -> Result<usize, String> {
+    if channels.is_empty() || channels.iter().any(Vec::is_empty) {
+        return Err("at least one non-empty channel is required".into());
+    }
+    let frames = channels[0].len();
+    if channels.iter().any(|channel| channel.len() != frames) {
+        return Err("all channels must have the same frame count".into());
+    }
+    if channels.iter().flatten().any(|sample| !sample.is_finite()) {
+        return Err("all samples must be finite".into());
+    }
+    if roles.len() != channels.len() {
+        return Err("one channel role is required for every channel".into());
+    }
+    Ok(frames)
+}
+
+fn weighted_power(
+    channels: &[Vec<f32>],
+    sample_rate_hz: u32,
+    roles: &[ChannelRole],
+) -> Result<Vec<f64>, String> {
+    let frames = validate_channels(channels, roles)?;
+    let (numerator, denominator) = filter_coefficients(sample_rate_hz)?;
+    let mut power = vec![0.0; frames];
+    for (channel, role) in channels.iter().zip(roles) {
+        for (total, sample) in power
+            .iter_mut()
+            .zip(filter_channel(channel, numerator, denominator))
+        {
+            *total += role.weight() * sample * sample;
+        }
+    }
+    Ok(power)
+}
+
+fn loudness(energy: f64) -> Option<f64> {
+    (energy > 0.0).then(|| -0.691 + 10.0 * energy.log10())
+}
+
+fn window_energies(power: &[f64], frames: usize, hop: usize) -> Vec<f64> {
+    if frames == 0 || hop == 0 || power.len() < frames {
+        return Vec::new();
+    }
+    let mut cumulative = Vec::with_capacity(power.len() + 1);
+    cumulative.push(0.0);
+    for value in power {
+        cumulative.push(cumulative.last().copied().unwrap_or_default() + value);
+    }
+    (0..=power.len() - frames)
+        .step_by(hop)
+        .map(|start| (cumulative[start + frames] - cumulative[start]) / frames as f64)
+        .collect()
+}
+
+fn maximum_window_loudness(power: &[f64], frames: usize) -> Option<f64> {
+    window_energies(power, frames, 1)
+        .into_iter()
+        .reduce(f64::max)
+        .and_then(loudness)
+}
+
+pub(crate) fn integrated_loudness(channels: &[Vec<f32>], sample_rate_hz: u32) -> Option<f64> {
+    let roles = default_channel_roles(channels.len()).ok()?;
+    integrated_loudness_with_roles(channels, sample_rate_hz, &roles).ok()?
+}
+
+fn integrated_loudness_with_roles(
+    channels: &[Vec<f32>],
+    sample_rate_hz: u32,
+    roles: &[ChannelRole],
+) -> Result<Option<f64>, String> {
+    let power = weighted_power(channels, sample_rate_hz, roles)?;
+    let block = ((0.4 * f64::from(sample_rate_hz)).round() as usize).max(1);
+    let hop = ((0.1 * f64::from(sample_rate_hz)).round() as usize).max(1);
+    let absolute: Vec<f64> = window_energies(&power, block, hop)
+        .into_iter()
+        .filter(|energy| loudness(*energy).is_some_and(|level| level >= -70.0))
+        .collect();
+    if absolute.is_empty() {
+        return Ok(None);
+    }
+    let mean = absolute.iter().sum::<f64>() / absolute.len() as f64;
+    let relative_gate = loudness(mean).unwrap_or(f64::NEG_INFINITY) - 10.0;
+    let gated: Vec<f64> = absolute
+        .into_iter()
+        .filter(|energy| loudness(*energy).is_some_and(|level| level >= relative_gate))
+        .collect();
+    Ok((!gated.is_empty()).then(|| {
+        loudness(gated.iter().sum::<f64>() / gated.len() as f64).unwrap_or(f64::NEG_INFINITY)
+    }))
+}
+
+fn loudness_range(power: &[f64], sample_rate_hz: u32) -> Option<f64> {
+    let frames = (3.0 * f64::from(sample_rate_hz)).round() as usize;
+    let hop = (0.1 * f64::from(sample_rate_hz)).round() as usize;
+    let mut absolute: Vec<f64> = window_energies(power, frames, hop)
+        .into_iter()
+        .filter_map(loudness)
+        .filter(|level| *level >= -70.0)
+        .collect();
+    if absolute.is_empty() {
+        return None;
+    }
+    let integrated = 10.0
+        * (absolute
+            .iter()
+            .map(|level| 10.0_f64.powf(level / 10.0))
+            .sum::<f64>()
+            / absolute.len() as f64)
+            .log10();
+    absolute.retain(|level| *level >= integrated - 20.0);
+    absolute.sort_by(f64::total_cmp);
+    if absolute.is_empty() {
+        return None;
+    }
+    let index =
+        |percent: f64| ((absolute.len() - 1) as f64 * percent / 100.0 + 0.5).floor() as usize;
+    Some(absolute[index(95.0)] - absolute[index(10.0)])
+}
+
+const TRUE_PEAK_FIR: [[f64; 12]; 4] = [
+    [
+        0.001708984375,
+        0.010986328125,
+        -0.0196533203125,
+        0.033203125,
+        -0.0594482421875,
+        0.1373291015625,
+        0.97216796875,
+        -0.102294921875,
+        0.047607421875,
+        -0.026611328125,
+        0.014892578125,
+        -0.00830078125,
+    ],
+    [
+        -0.0291748046875,
+        0.029296875,
+        -0.0517578125,
+        0.089111328125,
+        -0.16650390625,
+        0.465087890625,
+        0.77978515625,
+        -0.2003173828125,
+        0.1015625,
+        -0.0582275390625,
+        0.0330810546875,
+        -0.0189208984375,
+    ],
+    [
+        -0.0189208984375,
+        0.0330810546875,
+        -0.0582275390625,
+        0.1015625,
+        -0.2003173828125,
+        0.77978515625,
+        0.465087890625,
+        -0.16650390625,
+        0.089111328125,
+        -0.0517578125,
+        0.029296875,
+        -0.0291748046875,
+    ],
+    [
+        -0.00830078125,
+        0.014892578125,
+        -0.026611328125,
+        0.047607421875,
+        -0.102294921875,
+        0.97216796875,
+        0.1373291015625,
+        -0.0594482421875,
+        0.033203125,
+        -0.0196533203125,
+        0.010986328125,
+        0.001708984375,
+    ],
+];
+
+pub(crate) fn true_peak_linear(samples: &[f32]) -> f64 {
+    let mut peak = samples
+        .iter()
+        .map(|sample| f64::from(sample.abs()))
+        .fold(0.0, f64::max);
+    for frame in 0..samples.len().saturating_add(11) {
+        for phase in TRUE_PEAK_FIR {
+            let value = phase
+                .iter()
+                .enumerate()
+                .filter_map(|(tap, coefficient)| {
+                    frame
+                        .checked_sub(tap)
+                        .and_then(|index| samples.get(index))
+                        .map(|sample| coefficient * f64::from(*sample))
+                })
+                .sum::<f64>()
+                .abs();
+            peak = peak.max(value);
+        }
+    }
+    peak
+}
+
+/// Measure the supported file-based EBU Mode surface in one pass.
+pub fn measure_ebu_mode(
+    channels: &[Vec<f32>],
+    sample_rate_hz: u32,
+    channel_roles: Option<&[ChannelRole]>,
+) -> Result<EbuModeMeasurement, String> {
+    if sample_rate_hz != 48_000 {
+        return Err("true-peak conformance is currently validated only at 48000 Hz".into());
+    }
+    let roles = match channel_roles {
+        Some(roles) => roles.to_vec(),
+        None => default_channel_roles(channels.len())?,
+    };
+    let power = weighted_power(channels, sample_rate_hz, &roles)?;
+    let true_peak = channels
+        .iter()
+        .map(|channel| true_peak_linear(channel))
+        .fold(0.0, f64::max);
+    Ok(EbuModeMeasurement {
+        integrated_lufs: integrated_loudness_with_roles(channels, sample_rate_hz, &roles)?,
+        maximum_momentary_lufs: maximum_window_loudness(
+            &power,
+            (0.4 * f64::from(sample_rate_hz)).round() as usize,
+        ),
+        maximum_short_term_lufs: maximum_window_loudness(
+            &power,
+            (3.0 * f64::from(sample_rate_hz)).round() as usize,
+        ),
+        loudness_range_lu: loudness_range(&power, sample_rate_hz),
+        maximum_true_peak_dbtp: (true_peak > 0.0).then(|| 20.0 * true_peak.log10()),
+        sample_rate_hz,
+        channel_roles: roles,
+        authority: "supported EBU minimum-requirement measurement; not certification, hearing safety, efficacy, or accuracy outside the tested surface",
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::TAU;
+
+    fn stereo_tone(level_dbfs: f64, seconds: f64) -> Vec<Vec<f32>> {
+        let frames = (48_000.0 * seconds).round() as usize;
+        let amplitude = 10.0_f64.powf(level_dbfs / 20.0);
+        let tone: Vec<f32> = (0..frames)
+            .map(|frame| (amplitude * (TAU * 1_000.0 * frame as f64 / 48_000.0).sin()) as f32)
+            .collect();
+        vec![tone.clone(), tone]
+    }
+
+    #[test]
+    fn profiles_cover_declared_rate_families() {
+        for rate in [44_100, 48_000, 88_200, 96_000, 192_000] {
+            let profile = audio_rate_profile(rate).unwrap();
+            assert_eq!(profile.sample_rate_hz, rate);
+            assert_eq!(
+                profile.interpolated_rate_hz,
+                rate * profile.true_peak_oversampling_factor
+            );
+        }
+        assert!(
+            audio_rate_profile(32_000)
+                .unwrap_err()
+                .contains("unsupported")
+        );
+    }
+
+    #[test]
+    fn meter_exposes_file_based_measures_and_bounds() {
+        let mut channels = stereo_tone(-20.0, 4.0);
+        let quieter = stereo_tone(-30.0, 4.0);
+        for (channel, suffix) in channels.iter_mut().zip(quieter) {
+            channel.extend(suffix);
+        }
+        let result = measure_ebu_mode(&channels, 48_000, None).unwrap();
+        assert!((result.maximum_momentary_lufs.unwrap() + 20.0).abs() < 0.1);
+        assert!((result.maximum_short_term_lufs.unwrap() + 20.0).abs() < 0.1);
+        assert!((result.loudness_range_lu.unwrap() - 10.0).abs() <= 1.0);
+        assert!(result.integrated_lufs.is_some());
+        assert!(result.maximum_true_peak_dbtp.is_some());
+        assert!(result.authority.contains("not certification"));
+        assert!(measure_ebu_mode(&channels, 96_000, None).is_err());
+    }
+
+    #[test]
+    fn layouts_and_invalid_inputs_fail_closed() {
+        assert_eq!(default_channel_roles(1).unwrap(), vec![ChannelRole::Centre]);
+        assert_eq!(default_channel_roles(5).unwrap().len(), 5);
+        assert_eq!(
+            default_channel_roles(6).unwrap()[3],
+            ChannelRole::LowFrequencyEffects
+        );
+        assert!(default_channel_roles(4).is_err());
+        assert!(measure_ebu_mode(&[], 48_000, None).is_err());
+        assert!(filter_coefficients(0).is_err());
+        assert_eq!(integrated_loudness(&[vec![0.0; 10]], 48_000), None);
+    }
+}

@@ -26,10 +26,15 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from fluctara.audio.conformance import (
+    four_phase_true_peak_estimate,
+    integrated_loudness,
+)
+
 FloatArray = npt.NDArray[np.float64]
 
 QUALITY_REPORT_SCHEMA = "fluctara.audio-quality-report.v2"
-QUALITY_ALGORITHM = "fluctara-aqk-bs1770-5-v1"
+QUALITY_ALGORITHM = "fluctara-aqk-bs1770-5-v2"
 
 
 @dataclass(frozen=True)
@@ -317,146 +322,6 @@ class AudioQualityViolation(RuntimeError):
     """Raised when a programme fails its versioned quality contract."""
 
 
-_TRUE_PEAK_FIR = np.array(
-    [
-        [
-            0.001708984375,
-            0.010986328125,
-            -0.0196533203125,
-            0.033203125,
-            -0.0594482421875,
-            0.1373291015625,
-            0.97216796875,
-            -0.102294921875,
-            0.047607421875,
-            -0.026611328125,
-            0.014892578125,
-            -0.00830078125,
-        ],
-        [
-            -0.0291748046875,
-            0.029296875,
-            -0.0517578125,
-            0.089111328125,
-            -0.16650390625,
-            0.465087890625,
-            0.77978515625,
-            -0.2003173828125,
-            0.1015625,
-            -0.0582275390625,
-            0.0330810546875,
-            -0.0189208984375,
-        ],
-        [
-            -0.0189208984375,
-            0.0330810546875,
-            -0.0582275390625,
-            0.1015625,
-            -0.2003173828125,
-            0.77978515625,
-            0.465087890625,
-            -0.16650390625,
-            0.089111328125,
-            -0.0517578125,
-            0.029296875,
-            -0.0291748046875,
-        ],
-        [
-            -0.00830078125,
-            0.014892578125,
-            -0.026611328125,
-            0.047607421875,
-            -0.102294921875,
-            0.97216796875,
-            0.1373291015625,
-            -0.0594482421875,
-            0.033203125,
-            -0.0196533203125,
-            0.010986328125,
-            0.001708984375,
-        ],
-    ],
-    dtype=np.float64,
-)
-
-
-def _biquad_coefficients(sample_rate: int, *, high_shelf: bool) -> tuple[float, ...]:
-    if high_shelf:
-        gain_db = 3.99984385397
-        frequency_hz = 1_681.974450955533
-        q = 0.7071752369554196
-        amplitude = 10.0 ** (gain_db / 40.0)
-        omega = 2.0 * math.pi * frequency_hz / sample_rate
-        cosine = math.cos(omega)
-        alpha = math.sin(omega) / (2.0 * q)
-        root = 2.0 * math.sqrt(amplitude) * alpha
-        a0 = (amplitude + 1.0) - (amplitude - 1.0) * cosine + root
-        return (
-            amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine + root) / a0,
-            -2.0 * amplitude * ((amplitude - 1.0) + (amplitude + 1.0) * cosine) / a0,
-            amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine - root) / a0,
-            2.0 * ((amplitude - 1.0) - (amplitude + 1.0) * cosine) / a0,
-            ((amplitude + 1.0) - (amplitude - 1.0) * cosine - root) / a0,
-        )
-    frequency_hz = 38.13547087602444
-    q = 0.5003270373238773
-    omega = 2.0 * math.pi * frequency_hz / sample_rate
-    cosine = math.cos(omega)
-    alpha = math.sin(omega) / (2.0 * q)
-    a0 = 1.0 + alpha
-    return (
-        (1.0 + cosine) / (2.0 * a0),
-        -(1.0 + cosine) / a0,
-        (1.0 + cosine) / (2.0 * a0),
-        -2.0 * cosine / a0,
-        (1.0 - alpha) / a0,
-    )
-
-
-def _biquad(samples: FloatArray, coefficients: tuple[float, ...]) -> FloatArray:
-    b0, b1, b2, a1, a2 = coefficients
-    output = np.empty_like(samples)
-    x1 = x2 = y1 = y2 = 0.0
-    for index, x0 in enumerate(samples):
-        y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
-        output[index] = y0
-        x2, x1, y2, y1 = x1, float(x0), y1, y0
-    return output
-
-
-def _integrated_loudness(samples: FloatArray, sample_rate: int) -> float | None:
-    if samples.shape[1] > 2:
-        return None
-    block = max(1, round(0.4 * sample_rate))
-    hop = max(1, round(0.1 * sample_rate))
-    if samples.shape[0] < block:
-        return None
-    weighted = []
-    for channel in samples.T:
-        shelf = _biquad(channel, _biquad_coefficients(sample_rate, high_shelf=True))
-        weighted.append(_biquad(shelf, _biquad_coefficients(sample_rate, high_shelf=False)))
-    energies = []
-    for start in range(0, samples.shape[0] - block + 1, hop):
-        energy = sum(
-            float(np.mean(np.square(channel[start : start + block]))) for channel in weighted
-        )
-        if energy > 0.0 and -0.691 + 10.0 * math.log10(energy) >= -70.0:
-            energies.append(energy)
-    if not energies:
-        return None
-    relative_gate = -0.691 + 10.0 * math.log10(float(np.mean(energies))) - 10.0
-    gated = [energy for energy in energies if -0.691 + 10.0 * math.log10(energy) >= relative_gate]
-    return -0.691 + 10.0 * math.log10(float(np.mean(gated))) if gated else None
-
-
-def _true_peak_linear(samples: FloatArray) -> float:
-    peak = float(np.max(np.abs(samples))) if samples.size else 0.0
-    for channel in samples.T:
-        for phase in _TRUE_PEAK_FIR:
-            peak = max(peak, float(np.max(np.abs(np.convolve(channel, phase)))))
-    return peak
-
-
 def _spectral_observation(samples: FloatArray, config: QualityConfig) -> dict[str, Any]:
     window_frames = config.spectral_window_frames
     mono = np.mean(samples, axis=1)
@@ -577,9 +442,13 @@ def analyze_pcm(
         observe_channel(samples[:, index], f"channel_{index}") for index in range(samples.shape[1])
     ]
     sample_peak = max(channel.sample_peak for channel in channels)
-    true_peak = _true_peak_linear(samples)
+    true_peak = four_phase_true_peak_estimate(samples)
     true_peak_dbtp = 20.0 * math.log10(true_peak) if true_peak > 0.0 else None
-    loudness = _integrated_loudness(samples, config.sample_rate_hz)
+    loudness = (
+        integrated_loudness(samples, config.sample_rate_hz)
+        if samples.shape[1] in {1, 2, 5, 6}
+        else None
+    )
     silence_fraction = float(np.mean(np.abs(samples) <= config.silence_threshold_linear))
     channel_pairs = [
         _channel_pair(
@@ -666,10 +535,14 @@ def analyze_pcm(
             "objective signal-quality evidence; not audibility, therapeutic efficacy, "
             "or unchanged-impact evidence"
         ),
-        "standards_conformance": ("not claimed until the current EBU Loudness Test Set passes"),
+        "standards_conformance": (
+            "applicable EBU Loudness Test Set v5.0 file-based minimum-requirement "
+            "vectors passed at 48 kHz; bounded implementation evidence, not certification "
+            "or accuracy beyond the tested surface"
+        ),
         "loudness_method": (
-            "BS.1770-5-grounded K-weighted 400 ms absolute/relative gate; "
-            "equally weighted mono/stereo only"
+            "BS.1770-5 K-weighted 400 ms absolute/relative gate with declared mono, "
+            "stereo, 5.0, or 5.1 channel roles; unavailable for undeclared layouts"
         ),
         "true_peak_method": (
             "ITU-R BS.1770-5 Annex 2 four-phase FIR at 192 kHz"

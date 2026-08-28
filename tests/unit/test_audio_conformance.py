@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+"""Tests for file-based EBU Mode measurements."""
+
+import numpy as np
+import pytest
+
+from fluctara.audio.conformance import (
+    ChannelRole,
+    default_channel_roles,
+    four_phase_true_peak_estimate,
+    integrated_loudness,
+    loudness_range,
+    maximum_momentary_loudness,
+    maximum_short_term_loudness,
+    measure_ebu_mode,
+    true_peak_linear,
+)
+
+
+def _stereo_tone(level_dbfs: float, seconds: float, sample_rate: int = 48_000) -> np.ndarray:
+    time = np.arange(round(seconds * sample_rate), dtype=np.float64) / sample_rate
+    tone = 10.0 ** (level_dbfs / 20.0) * np.sin(2.0 * np.pi * 1_000.0 * time)
+    return np.column_stack((tone, tone))
+
+
+def test_file_meter_exposes_integrated_momentary_short_term_and_range() -> None:
+    samples = np.concatenate((_stereo_tone(-20.0, 4.0), _stereo_tone(-30.0, 4.0)))
+    result = measure_ebu_mode(samples, 48_000)
+    assert result.integrated_lufs is not None
+    assert result.maximum_momentary_lufs == pytest.approx(-20.0, abs=0.1)
+    assert result.maximum_short_term_lufs == pytest.approx(-20.0, abs=0.1)
+    assert result.loudness_range_lu == pytest.approx(10.0, abs=1.0)
+    assert result.maximum_true_peak_dbtp is not None
+    assert "not certification" in result.authority
+    assert maximum_momentary_loudness(samples, 48_000) == pytest.approx(-20.0, abs=0.1)
+    assert maximum_short_term_loudness(samples, 48_000) == pytest.approx(-20.0, abs=0.1)
+
+
+def test_channel_roles_are_explicit_and_lfe_is_not_counted() -> None:
+    stereo = _stereo_tone(-23.0, 1.0)
+    with_lfe = np.column_stack((stereo, stereo[:, 0], np.ones(stereo.shape[0]), stereo[:, 1]))
+    roles = (
+        ChannelRole.LEFT,
+        ChannelRole.RIGHT,
+        ChannelRole.CENTRE,
+        ChannelRole.LOW_FREQUENCY_EFFECTS,
+        ChannelRole.LEFT_SURROUND,
+    )
+    assert integrated_loudness(with_lfe, 48_000, roles) is not None
+    assert default_channel_roles(5)[-1] is ChannelRole.RIGHT_SURROUND
+    assert default_channel_roles(6)[3] is ChannelRole.LOW_FREQUENCY_EFFECTS
+    with pytest.raises(ValueError, match="roles are required"):
+        default_channel_roles(4)
+    with pytest.raises(ValueError, match="one channel role"):
+        integrated_loudness(stereo, 48_000, [ChannelRole.LEFT])
+
+
+def test_silence_short_files_and_invalid_inputs_fail_closed() -> None:
+    silence = np.zeros((1_000, 2), dtype=np.float64)
+    assert integrated_loudness(silence, 48_000) is None
+    assert loudness_range(silence, 48_000) is None
+    result = measure_ebu_mode(silence, 48_000)
+    assert result.integrated_lufs is None
+    assert result.maximum_momentary_lufs is None
+    assert result.maximum_short_term_lufs is None
+    assert result.loudness_range_lu is None
+    assert result.maximum_true_peak_dbtp is None
+    with pytest.raises(ValueError, match="frame-by-channel"):
+        integrated_loudness(np.zeros(10), 48_000)
+    invalid = np.zeros((10, 1))
+    invalid[0, 0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        integrated_loudness(invalid, 48_000)
+    with pytest.raises(ValueError, match="positive"):
+        integrated_loudness(np.zeros((10, 1)), 0)
+
+
+def test_true_peak_support_remains_bounded_to_validated_rate() -> None:
+    samples = _stereo_tone(-6.0, 0.1)
+    assert true_peak_linear(samples, 48_000) > 0.0
+    with pytest.raises(ValueError, match="only at 48000"):
+        true_peak_linear(samples, 96_000)
+    with pytest.raises(ValueError, match="frame-by-channel"):
+        four_phase_true_peak_estimate(np.zeros(10))
+    invalid = np.zeros((10, 1))
+    invalid[0, 0] = np.inf
+    with pytest.raises(ValueError, match="finite"):
+        four_phase_true_peak_estimate(invalid)

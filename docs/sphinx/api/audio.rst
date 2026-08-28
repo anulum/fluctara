@@ -181,6 +181,23 @@ Schema and Fixture
 Python API
 ----------
 
+EBU Mode Loudness and Rate Profiles
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The file-based EBU Mode surface reports integrated, maximum momentary,
+maximum short-term and loudness-range observations with explicit channel
+roles. True-peak conformance is deliberately fail-closed outside the validated
+48 kHz profile. The supported 44.1, 48, 88.2, 96 and 192 kHz native rate
+profiles do not imply that the 48 kHz EBU corpus validates every rate family.
+The referenced test sequences are © EBU; FLUCTARA does not distribute the
+licensed corpus.
+
+.. automodule:: fluctara.audio.conformance
+   :members:
+
+.. automodule:: fluctara.audio.rate_profiles
+   :members:
+
 Local Bring-your-own-track Analysis
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

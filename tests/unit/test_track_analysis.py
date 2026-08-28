@@ -137,7 +137,7 @@ def test_supported_encodings_use_the_real_quality_kernel(
     )
     assert report["source"]["encoding"] == encoding
     assert report["source"]["channels"] == (1 if mono else 2)
-    assert report["metrics"]["quality_algorithm"] == "fluctara-aqk-bs1770-5-v1"
+    assert report["metrics"]["quality_algorithm"] == "fluctara-aqk-bs1770-5-v2"
     Draft202012Validator(json.loads(SCHEMA_PATH.read_text())).validate(report)
 
 

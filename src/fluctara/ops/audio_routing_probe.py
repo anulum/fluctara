@@ -23,7 +23,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-import soundfile as sf  # type: ignore[import-untyped] # upstream package lacks py.typed
+import soundfile as sf
 from pydantic import ValidationError
 
 from fluctara.audio.routing_measurement import build_probe_signal, build_routing_receipt

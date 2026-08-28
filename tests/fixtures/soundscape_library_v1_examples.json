@@ -1,6 +1,6 @@
 {
   "build_example": {
-    "archive_sha256": "c69e7b0974d2c7cb2f2df15a92f424ac227b09ce29a5c7b7304f6311ac16b798",
+    "archive_sha256": "c43f310d8fcc9c298e90bbfb9b1212cbd20705c5943b149be3d75d6f98d7bb46",
     "carrier_integrity_status": "not_assessed_standalone_asset",
     "codec_ids": [
       "wav_pcm_s16le",
@@ -8,16 +8,16 @@
       "wav_ieee_float32le"
     ],
     "manifest_sha256": "a469c3d0529f2fd4fdf4993d799cd5f0d4bd04f96488f2365fa001b4eb08dcab",
-    "passport_sha256": "fb50f4af4909afce46ec3119857b87c70ecd0ef0cd55e2dcbfe9b9dcd4ef6ef8",
+    "passport_sha256": "8eb10bb8037860bdf31119e040ac69f23081b9c00e560a6f2a2e91c5025bfcc0",
     "quality_audio_sha256": "588bb0980c639a8ab55fc707ad923dcf93407e422a8ed2738bae181b6bcc0d2b",
-    "quality_configuration_sha256": "8af01d7467393acc20bed89bf6f5fbb1fdd564ad705e9bdf909be70bcd9f511a",
+    "quality_configuration_sha256": "b311778e1c3f41f33f67ec9da91f90682806a5a50e31237e8fa592386b5de4d7",
     "quality_observations": {
       "high_band_fraction": 0.00607520260116248,
-      "integrated_lufs": -20.00894101219361,
+      "integrated_lufs": -19.7108670706652,
       "spectral_centroid_hz": 176.1634183263215,
       "true_peak_dbtp": -5.298233695491853
     },
-    "quality_receipt_sha256": "29e440bc2c0240ed7950d4a4f7123dd2a94b55837e592d57e3dd93b5a7009106",
+    "quality_receipt_sha256": "a77228a54c2fcf1796debc956fd9cb1f65d6ede6ed3250ccaaa3bff4c99173de",
     "repetition": {
       "authority": "exact_one_second_pcm_block_identity_only_not_audible_repetition",
       "block_frames": 8000,

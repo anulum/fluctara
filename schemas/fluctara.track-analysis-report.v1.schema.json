@@ -73,9 +73,9 @@
         "quality_configuration_sha256"
       ],
       "properties": {
-        "quality_algorithm": {"const": "fluctara-aqk-bs1770-5-v1"},
+        "quality_algorithm": {"const": "fluctara-aqk-bs1770-5-v2"},
         "standards_conformance": {
-          "const": "not claimed until the current EBU Loudness Test Set passes"
+          "const": "applicable EBU Loudness Test Set v5.0 file-based minimum-requirement vectors passed at 48 kHz; bounded implementation evidence, not certification or accuracy beyond the tested surface"
         },
         "loudness_method": {"type": "string", "minLength": 1},
         "true_peak_method": {"type": "string", "minLength": 1},

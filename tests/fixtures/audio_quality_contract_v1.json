@@ -50,7 +50,7 @@
     "sample_peak_max": 1.0
   },
   "quality_kernel_v2_fixture": {
-    "algorithm": "fluctara-aqk-bs1770-5-v1",
+    "algorithm": "fluctara-aqk-bs1770-5-v2",
     "amplitude_linear": 0.1,
     "audio_sha256": "c510951aaca610c3863aca4f5dc77f010f1786a79929deb934cb501646e23ea4",
     "channels": 2,
@@ -60,7 +60,7 @@
       1013.0
     ],
     "interpretation": "Cross-runtime deterministic regression vector, not an independent ITU conformance vector.",
-    "native_integrated_lufs": -20.2445391304008,
+    "native_integrated_lufs": -19.981895653855165,
     "native_spectral_centroid_hz": 1005.0000000140657,
     "native_true_peak_dbtp": -19.991151250685125,
     "sample_rate_hz": 48000,
@@ -79,7 +79,7 @@
   "standards": [
     {
       "id": "ITU-R-BS.1770-5",
-      "scope": "K-weighting, 400 ms gated integrated loudness and Annex 2 four-phase true-peak foundation; independent conformance vectors remain required before a standards-compliance claim"
+      "scope": "K-weighting, 400 ms gated integrated loudness and Annex 2 four-phase true-peak foundation; applicable EBU Loudness Test Set v5.0 file-based minimum-requirement vectors passed at 48 kHz, without implying certification or accuracy beyond the tested surface"
     },
     {
       "id": "EBU-R128",

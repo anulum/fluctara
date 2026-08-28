@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.audio import synthesizer
+from fluctara.audio.conformance import measure_ebu_mode
 from fluctara.audio.quality import (
     QualityConfig,
     analyze_pcm,
@@ -186,3 +187,29 @@ def test_native_and_numpy_quality_kernels_share_v2_metrics() -> None:
     )
     native_plan = json.loads(rust.py_plan_audio_mastering(json.dumps(native_report), -14.0, -1.0))
     assert native_plan["phase_and_channel_transform"] == "none; uniform gain only"
+
+
+def test_native_and_numpy_file_meters_share_ebu_mode_measures() -> None:
+    rust = pytest.importorskip("fluctara_engine")
+    sample_rate = 48_000
+    time = np.arange(sample_rate * 4, dtype=np.float64) / sample_rate
+    tone = 0.1 * np.sin(2.0 * np.pi * 1_000.0 * time)
+    samples = np.column_stack((tone, tone))
+    python_measurement = measure_ebu_mode(samples, sample_rate)
+    native_measurement = json.loads(
+        rust.py_measure_ebu_mode(samples.T.astype(np.float32).tolist(), sample_rate)
+    )
+    assert native_measurement["channel_roles"] == ["left", "right"]
+    for metric in (
+        "integrated_lufs",
+        "maximum_momentary_lufs",
+        "maximum_short_term_lufs",
+        "loudness_range_lu",
+        "maximum_true_peak_dbtp",
+    ):
+        expected = getattr(python_measurement, metric)
+        observed = native_measurement[metric]
+        if expected is None:
+            assert observed is None
+        else:
+            assert observed == pytest.approx(expected, abs=2.0e-6)

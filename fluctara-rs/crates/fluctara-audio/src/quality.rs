@@ -15,11 +15,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::f64::consts::TAU;
 
+use crate::ebu::{integrated_loudness, true_peak_linear};
+
 /// Versioned contract emitted by the deterministic quality kernel.
 pub const QUALITY_REPORT_SCHEMA: &str = "fluctara.audio-quality-report.v2";
 /// Algorithm bundle identifier. Changing a filter, window, unit, or threshold
 /// interpretation requires a new identifier even when the JSON shape is stable.
-pub const QUALITY_ALGORITHM: &str = "fluctara-aqk-bs1770-5-v1";
+pub const QUALITY_ALGORITHM: &str = "fluctara-aqk-bs1770-5-v2";
 
 /// Whole-channel sample-domain facts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -412,210 +414,6 @@ fn configuration_sha256(config: &QualityConfig) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-#[derive(Clone, Copy)]
-struct Biquad {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-}
-
-impl Biquad {
-    fn high_shelf(sample_rate: u32) -> Self {
-        let gain_db = 3.999_843_853_97;
-        let frequency_hz = 1_681.974_450_955_533;
-        let q = 0.707_175_236_955_419_6;
-        let a = 10.0_f64.powf(gain_db / 40.0);
-        let omega = TAU * frequency_hz / f64::from(sample_rate);
-        let cosine = omega.cos();
-        let alpha = omega.sin() / (2.0 * q);
-        let root_a_alpha = 2.0 * a.sqrt() * alpha;
-        let a0 = (a + 1.0) - (a - 1.0) * cosine + root_a_alpha;
-        Self {
-            b0: a * ((a + 1.0) + (a - 1.0) * cosine + root_a_alpha) / a0,
-            b1: -2.0 * a * ((a - 1.0) + (a + 1.0) * cosine) / a0,
-            b2: a * ((a + 1.0) + (a - 1.0) * cosine - root_a_alpha) / a0,
-            a1: 2.0 * ((a - 1.0) - (a + 1.0) * cosine) / a0,
-            a2: ((a + 1.0) - (a - 1.0) * cosine - root_a_alpha) / a0,
-        }
-    }
-
-    fn high_pass(sample_rate: u32) -> Self {
-        let frequency_hz = 38.135_470_876_024_44;
-        let q = 0.500_327_037_323_877_3;
-        let omega = TAU * frequency_hz / f64::from(sample_rate);
-        let cosine = omega.cos();
-        let alpha = omega.sin() / (2.0 * q);
-        let a0 = 1.0 + alpha;
-        Self {
-            b0: (1.0 + cosine) / (2.0 * a0),
-            b1: -(1.0 + cosine) / a0,
-            b2: (1.0 + cosine) / (2.0 * a0),
-            a1: -2.0 * cosine / a0,
-            a2: (1.0 - alpha) / a0,
-        }
-    }
-
-    fn process(self, samples: &[f32]) -> Vec<f64> {
-        let mut output = Vec::with_capacity(samples.len());
-        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
-        for &sample in samples {
-            let x0 = f64::from(sample);
-            let y0 = self.b0 * x0 + self.b1 * x1 + self.b2 * x2 - self.a1 * y1 - self.a2 * y2;
-            output.push(y0);
-            x2 = x1;
-            x1 = x0;
-            y2 = y1;
-            y1 = y0;
-        }
-        output
-    }
-}
-
-fn k_weight(samples: &[f32], sample_rate: u32) -> Vec<f64> {
-    let shelf = Biquad::high_shelf(sample_rate).process(samples);
-    let shelf_f32: Vec<f32> = shelf.iter().map(|&sample| sample as f32).collect();
-    Biquad::high_pass(sample_rate).process(&shelf_f32)
-}
-
-/// ITU-R BS.1770-style K-weighted 400 ms blocks with absolute and relative
-/// gating. This implementation supports equally weighted mono/stereo routes;
-/// surround channel weights require an explicit future channel-layout contract.
-fn integrated_loudness(channels: &[Vec<f32>], sample_rate: u32) -> Option<f64> {
-    if channels.is_empty() || channels.len() > 2 {
-        return None;
-    }
-    let block = ((0.4 * f64::from(sample_rate)).round() as usize).max(1);
-    let hop = ((0.1 * f64::from(sample_rate)).round() as usize).max(1);
-    let frames = channels[0].len();
-    if frames < block {
-        return None;
-    }
-    let weighted: Vec<Vec<f64>> = channels
-        .iter()
-        .map(|channel| k_weight(channel, sample_rate))
-        .collect();
-    let mut energies = Vec::new();
-    for start in (0..=frames - block).step_by(hop) {
-        let energy = weighted
-            .iter()
-            .map(|channel| {
-                channel[start..start + block]
-                    .iter()
-                    .map(|sample| sample * sample)
-                    .sum::<f64>()
-                    / block as f64
-            })
-            .sum::<f64>();
-        if energy > 0.0 {
-            energies.push(energy);
-        }
-    }
-    let absolute: Vec<f64> = energies
-        .into_iter()
-        .filter(|energy| -0.691 + 10.0 * energy.log10() >= -70.0)
-        .collect();
-    if absolute.is_empty() {
-        return None;
-    }
-    let ungated_energy = absolute.iter().sum::<f64>() / absolute.len() as f64;
-    let relative_gate = -0.691 + 10.0 * ungated_energy.log10() - 10.0;
-    let gated: Vec<f64> = absolute
-        .into_iter()
-        .filter(|energy| -0.691 + 10.0 * energy.log10() >= relative_gate)
-        .collect();
-    (!gated.is_empty()).then(|| {
-        let energy = gated.iter().sum::<f64>() / gated.len() as f64;
-        -0.691 + 10.0 * energy.log10()
-    })
-}
-
-// Four polyphase FIR banks from ITU-R BS.1770 Annex 2. The fixed coefficients
-// make inter-sample peak decisions reproducible across hosts.
-const TRUE_PEAK_FIR: [[f64; 12]; 4] = [
-    [
-        0.001708984375,
-        0.010986328125,
-        -0.0196533203125,
-        0.033203125,
-        -0.0594482421875,
-        0.1373291015625,
-        0.97216796875,
-        -0.102294921875,
-        0.047607421875,
-        -0.026611328125,
-        0.014892578125,
-        -0.00830078125,
-    ],
-    [
-        -0.0291748046875,
-        0.029296875,
-        -0.0517578125,
-        0.089111328125,
-        -0.16650390625,
-        0.465087890625,
-        0.77978515625,
-        -0.2003173828125,
-        0.1015625,
-        -0.0582275390625,
-        0.0330810546875,
-        -0.0189208984375,
-    ],
-    [
-        -0.0189208984375,
-        0.0330810546875,
-        -0.0582275390625,
-        0.1015625,
-        -0.2003173828125,
-        0.77978515625,
-        0.465087890625,
-        -0.16650390625,
-        0.089111328125,
-        -0.0517578125,
-        0.029296875,
-        -0.0291748046875,
-    ],
-    [
-        -0.00830078125,
-        0.014892578125,
-        -0.026611328125,
-        0.047607421875,
-        -0.102294921875,
-        0.97216796875,
-        0.1373291015625,
-        -0.0594482421875,
-        0.033203125,
-        -0.0196533203125,
-        0.010986328125,
-        0.001708984375,
-    ],
-];
-
-fn true_peak_linear(samples: &[f32]) -> f64 {
-    let mut peak = samples
-        .iter()
-        .map(|sample| f64::from(sample.abs()))
-        .fold(0.0, f64::max);
-    for frame in 0..samples.len().saturating_add(11) {
-        for phase in TRUE_PEAK_FIR {
-            let value = phase
-                .iter()
-                .enumerate()
-                .filter_map(|(tap, coefficient)| {
-                    frame
-                        .checked_sub(tap)
-                        .and_then(|index| samples.get(index))
-                        .map(|sample| coefficient * f64::from(*sample))
-                })
-                .sum::<f64>()
-                .abs();
-            peak = peak.max(value);
-        }
-    }
-    peak
-}
-
 fn fft_power(
     samples: &[f32],
     window_frames: usize,
@@ -988,8 +786,8 @@ pub fn analyze_quality(
         schema_version: QUALITY_REPORT_SCHEMA.into(),
         algorithm: QUALITY_ALGORITHM.into(),
         authority: "objective signal-quality evidence; not audibility, therapeutic efficacy, or unchanged-impact evidence".into(),
-        standards_conformance: "not claimed until the current EBU Loudness Test Set passes".into(),
-        loudness_method: "BS.1770-5-grounded K-weighted 400 ms absolute/relative gate; equally weighted mono/stereo only".into(),
+        standards_conformance: "applicable EBU Loudness Test Set v5.0 file-based minimum-requirement vectors passed at 48 kHz; bounded implementation evidence, not certification or accuracy beyond the tested surface".into(),
+        loudness_method: "BS.1770-5 K-weighted 400 ms absolute/relative gate with declared mono, stereo, 5.0, or 5.1 channel roles; unavailable for undeclared layouts".into(),
         true_peak_method: if config.sample_rate_hz == 48_000 {
             "ITU-R BS.1770-5 Annex 2 four-phase FIR at 192 kHz"
         } else {
@@ -1309,7 +1107,11 @@ mod tests {
         assert_eq!(report.channel_observations.len(), 4);
         assert_eq!(report.channel_pair_observations.len(), 6);
         assert_eq!(report.integrated_lufs, None);
-        assert!(report.loudness_method.contains("mono/stereo only"));
+        assert!(
+            report
+                .loudness_method
+                .contains("unavailable for undeclared layouts")
+        );
         assert!(
             report
                 .channel_pair_observations

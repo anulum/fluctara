@@ -42,6 +42,8 @@ pub mod binaural;
 pub mod chaos;
 #[cfg(feature = "native")]
 pub mod cymatics;
+/// File-based EBU Mode measurements and declared native-rate profiles.
+pub mod ebu;
 /// Bounded decoded-PCM fingerprints for similarity triage.
 pub mod fingerprint;
 #[cfg(feature = "native")]
@@ -63,6 +65,10 @@ pub mod webxr;
 
 pub use binaural::BinauralGenerator;
 pub use chaos::{AttractorType, ChaosEngine, ChaosPoint};
+pub use ebu::{
+    AudioRateProfile, ChannelRole, EbuModeMeasurement, audio_rate_profile, default_channel_roles,
+    measure_ebu_mode,
+};
 pub use fingerprint::{
     AUDIO_FINGERPRINT_ALGORITHM, FINGERPRINT_BANDS, FINGERPRINT_SAMPLE_RATE_HZ,
     FINGERPRINT_SEGMENTS, FINGERPRINT_WINDOW_FRAMES, audio_fingerprint, fingerprint_similarity,

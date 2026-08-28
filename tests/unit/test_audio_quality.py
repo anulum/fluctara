@@ -79,7 +79,7 @@ def test_v2_report_is_deterministic_hash_bound_and_unit_explicit() -> None:
     second = analyze_pcm(samples, config, boundaries=[24_000])
     assert first == second
     assert first["schema_version"] == "fluctara.audio-quality-report.v2"
-    assert first["algorithm"] == "fluctara-aqk-bs1770-5-v1"
+    assert first["algorithm"] == "fluctara-aqk-bs1770-5-v2"
     assert len(first["audio_sha256"]) == 64
     assert len(first["configuration_sha256"]) == 64
     assert len(first["receipt_sha256"]) == 64
@@ -142,7 +142,7 @@ def test_multichannel_quality_keeps_every_route_and_pair_visible() -> None:
     assert len(report["channel_observations"]) == 4
     assert len(report["channel_pair_observations"]) == 6
     assert report["integrated_lufs"] is None
-    assert "mono/stereo only" in report["loudness_method"]
+    assert "declared mono, stereo, 5.0, or 5.1" in report["loudness_method"]
     assert any(pair["polarity_warning"] for pair in report["channel_pair_observations"])
     assert report["passed"]
 

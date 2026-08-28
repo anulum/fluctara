@@ -536,6 +536,23 @@ fn py_analyze_audio_quality(
     })
 }
 
+/// Measure the supported file-based EBU Mode surface over planar PCM.
+#[pyfunction]
+fn py_measure_ebu_mode(
+    py: Python<'_>,
+    channels: Vec<Vec<f32>>,
+    sample_rate_hz: u32,
+) -> PyResult<String> {
+    let measurement = py
+        .detach(|| fluctara_audio::measure_ebu_mode(&channels, sample_rate_hz, None))
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&measurement).map_err(|error| {
+        PyValueError::new_err(format!(
+            "EBU Mode measurement serialization failed: {error}"
+        ))
+    })
+}
+
 /// Compare an aligned decoded codec round-trip with its planar PCM reference.
 #[pyfunction]
 fn py_observe_codec_survival(
@@ -621,6 +638,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_linear_predict, m)?)?;
     m.add_function(wrap_pyfunction!(py_std_dev, m)?)?;
     m.add_function(wrap_pyfunction!(py_analyze_audio_quality, m)?)?;
+    m.add_function(wrap_pyfunction!(py_measure_ebu_mode, m)?)?;
     m.add_function(wrap_pyfunction!(py_observe_codec_survival, m)?)?;
     m.add_function(wrap_pyfunction!(py_plan_audio_mastering, m)?)?;
     m.add_function(wrap_pyfunction!(py_audio_fingerprint, m)?)?;

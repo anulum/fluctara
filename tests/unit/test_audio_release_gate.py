@@ -40,7 +40,7 @@ from fluctara.audio.synthesizer import stereo_to_wav_bytes
 
 _APPROVED_SOURCE_SHA256 = "e02ca4d9e83d35c2811b73fb6de5744c308bc0fdd4d5483bb0ebffaf1eac9b11"
 _APPROVED_AUDIO_SHA256 = "c3715826fac8b18dc7d284b1e09bf32cf4832f36dad1a4d509e0454d2853723c"
-_APPROVED_CONFIGURATION_SHA256 = "1b81b1c21fce38ac8b25103bb76621aaa92c21509b49f3679355a1c725d7396d"
+_APPROVED_CONFIGURATION_SHA256 = "a35b6f83a82c7f3302b2b9943b036e4331b9d1a878b92c80a717f6206b783065"
 
 
 def _master(amplitude: float = 0.1) -> bytes:
@@ -108,7 +108,7 @@ def test_approved_master_reproduces_exact_candidate_receipt() -> None:
         "sha256": first["quality_report"]["source_container_sha256"],
         "bytes": len(wav),
     }
-    assert first["toolchain"]["quality_algorithm"] == "fluctara-aqk-bs1770-5-v1"
+    assert first["toolchain"]["quality_algorithm"] == "fluctara-aqk-bs1770-5-v2"
     assert verify_release_receipt(first, wav)
 
 
