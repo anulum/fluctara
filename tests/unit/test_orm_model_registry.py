@@ -119,6 +119,10 @@ EXPECTED_MODELS = {
         "SelfTrackingEventRecord",
     ),
     "measure_qualification": ("MeasureQualificationRevisionRecord",),
+    "evidence_findings": (
+        "EvidenceFindingHeadRecord",
+        "EvidenceFindingRevisionRecord",
+    ),
 }
 
 EXPECTED_TABLE_ORDER = (
@@ -188,9 +192,11 @@ EXPECTED_TABLE_ORDER = (
     "self_tracking_periods",
     "self_tracking_events",
     "measure_qualification_revisions",
+    "evidence_finding_heads",
+    "evidence_finding_revisions",
 )
 
-EXPECTED_METADATA_SHA256 = "5310e724f12842f0dcc65d5f87149f8c060c87f4ceb84c8a889f2316ab11ba49"
+EXPECTED_METADATA_SHA256 = "0daccf160e99aa8f426b06f485c827ac505545ae0a70b544fde3a699806a34cd"
 
 
 def _default_fingerprint(value: Any) -> str | None:
