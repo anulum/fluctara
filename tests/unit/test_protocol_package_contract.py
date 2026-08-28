@@ -95,3 +95,26 @@ def test_adaptation_and_resource_bounds_fail_at_package_boundary(
     misleading_fallback["fallback"]["mode"] = "non_actuating_artifact"
     with pytest.raises(ValidationError, match="fallback.mode"):
         LegacyProtocolPackageV0.model_validate(misleading_fallback)
+
+
+def test_non_actuating_artifact_requires_no_capability_binding(
+    examples: dict[str, Any],
+) -> None:
+    payload = deepcopy(examples["legacy_v0"])
+    channel = payload["ir_template"]["channels"][0]
+    channel.update(
+        {
+            "delivery_mode": "non_actuating_artifact",
+            "qualification_state": "unqualified_output",
+            "route": None,
+            "command_ttl_ns": None,
+        }
+    )
+    payload["compatibility"]["bindings"] = []
+    package = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(payload))
+    assert package.compatibility.bindings == ()
+    assert package.ir_template.channels[0].delivery_mode.value == "non_actuating_artifact"
+    schema = json.loads(
+        Path("schemas/fluctara.protocol-package.v1.schema.json").read_text(encoding="utf-8")
+    )
+    assert schema["$defs"]["compatibility"]["properties"]["bindings"]["minItems"] == 0

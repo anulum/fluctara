@@ -48,6 +48,7 @@ from fluctara.personalization.constraint_contracts import (
     EnvironmentalBedRequest,
     PersonalConstraintInput,
 )
+from fluctara.personalization.substitution_atlas import load_accessibility_substitution_atlas
 from fluctara.profiles.contracts import (
     ProfileField,
     ProfileValueState,
@@ -55,7 +56,7 @@ from fluctara.profiles.contracts import (
 )
 
 FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
-COMPILE_AT = datetime(2026, 7, 30, 20, tzinfo=UTC)
+COMPILE_AT = datetime(2026, 8, 28, 2, tzinfo=UTC)
 
 
 @pytest.fixture(scope="module")
@@ -109,6 +110,7 @@ def _readiness(
     *,
     activity: str = "resting",
     expired: tuple[str, ...] = (),
+    contraindications: tuple[str, ...] = (),
 ) -> ReadinessInputs:
     return ReadinessInputs(
         context_id="context-owner",
@@ -122,7 +124,7 @@ def _readiness(
         missing_field_ids=(),
         expired_field_ids=expired,
         user_stop_active=state is ReadinessInputState.BLOCKED,
-        contraindication_refs=(),
+        contraindication_refs=contraindications,
     )
 
 
@@ -153,6 +155,7 @@ def _candidate(
     priority: int = 100,
     sensory_tags: tuple[str, ...] = (),
     substitution_for: tuple[str, ...] = (),
+    substitution_recipe_ids: tuple[str, ...] = (),
     required_profile: tuple[str, ...] = (),
     qualification_id: str = "qualification.audio.1",
 ) -> ConstraintCandidate:
@@ -165,6 +168,7 @@ def _candidate(
         package=package,
         sensory_tags=sensory_tags,
         substitution_for=substitution_for,
+        substitution_recipe_ids=substitution_recipe_ids,
         required_profile_field_ids=required_profile,
         adaptation_preferences=(
             AdaptationPreference(
@@ -217,6 +221,7 @@ def _request(
         capability=capability or _capability(examples),
         qualifications=qualifications
         or (QualificationClaim.model_validate(examples["qualification"]),),
+        substitution_atlas=load_accessibility_substitution_atlas(),
         compile_at=COMPILE_AT,
         candidates=selected_candidates,
         requested_environment_bed=bed,
@@ -305,6 +310,46 @@ def _visual_qualification(examples: dict[str, Any]) -> QualificationClaim:
         update={
             "qualification_id": "qualification.visual.1",
             "target": target,
+            "claim_sha256": "0" * 64,
+        }
+    )
+    digest = qualification_claim_digest(
+        qualification_id=claim.qualification_id,
+        version=claim.version,
+        target=claim.target,
+        status=claim.status,
+        evidence=claim.evidence,
+        limitations=claim.limitations,
+        expires_at=claim.expires_at,
+        created_at=claim.created_at,
+        operator_id=claim.operator_id,
+        previous_claim_sha256=claim.previous_claim_sha256,
+    )
+    return claim.model_copy(update={"claim_sha256": digest})
+
+
+def _text_package(examples: dict[str, Any]) -> ProtocolPackageV1:
+    payload = deepcopy(examples["legacy_v0"])
+    payload["package_id"] = "package.text.focus"
+    channel = payload["ir_template"]["channels"][0]
+    channel.update(
+        {
+            "delivery_mode": "non_actuating_artifact",
+            "qualification_state": "unqualified_output",
+            "route": None,
+            "command_ttl_ns": None,
+        }
+    )
+    payload["compatibility"]["bindings"] = []
+    return migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(payload))
+
+
+def _text_qualification(examples: dict[str, Any]) -> QualificationClaim:
+    source = QualificationClaim.model_validate(examples["qualification"])
+    claim = source.model_copy(
+        update={
+            "qualification_id": "qualification.text.1",
+            "target": source.target.model_copy(update={"protocol_id": "package.text.focus"}),
             "claim_sha256": "0" * 64,
         }
     )
@@ -463,6 +508,7 @@ def test_profile_exclusions_and_accessibility_substitution_are_explicit(
         priority=100,
         package=visual_package,
         substitution_for=("audio_air",),
+        substitution_recipe_ids=("alternative.audio-to-visual",),
         adaptation_preferences=(
             AdaptationPreference(
                 adaptation_id="visual.luminance.target",
@@ -490,9 +536,231 @@ def test_profile_exclusions_and_accessibility_substitution_are_explicit(
     assert result.selected_candidate_id == "candidate.visual-substitution"
     assert result.modalities == ("visual_display",)
     assert result.substitutions == ("audio_air",)
+    assert len(result.substitution_decisions) == 1
+    decision = result.substitution_decisions[0]
+    assert decision.recipe_id == "alternative.audio-to-visual"
+    assert decision.target_modality_ids == ("visual_display",)
+    assert decision.requested_preference.value == "visual"
+    assert decision.evidence_label.value == "engineering_contract_only"
+    assert decision.uncertainty == "unquantified"
+    assert decision.outcome_equivalence is False
+    assert "not equivalent" in decision.user_explanation
+    assert any(
+        item.code == "accessibility_alternative_user_selected" and "not equivalent" in item.detail
+        for item in result.explanation
+    )
     exclusions = {item.candidate_id: item.reason_codes for item in result.excluded_options}
     assert exclusions["candidate.binaural"] == ("profile_binaural_avoid",)
     assert exclusions["candidate.audio"] == ("lower_deterministic_rank",)
+
+
+def test_non_stimulatory_text_alternative_emits_no_live_route(
+    examples: dict[str, Any],
+) -> None:
+    candidate = ConstraintCandidate(
+        candidate_id="candidate.text-substitution",
+        programme_id="programme.focus",
+        programme_version="1.0.0",
+        qualification_id="qualification.text.1",
+        priority=0,
+        package=_text_package(examples),
+        sensory_tags=("non_stimulatory", "text"),
+        substitution_for=("audio_air",),
+        substitution_recipe_ids=("alternative.sensory-to-text",),
+    )
+    result = compile_personal_constraints(
+        _request(
+            examples,
+            profile=_profile(_profile_field("FLD-ACCESS-ALTERNATIVE", "text")),
+            candidates=(candidate,),
+            qualifications=(_text_qualification(examples),),
+        )
+    )
+    assert result.modalities == ()
+    assert result.routes == ()
+    assert result.substitution_decisions[0].target_modality_ids == ()
+    assert result.substitution_decisions[0].sensory_load.value == "none"
+    assert result.substitution_decisions[0].outcome_equivalence is False
+
+
+def test_substitution_is_not_selected_without_explicit_user_preference(
+    examples: dict[str, Any],
+) -> None:
+    package = ProtocolPackageV1.model_validate(examples["package_v1"])
+    visual = ConstraintCandidate(
+        candidate_id="candidate.visual-substitution",
+        programme_id="programme.focus",
+        programme_version="1.0.0",
+        qualification_id="qualification.visual.1",
+        priority=0,
+        package=_visual_package(examples),
+        substitution_for=("audio_air",),
+        substitution_recipe_ids=("alternative.audio-to-visual",),
+    )
+    result = compile_personal_constraints(
+        _request(
+            examples,
+            candidates=(_candidate(package), visual),
+            capability=_multimodal_capability(examples),
+            qualifications=(
+                QualificationClaim.model_validate(examples["qualification"]),
+                _visual_qualification(examples),
+            ),
+        )
+    )
+    assert result.selected_candidate_id == "candidate.audio"
+    exclusions = {item.candidate_id: item.reason_codes for item in result.excluded_options}
+    assert exclusions["candidate.visual-substitution"] == ("substitution_not_requested",)
+
+
+def test_substitution_recipe_must_exist_in_the_reviewed_atlas(
+    examples: dict[str, Any],
+) -> None:
+    visual = ConstraintCandidate(
+        candidate_id="candidate.visual-substitution",
+        programme_id="programme.focus",
+        programme_version="1.0.0",
+        qualification_id="qualification.visual.1",
+        package=_visual_package(examples),
+        substitution_for=("audio_air",),
+        substitution_recipe_ids=("alternative.absent",),
+    )
+    with pytest.raises(PersonalConstraintCompilationError, match="no candidate"):
+        compile_personal_constraints(
+            _request(
+                examples,
+                profile=_profile(_profile_field("FLD-ACCESS-ALTERNATIVE", "visual")),
+                candidates=(visual,),
+                capability=_multimodal_capability(examples),
+                qualifications=(_visual_qualification(examples),),
+            )
+        )
+
+
+def test_substitution_contraindication_conflict_fails_closed(
+    examples: dict[str, Any],
+) -> None:
+    visual = ConstraintCandidate(
+        candidate_id="candidate.visual-substitution",
+        programme_id="programme.focus",
+        programme_version="1.0.0",
+        qualification_id="qualification.visual.1",
+        package=_visual_package(examples),
+        substitution_for=("audio_air",),
+        substitution_recipe_ids=("alternative.audio-to-visual",),
+    )
+    with pytest.raises(PersonalConstraintCompilationError, match="no candidate"):
+        compile_personal_constraints(
+            _request(
+                examples,
+                profile=_profile(_profile_field("FLD-ACCESS-ALTERNATIVE", "visual")),
+                readiness=_readiness(
+                    contraindications=("contraindication.visual_modulation_avoid",)
+                ),
+                candidates=(visual,),
+                capability=_multimodal_capability(examples),
+                qualifications=(_visual_qualification(examples),),
+            )
+        )
+
+
+def test_substitution_recipe_source_and_target_must_match_candidate(
+    examples: dict[str, Any],
+) -> None:
+    package = ProtocolPackageV1.model_validate(examples["package_v1"])
+    mismatched = _candidate(
+        package,
+        "candidate.mismatched-substitution",
+        substitution_for=("visual_display",),
+        substitution_recipe_ids=("alternative.audio-to-visual",),
+    )
+    with pytest.raises(PersonalConstraintCompilationError, match="no candidate"):
+        compile_personal_constraints(
+            _request(
+                examples,
+                profile=_profile(_profile_field("FLD-ACCESS-ALTERNATIVE", "visual")),
+                candidates=(mismatched,),
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("case_id", "preference", "recipe_id", "sensory_tags", "policy_digest", "reason"),
+    [
+        (
+            "preference",
+            "tactile",
+            "alternative.audio-to-visual",
+            (),
+            None,
+            "substitution_preference_mismatch",
+        ),
+        (
+            "live-text",
+            "text",
+            "alternative.sensory-to-text",
+            ("non_stimulatory", "text"),
+            None,
+            "substitution_non_stimulatory_live_target",
+        ),
+        (
+            "missing-tag",
+            "text",
+            "alternative.sensory-to-text",
+            (),
+            None,
+            "substitution_target_tag_missing",
+        ),
+        (
+            "policy",
+            "visual",
+            "alternative.audio-to-visual",
+            (),
+            "0" * 64,
+            "substitution_policy_mismatch",
+        ),
+    ],
+)
+def test_substitution_preference_target_tag_and_policy_mismatches_are_explained(
+    examples: dict[str, Any],
+    case_id: str,
+    preference: str,
+    recipe_id: str,
+    sensory_tags: tuple[str, ...],
+    policy_digest: str | None,
+    reason: str,
+) -> None:
+    source = deepcopy(examples)
+    if policy_digest is not None:
+        source["legacy_v0"]["ir_template"]["policy_refs"][0]["policy_digest"] = (
+            f"sha256:{policy_digest}"
+        )
+    visual = ConstraintCandidate(
+        candidate_id=f"candidate.visual-{case_id}",
+        programme_id="programme.focus",
+        programme_version="1.0.0",
+        qualification_id="qualification.visual.1",
+        priority=0,
+        package=_visual_package(source),
+        sensory_tags=sensory_tags,
+        substitution_for=("audio_air",),
+        substitution_recipe_ids=(recipe_id,),
+    )
+    audio_package = ProtocolPackageV1.model_validate(examples["package_v1"])
+    result = compile_personal_constraints(
+        _request(
+            examples,
+            profile=_profile(_profile_field("FLD-ACCESS-ALTERNATIVE", preference)),
+            candidates=(visual, _candidate(audio_package)),
+            capability=_multimodal_capability(examples),
+            qualifications=(
+                QualificationClaim.model_validate(examples["qualification"]),
+                _visual_qualification(examples),
+            ),
+        )
+    )
+    exclusions = {item.candidate_id: item.reason_codes for item in result.excluded_options}
+    assert reason in exclusions[visual.candidate_id]
 
 
 def _environment_package(

@@ -338,7 +338,6 @@ impl ProtocolPackageBody {
             &compatibility.operating_system_version,
         ];
         if compatibility.descriptor_revision == 0
-            || compatibility.bindings.is_empty()
             || compatibility.bindings.len() > MAX_BINDINGS
             || required.iter().any(|value| !nonempty(value))
             || !unique(
@@ -635,5 +634,20 @@ mod tests {
         let source: ProposalSource = serde_json::from_str("\"generative\"").unwrap();
         assert_eq!(source, ProposalSource::Generative);
         assert!(serde_json::from_str::<ProposalSource>("\"replace_constraints\"").is_err());
+    }
+
+    #[test]
+    fn non_actuating_artifact_requires_no_capability_binding() {
+        let mut fixture = fixture()["legacy_v0"].clone();
+        let channel = &mut fixture["ir_template"]["channels"][0];
+        channel["delivery_mode"] = serde_json::json!("non_actuating_artifact");
+        channel["qualification_state"] = serde_json::json!("unqualified_output");
+        channel["route"] = serde_json::Value::Null;
+        channel["command_ttl_ns"] = serde_json::Value::Null;
+        fixture["compatibility"]["bindings"] = serde_json::json!([]);
+        let legacy: LegacyProtocolPackageV0 = serde_json::from_value(fixture).unwrap();
+        let package = migrate_protocol_package_v0(legacy).unwrap();
+        package.validate().unwrap();
+        assert!(package.body.compatibility.bindings.is_empty());
     }
 }

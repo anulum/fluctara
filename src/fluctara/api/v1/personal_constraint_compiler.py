@@ -41,6 +41,7 @@ from fluctara.personalization.constraint_contracts import (
     PersonalConstraintResult,
     RegisteredPersonalConstraintCommand,
 )
+from fluctara.personalization.substitution_atlas import load_accessibility_substitution_atlas
 from fluctara.privacy.registry import ProcessingAction
 from fluctara.privacy.rights import RightsJobStore
 from fluctara.profiles.store import BodyProfileStore, ProfileNotFoundError
@@ -212,6 +213,7 @@ def _compile_constraints(
                 readiness=readiness,
                 capability=capability,
                 qualifications=qualifications,
+                substitution_atlas=load_accessibility_substitution_atlas(),
                 compile_at=command.compile_at,
                 candidates=command.candidates,
                 requested_environment_bed=command.requested_environment_bed,

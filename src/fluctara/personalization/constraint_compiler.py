@@ -39,6 +39,11 @@ from .constraint_contracts import (
     PersonalConstraintResult,
     ScalarEnvelope,
 )
+from .substitution_contracts import AccessibilitySubstitutionRecipe
+from .substitution_selection import (
+    build_substitution_decisions,
+    select_substitution_recipes,
+)
 
 
 class PersonalConstraintCompilationError(ValueError):
@@ -56,6 +61,7 @@ class _CompiledCandidate:
     compilation: ProtocolCompilationResult
     bed: EnvironmentalBedSelection | None
     preference_rank: int
+    substitution_recipes: tuple[AccessibilitySubstitutionRecipe, ...]
 
 
 _TACTILE_MODALITIES = frozenset({"tactile_local", "vibration_hand_arm", "vibration_whole_body"})
@@ -79,6 +85,14 @@ def compile_personal_constraints(request: PersonalConstraintInput) -> PersonalCo
 
     for candidate in sorted(request.candidates, key=lambda item: item.candidate_id):
         reasons = _candidate_rejections(request, candidate, profile, context)
+        substitution_recipes, substitution_reasons = select_substitution_recipes(
+            request.substitution_atlas,
+            candidate,
+            _profile_value(profile, "FLD-ACCESS-ALTERNATIVE"),
+            request.compile_at,
+            request.readiness.contraindication_refs,
+        )
+        reasons.extend(substitution_reasons)
         qualification = qualifications.get(candidate.qualification_id)
         if qualification is None:
             reasons.append("qualification_not_loaded")
@@ -111,6 +125,7 @@ def compile_personal_constraints(request: PersonalConstraintInput) -> PersonalCo
                 compilation=compilation,
                 bed=bed,
                 preference_rank=_accessibility_rank(candidate, profile),
+                substitution_recipes=substitution_recipes,
             )
         )
 
@@ -145,6 +160,12 @@ def compile_personal_constraints(request: PersonalConstraintInput) -> PersonalCo
     )
     modalities = tuple(sorted({item.modality_id for item in routes}))
     substitutions = tuple(sorted(selected.candidate.substitution_for))
+    substitution_decisions = build_substitution_decisions(
+        request.substitution_atlas,
+        selected.candidate,
+        selected.compilation,
+        selected.substitution_recipes,
+    )
     constraint_payload = {
         "personal_input_sha256": _decision_input_digest(request),
         "selected_candidate_id": selected.candidate.candidate_id,
@@ -177,6 +198,7 @@ def compile_personal_constraints(request: PersonalConstraintInput) -> PersonalCo
         duration_ns=selected.compilation.ir.timing.duration_ns,
         environmental_bed=selected.bed,
         substitutions=substitutions,
+        substitution_decisions=substitution_decisions,
         calibration_requirements=calibration,
         warnings=warnings,
         excluded_options=tuple(excluded),
@@ -475,12 +497,22 @@ def _selection_explanations(
                 detail="Required readiness inputs were live at the exact context revision.",
             )
         )
+    for recipe in selected.substitution_recipes:
+        result.append(
+            ConstraintExplanation(
+                code="accessibility_alternative_user_selected",
+                source="user",
+                detail=recipe.user_explanation,
+            )
+        )
     return result
 
 
 def _routes(compilation: ProtocolCompilationResult) -> tuple[CompiledRoute, ...]:
     routes = []
     for channel in compilation.ir.channels:
+        if channel.delivery_mode.value != "live_output":
+            continue
         route = channel.route
         routes.append(
             CompiledRoute(

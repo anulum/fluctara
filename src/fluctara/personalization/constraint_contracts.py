@@ -21,6 +21,8 @@ from fluctara.contracts.protocol_package import ProtocolCompilationResult, Proto
 from fluctara.contracts.qualification import QualificationClaim
 from fluctara.profiles.contracts import SelectiveProfileResponse
 
+from .substitution_contracts import AccessibilitySubstitutionAtlas, SubstitutionDecision
+
 PERSONAL_CONSTRAINT_SCHEMA_V1: Literal["fluctara.personal-constraint-input.v1"] = (
     "fluctara.personal-constraint-input.v1"
 )
@@ -90,6 +92,7 @@ class ConstraintCandidate(FrozenModel):
     package: ProtocolPackageV1
     sensory_tags: tuple[Identifier, ...] = Field(default=(), max_length=64)
     substitution_for: tuple[Identifier, ...] = Field(default=(), max_length=32)
+    substitution_recipe_ids: tuple[Identifier, ...] = Field(default=(), max_length=32)
     required_profile_field_ids: tuple[Identifier, ...] = Field(default=(), max_length=59)
     required_context_field_ids: tuple[Identifier, ...] = Field(default=(), max_length=16)
     allowed_activity: tuple[Identifier, ...] = Field(
@@ -107,6 +110,7 @@ class ConstraintCandidate(FrozenModel):
     @field_validator(
         "sensory_tags",
         "substitution_for",
+        "substitution_recipe_ids",
         "required_profile_field_ids",
         "required_context_field_ids",
         "allowed_activity",
@@ -138,6 +142,10 @@ class ConstraintCandidate(FrozenModel):
         }
         if live_modalities & set(self.substitution_for):
             raise ValueError("substitution_for cannot name a modality the candidate still emits")
+        if bool(self.substitution_for) != bool(self.substitution_recipe_ids):
+            raise ValueError(
+                "substitution modalities and reviewed recipe identities must be supplied together"
+            )
         for preference in self.adaptation_preferences:
             rule = rules.get(preference.adaptation_id)
             if rule is None:
@@ -185,6 +193,7 @@ class PersonalConstraintInput(FrozenModel):
     readiness: ReadinessInputs
     capability: CapabilityDescriptor
     qualifications: tuple[QualificationClaim, ...] = Field(min_length=1, max_length=128)
+    substitution_atlas: AccessibilitySubstitutionAtlas
     compile_at: datetime
     candidates: tuple[ConstraintCandidate, ...] = Field(min_length=1, max_length=128)
     requested_environment_bed: EnvironmentalBedRequest | None = None
@@ -292,6 +301,7 @@ class ConstraintCandidateSummary(FrozenModel):
     package_sha256: Digest
     device_id: Identifier
     modality_ids: tuple[Identifier, ...]
+    substitution_recipe_ids: tuple[Identifier, ...] = ()
     playback_template_id: Identifier | None = None
     playback_template_sha256: Digest | None = None
     created_at: datetime
@@ -412,6 +422,7 @@ class PersonalConstraintResult(FrozenModel):
     duration_ns: Annotated[int, Field(gt=0)]
     environmental_bed: EnvironmentalBedSelection | None = None
     substitutions: tuple[Identifier, ...] = ()
+    substitution_decisions: tuple[SubstitutionDecision, ...] = ()
     calibration_requirements: tuple[Identifier, ...] = ()
     warnings: tuple[Identifier, ...] = ()
     excluded_options: tuple[ExcludedOption, ...] = ()

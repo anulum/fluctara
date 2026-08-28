@@ -138,7 +138,7 @@ class ProtocolCompatibility(FrozenModel):
     operating_system: Identifier
     operating_system_version: VersionString
     allow_limited_qualification: bool = False
-    bindings: tuple[CapabilityBinding, ...] = Field(min_length=1, max_length=MAX_BINDINGS)
+    bindings: tuple[CapabilityBinding, ...] = Field(default=(), max_length=MAX_BINDINGS)
 
     @model_validator(mode="after")
     def unique_bindings(self) -> Self:

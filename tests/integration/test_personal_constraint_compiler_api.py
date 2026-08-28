@@ -28,6 +28,11 @@ from fluctara.contracts.programme_catalogue import (
     ProgrammeVersionCreate,
     ProgrammeVersionTransition,
 )
+from fluctara.contracts.protocol_package import (
+    LegacyProtocolPackageV0,
+    ProtocolPackageV1,
+    migrate_protocol_package_v0,
+)
 from fluctara.contracts.qualification import (
     QualificationClaim,
     QualificationClaimCreate,
@@ -48,6 +53,52 @@ API = "/api/v1/personalization/constraint-compile"
 REGISTERED_API = f"{API}/registered"
 CANDIDATE_API = "/api/v1/personalization/constraint-candidates"
 OWNER = "constraint-owner"
+
+
+def _visual_package(examples: dict[str, Any]) -> ProtocolPackageV1:
+    payload = deepcopy(examples["legacy_v0"])
+    payload["package_id"] = "package.visual.focus"
+    payload["compatibility"]["bindings"][0]["capability_channel_id"] = "visual.output"
+    channel = payload["ir_template"]["channels"][0]
+    channel["modality_id"] = "visual_display"
+    channel["site"] = {
+        "site_id": "eyes",
+        "laterality": "bilateral",
+        "placement": "display",
+        "reference_frame": "subject",
+    }
+    channel["route"] = {
+        "device_profile_id": "device.audio.1",
+        "setup_profile_id": "setup-visual-1",
+        "actuator_id": "display",
+        "physical_channel_ids": ["visual.output"],
+        "calibration_ref": "cal-visual-1",
+    }
+    rule = payload["allowed_adaptations"][0]
+    rule.update(
+        {
+            "adaptation_id": "visual.luminance.target",
+            "quantity_id": "luminance",
+            "unit_ucum": "cd/m2",
+            "minimum": 0.0,
+            "maximum": 100.0,
+        }
+    )
+    channel["segments"][0].update(
+        {
+            "quantity_id": "luminance",
+            "target": {"value": 20.0, "unit_ucum": "cd/m2"},
+        }
+    )
+    channel["limits"][0].update(
+        {
+            "quantity_id": "luminance",
+            "unit_ucum": "cd/m2",
+            "minimum": 0.0,
+            "maximum": 100.0,
+        }
+    )
+    return migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(payload))
 
 
 @pytest.fixture(scope="module")
@@ -71,6 +122,7 @@ def constraint_runtime(
     reset_rights_store()
     engine_mod.init_db(f"sqlite:///{database}")
     compile_at = datetime.now(UTC).replace(microsecond=0)
+    visual_package = _visual_package(examples)
     capability_payload = deepcopy(examples["capability"])
     capability_payload["channels"][0]["calibration"] = {
         "state": "current",
@@ -80,6 +132,23 @@ def constraint_runtime(
         "authority": "device_reported",
         "source_ref": "integration-calibration",
     }
+    visual_channel = deepcopy(capability_payload["channels"][0])
+    visual_channel.update(
+        {
+            "channel_id": "visual.output",
+            "modality_id": "visual_display",
+            "site_ids": ["eyes"],
+            "calibration": {
+                "state": "current",
+                "calibration_id": "cal-visual-1",
+                "observed_at_ns": 1,
+                "expires_at_ns": 9_000_000_000_000_000,
+                "authority": "device_reported",
+                "source_ref": "integration-visual-calibration",
+            },
+        }
+    )
+    capability_payload["channels"].append(visual_channel)
     capability = CapabilityDescriptor.model_validate(capability_payload)
     qualification_fixture = QualificationClaim.model_validate(examples["qualification"])
     session = engine_mod.get_session()
@@ -106,7 +175,10 @@ def constraint_runtime(
                 name="Constraint Focus One",
                 description="A bounded local technical programme.",
                 locales=("en-US",),
-                compatibility=(f"package-sha256:{examples['package_v1']['package_sha256']}",),
+                compatibility=(
+                    f"package-sha256:{examples['package_v1']['package_sha256']}",
+                    f"package-sha256:{visual_package.package_sha256}",
+                ),
                 evidence_ceiling=EvidenceCeiling.WELLNESS_NON_DIAGNOSTIC,
             ),
         )
@@ -157,6 +229,46 @@ def constraint_runtime(
                 evidence_ids=("evidence.audio.positive",),
             ),
         )
+        visual_target = qualification_fixture.target.model_copy(
+            update={
+                "site_ids": ("eyes",),
+                "protocol_id": visual_package.package_id,
+                "actuator_ids": ("display",),
+            }
+        )
+        visual_draft = qualifications.create_claim(
+            OWNER,
+            OWNER,
+            QualificationClaimCreate(
+                qualification_id="qualification.visual.1",
+                target=visual_target,
+                evidence=qualification_fixture.evidence,
+                limitations=(),
+                expires_at=compile_at + timedelta(days=30),
+            ),
+        )
+        visual_review = qualifications.transition(
+            OWNER,
+            OWNER,
+            visual_draft.qualification_id,
+            QualificationTransitionRequest(
+                expected_version=1,
+                target_status=QualificationStatus.UNDER_REVIEW,
+                reason_code="integration.visual.review",
+                evidence_ids=("evidence.audio.positive",),
+            ),
+        )
+        qualifications.transition(
+            OWNER,
+            OWNER,
+            visual_draft.qualification_id,
+            QualificationTransitionRequest(
+                expected_version=visual_review.version,
+                target_status=QualificationStatus.QUALIFIED,
+                reason_code="integration.visual.qualified",
+                evidence_ids=("evidence.audio.positive",),
+            ),
+        )
     finally:
         session.close()
     try:
@@ -181,9 +293,37 @@ def _grant(client: TestClient, purpose: str) -> None:
     assert response.status_code == 200, response.text
 
 
-def _seed_personal_inputs(client: TestClient, observed: datetime) -> None:
+def _seed_personal_inputs(
+    client: TestClient,
+    observed: datetime,
+    *,
+    accessibility_alternative: str | None = None,
+) -> None:
     _grant(client, "PUR-PERSONALISE")
     _grant(client, "PUR-DEVICE")
+    profile_fields = [
+        {
+            "field_id": "FLD-PREF-INTENSITY",
+            "state": "value",
+            "value": "conservative",
+            "provenance": "self_report",
+            "confidence": "declared",
+            "effective_at": observed.isoformat(),
+            "expires_at": (observed + timedelta(hours=12)).isoformat(),
+        }
+    ]
+    if accessibility_alternative is not None:
+        profile_fields.append(
+            {
+                "field_id": "FLD-ACCESS-ALTERNATIVE",
+                "state": "value",
+                "value": accessibility_alternative,
+                "provenance": "self_report",
+                "confidence": "declared",
+                "effective_at": observed.isoformat(),
+                "expires_at": (observed + timedelta(hours=12)).isoformat(),
+            }
+        )
     profile = client.post(
         "/api/v1/body-profile/revisions",
         json={
@@ -192,17 +332,7 @@ def _seed_personal_inputs(client: TestClient, observed: datetime) -> None:
             "schema_version": PROFILE_SCHEMA_VERSION,
             "notice_version": PURPOSE_REGISTRY_VERSION,
             "purpose_id": "PUR-PERSONALISE",
-            "fields": [
-                {
-                    "field_id": "FLD-PREF-INTENSITY",
-                    "state": "value",
-                    "value": "conservative",
-                    "provenance": "self_report",
-                    "confidence": "declared",
-                    "effective_at": observed.isoformat(),
-                    "expires_at": (observed + timedelta(hours=12)).isoformat(),
-                }
-            ],
+            "fields": profile_fields,
         },
     )
     assert profile.status_code == 201, profile.text
@@ -375,3 +505,33 @@ def test_api_rejects_withdrawn_context_purpose_before_decryption(
     assert denied.status_code == 200
     response = owner.post(API, json=_command(examples, compile_at))
     assert response.status_code == 403
+
+
+def test_real_api_selects_only_explicit_reviewed_accessibility_alternative(
+    constraint_runtime: tuple[Any, Path, datetime, dict[str, Any]],
+    examples: dict[str, Any],
+) -> None:
+    app, _, compile_at, _ = constraint_runtime
+    owner = _client(app)
+    _seed_personal_inputs(owner, compile_at, accessibility_alternative="visual")
+    visual_package = _visual_package(examples)
+    command = _command(examples, compile_at)
+    command["candidates"] = [
+        {
+            "candidate_id": "candidate.visual-substitution",
+            "programme_id": "programme.focus",
+            "programme_version": "1.0.0",
+            "qualification_id": "qualification.visual.1",
+            "package": visual_package.model_dump(mode="json", by_alias=True),
+            "substitution_for": ["audio_air"],
+            "substitution_recipe_ids": ["alternative.audio-to-visual"],
+        }
+    ]
+    response = owner.post(API, json=command)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["selected_candidate_id"] == "candidate.visual-substitution"
+    assert body["modalities"] == ["visual_display"]
+    assert body["substitutions"] == ["audio_air"]
+    assert body["substitution_decisions"][0]["outcome_equivalence"] is False
+    assert body["substitution_decisions"][0]["requested_preference"] == "visual"

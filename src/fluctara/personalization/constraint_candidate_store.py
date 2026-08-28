@@ -24,6 +24,11 @@ from fluctara.personalization.constraint_contracts import (
     ConstraintCandidateRegistration,
     ConstraintCandidateSummary,
 )
+from fluctara.personalization.substitution_atlas import load_accessibility_substitution_atlas
+from fluctara.personalization.substitution_selection import (
+    SubstitutionBindingError,
+    validate_candidate_substitution_binding,
+)
 from fluctara.protocols.templates import protocol_template_sha256
 
 PLAYBACK_TEMPLATE_MEDIA_TYPE = "application/vnd.fluctara.protocol-template+json"
@@ -87,6 +92,14 @@ class ConstraintCandidateStore:
                     "candidate identity is immutable and already registered"
                 )
             self._validate_playback_binding(request)
+            try:
+                validate_candidate_substitution_binding(
+                    load_accessibility_substitution_atlas(),
+                    request.candidate,
+                    self._now(),
+                )
+            except SubstitutionBindingError as exc:
+                raise ConstraintCandidateBindingError(str(exc)) from None
             row = ConstraintCandidateRecord(
                 owner_id=owner_id,
                 candidate_id=candidate_id,
@@ -215,6 +228,7 @@ class ConstraintCandidateStore:
             package_sha256=candidate.package.package_sha256,
             device_id=candidate.package.compatibility.device_id,
             modality_ids=live_modalities,
+            substitution_recipe_ids=candidate.substitution_recipe_ids,
             playback_template_id=playback_template_id,
             playback_template_sha256=playback_digest,
             created_at=_utc(row.created_at),

@@ -465,6 +465,9 @@ jobs:
           coverage report --include='src/fluctara/mail/bootstrap.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \
+            --include='src/fluctara/personalization/substitution_atlas.py,src/fluctara/personalization/substitution_contracts.py,src/fluctara/personalization/substitution_selection.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
             --include='src/fluctara/contracts/evidence_findings.py,src/fluctara/evidence_findings/*.py,src/fluctara/api/v1/evidence_findings.py,src/fluctara/api/v1/registry.py,src/fluctara/db/models.py,src/fluctara/db/orm/evidence_findings.py,src/fluctara/db/migrations/versions/f8a9b0c1d2e3_add_evidence_findings.py,src/fluctara/config.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --precision=2 --fail-under=96.68

@@ -47,6 +47,16 @@ Each candidate also names an owner-scoped qualification claim loaded by the
 server. A substitution using another protocol or modality therefore has to
 pass its own exact target, site, actuator and evidence state; one claim is
 never reused as authority for a different candidate package.
+
+Accessibility substitution is opt-in and atlas-bound. A candidate names exact
+reviewed recipe identities, while the profile supplies the requested target
+presentation. The compiler checks recipe review freshness, source and target
+modalities, required tags, contraindications and the package safety-policy
+digest before selection. The result discloses sensory load, uncertainty,
+required setup, provenance, a plain-language explanation and an explicit
+``outcome_equivalence: false`` boundary. See
+:doc:`accessibility-substitution-atlas` for the complete contract.
+
 The result records every exact profile, context, capability, qualification and
 programme revision, versioned explanations, plus digests of the programme,
 profile, context, complete decision input, protocol compiler inputs, and final

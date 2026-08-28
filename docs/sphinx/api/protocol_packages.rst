@@ -42,6 +42,16 @@ protocol/device/software tuple, present known capability revision, qualified
 actuator channels, covered sites/measures/actuators, or in-bound proposals.
 No partial runnable IR is returned.
 
+Non-actuating artifacts
+-----------------------
+
+A package containing only ``non_actuating_artifact`` channels declares no
+capability bindings because it has no live actuator route. The package still
+requires an authenticated body, a matching qualification tuple, explicit stop
+and fallback behavior, and normal compiler validation. Personal accessibility
+recipes use this boundary for non-stimulatory text presentations; compiled
+route and live-modality outputs remain empty.
+
 Migration
 ---------
 

@@ -18,6 +18,7 @@ venv/
 
 # Testing
 .pytest_cache/
+.tmp/
 .coverage
 .coverage.*
 htmlcov/

@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Reviewed accessibility substitution atlas (2026-08-28)
+- Added a versioned, content-addressed server-held atlas for explicit visual,
+  tactile, and non-stimulatory text alternatives, with time-bounded review,
+  lifecycle moderation and Draft 2020-12 schema validation.
+- Candidate registration and personal constraint compilation now fail closed
+  on source, target, policy, tag, contraindication, qualification or review
+  mismatches and never substitute a modality without an explicit profile choice.
+- Results disclose sensory load, uncertainty, setup requirements, provenance
+  and the exact non-equivalence boundary; recipes preserve only target-package
+  declared goals and make no experiential, physiological or outcome claim.
+
 ### Added — Measured physical multichannel routing (2026-08-28)
 - Added strict 2-, 4-, and 8-route PipeWire inventory, low-level full-duplex
   probing and digest-bound receipts for channel identity, latency, skew, gain,

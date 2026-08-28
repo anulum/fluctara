@@ -114,6 +114,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/body-profiles
    api/context-profiles
    api/personal-constraint-compiler
+   api/accessibility-substitution-atlas
    api/user-sovereignty
    api/delivery
    api/session-history
