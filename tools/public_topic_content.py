@@ -786,7 +786,8 @@ PRICING = TopicPage(
         "A session is generated to the shape you ask for rather than taken off a shelf, so "
         "the price follows the two things that change the work: how long it runs and "
         "whether video is included. Nothing else moves it. The same configuration costs the "
-        "same for everyone, and no price on this page depends on who is asking."
+        "same for everyone, and no price on this page depends on who is asking. Membership "
+        "in the application is priced separately and is set out at the end."
     ),
     sections=(
         Section(
@@ -827,15 +828,57 @@ PRICING = TopicPage(
             ),
         ),
         Section(
-            heading="Video is priced separately, and is not yet priced",
+            heading="With video",
             paragraphs=(
-                "A session with video costs more than the same session without it, and that "
-                "amount is not set. It will appear here when it is decided rather than being "
-                "estimated in the meantime.",
-                "One thing about it is already settled. A video you download plays on a "
-                "display nobody has measured, so it carries no calibrated visual dose and no "
-                "full-field flashing. What it does carry is the same figures the preview "
-                "shows: the plate and membrane patterns, the spirals, and the oscilloscope.",
+                "A session with video costs double the audio-only price. The video is a "
+                "second render rather than a different edition of the first, and it arrives "
+                "alongside the three audio files rather than instead of them.",
+                "A video you download plays on a display nobody has measured, so it carries "
+                "no calibrated visual dose and no full-field flashing. What it carries is "
+                "what the preview shows: the plate and membrane figures, the spirals, and "
+                "the oscilloscope, moving with the audio.",
+            ),
+            rows=(
+                Row("10 to 24 minutes", "8 EUR"),
+                Row("25 to 45 minutes", "14 EUR"),
+                Row("46 to 60 minutes", "18 EUR"),
+            ),
+        ),
+        Section(
+            heading="One video quality, chosen on measurement",
+            paragraphs=(
+                "Video is delivered at 1920 by 1080, thirty frames a second, H.264 in an MP4 "
+                "alongside the audio. One quality rather than a choice of several, because a "
+                "choice you cannot judge before buying is not a useful one.",
+                "The figures below are why. They are measured on this material rather than "
+                "taken from a general table: a rendered field of thin bright lines on black "
+                "compresses unlike ordinary video. Four times the resolution costs eleven "
+                "times the processing for a picture whose detail is a one-pixel line, and a "
+                "session that took most of a day to produce would not be a session you could "
+                "order.",
+            ),
+            rows=(
+                Row(
+                    "1280 by 720, 30 fps",
+                    "About 0.40 GB for an hour. Cheapest to produce, and visibly coarse on "
+                    "the thin nodal lines the figures are made of.",
+                ),
+                Row(
+                    "1920 by 1080, 30 fps — what is delivered",
+                    "About 0.56 GB for an hour, and roughly forty minutes of processing to "
+                    "encode it. The figures rotate slowly enough that thirty frames a second "
+                    "carries them without judder.",
+                ),
+                Row(
+                    "1920 by 1080, 60 fps",
+                    "About 0.92 GB and nearly double the processing, for motion that is "
+                    "already smooth at thirty.",
+                ),
+                Row(
+                    "3840 by 2160, 60 fps",
+                    "About 1.81 GB and roughly seven hours of encoding for one hour of "
+                    "video. Not offered.",
+                ),
             ),
         ),
         Section(
@@ -865,6 +908,39 @@ PRICING = TopicPage(
             ),
         ),
         Section(
+            heading="Membership is a different thing entirely",
+            paragraphs=(
+                "Everything above buys one file. Membership buys use of the application, "
+                "where sessions are generated and played rather than downloaded, and the two "
+                "do not substitute for one another: a membership does not include downloads, "
+                "and a download does not include the application.",
+                "These are the tiers the application carries today. Free is genuinely free "
+                "and is not a trial that expires.",
+            ),
+            rows=(
+                Row(
+                    "Free",
+                    "No charge. Three sessions a week, up to 20 minutes each, seven days of "
+                    "history, no device integrations.",
+                ),
+                Row(
+                    "Premium — 9.99 EUR a month, or 99.99 a year",
+                    "Unlimited sessions up to 60 minutes, three device integrations, ninety "
+                    "days of history, expert mode.",
+                ),
+                Row(
+                    "Pro — 19.99 EUR a month, or 199.99 a year",
+                    "Unlimited sessions up to 120 minutes, unlimited device integrations, "
+                    "unlimited history, expert mode.",
+                ),
+                Row(
+                    "Enterprise",
+                    "Priced on enquiry rather than listed, because what it covers is agreed "
+                    "case by case.",
+                ),
+            ),
+        ),
+        Section(
             heading="Nothing on this page is for sale yet",
             paragraphs=(
                 "These are the prices a session will carry, not prices you can pay today. "
@@ -880,8 +956,9 @@ PRICING = TopicPage(
     boundary=(
         "This page states how a session is priced. It is not an offer, it does not create a "
         "contract, and no amount here is payable, because the purchase path is not open. "
-        "Prices exclude any value-added tax, which is settled at checkout. The audio-visual "
-        "price is not set and no figure is implied for it."
+        "Prices exclude any value-added tax, which is settled at checkout. The membership "
+        "tiers are the ones the application carries today and are stated here for "
+        "comparison, not sold from this page."
     ),
     related=(
         ("/programmes/", "The starting points a session is built from"),
