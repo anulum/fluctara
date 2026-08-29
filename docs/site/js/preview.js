@@ -35,7 +35,8 @@
   var modes = {m: 3, n: 5, frequency: 80, beatHz: 10};
   var openedAt = 0;
   var derived = {lissajous: true, scope: true, spectrum: true,
-                 chladni: false, faraday: false, membrane: false, entrainment: false};
+                 chladni: false, faraday: false, membrane: false,
+                 concentric: false, entrainment: false};
   var frame = 0;
   var running = false;
   var opener = null;
@@ -315,15 +316,26 @@
   function drawMembrane(w, h, colours) {
     var m = Math.max(0, Math.min(modes.m, 10));
     var n = Math.max(1, Math.min(modes.n, 10));
-    var k = besselZero(m, n);
-    var angular = Math.max(1, m);
     function radial(x, y) {
       var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
       return {r: Math.sqrt(dx * dx + dy * dy), th: Math.atan2(dy, dx)};
     }
+    if (m === 0) {
+      /* The radially symmetric mode is concentric circles and has no angular
+         structure to rotate. Mixing consecutive radial modes instead makes the
+         rings reorganise from n circles to n+1 — both are real eigenmodes, so
+         every frame in between is a state the membrane can actually take. */
+      var kLow = besselZero(0, n), kHigh = besselZero(0, n + 1);
+      drawField(w, h, colours,
+        function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(kLow * p.r); },
+        function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(kHigh * p.r); },
+        'concentric:' + n + ':' + canvas.width);
+      return;
+    }
+    var k = besselZero(m, n);
     drawField(w, h, colours,
-      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.cos(angular * p.th); },
-      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.sin(angular * p.th); },
+      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.cos(m * p.th); },
+      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.sin(m * p.th); },
       'membrane:' + m + ':' + n + ':' + canvas.width);
   }
 
@@ -406,6 +418,15 @@
     ctx.fillRect(0, 0, w, h);
   }
 
+  /* The (0, n) family: the same membrane, driven where it answers with rings
+     rather than sectors. */
+  function drawConcentric(w, h, colours) {
+    var saved = modes.m;
+    modes.m = 0;
+    drawMembrane(w, h, colours);
+    modes.m = saved;
+  }
+
   function drawSpectrum(w, h, colours) {
     left.getByteFrequencyData(freqData);
     var bars = 96, step = Math.floor(freqData.length / 6 / bars) || 1;
@@ -439,6 +460,7 @@
     else if (mode === 'chladni') drawChladni(w, h, colours);
     else if (mode === 'faraday') drawFaraday(w, h, colours);
     else if (mode === 'membrane') drawMembrane(w, h, colours);
+    else if (mode === 'concentric') drawConcentric(w, h, colours);
     else if (mode === 'entrainment') drawEntrainment(w, h);
     else drawSpectrum(w, h, colours);
     frame++;
