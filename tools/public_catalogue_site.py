@@ -719,7 +719,14 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
   <a class="text-link" href="/{kind}/{escape(approval["slug"], quote=True)}/">Review exact {noun} details <span aria-hidden="true">&rarr;</span></a>
 </article>"""
             )
-    if not cards:
+    # Rendered before the grid: this page answers what a session can be built
+    # from, and the shelf of approved files is the smaller half of it.
+    offers_section = render_build_offers(inputs.offers) if is_programmes and inputs.offers else ""
+    # The empty-state card exists so a page with nothing on it says so rather
+    # than looking broken. A page that leads with fifteen starting points is not
+    # that page, and the notice contradicts what sits above it. The publication
+    # boundary further down still states that nothing is approved.
+    if not cards and not offers_section:
         cards.append(
             f"""<section class="catalogue-empty" aria-labelledby="empty-title">
   <div><span class="status-pill status-unavailable">First release in preparation</span>
@@ -729,9 +736,6 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
   <aside class="catalogue-empty-next" aria-label="Explore while publication is pending"><strong>While the shelf is preparing</strong><p>Review the release standard and the visual signal studies behind Fluctara.</p><a href="/#release-standard">Release standard</a><a href="/#signal-showcase">Signal showcase</a></aside>
 </section>"""
         )
-    # Rendered before the grid: this page now answers what a session can be
-    # built from, and the shelf of approved files is the smaller half of it.
-    offers_section = render_build_offers(inputs.offers) if is_programmes and inputs.offers else ""
     canonical = f"https://fluctara.com/{kind}/"
     return (
         page_head(title, description, canonical, 1, marker=MARKER, catalogue_forms=True)

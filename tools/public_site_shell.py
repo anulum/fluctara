@@ -46,6 +46,7 @@ PRIMARY_NAVIGATION: tuple[tuple[str, str], ...] = (
     ("/evidence-architecture/", "Evidence"),
     ("/safety/", "Safety"),
     ("/programmes/", "Programmes"),
+    ("/pricing/", "Pricing"),
 )
 
 #: Footer map: heading -> ((href, label), ...). This is the complete public

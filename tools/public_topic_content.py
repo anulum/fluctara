@@ -774,6 +774,122 @@ FAQ = TopicPage(
     ),
 )
 
+PRICING = TopicPage(
+    slug="pricing",
+    title="Pricing — How a Session Built to Order Is Priced",
+    description=(
+        "How a Fluctara session is priced: the length it runs to, whether video is "
+        "included, the formats delivered, and why nothing is for sale yet."
+    ),
+    heading="What a built session costs",
+    lede=(
+        "A session is generated to the shape you ask for rather than taken off a shelf, so "
+        "the price follows the two things that change the work: how long it runs and "
+        "whether video is included. Nothing else moves it. The same configuration costs the "
+        "same for everyone, and no price on this page depends on who is asking."
+    ),
+    sections=(
+        Section(
+            heading="Two things set the price",
+            paragraphs=(
+                "Length is the first, because a longer session is more audio to render, "
+                "measure and store. Whether video is included is the second, because a "
+                "rendered visual is a separate piece of work with its own file.",
+                "Nothing else is priced. The carrier, the beat, the phase plan and the "
+                "starting programme you build from cost the same whichever you choose, "
+                "because none of them changes how much work the render is.",
+            ),
+            rows=(
+                Row(
+                    "Length",
+                    "Priced in bands rather than per minute, so a session of 31 minutes and "
+                    "one of 44 cost the same. The band you land in is shown before you pay.",
+                ),
+                Row(
+                    "Audio, or audio and video",
+                    "Audio is delivered in three formats at no difference in price. Video is "
+                    "an addition with its own price, not a different edition of the same "
+                    "thing.",
+                ),
+            ),
+        ),
+        Section(
+            heading="The length bands",
+            paragraphs=(
+                "These are the audio prices in euro. Value-added tax is settled at checkout "
+                "against the country you are buying from, so the amount you pay may differ "
+                "from the amount here.",
+            ),
+            rows=(
+                Row("10 to 24 minutes", "4 EUR"),
+                Row("25 to 45 minutes", "7 EUR"),
+                Row("46 to 60 minutes", "9 EUR"),
+            ),
+        ),
+        Section(
+            heading="Video is priced separately, and is not yet priced",
+            paragraphs=(
+                "A session with video costs more than the same session without it, and that "
+                "amount is not set. It will appear here when it is decided rather than being "
+                "estimated in the meantime.",
+                "One thing about it is already settled. A video you download plays on a "
+                "display nobody has measured, so it carries no calibrated visual dose and no "
+                "full-field flashing. What it does carry is the same figures the preview "
+                "shows: the plate and membrane patterns, the spirals, and the oscilloscope.",
+            ),
+        ),
+        Section(
+            heading="What arrives",
+            paragraphs=(
+                "Every audio purchase includes all three formats. They are the same render, "
+                "encoded three ways, not three different masters.",
+            ),
+            rows=(
+                Row(
+                    "WAV, 48 kHz, 24-bit",
+                    "The master itself, uncompressed. About 1,037 MB for a 60-minute "
+                    "session. Its sample values round-trip to within one part in 8,388,607.",
+                ),
+                Row(
+                    "FLAC, 48 kHz, 24-bit",
+                    "The same samples, losslessly compressed. Smaller than the WAV by an "
+                    "amount that depends on the content.",
+                ),
+                Row(
+                    "MP3, 320 kbit/s constant",
+                    "About 144 MB for a 60-minute session. Measured at 78.71 dB against the "
+                    "master, where the same file at 128 kbit/s reaches 26.03 dB, and the "
+                    "difference between the two channels is preserved to four decimal "
+                    "places, which is the part a binaural session depends on.",
+                ),
+            ),
+        ),
+        Section(
+            heading="Nothing on this page is for sale yet",
+            paragraphs=(
+                "These are the prices a session will carry, not prices you can pay today. "
+                "The purchase path is not open, and this page does not offer one.",
+                "Before it opens, each price needs an approved payment object behind it, a "
+                "tested guest checkout, verified delivery of the exact file, a reviewed "
+                "licence for what you may do with it, a settled tax treatment, and a "
+                "recovery path for a purchase you lose access to. Publishing a price before "
+                "those exist would be advertising something that cannot be bought.",
+            ),
+        ),
+    ),
+    boundary=(
+        "This page states how a session is priced. It is not an offer, it does not create a "
+        "contract, and no amount here is payable, because the purchase path is not open. "
+        "Prices exclude any value-added tax, which is settled at checkout. The audio-visual "
+        "price is not set and no figure is implied for it."
+    ),
+    related=(
+        ("/programmes/", "The starting points a session is built from"),
+        ("/sessions/", "What running a session actually does"),
+        ("/safety/", "Listening safety"),
+    ),
+)
+
 TOPIC_PAGES: tuple[TopicPage, ...] = (
     TECHNOLOGY,
     SESSIONS,
@@ -784,4 +900,5 @@ TOPIC_PAGES: tuple[TopicPage, ...] = (
     DEVELOPERS,
     ABOUT,
     FAQ,
+    PRICING,
 )
