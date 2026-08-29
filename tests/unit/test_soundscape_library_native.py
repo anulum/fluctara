@@ -21,6 +21,7 @@ import pytest
 from fluctara.audio.soundscape_library import (
     ACTIVE_SOURCE_VERSION,
     SoundscapePackageRequest,
+    _canonical_digest,
     build_soundscape_package,
     list_soundscape_sources,
 )
@@ -235,6 +236,33 @@ def test_native_package_passes_quality_and_codec_observations() -> None:
     assert variants[-1]["survival_observation"]["max_absolute_error_linear"] == 0.0
 
 
+def _passport_mismatch_report(passport: dict[str, Any], expected: str) -> str:
+    """Describe a passport digest mismatch precisely enough to act on.
+
+    The passport hashes twelve sections, and the component digests asserted
+    above cover only some of them, so a bare digest comparison says only that
+    *something* moved. This prints a digest per section and the passport itself,
+    which turns the next occurrence into an answer instead of another
+    investigation. The digest of a section is computed with the same canonical
+    encoding the passport uses, so the two agree by construction.
+    """
+
+    sections = {
+        key: _canonical_digest(value)
+        for key, value in sorted(passport.items())
+        if key != "passport_sha256"
+    }
+    lines = [
+        f"passport digest mismatch: produced {passport['passport_sha256']}, fixture {expected}",
+        "the component digests asserted above matched, so the difference is in a",
+        "section none of them covers. Per-section digests of what was produced:",
+    ]
+    lines += [f"  {key}: {digest}" for key, digest in sections.items()]
+    lines.append("produced passport (canonical JSON):")
+    lines.append(json.dumps(passport, sort_keys=True, separators=(",", ":")))
+    return "\n".join(lines)
+
+
 def test_shared_fixture_validates_and_replays_exact_python_hashes() -> None:
     fixture = json.loads(_FIXTURE.read_text(encoding="utf-8"))
     schema = json.loads(_SCHEMA.read_text(encoding="utf-8"))
@@ -263,5 +291,7 @@ def test_shared_fixture_validates_and_replays_exact_python_hashes() -> None:
     assert quality["audio_sha256"] == example["quality_audio_sha256"]
     assert quality["configuration_sha256"] == example["quality_configuration_sha256"]
     assert quality["receipt_sha256"] == example["quality_receipt_sha256"]
-    assert package.passport["passport_sha256"] == example["passport_sha256"]
+    assert package.passport["passport_sha256"] == example["passport_sha256"], (
+        _passport_mismatch_report(package.passport, example["passport_sha256"])
+    )
     assert package.archive_sha256 == example["archive_sha256"]
