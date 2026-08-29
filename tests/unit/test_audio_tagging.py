@@ -196,17 +196,15 @@ def test_an_empty_tag_set_writes_no_chunk() -> None:
             return {}
 
     bare = Bare(
-        **{
-            "title": "x",
-            "programme_id": "x",
-            "programme_version": "1",
-            "band": "alpha",
-            "beat_hz": 10.0,
-            "carrier_hz": 432.0,
-            "duration_minutes": 1,
-            "build_sha256": DIGEST,
-            "release_date": "2026-08-29",
-            "licence": "x",
-        }
+        title="x",
+        programme_id="x",
+        programme_version="1",
+        band="alpha",
+        beat_hz=10.0,
+        carrier_hz=432.0,
+        duration_minutes=1,
+        build_sha256=DIGEST,
+        release_date="2026-08-29",
+        licence="x",
     )
     assert riff_info_chunk(bare, software="") == b""
