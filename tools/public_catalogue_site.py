@@ -18,7 +18,7 @@ import json
 import re
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from html import escape
@@ -39,6 +39,39 @@ LANDING_CTA_START = "<!-- catalogue-cta:start -->"
 LANDING_CTA_END = "<!-- catalogue-cta:end -->"
 PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v2"
 PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
+OFFERS_SCHEMA = "fluctara.public-build-offers.v1"
+OFFER_KEYS = {
+    "slug",
+    "name",
+    "band",
+    "category",
+    "phases",
+    "minutes",
+    "difficulty",
+    "beat_hz",
+    "carrier_hz",
+    "carrier_origin",
+}
+#: Half-open, in ascending order and without gaps, so every beat lands in
+#: exactly one band and a mislabelled offer cannot pass unnoticed.
+OFFER_BANDS = {
+    "delta": (0.5, 4.0),
+    "theta": (4.0, 8.0),
+    "alpha": (8.0, 13.0),
+    "beta": (13.0, 30.0),
+}
+#: Where a carrier pitch comes from. Most of these are tuning traditions, not
+#: measurements, and the page says so rather than letting the number imply a
+#: mechanism it does not have.
+OFFER_CARRIER_ORIGINS = {
+    "concert_pitch": "concert pitch",
+    "scientific_pitch": "scientific pitch",
+    "natural_tuning": "natural-tuning claim",
+    "solfeggio": "Solfeggio tradition",
+    "cosmic_octave": "cosmic-octave tradition",
+}
+OFFER_DIFFICULTIES = {"beginner", "intermediate", "advanced"}
+CULTURAL_ORIGINS = {"solfeggio", "cosmic_octave", "natural_tuning"}
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 PROGRAMME_KEYS = {
@@ -102,6 +135,7 @@ class CatalogueInputs:
     publication: dict[str, Any]
     projection: dict[str, Any] | None
     at: datetime
+    offers: list[dict[str, Any]] = field(default_factory=list)
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -259,6 +293,73 @@ def validate_price(
             f"{field}.downloadable_artifact_sha256: must match a published audio asset"
         )
     return value
+
+
+def validate_offers(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the build offers, refusing any that misdescribes itself.
+
+    These are not approved artefacts and are deliberately not routed through the
+    catalogue approval path: nothing here is a file anyone can buy. What the
+    page does assert about each one — its band, its length, the pitch it is
+    built on — has to be true, so each claim is checked against the numbers
+    beside it rather than trusted.
+    """
+
+    require_keys(
+        document,
+        {"schema_id", "generated_at", "offer_state", "offers"},
+        "offers",
+    )
+    if document.get("schema_id") != OFFERS_SCHEMA:
+        raise PublicationError("offers.schema_id: unsupported schema")
+    parse_time(document.get("generated_at"), "offers.generated_at")
+    if document.get("offer_state") != "preview":
+        raise PublicationError("offers.offer_state: expected preview")
+    offers = document.get("offers")
+    if not isinstance(offers, list) or not offers:
+        raise PublicationError("offers.offers: expected a non-empty array")
+
+    seen: set[str] = set()
+    for index, offer in enumerate(offers):
+        where = f"offers.offers[{index}]"
+        if not isinstance(offer, dict):
+            raise PublicationError(f"{where}: expected an object")
+        require_keys(offer, OFFER_KEYS, where)
+        slug = offer["slug"]
+        if not isinstance(slug, str) or not SLUG.match(slug):
+            raise PublicationError(f"{where}.slug: expected a lower-case slug")
+        if slug in seen:
+            raise PublicationError(f"{where}.slug: duplicate offer slug {slug}")
+        seen.add(slug)
+        if not isinstance(offer["name"], str) or not offer["name"].strip():
+            raise PublicationError(f"{where}.name: expected a non-empty name")
+        if not isinstance(offer["category"], str) or not offer["category"].strip():
+            raise PublicationError(f"{where}.category: expected a non-empty category")
+        if offer["difficulty"] not in OFFER_DIFFICULTIES:
+            raise PublicationError(
+                f"{where}.difficulty: expected one of {sorted(OFFER_DIFFICULTIES)}"
+            )
+        if offer["carrier_origin"] not in OFFER_CARRIER_ORIGINS:
+            raise PublicationError(f"{where}.carrier_origin: unknown carrier origin")
+        band = offer["band"]
+        if band not in OFFER_BANDS:
+            raise PublicationError(f"{where}.band: expected one of {sorted(OFFER_BANDS)}")
+        for name in ("phases", "minutes"):
+            value = offer[name]
+            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                raise PublicationError(f"{where}.{name}: expected a positive integer")
+        for name in ("beat_hz", "carrier_hz"):
+            value = offer[name]
+            if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+                raise PublicationError(f"{where}.{name}: expected a positive number")
+        lower, upper = OFFER_BANDS[band]
+        if not lower <= float(offer["beat_hz"]) < upper:
+            raise PublicationError(
+                f"{where}: a {offer['beat_hz']} Hz beat is not in the {band} band"
+            )
+        if float(offer["carrier_hz"]) <= float(offer["beat_hz"]):
+            raise PublicationError(f"{where}: the carrier must sit above the beat")
+    return offers
 
 
 def validate_inputs(
@@ -535,6 +636,52 @@ def replace_landing_ctas(html: str, fragment: str) -> str:
     return "".join(rendered)
 
 
+def render_build_offers(offers: list[dict[str, Any]]) -> str:
+    """Render the starting points a build is configured from.
+
+    Deliberately a table rather than cards: fifteen entries differing in six
+    numbers are read by comparison, and comparison is what a table is for.
+    """
+
+    rows: list[str] = []
+    for offer in offers:
+        beat = f"{float(offer['beat_hz']):g}"
+        carrier = f"{float(offer['carrier_hz']):g}"
+        rows.append(
+            "<tr>"
+            f"<td>{escape(str(offer['name']))}</td>"
+            f"<td>{escape(str(offer['band']).title())}</td>"
+            f"<td>{escape(str(offer['category']))}</td>"
+            f"<td>{offer['minutes']} min</td>"
+            f"<td>{offer['phases']}</td>"
+            f"<td>{escape(str(offer['difficulty']))}</td>"
+            f"<td>{beat} Hz</td>"
+            f"<td>{carrier} Hz</td>"
+            "</tr>"
+        )
+    cultural = sorted(
+        {
+            f"{float(offer['carrier_hz']):g} Hz"
+            for offer in offers
+            if offer["carrier_origin"] in CULTURAL_ORIGINS
+        },
+        key=lambda item: float(item.split(" ")[0]),
+    )
+    cultural_text = ", ".join(cultural)
+    return f"""<section class="container" aria-labelledby="offer-title">
+<h2 id="offer-title">Starting points</h2>
+<p>Each of these is a configuration a session can be built from, not a file waiting on a shelf. The band and the beat are what the construction is set by; the length and the phase plan are where one differs from another. Nothing here claims an outcome, and none of it is a medical device.</p>
+<div class="table-scroll-inner">
+<table class="device-table">
+<thead><tr><th scope="col">Programme</th><th scope="col">Band</th><th scope="col">Purpose</th><th scope="col">Length</th><th scope="col">Phases</th><th scope="col">Level</th><th scope="col">Beat</th><th scope="col">Carrier</th></tr></thead>
+<tbody>{"".join(rows)}</tbody>
+</table>
+</div>
+<p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
+</section>
+"""
+
+
 def render_index(inputs: CatalogueInputs, kind: str) -> str:
     is_programmes = kind == "programmes"
     approvals = inputs.publication["programmes" if is_programmes else "collections"]
@@ -581,6 +728,9 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
   <aside class="catalogue-empty-next" aria-label="Explore while publication is pending"><strong>While the shelf is preparing</strong><p>Review the release standard and the visual signal studies behind Fluctara.</p><a href="/#release-standard">Release standard</a><a href="/#signal-showcase">Signal showcase</a></aside>
 </section>"""
         )
+    # Rendered before the grid: this page now answers what a session can be
+    # built from, and the shelf of approved files is the smaller half of it.
+    offers_section = render_build_offers(inputs.offers) if is_programmes and inputs.offers else ""
     canonical = f"https://fluctara.com/{kind}/"
     return (
         page_head(title, description, canonical, 1, marker=MARKER, catalogue_forms=True)
@@ -588,7 +738,7 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
         + f"""<main id="main-content" class="route-main catalogue-index-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
 <section class="route-hero"><div class="container"><p class="section-label">Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
-<div class="container catalogue-grid">{"".join(cards)}</div>
+{offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
 <aside class="container catalogue-boundary"><h2>Publication boundary</h2><p>Availability in an internal projection is not publication approval. Prices and purchase actions appear only with current owner and provider evidence. No reviews or outcome claims are generated.</p></aside>
 """
         + footer(1)
@@ -782,7 +932,9 @@ def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
     publication = load_json(args.publication)
     projection = load_json(args.projection) if args.projection else None
     at = parse_time(args.at, "--at") if args.at else datetime.now(UTC)
-    return validate_inputs(publication, projection, at)
+    inputs = validate_inputs(publication, projection, at)
+    offers = validate_offers(load_json(args.offers)) if getattr(args, "offers", None) else []
+    return replace(inputs, offers=offers)
 
 
 def main() -> int:
@@ -792,11 +944,13 @@ def main() -> int:
         sub = subparsers.add_parser(command)
         sub.add_argument("--publication", type=Path, required=True)
         sub.add_argument("--projection", type=Path)
+        sub.add_argument("--offers", type=Path)
         sub.add_argument("--site", type=Path, required=True)
         sub.add_argument("--at")
     self_test = subparsers.add_parser("self-test")
     self_test.add_argument("--publication", type=Path, required=True)
     self_test.add_argument("--projection", type=Path, required=True)
+    self_test.add_argument("--offers", type=Path)
     self_test.add_argument("--at", required=True)
     args = parser.parse_args()
     try:

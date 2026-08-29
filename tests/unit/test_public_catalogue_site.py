@@ -14,9 +14,11 @@ import runpy
 import shutil
 import sys
 from argparse import Namespace
+from dataclasses import replace
 from datetime import UTC, datetime
+from html import escape
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import tools.public_catalogue_site as catalogue
@@ -31,6 +33,7 @@ from tools.public_catalogue_site import (
     load_json,
     main,
     parse_time,
+    render_build_offers,
     render_index,
     render_landing_catalogue,
     render_landing_cta,
@@ -42,6 +45,7 @@ from tools.public_catalogue_site import (
     require_string,
     status_label,
     validate_inputs,
+    validate_offers,
     validate_output,
     validate_price,
     validate_review,
@@ -948,3 +952,118 @@ def test_public_site_gate_rejects_purchase_csp_without_api_origin(tmp_path: Path
     errors = validate_public_site(site)
 
     assert any("CSP must authorise the exact public API form origin" in error for error in errors)
+
+
+# --- build offers: what the page may say a session can be built from ---------
+
+OFFERS_FIXTURE = ROOT / "operations/catalogue/build_offers.json"
+
+
+def offers_document() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(OFFERS_FIXTURE.read_text(encoding="utf-8")))
+
+
+def test_shipped_offers_are_internally_consistent() -> None:
+    """The registry the site actually publishes must satisfy its own rules."""
+
+    offers = validate_offers(offers_document())
+    assert len(offers) == 15
+    assert len({offer["slug"] for offer in offers}) == 15
+
+
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (lambda d: d.__setitem__("schema_id", "other"), "unsupported schema"),
+        (lambda d: d.__setitem__("generated_at", "not-a-time"), "invalid ISO date-time"),
+        (lambda d: d.__setitem__("offer_state", "purchasable"), "expected preview"),
+        (lambda d: d.__setitem__("offers", []), "non-empty array"),
+        (lambda d: d.__setitem__("offers", {}), "non-empty array"),
+        (lambda d: d.pop("offer_state"), "missing=..offer_state"),
+        (lambda d: d.__setitem__("extra", 1), "extra=..extra"),
+    ],
+)
+def test_offer_document_faults_fail_closed(mutate: Any, match: str) -> None:
+    document = offers_document()
+    mutate(document)
+    with pytest.raises(PublicationError, match=match):
+        validate_offers(document)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (lambda o: o.__setitem__("beat_hz", 9.0), "not in the delta band"),
+        (lambda o: o.__setitem__("band", "gamma"), "band: expected one of"),
+        (lambda o: o.__setitem__("carrier_origin", "invented"), "unknown carrier origin"),
+        (lambda o: o.__setitem__("difficulty", "expert"), "difficulty: expected one of"),
+        (lambda o: o.__setitem__("minutes", 0), "minutes: expected a positive integer"),
+        (lambda o: o.__setitem__("phases", -1), "phases: expected a positive integer"),
+        (lambda o: o.__setitem__("phases", True), "phases: expected a positive integer"),
+        (lambda o: o.__setitem__("beat_hz", 0), "beat_hz: expected a positive number"),
+        (lambda o: o.__setitem__("carrier_hz", "440"), "carrier_hz: expected a positive number"),
+        (lambda o: o.__setitem__("beat_hz", True), "beat_hz: expected a positive number"),
+        (lambda o: o.__setitem__("carrier_hz", 1.0), "carrier must sit above the beat"),
+        (lambda o: o.__setitem__("slug", "Not A Slug"), "expected a lower-case slug"),
+        (lambda o: o.__setitem__("slug", 7), "expected a lower-case slug"),
+        (lambda o: o.__setitem__("name", "  "), "expected a non-empty name"),
+        (lambda o: o.__setitem__("name", None), "expected a non-empty name"),
+        (lambda o: o.__setitem__("category", ""), "expected a non-empty category"),
+        (lambda o: o.__setitem__("category", 3), "expected a non-empty category"),
+        (lambda o: o.pop("band"), "missing=..band"),
+    ],
+)
+def test_one_bad_offer_fails_the_whole_registry(mutate: Any, match: str) -> None:
+    """A page that misdescribes one offer is not partly correct, it is wrong."""
+
+    document = offers_document()
+    mutate(document["offers"][0])
+    with pytest.raises(PublicationError, match=match):
+        validate_offers(document)
+
+
+def test_a_duplicate_slug_is_refused() -> None:
+    document = offers_document()
+    document["offers"][1]["slug"] = document["offers"][0]["slug"]
+    with pytest.raises(PublicationError, match="duplicate offer slug"):
+        validate_offers(document)
+
+
+def test_an_offer_must_be_an_object() -> None:
+    document = offers_document()
+    document["offers"][0] = "deep-sleep"
+    with pytest.raises(PublicationError, match="expected an object"):
+        validate_offers(document)
+
+
+def test_rendered_offers_name_every_entry_and_only_cultural_carriers() -> None:
+    """The carrier note is a disclosure, so it must not over- or under-claim."""
+
+    offers = validate_offers(offers_document())
+    html = render_build_offers(offers)
+    for offer in offers:
+        assert escape(str(offer["name"])) in html
+    assert "440 Hz &mdash;" not in html
+    assert "136.1 Hz, 174 Hz, 285 Hz, 396 Hz, 432 Hz, 528 Hz, 963 Hz" in html
+    assert html.count("<tr>") == len(offers) + 1
+
+
+def test_the_programmes_page_carries_the_offers_and_collections_does_not() -> None:
+    publication = load_json(SITE / "data/public_catalogue.json")
+    inputs = validate_inputs(publication, None, AT)
+    with_offers = replace(inputs, offers=validate_offers(offers_document()))
+    assert "Starting points" in render_index(with_offers, "programmes")
+    assert "Starting points" not in render_index(with_offers, "collections")
+    assert "Starting points" not in render_index(inputs, "programmes")
+
+
+def test_load_inputs_reads_offers_only_when_asked(tmp_path: Path) -> None:
+    arguments = Namespace(
+        publication=SITE / "data/public_catalogue.json",
+        projection=None,
+        offers=None,
+        at="2026-08-26T12:00:00Z",
+    )
+    assert load_inputs(arguments).offers == []
+    arguments.offers = OFFERS_FIXTURE
+    assert len(load_inputs(arguments).offers) == 15

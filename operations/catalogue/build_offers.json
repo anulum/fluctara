@@ -1,0 +1,22 @@
+{
+  "schema_id": "fluctara.public-build-offers.v1",
+  "generated_at": "2026-08-29T08:00:00+02:00",
+  "offer_state": "preview",
+  "offers": [
+    {"slug": "deep-sleep-induction", "name": "Deep Sleep Induction", "band": "delta", "category": "sleep", "phases": 3, "minutes": 45, "difficulty": "beginner", "beat_hz": 2.5, "carrier_hz": 285.0, "carrier_origin": "solfeggio"},
+    {"slug": "instant-calm", "name": "Instant Calm", "band": "alpha", "category": "stress relief", "phases": 3, "minutes": 10, "difficulty": "beginner", "beat_hz": 10.0, "carrier_hz": 432.0, "carrier_origin": "natural_tuning"},
+    {"slug": "deep-focus-and-flow-state", "name": "Deep Focus & Flow State", "band": "beta", "category": "focus", "phases": 5, "minutes": 60, "difficulty": "intermediate", "beat_hz": 14.0, "carrier_hz": 440.0, "carrier_origin": "concert_pitch"},
+    {"slug": "zen-meditation", "name": "Zen Meditation", "band": "theta", "category": "meditation", "phases": 4, "minutes": 30, "difficulty": "intermediate", "beat_hz": 7.0, "carrier_hz": 136.1, "carrier_origin": "cosmic_octave"},
+    {"slug": "deep-relaxation-and-recovery", "name": "Deep Relaxation & Recovery", "band": "theta", "category": "stress relief", "phases": 3, "minutes": 30, "difficulty": "beginner", "beat_hz": 6.0, "carrier_hz": 396.0, "carrier_origin": "solfeggio"},
+    {"slug": "twenty-minute-power-nap", "name": "20-Minute Power Nap", "band": "theta", "category": "sleep", "phases": 3, "minutes": 20, "difficulty": "beginner", "beat_hz": 5.5, "carrier_hz": 396.0, "carrier_origin": "solfeggio"},
+    {"slug": "morning-activation", "name": "Morning Activation", "band": "beta", "category": "energy", "phases": 3, "minutes": 15, "difficulty": "beginner", "beat_hz": 14.0, "carrier_hz": 528.0, "carrier_origin": "solfeggio"},
+    {"slug": "study-and-learning-enhancement", "name": "Study & Learning Enhancement", "band": "alpha", "category": "focus", "phases": 4, "minutes": 45, "difficulty": "beginner", "beat_hz": 12.0, "carrier_hz": 440.0, "carrier_origin": "concert_pitch"},
+    {"slug": "creative-flow-state", "name": "Creative Flow State", "band": "alpha", "category": "creativity", "phases": 4, "minutes": 40, "difficulty": "intermediate", "beat_hz": 8.0, "carrier_hz": 432.0, "carrier_origin": "natural_tuning"},
+    {"slug": "afternoon-energy-recharge", "name": "Afternoon Energy Recharge", "band": "beta", "category": "energy", "phases": 3, "minutes": 12, "difficulty": "beginner", "beat_hz": 18.0, "carrier_hz": 528.0, "carrier_origin": "solfeggio"},
+    {"slug": "528-hz-cellular-healing", "name": "528 Hz Cellular Healing", "band": "theta", "category": "healing", "phases": 3, "minutes": 35, "difficulty": "intermediate", "beat_hz": 7.0, "carrier_hz": 528.0, "carrier_origin": "solfeggio"},
+    {"slug": "theta-gateway-deep-meditation", "name": "Theta Gateway - Deep Meditation", "band": "theta", "category": "meditation", "phases": 5, "minutes": 45, "difficulty": "advanced", "beat_hz": 4.5, "carrier_hz": 396.0, "carrier_origin": "solfeggio"},
+    {"slug": "pre-performance-peak-state", "name": "Pre-Performance Peak State", "band": "alpha", "category": "athletic", "phases": 3, "minutes": 20, "difficulty": "intermediate", "beat_hz": 8.5, "carrier_hz": 440.0, "carrier_origin": "concert_pitch"},
+    {"slug": "natural-pain-relief", "name": "Natural Pain Relief", "band": "theta", "category": "pain management", "phases": 3, "minutes": 25, "difficulty": "beginner", "beat_hz": 4.0, "carrier_hz": 174.0, "carrier_origin": "solfeggio"},
+    {"slug": "sacred-connection", "name": "Sacred Connection", "band": "theta", "category": "spiritual", "phases": 5, "minutes": 45, "difficulty": "advanced", "beat_hz": 4.0, "carrier_hz": 963.0, "carrier_origin": "solfeggio"}
+  ]
+}

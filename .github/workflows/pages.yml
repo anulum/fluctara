@@ -19,6 +19,7 @@ on:
       - 'tools/public_structured_data.py'
       - 'tools/public_search_operations.py'
       - 'tools/public_site_gate.py'
+      - 'operations/catalogue/**'
       - 'operations/search/**'
       - 'docs/trust/search-conversion-operations.md'
       - '.github/workflows/pages.yml'
@@ -46,6 +47,7 @@ jobs:
           python -m json.tool schemas/fluctara.public-catalogue-publication.v2.schema.json >/dev/null
           python tools/public_catalogue_site.py validate \
             --publication docs/site/data/public_catalogue.json \
+            --offers operations/catalogue/build_offers.json \
             --site docs/site
       - name: Validate public evidence
         run: |
