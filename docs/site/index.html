@@ -248,7 +248,10 @@
     </div>
     <button type="button" id="preview-close" class="preview-close" aria-label="Close preview">&times;</button>
   </div>
-  <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
+  <div id="preview-stage" class="preview-stage">
+    <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
+    <button type="button" id="preview-fullscreen" class="preview-full" aria-pressed="false" aria-label="Full screen"><span aria-hidden="true">&#9974;</span></button>
+  </div>
   <div class="preview-modes" role="group" aria-label="View">
     <button type="button" data-preview-mode="lissajous" aria-pressed="true">Lissajous</button>
     <button type="button" data-preview-mode="scope" aria-pressed="false">Oscilloscope</button>

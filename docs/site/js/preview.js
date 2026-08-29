@@ -22,6 +22,8 @@
   var armWarning = document.getElementById('preview-arm-warning');
   var stopBtn = document.getElementById('preview-stop');
   var armBtns = dialog.querySelectorAll('[data-preview-profile]');
+  var stage = document.getElementById('preview-stage');
+  var fullBtn = document.getElementById('preview-fullscreen');
   var modeBtns = dialog.querySelectorAll('[data-preview-mode]');
   if (!audio || !canvas || !closeBtn) return;
 
@@ -522,6 +524,7 @@
   function close() {
     running = false;
     disarm();
+    if (fullscreenElement() && document.exitFullscreen) document.exitFullscreen();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -546,6 +549,37 @@
       showArmPanel();
     });
   }
+  /* Full screen changes the stimulus, not just the layout: a flashing field
+     across a whole display is a far stronger one than a panel. Entering or
+     leaving therefore disarms, and the choice has to be made again at the size
+     it will actually be seen. */
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  if (fullBtn && stage) {
+    fullBtn.addEventListener('click', function () {
+      if (fullscreenElement()) {
+        if (document.exitFullscreen) document.exitFullscreen();
+        return;
+      }
+      var request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+      if (request) request.call(stage);
+    });
+    document.addEventListener('fullscreenchange', function () {
+      var on = !!fullscreenElement();
+      fullBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      fullBtn.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+      if (armed) {
+        disarm();
+        if (mode === 'entrainment') showArmPanel();
+      }
+      fieldKey = '';
+      resize();
+      start();
+    });
+  }
+
   closeBtn.addEventListener('click', close);
   dialog.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
   window.addEventListener('resize', function () { if (dialog.open) resize(); });
