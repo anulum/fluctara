@@ -105,7 +105,7 @@ def render(page: TopicPage) -> str:
 
     validate(page)
     canonical = canonical_for(page)
-    crumbs = breadcrumb([("Fluctara", "/"), (page.heading, None)])
+    crumbs = breadcrumb([("Home", "/"), (page.heading, None)])
     sections = "\n".join(render_section(section) for section in page.sections)
     related = "".join(
         f'<li><a href="{escape(href, quote=True)}">{escape(label)}</a></li>'
