@@ -1,47 +1,14 @@
 /* Fluctara public landing — app-first editorial surface */
 
 body.landing-page {
-  --bg-primary: #05090b;
-  --bg-secondary: #091115;
-  --bg-card: #0c171c;
-  --accent-cyan: #54dcee;
-  --accent-cyan-hover: #8cecf7;
-  --accent-secondary: #78aeb6;
-  --on-accent: #041013;
-  --text-primary: #eef7f5;
-  --text-secondary: #91a5a8;
-  --surface-hint: rgba(180, 236, 242, 0.025);
-  --surface-soft: rgba(180, 236, 242, 0.045);
-  --surface-mid: rgba(180, 236, 242, 0.075);
-  --border-faint: rgba(149, 213, 221, 0.07);
-  --border-subtle: rgba(149, 213, 221, 0.13);
-  --border-strong: rgba(149, 213, 221, 0.28);
-  --nav-bg: rgba(5, 9, 11, 0.92);
   --landing-warm: #ffbd72;
   --landing-warm-soft: rgba(255, 189, 114, 0.12);
   --landing-green: #bde870;
   --landing-grid: rgba(84, 220, 238, 0.1);
-  --container-max: 1240px;
   background: var(--bg-primary);
 }
 
 :root[data-theme="light"] body.landing-page {
-  --bg-primary: #eef2ef;
-  --bg-secondary: #e1e8e4;
-  --bg-card: #f8faf8;
-  --accent-cyan: #006c7b;
-  --accent-cyan-hover: #004e5a;
-  --accent-secondary: #567d83;
-  --on-accent: #ffffff;
-  --text-primary: #0b1a1d;
-  --text-secondary: #435c60;
-  --surface-hint: rgba(8, 51, 58, 0.025);
-  --surface-soft: rgba(8, 51, 58, 0.055);
-  --surface-mid: rgba(8, 51, 58, 0.09);
-  --border-faint: rgba(8, 51, 58, 0.08);
-  --border-subtle: rgba(8, 51, 58, 0.16);
-  --border-strong: rgba(8, 51, 58, 0.32);
-  --nav-bg: rgba(238, 242, 239, 0.94);
   --landing-warm: #8a4b00;
   --landing-warm-soft: rgba(138, 75, 0, 0.1);
   --landing-green: #38620c;

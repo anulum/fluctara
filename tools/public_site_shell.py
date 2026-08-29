@@ -159,7 +159,17 @@ def navigation(current: str = "", *, body_class: str = "") -> str:
         for href, label in PRIMARY_NAVIGATION
     )
     attribute = f' class="{body_class}"' if body_class else ""
-    return f"""<body{attribute}>
+    # The landing page paints its own field inside the welcome gate. Every other
+    # page gets the same waves and vertical rules as a fixed layer behind the
+    # whole document, which is what makes them read as one site rather than as a
+    # front page and a set of documents.
+    field = (
+        ""
+        if body_class == "landing-page"
+        else '\n<div class="site-field" aria-hidden="true"></div>'
+        '\n<canvas id="site-canvas" aria-hidden="true"></canvas>'
+    )
+    return f"""<body{attribute}>{field}
 <a href="#main-content" class="skip-link">Skip to content</a>
 <nav class="nav nav-scrolled" aria-label="Main navigation">
   <div class="container">

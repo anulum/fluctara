@@ -160,7 +160,8 @@
   });
 
   /* ── Hero canvas waveform ── */
-  var canvas = document.getElementById('hero-canvas');
+  var canvas = document.getElementById('hero-canvas')
+    || document.getElementById('site-canvas');
   if (canvas && !reducedMotion) {
     var ctx = canvas.getContext('2d');
     var dpr = window.devicePixelRatio || 1;

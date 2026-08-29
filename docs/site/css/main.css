@@ -1,25 +1,25 @@
 /* Fluctara — Static Site Styles */
 
 :root {
-  --bg-primary: #0a0e1a;
-  --bg-secondary: #0f1424;
-  --bg-card: #141a2e;
-  --accent-cyan: #00d4ff;
-  --accent-cyan-hover: #33ddff;
-  --accent-secondary: #7c3aed;
-  --on-accent: #0a0e1a;
-  --text-primary: #f0f0f5;
-  --text-secondary: #a0a4b8;
-  --surface-hint: rgba(255, 255, 255, 0.02);
-  --surface-soft: rgba(255, 255, 255, 0.03);
-  --surface-mid: rgba(255, 255, 255, 0.06);
-  --border-faint: rgba(255, 255, 255, 0.04);
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --nav-bg: rgba(10, 14, 26, 0.92);
+  --bg-primary: #05090b;
+  --bg-secondary: #091115;
+  --bg-card: #0c171c;
+  --accent-cyan: #54dcee;
+  --accent-cyan-hover: #8cecf7;
+  --accent-secondary: #78aeb6;
+  --on-accent: #041013;
+  --text-primary: #eef7f5;
+  --text-secondary: #91a5a8;
+  --surface-hint: rgba(180, 236, 242, 0.025);
+  --surface-soft: rgba(180, 236, 242, 0.045);
+  --surface-mid: rgba(180, 236, 242, 0.075);
+  --border-faint: rgba(149, 213, 221, 0.07);
+  --border-subtle: rgba(149, 213, 221, 0.13);
+  --border-strong: rgba(149, 213, 221, 0.28);
+  --nav-bg: rgba(5, 9, 11, 0.92);
   --screenshot-shadow: rgba(0, 0, 0, 0.4);
   --nav-height: 64px;
-  --container-max: 1100px;
+  --container-max: 1240px;
   --radius: 8px;
   --transition: 0.3s ease;
   color-scheme: dark;
@@ -29,22 +29,22 @@
    The accent darkens so cyan text keeps AA contrast on white; saturated badge
    colours get darker counterparts below for the same reason. */
 :root[data-theme="light"] {
-  --bg-primary: #f7f9fc;
-  --bg-secondary: #edf1f7;
-  --bg-card: #ffffff;
-  --accent-cyan: #0077b6;
-  --accent-cyan-hover: #005f92;
-  --accent-secondary: #6d28d9;
+  --bg-primary: #eef2ef;
+  --bg-secondary: #e1e8e4;
+  --bg-card: #f8faf8;
+  --accent-cyan: #006c7b;
+  --accent-cyan-hover: #004e5a;
+  --accent-secondary: #567d83;
   --on-accent: #ffffff;
-  --text-primary: #131a2c;
-  --text-secondary: #49536b;
-  --surface-hint: rgba(13, 27, 51, 0.03);
-  --surface-soft: rgba(13, 27, 51, 0.05);
-  --surface-mid: rgba(13, 27, 51, 0.07);
-  --border-faint: rgba(13, 27, 51, 0.08);
-  --border-subtle: rgba(13, 27, 51, 0.12);
-  --border-strong: rgba(13, 27, 51, 0.24);
-  --nav-bg: rgba(247, 249, 252, 0.92);
+  --text-primary: #0b1a1d;
+  --text-secondary: #435c60;
+  --surface-hint: rgba(8, 51, 58, 0.025);
+  --surface-soft: rgba(8, 51, 58, 0.055);
+  --surface-mid: rgba(8, 51, 58, 0.09);
+  --border-faint: rgba(8, 51, 58, 0.08);
+  --border-subtle: rgba(8, 51, 58, 0.16);
+  --border-strong: rgba(8, 51, 58, 0.32);
+  --nav-bg: rgba(238, 242, 239, 0.94);
   --screenshot-shadow: rgba(15, 23, 42, 0.18);
   color-scheme: light;
 }
@@ -1404,9 +1404,7 @@ section > .container { position: relative; z-index: 1; }
 .route-main {
   min-height: 70vh;
   padding-top: var(--nav-height);
-  background:
-    radial-gradient(circle at 82% 8%, rgba(124, 58, 237, 0.09), transparent 32%),
-    var(--bg-primary);
+  background: var(--bg-primary);
 }
 .breadcrumbs {
   max-width: 1200px;
@@ -1427,7 +1425,9 @@ section > .container { position: relative; z-index: 1; }
 .breadcrumbs a { color: var(--accent-cyan); }
 .route-hero { padding: 72px 0 48px; }
 .route-hero .container { max-width: 900px; margin-left: max(24px, calc((100vw - 1200px) / 2)); }
-.route-hero h1 { max-width: 820px; margin: 14px 0 18px; font-size: clamp(2.6rem, 7vw, 5.8rem); }
+.route-hero h1 { max-width: 820px; margin: 14px 0 18px; font-size: clamp(2.1rem, 4.2vw, 3.2rem); }
+.route-main .section-intro h1,
+.route-main .section-intro h2 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); }
 .route-hero p:last-child { max-width: 760px; color: var(--text-secondary); font-size: 1.06rem; }
 .catalogue-grid {
   display: grid;
@@ -1780,3 +1780,21 @@ section > .container { position: relative; z-index: 1; }
   margin: 10px 0 0; font-family: 'Courier New', monospace;
   font-size: 0.8rem; color: var(--accent-cyan);
 }
+
+/* ── Site field ──
+   The waves and vertical rules the landing page paints inside its welcome gate,
+   here as one fixed layer behind the whole document. The route surfaces above
+   it drop their own fill so it shows through; they kept a flat colour only
+   because there was nothing underneath to show. */
+.site-field,
+#site-canvas {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+}
+.site-field {
+  background:
+    radial-gradient(ellipse at 50% 34%, transparent 0%, var(--bg-primary) 82%),
+    repeating-linear-gradient(90deg, var(--border-faint) 0 1px, transparent 1px 96px);
+}
+#site-canvas { width: 100%; height: 100%; opacity: 0.5; }
+.route-main,
+.topic-main { position: relative; z-index: 1; background: transparent; }

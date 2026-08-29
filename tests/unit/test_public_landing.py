@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -93,7 +94,14 @@ def test_landing_visual_identity_is_sinusoidal_without_violet_design_tokens() ->
     assert "#6d28d9" not in css
     assert "--accent-purple" not in css
     assert "--accent-purple" not in main_css
-    assert "--accent-secondary" in css
+    # The palette moved to main.css so one set of tokens serves every page; the
+    # landing stylesheet keeps only the tokens that are its own.
+    assert "--accent-secondary" in main_css
+    stray = sorted(
+        set(re.findall(r"--[a-z0-9-]+(?=:\s*(?:#|rgba?\())", css))
+        - {token for token in re.findall(r"--landing-[a-z0-9-]+", css)}
+    )
+    assert stray == [], f"landing.css must not redefine palette tokens: {stray}"
     assert "--accent-secondary" in main_css
     assert "co1-" not in html.lower()
     assert "co1-" not in css
@@ -211,7 +219,7 @@ def test_app_first_gate_rejects_regressions(mutate: Callable[[str], str], expect
         ),
         (
             lambda css: css,
-            lambda css: css.replace("--accent-secondary", "--accent-purple", 1),
+            lambda css: css + "\nbody.landing-page { --accent-purple: #7c3aed; }\n",
             "stale colour-specific accent token remains",
         ),
         (
@@ -219,10 +227,18 @@ def test_app_first_gate_rejects_regressions(mutate: Callable[[str], str], expect
             lambda css: css,
             "semantic secondary accent token is missing",
         ),
+        # The palette lives in main.css alone. A second definition in the landing
+        # stylesheet is what let the front page and every other page drift into
+        # different grounds while both looked deliberate, so it is refused.
         (
             lambda css: css,
-            lambda css: css.replace("--accent-secondary", "--accent-tertiary"),
-            "semantic secondary accent token is missing",
+            lambda css: css + "\nbody.landing-page { --bg-primary: #123456; }\n",
+            "palette tokens must live in main.css only",
+        ),
+        (
+            lambda css: css,
+            lambda css: css + "\nbody.landing-page { --text-primary: rgb(1, 2, 3); }\n",
+            "palette tokens must live in main.css only",
         ),
     ],
 )
