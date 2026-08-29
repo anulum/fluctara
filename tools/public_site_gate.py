@@ -118,7 +118,7 @@ BYTE_BUDGETS = {
     "css/topic.css": 20_000,
     "js/boot.js": 500,
     "js/main.js": 20_000,
-    "js/preview.js": 12_000,
+    "js/preview.js": 14_000,
 }
 
 

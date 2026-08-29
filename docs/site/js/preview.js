@@ -123,24 +123,68 @@
   /* Chladni and Faraday are computed plate figures, not measurements of the
      playing audio: the same equations the server-side generator uses. Only the
      contrast follows the audio, so the figure stays honest about what it is
-     while still responding to the session. */
-  function drawField(w, h, colours, sampler) {
-    var cells = 132;
-    var cw = w / cells, ch = h / cells;
+     while still responding to the session.
+
+     The field is evaluated once per parameter change at the full backing-store
+     resolution — one value per device pixel — because nothing here is
+     transmitted; the server generator's 128-cell default exists to keep a
+     WebSocket payload small and has no bearing on a figure computed locally.
+     Per frame only the threshold moves, and the pixel buffer is rebuilt solely
+     when that threshold actually changes, so a still figure costs one blit. */
+  var field = null, fieldKey = '', fieldImage = null, fieldLevel = -1;
+
+  function buildField(sampler, key) {
+    var pw = canvas.width, ph = canvas.height;
+    field = new Float32Array(pw * ph);
+    var peak = 0;
+    for (var y = 0; y < ph; y++) {
+      for (var x = 0; x < pw; x++) {
+        var v = sampler(x / (pw - 1), y / (ph - 1));
+        field[y * pw + x] = v;
+        var a = v < 0 ? -v : v;
+        if (a > peak) peak = a;
+      }
+    }
+    // The server generator normalises by the peak; matching it keeps the
+    // nodal threshold meaning the same thing in both implementations.
+    var scale = 1 / (peak + 1e-12);
+    for (var i = 0; i < field.length; i++) field[i] *= scale;
+    fieldKey = key;
+    fieldImage = ctx.createImageData(pw, ph);
+    fieldLevel = -1;
+  }
+
+  function drawField(w, h, colours, sampler, key) {
+    if (key !== fieldKey || field === null || fieldImage.width !== canvas.width) {
+      buildField(sampler, key);
+    }
     var energy = 0;
     for (var k = 0; k < timeL.length; k += 16) energy += Math.abs(timeL[k]);
     energy = Math.min(1, (energy / (timeL.length / 16)) * 6);
-    ctx.fillStyle = colours.line;
-    for (var i = 0; i < cells; i++) {
-      for (var j = 0; j < cells; j++) {
-        var v = Math.abs(sampler(i / (cells - 1), j / (cells - 1)));
-        if (v < 0.04 + energy * 0.05) {
-          ctx.globalAlpha = 1 - v / 0.09;
-          ctx.fillRect(i * cw, j * ch, Math.max(1, cw), Math.max(1, ch));
-        }
+    // Quantise so an unchanged figure is not rebuilt every frame.
+    var level = Math.round(energy * 48);
+    if (level !== fieldLevel) {
+      fieldLevel = level;
+      var limit = 0.02 + (level / 48) * 0.03;
+      var rgb = hexToRgb(colours.line);
+      var px = fieldImage.data;
+      for (var i = 0, o = 0; i < field.length; i++, o += 4) {
+        var a = field[i] < 0 ? -field[i] : field[i];
+        px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2];
+        px[o + 3] = a < limit ? Math.round(255 * (1 - a / limit)) : 0;
       }
     }
-    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.putImageData(fieldImage, 0, 0);
+    ctx.restore();
+  }
+
+  function hexToRgb(value) {
+    var hex = value.replace('#', '').trim();
+    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    var n = parseInt(hex, 16);
+    return isNaN(n) ? [0, 212, 255] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
   function drawChladni(w, h, colours) {
@@ -148,7 +192,7 @@
     drawField(w, h, colours, function (x, y) {
       return Math.cos(m * pi * x) * Math.cos(n * pi * y) -
              Math.cos(n * pi * x) * Math.cos(m * pi * y);
-    });
+    }, 'chladni:' + m + ':' + n + ':' + canvas.width);
   }
 
   function drawFaraday(w, h, colours) {
@@ -158,7 +202,7 @@
       var r = Math.sqrt(dx * dx + dy * dy) * 2;
       if (r > 1) return 1;
       return besselJ0(k * r * 10) * Math.cos(3 * Math.atan2(dy, dx));
-    });
+    }, 'faraday:' + modes.frequency + ':' + canvas.width);
   }
 
   function drawSpectrum(w, h, colours) {
