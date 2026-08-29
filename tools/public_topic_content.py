@@ -913,7 +913,10 @@ PRICING = TopicPage(
             heading="What arrives",
             paragraphs=(
                 "Every audio purchase includes all three formats. They are the same render, "
-                "encoded three ways, not three different masters.",
+                "encoded three ways, not three different masters. Each file carries what it "
+                "was built from inside it — the parameters, the licence, and the digest of "
+                "the build that produced it — so it can still be identified years later by "
+                "whoever is holding it.",
             ),
             rows=(
                 Row(
@@ -933,6 +936,20 @@ PRICING = TopicPage(
                     "difference between the two channels is preserved to four decimal "
                     "places, which is the part a binaural session depends on.",
                 ),
+            ),
+        ),
+        Section(
+            heading="Ninety days to download it",
+            paragraphs=(
+                "A file you buy stays available for ninety days, and you can download it as "
+                "many times as you like within that window. Keep your own copy before it "
+                "closes: after ninety days the file is deleted and buying it again is the "
+                "only way back to it.",
+                "The limit is not there to save money. Holding the largest possible order "
+                "for a whole year would cost us about fourteen cents, against a sale of "
+                "eighteen euro, so this is not a cost we are passing to you. It is there "
+                "because a file bought under your name is your data, and keeping it forever "
+                "when nobody needs it any more is a liability rather than a service.",
             ),
         ),
         Section(
@@ -984,9 +1001,10 @@ PRICING = TopicPage(
     boundary=(
         "This page states how a session is priced. It is not an offer, it does not create a "
         "contract, and no amount here is payable, because the purchase path is not open. "
-        "Prices exclude any value-added tax, which is settled at checkout. The membership "
-        "tiers are the ones the application carries today and are stated here for "
-        "comparison, not sold from this page."
+        "Prices exclude any value-added tax, which is settled at checkout. Purchased files "
+        "are kept for ninety days and then deleted, so the copy you keep is the lasting one. "
+        "The membership tiers are the ones the application carries today and are stated here "
+        "for comparison, not sold from this page."
     ),
     related=(
         ("/programmes/", "The starting points a session is built from"),
