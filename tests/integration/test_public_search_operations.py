@@ -161,9 +161,19 @@ def test_registry_rejects_metadata_page_event_service_and_monitor_drift() -> Non
     cast(list[operations.Table], wrong_event_state["events"])[0]["state"] = "release_gated"
     cases.append(("ephemeral seam mismatch", wrong_event_state))
 
-    missing_service = copy.deepcopy(registry)
-    cast(list[operations.Table], missing_service["search_services"]).pop()
-    cases.append(("Google and Bing", missing_service))
+    # Removing a service must be caught for each service the rule actually
+    # protects, addressed by id. A positional `.pop()` only happened to remove a
+    # required service while the registry held exactly Google and Bing; once
+    # IndexNow, Yandex, and Seznam were registered it removed an optional one
+    # and the control stopped proving anything.
+    for required_id in ("google-search-console", "bing-webmaster-tools"):
+        missing_service = copy.deepcopy(registry)
+        missing_service["search_services"] = [
+            service
+            for service in cast(list[operations.Table], missing_service["search_services"])
+            if service["id"] != required_id
+        ]
+        cases.append(("Google and Bing", missing_service))
 
     bad_authority = copy.deepcopy(registry)
     cast(list[operations.Table], bad_authority["search_services"])[0]["external_action"] = (
