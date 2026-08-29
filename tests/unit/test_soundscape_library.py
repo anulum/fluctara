@@ -23,6 +23,7 @@ from fluctara.audio.quality import AudioQualityViolation, decode_wav
 from fluctara.audio.soundscape_library import (
     ACTIVE_SOURCE_VERSION,
     SoundscapePackageRequest,
+    _passport_json,
     build_soundscape_package,
     encode_mono_wav,
     get_soundscape_source,
@@ -126,10 +127,11 @@ def test_package_is_deterministic_and_hash_binds_every_variant(
     assert len(first.passport["codec_variants"]) == 3
     passport_core = dict(first.passport)
     passport_digest = passport_core.pop("passport_sha256")
-    canonical = json.dumps(
-        passport_core, allow_nan=False, separators=(",", ":"), sort_keys=True
-    ).encode()
-    assert passport_digest == hashlib.sha256(canonical).hexdigest()
+    # Use the library's own passport encoding rather than restating it here: a
+    # test that reimplements the serialisation stops testing the contract and
+    # starts testing its own copy, which is how the float-precision difference
+    # between the two encoders went unnoticed.
+    assert passport_digest == hashlib.sha256(_passport_json(passport_core)).hexdigest()
     with zipfile.ZipFile(io.BytesIO(first.archive)) as archive:
         assert set(archive.namelist()) == {
             "procedural-gentle-rain-1.0.0-16bit.wav",

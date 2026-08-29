@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import struct
 import zipfile
 from dataclasses import dataclass
@@ -270,6 +271,7 @@ def build_soundscape_package(
 
     passport_core: dict[str, Any] = {
         "schema_version": SOUNDSCAPE_PASSPORT_SCHEMA,
+        "canonical_format": PASSPORT_CANONICAL_FORMAT,
         "library_version": SOUNDSCAPE_LIBRARY_VERSION,
         "authority": (
             "objective procedural asset evidence; not field-recording, audibility, "
@@ -497,7 +499,37 @@ def _plain_pcm_sha256(samples: npt.NDArray[np.float32]) -> str:
     ).hexdigest()
 
 
+#: Float precision the passport is hashed at. The quality receipt already bounds
+#: its floats this way and is stable across hosts because of it; the passport
+#: hashed full `repr` and was not. Two hosts computing the same audio can differ
+#: in the last unit in the last place of any summed measure — integrated
+#: loudness is one — and at full precision that difference reaches the digest,
+#: making the passport a property of the machine rather than of the audio. Nine
+#: decimals is far finer than any measure here means.
+PASSPORT_CANONICAL_FORMAT = "sha256-canonical-json-python-f64-9-v1"
+
+
+def _canonical_value(value: Any) -> Any:
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("passport values must be finite")
+        return f"{value:.9f}"
+    if isinstance(value, list):
+        return [_canonical_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _canonical_value(item) for key, item in value.items()}
+    return value
+
+
 def _canonical_json(value: Any) -> bytes:
+    """Serialise a document exactly as its consumer expects to read it.
+
+    This is not only a digest helper: the environmental mix receipt is handed to
+    the Rust verifier through it, so the encoding must stay the document the
+    verifier was written against. Bounding floats here turns numbers into
+    strings and the verifier rejects the receipt.
+    """
+
     return json.dumps(
         value,
         allow_nan=False,
@@ -506,8 +538,25 @@ def _canonical_json(value: Any) -> bytes:
     ).encode("utf-8")
 
 
+def _passport_json(value: Any) -> bytes:
+    """Serialise the passport for hashing only, with bounded float precision.
+
+    The stored passport keeps real numbers — it is a document people and tools
+    read — so this form exists solely to be hashed, exactly as the quality
+    receipt does. `canonical_format` in the passport names the rule so a
+    verifier can reproduce the digest without guessing it.
+    """
+
+    return json.dumps(
+        _canonical_value(value),
+        allow_nan=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+
+
 def _canonical_digest(value: Any) -> str:
-    return hashlib.sha256(_canonical_json(value)).hexdigest()
+    return hashlib.sha256(_passport_json(value)).hexdigest()
 
 
 def _deterministic_zip(files: dict[str, bytes]) -> bytes:
