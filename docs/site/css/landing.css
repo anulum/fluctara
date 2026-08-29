@@ -1714,8 +1714,18 @@ body.landing-page {
 }
 
 /* ── Preview player ──────────────────────────────────────────────────────── */
+.prebuilt-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 26px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+
 .preview-trigger {
-  margin-top: 14px;
+  flex: none;
 }
 
 .preview-dialog {
