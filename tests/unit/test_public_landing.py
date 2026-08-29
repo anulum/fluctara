@@ -81,7 +81,10 @@ def test_landing_visual_identity_is_sinusoidal_without_violet_design_tokens() ->
     css = LANDING_CSS.read_text(encoding="utf-8").lower()
     main_css = (SITE / "css/main.css").read_text(encoding="utf-8").lower()
 
-    assert {"hero-canvas", "demo-canvas", "signal-showcase"} <= set(parser.ids)
+    # The sinusoidal field is the shared `site-canvas` now: it moved out of
+    # the welcome gate and behind the whole document, which is what put the
+    # same waves on every page instead of only this one.
+    assert {"site-canvas", "demo-canvas", "signal-showcase"} <= set(parser.ids)
     # The three visual studies moved to their own page when the root became a
     # welcome gate. The identity claim belongs wherever the studies are, so it
     # is asserted there rather than quietly dropped.
@@ -173,7 +176,7 @@ def test_complete_public_site_requires_dedicated_landing_stylesheet(tmp_path: Pa
             "dedicated landing stylesheet is missing",
         ),
         (
-            lambda html: html.replace('id="hero-canvas"', 'id="missing-canvas"'),
+            lambda html: html.replace('id="site-canvas"', 'id="missing-canvas"'),
             "sinusoidal visual identity is incomplete",
         ),
         (

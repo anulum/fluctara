@@ -710,7 +710,6 @@ body.landing-page {
 }
 
 .prebuilt-section {
-  background: var(--bg-secondary);
 }
 
 .prebuilt-intro {
@@ -1343,28 +1342,7 @@ body.landing-page {
   justify-content: center;
   min-height: 100svh;
   padding: calc(var(--nav-height) + 40px) 0 96px;
-  overflow: hidden;
-  background: var(--bg-primary);
   text-align: center;
-}
-
-.gate-screen canvas {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.5;
-}
-
-.gate-field {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% 42%, transparent 0%, var(--bg-primary) 78%),
-    repeating-linear-gradient(90deg, var(--border-faint) 0 1px, transparent 1px 96px);
 }
 
 .gate-inner {
@@ -1453,7 +1431,6 @@ body.landing-page {
 /* ── What it is ──────────────────────────────────────────────────────────── */
 .intro-section {
   padding-block: clamp(72px, 9vw, 128px);
-  background: var(--bg-primary);
 }
 
 .intro-measure {
@@ -1477,7 +1454,7 @@ body.landing-page {
 /* ── Explore map ─────────────────────────────────────────────────────────── */
 .explore-section {
   padding-block: clamp(72px, 9vw, 128px);
-  background: var(--bg-secondary);
+  background: var(--surface-hint);
 }
 
 .explore-grid {

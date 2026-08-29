@@ -193,7 +193,10 @@ body {
 
 /* ── Sections ── */
 section { padding: 100px 0; position: relative; }
-section.dark { background: var(--bg-secondary); }
+/* Translucent, so the field behind the document shows through while the
+   alternation between sections is still read. An opaque fill here is what
+   stopped the waves at the welcome gate. */
+section.dark { background: var(--surface-hint); }
 .section-label {
   font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em;
   text-transform: uppercase; color: var(--accent-cyan); margin-bottom: 12px;

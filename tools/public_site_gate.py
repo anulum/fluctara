@@ -556,7 +556,11 @@ def validate_landing(
         errors.append("index.html: superseded optional-app hierarchy remains")
     if 'href="css/landing.css"' not in html:
         errors.append("index.html: dedicated landing stylesheet is missing")
-    if 'id="hero-canvas"' not in html or 'id="demo-canvas"' not in html:
+    # The sinusoidal field moved out of the welcome gate and behind the whole
+    # document, so it is the shared `site-canvas` now; either satisfies the
+    # identity this checks for, and one of them must be present.
+    has_field = 'id="hero-canvas"' in html or 'id="site-canvas"' in html
+    if not has_field or 'id="demo-canvas"' not in html:
         errors.append("index.html: sinusoidal visual identity is incomplete")
     if not re.search(r'<canvas\s+id="demo-canvas"\s+role="img"\s+aria-label="[^"]+"', html):
         errors.append("index.html: oscillator canvas image semantics are incomplete")
