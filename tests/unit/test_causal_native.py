@@ -9,11 +9,13 @@
 
 from __future__ import annotations
 
+import importlib
 import math
 from typing import cast
 
 import pytest
 
+import fluctara.causal.native as module
 from fluctara.causal.native import (
     KernelBackend,
     bounded_probability,
@@ -160,3 +162,23 @@ def test_backend_selection_proves_python_rust_parity_or_explicit_absence() -> No
             estimate("rust")
     with pytest.raises(ValueError, match="backend must be"):
         estimate(cast(KernelBackend, "unsupported"))
+
+
+def test_process_configuration_can_force_the_python_kernels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`FLUCTARA_CAUSAL_KERNEL_BACKEND=python` must refuse the compiled import.
+
+    The opt-out exists so a deployment can pin the reference implementation
+    without rebuilding, and so a numerical disagreement can be reproduced
+    against Python alone. It is decided once at import, which is why proving it
+    works means reloading the module rather than calling a function.
+    """
+
+    rust_available = module._HAS_RUST
+    with monkeypatch.context() as isolated:
+        isolated.setenv("FLUCTARA_CAUSAL_KERNEL_BACKEND", "python")
+        reloaded = importlib.reload(module)
+        assert reloaded._HAS_RUST is False
+        assert reloaded.kernel_backend() == "python_reference"
+    assert importlib.reload(module)._HAS_RUST is rust_available
