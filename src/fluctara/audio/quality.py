@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import math
 import struct
 from collections.abc import Sequence
@@ -30,6 +29,7 @@ from fluctara.audio.conformance import (
     four_phase_true_peak_estimate,
     integrated_loudness,
 )
+from fluctara.canonical import CANONICAL_DIGEST_FORMAT, canonical_digest, quantised_value
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -377,21 +377,14 @@ def _channel_pair(
 
 
 def _digest_json(value: Any) -> str:
-    def canonicalize(item: Any) -> Any:
-        if isinstance(item, float):
-            if not math.isfinite(item):
-                raise ValueError("receipt values must be finite")
-            return f"{item:.9f}"
-        if isinstance(item, list):
-            return [canonicalize(value) for value in item]
-        if isinstance(item, dict):
-            return {key: canonicalize(value) for key, value in item.items()}
-        return item
+    """Return the receipt digest under the shared canonical rule.
 
-    encoded = json.dumps(
-        canonicalize(value), sort_keys=True, separators=(",", ":"), allow_nan=False
-    ).encode()
-    return hashlib.sha256(encoded).hexdigest()
+    The rule lives in :mod:`fluctara.canonical` because this module and the
+    soundscape passport once held private copies of it under the same format
+    name; they agreed until one did not.
+    """
+
+    return canonical_digest(value)
 
 
 def _configuration_digest(config: QualityConfig) -> str:
@@ -549,7 +542,7 @@ def analyze_pcm(
             if config.sample_rate_hz == 48_000
             else "four-phase FIR estimate; Annex 2 formal reference is 48 kHz"
         ),
-        "receipt_format": "sha256-canonical-json-python-f64-9-v1",
+        "receipt_format": CANONICAL_DIGEST_FORMAT,
         "sample_rate_hz": config.sample_rate_hz,
         "channels": samples.shape[1],
         "frames": samples.shape[0],
@@ -567,6 +560,11 @@ def analyze_pcm(
         "violations": violations,
         "passed": not violations,
     }
+    # Quantised where the measures are produced, not where they are hashed: the
+    # passport is written into a deterministic archive and that archive is
+    # itself hashed, so a float that differs by one unit in the last place
+    # between hosts moves the archive even when every digest over it agrees.
+    report_core = quantised_value(report_core)
     receipt = _digest_json(report_core)
     return report_core | {"receipt_sha256": receipt}
 
@@ -596,7 +594,7 @@ def verify_quality_receipt(report: dict[str, Any]) -> bool:
     receipt = report.get("receipt_sha256")
     if (
         report.get("schema_version") != QUALITY_REPORT_SCHEMA
-        or report.get("receipt_format") != "sha256-canonical-json-python-f64-9-v1"
+        or report.get("receipt_format") != CANONICAL_DIGEST_FORMAT
         or not isinstance(receipt, str)
         or report.get("passed") != (not report.get("violations"))
     ):

@@ -295,3 +295,66 @@ def test_shared_fixture_validates_and_replays_exact_python_hashes() -> None:
         _passport_mismatch_report(package.passport, example["passport_sha256"])
     )
     assert package.archive_sha256 == example["archive_sha256"]
+
+
+#: Floats the passport deliberately keeps finer than the canonical precision,
+#: each with the reason it is safe to do so. A path absent from here must be at
+#: canonical precision, because the alternative is an archive whose bytes are a
+#: property of the machine that built it.
+_FINER_THAN_CANONICAL = {
+    # A maximum over bit-identical PCM, not a sum: it cannot differ by host.
+    "/rust_build_manifest/maximum_adjacent_delta_linear",
+    # Kept at twelve decimals so a near-lossless codec stays distinguishable
+    # from a lossless one; at nine both would read as exactly 1.0.
+    "/codec_variants[*]/survival_observation/correlation_by_channel[*]",
+    # A maximum absolute difference, so again a selection and not a sum.
+    "/codec_variants[*]/survival_observation/max_absolute_error_linear",
+}
+
+
+def _float_paths(node: Any, path: str = "") -> list[tuple[str, float]]:
+    if isinstance(node, float):
+        return [(path, node)]
+    if isinstance(node, dict):
+        found: list[tuple[str, float]] = []
+        for key, value in node.items():
+            found += _float_paths(value, f"{path}/{key}")
+        return found
+    if isinstance(node, list):
+        found = []
+        for value in node:
+            found += _float_paths(value, f"{path}[*]")
+        return found
+    return []
+
+
+def test_every_passport_float_is_reproducible_across_hosts() -> None:
+    """The property the digest checks alone did not give.
+
+    Bounding the passport *digest* left the archive moving, because the archive
+    stores the passport document and the document still held a full-precision
+    gated loudness sum. Two hosts then produced different archive bytes while
+    every digest over the passport agreed. This asserts the document itself.
+    """
+
+    fixture = json.loads(_FIXTURE.read_text(encoding="utf-8"))
+    request = fixture["build_example"]["request"]
+    package = build_soundscape_package(
+        SoundscapePackageRequest(
+            source_id=request["source_id"],
+            source_version=request["source_version"],
+            sample_rate_hz=request["sample_rate_hz"],
+            start_frame=request["start_frame"],
+            frame_count=request["frame_count"],
+            purpose=request["purpose"],
+        )
+    )
+    unstable = [
+        (path, value)
+        for path, value in _float_paths(package.passport)
+        if path not in _FINER_THAN_CANONICAL and value != float(f"{value:.9f}")
+    ]
+    assert unstable == [], (
+        "these passport floats are stored at full precision and will differ "
+        f"between hosts, moving archive_sha256: {unstable}"
+    )

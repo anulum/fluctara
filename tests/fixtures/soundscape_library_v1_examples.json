@@ -1,6 +1,6 @@
 {
   "build_example": {
-    "archive_sha256": "437afe37b8b58b3292f818105627da7e34a0d6d5c5eb862eb6308224a6fe596e",
+    "archive_sha256": "85338d8baf846fe93bd11e387aca02cab01ba062d6859416f50ea5a33ec2e66e",
     "carrier_integrity_status": "not_assessed_standalone_asset",
     "codec_ids": [
       "wav_pcm_s16le",
