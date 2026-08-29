@@ -728,6 +728,7 @@ def stereo_to_wav_bytes(
     right: npt.NDArray[np.floating[Any]],
     sample_rate: int = DEFAULT_SAMPLE_RATE,
     bit_depth: int = 16,
+    info_chunk: bytes = b"",
 ) -> bytes:
     """Encode stereo float32 arrays as WAV.
 
@@ -735,6 +736,11 @@ def stereo_to_wav_bytes(
         16 — signed 16-bit PCM (format tag 1)
         24 — signed 24-bit PCM (format tag 1)
         32 — IEEE 754 32-bit float (format tag 3)
+
+    `info_chunk` is a complete RIFF chunk — build it with
+    `fluctara.audio.tagging.riff_info_chunk` — written between `fmt ` and
+    `data` so a reader meets the description before the samples. It must be
+    deterministic: this file is hashed, and delivery addresses it by that hash.
     """
     if bit_depth not in (16, 24, 32):
         raise ValueError(f"bit_depth must be 16, 24, or 32, got {bit_depth}")
@@ -764,7 +770,7 @@ def stereo_to_wav_bytes(
 
     buf = BytesIO()
     buf.write(b"RIFF")
-    buf.write(struct.pack("<I", 36 + data_size))
+    buf.write(struct.pack("<I", 36 + len(info_chunk) + data_size))
     buf.write(b"WAVE")
     buf.write(b"fmt ")
     fmt_data = (
@@ -777,6 +783,7 @@ def stereo_to_wav_bytes(
         bits_per_sample,
     )
     buf.write(struct.pack("<IHHIIHH", *fmt_data))
+    buf.write(info_chunk)
     buf.write(b"data")
     buf.write(struct.pack("<I", data_size))
     buf.write(data_bytes)

@@ -783,13 +783,41 @@ PRICING = TopicPage(
     ),
     heading="What a built session costs",
     lede=(
-        "A session is generated to the shape you ask for rather than taken off a shelf, so "
-        "the price follows the two things that change the work: how long it runs and "
-        "whether video is included. Nothing else moves it. The same configuration costs the "
-        "same for everyone, and no price on this page depends on who is asking. Membership "
-        "in the application is priced separately and is set out at the end."
+        "Most sessions are ready to download the moment you pay for them. If you want one "
+        "built to a shape that is not on the shelf, that is an extra rather than the normal "
+        "way through. Either way the price follows two things and nothing else: how long "
+        "the session runs and whether video is included. The same session costs the same "
+        "for everyone, and no price here depends on who is asking. Membership in the "
+        "application is a separate thing and is set out at the end."
     ),
     sections=(
+        Section(
+            heading="Ready now, or built to order",
+            paragraphs=(
+                "The programmes listed on the programmes page are rendered in advance and "
+                "wait for you. You pay, and the files are there — no queue, no render, "
+                "nothing to wait for. Several of them come with video prepared the same way.",
+                "Building your own is the extra. You set the length, the beat and the "
+                "carrier within the bounds each programme declares, and the session is "
+                "generated for you after payment. It costs three euro more than the same "
+                "length off the shelf, and it is not instant, because it has to be made.",
+                "The preview on the programmes page is there to show what the choices are "
+                "and what they sound and look like. It is not the product and it is not a "
+                "sample of one particular file.",
+            ),
+            rows=(
+                Row(
+                    "Ready-made",
+                    "Rendered in advance, available immediately, and reviewed before it is "
+                    "listed. This is the normal way to buy.",
+                ),
+                Row(
+                    "Built to order — 3 EUR extra",
+                    "Configured by you inside the bounds the programme declares, generated "
+                    "after payment, and delivered when the render finishes.",
+                ),
+            ),
+        ),
         Section(
             heading="Two things set the price",
             paragraphs=(
@@ -935,8 +963,8 @@ PRICING = TopicPage(
                 ),
                 Row(
                     "Enterprise",
-                    "Priced on enquiry rather than listed, because what it covers is agreed "
-                    "case by case.",
+                    "Contact us for pricing. What it covers is agreed case by case, so there "
+                    "is no listed figure to quote.",
                 ),
             ),
         ),
