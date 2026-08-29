@@ -744,7 +744,6 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
 <section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
 {offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
-<aside class="container catalogue-boundary"><h2>Publication boundary</h2><p>Availability in an internal projection is not publication approval. Prices and purchase actions appear only with current owner and provider evidence. No reviews or outcome claims are generated.</p></aside>
 """
         + footer(1)
     )

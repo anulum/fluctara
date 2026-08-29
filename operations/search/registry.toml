@@ -186,6 +186,15 @@ last_reviewed = 2026-08-29
 review_interval_days = 90
 
 [[pages]]
+id = "licence"
+path = "/licence/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["binaural audio personal use licence", "can I upload purchased audio", "audio file licence terms"]
+last_reviewed = 2026-08-29
+review_interval_days = 90
+
+[[pages]]
 id = "pricing"
 path = "/pricing/"
 indexable = true

@@ -42,6 +42,7 @@ TOPIC_SLUGS = frozenset(
         "developers",
         "evidence-architecture",
         "faq",
+        "licence",
         "pricing",
         "safety",
         "sessions",

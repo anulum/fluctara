@@ -1059,9 +1059,8 @@ def test_the_empty_shelf_notice_yields_to_the_offers() -> None:
     """A page listing fifteen starting points must not also say it is empty.
 
     The notice earns its place on a page with nothing else on it, and reads as a
-    contradiction on a page that leads with what can be built. The publication
-    boundary below it still states that nothing is approved, so nothing is
-    claimed to be for sale by its absence.
+    contradiction on a page that leads with what can be built. No offer carries a
+    price or a purchase control, so nothing is claimed to be for sale either way.
     """
 
     publication = load_json(SITE / "data/public_catalogue.json")
@@ -1071,7 +1070,6 @@ def test_the_empty_shelf_notice_yields_to_the_offers() -> None:
     populated = render_index(with_offers, "programmes")
     assert "First release in preparation" not in populated
     assert "Join the availability list" not in populated
-    assert "Publication boundary" in populated
 
     # With nothing to show, the notice is still the right answer.
     bare = render_index(inputs, "programmes")

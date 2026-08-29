@@ -66,6 +66,7 @@ FOOTER_MAP: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("/programmes/", "Programmes"),
             ("/collections/", "Collections"),
+            ("/licence/", "File licence"),
             (APP_SESSION_URL, "Open App"),
         ),
     ),

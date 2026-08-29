@@ -28,6 +28,7 @@ from fluctara.audio.tagging import (
     riff_info_chunk,
     vorbis_comments,
 )
+from fluctara.licensing.personal_use import LICENCE_URL, LICENCE_VERSION, CopyMark
 
 DIGEST = "a" * 64
 
@@ -43,7 +44,6 @@ def tags(**overrides: Any) -> SessionTags:
         "duration_minutes": 10,
         "build_sha256": DIGEST,
         "release_date": "2026-08-29",
-        "licence": "© 2026 Miroslav Šotek. Personal listening licence.",
     }
     values.update(overrides)
     return SessionTags(**values)
@@ -165,7 +165,6 @@ def test_info_fields_are_word_aligned() -> None:
     [
         ("title", "  ", "non-empty"),
         ("programme_id", "", "non-empty"),
-        ("licence", "", "non-empty"),
         ("build_sha256", "not-a-digest", "sha256"),
         ("build_sha256", "A" * 64, "sha256"),
         ("release_date", "29 August 2026", "ISO calendar date"),
@@ -205,6 +204,58 @@ def test_an_empty_tag_set_writes_no_chunk() -> None:
         duration_minutes=1,
         build_sha256=DIGEST,
         release_date="2026-08-29",
-        licence="x",
     )
     assert riff_info_chunk(bare, software="") == b""
+
+
+# --- the licence, and the copy it was issued to -------------------------------
+
+
+def test_every_delivered_file_states_the_licence() -> None:
+    """A file outlives the page that sold it, so the grant travels inside it."""
+
+    written = tags()
+    riff = parse_riff_info(
+        stereo_to_wav_bytes(
+            samples(), samples(), 48_000, info_chunk=riff_info_chunk(written, software="t")
+        )
+    )
+    vorbis = dict(field.split("=", 1) for field in vorbis_comments(written))
+    ffmpeg = ffmpeg_metadata_arguments(written)
+
+    assert LICENCE_VERSION in riff["ICOP"]
+    assert LICENCE_URL in riff["ICOP"]
+    assert vorbis["COPYRIGHT"] == riff["ICOP"]
+    assert vorbis["FLUCTARA_LICENCE_VERSION"] == LICENCE_VERSION
+    assert f"copyright={riff['ICOP']}" in ffmpeg
+
+
+def test_a_shared_master_carries_no_copy_reference() -> None:
+    """Deduplication addresses files by digest; an unmarked copy stays shared."""
+
+    fields = dict(field.split("=", 1) for field in vorbis_comments(tags()))
+    assert "FLUCTARA_COPY" not in fields
+    assert "individually identified" not in fields["DESCRIPTION"]
+
+
+def test_marking_a_copy_makes_it_a_different_file() -> None:
+    """The cost of identifying one copy, asserted rather than assumed."""
+
+    marked = tags(copy=CopyMark("FLX-7QK2M9AB"))
+    shared_wav = stereo_to_wav_bytes(
+        samples(), samples(), 48_000, info_chunk=riff_info_chunk(tags(), software="t")
+    )
+    marked_wav = stereo_to_wav_bytes(
+        samples(), samples(), 48_000, info_chunk=riff_info_chunk(marked, software="t")
+    )
+
+    assert hashlib.sha256(shared_wav).hexdigest() != hashlib.sha256(marked_wav).hexdigest()
+    assert "FLX-7QK2M9AB" in parse_riff_info(marked_wav)["ICMT"]
+    assert dict(f.split("=", 1) for f in vorbis_comments(marked))["FLUCTARA_COPY"] == (
+        "FLX-7QK2M9AB"
+    )
+
+
+def test_a_copy_mark_of_the_wrong_kind_is_refused() -> None:
+    with pytest.raises(TagError, match="CopyMark"):
+        tags(copy="FLX-7QK2M9AB")

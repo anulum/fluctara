@@ -18,6 +18,13 @@ the tags would give the same session a different file on every build and break
 both. `release_date` comes from the programme version, which is authored, not
 from today.
 
+**The licence travels with the file.** A buyer keeps the file long after the
+page that sold it, so the permission is written into the copyright field of
+every container rather than left in an email. An individually marked copy also
+carries its own reference — and, because the reference reaches the tags and the
+tags reach the digest, such a copy is a different file from every other and does
+not deduplicate. That is the cost of being able to identify one.
+
 The same values are written into every container so a listener comparing an MP3
 against the WAV sees one description rather than three:
 
@@ -33,6 +40,14 @@ from __future__ import annotations
 import re
 import struct
 from dataclasses import dataclass
+
+from fluctara.licensing.personal_use import (
+    LICENCE_NAME,
+    LICENCE_URL,
+    LICENCE_VERSION,
+    CopyMark,
+    short_notice,
+)
 
 #: The one artist string. Files are attributed to the institute rather than to
 #: a per-programme name, because the programme is the title.
@@ -68,12 +83,16 @@ class SessionTags:
     build_sha256: str
     #: Authored with the programme version, never taken from the clock.
     release_date: str
-    licence: str
+    #: Set only on a copy issued to one buyer. Leaving it unset yields the shared
+    #: master, which is what deduplication addresses.
+    copy: CopyMark | None = None
 
     def __post_init__(self) -> None:
         """Refuse a tag set that cannot describe a real delivered file."""
 
-        for name in ("title", "programme_id", "programme_version", "band", "licence"):
+        if self.copy is not None and not isinstance(self.copy, CopyMark):
+            raise TagError("copy must be a CopyMark")
+        for name in ("title", "programme_id", "programme_version", "band"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise TagError(f"{name} must be a non-empty string")
@@ -94,11 +113,12 @@ class SessionTags:
     def comment(self) -> str:
         """Return the human-readable parameter line carried by every format."""
 
+        copy_notice = f" {self.copy.notice}" if self.copy is not None else ""
         return (
             f"{self.band.title()} band. "
             f"{self.beat_hz:g} Hz beat on a {self.carrier_hz:g} Hz carrier. "
             f"{self.duration_minutes} minutes. "
-            f"Build {self.build_sha256}. {BOUNDARY_NOTICE}"
+            f"Build {self.build_sha256}. {BOUNDARY_NOTICE}{copy_notice}"
         )
 
     def as_mapping(self) -> dict[str, str]:
@@ -112,8 +132,27 @@ class SessionTags:
             "date": self.release_date,
             "genre": "Structured audio",
             "comment": self.comment,
-            "copyright": self.licence,
+            "copyright": short_notice(),
         }
+
+    def extra_fields(self) -> tuple[tuple[str, str], ...]:
+        """Return the fields with no standard tag name, in a fixed order.
+
+        FLAC and the encoder both take arbitrary names; RIFF does not, which is
+        why the same facts also appear inside the comment.
+        """
+
+        fields: list[tuple[str, str]] = [
+            ("FLUCTARA_BUILD_SHA256", self.build_sha256),
+            ("FLUCTARA_BEAT_HZ", f"{self.beat_hz:g}"),
+            ("FLUCTARA_CARRIER_HZ", f"{self.carrier_hz:g}"),
+            ("FLUCTARA_LICENCE", LICENCE_NAME),
+            ("FLUCTARA_LICENCE_VERSION", LICENCE_VERSION),
+            ("FLUCTARA_LICENCE_URL", LICENCE_URL),
+        ]
+        if self.copy is not None:
+            fields.append(("FLUCTARA_COPY", self.copy.reference))
+        return tuple(fields)
 
 
 #: RIFF INFO is a fixed four-character vocabulary, so only the fields with a
@@ -166,9 +205,7 @@ def vorbis_comments(tags: SessionTags) -> tuple[str, ...]:
         ("GENRE", mapping["genre"]),
         ("DESCRIPTION", mapping["comment"]),
         ("COPYRIGHT", mapping["copyright"]),
-        ("FLUCTARA_BUILD_SHA256", tags.build_sha256),
-        ("FLUCTARA_BEAT_HZ", f"{tags.beat_hz:g}"),
-        ("FLUCTARA_CARRIER_HZ", f"{tags.carrier_hz:g}"),
+        *tags.extra_fields(),
     )
     return tuple(f"{name}={value}" for name, value in fields)
 
@@ -183,11 +220,7 @@ def ffmpeg_metadata_arguments(tags: SessionTags) -> tuple[str, ...]:
     arguments: list[str] = []
     for key, value in tags.as_mapping().items():
         arguments += ["-metadata", f"{key}={value}"]
-    for key, value in (
-        ("FLUCTARA_BUILD_SHA256", tags.build_sha256),
-        ("FLUCTARA_BEAT_HZ", f"{tags.beat_hz:g}"),
-        ("FLUCTARA_CARRIER_HZ", f"{tags.carrier_hz:g}"),
-    ):
+    for key, value in tags.extra_fields():
         arguments += ["-metadata", f"{key}={value}"]
     return tuple(arguments)
 
