@@ -263,6 +263,7 @@
     <button type="button" data-preview-mode="spiral-right" aria-pressed="false">Spiral R</button>
     <button type="button" data-preview-mode="spiral-left" aria-pressed="false">Spiral L</button>
     <button type="button" data-preview-mode="double-spiral" aria-pressed="false">Double spiral</button>
+    <button type="button" data-preview-mode="tunnel" aria-pressed="false">Tunnel</button>
     <button type="button" data-preview-mode="entrainment" aria-pressed="false">Entrainment</button>
   </div>
   <div id="preview-arm" class="preview-arm" hidden>
@@ -279,6 +280,15 @@
     </div>
   </div>
   <button type="button" id="preview-stop" class="preview-stop" hidden>Stop the flashing</button>
+  <div class="preview-schemes" role="group" aria-label="Colour">
+    <button type="button" data-preview-scheme="brand" aria-pressed="true">Cyan</button>
+    <button type="button" data-preview-scheme="red" aria-pressed="false">Red</button>
+    <button type="button" data-preview-scheme="warm" aria-pressed="false">Amber</button>
+    <button type="button" data-preview-scheme="green" aria-pressed="false">Green</button>
+    <button type="button" data-preview-scheme="purple" aria-pressed="false">Purple</button>
+    <button type="button" data-preview-scheme="white" aria-pressed="false">White</button>
+    <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
+  </div>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
   <audio id="preview-audio" controls preload="none"></audio>
   <p class="preview-note">The Lissajous figure rotates once per beat cycle, so its rotation rate is the beat itself. This excerpt is taken byte-for-byte from the rendered programme; it is not a separately compiled clip. Start at a low volume.</p>

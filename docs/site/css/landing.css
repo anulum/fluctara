@@ -1744,7 +1744,9 @@ body.landing-page {
 
 .preview-stage {
   position: relative;
-  background: var(--bg-secondary);
+  /* The darkest token rather than the navy surface: these figures are thin
+     bright lines and they need the contrast. */
+  background: var(--bg-primary);
 }
 
 .preview-stage:fullscreen {
@@ -1813,7 +1815,7 @@ body.landing-page {
   display: block;
   width: 100%;
   height: clamp(220px, 38vh, 320px);
-  background: var(--bg-secondary);
+  background: var(--bg-primary);
 }
 
 /* Inside the frame, out of the way: dim until it is wanted, and never hidden
@@ -1929,6 +1931,30 @@ body.landing-page {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+.preview-schemes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 24px 0;
+}
+
+.preview-schemes button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.preview-schemes button[aria-pressed='true'] {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
 }
 
 .preview-kind {

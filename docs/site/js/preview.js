@@ -37,10 +37,21 @@
   var derived = {lissajous: true, scope: true, spectrum: true,
                  chladni: false, faraday: false, membrane: false,
                  concentric: false, 'spiral-right': false, 'spiral-left': false,
-                 'double-spiral': false, entrainment: false};
+                 'double-spiral': false, tunnel: false, entrainment: false};
   var frame = 0;
   var running = false;
   var opener = null;
+
+  /* The figures share the entrainment colour set, so one vocabulary covers both
+     halves of the player. Brand cyan stays the default; the rest are the legacy
+     schemes. */
+  var scheme = 'brand';
+
+  function schemeRgb() {
+    if (scheme === 'brand') return null;
+    if (scheme === 'spectrum') return spectrumRgb((Date.now() - openedAt) / 12000);
+    return SCHEME_RGB[scheme] || null;
+  }
 
   function palette() {
     var styles = getComputedStyle(document.documentElement);
@@ -257,7 +268,7 @@
     fieldImage = ctx.createImageData(pw, ph);
   }
 
-  function drawField(w, h, colours, samplerA, samplerB, key) {
+  function drawField(w, h, colours, samplerA, samplerB, key, bands) {
     if (key !== fieldKey || fieldA === null || fieldImage.width !== canvas.width) {
       buildField(samplerA, samplerB, key);
     }
@@ -271,13 +282,26 @@
     var angle = turns * 2 * Math.PI;
     var ca = Math.cos(angle), sa = Math.sin(angle);
     var limit = 0.02 + energy * 0.03;
-    var rgb = hexToRgb(colours.line);
+    var rgb = schemeRgb() || hexToRgb(colours.line);
     var px = fieldImage.data;
-    for (var i = 0, o = 0; i < fieldA.length; i++, o += 4) {
-      var value = fieldA[i] * ca - fieldB[i] * sa;
-      if (value < 0) value = -value;
-      px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2];
-      px[o + 3] = value < limit ? Math.round(255 * (1 - value / limit)) : 0;
+    if (bands) {
+      /* A hypnotic spiral is filled alternating bands, not a wireframe: paint
+         the half of the field where the value is positive and feather the edge
+         so the arms do not alias into stair-steps. */
+      var edge = 0.06;
+      for (var b = 0, q = 0; b < fieldA.length; b++, q += 4) {
+        var signed = fieldA[b] * ca - fieldB[b] * sa;
+        var alpha = signed > edge ? 1 : signed < -edge ? 0 : (signed + edge) / (2 * edge);
+        px[q] = rgb[0]; px[q + 1] = rgb[1]; px[q + 2] = rgb[2];
+        px[q + 3] = Math.round(255 * alpha * (0.55 + energy * 0.45));
+      }
+    } else {
+      for (var i = 0, o = 0; i < fieldA.length; i++, o += 4) {
+        var value = fieldA[i] * ca - fieldB[i] * sa;
+        if (value < 0) value = -value;
+        px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2];
+        px[o + 3] = value < limit ? Math.round(255 * (1 - value / limit)) : 0;
+      }
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -424,21 +448,36 @@
      field pair carries cosine and sine of the same argument, so advancing the
      mixing phase rotates the figure; negating the sine component turns it the
      other way. */
-  var SPIRAL_WIND = 9.0;
+  /* One arm, opened enough to follow. With two arms and tight winding the
+     radius only moves a fraction of the frame per turn, and the eye reads the
+     result as concentric rings rather than a spiral. */
+  var SPIRAL_WIND = 14.0;
+  var SPIRAL_ARMS = 4;
 
+  /* Normalised coordinates run 0..1 on both axes, so on a wide canvas a circle
+     comes out an ellipse. Measuring the radius in half-height units keeps the
+     figure round and lets it run past the left and right edges. */
+  function centred(x, y) {
+    var aspect = canvas.width / canvas.height;
+    var dx = (x - 0.5) * 2 * aspect, dy = (y - 0.5) * 2;
+    return {dx: dx, dy: dy, r: Math.sqrt(dx * dx + dy * dy), th: Math.atan2(dy, dx)};
+  }
+
+  /* A hypnotic spiral is not a membrane mode. Carrying a Bessel amplitude gives
+     the arms concentric nodal circles at every zero of J, which is correct for a
+     drumhead and wrong for this: the arms end up cut into rings. The amplitude
+     is therefore uniform, the winding is the whole pattern, and the figure runs
+     to the corners instead of being clipped into a disc. */
   function spiralField(w, h, colours, hand) {
-    var m = Math.max(1, modes.m);
-    var k = besselZero(m, Math.max(1, modes.n));
-    function part(x, y) {
-      var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
-      var r = Math.sqrt(dx * dx + dy * dy);
-      if (r > 1) return null;
-      return {a: besselJ(m, k * r), p: m * Math.atan2(dy, dx) + hand * SPIRAL_WIND * r};
+    var arms = SPIRAL_ARMS;
+    function phase(x, y) {
+      var c = centred(x, y);
+      return arms * c.th + hand * SPIRAL_WIND * c.r;
     }
     drawField(w, h, colours,
-      function (x, y) { var s = part(x, y); return s ? s.a * Math.cos(s.p) : 0; },
-      function (x, y) { var s = part(x, y); return s ? hand * s.a * Math.sin(s.p) : 0; },
-      'spiral:' + hand + ':' + m + ':' + modes.n + ':' + canvas.width);
+      function (x, y) { return Math.cos(phase(x, y)); },
+      function (x, y) { return hand * Math.sin(phase(x, y)); },
+      'spiral:' + hand + ':' + arms + ':' + canvas.width, true);
   }
 
   function drawSpiralRight(w, h, colours) { spiralField(w, h, colours, 1); }
@@ -449,22 +488,35 @@
      pulsing sectors, not two arms — so the pair carries different orders and
      stays two distinct figures. */
   function drawDoubleSpiral(w, h, colours) {
-    var kA = besselZero(2, Math.max(1, modes.n));
-    var kB = besselZero(3, Math.max(1, modes.n));
     function parts(x, y) {
-      var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
-      var r = Math.sqrt(dx * dx + dy * dy);
-      if (r > 1) return null;
-      var th = Math.atan2(dy, dx), wind = SPIRAL_WIND * r;
-      return {
-        a1: besselJ(2, kA * r), p1: 2 * th + wind,
-        a2: besselJ(3, kB * r), p2: 3 * th - wind
-      };
+      var c = centred(x, y), wind = SPIRAL_WIND * c.r;
+      return {p1: c.th + wind, p2: 2 * c.th - wind};
     }
     drawField(w, h, colours,
-      function (x, y) { var s = parts(x, y); return s ? s.a1 * Math.cos(s.p1) + s.a2 * Math.cos(s.p2) : 0; },
-      function (x, y) { var s = parts(x, y); return s ? s.a1 * Math.sin(s.p1) - s.a2 * Math.sin(s.p2) : 0; },
-      'double:' + modes.n + ':' + canvas.width);
+      function (x, y) { var s = parts(x, y); return (Math.cos(s.p1) + Math.cos(s.p2)) / 2; },
+      function (x, y) { var s = parts(x, y); return (Math.sin(s.p1) - Math.sin(s.p2)) / 2; },
+      'double:' + canvas.width, true);
+  }
+
+  /* A tunnel is the same band rendering with a logarithmic radial phase. Linear
+     winding spaces the rings evenly, which reads flat; log(r) compresses them
+     toward the centre, which is what perspective does, and advancing the phase
+     sends them inward without end. Depth comes from a radial falloff rather
+     than from any change in overall brightness. */
+  function drawTunnel(w, h, colours) {
+    var turns = 7.0;
+    function phase(x, y) {
+      var c = centred(x, y);
+      return turns * Math.log(c.r + 0.045) * 2 * Math.PI;
+    }
+    function depth(x, y) {
+      var c = centred(x, y);
+      return Math.min(1, 0.25 + c.r * 0.9);
+    }
+    drawField(w, h, colours,
+      function (x, y) { return Math.cos(phase(x, y)) * depth(x, y); },
+      function (x, y) { return Math.sin(phase(x, y)) * depth(x, y); },
+      'tunnel:' + canvas.width, true);
   }
 
   /* The (0, n) family: the same membrane, driven where it answers with rings
@@ -513,6 +565,7 @@
     else if (mode === 'spiral-right') drawSpiralRight(w, h, colours);
     else if (mode === 'spiral-left') drawSpiralLeft(w, h, colours);
     else if (mode === 'double-spiral') drawDoubleSpiral(w, h, colours);
+    else if (mode === 'tunnel') drawTunnel(w, h, colours);
     else if (mode === 'entrainment') drawEntrainment(w, h);
     else drawSpectrum(w, h, colours);
     frame++;
@@ -654,6 +707,15 @@
     });
   }
 
+  dialog.querySelectorAll('[data-preview-scheme]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      scheme = button.getAttribute('data-preview-scheme');
+      dialog.querySelectorAll('[data-preview-scheme]').forEach(function (other) {
+        other.setAttribute('aria-pressed',
+          other.getAttribute('data-preview-scheme') === scheme ? 'true' : 'false');
+      });
+    });
+  });
   closeBtn.addEventListener('click', close);
   dialog.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
   window.addEventListener('resize', function () { if (dialog.open) resize(); });
