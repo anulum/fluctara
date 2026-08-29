@@ -34,7 +34,7 @@
   var mode = 'lissajous';
   var modes = {m: 3, n: 5, frequency: 80, beatHz: 10};
   var openedAt = 0;
-  var derived = {lissajous: true, scope: true, spectrum: true,
+  var derived = {lissajous: true, oscilloscope: true, spectrum: true,
                  chladni: false, faraday: false, membrane: false,
                  concentric: false, 'spiral-right': false, 'spiral-left': false,
                  'double-spiral': false, tunnel: false, entrainment: false};
@@ -401,7 +401,7 @@
      edge would be a harsher stimulus than the profile was written to be. */
   function patternLevel(pattern, phase, duty) {
     var tau = 2 * Math.PI;
-    if (pattern === 'solid_flash') return phase < duty ? 1 : 0;
+    if (pattern === 'square_flash') return phase < duty ? 1 : 0;
     if (pattern === 'gamma_flicker') {
       if (phase < 0.4) return 1;
       if (phase < 0.5) return 1 - (phase - 0.4) * 10;
@@ -557,7 +557,7 @@
     left.getFloatTimeDomainData(timeL);
     right.getFloatTimeDomainData(timeR);
     if (mode === 'lissajous') drawLissajous(w, h, colours);
-    else if (mode === 'scope') drawScope(w, h, colours);
+    else if (mode === 'oscilloscope') drawScope(w, h, colours);
     else if (mode === 'chladni') drawChladni(w, h, colours);
     else if (mode === 'faraday') drawFaraday(w, h, colours);
     else if (mode === 'membrane') drawMembrane(w, h, colours);

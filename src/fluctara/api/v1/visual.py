@@ -68,18 +68,16 @@ def sync(req: SyncRequest) -> Any:
 
 @router.get("/patterns")
 def list_patterns() -> Any:
+    """Publish the curves and colour modes, read from the one place naming them.
+
+    This list used to be written out here as well as in the vocabulary, so a
+    curve added to one would silently not appear in the other.
+    """
+
+    from fluctara.visualization.entrainment import ColorMode
+    from fluctara.visualization.vocabulary import published_modulations
+
     return {
-        "patterns": [
-            {"id": "sine_pulse", "name": "Sine Pulse"},
-            {"id": "square_flash", "name": "Square Flash"},
-            {"id": "gamma_flicker", "name": "Gamma Flicker"},
-            {"id": "color_cycle", "name": "Colour Cycle"},
-            {"id": "bilateral", "name": "Bilateral"},
-        ],
-        "colour_modes": [
-            {"id": "warm", "name": "Warm"},
-            {"id": "cool", "name": "Cool"},
-            {"id": "neutral", "name": "Neutral"},
-            {"id": "therapeutic", "name": "Therapeutic"},
-        ],
+        "patterns": [{"id": m.name, "name": m.title} for m in published_modulations()],
+        "colour_modes": [{"id": mode.value, "name": mode.value.title()} for mode in ColorMode],
     }
