@@ -80,8 +80,11 @@ jobs:
       #     -o requirements-ci-py3.1X.txt
       - run: pip install --require-hashes -r requirements-ci-py${{ matrix.python-version }}.txt
       - run: pip install -e . --no-deps
-      - run: ruff check src/ tests/
-      - run: ruff format --check src/ tests/
+      # tools/ carries the entire public publishing pipeline — the site
+      # generators, the deployment gate, and the SEO projection. Leaving it
+      # outside the lint gate let an unformatted file sit on main unnoticed.
+      - run: ruff check src/ tests/ tools/
+      - run: ruff format --check src/ tests/ tools/
       - run: pytest tests/ --tb=short -q --timeout=30
         # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
         # the perf budgets run at base. Full suite without the Rust extension

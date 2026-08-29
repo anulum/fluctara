@@ -396,9 +396,7 @@ def validate_seznam_token(site: Path) -> str:
     if stray:
         raise SEOError(f"malformed Seznam token files: {stray}")
     if len(candidates) != 1:
-        raise SEOError(
-            f"expected exactly one Seznam ownership token file, found {len(candidates)}"
-        )
+        raise SEOError(f"expected exactly one Seznam ownership token file, found {len(candidates)}")
     path = candidates[0]
     match = SEZNAM_TOKEN_FILE.fullmatch(path.name)
     assert match is not None  # noqa: S101 - guarded by the filter above
@@ -540,9 +538,7 @@ def self_test(site: Path) -> int:
         ),
         (
             "seznam token drift",
-            lambda root: write_fixture(
-                next(root.glob("seznam-wmt-*.txt")), "wrong-token"
-            ),
+            lambda root: write_fixture(next(root.glob("seznam-wmt-*.txt")), "wrong-token"),
         ),
         (
             "superseded seznam token retained",
