@@ -30,7 +30,8 @@
   var audioCtx = null, splitter = null, left = null, right = null;
   var timeL = null, timeR = null, freqData = null;
   var mode = 'lissajous';
-  var modes = {m: 3, n: 5, frequency: 80};
+  var modes = {m: 3, n: 5, frequency: 80, beatHz: 10};
+  var openedAt = 0;
   var derived = {lissajous: true, scope: true, spectrum: true,
                  chladni: false, faraday: false, membrane: false, entrainment: false};
   var frame = 0;
@@ -218,48 +219,61 @@
      WebSocket payload small and has no bearing on a figure computed locally.
      Per frame only the threshold moves, and the pixel buffer is rebuilt solely
      when that threshold actually changes, so a still figure costs one blit. */
-  var field = null, fieldKey = '', fieldImage = null, fieldLevel = -1;
+  var fieldA = null, fieldB = null, fieldKey = '', fieldImage = null;
 
-  function buildField(sampler, key) {
+  /* Two component fields rather than one. A standing pattern is a pair of
+     degenerate modes, and advancing the phase between them makes the nodal
+     lines move and reshape: for Chladni the two orientations exchange, for the
+     circular figures the mode rotates. The alternative — modulating overall
+     brightness — would be a full-field flicker, which is exactly what the
+     entrainment view is gated behind, so it is not used here. */
+  function buildField(samplerA, samplerB, key) {
     var pw = canvas.width, ph = canvas.height;
-    field = new Float32Array(pw * ph);
+    fieldA = new Float32Array(pw * ph);
+    fieldB = new Float32Array(pw * ph);
     var peak = 0;
     for (var y = 0; y < ph; y++) {
       for (var x = 0; x < pw; x++) {
-        var v = sampler(x / (pw - 1), y / (ph - 1));
-        field[y * pw + x] = v;
-        var a = v < 0 ? -v : v;
-        if (a > peak) peak = a;
+        var i = y * pw + x, u = x / (pw - 1), v = y / (ph - 1);
+        var a = samplerA(u, v), b = samplerB(u, v);
+        fieldA[i] = a;
+        fieldB[i] = b;
+        var mag = Math.sqrt(a * a + b * b);
+        if (mag > peak) peak = mag;
       }
     }
-    // The server generator normalises by the peak; matching it keeps the
-    // nodal threshold meaning the same thing in both implementations.
+    // Normalise on the pair, the way the generator normalises on the field, so
+    // the nodal threshold keeps one meaning through a whole rotation.
     var scale = 1 / (peak + 1e-12);
-    for (var i = 0; i < field.length; i++) field[i] *= scale;
+    for (var k = 0; k < fieldA.length; k++) {
+      fieldA[k] *= scale;
+      fieldB[k] *= scale;
+    }
     fieldKey = key;
     fieldImage = ctx.createImageData(pw, ph);
-    fieldLevel = -1;
   }
 
-  function drawField(w, h, colours, sampler, key) {
-    if (key !== fieldKey || field === null || fieldImage.width !== canvas.width) {
-      buildField(sampler, key);
+  function drawField(w, h, colours, samplerA, samplerB, key) {
+    if (key !== fieldKey || fieldA === null || fieldImage.width !== canvas.width) {
+      buildField(samplerA, samplerB, key);
     }
     var energy = 0;
     for (var k = 0; k < timeL.length; k += 16) energy += Math.abs(timeL[k]);
     energy = Math.min(1, (energy / (timeL.length / 16)) * 6);
-    // Quantise so an unchanged figure is not rebuilt every frame.
-    var level = Math.round(energy * 48);
-    if (level !== fieldLevel) {
-      fieldLevel = level;
-      var limit = 0.02 + (level / 48) * 0.03;
-      var rgb = hexToRgb(colours.line);
-      var px = fieldImage.data;
-      for (var i = 0, o = 0; i < field.length; i++, o += 4) {
-        var a = field[i] < 0 ? -field[i] : field[i];
-        px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2];
-        px[o + 3] = a < limit ? Math.round(255 * (1 - a / limit)) : 0;
-      }
+
+    // One full exchange every eight beat cycles: fast enough to read as motion,
+    // slow enough that nothing strobes.
+    var turns = ((Date.now() - openedAt) / 1000) * (modes.beatHz / 8);
+    var angle = turns * 2 * Math.PI;
+    var ca = Math.cos(angle), sa = Math.sin(angle);
+    var limit = 0.02 + energy * 0.03;
+    var rgb = hexToRgb(colours.line);
+    var px = fieldImage.data;
+    for (var i = 0, o = 0; i < fieldA.length; i++, o += 4) {
+      var value = fieldA[i] * ca - fieldB[i] * sa;
+      if (value < 0) value = -value;
+      px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2];
+      px[o + 3] = value < limit ? Math.round(255 * (1 - value / limit)) : 0;
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -276,20 +290,22 @@
 
   function drawChladni(w, h, colours) {
     var m = modes.m, n = modes.n, pi = Math.PI;
-    drawField(w, h, colours, function (x, y) {
-      return Math.cos(m * pi * x) * Math.cos(n * pi * y) -
-             Math.cos(n * pi * x) * Math.cos(m * pi * y);
-    }, 'chladni:' + m + ':' + n + ':' + canvas.width);
+    drawField(w, h, colours,
+      function (x, y) { return Math.cos(m * pi * x) * Math.cos(n * pi * y); },
+      function (x, y) { return Math.cos(n * pi * x) * Math.cos(m * pi * y); },
+      'chladni:' + m + ':' + n + ':' + canvas.width);
   }
 
   function drawFaraday(w, h, colours) {
     var k = (2 * Math.PI * modes.frequency) / 343.0;
-    drawField(w, h, colours, function (x, y) {
+    function radial(x, y) {
       var dx = x - 0.5, dy = y - 0.5;
-      var r = Math.sqrt(dx * dx + dy * dy) * 2;
-      if (r > 1) return 1;
-      return besselJ0(k * r * 10) * Math.cos(3 * Math.atan2(dy, dx));
-    }, 'faraday:' + modes.frequency + ':' + canvas.width);
+      return {r: Math.sqrt(dx * dx + dy * dy) * 2, th: Math.atan2(dy, dx)};
+    }
+    drawField(w, h, colours,
+      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(k * p.r * 10) * Math.cos(3 * p.th); },
+      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(k * p.r * 10) * Math.sin(3 * p.th); },
+      'faraday:' + modes.frequency + ':' + canvas.width);
   }
 
   /* Circular membrane: the drumhead eigenmode J_m(k r) cos(m theta), with k the
@@ -298,12 +314,15 @@
     var m = Math.max(0, Math.min(modes.m, 10));
     var n = Math.max(1, Math.min(modes.n, 10));
     var k = besselZero(m, n);
-    drawField(w, h, colours, function (x, y) {
+    var angular = Math.max(1, m);
+    function radial(x, y) {
       var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
-      var r = Math.sqrt(dx * dx + dy * dy);
-      if (r > 1) return 1;
-      return besselJ(m, k * r) * Math.cos(m * Math.atan2(dy, dx));
-    }, 'membrane:' + m + ':' + n + ':' + canvas.width);
+      return {r: Math.sqrt(dx * dx + dy * dy), th: Math.atan2(dy, dx)};
+    }
+    drawField(w, h, colours,
+      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.cos(angular * p.th); },
+      function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.sin(angular * p.th); },
+      'membrane:' + m + ':' + n + ':' + canvas.width);
   }
 
   /* ── Visual entrainment ──
@@ -485,8 +504,11 @@
     modes = {
       m: parseInt(trigger.getAttribute('data-preview-m') || '3', 10),
       n: parseInt(trigger.getAttribute('data-preview-n') || '5', 10),
-      frequency: parseFloat(trigger.getAttribute('data-preview-plate-hz') || '80')
+      frequency: parseFloat(trigger.getAttribute('data-preview-plate-hz') || '80'),
+      beatHz: parseFloat(trigger.getAttribute('data-preview-beat-hz') || '10')
     };
+    openedAt = Date.now();
+    fieldKey = '';
     dialog.showModal();
     resize();
     setMode('lissajous');
