@@ -255,7 +255,23 @@
     <button type="button" data-preview-mode="spectrum" aria-pressed="false">Spectrum</button>
     <button type="button" data-preview-mode="chladni" aria-pressed="false">Chladni</button>
     <button type="button" data-preview-mode="faraday" aria-pressed="false">Faraday</button>
+    <button type="button" data-preview-mode="membrane" aria-pressed="false">Membrane</button>
+    <button type="button" data-preview-mode="entrainment" aria-pressed="false">Entrainment</button>
   </div>
+  <div id="preview-arm" class="preview-arm" hidden>
+    <p id="preview-arm-warning"></p>
+    <div class="preview-profiles">
+      <button type="button" data-preview-profile="delta_sleep">Delta &middot; 2 Hz</button>
+      <button type="button" data-preview-profile="theta_meditation">Theta &middot; 6 Hz</button>
+      <button type="button" data-preview-profile="safe_mode">Reduced &middot; 6 Hz</button>
+      <button type="button" data-preview-profile="color_therapy">Colour &middot; 8 Hz</button>
+      <button type="button" data-preview-profile="alpha_relaxation">Alpha &middot; 10 Hz</button>
+      <button type="button" data-preview-profile="bilateral_hemisync">Bilateral &middot; 10 Hz</button>
+      <button type="button" data-preview-profile="beta_focus">Beta &middot; 14 Hz</button>
+      <button type="button" data-preview-profile="gamma_genus_40hz">Gamma &middot; 40 Hz</button>
+    </div>
+  </div>
+  <button type="button" id="preview-stop" class="preview-stop" hidden>Stop the flashing</button>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
   <audio id="preview-audio" controls preload="none"></audio>
   <p class="preview-note">The Lissajous figure rotates once per beat cycle, so its rotation rate is the beat itself. This excerpt is taken byte-for-byte from the rendered programme; it is not a separately compiled clip. Start at a low volume.</p>

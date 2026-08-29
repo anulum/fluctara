@@ -1810,6 +1810,64 @@ body.landing-page {
   color: var(--accent-cyan);
 }
 
+.preview-arm {
+  margin: 14px 24px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--accent-cyan);
+  border-radius: var(--radius);
+  background: var(--surface-hint);
+}
+
+.preview-arm p {
+  margin: 0 0 14px;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.preview-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preview-profiles button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.preview-profiles button:hover:not(:disabled),
+.preview-profiles button:focus-visible:not(:disabled) {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+.preview-profiles button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.preview-stop {
+  display: block;
+  min-height: 44px;
+  margin: 14px 24px 0;
+  padding: 0 20px;
+  border: 1px solid var(--accent-cyan);
+  border-radius: var(--radius);
+  background: var(--accent-cyan);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .preview-kind {
   margin: 12px 0 0;
   padding: 0 24px;

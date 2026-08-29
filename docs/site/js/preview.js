@@ -18,6 +18,10 @@
   var metaEl = document.getElementById('preview-meta');
   var closeBtn = document.getElementById('preview-close');
   var kindEl = document.getElementById('preview-kind');
+  var armPanel = document.getElementById('preview-arm');
+  var armWarning = document.getElementById('preview-arm-warning');
+  var stopBtn = document.getElementById('preview-stop');
+  var armBtns = dialog.querySelectorAll('[data-preview-profile]');
   var modeBtns = dialog.querySelectorAll('[data-preview-mode]');
   if (!audio || !canvas || !closeBtn) return;
 
@@ -27,7 +31,8 @@
   var timeL = null, timeR = null, freqData = null;
   var mode = 'lissajous';
   var modes = {m: 3, n: 5, frequency: 80};
-  var derived = {lissajous: true, scope: true, spectrum: true, chladni: false, faraday: false};
+  var derived = {lissajous: true, scope: true, spectrum: true,
+                 chladni: false, faraday: false, membrane: false, entrainment: false};
   var frame = 0;
   var running = false;
   var opener = null;
@@ -120,6 +125,88 @@
     return Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * p - z * Math.sin(xx) * q);
   }
 
+  /* Bessel J1, same source as J0. Together with the recurrence below they give
+     every integer order the circular membrane modes need. */
+  function besselJ1(x) {
+    var ax = Math.abs(x), y, p, q, r;
+    if (ax < 8) {
+      y = x * x;
+      p = x * (72362614232 + y * (-7895059235 + y * (242396853.1 +
+          y * (-2972611.439 + y * (15704.48260 + y * -30.16036606)))));
+      q = 144725228442 + y * (2300535178 + y * (18583304.74 +
+          y * (99447.43394 + y * (376.9991397 + y))));
+      return p / q;
+    }
+    var z = 8 / ax, y2 = z * z, xx = ax - 2.356194491;
+    p = 1 + y2 * (0.183105e-2 + y2 * (-0.3516396496e-4 +
+        y2 * (0.2457520174e-5 + y2 * -0.240337019e-6)));
+    q = 0.04687499995 + y2 * (-0.2002690873e-3 + y2 * (0.8449199096e-5 +
+        y2 * (-0.88228987e-6 + y2 * 0.105787412e-6)));
+    r = Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * p - z * Math.sin(xx) * q);
+    return x < 0 ? -r : r;
+  }
+
+  /* Integer-order Bessel J. Upward recurrence is unstable for order above the
+     argument, so it is used only where it is safe and Miller's downward
+     recurrence covers the rest. */
+  function besselJ(n, x) {
+    if (n === 0) return besselJ0(x);
+    if (n === 1) return besselJ1(x);
+    var ax = Math.abs(x);
+    if (ax === 0) return 0;
+    var j, sign = x < 0 && n % 2 === 1 ? -1 : 1;
+    if (ax > n) {
+      var tox = 2 / ax, bjm = besselJ0(ax), bj = besselJ1(ax), bjp;
+      for (j = 1; j < n; j++) {
+        bjp = j * tox * bj - bjm;
+        bjm = bj;
+        bj = bjp;
+      }
+      return sign * bj;
+    }
+    var acc = 160, big = 1e10, small = 1e-10;
+    var m = 2 * Math.floor((n + Math.floor(Math.sqrt(acc * n))) / 2);
+    var jsum = 0, sum = 0, ans = 0, bjp2 = 0, bj2 = 1, tox2 = 2 / ax, bjm2;
+    for (j = m; j > 0; j--) {
+      bjm2 = j * tox2 * bj2 - bjp2;
+      bjp2 = bj2;
+      bj2 = bjm2;
+      if (Math.abs(bj2) > big) {
+        bj2 *= small; bjp2 *= small; ans *= small; sum *= small;
+      }
+      if (jsum) sum += bj2;
+      jsum = !jsum;
+      if (j === n) ans = bjp2;
+    }
+    sum = 2 * sum - bj2;
+    return sign * (ans / sum);
+  }
+
+  /* The k-th positive zero of J_order, found by scanning for a sign change and
+     bisecting. McMahon's expansion would do, but bisecting our own J keeps the
+     eigenvalue consistent with the function actually drawn. */
+  function besselZero(order, count) {
+    var found = 0, step = 0.05, prev = besselJ(order, 0.001), x = 0.001;
+    while (x < 200) {
+      var next = x + step, value = besselJ(order, next);
+      if (prev === 0 || (prev < 0) !== (value < 0)) {
+        found++;
+        if (found === count) {
+          var lo = x, hi = next;
+          for (var i = 0; i < 60; i++) {
+            var mid = (lo + hi) / 2;
+            if ((besselJ(order, lo) < 0) !== (besselJ(order, mid) < 0)) hi = mid;
+            else lo = mid;
+          }
+          return (lo + hi) / 2;
+        }
+      }
+      prev = value;
+      x = next;
+    }
+    return Math.PI * count;
+  }
+
   /* Chladni and Faraday are computed plate figures, not measurements of the
      playing audio: the same equations the server-side generator uses. Only the
      contrast follows the audio, so the figure stays honest about what it is
@@ -205,6 +292,70 @@
     }, 'faraday:' + modes.frequency + ':' + canvas.width);
   }
 
+  /* Circular membrane: the drumhead eigenmode J_m(k r) cos(m theta), with k the
+     n-th zero of J_m — the same construction the legacy engine uses. */
+  function drawMembrane(w, h, colours) {
+    var m = Math.max(0, Math.min(modes.m, 10));
+    var n = Math.max(1, Math.min(modes.n, 10));
+    var k = besselZero(m, n);
+    drawField(w, h, colours, function (x, y) {
+      var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
+      var r = Math.sqrt(dx * dx + dy * dy);
+      if (r > 1) return 1;
+      return besselJ(m, k * r) * Math.cos(m * Math.atan2(dy, dx));
+    }, 'membrane:' + m + ':' + n + ':' + canvas.width);
+  }
+
+  /* ── Visual entrainment ──
+     Ported from the legacy generator, including its own limits: 0.5–50 Hz,
+     brightness never above 0.8, duty cycle 0.3–0.7. The legacy risk band was
+     15–25 Hz; photosensitive responses are provoked across roughly 3–60 Hz, so
+     the wider band is what is declared here.
+
+     This is the only part of the player that flashes, and it is the only part
+     behind a second, explicit confirmation. It never starts by itself, it says
+     its rate before it starts, and reduced-motion refuses it outright. */
+  var ENTRAINMENT = {
+    delta_sleep: {hz: 2, pattern: 'sine', rgb: [190, 40, 40], brightness: 0.2},
+    theta_meditation: {hz: 6, pattern: 'sine', rgb: [150, 90, 220], brightness: 0.3},
+    safe_mode: {hz: 6, pattern: 'sine', rgb: [235, 170, 90], brightness: 0.25},
+    color_therapy: {hz: 8, pattern: 'cycle', rgb: [120, 200, 200], brightness: 0.5},
+    alpha_relaxation: {hz: 10, pattern: 'sine', rgb: [235, 170, 90], brightness: 0.4},
+    bilateral_hemisync: {hz: 10, pattern: 'bilateral', rgb: [120, 200, 220], brightness: 0.4},
+    beta_focus: {hz: 14, pattern: 'sine', rgb: [90, 180, 235], brightness: 0.5},
+    gamma_genus_40hz: {hz: 40, pattern: 'flicker', rgb: [235, 235, 235], brightness: 0.6}
+  };
+  var ENTRAINMENT_MAX_BRIGHTNESS = 0.8;
+  var RISK_MIN_HZ = 3, RISK_MAX_HZ = 60;
+  var armed = false, armedProfile = null, armedAt = 0;
+
+  function entrainmentLevel(profile, seconds) {
+    var phase = seconds * profile.hz;
+    var cycle = phase - Math.floor(phase);
+    if (profile.pattern === 'flicker') return cycle < 0.4 ? 1 : 0;
+    if (profile.pattern === 'cycle' || profile.pattern === 'sine') {
+      return 0.5 + 0.5 * Math.sin(2 * Math.PI * phase);
+    }
+    return cycle < 0.5 ? 1 : 0;
+  }
+
+  function drawEntrainment(w, h) {
+    if (!armed || !armedProfile) return;
+    var profile = ENTRAINMENT[armedProfile];
+    var seconds = (Date.now() - armedAt) / 1000;
+    var level = entrainmentLevel(profile, seconds);
+    var cap = Math.min(profile.brightness, ENTRAINMENT_MAX_BRIGHTNESS);
+    var rgb = profile.rgb;
+    if (profile.pattern === 'bilateral') {
+      var leftOn = Math.floor(seconds * profile.hz) % 2 === 0;
+      ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + cap + ')';
+      ctx.fillRect(leftOn ? 0 : w / 2, 0, w / 2, h);
+      return;
+    }
+    ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + (cap * level).toFixed(3) + ')';
+    ctx.fillRect(0, 0, w, h);
+  }
+
   function drawSpectrum(w, h, colours) {
     left.getByteFrequencyData(freqData);
     var bars = 96, step = Math.floor(freqData.length / 6 / bars) || 1;
@@ -237,23 +388,64 @@
     else if (mode === 'scope') drawScope(w, h, colours);
     else if (mode === 'chladni') drawChladni(w, h, colours);
     else if (mode === 'faraday') drawFaraday(w, h, colours);
+    else if (mode === 'membrane') drawMembrane(w, h, colours);
+    else if (mode === 'entrainment') drawEntrainment(w, h);
     else drawSpectrum(w, h, colours);
     frame++;
     if (!reduced || frame % 6 === 0) window.requestAnimationFrame(draw);
     else window.setTimeout(function () { window.requestAnimationFrame(draw); }, 100);
   }
 
+  function disarm() {
+    armed = false;
+    armedProfile = null;
+    if (armPanel) armPanel.hidden = true;
+    if (stopBtn) stopBtn.hidden = true;
+  }
+
+  function arm(profileName) {
+    var profile = ENTRAINMENT[profileName];
+    if (!profile || reduced) return;
+    armedProfile = profileName;
+    armedAt = Date.now();
+    armed = true;
+    if (armPanel) armPanel.hidden = true;
+    if (stopBtn) stopBtn.hidden = false;
+    start();
+  }
+
+  function showArmPanel() {
+    if (!armPanel) return;
+    disarm();
+    armPanel.hidden = false;
+    if (armWarning) {
+      armWarning.textContent = reduced
+        ? 'Your system asks for reduced motion, so the flashing views stay off.'
+        : 'These views flash a full field of colour. Rates from 3 to 60 Hz can '
+          + 'provoke seizures in people with photosensitive epilepsy, including '
+          + 'people who have never had one. Each profile states its rate. Nothing '
+          + 'starts until you choose one.';
+    }
+    armBtns.forEach(function (button) {
+      button.disabled = reduced;
+    });
+  }
+
   function setMode(next) {
+    if (next !== 'entrainment') disarm();
     mode = next;
     modeBtns.forEach(function (button) {
       var on = button.getAttribute('data-preview-mode') === next;
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     if (kindEl) {
-      kindEl.textContent = derived[next]
-        ? 'Drawn from the playing audio.'
-        : 'Computed plate figure, not a measurement of this audio.';
+      kindEl.textContent = next === 'entrainment'
+        ? 'Visual entrainment. Flashing; starts only when you choose a profile.'
+        : derived[next]
+          ? 'Drawn from the playing audio.'
+          : 'Computed plate figure, not a measurement of this audio.';
     }
+    if (next === 'entrainment') showArmPanel();
   }
 
   function open(trigger) {
@@ -278,6 +470,7 @@
 
   function close() {
     running = false;
+    disarm();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -291,6 +484,17 @@
   modeBtns.forEach(function (button) {
     button.addEventListener('click', function () { setMode(button.getAttribute('data-preview-mode')); });
   });
+  armBtns.forEach(function (button) {
+    button.addEventListener('click', function () {
+      arm(button.getAttribute('data-preview-profile'));
+    });
+  });
+  if (stopBtn) {
+    stopBtn.addEventListener('click', function () {
+      disarm();
+      showArmPanel();
+    });
+  }
   closeBtn.addEventListener('click', close);
   dialog.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
   window.addEventListener('resize', function () { if (dialog.open) resize(); });
