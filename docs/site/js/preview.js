@@ -36,7 +36,8 @@
   var openedAt = 0;
   var derived = {lissajous: true, scope: true, spectrum: true,
                  chladni: false, faraday: false, membrane: false,
-                 concentric: false, entrainment: false};
+                 concentric: false, 'spiral-right': false, 'spiral-left': false,
+                 'double-spiral': false, entrainment: false};
   var frame = 0;
   var running = false;
   var opener = null;
@@ -418,6 +419,54 @@
     ctx.fillRect(0, 0, w, h);
   }
 
+  /* Spirals wind the angular phase with radius: cos(m t + a r) turns the radial
+     nodal lines into arms, and the sign of the winding term sets the hand. The
+     field pair carries cosine and sine of the same argument, so advancing the
+     mixing phase rotates the figure; negating the sine component turns it the
+     other way. */
+  var SPIRAL_WIND = 9.0;
+
+  function spiralField(w, h, colours, hand) {
+    var m = Math.max(1, modes.m);
+    var k = besselZero(m, Math.max(1, modes.n));
+    function part(x, y) {
+      var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
+      var r = Math.sqrt(dx * dx + dy * dy);
+      if (r > 1) return null;
+      return {a: besselJ(m, k * r), p: m * Math.atan2(dy, dx) + hand * SPIRAL_WIND * r};
+    }
+    drawField(w, h, colours,
+      function (x, y) { var s = part(x, y); return s ? s.a * Math.cos(s.p) : 0; },
+      function (x, y) { var s = part(x, y); return s ? hand * s.a * Math.sin(s.p) : 0; },
+      'spiral:' + hand + ':' + m + ':' + modes.n + ':' + canvas.width);
+  }
+
+  function drawSpiralRight(w, h, colours) { spiralField(w, h, colours, 1); }
+  function drawSpiralLeft(w, h, colours) { spiralField(w, h, colours, -1); }
+
+  /* Two spirals inside one another, turning against each other. Using the same
+     angular order for both would collapse the sum into a product — visible as
+     pulsing sectors, not two arms — so the pair carries different orders and
+     stays two distinct figures. */
+  function drawDoubleSpiral(w, h, colours) {
+    var kA = besselZero(2, Math.max(1, modes.n));
+    var kB = besselZero(3, Math.max(1, modes.n));
+    function parts(x, y) {
+      var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
+      var r = Math.sqrt(dx * dx + dy * dy);
+      if (r > 1) return null;
+      var th = Math.atan2(dy, dx), wind = SPIRAL_WIND * r;
+      return {
+        a1: besselJ(2, kA * r), p1: 2 * th + wind,
+        a2: besselJ(3, kB * r), p2: 3 * th - wind
+      };
+    }
+    drawField(w, h, colours,
+      function (x, y) { var s = parts(x, y); return s ? s.a1 * Math.cos(s.p1) + s.a2 * Math.cos(s.p2) : 0; },
+      function (x, y) { var s = parts(x, y); return s ? s.a1 * Math.sin(s.p1) - s.a2 * Math.sin(s.p2) : 0; },
+      'double:' + modes.n + ':' + canvas.width);
+  }
+
   /* The (0, n) family: the same membrane, driven where it answers with rings
      rather than sectors. */
   function drawConcentric(w, h, colours) {
@@ -461,6 +510,9 @@
     else if (mode === 'faraday') drawFaraday(w, h, colours);
     else if (mode === 'membrane') drawMembrane(w, h, colours);
     else if (mode === 'concentric') drawConcentric(w, h, colours);
+    else if (mode === 'spiral-right') drawSpiralRight(w, h, colours);
+    else if (mode === 'spiral-left') drawSpiralLeft(w, h, colours);
+    else if (mode === 'double-spiral') drawDoubleSpiral(w, h, colours);
     else if (mode === 'entrainment') drawEntrainment(w, h);
     else drawSpectrum(w, h, colours);
     frame++;
