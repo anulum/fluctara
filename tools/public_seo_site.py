@@ -43,12 +43,16 @@ NOINDEX_PAGES = {"404.html", "privacy-policy.html", "terms.html"}
 # rebuilding, redeploying, and only then submitting under the new key.
 INDEXNOW_KEY = "37874d7051c4ac77c8834a18bc482fc5"
 INDEXNOW_KEY_FILE = f"{INDEXNOW_KEY}.txt"
-# Seznam Webmaster ownership token, served as a root file for the same reason
-# the Google token is: it proves host control and is public by construction.
-# Regenerating it in the Seznam console invalidates this one, so the constant,
-# the file, and the console state must move together.
-SEZNAM_TOKEN = "rC3A9m4HzXVENwCGcpzFOtT06nfLsBoT"
-SEZNAM_TOKEN_FILE = f"seznam-wmt-{SEZNAM_TOKEN}.txt"
+# Seznam Webmaster ownership token, served as a root file for the same reason the
+# Google one is: it proves host control and is public by construction.
+#
+# Unlike the IndexNow key, this value is not pinned in code. The Seznam console
+# reissues it on demand and invalidates the previous one the moment it does, so a
+# pinned constant would turn every console-side rotation into a code change. What
+# is invariant is the shape: exactly one token file exists, and its body is the
+# token its own filename names. That is self-checking, so a rotation stays a
+# `docs/site/**`-only change.
+SEZNAM_TOKEN_FILE = re.compile(r"seznam-wmt-([A-Za-z0-9]{16,64})\.txt")
 ROBOTS = f"""User-agent: *
 Allow: /
 Disallow: /data/
@@ -359,6 +363,51 @@ def render_sitemap(records: list[PageRecord]) -> str:
     )
 
 
+def validate_seznam_token(site: Path) -> str:
+    """Require exactly one self-consistent Seznam ownership token file.
+
+    Parameters
+    ----------
+    site:
+        The deploy tree to inspect.
+
+    Returns
+    -------
+    str
+        The token the file names and serves.
+
+    Raises
+    ------
+    SEOError
+        When no token file is present, when more than one is (a rotation that
+        left the superseded file behind — Seznam invalidates the old token the
+        moment it issues a new one, so a stale file is a live wrong answer), or
+        when the body does not match the token in the filename. Seznam compares
+        the body byte-for-byte, so a trailing newline is a failure too.
+    """
+    candidates = sorted(
+        path for path in site.glob("seznam-wmt-*.txt") if SEZNAM_TOKEN_FILE.fullmatch(path.name)
+    )
+    stray = sorted(
+        path.name
+        for path in site.glob("seznam-wmt-*.txt")
+        if not SEZNAM_TOKEN_FILE.fullmatch(path.name)
+    )
+    if stray:
+        raise SEOError(f"malformed Seznam token files: {stray}")
+    if len(candidates) != 1:
+        raise SEOError(
+            f"expected exactly one Seznam ownership token file, found {len(candidates)}"
+        )
+    path = candidates[0]
+    match = SEZNAM_TOKEN_FILE.fullmatch(path.name)
+    assert match is not None  # noqa: S101 - guarded by the filter above
+    token = match.group(1)
+    if path.read_text(encoding="utf-8") != token:
+        raise SEOError(f"{path.name} must serve exactly the token its name declares")
+    return token
+
+
 def build(site: Path) -> list[PageRecord]:
     """Write deterministic robots, sitemap, and IndexNow artifacts."""
 
@@ -366,8 +415,7 @@ def build(site: Path) -> list[PageRecord]:
     (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
     (site / "sitemap.xml").write_text(render_sitemap(records), encoding="utf-8")
     (site / INDEXNOW_KEY_FILE).write_text(f"{INDEXNOW_KEY}\n", encoding="utf-8")
-    # Seznam compares the body byte-for-byte against the token, so no newline.
-    (site / SEZNAM_TOKEN_FILE).write_text(SEZNAM_TOKEN, encoding="utf-8")
+    validate_seznam_token(site)
     return records
 
 
@@ -390,14 +438,7 @@ def validate(site: Path) -> list[PageRecord]:
     )
     if stray:
         raise SEOError(f"superseded IndexNow key files must be removed: {stray}")
-    seznam_file = site / SEZNAM_TOKEN_FILE
-    if not seznam_file.is_file() or seznam_file.read_text(encoding="utf-8") != SEZNAM_TOKEN:
-        raise SEOError(f"{SEZNAM_TOKEN_FILE} must serve the exact Seznam ownership token")
-    superseded = sorted(
-        path.name for path in site.glob("seznam-wmt-*.txt") if path.name != SEZNAM_TOKEN_FILE
-    )
-    if superseded:
-        raise SEOError(f"superseded Seznam token files must be removed: {superseded}")
+    validate_seznam_token(site)
     return records
 
 
@@ -499,7 +540,9 @@ def self_test(site: Path) -> int:
         ),
         (
             "seznam token drift",
-            lambda root: write_fixture(root / SEZNAM_TOKEN_FILE, "wrong-token"),
+            lambda root: write_fixture(
+                next(root.glob("seznam-wmt-*.txt")), "wrong-token"
+            ),
         ),
         (
             "superseded seznam token retained",
