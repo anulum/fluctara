@@ -229,6 +229,16 @@ def built_conversion_events(site: Path) -> set[str]:
     return events
 
 
+#: Trees whose detail pages carry their own owner and review dates.
+GENERATED_TREES = ("/evidence/", "/programmes/", "/collections/", "/reliability/")
+
+
+def is_generated_detail_page(path: str) -> bool:
+    """Return whether a public path is a detail page inside a generated tree."""
+
+    return any(path.startswith(tree) and path != tree for tree in GENERATED_TREES)
+
+
 def validate_registry(
     registry: Table,
     site: Path,
@@ -310,7 +320,18 @@ def validate_registry(
     except (SEOError, OSError) as exc:
         errors.append(f"site SEO validation failed: {exc}")
         seo_records = []
-    actual_pages = {public_path(record.relative): record.indexable for record in seo_records}
+    # Detail pages under the generated trees are governed by the publication
+    # record that produced them: each carries its own claim or programme owner,
+    # its own reviewed date, and its own expiry. Registering them here as well
+    # would put editorial ownership in two places that can disagree, and would
+    # make publishing one reviewed record require an unrelated registry edit.
+    # The hub page of each tree stays registered.
+    actual_pages = {
+        path: record.indexable
+        for record in seo_records
+        for path in [public_path(record.relative)]
+        if not is_generated_detail_page(path)
+    }
     registered_pages = {
         cast(str, page.get("path")): cast(bool, page.get("indexable"))
         for page in pages
