@@ -315,41 +315,70 @@
      This is the only part of the player that flashes, and it is the only part
      behind a second, explicit confirmation. It never starts by itself, it says
      its rate before it starts, and reduced-motion refuses it outright. */
+  var SCHEME_RGB = {
+    white: [255, 255, 255],
+    warm: [255, 140, 50],
+    cool: [100, 180, 255],
+    red: [180, 40, 40],
+    green: [60, 200, 100],
+    purple: [150, 80, 200],
+    spectrum: [255, 0, 0]
+  };
   var ENTRAINMENT = {
-    delta_sleep: {hz: 2, pattern: 'sine', rgb: [190, 40, 40], brightness: 0.2},
-    theta_meditation: {hz: 6, pattern: 'sine', rgb: [150, 90, 220], brightness: 0.3},
-    safe_mode: {hz: 6, pattern: 'sine', rgb: [235, 170, 90], brightness: 0.25},
-    color_therapy: {hz: 8, pattern: 'cycle', rgb: [120, 200, 200], brightness: 0.5},
-    alpha_relaxation: {hz: 10, pattern: 'sine', rgb: [235, 170, 90], brightness: 0.4},
-    bilateral_hemisync: {hz: 10, pattern: 'bilateral', rgb: [120, 200, 220], brightness: 0.4},
-    beta_focus: {hz: 14, pattern: 'sine', rgb: [90, 180, 235], brightness: 0.5},
-    gamma_genus_40hz: {hz: 40, pattern: 'flicker', rgb: [235, 235, 235], brightness: 0.6}
+    delta_sleep: {hz: 2, pattern: 'sine_pulse', scheme: 'red', brightness: 0.2, duty: 0.5},
+    theta_meditation: {hz: 6, pattern: 'sine_pulse', scheme: 'purple', brightness: 0.3, duty: 0.5},
+    safe_mode: {hz: 6, pattern: 'sine_pulse', scheme: 'warm', brightness: 0.25, duty: 0.5},
+    color_therapy: {hz: 8, pattern: 'sine_pulse', scheme: 'spectrum', brightness: 0.5, duty: 0.5},
+    alpha_relaxation: {hz: 10, pattern: 'sine_pulse', scheme: 'warm', brightness: 0.4, duty: 0.5},
+    bilateral_hemisync: {hz: 10, pattern: 'bilateral', scheme: 'spectrum', brightness: 0.4, duty: 0.5},
+    beta_focus: {hz: 14, pattern: 'sine_pulse', scheme: 'cool', brightness: 0.5, duty: 0.5},
+    gamma_genus_40hz: {hz: 40, pattern: 'gamma_flicker', scheme: 'white', brightness: 0.6, duty: 0.4}
   };
   var ENTRAINMENT_MAX_BRIGHTNESS = 0.8;
   var RISK_MIN_HZ = 3, RISK_MAX_HZ = 60;
   var armed = false, armedProfile = null, armedAt = 0;
 
-  function entrainmentLevel(profile, seconds) {
-    var phase = seconds * profile.hz;
-    var cycle = phase - Math.floor(phase);
-    if (profile.pattern === 'flicker') return cycle < 0.4 ? 1 : 0;
-    if (profile.pattern === 'cycle' || profile.pattern === 'sine') {
-      return 0.5 + 0.5 * Math.sin(2 * Math.PI * phase);
+  /* The legacy brightness curves, kept exactly. gamma_flicker in particular is
+     not a square wave: it holds, then fades over a tenth of the cycle. A hard
+     edge would be a harsher stimulus than the profile was written to be. */
+  function patternLevel(pattern, phase, duty) {
+    var tau = 2 * Math.PI;
+    if (pattern === 'solid_flash') return phase < duty ? 1 : 0;
+    if (pattern === 'gamma_flicker') {
+      if (phase < 0.4) return 1;
+      if (phase < 0.5) return 1 - (phase - 0.4) * 10;
+      return 0;
     }
-    return cycle < 0.5 ? 1 : 0;
+    if (pattern === 'gradient_wave') return (Math.sin(phase * tau - Math.PI / 4) + 1) / 2;
+    return (Math.sin(phase * tau) + 1) / 2;
+  }
+
+  /* Spectrum cycles through hue rather than sitting on one colour. */
+  function spectrumRgb(phase) {
+    var h = (phase % 1) * 6, i = Math.floor(h), f = h - i, q = 1 - f;
+    var table = [[1, f, 0], [q, 1, 0], [0, 1, f], [0, q, 1], [f, 0, 1], [1, 0, q]];
+    var c = table[i % 6];
+    return [Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255)];
   }
 
   function drawEntrainment(w, h) {
     if (!armed || !armedProfile) return;
     var profile = ENTRAINMENT[armedProfile];
     var seconds = (Date.now() - armedAt) / 1000;
-    var level = entrainmentLevel(profile, seconds);
+    var cycles = seconds * profile.hz;
+    var phase = cycles - Math.floor(cycles);
     var cap = Math.min(profile.brightness, ENTRAINMENT_MAX_BRIGHTNESS);
-    var rgb = profile.rgb;
+    var rgb = profile.scheme === 'spectrum'
+      ? spectrumRgb(seconds / 12)
+      : SCHEME_RGB[profile.scheme] || SCHEME_RGB.white;
+    var level = patternLevel(profile.pattern, phase, profile.duty);
+
     if (profile.pattern === 'bilateral') {
-      var leftOn = Math.floor(seconds * profile.hz) % 2 === 0;
-      ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + cap + ')';
-      ctx.fillRect(leftOn ? 0 : w / 2, 0, w / 2, h);
+      // Legacy separates the halves and keeps the sine envelope on each.
+      var leftFirst = Math.floor(cycles) % 2 === 0;
+      var lit = cap * level;
+      ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + lit.toFixed(3) + ')';
+      ctx.fillRect(leftFirst ? 0 : w / 2, 0, w / 2, h);
       return;
     }
     ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + (cap * level).toFixed(3) + ')';
