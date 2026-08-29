@@ -68,22 +68,31 @@
   </div>
 </nav>
 <main id="main-content" class="topic-main">
-  <div class="container topic-container">
+  <div class="container">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">How the signal is built</span><meta itemprop="position" content="2"></li></ol></nav>
-    <header class="topic-header">
+    <header class="section-intro topic-header">
+      <p class="eyebrow">technology</p>
       <h1>How the signal is built</h1>
       <p class="topic-lede">Fluctara generates its audio rather than replaying a recording. Every session is assembled from named parameters, and those parameters are the same ones described on this page. Nothing below is a claim about what the sound does to a listener; it is a description of what the software produces.</p>
     </header>
+  </div>
+  <div class="container">
+   <div class="topic-container">
+    <p class="eyebrow"><span>01</span></p>
     <h2>Three ways to construct a beat</h2>
     <p>A rhythmic pulse can be built in more than one way, and the methods are not interchangeable. They differ in what reaches each ear, which is why one of them needs headphones and the others do not.</p>
     <dl class="topic-rows"><div><dt>Binaural</dt><dd>Two carriers, one per ear, offset by a small difference. The pulse is a product of hearing both at once, so the construction depends on separate delivery to each ear. Parameters: carrier frequency, beat frequency, amplitude, phase offset.</dd></div><div><dt>Monaural</dt><dd>The two tones are summed before they reach the ear, so the pulse exists in the waveform itself. It survives a single speaker. Parameters: carrier frequency, beat frequency, amplitude, phase offset.</dd></div><div><dt>Isochronic</dt><dd>One carrier switched on and off at a pulse rate. Parameters: carrier frequency, pulse rate, amplitude, duty cycle, and an edge length in samples.</dd></div></dl>
+    <p class="eyebrow"><span>02</span></p>
     <h2>Why the edges are a parameter</h2>
     <p>Switching a tone on and off abruptly produces a click, and a click is a wide band of frequencies nobody asked for. The isochronic generator therefore takes an explicit edge length: the number of samples over which each pulse rises and falls. The duty cycle sets how much of each period the tone is present.</p>
     <p>This is the level at which the system is specified throughout. Where a parameter changes the output, the parameter is named and exposed rather than tuned behind a preset.</p>
+    <p class="eyebrow"><span>03</span></p>
     <h2>Noise is generated, not sampled</h2>
     <p>Noise layers are synthesised by colour and carry a seed. The same seed and the same colour produce the same samples, which is what makes a rendered file reproducible rather than merely repeatable. Environmental layers — rain, forest, stream, ocean, wind, fire, night — are generated on the same basis.</p>
+    <p class="eyebrow"><span>04</span></p>
     <h2>Placement and mixing</h2>
     <p>Sources can be positioned by azimuth, elevation, and distance. A mix combines several carriers under a master amplitude with an explicit ramp, so a session does not begin at full level.</p>
+    <p class="eyebrow"><span>05</span></p>
     <h2>The output is measured against a published standard</h2>
     <p>Rendered audio is analysed rather than assumed. The quality report is bound to a schema and carries a receipt digest, so a report that has been edited after the fact stops verifying.</p>
     <p>Five source rates are supported, each with its own true-peak oversampling factor, because a true-peak reading is only meaningful at a declared interpolated rate.</p>
@@ -96,6 +105,7 @@
       <h2>Continue</h2>
       <ul><li><a href="/sessions/">How a session is assembled and delivered</a></li><li><a href="/evidence-architecture/">What the different kinds of evidence can answer</a></li><li><a href="/safety/">Listening safety</a></li></ul>
     </nav>
+   </div>
   </div>
 </main>
 <footer id="support" class="footer">

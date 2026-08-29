@@ -1045,7 +1045,11 @@ def test_rendered_offers_name_every_entry_and_only_cultural_carriers() -> None:
         assert escape(str(offer["name"])) in html
     assert "440 Hz &mdash;" not in html
     assert "136.1 Hz, 174 Hz, 285 Hz, 396 Hz, 432 Hz, 528 Hz, 963 Hz" in html
-    assert html.count('class="offer-card"') == len(offers)
+    # The card is the landing page's `.intro-grid article`, so the only classes
+    # of its own are the ones an offer needs.
+    assert html.count('class="intro-grid offer-grid"') == 1
+    assert html.count("<article>") == len(offers)
+    assert html.count('class="offer-card-head"') == len(offers)
     assert html.count('class="offer-band"') == len(offers)
     assert "3 phases" in html
     assert "45 min" in html

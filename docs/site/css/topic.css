@@ -12,22 +12,38 @@
     var(--bg-primary);
 }
 
+/* Nested inside a full-width container so the reading column starts on the
+   same left edge as the page header, rather than being centred against the
+   viewport and landing somewhere else. */
 .topic-container {
   max-width: 780px;
 }
 
 .topic-header {
-  margin: 26px 0 52px;
-  padding-bottom: 30px;
+  padding-bottom: 34px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* The ordinal sits close above its heading rather than at the section's own
+   top margin, where it would read as belonging to the paragraph before it. */
+/* The ordinal carries the space between sections so it stays attached to the
+   heading it numbers rather than floating between two of them. */
+.topic-main .eyebrow {
+  margin: 64px 0 4px;
+}
+
+.topic-main .eyebrow + h2 {
+  margin-top: 0;
+}
+
+.topic-main .section-intro .eyebrow {
+  margin: 0 0 28px;
+}
+
+/* Size, weight and leading now come from `.section-intro` in main.css, which
+   is the point of adopting it: one display heading for the whole site. */
 .topic-header h1 {
-  margin: 0 0 18px;
-  font-size: clamp(2.2rem, 5vw, 3.6rem);
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.15;
+  margin: 0;
 }
 
 .topic-lede {

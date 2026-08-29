@@ -653,7 +653,7 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
             )
         )
         cards.append(
-            '<article class="offer-card">'
+            "<article>"
             '<div class="offer-card-head">'
             f"<h3>{escape(str(offer['name']))}</h3>"
             f'<span class="offer-band">{escape(str(offer["band"]).title())}</span>'
@@ -672,9 +672,12 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
     )
     cultural_text = ", ".join(cultural)
     return f"""<section class="container" aria-labelledby="offer-title">
-<h2 id="offer-title">Starting points</h2>
+<header class="section-intro">
+<p class="eyebrow"><span>02</span> Starting points</p>
+<h2 id="offer-title">Fifteen ways in.</h2>
 <p>Each of these is a configuration a session can be built from, not a file waiting on a shelf. The band and the beat are what the construction is set by; the length and the phase plan are where one differs from another. Nothing here claims an outcome, and none of it is a medical device.</p>
-<div class="offer-grid">{"".join(cards)}</div>
+</header>
+<div class="intro-grid offer-grid">{"".join(cards)}</div>
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
 </section>
 """
@@ -735,7 +738,7 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
         + navigation(f"/{kind}/")
         + f"""<main id="main-content" class="route-main catalogue-index-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
-<section class="route-hero"><div class="container"><p class="section-label">Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
+<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
 {offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
 <aside class="container catalogue-boundary"><h2>Publication boundary</h2><p>Availability in an internal projection is not publication approval. Prices and purchase actions appear only with current owner and provider evidence. No reviews or outcome claims are generated.</p></aside>
 """

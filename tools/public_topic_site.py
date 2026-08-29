@@ -80,10 +80,18 @@ def render_figure(figure: Figure) -> str:
     )
 
 
-def render_section(section: Section) -> str:
-    """Render one section as prose, a definition list, bullets, or a combination."""
+def render_section(section: Section, number: int) -> str:
+    """Render one section as prose, a definition list, bullets, or a combination.
 
-    parts = [f"    <h2>{escape(section.heading)}</h2>"]
+    The number carries the landing page's editorial device onto these pages:
+    a small cyan ordinal above the heading. It states position and nothing
+    else, so it adds no copy that an author did not write.
+    """
+
+    parts = [
+        f'    <p class="eyebrow"><span>{number:02d}</span></p>',
+        f"    <h2>{escape(section.heading)}</h2>",
+    ]
     parts.extend(f"    <p>{escape(paragraph)}</p>" for paragraph in section.paragraphs)
     if section.rows:
         entries = "".join(
@@ -106,7 +114,12 @@ def render(page: TopicPage) -> str:
     validate(page)
     canonical = canonical_for(page)
     crumbs = breadcrumb([("Home", "/"), (page.heading, None)])
-    sections = "\n".join(render_section(section) for section in page.sections)
+    # Named from the route, so the label is the page's own address rather
+    # than a phrase nobody authored.
+    kicker = page.slug.replace("-", " ")
+    sections = "\n".join(
+        render_section(section, index) for index, section in enumerate(page.sections, start=1)
+    )
     related = "".join(
         f'<li><a href="{escape(href, quote=True)}">{escape(label)}</a></li>'
         for href, label in page.related
@@ -123,12 +136,16 @@ def render(page: TopicPage) -> str:
         + navigation(f"/{page.slug}/")
         + f"""
 <main id="main-content" class="topic-main">
-  <div class="container topic-container">
+  <div class="container">
     {crumbs}
-    <header class="topic-header">
+    <header class="section-intro topic-header">
+      <p class="eyebrow">{escape(kicker)}</p>
       <h1>{escape(page.heading)}</h1>
       <p class="topic-lede">{escape(page.lede)}</p>
     </header>
+  </div>
+  <div class="container">
+   <div class="topic-container">
 {sections}
     <aside class="topic-boundary" aria-label="Stated limits">
       <h2>What this page does not claim</h2>
@@ -138,6 +155,7 @@ def render(page: TopicPage) -> str:
       <h2>Continue</h2>
       <ul>{related}</ul>
     </nav>
+   </div>
   </div>
 """
         + footer(1)

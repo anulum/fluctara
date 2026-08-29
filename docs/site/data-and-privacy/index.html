@@ -68,17 +68,24 @@
   </div>
 </nav>
 <main id="main-content" class="topic-main">
-  <div class="container topic-container">
+  <div class="container">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">What the system knows about you</span><meta itemprop="position" content="2"></li></ol></nav>
-    <header class="topic-header">
+    <header class="section-intro topic-header">
+      <p class="eyebrow">data and privacy</p>
       <h1>What the system knows about you</h1>
       <p class="topic-lede">This page is the engineering account of how data is handled. It sits alongside the Privacy Policy, which is the legal instrument; where the two describe the same thing, the policy governs.</p>
     </header>
+  </div>
+  <div class="container">
+   <div class="topic-container">
+    <p class="eyebrow"><span>01</span></p>
     <h2>Profile fields are sealed, not merely stored</h2>
     <p>Personal profile values are held in sealed form rather than as readable text. A component that needs to act on a value opens it deliberately; nothing reads it by accident, and a stored record does not disclose its contents to anything that merely has the record.</p>
+    <p class="eyebrow"><span>02</span></p>
     <h2>This website cannot talk to a server</h2>
     <p>The public site you are reading declares a Content Security Policy with connect-src set to none. That is not a preference — it is enforced by your browser. No script on this site can open a network connection, so the pages you read here cannot be reported anywhere, and the site cannot be turned into a tracker even by someone who modifies it.</p>
     <p>The site loads no third-party scripts, no third-party stylesheets, and no third-party fonts. There is no analytics bundle, because there is no mechanism by which one could send anything.</p>
+    <p class="eyebrow"><span>03</span></p>
     <h2>Buying a file does not require an account</h2>
     <p>A direct purchase is handled by the payment provider, and delivery is a one-use link sent to the purchase address, authorising exactly the file that was bought. No application account is required to buy or to receive the file. An account can be linked afterwards if you want one.</p>
     <aside class="topic-boundary" aria-label="Stated limits">
@@ -89,6 +96,7 @@
       <h2>Continue</h2>
       <ul><li><a href="/privacy-policy.html">Privacy Policy</a></li><li><a href="/terms.html">Terms of Service</a></li><li><a href="/sessions/">What a session records</a></li></ul>
     </nav>
+   </div>
   </div>
 </main>
 <footer id="support" class="footer">

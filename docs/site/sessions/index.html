@@ -68,17 +68,24 @@
   </div>
 </nav>
 <main id="main-content" class="topic-main">
-  <div class="container topic-container">
+  <div class="container">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">What running a session actually does</span><meta itemprop="position" content="2"></li></ol></nav>
-    <header class="topic-header">
+    <header class="section-intro topic-header">
+      <p class="eyebrow">sessions</p>
       <h1>What running a session actually does</h1>
       <p class="topic-lede">A session is not a file being played. It is a protocol scaled to a chosen length, checked against the conditions that exist right now, compiled into audio, and delivered with a record of what was produced.</p>
     </header>
+  </div>
+  <div class="container">
+   <div class="topic-container">
+    <p class="eyebrow"><span>01</span></p>
     <h2>A protocol is a shape, not a duration</h2>
     <p>A protocol describes phases and the signal inputs each phase uses. The session length you choose scales those phases; it does not reorder them or drop them. A shorter session is the same structure compressed, which is why the available lengths are enumerated rather than free-form.</p>
+    <p class="eyebrow"><span>02</span></p>
     <h2>Preflight runs before anything is compiled</h2>
     <p>Before a session is built, the system establishes what is currently possible. The result is one of several distinct states, and they are kept distinct on purpose — collapsing them into a single unavailable would hide the reason.</p>
     <dl class="topic-rows"><div><dt>Ready</dt><dd>The requested session can be compiled and delivered as asked.</dd></div><div><dt>Limited</dt><dd>It can be delivered, but not at everything that was requested. The limitation is named rather than silently applied.</dd></div><div><dt>Unavailable</dt><dd>The route cannot deliver this session at all.</dd></div><div><dt>Disconnected</dt><dd>The route is not currently reachable.</dd></div><div><dt>Unsafe</dt><dd>The combination is refused. This state fails closed: refusing is the default when the check cannot complete.</dd></div></dl>
+    <p class="eyebrow"><span>03</span></p>
     <h2>Compilation and delivery</h2>
     <p>Compilation turns the scaled protocol into the exact output for the chosen route, including the supported visual layer where one applies. Stop controls remain available throughout; ending a session is a first-class action, not an interruption of one.</p>
     <p>A delivery record can describe what was compiled and what was observed during delivery. It answers a technical question — was this exact thing produced and sent — and it does not answer a question about the listener.</p>
@@ -90,6 +97,7 @@
       <h2>Continue</h2>
       <ul><li><a href="/technology/">How the signal itself is constructed</a></li><li><a href="/evidence-architecture/">Technical, research, and personal questions</a></li><li><a href="/data-and-privacy/">What a session stores</a></li></ul>
     </nav>
+   </div>
   </div>
 </main>
 <footer id="support" class="footer">
