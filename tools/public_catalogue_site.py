@@ -637,27 +637,30 @@ def replace_landing_ctas(html: str, fragment: str) -> str:
 
 
 def render_build_offers(offers: list[dict[str, Any]]) -> str:
-    """Render the starting points a build is configured from.
+    """Render the starting points a build is configured from, one card each."""
 
-    Deliberately a table rather than cards: fifteen entries differing in six
-    numbers are read by comparison, and comparison is what a table is for.
-    """
-
-    rows: list[str] = []
+    cards: list[str] = []
     for offer in offers:
         beat = f"{float(offer['beat_hz']):g}"
         carrier = f"{float(offer['carrier_hz']):g}"
-        rows.append(
-            "<tr>"
-            f"<td>{escape(str(offer['name']))}</td>"
-            f"<td>{escape(str(offer['band']).title())}</td>"
-            f"<td>{escape(str(offer['category']))}</td>"
-            f"<td>{offer['minutes']} min</td>"
-            f"<td>{offer['phases']}</td>"
-            f"<td>{escape(str(offer['difficulty']))}</td>"
-            f"<td>{beat} Hz</td>"
-            f"<td>{carrier} Hz</td>"
-            "</tr>"
+        phases = offer["phases"]
+        meta = " &middot; ".join(
+            (
+                escape(str(offer["category"])),
+                f"{phases} phase" + ("" if phases == 1 else "s"),
+                f"{offer['minutes']} min",
+                escape(str(offer["difficulty"])),
+            )
+        )
+        cards.append(
+            '<article class="offer-card">'
+            '<div class="offer-card-head">'
+            f"<h3>{escape(str(offer['name']))}</h3>"
+            f'<span class="offer-band">{escape(str(offer["band"]).title())}</span>'
+            "</div>"
+            f'<p class="offer-meta">{meta}</p>'
+            f'<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier</p>'
+            "</article>"
         )
     cultural = sorted(
         {
@@ -671,12 +674,7 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
     return f"""<section class="container" aria-labelledby="offer-title">
 <h2 id="offer-title">Starting points</h2>
 <p>Each of these is a configuration a session can be built from, not a file waiting on a shelf. The band and the beat are what the construction is set by; the length and the phase plan are where one differs from another. Nothing here claims an outcome, and none of it is a medical device.</p>
-<div class="table-scroll-inner">
-<table class="device-table">
-<thead><tr><th scope="col">Programme</th><th scope="col">Band</th><th scope="col">Purpose</th><th scope="col">Length</th><th scope="col">Phases</th><th scope="col">Level</th><th scope="col">Beat</th><th scope="col">Carrier</th></tr></thead>
-<tbody>{"".join(rows)}</tbody>
-</table>
-</div>
+<div class="offer-grid">{"".join(cards)}</div>
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
 </section>
 """
