@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from tools.public_topic_content import LICENCE as LICENCE_PAGE
 
@@ -54,6 +56,14 @@ def test_the_short_notice_names_the_version_and_the_full_text() -> None:
 
 
 # --- a copy reference must not disclose the buyer -----------------------------
+
+
+@pytest.mark.parametrize("reference", [None, ""])
+def test_a_missing_copy_reference_is_refused(reference: object) -> None:
+    """An absent value must not become an apparently anonymous copy mark."""
+
+    with pytest.raises(LicenceError, match="non-empty string"):
+        CopyMark(cast(str, reference))
 
 
 @pytest.mark.parametrize(
