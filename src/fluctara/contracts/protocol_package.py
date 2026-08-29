@@ -67,12 +67,20 @@ class EvidenceCeiling(StrEnum):
 
 
 class ProposalSource(StrEnum):
-    """Provenance of a bounded scalar proposal."""
+    """Provenance of a bounded scalar proposal.
+
+    ``PURCHASER`` records that a person configuring a paid build chose the
+    value. It grants nothing the other sources do not: every proposal is
+    checked against the package's declared bounds regardless of who made it.
+    It exists so a compilation receipt says who asked, which a profile-derived
+    or generated value must never be mistaken for.
+    """
 
     PROFILE = "profile"
     CONTEXT = "context"
     OPERATOR = "operator"
     GENERATIVE = "generative"
+    PURCHASER = "purchaser"
 
 
 class ProtocolAsset(FrozenModel):
