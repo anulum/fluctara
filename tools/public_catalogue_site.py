@@ -29,9 +29,21 @@ from urllib.parse import urlparse
 if __package__ in {None, ""}:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.public_offer_content import (
+    BAND_NOTES,
+    CARRIER_NOTES,
+    CARRIER_PRINCIPLE,
+    OFFER_COPY,
+    OFFER_STATE_NOTICE,
+    PHASE_SHAPE_PRINCIPLE,
+)
 from tools.public_site_shell import footer, navigation, page_head
 
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v2 -->"
+#: A build offer is not a product. The page says so in its own bytes so the
+#: gate never has to infer it — a product page that lost its Product markup
+#: must fail, not quietly pass as an offer.
+OFFER_PAGE_MARKER = "<!-- fluctara-page-kind: build-offer -->"
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 LANDING_START = "<!-- catalogue-feature:start -->"
 LANDING_END = "<!-- catalogue-feature:end -->"
@@ -40,6 +52,8 @@ LANDING_CTA_END = "<!-- catalogue-cta:end -->"
 PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v2"
 PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
 OFFERS_SCHEMA = "fluctara.public-build-offers.v1"
+PHASE_PLANS_SCHEMA = "fluctara.public-offer-phase-plans.v1"
+PREVIEWS_SCHEMA = "fluctara.public-offer-previews.v1"
 OFFER_KEYS = {
     "slug",
     "name",
@@ -136,6 +150,8 @@ class CatalogueInputs:
     projection: dict[str, Any] | None
     at: datetime
     offers: list[dict[str, Any]] = field(default_factory=list)
+    plans: dict[str, Any] = field(default_factory=dict)
+    previews: dict[str, Any] = field(default_factory=dict)
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -162,6 +178,19 @@ def require_keys(value: dict[str, Any], expected: set[str], field: str) -> None:
     extra = sorted(set(value) - expected)
     if missing or extra:
         raise PublicationError(f"{field}: missing={missing}, extra={extra}")
+
+
+def require_present(value: dict[str, Any], expected: set[str], field: str) -> None:
+    """Require these keys, and allow others.
+
+    Used for documents this repository generates itself, where a later field
+    added by the exporter must not break a validator that has not caught up.
+    ``require_keys`` stays exact for documents an outside party supplies.
+    """
+
+    missing = sorted(expected - set(value))
+    if missing:
+        raise PublicationError(f"{field}: missing={missing}")
 
 
 def require_string(value: Any, field: str, *, maximum: int = 1000) -> str:
@@ -652,15 +681,17 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
                 escape(str(offer["difficulty"])),
             )
         )
+        href = f"/programmes/{escape(str(offer['slug']), quote=True)}/"
         cards.append(
-            "<article>"
+            f'<a class="offer-card" href="{href}">'
             '<div class="offer-card-head">'
             f"<h3>{escape(str(offer['name']))}</h3>"
             f'<span class="offer-band">{escape(str(offer["band"]).title())}</span>'
             "</div>"
             f'<p class="offer-meta">{meta}</p>'
             f'<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier</p>'
-            "</article>"
+            '<span class="offer-more">Read the full plan <span aria-hidden="true">&rarr;</span></span>'
+            "</a>"
         )
     cultural = sorted(
         {
@@ -857,11 +888,169 @@ def render_collection(
     )
 
 
+def validate_phase_plans(document: dict[str, Any]) -> dict[str, Any]:
+    """Return the projected phase plans, refusing a document that is not one."""
+
+    require_present(document, {"schema_id", "plans"}, "phase_plans")
+    if document.get("schema_id") != PHASE_PLANS_SCHEMA:
+        raise PublicationError("phase_plans.schema_id: unsupported schema")
+    plans = document.get("plans")
+    if not isinstance(plans, dict) or not plans:
+        raise PublicationError("phase_plans.plans: expected a non-empty object")
+    for slug, plan in plans.items():
+        phases = plan.get("phases")
+        if not isinstance(phases, list) or not phases:
+            raise PublicationError(f"phase_plans.plans[{slug}]: expected phases")
+        for phase in phases:
+            require_present(
+                phase,
+                {
+                    "name",
+                    "role",
+                    "starts_at_minute",
+                    "duration_minutes",
+                    "beat_hz",
+                    "carrier_hz",
+                    "band",
+                },
+                f"phase_plans.plans[{slug}].phases[]",
+            )
+    return plans
+
+
+def validate_previews(document: dict[str, Any]) -> dict[str, Any]:
+    """Return the preview manifest keyed by slug, refusing an unmeasured one."""
+
+    require_present(document, {"schema_id", "previews"}, "previews")
+    if document.get("schema_id") != PREVIEWS_SCHEMA:
+        raise PublicationError("previews.schema_id: unsupported schema")
+    entries = document.get("previews")
+    if not isinstance(entries, list) or not entries:
+        raise PublicationError("previews.previews: expected a non-empty array")
+    keyed: dict[str, Any] = {}
+    for entry in entries:
+        require_present(
+            entry,
+            {"slug", "file", "phase_name", "phase_starts_at_minute", "beat_hz", "measured_beat_hz"},
+            "previews.previews[]",
+        )
+        if abs(float(entry["measured_beat_hz"]) - float(entry["beat_hz"])) > 0.01:
+            raise PublicationError(
+                f"previews.previews[{entry['slug']}]: measured beat does not match the declared one"
+            )
+        keyed[str(entry["slug"])] = entry
+    return keyed
+
+
+def render_phase_table(plan: dict[str, Any]) -> str:
+    """Render the real phase plan, which is the thing the headline numbers hide."""
+
+    rows = []
+    for phase in plan["phases"]:
+        start = float(phase["starts_at_minute"])
+        rows.append(
+            "<tr>"
+            f"<td>{escape(str(phase['name']))}</td>"
+            f"<td>{escape(str(phase['role']))}</td>"
+            f"<td>{start:g}&ndash;{start + float(phase['duration_minutes']):g} min</td>"
+            f"<td>{float(phase['beat_hz']):g} Hz</td>"
+            f"<td>{escape(str(phase['band']).title())}</td>"
+            f"<td>{float(phase['carrier_hz']):g} Hz</td>"
+            "</tr>"
+        )
+    return (
+        '<div class="phase-table-scroll"><table class="phase-table">'
+        "<thead><tr><th>Phase</th><th>Role</th><th>When</th><th>Beat</th>"
+        "<th>Band</th><th>Carrier</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
+    )
+
+
+def render_offer_page(
+    offer: dict[str, Any], plan: dict[str, Any], preview: dict[str, Any] | None
+) -> str:
+    """Render one offer's own page: what it is, its real plan, and its refusals."""
+
+    slug = str(offer["slug"])
+    copy = OFFER_COPY[slug]
+    name = str(offer["name"])
+    band = str(offer["band"])
+    beat = f"{float(offer['beat_hz']):g}"
+    carrier = f"{float(offer['carrier_hz']):g}"
+    carrier_note = CARRIER_NOTES[carrier]
+    phases = offer["phases"]
+
+    title = f"{name} — Fluctara"
+    description = (
+        f"{name}: a {offer['minutes']}-minute {band} session in {phases} phases, "
+        f"{beat} Hz beat on a {carrier} Hz carrier. What it is, its full phase plan, "
+        "and what it does not claim."
+    )
+    canonical = f"https://fluctara.com/programmes/{slug}/"
+
+    if preview is not None:
+        trigger = (
+            '<button type="button" class="btn btn-outline preview-trigger" '
+            f'data-preview-src="../../{escape(str(preview["file"]), quote=True)}" '
+            f'data-preview-title="{escape(name, quote=True)} &middot; 30-second excerpt" '
+            f'data-preview-meta="Rendered at the parameters of the '
+            f"{escape(str(preview['phase_name']), quote=True)} phase, which begins "
+            f'{float(preview["phase_starts_at_minute"]):g} minutes into the session." '
+            f'data-preview-beat-hz="{beat}">Hear the main phase</button>'
+        )
+        preview_note = (
+            "Thirty seconds rendered at the parameters of the phase named above — not an "
+            "excerpt cut from a finished file, because sessions are built to order and yours "
+            "does not exist yet. The figures the player draws are computed from the audio or "
+            "from plate mathematics; none of them is a measurement of your hearing."
+        )
+    else:
+        trigger = ""
+        preview_note = "No preview has been rendered for this programme yet."
+
+    return (
+        page_head(title, description, canonical, 2, marker=MARKER)
+        + OFFER_PAGE_MARKER
+        + navigation("/programmes/")
+        + f"""<main id="main-content" class="route-main offer-main">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/programmes/"><span itemprop="name">Programmes</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(name)}</span><meta itemprop="position" content="3"></li></ol></nav>
+<section class="route-hero"><div class="container">
+<p class="eyebrow"><span>{escape(str(offer["category"]))}</span> {escape(band.title())} band</p>
+<h1>{escape(name)}</h1>
+<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier &middot; {phases} phases &middot; {offer["minutes"]} min &middot; {escape(str(offer["difficulty"]))}</p>
+<p>{escape(copy.lede)}</p>
+<p class="offer-headline-note">{escape(PHASE_SHAPE_PRINCIPLE)}</p>
+</div></section>
+<section class="container offer-preview"><h2>Hear it</h2><p>{escape(preview_note)}</p>{trigger}</section>
+<section class="container"><h2>What this actually is</h2><p>{escape(copy.signal)}</p><p>{escape(BAND_NOTES[band])}</p></section>
+<section class="container offer-plan"><h2>The full phase plan</h2><p>{escape(copy.phase_plan)}</p>{render_phase_table(plan)}</section>
+<section class="container"><h2>Where the {carrier} Hz carrier comes from</h2><p><strong>{escape(carrier_note.tradition)}.</strong> {escape(carrier_note.account)}</p><p>{escape(carrier_note.standing)}</p><p>{escape(CARRIER_PRINCIPLE)}</p></section>
+<section class="container offer-refusal"><h2>What this does not claim</h2><p>{escape(copy.not_claimed)}</p></section>
+<section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}</p><p>{escape(OFFER_STATE_NOTICE)}</p></section>
+<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a built session costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
+</main>
+"""
+        + footer(2)
+    )
+
+
 def expected_pages(inputs: CatalogueInputs) -> dict[Path, str]:
     pages = {
         Path("programmes/index.html"): render_index(inputs, "programmes"),
         Path("collections/index.html"): render_index(inputs, "collections"),
     }
+    approved = {item["slug"] for item in inputs.publication["programmes"]}
+    for offer in inputs.offers:
+        slug = str(offer["slug"])
+        if slug in approved:
+            raise PublicationError(
+                f"offer {slug} collides with an approved programme of the same slug"
+            )
+        if slug not in inputs.plans:
+            raise PublicationError(f"offer {slug} has no exported phase plan")
+        pages[Path("programmes") / slug / "index.html"] = render_offer_page(
+            offer, inputs.plans[slug], inputs.previews.get(slug)
+        )
     if inputs.projection is None:
         return pages
     product_map = {product_key(item): item for item in inputs.projection["products"]}
@@ -938,7 +1127,15 @@ def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
     at = parse_time(args.at, "--at") if args.at else datetime.now(UTC)
     inputs = validate_inputs(publication, projection, at)
     offers = validate_offers(load_json(args.offers)) if getattr(args, "offers", None) else []
-    return replace(inputs, offers=offers)
+    plans = (
+        validate_phase_plans(load_json(args.phase_plans))
+        if getattr(args, "phase_plans", None)
+        else {}
+    )
+    previews = (
+        validate_previews(load_json(args.previews)) if getattr(args, "previews", None) else {}
+    )
+    return replace(inputs, offers=offers, plans=plans, previews=previews)
 
 
 def main() -> int:
@@ -949,12 +1146,16 @@ def main() -> int:
         sub.add_argument("--publication", type=Path, required=True)
         sub.add_argument("--projection", type=Path)
         sub.add_argument("--offers", type=Path)
+        sub.add_argument("--phase-plans", type=Path)
+        sub.add_argument("--previews", type=Path)
         sub.add_argument("--site", type=Path, required=True)
         sub.add_argument("--at")
     self_test = subparsers.add_parser("self-test")
     self_test.add_argument("--publication", type=Path, required=True)
     self_test.add_argument("--projection", type=Path, required=True)
     self_test.add_argument("--offers", type=Path)
+    self_test.add_argument("--phase-plans", type=Path)
+    self_test.add_argument("--previews", type=Path)
     self_test.add_argument("--at", required=True)
     args = parser.parse_args()
     try:

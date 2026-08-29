@@ -35,6 +35,8 @@ REQUIRED_SECTIONS = {
 #: Standalone documents that deliberately carry no primary navigation: the
 #: error page and the two legal instruments, which are read on their own.
 STANDALONE_DOCUMENTS = frozenset({"404.html", "privacy-policy.html", "terms.html"})
+OFFER_PAGE_MARKER = "<!-- fluctara-page-kind: build-offer -->"
+
 TOPIC_SLUGS = frozenset(
     {
         "about",
@@ -444,7 +446,24 @@ def validate_catalogue_page(
     found_prohibited = sorted(prohibited & set(itemtypes))
     if found_prohibited:
         errors.append(f"{relative}: fake review structured data is forbidden: {found_prohibited}")
-    is_programme_detail = relative.startswith("programmes/") and relative != "programmes/index.html"
+    is_build_offer = OFFER_PAGE_MARKER in html
+    is_programme_detail = (
+        relative.startswith("programmes/")
+        and relative != "programmes/index.html"
+        and not is_build_offer
+    )
+    if is_build_offer:
+        if itemtypes["https://schema.org/Product"]:
+            errors.append(f"{relative}: a build offer must not publish a Product")
+        if itemtypes["https://schema.org/Offer"] or parser.conversions.count("purchase-programme"):
+            errors.append(f"{relative}: a build offer must not carry a purchase control")
+        for needle, label in (
+            ("What this does not claim", "statement of what it does not claim"),
+            ("phase-table", "phase plan"),
+            ("not what plays for the whole length", "note that the headline is the main phase"),
+        ):
+            if needle not in html:
+                errors.append(f"{relative}: build offer is missing its {label}")
     offer_count = itemtypes["https://schema.org/Offer"]
     purchase_count = parser.conversions.count("purchase-programme")
     if offer_count != purchase_count or offer_count > 1:

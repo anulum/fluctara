@@ -13,6 +13,7 @@ on:
       - 'schemas/fluctara.public-evidence-publication.v1.schema.json'
       - 'schemas/fluctara.public-reliability-publication.v1.schema.json'
       - 'tools/public_catalogue_site.py'
+      - 'tools/public_offer_content.py'
       - 'tools/public_evidence_site.py'
       - 'tools/public_reliability_site.py'
       - 'tools/public_seo_site.py'
@@ -48,6 +49,8 @@ jobs:
           python tools/public_catalogue_site.py validate \
             --publication docs/site/data/public_catalogue.json \
             --offers operations/catalogue/build_offers.json \
+            --phase-plans operations/catalogue/offer_phase_plans.json \
+            --previews operations/catalogue/offer_previews.json \
             --site docs/site
       - name: Validate public evidence
         run: |

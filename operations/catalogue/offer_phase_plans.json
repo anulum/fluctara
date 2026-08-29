@@ -1,0 +1,686 @@
+{
+  "plans": {
+    "528-hz-cellular-healing": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 10.0,
+      "beat_low_hz": 7.0,
+      "carrier_is_constant": true,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 528,
+          "duration_minutes": 5,
+          "name": "Preparation",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.0,
+          "carrier_hz": 528,
+          "duration_minutes": 25,
+          "name": "Healing State",
+          "role": "main",
+          "starts_at_minute": 5.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 528,
+          "duration_minutes": 5,
+          "name": "Integration",
+          "role": "emergence",
+          "starts_at_minute": 30.0
+        }
+      ],
+      "template_id": "cellular_healing"
+    },
+    "afternoon-energy-recharge": {
+      "bands_crossed": [
+        "alpha",
+        "beta"
+      ],
+      "beat_high_hz": 18.0,
+      "beat_low_hz": 10.0,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": false,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 3,
+          "name": "Reset",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "beta",
+          "beat_hz": 18.0,
+          "carrier_hz": 528,
+          "duration_minutes": 6,
+          "name": "Energize",
+          "role": "main",
+          "starts_at_minute": 3.0
+        },
+        {
+          "band": "beta",
+          "beat_hz": 14.0,
+          "carrier_hz": 440,
+          "duration_minutes": 3,
+          "name": "Sustain",
+          "role": "emergence",
+          "starts_at_minute": 9.0
+        }
+      ],
+      "template_id": "afternoon_recharge"
+    },
+    "creative-flow-state": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 12.0,
+      "beat_low_hz": 7.83,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 417,
+          "duration_minutes": 8,
+          "name": "Open Mind",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.83,
+          "carrier_hz": 417,
+          "duration_minutes": 7,
+          "name": "Alpha-Theta Gateway",
+          "role": "deepening",
+          "starts_at_minute": 8.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 8.0,
+          "carrier_hz": 432,
+          "duration_minutes": 20,
+          "name": "Creative Flow",
+          "role": "main",
+          "starts_at_minute": 15.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 12.0,
+          "carrier_hz": 528,
+          "duration_minutes": 5,
+          "name": "Manifestation",
+          "role": "emergence",
+          "starts_at_minute": 35.0
+        }
+      ],
+      "template_id": "creative_flow"
+    },
+    "deep-focus-and-flow-state": {
+      "bands_crossed": [
+        "alpha",
+        "beta"
+      ],
+      "beat_high_hz": 15.0,
+      "beat_low_hz": 10.0,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": false,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 400,
+          "duration_minutes": 5,
+          "name": "Activation",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "beta",
+          "beat_hz": 14.0,
+          "carrier_hz": 440,
+          "duration_minutes": 25,
+          "name": "Focus Block 1",
+          "role": "main",
+          "starts_at_minute": 5.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 3,
+          "name": "Micro-Reset",
+          "role": "transition",
+          "starts_at_minute": 30.0
+        },
+        {
+          "band": "beta",
+          "beat_hz": 15.0,
+          "carrier_hz": 440,
+          "duration_minutes": 25,
+          "name": "Focus Block 2",
+          "role": "main",
+          "starts_at_minute": 33.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 2,
+          "name": "Wind Down",
+          "role": "emergence",
+          "starts_at_minute": 58.0
+        }
+      ],
+      "template_id": "deep_focus"
+    },
+    "deep-relaxation-and-recovery": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 10.0,
+      "beat_low_hz": 6.0,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 8,
+          "name": "Unwinding",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 6.0,
+          "carrier_hz": 396,
+          "duration_minutes": 15,
+          "name": "Deep Rest",
+          "role": "main",
+          "starts_at_minute": 8.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 528,
+          "duration_minutes": 7,
+          "name": "Renewal",
+          "role": "emergence",
+          "starts_at_minute": 23.0
+        }
+      ],
+      "template_id": "deep_relaxation"
+    },
+    "deep-sleep-induction": {
+      "bands_crossed": [
+        "alpha",
+        "delta",
+        "theta"
+      ],
+      "beat_high_hz": 10.0,
+      "beat_low_hz": 2.5,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": false,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 10,
+          "name": "Relaxation",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 6.0,
+          "carrier_hz": 396,
+          "duration_minutes": 10,
+          "name": "Theta Transition",
+          "role": "deepening",
+          "starts_at_minute": 10.0
+        },
+        {
+          "band": "delta",
+          "beat_hz": 2.5,
+          "carrier_hz": 285,
+          "duration_minutes": 25,
+          "name": "Deep Delta",
+          "role": "main",
+          "starts_at_minute": 20.0
+        }
+      ],
+      "template_id": "deep_sleep_induction"
+    },
+    "instant-calm": {
+      "bands_crossed": [
+        "alpha"
+      ],
+      "beat_high_hz": 10.5,
+      "beat_low_hz": 8.0,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 8.0,
+          "carrier_hz": 396,
+          "duration_minutes": 3,
+          "name": "Emergency Calm",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 5,
+          "name": "Stabilization",
+          "role": "main",
+          "starts_at_minute": 3.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.5,
+          "carrier_hz": 528,
+          "duration_minutes": 2,
+          "name": "Centered Return",
+          "role": "emergence",
+          "starts_at_minute": 8.0
+        }
+      ],
+      "template_id": "instant_calm"
+    },
+    "morning-activation": {
+      "bands_crossed": [
+        "alpha",
+        "beta"
+      ],
+      "beat_high_hz": 16.0,
+      "beat_low_hz": 10.0,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 528,
+          "duration_minutes": 3,
+          "name": "Gentle Wake",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "beta",
+          "beat_hz": 14.0,
+          "carrier_hz": 528,
+          "duration_minutes": 8,
+          "name": "Activation",
+          "role": "main",
+          "starts_at_minute": 3.0
+        },
+        {
+          "band": "beta",
+          "beat_hz": 16.0,
+          "carrier_hz": 440,
+          "duration_minutes": 4,
+          "name": "Ready State",
+          "role": "emergence",
+          "starts_at_minute": 11.0
+        }
+      ],
+      "template_id": "morning_activation"
+    },
+    "natural-pain-relief": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 10.0,
+      "beat_low_hz": 4.0,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 174,
+          "duration_minutes": 5,
+          "name": "Relaxation",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 4.0,
+          "carrier_hz": 174,
+          "duration_minutes": 15,
+          "name": "Pain Modulation",
+          "role": "main",
+          "starts_at_minute": 5.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 285,
+          "duration_minutes": 5,
+          "name": "Comfort",
+          "role": "emergence",
+          "starts_at_minute": 20.0
+        }
+      ],
+      "template_id": "pain_relief"
+    },
+    "pre-performance-peak-state": {
+      "bands_crossed": [
+        "alpha",
+        "beta"
+      ],
+      "beat_high_hz": 14.0,
+      "beat_low_hz": 8.5,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 5,
+          "name": "Center",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 8.5,
+          "carrier_hz": 440,
+          "duration_minutes": 8,
+          "name": "Visualisation",
+          "role": "main",
+          "starts_at_minute": 5.0
+        },
+        {
+          "band": "beta",
+          "beat_hz": 14.0,
+          "carrier_hz": 528,
+          "duration_minutes": 7,
+          "name": "Activation",
+          "role": "emergence",
+          "starts_at_minute": 13.0
+        }
+      ],
+      "template_id": "pre_performance"
+    },
+    "sacred-connection": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 10.0,
+      "beat_low_hz": 4.0,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 396,
+          "duration_minutes": 8,
+          "name": "Purification",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.0,
+          "carrier_hz": 528,
+          "duration_minutes": 10,
+          "name": "Heart Opening",
+          "role": "deepening",
+          "starts_at_minute": 8.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 4.0,
+          "carrier_hz": 963,
+          "duration_minutes": 17,
+          "name": "Crown Activation",
+          "role": "main",
+          "starts_at_minute": 18.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.83,
+          "carrier_hz": 432,
+          "duration_minutes": 5,
+          "name": "Integration",
+          "role": "transition",
+          "starts_at_minute": 35.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 256,
+          "duration_minutes": 5,
+          "name": "Grounded Return",
+          "role": "emergence",
+          "starts_at_minute": 40.0
+        }
+      ],
+      "template_id": "sacred_connection"
+    },
+    "study-and-learning-enhancement": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 12.0,
+      "beat_low_hz": 7.5,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": false,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.5,
+          "carrier_hz": 528,
+          "duration_minutes": 5,
+          "name": "Open Mind",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 12.0,
+          "carrier_hz": 440,
+          "duration_minutes": 20,
+          "name": "Active Learning",
+          "role": "main",
+          "starts_at_minute": 5.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.5,
+          "carrier_hz": 417,
+          "duration_minutes": 15,
+          "name": "Memory Encoding",
+          "role": "deepening",
+          "starts_at_minute": 25.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 5,
+          "name": "Integration",
+          "role": "emergence",
+          "starts_at_minute": 40.0
+        }
+      ],
+      "template_id": "study_session"
+    },
+    "theta-gateway-deep-meditation": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 10.0,
+      "beat_low_hz": 4.5,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 432,
+          "duration_minutes": 8,
+          "name": "Preparation",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 6.5,
+          "carrier_hz": 396,
+          "duration_minutes": 7,
+          "name": "Descent",
+          "role": "deepening",
+          "starts_at_minute": 8.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 4.5,
+          "carrier_hz": 396,
+          "duration_minutes": 20,
+          "name": "Deep Theta",
+          "role": "main",
+          "starts_at_minute": 15.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.0,
+          "carrier_hz": 417,
+          "duration_minutes": 5,
+          "name": "Integration",
+          "role": "transition",
+          "starts_at_minute": 35.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 256,
+          "duration_minutes": 5,
+          "name": "Grounded Return",
+          "role": "emergence",
+          "starts_at_minute": 40.0
+        }
+      ],
+      "template_id": "theta_gateway"
+    },
+    "twenty-minute-power-nap": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 12.0,
+      "beat_low_hz": 5.5,
+      "carrier_is_constant": false,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 8.0,
+          "carrier_hz": 417,
+          "duration_minutes": 5,
+          "name": "Quick Drop",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 5.5,
+          "carrier_hz": 396,
+          "duration_minutes": 10,
+          "name": "Light Sleep",
+          "role": "main",
+          "starts_at_minute": 5.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 12.0,
+          "carrier_hz": 528,
+          "duration_minutes": 5,
+          "name": "Gentle Wake",
+          "role": "emergence",
+          "starts_at_minute": 15.0
+        }
+      ],
+      "template_id": "power_nap"
+    },
+    "zen-meditation": {
+      "bands_crossed": [
+        "alpha",
+        "theta"
+      ],
+      "beat_high_hz": 10.0,
+      "beat_low_hz": 7.0,
+      "carrier_is_constant": true,
+      "ends_faster_than_main": true,
+      "phases": [
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 136.1,
+          "duration_minutes": 5,
+          "name": "Settling",
+          "role": "induction",
+          "starts_at_minute": 0.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.83,
+          "carrier_hz": 136.1,
+          "duration_minutes": 5,
+          "name": "Deepening",
+          "role": "deepening",
+          "starts_at_minute": 5.0
+        },
+        {
+          "band": "theta",
+          "beat_hz": 7.0,
+          "carrier_hz": 136.1,
+          "duration_minutes": 15,
+          "name": "Stillness",
+          "role": "main",
+          "starts_at_minute": 10.0
+        },
+        {
+          "band": "alpha",
+          "beat_hz": 10.0,
+          "carrier_hz": 136.1,
+          "duration_minutes": 5,
+          "name": "Return",
+          "role": "emergence",
+          "starts_at_minute": 25.0
+        }
+      ],
+      "template_id": "zen_meditation"
+    }
+  },
+  "schema_id": "fluctara.public-offer-phase-plans.v1"
+}
