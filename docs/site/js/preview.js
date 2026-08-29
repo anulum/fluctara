@@ -17,6 +17,7 @@
   var titleEl = document.getElementById('preview-title');
   var metaEl = document.getElementById('preview-meta');
   var closeBtn = document.getElementById('preview-close');
+  var kindEl = document.getElementById('preview-kind');
   var modeBtns = dialog.querySelectorAll('[data-preview-mode]');
   if (!audio || !canvas || !closeBtn) return;
 
@@ -25,6 +26,8 @@
   var audioCtx = null, splitter = null, left = null, right = null;
   var timeL = null, timeR = null, freqData = null;
   var mode = 'lissajous';
+  var modes = {m: 3, n: 5, frequency: 80};
+  var derived = {lissajous: true, scope: true, spectrum: true, chladni: false, faraday: false};
   var frame = 0;
   var running = false;
   var opener = null;
@@ -97,6 +100,67 @@
     });
   }
 
+  /* Bessel J0, Abramowitz & Stegun 9.4.1 / 9.4.3. The Faraday figure needs it
+     and pulling a library in for one function is not worth an extra request. */
+  function besselJ0(x) {
+    var ax = Math.abs(x), y, p, q;
+    if (ax < 8) {
+      y = x * x;
+      p = 57568490574 + y * (-13362590354 + y * (651619640.7 +
+          y * (-11214424.18 + y * (77392.33017 + y * -184.9052456))));
+      q = 57568490411 + y * (1029532985 + y * (9494680.718 +
+          y * (59272.64853 + y * (267.8532712 + y))));
+      return p / q;
+    }
+    var z = 8 / ax, y2 = z * z, xx = ax - 0.785398164;
+    p = 1 + y2 * (-0.1098628627e-2 + y2 * (0.2734510407e-4 +
+        y2 * (-0.2073370639e-5 + y2 * 0.2093887211e-6)));
+    q = -0.1562499995e-1 + y2 * (0.1430488765e-3 + y2 * (-0.6911147651e-5 +
+        y2 * (0.7621095161e-6 + y2 * -0.934935152e-7)));
+    return Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * p - z * Math.sin(xx) * q);
+  }
+
+  /* Chladni and Faraday are computed plate figures, not measurements of the
+     playing audio: the same equations the server-side generator uses. Only the
+     contrast follows the audio, so the figure stays honest about what it is
+     while still responding to the session. */
+  function drawField(w, h, colours, sampler) {
+    var cells = 132;
+    var cw = w / cells, ch = h / cells;
+    var energy = 0;
+    for (var k = 0; k < timeL.length; k += 16) energy += Math.abs(timeL[k]);
+    energy = Math.min(1, (energy / (timeL.length / 16)) * 6);
+    ctx.fillStyle = colours.line;
+    for (var i = 0; i < cells; i++) {
+      for (var j = 0; j < cells; j++) {
+        var v = Math.abs(sampler(i / (cells - 1), j / (cells - 1)));
+        if (v < 0.04 + energy * 0.05) {
+          ctx.globalAlpha = 1 - v / 0.09;
+          ctx.fillRect(i * cw, j * ch, Math.max(1, cw), Math.max(1, ch));
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawChladni(w, h, colours) {
+    var m = modes.m, n = modes.n, pi = Math.PI;
+    drawField(w, h, colours, function (x, y) {
+      return Math.cos(m * pi * x) * Math.cos(n * pi * y) -
+             Math.cos(n * pi * x) * Math.cos(m * pi * y);
+    });
+  }
+
+  function drawFaraday(w, h, colours) {
+    var k = (2 * Math.PI * modes.frequency) / 343.0;
+    drawField(w, h, colours, function (x, y) {
+      var dx = x - 0.5, dy = y - 0.5;
+      var r = Math.sqrt(dx * dx + dy * dy) * 2;
+      if (r > 1) return 1;
+      return besselJ0(k * r * 10) * Math.cos(3 * Math.atan2(dy, dx));
+    });
+  }
+
   function drawSpectrum(w, h, colours) {
     left.getByteFrequencyData(freqData);
     var bars = 96, step = Math.floor(freqData.length / 6 / bars) || 1;
@@ -127,6 +191,8 @@
     right.getFloatTimeDomainData(timeR);
     if (mode === 'lissajous') drawLissajous(w, h, colours);
     else if (mode === 'scope') drawScope(w, h, colours);
+    else if (mode === 'chladni') drawChladni(w, h, colours);
+    else if (mode === 'faraday') drawFaraday(w, h, colours);
     else drawSpectrum(w, h, colours);
     frame++;
     if (!reduced || frame % 6 === 0) window.requestAnimationFrame(draw);
@@ -139,6 +205,11 @@
       var on = button.getAttribute('data-preview-mode') === next;
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    if (kindEl) {
+      kindEl.textContent = derived[next]
+        ? 'Drawn from the playing audio.'
+        : 'Computed plate figure, not a measurement of this audio.';
+    }
   }
 
   function open(trigger) {
@@ -146,6 +217,11 @@
     audio.src = trigger.getAttribute('data-preview-src');
     if (titleEl) titleEl.textContent = trigger.getAttribute('data-preview-title') || 'Preview';
     if (metaEl) metaEl.textContent = trigger.getAttribute('data-preview-meta') || '';
+    modes = {
+      m: parseInt(trigger.getAttribute('data-preview-m') || '3', 10),
+      n: parseInt(trigger.getAttribute('data-preview-n') || '5', 10),
+      frequency: parseFloat(trigger.getAttribute('data-preview-plate-hz') || '80')
+    };
     dialog.showModal();
     resize();
     setMode('lissajous');

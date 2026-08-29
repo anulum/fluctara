@@ -1810,6 +1810,14 @@ body.landing-page {
   color: var(--accent-cyan);
 }
 
+.preview-kind {
+  margin: 12px 0 0;
+  padding: 0 24px;
+  color: var(--text-secondary);
+  font: 0.7rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
 #preview-audio {
   width: calc(100% - 48px);
   margin: 16px 24px 0;
