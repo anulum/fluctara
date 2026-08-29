@@ -17,16 +17,48 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+#: The root page is a welcome gate followed by the entry points into the topic
+#: pages. The long-form explanations that used to live here as sections now live
+#: at their own URLs, so their former ids became legacy anchors below rather
+#: than required sections.
 REQUIRED_SECTIONS = {
-    "hero",
-    "application",
-    "how-it-works",
-    "signal-showcase",
+    "welcome",
+    "what-it-is",
+    "coherence",
+    "explore",
     "prebuilt-programmes",
+    "enter",
+}
+#: The topic pages, named here rather than imported from the generator. The gate
+#: checks the built site against an independently stated expectation; importing
+#: the generator's own list would only prove the generator agrees with itself.
+#: Standalone documents that deliberately carry no primary navigation: the
+#: error page and the two legal instruments, which are read on their own.
+STANDALONE_DOCUMENTS = frozenset({"404.html", "privacy-policy.html", "terms.html"})
+TOPIC_SLUGS = frozenset(
+    {
+        "about",
+        "data-and-privacy",
+        "developers",
+        "evidence-architecture",
+        "faq",
+        "safety",
+        "sessions",
+        "technology",
+        "visual",
+    }
+)
+LEGACY_IDS = {
+    "application",
+    "architecture",
     "evidence-and-safety",
     "final-orientation",
-}
-LEGACY_IDS = {
+    "how-it-works",
+    "overview",
+    "programmes-and-app",
+    "research-and-experimental",
+    "safety",
+    "signal-showcase",
     "hero",
     "vision",
     "usecases",
@@ -83,6 +115,7 @@ BYTE_BUDGETS = {
     "index.html": 45_000,
     "css/main.css": 68_000,
     "css/landing.css": 40_000,
+    "css/topic.css": 20_000,
     "js/boot.js": 500,
     "js/main.js": 20_000,
 }
@@ -612,6 +645,33 @@ def validate_accessibility_statement(parser: SiteParser, html: str) -> list[str]
     return errors
 
 
+def validate_topic_page(site_root: Path, path: Path, parser: SiteParser, html: str) -> list[str]:
+    """Hold a topic page to the strict page contract plus its own two duties."""
+
+    relative = path.relative_to(site_root).as_posix()
+    canonical = f"https://fluctara.com{public_path(site_root, path)}"
+    errors = validate_strict_page(
+        relative,
+        parser,
+        html,
+        canonical,
+        generated_marker="generated-by: fluctara-public-topic-v1",
+    )
+    if Counter(parser.itemtypes)["https://schema.org/BreadcrumbList"] != 1:
+        errors.append(f"{relative}: expected one BreadcrumbList")
+    # The two properties a topic page exists to carry. A page that states no
+    # limit, or that ends the journey, is a regression this site must not ship.
+    if 'class="topic-boundary"' not in html or "does not claim" not in html.lower():
+        errors.append(f"{relative}: the stated-limits section is missing")
+    if 'class="topic-related"' not in html:
+        errors.append(f"{relative}: the page must link onward")
+    lowered = html.lower()
+    for phrase in sorted(STALE_OR_UNSAFE_COPY):
+        if phrase in lowered:
+            errors.append(f"{relative}: stale or unsafe copy remains: {phrase}")
+    return errors
+
+
 def validate(site_root: Path) -> list[str]:
     errors: list[str] = []
     index = site_root / "index.html"
@@ -625,6 +685,7 @@ def validate(site_root: Path) -> list[str]:
         site_root / "collections/index.html",
         site_root / "evidence/index.html",
         site_root / "reliability/index.html",
+        *(site_root / slug / "index.html" for slug in sorted(TOPIC_SLUGS)),
     )
     for path in (index, css_path, landing_css_path, boot_js_path, js_path, *required_routes):
         if not path.is_file():
@@ -659,6 +720,8 @@ def validate(site_root: Path) -> list[str]:
             errors.extend(validate_evidence_page(site_root, path, parser, html))
         elif relative.startswith("reliability/"):
             errors.extend(validate_reliability_page(site_root, path, parser, html))
+        elif relative.split("/")[0] in TOPIC_SLUGS:
+            errors.extend(validate_topic_page(site_root, path, parser, html))
         else:
             errors.extend(validate_page_basics(relative, parser))
 
@@ -717,6 +780,54 @@ def validate(site_root: Path) -> list[str]:
             and incoming[path.resolve()] == 0
         ):
             errors.append(f"orphan public evidence record: {relative}")
+    # One navigation, everywhere. The catalogue pages once labelled the
+    # application "Optional App" while the evidence pages said "Open App",
+    # because two generators each kept their own copy of this markup. Comparing
+    # the rendered block across every page catches that class of divergence no
+    # matter which generator, or which hand-authored page, drifts.
+    navigations: dict[str, list[str]] = {}
+    for source in parsed_pages:
+        relative = source.relative_to(site_root).as_posix()
+        if relative in STANDALONE_DOCUMENTS:
+            continue
+        block = re.search(
+            r'<ul class="nav-links" id="primary-navigation">(.*?)</ul>',
+            page_html[source],
+            re.DOTALL,
+        )
+        if block is None:
+            errors.append(f"{relative}: primary navigation is missing")
+            continue
+        # `aria-current` legitimately differs: it marks the page you are on.
+        # Everything else about the block must be byte-identical.
+        normalised = " ".join(block.group(1).replace(' aria-current="page"', "").split())
+        navigations.setdefault(normalised, []).append(relative)
+    if len(navigations) > 1:
+        variants = sorted(sorted(pages)[0] for pages in navigations.values())
+        errors.append(f"primary navigation differs between pages: {', '.join(variants)}")
+
+    # The footer carries the complete site map, so a page with a stale one is a
+    # page a crawler reaches less of. Relative depth is the only difference a
+    # correct footer may have, so it is normalised away before comparing.
+    footers: dict[str, list[str]] = {}
+    for source in parsed_pages:
+        relative = source.relative_to(site_root).as_posix()
+        if relative in STANDALONE_DOCUMENTS:
+            continue
+        block = re.search(
+            r'<div class="footer-grid.*?(?=<div class="footer-bottom")',
+            page_html[source],
+            re.DOTALL,
+        )
+        if block is None:
+            errors.append(f"{relative}: footer site map is missing")
+            continue
+        normalised = " ".join(block.group(0).replace("../", "").split())
+        footers.setdefault(normalised, []).append(relative)
+    if len(footers) > 1:
+        variants = sorted(sorted(pages)[0] for pages in footers.values())
+        errors.append(f"footer site map differs between pages: {', '.join(variants)}")
+
     for relative, budget in BYTE_BUDGETS.items():
         size = (site_root / relative).stat().st_size
         if size > budget:
@@ -744,6 +855,7 @@ def main() -> int:
         print(f"  {relative}: {size}/{budget} bytes")
     print(f"  landing sections: {len(REQUIRED_SECTIONS)}")
     print(f"  legacy ids: {len(LEGACY_IDS)}")
+    print(f"  topic pages: {len(TOPIC_SLUGS)}")
     return 0
 
 

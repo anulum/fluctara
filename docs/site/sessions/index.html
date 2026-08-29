@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <script src="../js/boot.js"></script>
+  <title>Sessions and Declared Limits — From Protocol to Delivered Audio</title>
+  <meta name="description" content="What happens when a Fluctara session runs: protocol phases, duration scaling, the preflight that checks the current route, compilation, and the delivery record.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sessions and Declared Limits — From Protocol to Delivered Audio">
+  <meta property="og:description" content="What happens when a Fluctara session runs: protocol phases, duration scaling, the preflight that checks the current route, compilation, and the delivery record.">
+  <meta property="og:url" content="https://fluctara.com/sessions/">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:site_name" content="Fluctara">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Sessions and Declared Limits — From Protocol to Delivered Audio">
+  <meta name="twitter:description" content="What happens when a Fluctara session runs: protocol phases, duration scaling, the preflight that checks the current route, compilation, and the delivery record.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <link rel="canonical" href="https://fluctara.com/sessions/">
+  <link rel="alternate" hreflang="en-GB" href="https://fluctara.com/sessions/">
+  <link rel="alternate" hreflang="x-default" href="https://fluctara.com/sessions/">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/topic.css">
+  <script src="../js/main.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://fluctara.com/sessions/#webpage",
+        "url": "https://fluctara.com/sessions/",
+        "name": "Sessions and Declared Limits — From Protocol to Delivered Audio",
+        "description": "What happens when a Fluctara session runs: protocol phases, duration scaling, the preflight that checks the current route, compilation, and the delivery record.",
+        "inLanguage": "en-GB",
+        "isPartOf": {
+          "@id": "https://fluctara.com/#website"
+        }
+      }
+    ]
+  }
+  </script>
+</head><body>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav class="nav nav-scrolled" aria-label="Main navigation">
+  <div class="container">
+    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/technology/">Technology</a></li>
+      <li><a href="/sessions/" aria-current="page">Sessions</a></li>
+      <li><a href="/evidence-architecture/">Evidence</a></li>
+      <li><a href="/safety/">Safety</a></li>
+      <li><a href="/programmes/">Programmes</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+  </div>
+</nav>
+<main id="main-content" class="topic-main">
+  <div class="container topic-container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Fluctara</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">What running a session actually does</span><meta itemprop="position" content="2"></li></ol></nav>
+    <header class="topic-header">
+      <h1>What running a session actually does</h1>
+      <p class="topic-lede">A session is not a file being played. It is a protocol scaled to a chosen length, checked against the conditions that exist right now, compiled into audio, and delivered with a record of what was produced.</p>
+    </header>
+    <h2>A protocol is a shape, not a duration</h2>
+    <p>A protocol describes phases and the signal inputs each phase uses. The session length you choose scales those phases; it does not reorder them or drop them. A shorter session is the same structure compressed, which is why the available lengths are enumerated rather than free-form.</p>
+    <h2>Preflight runs before anything is compiled</h2>
+    <p>Before a session is built, the system establishes what is currently possible. The result is one of several distinct states, and they are kept distinct on purpose — collapsing them into a single unavailable would hide the reason.</p>
+    <dl class="topic-rows"><div><dt>Ready</dt><dd>The requested session can be compiled and delivered as asked.</dd></div><div><dt>Limited</dt><dd>It can be delivered, but not at everything that was requested. The limitation is named rather than silently applied.</dd></div><div><dt>Unavailable</dt><dd>The route cannot deliver this session at all.</dd></div><div><dt>Disconnected</dt><dd>The route is not currently reachable.</dd></div><div><dt>Unsafe</dt><dd>The combination is refused. This state fails closed: refusing is the default when the check cannot complete.</dd></div></dl>
+    <h2>Compilation and delivery</h2>
+    <p>Compilation turns the scaled protocol into the exact output for the chosen route, including the supported visual layer where one applies. Stop controls remain available throughout; ending a session is a first-class action, not an interruption of one.</p>
+    <p>A delivery record can describe what was compiled and what was observed during delivery. It answers a technical question — was this exact thing produced and sent — and it does not answer a question about the listener.</p>
+    <aside class="topic-boundary" aria-label="Stated limits">
+      <h2>What this page does not claim</h2>
+      <p>A delivery record is proof that an exact technical object was produced. It is not proof of a perceptual, therapeutic, or personal outcome, and Fluctara does not present it as one.</p>
+    </aside>
+    <nav class="topic-related" aria-label="Related pages">
+      <h2>Continue</h2>
+      <ul><li><a href="/technology/">How the signal itself is constructed</a></li><li><a href="/evidence-architecture/">Technical, research, and personal questions</a></li><li><a href="/data-and-privacy/">What a session stores</a></li></ul>
+    </nav>
+  </div>
+</main>
+<footer id="support" class="footer">
+  <div class="container">
+    <div class="footer-grid footer-grid-expanded">
+      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
+      <div><h3>System</h3><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
+      <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Trust</h3><a href="/evidence-architecture/">Evidence architecture</a><a href="/evidence/">Evidence Lens</a><a href="/reliability/">Reliability</a><a href="/safety/">Safety</a><a href="/data-and-privacy/">Data and privacy</a></div>
+      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="../accessibility.html">Accessibility</a><a href="../privacy-policy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></div>
+    </div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+  </div>
+</footer>
+</body>
+</html>

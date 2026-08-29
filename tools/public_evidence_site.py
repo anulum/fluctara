@@ -27,7 +27,7 @@ from typing import Any
 if __package__ in {None, ""}:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.public_structured_data import render_block
+from tools.public_site_shell import breadcrumb, footer, navigation, page_head
 
 MARKER = "<!-- generated-by: fluctara-public-evidence-v1 -->"
 SCHEMA_ID = "fluctara.public-evidence-publication.v1"
@@ -323,95 +323,6 @@ def validate_inputs(publication: dict[str, Any], at: datetime) -> EvidenceInputs
     return EvidenceInputs(publication, at)
 
 
-def page_head(title: str, description: str, canonical: str, depth: int) -> str:
-    """Render shared strict metadata and local assets."""
-
-    prefix = "../" * depth
-    return f"""<!DOCTYPE html>
-{MARKER}
-<html lang="en-GB" class="no-js">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
-  <script src="{prefix}js/boot.js"></script>
-  <title>{escape(title)}</title>
-  <meta name="description" content="{escape(description, quote=True)}">
-  <meta name="robots" content="index,follow,max-image-preview:large">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="{escape(title, quote=True)}">
-  <meta property="og:description" content="{escape(description, quote=True)}">
-  <meta property="og:url" content="{escape(canonical, quote=True)}">
-  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
-  <meta property="og:locale" content="en_GB">
-  <meta property="og:site_name" content="Fluctara">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{escape(title, quote=True)}">
-  <meta name="twitter:description" content="{escape(description, quote=True)}">
-  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
-  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
-  <link rel="canonical" href="{escape(canonical, quote=True)}">
-  <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">
-  <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">
-  <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="{prefix}css/main.css">
-  <script src="{prefix}js/main.js" defer></script>
-{render_block(canonical, title, description, home=False)}
-</head>"""
-
-
-def navigation(current: str = "evidence") -> str:
-    """Render shared public trust navigation with one current route."""
-
-    evidence_current = ' aria-current="page"' if current == "evidence" else ""
-    reliability_current = ' aria-current="page"' if current == "reliability" else ""
-    return f"""<body>
-<a href="#main-content" class="skip-link">Skip to content</a>
-<nav class="nav nav-scrolled" aria-label="Main navigation">
-  <div class="container">
-    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
-    <ul class="nav-links" id="primary-navigation">
-      <li><a href="/programmes/">Programmes</a></li>
-      <li><a href="/collections/">Collections</a></li>
-      <li><a href="/#how-it-works">How it works</a></li>
-      <li><a href="/evidence/"{evidence_current}>Evidence</a></li>
-      <li><a href="/reliability/"{reliability_current}>Reliability</a></li>
-      <li><a href="/#research-and-experimental">Research</a></li>
-      <li><a href="/#safety">Safety</a></li>
-      <li><a href="/#support">Support</a></li>
-      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
-      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
-    </ul>
-    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
-  </div>
-</nav>"""
-
-
-def footer(depth: int) -> str:
-    """Render shared public footer."""
-
-    prefix = "../" * depth
-    return f"""</main>
-<footer id="support" class="footer">
-  <div class="container">
-    <div class="footer-grid footer-grid-expanded">
-      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
-      <div><h3>Explore</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
-      <div><h3>Trust</h3><a href="/evidence/">Evidence</a><a href="/reliability/">Reliability</a><a href="/#research-and-experimental">Research</a><a href="/#safety">Safety</a></div>
-      <div><h3>Help and legal</h3><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
-    </div>
-    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
-  </div>
-</footer>
-</body>
-</html>
-"""
-
-
 def publication_label(status: str) -> str:
     """Render an explicit publication-state label."""
 
@@ -460,23 +371,6 @@ def filter_group(claim: dict[str, Any]) -> str:
         "hypothesis_nonclinical": "research",
         "cultural_nonclinical": "research",
     }[state]
-
-
-def breadcrumb(items: list[tuple[str, str | None]]) -> str:
-    """Render BreadcrumbList microdata from label and optional URL pairs."""
-
-    values: list[str] = []
-    for index, (label, url) in enumerate(items, start=1):
-        name = f'<span itemprop="name">{escape(label)}</span>'
-        content = f'<a itemprop="item" href="{escape(url, quote=True)}">{name}</a>' if url else name
-        values.append(
-            '<li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">'
-            f'{content}<meta itemprop="position" content="{index}"></li>'
-        )
-    return (
-        '<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope '
-        'itemtype="https://schema.org/BreadcrumbList">' + "".join(values) + "</ol></nav>"
-    )
 
 
 def lens_guide() -> str:
@@ -547,8 +441,8 @@ def render_index(inputs: EvidenceInputs) -> str:
     description = "Inspect reviewed Fluctara claim states, evidence levels, setups, results, uncertainty, limitations, expiry, and corrections."
     canonical = "https://fluctara.com/evidence/"
     return (
-        page_head(title, description, canonical, 1)
-        + navigation()
+        page_head(title, description, canonical, 1, marker=MARKER)
+        + navigation("/evidence/")
         + '<main id="main-content" class="route-main evidence-main">'
         + breadcrumb([("Home", "/"), ("Evidence", None)])
         + f"""<section class="route-hero evidence-hero"><div class="container"><span class="status-pill status-research">Evidence Lens</span><p class="section-label">Public trust surface</p><h1>Inspect the evidence, including its limits</h1><p>{escape(description)}</p></div></section>"""
@@ -587,8 +481,14 @@ def render_claim(claim: dict[str, Any]) -> str:
         else "<p>No public programme relationship is approved for this record.</p>"
     )
     return (
-        page_head(f"{claim['title']} — Evidence — Fluctara", claim["summary"], canonical, 2)
-        + navigation()
+        page_head(
+            f"{claim['title']} — Evidence — Fluctara",
+            claim["summary"],
+            canonical,
+            2,
+            marker=MARKER,
+        )
+        + navigation("/evidence/")
         + '<main id="main-content" class="route-main evidence-main">'
         + breadcrumb([("Home", "/"), ("Evidence", "/evidence/"), (claim["title"], None)])
         + f"""<article class="evidence-record">

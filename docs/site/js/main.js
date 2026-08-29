@@ -437,4 +437,49 @@
       }));
     });
   });
+
+  /* ── Legacy anchor forwarding ──
+     The long-form sections used to live on the root page and were linked as
+     fragments. They now have their own URLs. The anchors remain in the markup
+     so a no-JS visitor still lands somewhere sensible; this sends everyone
+     else to the page the content actually moved to. */
+  var legacyRoutes = {
+    application: '/sessions/',
+    overview: '/sessions/',
+    vision: '/sessions/',
+    usecases: '/sessions/',
+    biometrics: '/sessions/',
+    'how-it-works': '/technology/',
+    architecture: '/technology/',
+    technology: '/technology/',
+    'audio-engine': '/technology/',
+    protocols: '/technology/',
+    api: '/developers/',
+    cli: '/developers/',
+    devices: '/developers/',
+    examples: '/developers/',
+    glossary: '/technology/',
+    comparison: '/technology/',
+    benchmarks: '/reliability/',
+    'signal-showcase': '/visual/',
+    'evidence-and-safety': '/evidence-architecture/',
+    science: '/evidence-architecture/',
+    research: '/evidence-architecture/',
+    'research-and-experimental': '/evidence-architecture/',
+    safety: '/safety/',
+    faq: '/faq/',
+    team: '/about/',
+    citation: '/about/',
+    license: '/about/',
+    roadmap: '/about/',
+    access: '/programmes/',
+    'programmes-and-app': '/programmes/'
+  };
+
+  if (window.location.pathname === '/' && window.location.hash.length > 1) {
+    var moved = legacyRoutes[decodeURIComponent(window.location.hash.slice(1))];
+    if (moved) {
+      window.location.replace(moved);
+    }
+  }
 })();

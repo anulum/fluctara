@@ -81,7 +81,13 @@ def test_landing_visual_identity_is_sinusoidal_without_violet_design_tokens() ->
     main_css = (SITE / "css/main.css").read_text(encoding="utf-8").lower()
 
     assert {"hero-canvas", "demo-canvas", "signal-showcase"} <= set(parser.ids)
-    assert "layered sinusoidal phase geometry" in html.lower()
+    # The three visual studies moved to their own page when the root became a
+    # welcome gate. The identity claim belongs wherever the studies are, so it
+    # is asserted there rather than quietly dropped.
+    visual = (SITE / "visual/index.html").read_text(encoding="utf-8").lower()
+    assert "layered sinusoidal phase geometry" in visual
+    assert "simulated radial cymatics study" in visual
+    assert "static visual-stimulus protocol frame" in visual
     assert "violet" not in css
     assert "#7c3aed" not in css
     assert "#6d28d9" not in css
@@ -149,8 +155,8 @@ def test_complete_public_site_requires_dedicated_landing_stylesheet(tmp_path: Pa
         ),
         (
             lambda html: html.replace(
-                "Structured audio environment",
-                "Structured audio environment — optional app",
+                "The main product",
+                "The main product — optional app",
             ),
             "superseded optional-app hierarchy remains",
         ),

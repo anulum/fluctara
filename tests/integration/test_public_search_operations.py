@@ -25,6 +25,33 @@ from tools import public_search_operations as operations
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
+def registered_page_count() -> int:
+    """Count the pages the production registry declares.
+
+    Pinning this to a literal made the summary assertion break every time a page
+    was legitimately added, which says nothing about whether the tool works.
+    """
+
+    registry, _, _ = production_inputs()
+    return len(cast(list[object], registry["pages"]))
+
+
+def alerted_and_due_pages(dashboard: dict[str, object]) -> tuple[set[str], set[str]]:
+    """Return the page ids the dashboard alerts on and the ids it marks due.
+
+    These are produced by one pass over the same registry, so they must agree.
+    Comparing them checks the property the alert list exists to carry instead of
+    asserting how many pages happen to be overdue on a chosen date.
+    """
+
+    alerts = cast(list[dict[str, object]], dashboard["alerts"])
+    review = cast(list[dict[str, object]], dashboard["editorial_review"])
+    return (
+        {cast(str, alert["page_id"]) for alert in alerts},
+        {cast(str, row["page_id"]) for row in review if row["status"] == "due"},
+    )
+
+
 def run_tool(*arguments: str) -> subprocess.CompletedProcess[str]:
     """Run the production search-operations CLI from its repository root."""
 
@@ -62,7 +89,8 @@ def test_production_validation_and_negative_controls_are_executable() -> None:
     self_test = run_tool("self-test")
 
     assert validation.returncode == 0, validation.stderr
-    assert "9 pages, 4 events, 6 monitors; mode=zero_data" in validation.stdout
+    expected_summary = f"{registered_page_count()} pages, 4 events, 6 monitors; mode=zero_data"
+    assert expected_summary in validation.stdout
     assert self_test.returncode == 0, self_test.stderr
     assert "4 privacy/evidence negative controls rejected" in self_test.stdout
 
@@ -318,7 +346,10 @@ def test_dashboard_reports_aggregate_totals_and_due_content() -> None:
     observed = cast(dict[str, object], dashboard["observed_conversions"])
     assert observed["total_count"] == 3
     alerts = cast(list[dict[str, object]], dashboard["alerts"])
-    assert len(alerts) == 9
+    alerted, due = alerted_and_due_pages(dashboard)
+    assert alerted == due
+    assert alerted, "the chosen as_of date must leave at least one page overdue"
+    assert len(alerts) == len(alerted)
     assert {alert["owner"] for alert in alerts} >= {"FLUCTARA editorial owner"}
 
 
@@ -381,7 +412,9 @@ def test_embedded_controls_and_cli_paths(
     assert output.is_file()
     written = cast(dict[str, object], json.loads(output.read_text(encoding="utf-8")))
     assert written["as_of"] == "2027-01-01"
-    assert len(cast(list[object], written["alerts"])) == 9
+    written_alerted, written_due = alerted_and_due_pages(written)
+    assert written_alerted == written_due
+    assert len(cast(list[object], written["alerts"])) == len(written_alerted)
 
     monkeypatch.setattr(
         sys,

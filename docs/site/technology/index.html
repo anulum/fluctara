@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <script src="../js/boot.js"></script>
+  <title>Signal Technology — Binaural, Monaural, and Isochronic Construction</title>
+  <meta name="description" content="How Fluctara constructs audio: binaural, monaural, and isochronic carriers, seeded noise, spatial placement, and the loudness measurements applied to the result.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Signal Technology — Binaural, Monaural, and Isochronic Construction">
+  <meta property="og:description" content="How Fluctara constructs audio: binaural, monaural, and isochronic carriers, seeded noise, spatial placement, and the loudness measurements applied to the result.">
+  <meta property="og:url" content="https://fluctara.com/technology/">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:site_name" content="Fluctara">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Signal Technology — Binaural, Monaural, and Isochronic Construction">
+  <meta name="twitter:description" content="How Fluctara constructs audio: binaural, monaural, and isochronic carriers, seeded noise, spatial placement, and the loudness measurements applied to the result.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <link rel="canonical" href="https://fluctara.com/technology/">
+  <link rel="alternate" hreflang="en-GB" href="https://fluctara.com/technology/">
+  <link rel="alternate" hreflang="x-default" href="https://fluctara.com/technology/">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/topic.css">
+  <script src="../js/main.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://fluctara.com/technology/#webpage",
+        "url": "https://fluctara.com/technology/",
+        "name": "Signal Technology — Binaural, Monaural, and Isochronic Construction",
+        "description": "How Fluctara constructs audio: binaural, monaural, and isochronic carriers, seeded noise, spatial placement, and the loudness measurements applied to the result.",
+        "inLanguage": "en-GB",
+        "isPartOf": {
+          "@id": "https://fluctara.com/#website"
+        }
+      }
+    ]
+  }
+  </script>
+</head><body>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav class="nav nav-scrolled" aria-label="Main navigation">
+  <div class="container">
+    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/technology/" aria-current="page">Technology</a></li>
+      <li><a href="/sessions/">Sessions</a></li>
+      <li><a href="/evidence-architecture/">Evidence</a></li>
+      <li><a href="/safety/">Safety</a></li>
+      <li><a href="/programmes/">Programmes</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+  </div>
+</nav>
+<main id="main-content" class="topic-main">
+  <div class="container topic-container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Fluctara</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">How the signal is built</span><meta itemprop="position" content="2"></li></ol></nav>
+    <header class="topic-header">
+      <h1>How the signal is built</h1>
+      <p class="topic-lede">Fluctara generates its audio rather than replaying a recording. Every session is assembled from named parameters, and those parameters are the same ones described on this page. Nothing below is a claim about what the sound does to a listener; it is a description of what the software produces.</p>
+    </header>
+    <h2>Three ways to construct a beat</h2>
+    <p>A rhythmic pulse can be built in more than one way, and the methods are not interchangeable. They differ in what reaches each ear, which is why one of them needs headphones and the others do not.</p>
+    <dl class="topic-rows"><div><dt>Binaural</dt><dd>Two carriers, one per ear, offset by a small difference. The pulse is a product of hearing both at once, so the construction depends on separate delivery to each ear. Parameters: carrier frequency, beat frequency, amplitude, phase offset.</dd></div><div><dt>Monaural</dt><dd>The two tones are summed before they reach the ear, so the pulse exists in the waveform itself. It survives a single speaker. Parameters: carrier frequency, beat frequency, amplitude, phase offset.</dd></div><div><dt>Isochronic</dt><dd>One carrier switched on and off at a pulse rate. Parameters: carrier frequency, pulse rate, amplitude, duty cycle, and an edge length in samples.</dd></div></dl>
+    <h2>Why the edges are a parameter</h2>
+    <p>Switching a tone on and off abruptly produces a click, and a click is a wide band of frequencies nobody asked for. The isochronic generator therefore takes an explicit edge length: the number of samples over which each pulse rises and falls. The duty cycle sets how much of each period the tone is present.</p>
+    <p>This is the level at which the system is specified throughout. Where a parameter changes the output, the parameter is named and exposed rather than tuned behind a preset.</p>
+    <h2>Noise is generated, not sampled</h2>
+    <p>Noise layers are synthesised by colour and carry a seed. The same seed and the same colour produce the same samples, which is what makes a rendered file reproducible rather than merely repeatable. Environmental layers — rain, forest, stream, ocean, wind, fire, night — are generated on the same basis.</p>
+    <h2>Placement and mixing</h2>
+    <p>Sources can be positioned by azimuth, elevation, and distance. A mix combines several carriers under a master amplitude with an explicit ramp, so a session does not begin at full level.</p>
+    <h2>The output is measured against a published standard</h2>
+    <p>Rendered audio is analysed rather than assumed. The quality report is bound to a schema and carries a receipt digest, so a report that has been edited after the fact stops verifying.</p>
+    <p>Five source rates are supported, each with its own true-peak oversampling factor, because a true-peak reading is only meaningful at a declared interpolated rate.</p>
+    <dl class="topic-rows"><div><dt>44.1 kHz</dt><dd>Compact-disc family, four-times oversampling to 176.4 kHz.</dd></div><div><dt>48 kHz</dt><dd>Broadcast family, four-times oversampling to 192 kHz. This is the rate for which the EBU Loudness Test Set v5.0 minimum-requirement vectors apply.</dd></div><div><dt>88.2 kHz</dt><dd>Two-times oversampling to 176.4 kHz.</dd></div><div><dt>96 kHz</dt><dd>Two-times oversampling to 192 kHz.</dd></div><div><dt>192 kHz</dt><dd>Already at the interpolated rate; no further oversampling.</dd></div></dl>
+    <aside class="topic-boundary" aria-label="Stated limits">
+      <h2>What this page does not claim</h2>
+      <p>Everything on this page describes construction and measurement. None of it is evidence that a constructed signal produces a perceptual, cognitive, or therapeutic outcome, and none of it should be read as such a claim.</p>
+    </aside>
+    <nav class="topic-related" aria-label="Related pages">
+      <h2>Continue</h2>
+      <ul><li><a href="/sessions/">How a session is assembled and delivered</a></li><li><a href="/evidence-architecture/">What the different kinds of evidence can answer</a></li><li><a href="/safety/">Listening safety</a></li></ul>
+    </nav>
+  </div>
+</main>
+<footer id="support" class="footer">
+  <div class="container">
+    <div class="footer-grid footer-grid-expanded">
+      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
+      <div><h3>System</h3><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
+      <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Trust</h3><a href="/evidence-architecture/">Evidence architecture</a><a href="/evidence/">Evidence Lens</a><a href="/reliability/">Reliability</a><a href="/safety/">Safety</a><a href="/data-and-privacy/">Data and privacy</a></div>
+      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="../accessibility.html">Accessibility</a><a href="../privacy-policy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></div>
+    </div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+  </div>
+</footer>
+</body>
+</html>

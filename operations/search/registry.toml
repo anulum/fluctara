@@ -104,6 +104,87 @@ query_groups = ["not found"]
 last_reviewed = 2026-08-01
 review_interval_days = 90
 
+[[pages]]
+id = "technology"
+path = "/technology/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["binaural beats", "isochronic tones", "monaural beats", "audio signal generation"]
+last_reviewed = 2026-08-29
+review_interval_days = 90
+
+[[pages]]
+id = "sessions"
+path = "/sessions/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["audio session", "session protocol", "session limits"]
+last_reviewed = 2026-08-29
+review_interval_days = 90
+
+[[pages]]
+id = "visual"
+path = "/visual/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["cymatics", "visual stimulus", "phase geometry"]
+last_reviewed = 2026-08-29
+review_interval_days = 90
+
+[[pages]]
+id = "data-and-privacy"
+path = "/data-and-privacy/"
+indexable = true
+content_owner = "FLUCTARA privacy owner"
+query_groups = ["audio app privacy", "data handling", "no tracking"]
+last_reviewed = 2026-08-29
+review_interval_days = 60
+
+[[pages]]
+id = "safety"
+path = "/safety/"
+indexable = true
+content_owner = "FLUCTARA safety owner"
+query_groups = ["binaural beats safety", "listening safety", "photosensitivity"]
+last_reviewed = 2026-08-29
+review_interval_days = 45
+
+[[pages]]
+id = "evidence-architecture"
+path = "/evidence-architecture/"
+indexable = true
+content_owner = "FLUCTARA evidence owner"
+query_groups = ["binaural beats evidence", "claim boundaries", "research limitations"]
+last_reviewed = 2026-08-29
+review_interval_days = 45
+
+[[pages]]
+id = "developers"
+path = "/developers/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["audio api", "audio sdk", "open source audio engine"]
+last_reviewed = 2026-08-29
+review_interval_days = 90
+
+[[pages]]
+id = "about"
+path = "/about/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["anulum institute", "fluctara authorship", "licensing"]
+last_reviewed = 2026-08-29
+review_interval_days = 180
+
+[[pages]]
+id = "faq"
+path = "/faq/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["binaural beats faq", "do binaural beats need headphones", "common questions"]
+last_reviewed = 2026-08-29
+review_interval_days = 90
+
 [[events]]
 id = "explore-programmes"
 state = "ephemeral_seam"

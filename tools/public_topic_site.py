@@ -1,0 +1,234 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Public topic page generator
+# ruff: noqa: E501
+"""Render the authored topic pages into deterministic static HTML.
+
+The generator owns structure, not words. It refuses to emit a page that omits
+the statement of limits or that leads nowhere, so the properties this site is
+built to keep cannot be lost by an editor working quickly.
+
+Run with `--check` to assert the committed pages match what the current copy
+renders, and with `--self-test` to prove the structural refusals actually fire.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from dataclasses import replace
+from html import escape
+from pathlib import Path
+
+if __package__ in {None, ""}:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.public_site_shell import breadcrumb, footer, navigation, page_head
+from tools.public_topic_content import TOPIC_PAGES, Figure, Section, TopicPage
+
+MARKER = "<!-- generated-by: fluctara-public-topic-v1 -->"
+BASE_URL = "https://fluctara.com"
+MINIMUM_SECTIONS = 2
+
+
+class TopicError(RuntimeError):
+    """A topic page violates a structural requirement and must not be published."""
+
+
+def canonical_for(page: TopicPage) -> str:
+    """Return the exact canonical URL a topic page publishes under."""
+
+    return f"{BASE_URL}/{page.slug}/"
+
+
+def validate(page: TopicPage) -> None:
+    """Refuse a page that drops a property the site is required to keep."""
+
+    if not page.slug or not page.slug.replace("-", "").isalnum():
+        raise TopicError(f"{page.slug!r}: slug must be lowercase alphanumeric with hyphens")
+    if len(page.sections) < MINIMUM_SECTIONS:
+        raise TopicError(f"{page.slug}: expected at least {MINIMUM_SECTIONS} sections")
+    if not page.boundary.strip():
+        raise TopicError(f"{page.slug}: a page must state what it does not claim")
+    if not page.related:
+        raise TopicError(f"{page.slug}: a page must link onward")
+    if not page.description.strip():
+        raise TopicError(f"{page.slug}: a meta description is required")
+    for section in page.sections:
+        if not (section.paragraphs or section.rows or section.bullets or section.figures):
+            raise TopicError(f"{page.slug}: section {section.heading!r} has no content")
+
+
+def render_figure(figure: Figure) -> str:
+    """Render one authored illustration with its category label and caption.
+
+    The SVG is authored markup from `public_topic_content` and is emitted
+    verbatim; every surrounding value is escaped.
+    """
+
+    stamp = f'<span class="visual-stamp">{escape(figure.stamp)}</span>' if figure.stamp else ""
+    return (
+        '<figure class="topic-figure">'
+        f'<div class="topic-figure-visual">{figure.svg}{stamp}</div>'
+        f"<figcaption><span>{escape(figure.label)}</span>"
+        f"<h3>{escape(figure.heading)}</h3><p>{escape(figure.caption)}</p></figcaption>"
+        "</figure>"
+    )
+
+
+def render_section(section: Section) -> str:
+    """Render one section as prose, a definition list, bullets, or a combination."""
+
+    parts = [f"    <h2>{escape(section.heading)}</h2>"]
+    parts.extend(f"    <p>{escape(paragraph)}</p>" for paragraph in section.paragraphs)
+    if section.rows:
+        entries = "".join(
+            f"<div><dt>{escape(row.term)}</dt><dd>{escape(row.detail)}</dd></div>"
+            for row in section.rows
+        )
+        parts.append(f'    <dl class="topic-rows">{entries}</dl>')
+    if section.bullets:
+        items = "".join(f"<li>{escape(bullet)}</li>" for bullet in section.bullets)
+        parts.append(f'    <ul class="topic-bullets">{items}</ul>')
+    if section.figures:
+        figures = "".join(render_figure(figure) for figure in section.figures)
+        parts.append(f'    <div class="topic-figures">{figures}</div>')
+    return "\n".join(parts)
+
+
+def render(page: TopicPage) -> str:
+    """Render one complete topic page."""
+
+    validate(page)
+    canonical = canonical_for(page)
+    crumbs = breadcrumb([("Fluctara", "/"), (page.heading, None)])
+    sections = "\n".join(render_section(section) for section in page.sections)
+    related = "".join(
+        f'<li><a href="{escape(href, quote=True)}">{escape(label)}</a></li>'
+        for href, label in page.related
+    )
+    return (
+        page_head(
+            page.title,
+            page.description,
+            canonical,
+            1,
+            marker=MARKER,
+            extra_stylesheet="topic.css",
+        )
+        + navigation(f"/{page.slug}/")
+        + f"""
+<main id="main-content" class="topic-main">
+  <div class="container topic-container">
+    {crumbs}
+    <header class="topic-header">
+      <h1>{escape(page.heading)}</h1>
+      <p class="topic-lede">{escape(page.lede)}</p>
+    </header>
+{sections}
+    <aside class="topic-boundary" aria-label="Stated limits">
+      <h2>What this page does not claim</h2>
+      <p>{escape(page.boundary)}</p>
+    </aside>
+    <nav class="topic-related" aria-label="Related pages">
+      <h2>Continue</h2>
+      <ul>{related}</ul>
+    </nav>
+  </div>
+"""
+        + footer(1)
+    )
+
+
+def build(site_root: Path) -> list[Path]:
+    """Write every topic page and return the paths written."""
+
+    written: list[Path] = []
+    for page in TOPIC_PAGES:
+        target = site_root / page.slug / "index.html"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render(page), encoding="utf-8")
+        written.append(target)
+    return written
+
+
+def check(site_root: Path) -> list[str]:
+    """Report every topic page whose committed bytes differ from the render."""
+
+    drift: list[str] = []
+    for page in TOPIC_PAGES:
+        target = site_root / page.slug / "index.html"
+        if not target.is_file():
+            drift.append(f"{page.slug}: page is missing")
+            continue
+        if target.read_text(encoding="utf-8") != render(page):
+            drift.append(f"{page.slug}: committed page differs from the current copy")
+    return drift
+
+
+def self_test() -> list[str]:
+    """Prove each structural refusal fires on a page that violates it."""
+
+    failures: list[str] = []
+    sample = TOPIC_PAGES[0]
+    cases: list[tuple[str, TopicPage]] = [
+        ("does not claim", replace(sample, boundary="   ")),
+        ("link onward", replace(sample, related=())),
+        ("at least", replace(sample, sections=sample.sections[:1])),
+        ("meta description", replace(sample, description="")),
+        ("slug must be", replace(sample, slug="Not A Slug")),
+        (
+            "has no content",
+            replace(sample, sections=(Section(heading="Empty"), *sample.sections)),
+        ),
+    ]
+    for expected, mutated in cases:
+        try:
+            render(mutated)
+        except TopicError as error:
+            if expected not in str(error):
+                failures.append(f"{expected!r}: raised the wrong refusal: {error}")
+        else:
+            failures.append(f"{expected!r}: a violating page rendered without refusal")
+    return failures
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--site", type=Path, default=Path("docs/site"))
+    parser.add_argument("--check", action="store_true", help="Fail if committed pages drift")
+    parser.add_argument("--self-test", action="store_true", help="Prove the refusals fire")
+    args = parser.parse_args()
+
+    if args.self_test:
+        failures = self_test()
+        for failure in failures:
+            print(f"FAIL: {failure}", file=sys.stderr)
+        if failures:
+            return 1
+        print(f"public-topic-site self-test: PASS ({len(TOPIC_PAGES)} pages)")
+        return 0
+
+    site_root = args.site.resolve()
+    if args.check:
+        drift = check(site_root)
+        for item in drift:
+            print(f"FAIL: {item}", file=sys.stderr)
+        if drift:
+            return 1
+        print(f"public-topic-site: PASS ({len(TOPIC_PAGES)} pages match)")
+        return 0
+
+    written = build(site_root)
+    print(f"public-topic-site: wrote {len(written)} pages")
+    for path in written:
+        print(f"  {path.relative_to(site_root)}: {path.stat().st_size} bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

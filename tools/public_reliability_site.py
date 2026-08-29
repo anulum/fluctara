@@ -27,7 +27,7 @@ from typing import Any
 if __package__ in {None, ""}:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.public_evidence_site import breadcrumb, footer, navigation, page_head
+from tools.public_site_shell import breadcrumb, footer, navigation, page_head
 
 MARKER = "<!-- generated-by: fluctara-public-reliability-v1 -->"
 SCHEMA_ID = "fluctara.public-reliability-publication.v1"
@@ -395,10 +395,8 @@ def render_index(inputs: ReliabilityInputs) -> str:
     title = "Reliability and corrections — Fluctara"
     description = "Review Fluctara release quality, known issues, corrections, withdrawals, compatibility, recovery status, and evidence changes."
     return (
-        page_head(title, description, "https://fluctara.com/reliability/", 1).replace(
-            "<!-- generated-by: fluctara-public-evidence-v1 -->", MARKER, 1
-        )
-        + navigation("reliability")
+        page_head(title, description, "https://fluctara.com/reliability/", 1, marker=MARKER)
+        + navigation("/reliability/")
         + '<main id="main-content" class="route-main evidence-main">'
         + breadcrumb([("Home", "/"), ("Reliability and corrections", None)])
         + f"""<section class="route-hero evidence-hero"><div class="container"><span class="status-pill status-research">Reliability ledger</span><p class="section-label">Public trust surface</p><h1>Reliability includes what changed</h1><p>{escape(description)}</p></div></section>

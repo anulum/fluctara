@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <script src="../js/boot.js"></script>
+  <title>Data and Privacy — What Is Stored, Sealed, and Never Sent</title>
+  <meta name="description" content="A technical account of how Fluctara handles personal data: sealed profile fields, what a session records, and why this website itself cannot make network requests.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Data and Privacy — What Is Stored, Sealed, and Never Sent">
+  <meta property="og:description" content="A technical account of how Fluctara handles personal data: sealed profile fields, what a session records, and why this website itself cannot make network requests.">
+  <meta property="og:url" content="https://fluctara.com/data-and-privacy/">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:site_name" content="Fluctara">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Data and Privacy — What Is Stored, Sealed, and Never Sent">
+  <meta name="twitter:description" content="A technical account of how Fluctara handles personal data: sealed profile fields, what a session records, and why this website itself cannot make network requests.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <link rel="canonical" href="https://fluctara.com/data-and-privacy/">
+  <link rel="alternate" hreflang="en-GB" href="https://fluctara.com/data-and-privacy/">
+  <link rel="alternate" hreflang="x-default" href="https://fluctara.com/data-and-privacy/">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/topic.css">
+  <script src="../js/main.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://fluctara.com/data-and-privacy/#webpage",
+        "url": "https://fluctara.com/data-and-privacy/",
+        "name": "Data and Privacy — What Is Stored, Sealed, and Never Sent",
+        "description": "A technical account of how Fluctara handles personal data: sealed profile fields, what a session records, and why this website itself cannot make network requests.",
+        "inLanguage": "en-GB",
+        "isPartOf": {
+          "@id": "https://fluctara.com/#website"
+        }
+      }
+    ]
+  }
+  </script>
+</head><body>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav class="nav nav-scrolled" aria-label="Main navigation">
+  <div class="container">
+    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/technology/">Technology</a></li>
+      <li><a href="/sessions/">Sessions</a></li>
+      <li><a href="/evidence-architecture/">Evidence</a></li>
+      <li><a href="/safety/">Safety</a></li>
+      <li><a href="/programmes/">Programmes</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+  </div>
+</nav>
+<main id="main-content" class="topic-main">
+  <div class="container topic-container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Fluctara</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">What the system knows about you</span><meta itemprop="position" content="2"></li></ol></nav>
+    <header class="topic-header">
+      <h1>What the system knows about you</h1>
+      <p class="topic-lede">This page is the engineering account of how data is handled. It sits alongside the Privacy Policy, which is the legal instrument; where the two describe the same thing, the policy governs.</p>
+    </header>
+    <h2>Profile fields are sealed, not merely stored</h2>
+    <p>Personal profile values are held in sealed form rather than as readable text. A component that needs to act on a value opens it deliberately; nothing reads it by accident, and a stored record does not disclose its contents to anything that merely has the record.</p>
+    <h2>This website cannot talk to a server</h2>
+    <p>The public site you are reading declares a Content Security Policy with connect-src set to none. That is not a preference — it is enforced by your browser. No script on this site can open a network connection, so the pages you read here cannot be reported anywhere, and the site cannot be turned into a tracker even by someone who modifies it.</p>
+    <p>The site loads no third-party scripts, no third-party stylesheets, and no third-party fonts. There is no analytics bundle, because there is no mechanism by which one could send anything.</p>
+    <h2>Buying a file does not require an account</h2>
+    <p>A direct purchase is handled by the payment provider, and delivery is a one-use link sent to the purchase address, authorising exactly the file that was bought. No application account is required to buy or to receive the file. An account can be linked afterwards if you want one.</p>
+    <aside class="topic-boundary" aria-label="Stated limits">
+      <h2>What this page does not claim</h2>
+      <p>This page describes the current implementation. It is a technical description and not a legal undertaking; the Privacy Policy and Terms of Service are the binding documents.</p>
+    </aside>
+    <nav class="topic-related" aria-label="Related pages">
+      <h2>Continue</h2>
+      <ul><li><a href="/privacy-policy.html">Privacy Policy</a></li><li><a href="/terms.html">Terms of Service</a></li><li><a href="/sessions/">What a session records</a></li></ul>
+    </nav>
+  </div>
+</main>
+<footer id="support" class="footer">
+  <div class="container">
+    <div class="footer-grid footer-grid-expanded">
+      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
+      <div><h3>System</h3><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
+      <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Trust</h3><a href="/evidence-architecture/">Evidence architecture</a><a href="/evidence/">Evidence Lens</a><a href="/reliability/">Reliability</a><a href="/safety/">Safety</a><a href="/data-and-privacy/">Data and privacy</a></div>
+      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="../accessibility.html">Accessibility</a><a href="../privacy-policy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></div>
+    </div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+  </div>
+</footer>
+</body>
+</html>

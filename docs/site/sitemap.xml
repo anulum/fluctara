@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://fluctara.com/</loc></url>
+  <url><loc>https://fluctara.com/about/</loc></url>
   <url><loc>https://fluctara.com/accessibility.html</loc></url>
   <url><loc>https://fluctara.com/collections/</loc></url>
+  <url><loc>https://fluctara.com/data-and-privacy/</loc></url>
+  <url><loc>https://fluctara.com/developers/</loc></url>
+  <url><loc>https://fluctara.com/evidence-architecture/</loc></url>
   <url><loc>https://fluctara.com/evidence/</loc></url>
+  <url><loc>https://fluctara.com/faq/</loc></url>
   <url><loc>https://fluctara.com/programmes/</loc></url>
   <url><loc>https://fluctara.com/reliability/</loc></url>
+  <url><loc>https://fluctara.com/safety/</loc></url>
+  <url><loc>https://fluctara.com/sessions/</loc></url>
+  <url><loc>https://fluctara.com/technology/</loc></url>
+  <url><loc>https://fluctara.com/visual/</loc></url>
 </urlset>

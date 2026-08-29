@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 if __package__ in {None, ""}:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.public_structured_data import render_block
+from tools.public_site_shell import footer, navigation, page_head
 
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v2 -->"
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
@@ -410,87 +410,6 @@ def validate_inputs(
     return CatalogueInputs(publication, projection, at)
 
 
-def page_head(title: str, description: str, canonical: str, depth: int) -> str:
-    prefix = "../" * depth
-    return f"""<!DOCTYPE html>
-{MARKER}
-<html lang="en-GB" class="no-js">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://api.fluctara.com; upgrade-insecure-requests">
-  <script src="{prefix}js/boot.js"></script>
-  <title>{escape(title)}</title>
-  <meta name="description" content="{escape(description, quote=True)}">
-  <meta name="robots" content="index,follow,max-image-preview:large">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="{escape(title, quote=True)}">
-  <meta property="og:description" content="{escape(description, quote=True)}">
-  <meta property="og:url" content="{escape(canonical, quote=True)}">
-  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
-  <meta property="og:locale" content="en_GB">
-  <meta property="og:site_name" content="Fluctara">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{escape(title, quote=True)}">
-  <meta name="twitter:description" content="{escape(description, quote=True)}">
-  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
-  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
-  <link rel="canonical" href="{escape(canonical, quote=True)}">
-  <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">
-  <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">
-  <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="{prefix}css/main.css">
-  <script src="{prefix}js/main.js" defer></script>
-{render_block(canonical, title, description, home=False)}
-</head>"""
-
-
-def navigation(current: str) -> str:
-    programme_current = ' aria-current="page"' if current == "programmes" else ""
-    collection_current = ' aria-current="page"' if current == "collections" else ""
-    return f"""<body>
-<a href="#main-content" class="skip-link">Skip to content</a>
-<nav class="nav nav-scrolled" aria-label="Main navigation">
-  <div class="container">
-    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
-    <ul class="nav-links" id="primary-navigation">
-      <li><a href="/programmes/"{programme_current}>Programmes</a></li>
-      <li><a href="/collections/"{collection_current}>Collections</a></li>
-      <li><a href="/#how-it-works">Technology</a></li>
-      <li><a href="/#signal-showcase">Showcase</a></li>
-      <li><a href="/evidence/">Evidence</a></li>
-      <li><a href="/#safety">Safety</a></li>
-      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Optional App</a></li>
-      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
-    </ul>
-    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
-  </div>
-</nav>"""
-
-
-def footer(depth: int) -> str:
-    prefix = "../" * depth
-    return f"""</main>
-<footer id="support" class="footer">
-  <div class="container">
-    <div class="footer-grid footer-grid-expanded">
-      <div><h2 class="footer-brand">Fluctara</h2><p>Engineered audio programmes with exact file identity, direct delivery, and explicit evidence boundaries.</p></div>
-      <div><h3>Explore</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="https://app.fluctara.com/session">Optional App</a></div>
-      <div><h3>Trust</h3><a href="/evidence/">Evidence</a><a href="/#research-and-experimental">Research</a><a href="/#safety">Safety</a></div>
-      <div><h3>Help and legal</h3><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
-    </div>
-    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
-  </div>
-</footer>
-</body>
-</html>
-"""
-
-
 def status_label(status: str) -> str:
     labels = {
         "published": ("status-implemented", "Available"),
@@ -570,7 +489,7 @@ def render_landing_cta(inputs: CatalogueInputs) -> str:
             '<a href="/programmes/" class="btn btn-primary" '
             'data-conversion="explore-programmes">Browse direct downloads</a>'
         )
-        secondary = '<a href="#how-it-works" class="btn btn-outline">Review the technology</a>'
+        secondary = '<a href="/technology/" class="btn btn-outline">Review the technology</a>'
     elif has_published_programme:
         primary = (
             '<a href="/programmes/" class="btn btn-primary" '
@@ -664,8 +583,8 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
         )
     canonical = f"https://fluctara.com/{kind}/"
     return (
-        page_head(title, description, canonical, 1)
-        + navigation(kind)
+        page_head(title, description, canonical, 1, marker=MARKER, catalogue_forms=True)
+        + navigation(f"/{kind}/")
         + f"""<main id="main-content" class="route-main catalogue-index-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
 <section class="route-hero"><div class="container"><p class="section-label">Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
@@ -726,8 +645,15 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
         or "<p>No programme-specific FAQ is published.</p>"
     )
     return (
-        page_head(title, product["description"], canonical, 2)
-        + navigation("programmes")
+        page_head(
+            title,
+            product["description"],
+            canonical,
+            2,
+            marker=MARKER,
+            catalogue_forms=True,
+        )
+        + navigation("/programmes/")
         + f"""<main id="main-content" class="route-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/programmes/"><span itemprop="name">Programmes</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(product["name"])}</span><meta itemprop="position" content="3"></li></ol></nav>
 <article class="programme-page" itemscope itemtype="https://schema.org/Product">
@@ -763,8 +689,10 @@ def render_collection(
             "An exact reviewed Fluctara collection.",
             canonical,
             2,
+            marker=MARKER,
+            catalogue_forms=True,
         )
-        + navigation("collections")
+        + navigation("/collections/")
         + f"""<main id="main-content" class="route-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/collections/"><span itemprop="name">Collections</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(collection["title"])}</span><meta itemprop="position" content="3"></li></ol></nav>
 <section class="route-hero"><div class="container">{status_label(approval["publication_status"])}<p class="section-label">Collection &middot; revision {collection["revision"]}</p><h1>{escape(collection["title"])}</h1><p>This collection contains the exact programme versions listed below.</p></div></section>
