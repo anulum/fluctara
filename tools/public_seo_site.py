@@ -293,8 +293,16 @@ def validate_page(site: Path, path: Path) -> PageRecord:
         if len(parser.hreflangs) != 2 or set(parser.hreflangs) != expected_hreflang:
             raise SEOError(f"{relative}: hreflang must self-reference en-GB and x-default")
         script_contract = [(Path(source).name, deferred) for source, deferred in parser.scripts]
-        if script_contract != [("boot.js", False), ("main.js", True)]:
+        # The contract worth keeping is the pre-paint one: boot.js runs first and
+        # synchronously so the no-JS class is swapped before the first paint, and
+        # nothing after it may block rendering. A page may carry further local
+        # modules — the preview player is one — provided every one of them is
+        # deferred.
+        if script_contract[:2] != [("boot.js", False), ("main.js", True)]:
             raise SEOError(f"{relative}: scripts must be synchronous boot.js then deferred main.js")
+        blocking = [name for name, deferred in script_contract[2:] if not deferred]
+        if blocking:
+            raise SEOError(f"{relative}: additional scripts must be deferred: {blocking}")
         validate_structured_data(parser, relative, canonical, title, description)
     elif parser.canonicals or parser.hreflangs or parser.itemtypes or parser.structured_data:
         raise SEOError(

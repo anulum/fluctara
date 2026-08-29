@@ -1712,3 +1712,109 @@ body.landing-page {
     display: none;
   }
 }
+
+/* ── Preview player ──────────────────────────────────────────────────────── */
+.preview-trigger {
+  margin-top: 14px;
+}
+
+.preview-dialog {
+  width: min(720px, 92vw);
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.preview-dialog::backdrop {
+  background: rgba(5, 8, 16, 0.78);
+}
+
+.preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.preview-head h2 {
+  margin: 0 0 6px;
+  font-size: 1.06rem;
+}
+
+.preview-head p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.preview-close {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.preview-close:hover,
+.preview-close:focus-visible {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+#preview-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(220px, 38vh, 320px);
+  background: var(--bg-secondary);
+}
+
+.preview-modes {
+  display: flex;
+  gap: 8px;
+  padding: 14px 24px 0;
+}
+
+.preview-modes button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.preview-modes button[aria-pressed='true'] {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+#preview-audio {
+  width: calc(100% - 48px);
+  margin: 16px 24px 0;
+}
+
+.preview-note {
+  margin: 14px 0 0;
+  padding: 0 24px 22px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.65;
+}
+
+@media (max-width: 560px) {
+  .preview-modes {
+    flex-wrap: wrap;
+  }
+}
