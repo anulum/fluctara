@@ -35,6 +35,7 @@ from fluctara.audiovisual.film_timeline import (
     captions_as_transcript,
 )
 from fluctara.audiovisual.film_visuals import (
+    AMBER,
     BACKGROUND,
     CYAN,
     FONT_LICENCE_PATH,
@@ -43,6 +44,7 @@ from fluctara.audiovisual.film_visuals import (
 )
 
 __all__ = [
+    "AMBER",
     "BACKGROUND",
     "CYAN",
     "FilmRenderError",

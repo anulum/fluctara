@@ -19,6 +19,7 @@ import pytest
 from fluctara.audio.quality import decode_wav
 from fluctara.audiovisual.film_manifest import VisualEnvelope, verify_film_manifest
 from fluctara.audiovisual.film_render import (
+    AMBER,
     BACKGROUND,
     CYAN,
     FilmRenderError,
@@ -87,6 +88,31 @@ def _master(package: Path) -> Path:
 
 def _derivative(package: Path) -> Path:
     return next((package / "derivatives" / "youtube").glob("*.mp4"))
+
+
+def _last_rgb_frame(video: Path, width: int, height: int) -> np.ndarray:
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-sseof",
+            "-0.1",
+            "-i",
+            str(video),
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "pipe:1",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return np.frombuffer(result.stdout, dtype=np.uint8).reshape(height, width, 3)
 
 
 def test_frame_renderer_preserves_background_signal_and_both_layouts() -> None:
@@ -179,6 +205,11 @@ def test_real_app_capture_is_composited_into_each_trailer_layout(
         for source in sources
     )
     assert scan_visual_envelope(_derivative(package)).passed
+    if vertical:
+        final_frame = _last_rgb_frame(_derivative(package), profile.width, profile.height)
+        amber = np.asarray(AMBER, dtype=np.int16)
+        distance = np.abs(final_frame.astype(np.int16) - amber)
+        assert not np.any(np.all(distance[:, -2:, :] <= 48, axis=2))
 
 
 def test_app_builder_refuses_bad_commit_and_missing_capture(tmp_path: Path) -> None:

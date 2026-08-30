@@ -145,22 +145,40 @@ def text_filters(profile: FilmProfile) -> str:
     font = escape_drawtext(str(FONT_PATH))
     status = escape_drawtext(profile.status_label)
     title = escape_drawtext(profile.title)
-    boundary = escape_drawtext("Not EEG. Not a brain measurement. No personal outcome claimed.")
-    size = max(18, profile.height // 28)
-    small = max(14, profile.height // 44)
-    return ",".join(
-        (
-            f"drawtext=fontfile='{font}':text='{status}':fontcolor=0x00d4ff:fontsize={small}:x=w*0.06:y=h*0.07",
-            f"drawtext=fontfile='{font}':text='{title}':fontcolor=0xe8eff0:fontsize={size}:x=w*0.06:y=h*0.12:enable='between(t,0,8)'",
+    boundary_filters: tuple[str, ...]
+    if profile.vertical:
+        size = max(5, min(profile.height // 32, profile.width // 18))
+        small = max(5, min(profile.height // 56, profile.width // 30))
+        boundary_filters = (
             (
-                f"drawtext=fontfile='{font}':text='R = |mean(exp(i theta))|':"
-                f"fontcolor=0xe8eff0:fontsize={size}:x=w*0.06:y=h*0.12:"
-                "enable='between(t,8,28)'"
+                f"drawtext=fontfile='{font}':text='Not EEG. Not a brain measurement.':"
+                f"fontcolor=0xe7a43e:fontsize={small}:x=w*0.06:y=h*0.80:"
+                f"enable='gte(t,{max(0.0, profile.duration_s - 8.0):.3f})'"
             ),
+            (
+                f"drawtext=fontfile='{font}':text='No personal outcome claimed.':"
+                f"fontcolor=0xe7a43e:fontsize={small}:x=w*0.06:y=h*0.835:"
+                f"enable='gte(t,{max(0.0, profile.duration_s - 8.0):.3f})'"
+            ),
+        )
+    else:
+        size = max(18, profile.height // 28)
+        small = max(14, profile.height // 44)
+        boundary = escape_drawtext("Not EEG. Not a brain measurement. No personal outcome claimed.")
+        boundary_filters = (
             (
                 f"drawtext=fontfile='{font}':text='{boundary}':"
                 f"fontcolor=0xe7a43e:fontsize={small}:x=w*0.06:y=h*0.81:"
                 f"enable='gte(t,{max(0.0, profile.duration_s - 8.0):.3f})'"
             ),
         )
+    common = (
+        f"drawtext=fontfile='{font}':text='{status}':fontcolor=0x00d4ff:fontsize={small}:x=w*0.06:y=h*0.07",
+        f"drawtext=fontfile='{font}':text='{title}':fontcolor=0xe8eff0:fontsize={size}:x=w*0.06:y=h*0.12:enable='between(t,0,8)'",
+        (
+            f"drawtext=fontfile='{font}':text='R = |mean(exp(i theta))|':"
+            f"fontcolor=0xe8eff0:fontsize={size}:x=w*0.06:y=h*0.12:"
+            "enable='between(t,8,28)'"
+        ),
     )
+    return ",".join((*common, *boundary_filters))
