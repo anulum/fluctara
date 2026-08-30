@@ -17,9 +17,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.commerce.fulfilment import CommerceFulfilment
 from fluctara.commerce.provider import (
+    CheckoutEnvironment,
     CommerceProvider,
     CommerceProviderError,
-    PolarSandboxProvider,
+    PolarProvider,
 )
 from fluctara.commerce.purchase_access import PurchaseAccessService
 from fluctara.commerce.store import (
@@ -29,6 +30,7 @@ from fluctara.commerce.store import (
     CommerceTransitionError,
 )
 from fluctara.config import (
+    commerce_checkout_environment,
     commerce_checkout_return_url,
     commerce_checkout_success_url,
     commerce_polar_access_token,
@@ -62,13 +64,14 @@ def _provider() -> CommerceProvider:
     token = commerce_polar_access_token()
     secret = commerce_polar_webhook_secret()
     if not token or not secret:
-        raise HTTPException(status_code=503, detail="Polar sandbox checkout is not configured")
+        raise HTTPException(status_code=503, detail="Polar checkout is not configured")
     try:
-        return PolarSandboxProvider(
+        return PolarProvider(
             access_token=token,
             webhook_secret=secret,
             success_url=commerce_checkout_success_url(),
             return_url=commerce_checkout_return_url(),
+            environment=CheckoutEnvironment(commerce_checkout_environment()),
         )
     except CommerceProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

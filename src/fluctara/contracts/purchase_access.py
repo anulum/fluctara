@@ -78,7 +78,10 @@ class PublicPurchaseCheckout(PurchaseModel):
     purchase_id: Identifier
     checkout_id: Identifier
     provider: Literal["polar"] = "polar"
-    environment: Literal["sandbox"] = "sandbox"
+    #: Which provider organisation the checkout was created against. It is
+    #: reported rather than chosen: a caller cannot ask for one environment and
+    #: be served another, because the client is bound to one for its life.
+    environment: Literal["sandbox", "production"] = "sandbox"
     redirect_url: str = Field(min_length=1, max_length=2083)
     expires_at: datetime
 

@@ -24,7 +24,12 @@ from fluctara.commerce.object_storage import (
     ObjectStorageSettings,
     PrivateObjectDelivery,
 )
-from fluctara.commerce.provider import CommerceProvider, CommerceProviderError, PolarSandboxProvider
+from fluctara.commerce.provider import (
+    CheckoutEnvironment,
+    CommerceProvider,
+    CommerceProviderError,
+    PolarProvider,
+)
 from fluctara.commerce.purchase_access import (
     PurchaseAccessConflict,
     PurchaseAccessError,
@@ -40,6 +45,7 @@ from fluctara.commerce.store import (
     CommerceTransitionError,
 )
 from fluctara.config import (
+    commerce_checkout_environment,
     commerce_checkout_return_url,
     commerce_checkout_success_url,
     commerce_delivery_asset_map,
@@ -127,13 +133,14 @@ def _provider() -> CommerceProvider:
     token = commerce_polar_access_token()
     secret = commerce_polar_webhook_secret()
     if not token or not secret:
-        raise HTTPException(status_code=503, detail="Polar sandbox checkout is not configured")
+        raise HTTPException(status_code=503, detail="Polar checkout is not configured")
     try:
-        return PolarSandboxProvider(
+        return PolarProvider(
             access_token=token,
             webhook_secret=secret,
             success_url=commerce_checkout_success_url(),
             return_url=commerce_checkout_return_url(),
+            environment=CheckoutEnvironment(commerce_checkout_environment()),
         )
     except CommerceProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -261,6 +268,9 @@ def create_public_purchase(
             checkout_id=checkout.checkout_id,
             redirect_url=checkout.redirect_url,
             expires_at=checkout.expires_at,
+            # Reported from configuration rather than defaulted, so the field
+            # describes the checkout that was actually created.
+            environment=commerce_checkout_environment(),  # type: ignore[arg-type]
         )
     except Exception as exc:
         _raise_error(exc)

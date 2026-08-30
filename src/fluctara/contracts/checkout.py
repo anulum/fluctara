@@ -65,7 +65,10 @@ class CheckoutSession(CheckoutModel):
     order_id: Identifier
     attempt_id: Identifier
     provider: Literal["polar"] = "polar"
-    environment: Literal["sandbox"] = "sandbox"
+    #: Which provider organisation the checkout was created against. It is
+    #: reported rather than chosen: a caller cannot ask for one environment and
+    #: be served another, because the client is bound to one for its life.
+    environment: Literal["sandbox", "production"] = "sandbox"
     provider_checkout_id: ProviderIdentifier
     provider_product_id: ProviderIdentifier
     redirect_url: str = Field(min_length=1, max_length=2083)

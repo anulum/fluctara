@@ -204,6 +204,24 @@ def commerce_token_secret() -> str | None:
     return os.environ.get("FLUCTARA_COMMERCE_TOKEN_SECRET")
 
 
+def commerce_checkout_environment() -> str:
+    """Return which provider organisation this deployment transacts against.
+
+    Defaults to ``sandbox``, and switching it is a deliberate act at deploy time
+    rather than a code default — nothing in the repository decides that real
+    money may be taken. Any value other than the two known ones is refused rather
+    than falling back, because a typo silently resolving to sandbox while the
+    operator believes it is live is the worst of the three outcomes.
+    """
+
+    value = os.environ.get("FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT", "sandbox").strip().lower()
+    if value not in {"sandbox", "production"}:
+        raise RuntimeError(
+            "FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT must be 'sandbox' or 'production'"
+        )
+    return value
+
+
 def commerce_polar_access_token() -> str | None:
     """Return the server-only Polar sandbox organization access token."""
 

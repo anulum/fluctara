@@ -5,14 +5,29 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Commerce Provider Boundary
-"""Polar sandbox checkout and signed-webhook adapter for one-time commerce."""
+"""Polar checkout and signed-webhook adapter for one-time commerce.
+
+The environment is a property of the *deployment*, not an argument a caller
+may choose: which endpoints are used, and which checkout host is accepted in
+the response, are decided together from one value. That is deliberate — the
+dangerous configuration is not "production", it is a mismatched pair, such as
+a sandbox token against a production endpoint, or a production checkout URL
+accepted by a sandbox validator.
+
+Every check here is **fail-closed**. If the endpoints for an environment are
+wrong, checkout creation is refused; nothing is ever sent to an unexpected
+host. A wrong constant therefore stops payments loudly rather than sending a
+customer somewhere unintended.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
@@ -20,7 +35,49 @@ import httpx
 
 from fluctara.contracts.checkout import ProviderEvent, ReceiptSummary
 
+
+class CheckoutEnvironment(StrEnum):
+    """Which Polar organisation a deployment transacts against."""
+
+    SANDBOX = "sandbox"
+    PRODUCTION = "production"
+
+
+@dataclass(frozen=True)
+class ProviderEndpoints:
+    """The API base and the checkout host that belong to one environment.
+
+    Kept as a pair because they are only ever correct together. Splitting them
+    into two settings invites the combination this class exists to prevent.
+    """
+
+    api_base: str
+    checkout_host: str
+
+
 POLAR_SANDBOX_API_BASE = "https://sandbox-api.polar.sh"
+POLAR_PRODUCTION_API_BASE = "https://api.polar.sh"
+
+#: Endpoints per environment.
+#:
+#: The sandbox pair is the one this integration was built and tested against.
+#: The production pair mirrors it — ``api.polar.sh`` answers ``401`` to an
+#: unauthenticated request, so it exists — but the production **checkout host**
+#: below is inferred from that symmetry rather than read from the provider's
+#: documentation, and it must be confirmed against Polar before a deployment is
+#: switched. See ``COM-006`` in the internal task registry.
+#:
+#: The consequence of that constant being wrong is bounded by design: the
+#: response validator refuses an unexpected host, so a wrong value blocks
+#: checkout rather than redirecting a customer.
+ENDPOINTS: dict[CheckoutEnvironment, ProviderEndpoints] = {
+    CheckoutEnvironment.SANDBOX: ProviderEndpoints(
+        api_base=POLAR_SANDBOX_API_BASE, checkout_host="sandbox.polar.sh"
+    ),
+    CheckoutEnvironment.PRODUCTION: ProviderEndpoints(
+        api_base=POLAR_PRODUCTION_API_BASE, checkout_host="polar.sh"
+    ),
+}
 
 
 class CommerceProviderError(RuntimeError):
@@ -48,8 +105,8 @@ class CommerceProvider(Protocol):
         """Load current provider order state for reconciliation."""
 
 
-class PolarSandboxProvider:
-    """Polar checkout adapter locked to the isolated sandbox API."""
+class PolarProvider:
+    """Polar checkout adapter, bound to exactly one environment for its life."""
 
     def __init__(
         self,
@@ -59,14 +116,25 @@ class PolarSandboxProvider:
         success_url: str,
         return_url: str,
         client: httpx.Client | None = None,
-        api_base: str = POLAR_SANDBOX_API_BASE,
+        environment: CheckoutEnvironment = CheckoutEnvironment.SANDBOX,
+        api_base: str | None = None,
     ) -> None:
         if not access_token.strip() or not webhook_secret.strip():
-            raise CommerceProviderError("Polar sandbox credentials are not configured")
-        if api_base.rstrip("/") != POLAR_SANDBOX_API_BASE:
-            raise CommerceProviderError("one-time checkout is restricted to the Polar sandbox")
+            raise CommerceProviderError("Polar credentials are not configured")
+        endpoints = ENDPOINTS.get(CheckoutEnvironment(environment))
+        if endpoints is None:  # pragma: no cover - StrEnum admits nothing else
+            raise CommerceProviderError("unknown checkout environment")
+        # An explicit base is accepted only when it is the one this environment
+        # already implies, so a test may pass it and a deployment cannot use it to
+        # cross a sandbox token with a production endpoint.
+        if api_base is not None and api_base.rstrip("/") != endpoints.api_base:
+            raise CommerceProviderError(
+                "checkout API base does not belong to the configured environment"
+            )
         if not success_url.startswith("https://") or not return_url.startswith("https://"):
             raise CommerceProviderError("checkout return URLs must use HTTPS")
+        self._environment = CheckoutEnvironment(environment)
+        self._endpoints = endpoints
         self._token = access_token
         self._secret = webhook_secret
         self._success_url = success_url
@@ -82,7 +150,7 @@ class PolarSandboxProvider:
         attempt_id: str,
         customer_email: str | None = None,
     ) -> Mapping[str, object]:
-        """Create one Polar sandbox checkout without creating a product or price."""
+        """Create one checkout without creating a provider product or price."""
 
         payload = {
             "products": [product_id],
@@ -100,7 +168,7 @@ class PolarSandboxProvider:
         try:
             request = self._client.post if self._client is not None else httpx.post
             response = request(
-                f"{POLAR_SANDBOX_API_BASE}/v1/checkouts/",
+                f"{self._endpoints.api_base}/v1/checkouts/",
                 headers=self._headers(),
                 json=payload,
                 timeout=10.0,
@@ -108,20 +176,26 @@ class PolarSandboxProvider:
             response.raise_for_status()
             body = response.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise CommerceProviderError("Polar sandbox checkout could not be created") from exc
+            raise CommerceProviderError(
+                f"Polar {self._environment} checkout could not be created"
+            ) from exc
         if not isinstance(body, dict):
-            raise CommerceProviderError("Polar sandbox checkout response is invalid")
+            raise CommerceProviderError(f"Polar {self._environment} checkout response is invalid")
         required = ("id", "url", "expires_at", "product_id")
         if any(not isinstance(body.get(key), str) or not body[key] for key in required):
-            raise CommerceProviderError("Polar sandbox checkout response is incomplete")
+            raise CommerceProviderError(
+                f"Polar {self._environment} checkout response is incomplete"
+            )
         try:
             checkout_url = urlparse(body["url"])
             checkout_port = checkout_url.port
         except ValueError as exc:
-            raise CommerceProviderError("Polar sandbox checkout response URL is invalid") from exc
+            raise CommerceProviderError(
+                f"Polar {self._environment} checkout response URL is invalid"
+            ) from exc
         if (
             checkout_url.scheme != "https"
-            or checkout_url.hostname != "sandbox.polar.sh"
+            or checkout_url.hostname != self._endpoints.checkout_host
             or checkout_port not in {None, 443}
             or checkout_url.username is not None
             or checkout_url.password is not None
@@ -129,7 +203,9 @@ class PolarSandboxProvider:
             or checkout_url.fragment
             or not checkout_url.path.startswith("/checkout/")
         ):
-            raise CommerceProviderError("Polar sandbox checkout response URL is invalid")
+            raise CommerceProviderError(
+                f"Polar {self._environment} checkout response URL is invalid"
+            )
         return body
 
     def verify_event(self, payload: bytes, headers: Mapping[str, str]) -> ProviderEvent:
@@ -146,21 +222,23 @@ class PolarSandboxProvider:
         return _polar_event(raw, payload_sha256=hashlib.sha256(payload).hexdigest())
 
     def get_order(self, provider_order_id: str) -> ProviderEvent:
-        """Fetch and normalise the current Polar sandbox order for reconciliation."""
+        """Fetch and normalise the current provider order for reconciliation."""
 
         try:
             request = self._client.get if self._client is not None else httpx.get
             response = request(
-                f"{POLAR_SANDBOX_API_BASE}/v1/orders/{provider_order_id}",
+                f"{self._endpoints.api_base}/v1/orders/{provider_order_id}",
                 headers=self._headers(),
                 timeout=10.0,
             )
             response.raise_for_status()
             data = response.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise CommerceProviderError("Polar sandbox order could not be reconciled") from exc
+            raise CommerceProviderError(
+                f"Polar {self._environment} order could not be reconciled"
+            ) from exc
         if not isinstance(data, dict):
-            raise CommerceProviderError("Polar sandbox order response is invalid")
+            raise CommerceProviderError(f"Polar {self._environment} order response is invalid")
         event_type = "order.refunded" if data.get("status") == "refunded" else "order.paid"
         raw = {
             "type": event_type,
@@ -258,3 +336,9 @@ def _datetime(value: object) -> datetime:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise CommerceProviderError("Polar commerce event timestamp has no UTC offset")
     return parsed.astimezone(UTC)
+
+
+#: The former name, kept so existing imports and any deployment referring to it
+#: keep working. It is the same class; the environment now decides the endpoints
+#: rather than the class name asserting them.
+PolarSandboxProvider = PolarProvider

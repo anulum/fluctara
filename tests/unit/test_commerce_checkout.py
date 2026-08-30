@@ -82,29 +82,69 @@ def _provider(transport: httpx.BaseTransport | None = None) -> PolarSandboxProvi
     )
 
 
-def test_provider_configuration_is_sandbox_only() -> None:
+def configured_provider(**overrides: object) -> object:
+    settings: dict[str, object] = {
+        "access_token": "token",
+        "webhook_secret": SECRET,
+        "success_url": "https://fluctara.com/success",
+        "return_url": "https://fluctara.com/return",
+    }
+    settings.update(overrides)
+    return PolarSandboxProvider(**settings)  # type: ignore[arg-type]
+
+
+def test_provider_refuses_incomplete_or_unsafe_configuration() -> None:
     with pytest.raises(CommerceProviderError, match="credentials"):
-        PolarSandboxProvider(
-            access_token="",
-            webhook_secret=SECRET,
-            success_url="https://fluctara.com/success",
-            return_url="https://fluctara.com/return",
-        )
-    with pytest.raises(CommerceProviderError, match="restricted"):
-        PolarSandboxProvider(
-            access_token="token",
-            webhook_secret=SECRET,
-            success_url="https://fluctara.com/success",
-            return_url="https://fluctara.com/return",
-            api_base="https://api.polar.sh",
-        )
+        configured_provider(access_token="")
     with pytest.raises(CommerceProviderError, match="HTTPS"):
-        PolarSandboxProvider(
-            access_token="token",
-            webhook_secret=SECRET,
-            success_url="http://fluctara.com/success",
-            return_url="https://fluctara.com/return",
+        configured_provider(success_url="http://fluctara.com/success")
+
+
+def test_a_deployment_defaults_to_the_sandbox() -> None:
+    """Nothing in the repository decides that real money may be taken."""
+
+    from fluctara.commerce.provider import CheckoutEnvironment
+
+    assert configured_provider()._environment is CheckoutEnvironment.SANDBOX  # type: ignore[attr-defined]
+
+
+def test_an_environment_and_an_api_base_may_not_be_crossed() -> None:
+    """The dangerous configuration is not production — it is a mismatched pair.
+
+    A sandbox token against a production endpoint, or the reverse, is what this
+    refusal exists for. Passing the base that the environment already implies is
+    allowed, because that is what a test does; passing any other is not.
+    """
+
+    from fluctara.commerce.provider import CheckoutEnvironment
+
+    with pytest.raises(CommerceProviderError, match="does not belong"):
+        configured_provider(
+            environment=CheckoutEnvironment.SANDBOX, api_base="https://api.polar.sh"
         )
+    with pytest.raises(CommerceProviderError, match="does not belong"):
+        configured_provider(
+            environment=CheckoutEnvironment.PRODUCTION, api_base="https://sandbox-api.polar.sh"
+        )
+    # The matching pair is accepted, or a test could not pin the base at all.
+    configured_provider(
+        environment=CheckoutEnvironment.SANDBOX, api_base="https://sandbox-api.polar.sh"
+    )
+
+
+def test_each_environment_binds_its_own_api_base_and_checkout_host() -> None:
+    """They are only ever correct together, so they are declared together."""
+
+    from fluctara.commerce.provider import ENDPOINTS, CheckoutEnvironment
+
+    sandbox = ENDPOINTS[CheckoutEnvironment.SANDBOX]
+    production = ENDPOINTS[CheckoutEnvironment.PRODUCTION]
+    assert sandbox.api_base == "https://sandbox-api.polar.sh"
+    assert sandbox.checkout_host == "sandbox.polar.sh"
+    assert production.api_base == "https://api.polar.sh"
+    assert production.checkout_host == "polar.sh"
+    assert sandbox.api_base != production.api_base
+    assert sandbox.checkout_host != production.checkout_host
 
 
 @pytest.mark.parametrize(
