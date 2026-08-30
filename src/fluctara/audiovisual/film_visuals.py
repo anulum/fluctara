@@ -87,13 +87,18 @@ def render_mathematical_frame(profile: FilmProfile, frame_index: int) -> RgbFram
     plot_right = int(profile.width * (0.64 if not vertical else 0.90))
     plot_top = int(profile.height * (0.22 if not vertical else 0.12))
     plot_bottom = int(profile.height * (0.76 if not vertical else 0.45))
-    x = np.linspace(plot_left, plot_right, max(64, plot_right - plot_left))
-    phase_x = np.linspace(0.0, 8.0 * pi, x.size)
+    x = np.linspace(
+        plot_left,
+        plot_right,
+        max(64, plot_right - plot_left),
+        dtype=np.float64,
+    )
+    phase_x = np.linspace(0.0, 8.0 * pi, x.size, dtype=np.float64)
     colours = (CYAN, CYAN_SOFT, MINERAL, AMBER)
     amplitude = (plot_bottom - plot_top) * (0.12 + 0.11 * state.coherence_control)
     centre = (plot_top + plot_bottom) / 2.0
     for phase, colour in zip(state.phases, colours, strict=True):
-        y = centre + np.sin(phase_x + phase) * amplitude
+        y = np.asarray(centre + np.sin(phase_x + phase) * amplitude, dtype=np.float64)
         _draw_polyline(frame, x, y, colour)
 
     wheel_cx = int(profile.width * (0.82 if not vertical else 0.50))
