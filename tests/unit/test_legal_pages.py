@@ -25,6 +25,8 @@ from tools.public_topic_content import (
     TERMS,
     TERMS_VERSION,
     TOPIC_PAGES,
+    Row,
+    Section,
 )
 from tools.public_topic_site import held_as_draft, render
 
@@ -48,17 +50,37 @@ def text_of(page: object) -> str:
 # --- a draft must not reach the web ------------------------------------------
 
 
-def test_both_pages_are_registered_but_held_back() -> None:
+def test_both_pages_are_registered_and_no_longer_held() -> None:
+    """The owner supplied every fact on 2026-08-30, so the markers are gone."""
+
     assert TERMS in TOPIC_PAGES and STATUTORY_RIGHTS in TOPIC_PAGES
-    assert held_as_draft(TERMS)
-    assert held_as_draft(STATUTORY_RIGHTS)
+    assert not held_as_draft(TERMS)
+    assert not held_as_draft(STATUTORY_RIGHTS)
 
 
-def test_neither_draft_has_been_published() -> None:
-    """The generator skips them; this asserts the site actually lacks them."""
+def test_both_pages_are_published() -> None:
+    assert (SITE / "terms/index.html").is_file()
+    assert (SITE / "statutory-rights/index.html").is_file()
 
-    assert not (SITE / "terms/index.html").exists()
-    assert not (SITE / "statutory-rights/index.html").exists()
+
+def test_the_holding_mechanism_still_works_on_a_page_that_needs_it() -> None:
+    """Tested on a synthetic page rather than by keeping a real one unfinished.
+
+    The guard is the reason a half-written legal page cannot reach the web, so it
+    has to stay under test after the pages that motivated it are complete.
+    """
+
+    from dataclasses import replace
+
+    unfinished = replace(
+        TERMS,
+        sections=(
+            Section(heading="Seller", rows=(Row("Name", f"{OWNER_PLACEHOLDER} name]]"),)),
+            Section(heading="Anything else", paragraphs=("The renderer wants two.",)),
+        ),
+    )
+    assert held_as_draft(unfinished)
+    assert not held_as_draft(TERMS)
 
 
 def test_no_published_page_carries_an_unresolved_placeholder() -> None:
@@ -66,12 +88,10 @@ def test_no_published_page_carries_an_unresolved_placeholder() -> None:
         assert OWNER_PLACEHOLDER not in path.read_text(encoding="utf-8"), path.name
 
 
-def test_a_page_without_placeholders_is_not_held() -> None:
+def test_no_page_is_held() -> None:
     """Or the mechanism would hold everything and nothing would ever publish."""
 
-    published = [p for p in TOPIC_PAGES if p not in (TERMS, STATUTORY_RIGHTS)]
-    assert published
-    assert not any(held_as_draft(page) for page in published)
+    assert not any(held_as_draft(page) for page in TOPIC_PAGES)
 
 
 # --- the parts of the text that carry weight ---------------------------------
@@ -99,15 +119,45 @@ def test_the_notice_says_what_is_not_given_up() -> None:
     assert "remedy" in body
 
 
-def test_the_notice_admits_there_is_no_way_to_keep_the_fourteen_days() -> None:
-    """The checkout requires the waiver, so a buyer who wants the right cannot buy.
+def test_the_notice_admits_the_waiver_is_unavoidable_and_says_what_replaces_it() -> None:
+    """Every purchase is delivered at once, so the waiver is part of every purchase.
 
-    That is a real constraint of the current design and the page says so rather
-    than implying a choice the checkout does not offer.
+    The page says that rather than implying a choice the checkout does not offer,
+    and then states the thing offered in its place — a refund conditioned on a
+    fact we can check rather than on how convincing the buyer is.
     """
 
     body = text_of(STATUTORY_RIGHTS).lower()
     assert "no way to buy here without accepting immediate delivery" in body
+    assert "thirty days" in body
+    assert "not downloaded" in body or "have not downloaded" in body
+
+
+def test_the_refund_condition_is_checkable_rather_than_a_judgement() -> None:
+    """A goodwill policy that turns on a story invites an argument every time."""
+
+    body = text_of(STATUTORY_RIGHTS).lower()
+    assert "whether a file was fetched is a fact we can check" in body or (
+        "we can check" in body and "fetched" in body
+    )
+
+
+def test_the_seller_and_the_seller_of_record_are_distinguished() -> None:
+    """Polar answers for the money, we answer for the files. Both are named."""
+
+    terms = text_of(TERMS)
+    assert "Einzelunternehmen" in terms
+    assert "CH-9437 Marbach SG" in terms
+    assert "Seller of record" in terms
+    assert "not registered for value-added tax" in terms
+
+
+def test_choosing_swiss_law_does_not_purport_to_remove_home_protections() -> None:
+    """A clause that tried to would simply be void, and would read as a trap."""
+
+    terms = text_of(TERMS).lower()
+    assert "swiss law" in terms
+    assert "mandatory consumer protections of your own country" in terms
 
 
 def test_the_terms_name_the_seller_the_provider_and_the_delivery() -> None:
@@ -157,10 +207,10 @@ def test_the_licence_page_no_longer_promises_per_copy_marking() -> None:
     assert "identical to everybody" in licence.lower() or "byte for byte" in licence
 
 
-def test_the_draft_renders_at_all() -> None:
-    """A held page still has to be readable, or nobody can review it."""
+def test_both_pages_render_without_a_marker_left_in_them() -> None:
+    """What is published has to be a statement, not a form with blanks."""
 
     for page in (TERMS, STATUTORY_RIGHTS):
         markup = render(page)
         assert markup.startswith("<!DOCTYPE html>")
-        assert OWNER_PLACEHOLDER in markup
+        assert OWNER_PLACEHOLDER not in markup

@@ -1238,17 +1238,27 @@ TERMS = TopicPage(
         Section(
             heading="Who you are buying from",
             paragraphs=(
-                "Fluctara is developed within the Anulum Institute. The person responsible "
-                "for what it publishes is named on the about page, and the same address "
-                "reaches a human for anything on this page.",
+                "Fluctara is developed within the Anulum Institute; the seller is the "
+                "person, not the institute. That is stated plainly because a project name "
+                "is not a party to a contract, and you are entitled to know who is. The "
+                "contact address reaches a human for anything on this page.",
             ),
             rows=(
-                Row("Seller", "[[OWNER: registered legal name and form]]"),
-                Row("Registered address", "[[OWNER: registered address]]"),
-                Row("Registration number", "[[OWNER: company or trade registration number]]"),
+                Row(
+                    "Seller",
+                    "Miroslav Šotek, trading as Fluctara — an Einzelunternehmen, which is "
+                    "the Swiss form for a business carried on by one named person.",
+                ),
+                Row("Registered address", "Obergasse 8, CH-9437 Marbach SG, Switzerland"),
+                Row(
+                    "Commercial register",
+                    "Not entered. A Swiss sole proprietorship is required to register only "
+                    "above an annual turnover of CHF 100,000, and this one is below it.",
+                ),
                 Row(
                     "VAT",
-                    "[[OWNER: VAT number, or a statement that the seller is not VAT registered]]",
+                    "The seller is not registered for value-added tax. Tax on your "
+                    "purchase is handled by the seller of record — see the next section.",
                 ),
                 Row("Contact", "protoscience@anulum.li"),
             ),
@@ -1287,8 +1297,17 @@ TERMS = TopicPage(
             rows=(
                 Row("Currency", "Euro"),
                 Row(
-                    "Tax",
-                    "[[OWNER: confirm who is the seller of record for tax — the payment provider, or the seller named above]]",
+                    "Seller of record",
+                    "Polar. They take the payment, calculate and remit the tax due in your "
+                    "country, and issue the invoice, so your payment contract for the "
+                    "transaction is with them.",
+                ),
+                Row(
+                    "What that means for you",
+                    "One party answers for the money and one for the files. Polar is the "
+                    "first. Everything about the session itself — what it is, whether it "
+                    "works, and what you may do with it — is ours, and this page is where "
+                    "we say so.",
                 ),
             ),
         ),
@@ -1331,7 +1350,13 @@ TERMS = TopicPage(
                 ),
                 Row(
                     "Download window",
-                    "[[OWNER: how long the link stays valid, and whether re-download is unlimited within it]]",
+                    "Twenty-four months from purchase, with no limit on how many times you "
+                    "download inside it.",
+                ),
+                Row(
+                    "After it closes",
+                    "Write to us and it is reissued to the same address. No charge, and no "
+                    "limit on asking — the files do not stop existing because a link did.",
                 ),
                 Row(
                     "If the link expires",
@@ -1367,7 +1392,9 @@ TERMS = TopicPage(
                 Row("Never delivered", "Delivered, or refunded"),
                 Row(
                     "Bought the wrong session",
-                    "[[OWNER: goodwill policy — whether an unplayed purchase can be exchanged or refunded, and within what period]]",
+                    "If you have not downloaded it, say so within thirty days and you get "
+                    "your money back. No reason needed and nothing to explain: we can see "
+                    "whether a file was ever fetched, so you do not have to argue for it.",
                 ),
             ),
         ),
@@ -1396,7 +1423,10 @@ TERMS = TopicPage(
             rows=(
                 Row(
                     "Governing law",
-                    "[[OWNER: governing law, stated so it cannot deprive a consumer of their home protections]]",
+                    "Swiss law, where the seller is established. If you live in the "
+                    "European Union, the European Economic Area or the United Kingdom, the "
+                    "mandatory consumer protections of your own country apply as well, and "
+                    "this clause does not take them from you.",
                 ),
                 Row("Version", TERMS_VERSION),
             ),
@@ -1488,16 +1518,34 @@ STATUTORY_RIGHTS = TopicPage(
             ),
         ),
         Section(
-            heading="If you would rather keep the fourteen days",
+            heading="What you get instead",
             paragraphs=(
-                "There is currently no way to buy here without accepting immediate delivery, "
-                "so if you want to keep the right to reconsider, the honest answer is not to "
-                "buy yet. We would rather write that sentence than take a payment from "
-                "somebody who thought they had a fortnight.",
-                "[[OWNER: decide whether to offer a delayed-delivery purchase path that "
-                "preserves the fourteen days. The checkout currently requires the waiver, so "
-                "a buyer who wants to keep the right cannot buy at all. Common in the "
-                "industry, and worth a deliberate decision rather than an inherited one.]]",
+                "There is no way to buy here without accepting immediate delivery — every "
+                "purchase is delivered at once, so the waiver is part of every purchase. "
+                "Rather than leave it there, we give you something in its place, and it is "
+                "written into the terms rather than offered case by case.",
+                "If you have not downloaded the files, you can have your money back within "
+                "thirty days of buying. You do not need a reason and you do not need to "
+                "argue: whether a file was fetched is a fact we can check, so the answer "
+                "does not depend on how convincing you are.",
+                "That is deliberately longer than the fourteen days you gave up, and the "
+                "condition is the honest part — once the files are on your machine they "
+                "cannot be given back, which is the whole reason the statutory right ends "
+                "there in the first place.",
+            ),
+            rows=(
+                Row(
+                    "If you have not downloaded",
+                    "Full refund within thirty days, no reason required",
+                ),
+                Row(
+                    "If you have downloaded",
+                    "The statutory right has ended, and a fault is still a fault — see below",
+                ),
+                Row(
+                    "Who to ask",
+                    "Write to us. The payment sits with Polar as seller of record, and we deal with them so you do not have to",
+                ),
             ),
         ),
         Section(
