@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440" role="img" aria-labelledby="title description">
+  <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+  <!-- Commercial license available -->
+  <!-- © Concepts 1996–2026 Miroslav Šotek. All rights reserved. -->
+  <!-- © Code 2020–2026 Miroslav Šotek. All rights reserved. -->
+  <!-- ORCID: 0009-0009-3560-0851 -->
+  <!-- Contact: www.anulum.li | protoscience@anulum.li -->
+  <!-- Fluctara — YouTube channel banner -->
+  <title id="title">FLUCTARA YouTube channel banner</title>
+  <desc id="description">Black field with cyan and amber sinusoidal traces surrounding the FLUCTARA wordmark.</desc>
+  <rect width="2560" height="1440" fill="#05090c"/>
+
+  <g fill="none" stroke-linecap="round">
+    <path d="M-120 186 C160 16 440 356 720 186 S1280 16 1560 186 S2120 356 2400 186 S2680 16 2800 106" stroke="#46d7e8" stroke-width="1.5" opacity=".16"/>
+    <path d="M-120 240 C160 70 440 410 720 240 S1280 70 1560 240 S2120 410 2400 240 S2680 70 2800 160" stroke="#46d7e8" stroke-width="4" opacity=".42"/>
+    <path d="M-120 294 C160 124 440 464 720 294 S1280 124 1560 294 S2120 464 2400 294 S2680 124 2800 214" stroke="#46d7e8" stroke-width="2.5" opacity=".29"/>
+    <path d="M-120 348 C160 178 440 518 720 348 S1280 178 1560 348 S2120 518 2400 348 S2680 178 2800 268" stroke="#46d7e8" stroke-width="2" opacity=".19"/>
+    <path d="M-120 402 C160 232 440 572 720 402 S1280 232 1560 402 S2120 572 2400 402 S2680 232 2800 322" stroke="#46d7e8" stroke-width="1.5" opacity=".11"/>
+
+    <path d="M-120 1066 C160 896 440 1236 720 1066 S1280 896 1560 1066 S2120 1236 2400 1066 S2680 896 2800 986" stroke="#d6a13b" stroke-width="1.5" opacity=".11"/>
+    <path d="M-120 1120 C160 950 440 1290 720 1120 S1280 950 1560 1120 S2120 1290 2400 1120 S2680 950 2800 1040" stroke="#d6a13b" stroke-width="4" opacity=".42"/>
+    <path d="M-120 1174 C160 1004 440 1344 720 1174 S1280 1004 1560 1174 S2120 1344 2400 1174 S2680 1004 2800 1094" stroke="#d6a13b" stroke-width="2.5" opacity=".29"/>
+    <path d="M-120 1228 C160 1058 440 1398 720 1228 S1280 1058 1560 1228 S2120 1398 2400 1228 S2680 1058 2800 1148" stroke="#d6a13b" stroke-width="2" opacity=".19"/>
+    <path d="M-120 1282 C160 1112 440 1452 720 1282 S1280 1112 1560 1282 S2120 1452 2400 1282 S2680 1112 2800 1202" stroke="#d6a13b" stroke-width="1.5" opacity=".16"/>
+
+    <path d="M-100 520 C100 410 300 630 500 520 S900 410 1100 520 S1500 630 1700 520 S2100 410 2300 520 S2700 630 2780 550" stroke="#46d7e8" stroke-width="2.5" opacity=".21"/>
+    <path d="M-80 694 C100 564 280 824 460 694 S820 564 1000 694" stroke="#46d7e8" stroke-width="4" opacity=".32"/>
+    <path d="M-80 752 C100 622 280 882 460 752 S820 622 1000 752" stroke="#46d7e8" stroke-width="2" opacity=".17"/>
+    <path d="M1560 694 C1740 564 1920 824 2100 694 S2460 564 2640 694" stroke="#d6a13b" stroke-width="4" opacity=".32"/>
+    <path d="M1560 752 C1740 622 1920 882 2100 752 S2460 622 2640 752" stroke="#d6a13b" stroke-width="2" opacity=".17"/>
+    <path d="M-100 920 C100 810 300 1030 500 920 S900 810 1100 920 S1500 1030 1700 920 S2100 810 2300 920 S2700 1030 2780 950" stroke="#d6a13b" stroke-width="2.5" opacity=".21"/>
+  </g>
+
+  <g opacity=".36" fill="#e9f2f4">
+    <rect x="154" y="202" width="34" height="3"/>
+    <rect x="402" y="372" width="20" height="3"/>
+    <rect x="728" y="196" width="42" height="3"/>
+    <rect x="1830" y="352" width="26" height="3"/>
+    <rect x="2210" y="210" width="45" height="3"/>
+    <rect x="268" y="1196" width="28" height="3"/>
+    <rect x="598" y="1070" width="44" height="3"/>
+    <rect x="1934" y="1226" width="34" height="3"/>
+    <rect x="2318" y="1044" width="22" height="3"/>
+  </g>
+
+  <g text-anchor="middle">
+    <text x="1280" y="672" fill="#f4f8f8" font-family="Arial Narrow, Noto Sans, sans-serif" font-size="120" font-weight="700" letter-spacing="18">FLUCTARA</text>
+    <rect x="1258" y="716" width="44" height="4" fill="#46d7e8"/>
+    <text x="1280" y="786" fill="#a6b8bc" font-family="Courier New, Noto Sans Mono, monospace" font-size="28" letter-spacing="7">ADAPTIVE AUDIO · VISUAL SYSTEMS · CYMATICS</text>
+    <text x="1280" y="850" fill="#d6a13b" font-family="Courier New, Noto Sans Mono, monospace" font-size="22" letter-spacing="6">FLUCTARA.COM</text>
+  </g>
+</svg>
