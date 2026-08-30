@@ -957,6 +957,8 @@ def test_public_site_gate_rejects_purchase_csp_without_api_origin(tmp_path: Path
 # --- build offers: what the page may say a session can be built from ---------
 
 OFFERS_FIXTURE = ROOT / "operations/catalogue/build_offers.json"
+PHASE_PLANS_FIXTURE = ROOT / "operations/catalogue/offer_phase_plans.json"
+PREVIEWS_FIXTURE = ROOT / "operations/catalogue/offer_previews.json"
 
 
 def offers_document() -> dict[str, Any]:
@@ -1100,3 +1102,95 @@ def test_load_inputs_reads_offers_only_when_asked(tmp_path: Path) -> None:
     assert load_inputs(arguments).offers == []
     arguments.offers = OFFERS_FIXTURE
     assert len(load_inputs(arguments).offers) == 15
+
+
+def test_shipped_offer_pages_render_their_phase_plans_and_measured_previews() -> None:
+    publication = load_json(SITE / "data/public_catalogue.json")
+    inputs = replace(
+        validate_inputs(publication, None, AT),
+        offers=validate_offers(offers_document()),
+        plans=catalogue.validate_phase_plans(load_json(PHASE_PLANS_FIXTURE)),
+        previews=catalogue.validate_previews(load_json(PREVIEWS_FIXTURE)),
+    )
+
+    pages = expected_pages(inputs)
+
+    assert len(pages) == len(inputs.offers) + 2
+    for offer in inputs.offers:
+        page = pages[Path("programmes") / str(offer["slug"]) / "index.html"]
+        assert "The full phase plan" in page
+        assert page.count("<tr>") == int(offer["phases"]) + 1
+        assert "Hear the main phase" in page
+        assert "data-preview-beat-hz" in page
+
+
+def test_offer_page_without_a_preview_says_so() -> None:
+    offer = validate_offers(offers_document())[0]
+    plans = catalogue.validate_phase_plans(load_json(PHASE_PLANS_FIXTURE))
+
+    html = catalogue.render_offer_page(offer, plans[str(offer["slug"])], None)
+
+    assert "No preview has been rendered for this programme yet." in html
+    assert "data-preview-src" not in html
+
+
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (lambda d: d.pop("plans"), "missing=..plans"),
+        (lambda d: d.__setitem__("schema_id", "other"), "unsupported schema"),
+        (lambda d: d.__setitem__("plans", {}), "non-empty object"),
+        (
+            lambda d: next(iter(d["plans"].values())).__setitem__("phases", []),
+            "expected phases",
+        ),
+        (
+            lambda d: next(iter(d["plans"].values()))["phases"][0].pop("role"),
+            "missing=..role",
+        ),
+    ],
+)
+def test_phase_plan_faults_fail_closed(mutate: Any, match: str) -> None:
+    document = load_json(PHASE_PLANS_FIXTURE)
+    mutate(document)
+
+    with pytest.raises(PublicationError, match=match):
+        catalogue.validate_phase_plans(document)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (lambda d: d.pop("previews"), "missing=..previews"),
+        (lambda d: d.__setitem__("schema_id", "other"), "unsupported schema"),
+        (lambda d: d.__setitem__("previews", []), "non-empty array"),
+        (lambda d: d["previews"][0].pop("file"), "missing=..file"),
+        (
+            lambda d: d["previews"][0].__setitem__("measured_beat_hz", 99.0),
+            "measured beat does not match",
+        ),
+    ],
+)
+def test_preview_manifest_faults_fail_closed(mutate: Any, match: str) -> None:
+    document = load_json(PREVIEWS_FIXTURE)
+    mutate(document)
+
+    with pytest.raises(PublicationError, match=match):
+        catalogue.validate_previews(document)
+
+
+def test_offer_pages_refuse_approved_slug_collisions_and_missing_plans() -> None:
+    publication = load_json(SITE / "data/public_catalogue.json")
+    offers = validate_offers(offers_document())
+    plans = catalogue.validate_phase_plans(load_json(PHASE_PLANS_FIXTURE))
+    base = validate_inputs(publication, None, AT)
+
+    colliding_publication = copy.deepcopy(publication)
+    colliding_publication["programmes"] = [{"slug": offers[0]["slug"]}]
+    collision = replace(base, publication=colliding_publication, offers=[offers[0]], plans=plans)
+    with pytest.raises(PublicationError, match="collides with an approved programme"):
+        expected_pages(collision)
+
+    missing = replace(base, offers=[offers[0]], plans={})
+    with pytest.raises(PublicationError, match="has no exported phase plan"):
+        expected_pages(missing)
