@@ -20,6 +20,7 @@ and compared.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from fluctara.cymatics.fields import (
     BAND_EDGE,
     CYCLES_PER_EXCHANGE,
     FIELD_BUILDERS,
+    REPEATS_PER_TURN,
     SPIRAL_ARMS,
     SPIRAL_WIND,
     TUNNEL_LOG_OFFSET,
@@ -43,6 +45,7 @@ from fluctara.cymatics.fields import (
     membrane_pair,
     mixing_angle,
     spiral_pair,
+    visual_repetition_hz,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -263,3 +266,54 @@ def test_a_mask_that_does_not_fit_its_field_is_refused() -> None:
             style=Style.NODAL,
             support=np.ones((4, 5), dtype=bool),
         )
+
+
+# --- what rate the viewer actually sees, which is not the mixing rate ---------
+
+
+@pytest.mark.parametrize("name", sorted(FIELD_BUILDERS))
+def test_the_declared_repeat_count_is_the_one_the_render_actually_has(name: str) -> None:
+    """Derived from the picture, not asserted beside it.
+
+    A nodal render takes a magnitude, so it cannot tell the two signs apart and
+    the image at angle t equals the image at t + pi. A band render paints the
+    positive half, so the same flip exchanges lit and unlit. That is the
+    frequency doubling the evoked-potential literature reports for symmetric
+    pattern reversal, and getting it wrong would misname the rate a session
+    claims by a factor of two.
+    """
+
+    pair = FIELD_BUILDERS[name](resolution=64, aspect=WIDE)
+    repeats_at_half_turn = all(
+        np.allclose(coverage(pair, angle), coverage(pair, angle + np.pi), atol=1e-9)
+        for angle in np.linspace(0.0, np.pi, 8, endpoint=False)
+    )
+    assert REPEATS_PER_TURN[pair.style] == (2 if repeats_at_half_turn else 1)
+
+
+def test_the_visual_rate_is_reported_separately_from_the_mixing_rate() -> None:
+    """A nodal figure driven by a 10 Hz beat shows a picture repeating at 2.5,
+    not at the 1.25 the mixing angle alone would suggest."""
+
+    assert visual_repetition_hz(Style.NODAL, 10.0) == pytest.approx(2.5)
+    assert visual_repetition_hz(Style.BANDS, 10.0) == pytest.approx(1.25)
+    assert visual_repetition_hz(Style.NODAL, 10.0) == 2 * visual_repetition_hz(Style.BANDS, 10.0)
+
+
+def test_no_beat_in_the_catalogue_drives_a_picture_into_the_risk_band() -> None:
+    """Photosensitive responses are provoked from about three hertz upward, and
+    most strongly between fifteen and twenty. The mixing rate of an eighth of
+    the beat keeps every figure well below that, and this pins it."""
+
+    plans = json.loads(
+        (ROOT / "operations/catalogue/offer_phase_plans.json").read_text(encoding="utf-8")
+    )["plans"]
+    beats = {phase["beat_hz"] for plan in plans.values() for phase in plan["phases"]}
+    assert beats, "the catalogue projection is empty"
+    worst = max(visual_repetition_hz(Style.NODAL, beat) for beat in beats)
+    assert worst < 15.0, f"a figure repeats at {worst} Hz, inside the peak provocation band"
+
+
+def test_a_picture_rate_is_refused_for_a_beat_that_does_not_exist() -> None:
+    with pytest.raises(FieldError):
+        visual_repetition_hz(Style.NODAL, 0.0)

@@ -66,6 +66,7 @@ BAND_EDGE = 0.06
 #: slow enough that nothing strobes.
 CYCLES_PER_EXCHANGE = 8.0
 
+
 MAX_ANGULAR_ORDER = 10
 MAX_RADIAL_ORDER = 10
 
@@ -85,6 +86,23 @@ class Style(StrEnum):
 
     NODAL = "nodal"
     BANDS = "bands"
+
+
+#: How many times the rendered picture repeats per full mixing turn.
+#:
+#: This is not bookkeeping. A nodal render takes the magnitude of the mix, so
+#: flipping the sign of the field leaves the picture unchanged: the figure at
+#: angle t and at t + pi are the same image, and the picture therefore repeats
+#: **twice** per turn. A band render paints the positive half only, so a sign
+#: flip exchanges lit and unlit and the picture repeats once.
+#:
+#: The distinction is the frequency-doubling that the visual-evoked-potential
+#: literature reports for symmetric pattern reversal, where a symmetric stimulus
+#: produces even harmonics only and the dominant response sits at twice the
+#: reversal rate. Naming the mixing rate as the rate the viewer sees would
+#: therefore understate a nodal figure by a factor of two. What a session may
+#: claim about its visual rate has to come from here, not from the mixing angle.
+REPEATS_PER_TURN: dict[Style, int] = {Style.NODAL: 2, Style.BANDS: 1}
 
 
 @dataclass(frozen=True)
@@ -303,12 +321,28 @@ def mixing_angle(seconds: float, beat_hz: float) -> float:
     """Return the mixing angle at that moment, for a figure driven by this beat.
 
     The figure turns with the beat rather than with wall-clock time, so what is
-    seen is tied to what is heard.
+    seen is tied to what is heard. This is the rate the *field* turns at; the
+    rate the *picture* repeats at is :func:`visual_repetition_hz`, and for a
+    nodal figure the two differ by a factor of two.
     """
 
     if beat_hz <= 0:
         raise FieldError("a figure is driven by a positive beat")
     return seconds * (beat_hz / CYCLES_PER_EXCHANGE) * 2.0 * np.pi
+
+
+def visual_repetition_hz(style: Style, beat_hz: float) -> float:
+    """Return how often the rendered picture repeats itself, in hertz.
+
+    This is the number a session may name as its visual rate, and it is not the
+    mixing rate. A nodal figure repeats twice per turn because the render takes
+    a magnitude and cannot tell the two signs apart, so a mixing turn of
+    ``beat/8`` shows a picture repeating at ``beat/4``.
+    """
+
+    if beat_hz <= 0:
+        raise FieldError("a figure is driven by a positive beat")
+    return beat_hz / CYCLES_PER_EXCHANGE * REPEATS_PER_TURN[style]
 
 
 def coverage(pair: FieldPair, angle: float, *, limit: float = 0.035) -> np.ndarray:
