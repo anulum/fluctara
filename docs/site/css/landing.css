@@ -1735,6 +1735,21 @@ body.landing-page {
   line-height: 1.6;
 }
 
+.preview-consent {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  margin: 0 0 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.preview-consent input {
+  margin-top: 0.2rem;
+  flex: none;
+}
+
 .preview-profiles {
   display: flex;
   flex-wrap: wrap;

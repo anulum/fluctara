@@ -22,7 +22,8 @@ import pytest
 
 from fluctara.api.v1.visual import list_patterns
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
-from fluctara.cymatics.generator import PatternType
+from fluctara.cymatics.fields import FIELD_BUILDERS, FieldError
+from fluctara.cymatics.generator import CymaticsGenerator, PatternType
 from fluctara.visualization.entrainment import ColorMode, VisualPattern
 from fluctara.visualization.vocabulary import (
     FIGURE_NAMES,
@@ -40,6 +41,10 @@ from fluctara.visualization.vocabulary import (
     selectable_schemes,
     unclosed_implementations,
 )
+
+#: Drawn from the playing audio rather than computed on a grid, so they have
+#: no field pair to build.
+SIGNAL_FIGURES = frozenset({"lissajous", "oscilloscope", "spectrum"})
 
 ROOT = Path(__file__).resolve().parents[2]
 PREVIEW_JS = (ROOT / "docs/site/js/preview.js").read_text(encoding="utf-8")
@@ -181,17 +186,33 @@ def test_both_sides_cap_brightness_at_the_same_number() -> None:
 # --- what the gap actually costs ----------------------------------------------
 
 
-def test_the_six_browser_only_figures_need_four_renderers_not_six() -> None:
-    """The number a cost decision should see is the smaller one.
+def test_no_figure_is_offered_that_no_renderer_can_produce() -> None:
+    """The six browser-only figures had renderers written; none may come back.
 
-    ``concentric`` is ``membrane`` at angular order zero and the two spirals are
-    one field with the handedness flipped, so naming the gap per figure overs
-    states it by half.
+    They were never six pieces of work — concentric is membrane at angular order
+    zero and the two spirals are one field with the handedness flipped — so four
+    renderers closed all six.
     """
 
-    gaps = [f for f in FIGURES if f.sale_state is SaleState.RENDER_GAP]
-    assert len(gaps) == 6
-    assert unclosed_implementations() == ("membrane", "spiral", "double-spiral", "tunnel")
+    assert unclosed_implementations() == ()
+    assert [f for f in FIGURES if f.sale_state is SaleState.RENDER_GAP] == []
+
+
+def test_every_field_figure_has_a_builder_and_every_builder_a_figure() -> None:
+    """The eight computed figures. The other three are drawn from the audio."""
+
+    assert set(FIELD_BUILDERS) == {
+        f.name
+        for f in FIGURES
+        if f.render_path is RenderPath.SERVER and f.name not in SIGNAL_FIGURES
+    }
+
+
+def test_the_signal_figures_are_refused_a_field_pair_rather_than_faked() -> None:
+    generator = CymaticsGenerator(resolution=32)
+    for name in SIGNAL_FIGURES:
+        with pytest.raises(FieldError):
+            generator.field_pair(name)
 
 
 # --- an unknown name is refused rather than guessed ---------------------------
@@ -222,3 +243,28 @@ def test_a_scheme_without_a_fixed_colour_says_so_rather_than_guessing() -> None:
     assert scheme("spectrum").rgb is None
     fixed: list[Scheme] = [s for s in selectable_schemes() if s.rgb is not None]
     assert len(fixed) == 5
+
+
+# --- the one figure that flashes has to be answered before it starts ----------
+
+
+def test_the_flashing_view_is_gated_behind_a_tick_and_not_only_a_warning() -> None:
+    """Stating the risk is not the same as being answered about it."""
+
+    assert 'type="checkbox" id="preview-consent"' in INDEX_HTML
+    assert "photosensitive epilepsy" in INDEX_HTML
+    assert "if (!profile || reduced || !consented()) return;" in PREVIEW_JS
+
+
+def test_the_tick_is_asked_again_every_time_rather_than_remembered() -> None:
+    """A consent carried over from an earlier viewing is not a consent."""
+
+    assert "if (consentBox) consentBox.checked = false;" in PREVIEW_JS
+    assert "button.disabled = reduced || !consented();" in PREVIEW_JS
+
+
+def test_reduced_motion_still_refuses_the_flashing_view_outright() -> None:
+    """The tick does not override a system-level request for less motion."""
+
+    assert "reduced" in PREVIEW_JS
+    assert "so the flashing views stay off" in PREVIEW_JS

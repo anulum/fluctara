@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from fluctara.cymatics.fields import FIELD_BUILDERS, FieldError, FieldPair
+
 try:
     from fluctara_engine import (
         py_chladni_pattern as _rust_chladni,
@@ -31,11 +33,25 @@ except ImportError:
 
 
 class PatternType(StrEnum):
+    """Every figure this side can produce.
+
+    The six circular figures below were browser-only until
+    :mod:`fluctara.cymatics.fields` gave them renderers. They are field pairs
+    rather than still fields, because a figure that cannot move cannot be a
+    video and the way these move must never be a change in brightness.
+    """
+
     CHLADNI = "chladni"
     FARADAY = "faraday"
     LISSAJOUS = "lissajous"
     OSCILLOSCOPE = "oscilloscope"
     SPECTRUM = "spectrum"
+    MEMBRANE = "membrane"
+    CONCENTRIC = "concentric"
+    SPIRAL_RIGHT = "spiral-right"
+    SPIRAL_LEFT = "spiral-left"
+    DOUBLE_SPIRAL = "double-spiral"
+    TUNNEL = "tunnel"
 
 
 class CymaticsGenerator:
@@ -178,6 +194,21 @@ class CymaticsGenerator:
             "peak_frequency": float(freqs[mask][peak_idx]),
             "peak_magnitude_db": float(fft_db[peak_idx]),
         }
+
+    def field_pair(self, pattern: PatternType | str, **kwargs: Any) -> FieldPair:
+        """Return the quadrature pair for a figure that is drawn as a field.
+
+        The signal figures — lissajous, oscilloscope, spectrum — are drawn from
+        the audio rather than computed on a grid, so they have no field pair and
+        asking for one is refused rather than answered with something else.
+        """
+
+        name = str(pattern)
+        builder = FIELD_BUILDERS.get(name)
+        if builder is None:
+            raise FieldError(f"{name!r} is not drawn as a field")
+        kwargs.setdefault("resolution", self._res)
+        return builder(**kwargs)
 
     def scpn_mapped_pattern(self, layer: int, phase: float = 0.0) -> dict[str, Any]:
         """Map SCPN layer to cymatics visualization."""

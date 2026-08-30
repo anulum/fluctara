@@ -22,6 +22,7 @@
   var armWarning = document.getElementById('preview-arm-warning');
   var stopBtn = document.getElementById('preview-stop');
   var armBtns = dialog.querySelectorAll('[data-preview-profile]');
+  var consentBox = document.getElementById('preview-consent');
   var stage = document.getElementById('preview-stage');
   var fullBtn = document.getElementById('preview-fullscreen');
   var modeBtns = dialog.querySelectorAll('[data-preview-mode]');
@@ -234,7 +235,7 @@
      WebSocket payload small and has no bearing on a figure computed locally.
      Per frame only the threshold moves, and the pixel buffer is rebuilt solely
      when that threshold actually changes, so a still figure costs one blit. */
-  var fieldA = null, fieldB = null, fieldKey = '', fieldImage = null;
+  var fieldA = null, fieldB = null, fieldS = null, fieldKey = '', fieldImage = null;
 
   /* Two component fields rather than one. A standing pattern is a pair of
      degenerate modes, and advancing the phase between them makes the nodal
@@ -242,19 +243,28 @@
      circular figures the mode rotates. The alternative — modulating overall
      brightness — would be a full-field flicker, which is exactly what the
      entrainment view is gated behind, so it is not used here. */
-  function buildField(samplerA, samplerB, key) {
+  /* A drumhead is a disc, and the frame around it is not part of the figure.
+     Carrying that region as zero field made it read as one enormous nodal
+     region and painted it solid: on a wide canvas Faraday lit 62 percent of the
+     picture with what is supposed to be a set of thin rings. The mask says
+     absent rather than zero, and the peak is taken over it so an empty corner
+     cannot hold the scale down. */
+  function buildField(samplerA, samplerB, key, support) {
     var pw = canvas.width, ph = canvas.height;
     fieldA = new Float32Array(pw * ph);
     fieldB = new Float32Array(pw * ph);
+    fieldS = support ? new Uint8Array(pw * ph) : null;
     var peak = 0;
     for (var y = 0; y < ph; y++) {
       for (var x = 0; x < pw; x++) {
         var i = y * pw + x, u = x / (pw - 1), v = y / (ph - 1);
         var a = samplerA(u, v), b = samplerB(u, v);
+        var held = support ? support(u, v) : true;
         fieldA[i] = a;
         fieldB[i] = b;
+        if (fieldS) fieldS[i] = held ? 1 : 0;
         var mag = Math.sqrt(a * a + b * b);
-        if (mag > peak) peak = mag;
+        if (held && mag > peak) peak = mag;
       }
     }
     // Normalise on the pair, the way the generator normalises on the field, so
@@ -268,9 +278,9 @@
     fieldImage = ctx.createImageData(pw, ph);
   }
 
-  function drawField(w, h, colours, samplerA, samplerB, key, bands) {
+  function drawField(w, h, colours, samplerA, samplerB, key, bands, support) {
     if (key !== fieldKey || fieldA === null || fieldImage.width !== canvas.width) {
-      buildField(samplerA, samplerB, key);
+      buildField(samplerA, samplerB, key, support);
     }
     var energy = 0;
     for (var k = 0; k < timeL.length; k += 16) energy += Math.abs(timeL[k]);
@@ -300,7 +310,8 @@
         var value = fieldA[i] * ca - fieldB[i] * sa;
         if (value < 0) value = -value;
         px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2];
-        px[o + 3] = value < limit ? Math.round(255 * (1 - value / limit)) : 0;
+        px[o + 3] = (fieldS && !fieldS[i]) || value >= limit
+          ? 0 : Math.round(255 * (1 - value / limit));
       }
     }
     ctx.save();
@@ -333,7 +344,8 @@
     drawField(w, h, colours,
       function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(k * p.r * 10) * Math.cos(3 * p.th); },
       function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(k * p.r * 10) * Math.sin(3 * p.th); },
-      'faraday:' + modes.frequency + ':' + canvas.width);
+      'faraday:' + modes.frequency + ':' + canvas.width, false,
+      function (x, y) { return radial(x, y).r <= 1; });
   }
 
   /* Circular membrane: the drumhead eigenmode J_m(k r) cos(m theta), with k the
@@ -345,6 +357,7 @@
       var dx = (x - 0.5) * 2, dy = (y - 0.5) * 2;
       return {r: Math.sqrt(dx * dx + dy * dy), th: Math.atan2(dy, dx)};
     }
+    function inDisc(x, y) { return radial(x, y).r <= 1; }
     if (m === 0) {
       /* The radially symmetric mode is concentric circles and has no angular
          structure to rotate. Mixing consecutive radial modes instead makes the
@@ -354,14 +367,14 @@
       drawField(w, h, colours,
         function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(kLow * p.r); },
         function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ0(kHigh * p.r); },
-        'concentric:' + n + ':' + canvas.width);
+        'concentric:' + n + ':' + canvas.width, false, inDisc);
       return;
     }
     var k = besselZero(m, n);
     drawField(w, h, colours,
       function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.cos(m * p.th); },
       function (x, y) { var p = radial(x, y); return p.r > 1 ? 0 : besselJ(m, k * p.r) * Math.sin(m * p.th); },
-      'membrane:' + m + ':' + n + ':' + canvas.width);
+      'membrane:' + m + ':' + n + ':' + canvas.width, false, inDisc);
   }
 
   /* ── Visual entrainment ──
@@ -580,9 +593,15 @@
     if (stopBtn) stopBtn.hidden = true;
   }
 
+  /* The warning is stated, and then it has to be answered. Nothing flashes
+     until someone has ticked the box saying they read it, and the tick is not
+     remembered: it is asked again every time the panel is shown, because a
+     stale consent is not a consent. */
+  function consented() { return !!consentBox && consentBox.checked; }
+
   function arm(profileName) {
     var profile = ENTRAINMENT[profileName];
-    if (!profile || reduced) return;
+    if (!profile || reduced || !consented()) return;
     armedProfile = profileName;
     armedAt = Date.now();
     armed = true;
@@ -603,9 +622,15 @@
           + 'people who have never had one. Each profile states its rate. Nothing '
           + 'starts until you choose one.';
     }
+    if (consentBox) consentBox.checked = false;
+    setArmable();
+  }
+
+  function setArmable() {
     armBtns.forEach(function (button) {
-      button.disabled = reduced;
+      button.disabled = reduced || !consented();
     });
+    if (consentBox) consentBox.disabled = reduced;
   }
 
   function setMode(next) {
@@ -707,6 +732,7 @@
     });
   }
 
+  if (consentBox) consentBox.addEventListener('change', setArmable);
   dialog.querySelectorAll('[data-preview-scheme]').forEach(function (button) {
     button.addEventListener('click', function () {
       scheme = button.getAttribute('data-preview-scheme');

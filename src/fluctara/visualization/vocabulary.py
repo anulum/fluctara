@@ -167,46 +167,48 @@ FIGURES: tuple[Figure, ...] = (
     Figure(
         name="membrane",
         title="Membrane",
-        render_path=RenderPath.BROWSER,
-        sale_state=SaleState.RENDER_GAP,
+        render_path=RenderPath.SERVER,
+        sale_state=SaleState.DELIVERABLE,
         implementation="membrane",
         note=(
             "The drumhead eigenmode J_m(k r) cos(m theta), k the n-th zero of "
-            "J_m. The server has no membrane renderer."
+            "J_m, bounded to its disc."
         ),
     ),
     Figure(
         name="concentric",
         title="Concentric",
-        render_path=RenderPath.BROWSER,
-        sale_state=SaleState.RENDER_GAP,
+        render_path=RenderPath.SERVER,
+        sale_state=SaleState.DELIVERABLE,
         implementation="membrane",
         note=(
             "The same membrane at angular order zero, where it answers with "
-            "rings rather than sectors. It costs nothing beyond membrane."
+            "rings rather than sectors. Its lit area swings four and a half "
+            "times over one exchange, the widest of any figure here, because "
+            "the pair mixes two radial modes rather than one mode with itself."
         ),
     ),
     Figure(
         name="spiral-right",
         title="Spiral R",
-        render_path=RenderPath.BROWSER,
-        sale_state=SaleState.RENDER_GAP,
+        render_path=RenderPath.SERVER,
+        sale_state=SaleState.DELIVERABLE,
         implementation="spiral",
         note="A wound phase field, right-handed.",
     ),
     Figure(
         name="spiral-left",
         title="Spiral L",
-        render_path=RenderPath.BROWSER,
-        sale_state=SaleState.RENDER_GAP,
+        render_path=RenderPath.SERVER,
+        sale_state=SaleState.DELIVERABLE,
         implementation="spiral",
         note="The same field with the handedness flipped. It costs nothing beyond spiral-right.",
     ),
     Figure(
         name="double-spiral",
         title="Double spiral",
-        render_path=RenderPath.BROWSER,
-        sale_state=SaleState.RENDER_GAP,
+        render_path=RenderPath.SERVER,
+        sale_state=SaleState.DELIVERABLE,
         implementation="double-spiral",
         note=(
             "Two spirals of different angular order turning against each other. "
@@ -217,8 +219,8 @@ FIGURES: tuple[Figure, ...] = (
     Figure(
         name="tunnel",
         title="Tunnel",
-        render_path=RenderPath.BROWSER,
-        sale_state=SaleState.RENDER_GAP,
+        render_path=RenderPath.SERVER,
+        sale_state=SaleState.DELIVERABLE,
         implementation="tunnel",
         note=(
             "A logarithmic radial phase, so the rings compress toward the centre "
