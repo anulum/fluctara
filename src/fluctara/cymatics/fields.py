@@ -50,6 +50,13 @@ if TYPE_CHECKING:
 #: One arm opened enough to follow. With tighter winding the radius moves only a
 #: fraction of the frame per turn and the eye reads concentric rings instead of a
 #: spiral. Held identical in ``docs/site/js/preview.js``.
+#:
+#: Verified on 2026-08-30 by ``tools/sweep_figures.py`` against four viewing
+#: geometries, from a phone in the hand to a television across a room: this pair
+#: is one of sixteen even-armed points that clear at every distance searched, and
+#: it keeps the mirror relation between the two spirals exact — an odd arm count
+#: makes the reflection carry a sign, so ``spiral-left`` would be the mirror of
+#: the *complement* rather than of the figure.
 SPIRAL_WIND = 14.0
 SPIRAL_ARMS = 4
 
@@ -366,7 +373,9 @@ FIELD_BUILDERS: dict[str, Callable[..., FieldPair]] = {
 #: :func:`fluctara.visualization.photosensitivity.screen_cycle` and fails if one
 #: stops clearing. Nothing here was chosen for looks; each was searched for.
 DELIVERABLE_SETTINGS: dict[str, dict[str, float]] = {
-    "faraday": {"frequency": 60.0},
+    # 60.0 Hz cleared at a phone's distance and failed across a room; 45.0 is
+    # one of the two frequencies searched that clear at every distance.
+    "faraday": {"frequency": 45.0},
     "membrane": {"m": 2, "n": 3},
     "spiral-right": {},
     "spiral-left": {},

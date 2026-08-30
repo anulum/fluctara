@@ -379,6 +379,35 @@ def test_every_delivered_figure_clears_the_screening_at_its_delivered_settings()
         assert screening.passes, f"{name}: {screening.concerns}"
 
 
+#: Field of view a frame subtends, for geometries a buyer plausibly uses. Larger
+#: means the frame fills more of the visual field, which means *fewer* cycles per
+#: degree — so the risk runs both ways and neither end may be skipped.
+VIEWING_GEOMETRIES = {
+    "phone in hand": 60.0,
+    "phone at arm's length": 40.6,
+    "laptop at a desk": 30.0,
+    "television across a room": 20.0,
+}
+
+
+def test_every_delivered_figure_clears_at_every_viewing_distance() -> None:
+    """Clearing at one distance is not clearing, and three figures proved it.
+
+    Deliverability was declared from a single geometry — a phone at arm's length.
+    Swept across four, ``faraday`` at 60 Hz failed across a room, the spiral
+    failed at a laptop and a television, and the double spiral failed everywhere
+    but in the hand. Cycles per degree belongs to the viewer's distance, not to
+    the file, so a figure cleared at one distance has not been cleared.
+    """
+
+    for name in DELIVERABLE_SETTINGS:
+        for label, degrees in VIEWING_GEOMETRIES.items():
+            screening = screen_cycle(
+                deliverable_pair(name, resolution=192, aspect=WIDE), degrees_across=degrees
+            )
+            assert screening.passes, f"{name} at {label}: {screening.concerns}"
+
+
 def test_every_gated_figure_actually_fails_something_measurable() -> None:
     """A gate nobody can check is a preference wearing a measurement's clothes."""
 
