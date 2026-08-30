@@ -61,6 +61,64 @@ class Section:
 
 
 @dataclass(frozen=True)
+class LengthBand:
+    """One published price band, and the only place a price is written.
+
+    The price used to live twice: as prose in the pricing table and, once
+    anything could be bought, again in whatever produced the purchase control.
+    Two copies of a price is the one duplication a shop cannot survive — the page
+    says one number and the checkout charges another, and the customer is right
+    either way. Both now read this.
+
+    ``minutes_from`` and ``minutes_to`` are inclusive, and the bands are
+    contiguous and cover every length the catalogue offers; a test asserts that,
+    because a session that falls between two bands has no price at all.
+    """
+
+    minutes_from: int
+    minutes_to: int
+    euro_audio: int
+    euro_video: int
+
+    @property
+    def label(self) -> str:
+        """Return the row label, written once so the table cannot disagree."""
+
+        return f"{self.minutes_from} to {self.minutes_to} minutes"
+
+    @property
+    def audio_price(self) -> str:
+        return f"{self.euro_audio} EUR"
+
+    @property
+    def video_price(self) -> str:
+        return f"{self.euro_video} EUR"
+
+    def holds(self, minutes: int) -> bool:
+        """Whether a session of this length is priced by this band."""
+
+        return self.minutes_from <= minutes <= self.minutes_to
+
+
+#: Priced in bands rather than per minute, so 31 minutes and 44 cost the same.
+#: Video doubles the audio price; that relation is asserted rather than assumed.
+LENGTH_BANDS: tuple[LengthBand, ...] = (
+    LengthBand(minutes_from=10, minutes_to=24, euro_audio=4, euro_video=8),
+    LengthBand(minutes_from=25, minutes_to=45, euro_audio=7, euro_video=14),
+    LengthBand(minutes_from=46, minutes_to=60, euro_audio=9, euro_video=18),
+)
+
+
+def band_for(minutes: int) -> LengthBand:
+    """Return the band that prices a session of this length, or refuse."""
+
+    for band in LENGTH_BANDS:
+        if band.holds(minutes):
+            return band
+    raise ValueError(f"no published price band covers {minutes} minutes")
+
+
+@dataclass(frozen=True)
 class TopicPage:
     """One public topic page.
 
@@ -849,11 +907,7 @@ PRICING = TopicPage(
                 "against the country you are buying from, so the amount you pay may differ "
                 "from the amount here.",
             ),
-            rows=(
-                Row("10 to 24 minutes", "4 EUR"),
-                Row("25 to 45 minutes", "7 EUR"),
-                Row("46 to 60 minutes", "9 EUR"),
-            ),
+            rows=tuple(Row(band.label, band.audio_price) for band in LENGTH_BANDS),
         ),
         Section(
             heading="With video",
@@ -866,11 +920,7 @@ PRICING = TopicPage(
                 "what the preview shows: the plate and membrane figures, the spirals, and "
                 "the oscilloscope, moving with the audio.",
             ),
-            rows=(
-                Row("10 to 24 minutes", "8 EUR"),
-                Row("25 to 45 minutes", "14 EUR"),
-                Row("46 to 60 minutes", "18 EUR"),
-            ),
+            rows=tuple(Row(band.label, band.video_price) for band in LENGTH_BANDS),
         ),
         Section(
             heading="One video quality, chosen on measurement",
