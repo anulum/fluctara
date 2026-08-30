@@ -133,6 +133,8 @@ class FieldPair:
 
     @property
     def shape(self) -> tuple[int, ...]:
+        """Return the common array shape of the paired fields."""
+
         return tuple(self.a.shape)
 
     def mix(self, angle: float) -> np.ndarray:
