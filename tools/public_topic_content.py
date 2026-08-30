@@ -1221,7 +1221,7 @@ STATUTORY_RIGHTS_NOTICE_VERSION = "2026-08-30-draft"
 
 
 TERMS = TopicPage(
-    slug="terms",
+    slug="terms-of-sale",
     title="Terms of Sale — Fluctara",
     description=(
         "What you are buying, who you are buying it from, how it is delivered, what it "
@@ -1441,6 +1441,7 @@ TERMS = TopicPage(
         ("/statutory-rights/", "What you keep and what you give up"),
         ("/licence/", "What you may do with a file you buy"),
         ("/pricing/", "What a built session costs"),
+        ("/terms.html", "Terms of Service, which cover the application rather than a purchase"),
     ),
 )
 
@@ -1564,7 +1565,7 @@ STATUTORY_RIGHTS = TopicPage(
         "wrong; tell us and it will be corrected."
     ),
     related=(
-        ("/terms/", "Terms of sale"),
+        ("/terms-of-sale/", "Terms of sale"),
         ("/licence/", "What you may do with a file you buy"),
     ),
 )

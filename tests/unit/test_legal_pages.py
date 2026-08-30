@@ -59,7 +59,7 @@ def test_both_pages_are_registered_and_no_longer_held() -> None:
 
 
 def test_both_pages_are_published() -> None:
-    assert (SITE / "terms/index.html").is_file()
+    assert (SITE / "terms-of-sale/index.html").is_file()
     assert (SITE / "statutory-rights/index.html").is_file()
 
 
@@ -182,12 +182,26 @@ def test_both_versions_are_declared_and_marked_as_drafts() -> None:
     assert STATUTORY_RIGHTS_NOTICE_VERSION in text_of(STATUTORY_RIGHTS)
 
 
+def test_the_sale_terms_are_distinct_from_the_platform_terms_of_service() -> None:
+    """Two different documents, and the slug used to collide with the older one.
+
+    ``/terms.html`` is the Terms of Service for the application and accounts,
+    hand-maintained since June. This page is the Terms of Sale for buying a file.
+    They were briefly both reachable as "terms", which is the kind of thing a
+    buyer resolves by picking the wrong one.
+    """
+
+    assert TERMS.slug == "terms-of-sale"
+    assert (SITE / "terms.html").is_file(), "the platform terms still exist separately"
+    assert any(href == "/terms.html" for href, _ in TERMS.related)
+
+
 def test_each_page_points_at_the_other_and_at_the_licence() -> None:
     """Three documents govern one purchase; a buyer should reach all three."""
 
     assert any(href == "/statutory-rights/" for href, _ in TERMS.related)
     assert any(href == "/licence/" for href, _ in TERMS.related)
-    assert any(href == "/terms/" for href, _ in STATUTORY_RIGHTS.related)
+    assert any(href == "/terms-of-sale/" for href, _ in STATUTORY_RIGHTS.related)
 
 
 # --- and the licence page describes the file we actually ship -----------------

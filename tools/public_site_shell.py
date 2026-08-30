@@ -107,14 +107,20 @@ def page_head(
         if extra_stylesheet
         else ""
     )
+    # Both, or the control is broken in one of two ways: without the script the
+    # button does nothing, and without the stylesheet the panel opens unstyled
+    # over the page. They are added in different places on purpose — see below.
+    player_stylesheet = f'\n  <link rel="stylesheet" href="{prefix}css/preview.css">'
+    # The player's script goes *after* main.js, not into `extra`. The published
+    # contract is that the first two scripts are exactly synchronous boot.js then
+    # deferred main.js: boot.js swaps the no-JS class before the first paint and
+    # nothing may come between them. A further deferred module is fine, and this
+    # is one — but only behind them.
+    player_script = f'\n  <script src="{prefix}js/preview.js" defer></script>'
     if preview_player:
-        # Both, or the control is broken in one of two ways: without the script
-        # the button does nothing, and without the stylesheet the panel opens
-        # unstyled over the page.
-        extra += (
-            f'\n  <link rel="stylesheet" href="{prefix}css/preview.css">'
-            f'\n  <script src="{prefix}js/preview.js" defer></script>'
-        )
+        extra += player_stylesheet
+    else:
+        player_script = ""
     return f"""<!DOCTYPE html>
 {marker}
 <html lang="en-GB" class="no-js">
@@ -147,7 +153,7 @@ def page_head(
   <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">
   <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{prefix}css/main.css">{extra}
-  <script src="{prefix}js/main.js" defer></script>
+  <script src="{prefix}js/main.js" defer></script>{player_script}
 {render_block(canonical, title, description, home=canonical == f"{BASE_URL}/")}
 </head>"""
 

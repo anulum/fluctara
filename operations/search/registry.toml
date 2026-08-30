@@ -186,6 +186,24 @@ last_reviewed = 2026-08-29
 review_interval_days = 90
 
 [[pages]]
+id = "terms-of-sale"
+path = "/terms-of-sale/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["fluctara terms of sale", "who am I buying binaural audio from", "digital audio purchase terms"]
+last_reviewed = 2026-08-30
+review_interval_days = 90
+
+[[pages]]
+id = "statutory-rights"
+path = "/statutory-rights/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["digital download refund right", "14 day withdrawal digital content", "immediate delivery statutory rights"]
+last_reviewed = 2026-08-30
+review_interval_days = 90
+
+[[pages]]
 id = "licence"
 path = "/licence/"
 indexable = true
