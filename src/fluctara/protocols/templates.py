@@ -524,7 +524,18 @@ def render_protocol_template_wav(
     sample_rate: int = 44100,
     bit_depth: Literal[16, 24, 32] = 16,
     amplitude_scale: float = 1.0,
+    info_chunk: bytes = b"",
 ) -> bytes:
+    """Render a whole template to WAV bytes.
+
+    ``info_chunk`` is a complete RIFF ``LIST``/``INFO`` chunk, built with
+    :func:`fluctara.audio.tagging.riff_info_chunk`. It exists so a file that is
+    sold and a file that is streamed come out of the *same* renderer: a delivered
+    session has to carry its description, and the alternative — a second render
+    path in the build tool — is how the thing people pay for quietly stops being
+    the thing that was tested.
+    """
+
     template = PROTOCOL_TEMPLATES.get(protocol_id)
     if template is None:
         raise KeyError(protocol_id)
@@ -554,4 +565,4 @@ def render_protocol_template_wav(
 
     left_out = np.concatenate(left_parts).astype(np.float32)
     right_out = np.concatenate(right_parts).astype(np.float32)
-    return stereo_to_wav_bytes(left_out, right_out, sample_rate, bit_depth)
+    return stereo_to_wav_bytes(left_out, right_out, sample_rate, bit_depth, info_chunk)
