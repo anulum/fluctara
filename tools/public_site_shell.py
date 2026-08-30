@@ -92,6 +92,7 @@ def page_head(
     marker: str,
     catalogue_forms: bool = False,
     extra_stylesheet: str = "",
+    preview_player: bool = False,
 ) -> str:
     """Render shared strict metadata and local assets.
 
@@ -106,6 +107,14 @@ def page_head(
         if extra_stylesheet
         else ""
     )
+    if preview_player:
+        # Both, or the control is broken in one of two ways: without the script
+        # the button does nothing, and without the stylesheet the panel opens
+        # unstyled over the page.
+        extra += (
+            f'\n  <link rel="stylesheet" href="{prefix}css/preview.css">'
+            f'\n  <script src="{prefix}js/preview.js" defer></script>'
+        )
     return f"""<!DOCTYPE html>
 {marker}
 <html lang="en-GB" class="no-js">
@@ -113,7 +122,7 @@ def page_head(
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; {form_action}; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; {form_action}; upgrade-insecure-requests">
   <script src="{prefix}js/boot.js"></script>
   <title>{escape(title)}</title>
   <meta name="description" content="{escape(description, quote=True)}">
@@ -141,6 +150,82 @@ def page_head(
   <script src="{prefix}js/main.js" defer></script>
 {render_block(canonical, title, description, home=canonical == f"{BASE_URL}/")}
 </head>"""
+
+
+#: The preview player's panel, authored once and used by every page that offers
+#: a preview.
+#:
+#: It was authored only on the landing page, while all fifteen offer pages
+#: carried a "Hear the main phase" button. ``preview.js`` returns immediately
+#: when the panel is absent, so on every one of those pages the button was inert
+#: — present, enabled, and wired to nothing. A control that cannot work is worse
+#: than no control, so the panel now travels with the button.
+#:
+#: ``tests/unit/test_public_offer_content.py`` binds this to the copy in
+#: ``index.html``, which is hand-authored and must not drift from it.
+PREVIEW_DIALOG = """<dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+  <div class="preview-head">
+    <div>
+      <h2 id="preview-title">Preview</h2>
+      <p id="preview-meta"></p>
+    </div>
+    <button type="button" id="preview-close" class="preview-close" aria-label="Close preview">&times;</button>
+  </div>
+  <div id="preview-stage" class="preview-stage">
+    <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
+    <button type="button" id="preview-fullscreen" class="preview-full" aria-pressed="false" aria-label="Full screen"><span aria-hidden="true">&#9974;</span></button>
+  </div>
+  <div class="preview-modes" role="group" aria-label="View">
+    <button type="button" data-preview-mode="lissajous" aria-pressed="true">Lissajous</button>
+    <button type="button" data-preview-mode="oscilloscope" aria-pressed="false">Oscilloscope</button>
+    <button type="button" data-preview-mode="spectrum" aria-pressed="false">Spectrum</button>
+    <button type="button" data-preview-mode="chladni" aria-pressed="false">Chladni</button>
+    <button type="button" data-preview-mode="faraday" aria-pressed="false">Faraday</button>
+    <button type="button" data-preview-mode="membrane" aria-pressed="false">Membrane</button>
+    <button type="button" data-preview-mode="concentric" aria-pressed="false">Concentric</button>
+    <button type="button" data-preview-mode="spiral-right" aria-pressed="false">Spiral R</button>
+    <button type="button" data-preview-mode="spiral-left" aria-pressed="false">Spiral L</button>
+    <button type="button" data-preview-mode="double-spiral" aria-pressed="false">Double spiral</button>
+    <button type="button" data-preview-mode="tunnel" aria-pressed="false">Tunnel</button>
+    <button type="button" data-preview-mode="entrainment" aria-pressed="false">Entrainment</button>
+  </div>
+  <div id="preview-arm" class="preview-arm" hidden>
+    <p id="preview-arm-warning"></p>
+    <label class="preview-consent" for="preview-consent">
+      <input type="checkbox" id="preview-consent">
+      <span>I have read the warning above. I do not have photosensitive epilepsy, or I accept the risk of continuing.</span>
+    </label>
+    <div class="preview-profiles">
+      <button type="button" data-preview-profile="delta_sleep">Delta &middot; 2 Hz</button>
+      <button type="button" data-preview-profile="theta_meditation">Theta &middot; 6 Hz</button>
+      <button type="button" data-preview-profile="safe_mode">Reduced &middot; 6 Hz</button>
+      <button type="button" data-preview-profile="color_therapy">Colour &middot; 8 Hz</button>
+      <button type="button" data-preview-profile="alpha_relaxation">Alpha &middot; 10 Hz</button>
+      <button type="button" data-preview-profile="bilateral_hemisync">Bilateral &middot; 10 Hz</button>
+      <button type="button" data-preview-profile="beta_focus">Beta &middot; 14 Hz</button>
+      <button type="button" data-preview-profile="gamma_genus_40hz">Gamma &middot; 40 Hz</button>
+    </div>
+  </div>
+  <button type="button" id="preview-stop" class="preview-stop" hidden>Stop the flashing</button>
+  <div class="preview-schemes" role="group" aria-label="Colour">
+    <button type="button" data-preview-scheme="brand" aria-pressed="true">Cyan</button>
+    <button type="button" data-preview-scheme="red" aria-pressed="false">Red</button>
+    <button type="button" data-preview-scheme="warm" aria-pressed="false">Amber</button>
+    <button type="button" data-preview-scheme="green" aria-pressed="false">Green</button>
+    <button type="button" data-preview-scheme="purple" aria-pressed="false">Purple</button>
+    <button type="button" data-preview-scheme="white" aria-pressed="false">White</button>
+    <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
+  </div>
+  <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
+  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
+  <p class="preview-note">The Lissajous figure rotates once per beat cycle, so its rotation rate is the beat itself. This excerpt is taken byte-for-byte from the rendered programme; it is not a separately compiled clip. Start at a low volume.</p>
+</dialog>"""
+
+
+def preview_dialog() -> str:
+    """Return the preview player's panel."""
+
+    return PREVIEW_DIALOG
 
 
 def navigation(current: str = "", *, body_class: str = "") -> str:

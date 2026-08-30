@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
   <script src="js/boot.js"></script>
   <title>Fluctara — Structured Audio, Generated and Measured</title>
   <meta name="description" content="Fluctara generates structured audio sessions from named parameters — binaural, monaural, and isochronic construction — and publishes what it measures.">
@@ -30,6 +30,7 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/landing.css">
+  <link rel="stylesheet" href="css/preview.css">
   <script src="js/main.js" defer></script>
   <script src="js/preview.js" defer></script>
   <script type="application/ld+json">
@@ -221,7 +222,7 @@
 </article>
 <!-- catalogue-feature:end -->
     </div>
-    <p class="prebuilt-preview">Hear what a generated session sounds like before anything is on sale.<button type="button" class="btn btn-outline preview-trigger" data-preview-src="assets/preview/instant-calm-main-30s.mp3" data-preview-title="Alpha 10 Hz &middot; 30-second excerpt" data-preview-meta="Exact excerpt from the main phase of a 10-minute programme, taken 3 minutes in. 432 Hz carrier, 10 Hz beat." data-preview-m="3" data-preview-n="5" data-preview-plate-hz="80" data-preview-beat-hz="10">Play a preview demo</button></p>
+    <p class="prebuilt-preview">Hear what a generated session sounds like before anything is on sale.<button type="button" class="btn btn-outline preview-trigger" data-preview-src="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3" data-preview-title="Alpha 10 Hz &middot; 30-second excerpt" data-preview-meta="Exact excerpt from the main phase of a 10-minute programme, taken 3 minutes in. 432 Hz carrier, 10 Hz beat." data-preview-m="3" data-preview-n="5" data-preview-plate-hz="80" data-preview-beat-hz="10">Play a preview demo</button></p>
     <div id="release-standard" class="prebuilt-standard fade-in"><p><strong>Exact file.</strong> Version, format, duration, and SHA-256 identity travel with every approved release.</p><p><strong>Direct delivery.</strong> Approved purchases use guest checkout and private passwordless delivery without an app gate.</p><p><strong>Explicit limits.</strong> Safety context and evidence status appear beside the offer instead of being converted into a promise.</p></div>
     <div class="prebuilt-secondary-action fade-in">
 <!-- catalogue-cta:start -->
@@ -297,7 +298,7 @@
     <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
   </div>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
-  <audio id="preview-audio" controls preload="none"></audio>
+  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
   <p class="preview-note">The Lissajous figure rotates once per beat cycle, so its rotation rate is the beat itself. This excerpt is taken byte-for-byte from the rendered programme; it is not a separately compiled clip. Start at a low volume.</p>
 </dialog>
 <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top">&uarr;</button>

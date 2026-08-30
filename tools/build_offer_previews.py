@@ -73,7 +73,32 @@ PREVIEW_SCHEMA = "fluctara.public-offer-previews.v1"
 
 OFFERS_PATH = REPO / "operations/catalogue/build_offers.json"
 MANIFEST_PATH = REPO / "operations/catalogue/offer_previews.json"
-ASSET_DIR = REPO / "docs/site/assets/preview"
+
+#: Where a built preview is staged, and why it is not under ``docs/site``.
+#:
+#: Audio does not belong in this repository. Fifteen thirty-second excerpts are
+#: 17.2 MB of binary that git stores for ever and that the published site would
+#: carry into every clone; the repository is private by default, so serving them
+#: from Pages means opening it, and large-file storage is billed. They are also
+#: not source: this tool renders them deterministically from the templates, so
+#: the manifest's digest is the thing worth keeping under version control and the
+#: bytes are a build output.
+#:
+#: They are staged here, ignored by git, and published to the media host.
+ASSET_DIR = REPO / "operations/media/preview"
+
+#: Origin the published site loads previews from.
+#:
+#: The site is static and served from GitHub Pages; the media is served from the
+#: Hetzner host that already terminates TLS for the application. That makes every
+#: preview a cross-origin load, which needs three things together or it fails
+#: quietly: ``media-src`` on the page's CSP, ``Access-Control-Allow-Origin`` on
+#: the media host, and ``crossorigin`` on the audio element — the last because
+#: the player attaches Web Audio analysers to draw from the signal, and a
+#: cross-origin element without CORS taints the node so the analysers read
+#: silence while the audio plays normally.
+MEDIA_ORIGIN = "https://app.fluctara.com"
+MEDIA_PATH = "media/preview"
 
 SECONDS = 30.0
 SAMPLE_RATE = 48_000
@@ -313,7 +338,7 @@ def build(excerpt: Excerpt, offer: dict[str, Any], *, destination_dir: Path) -> 
         raise PreviewError(f"{excerpt.slug}: decoded peak {peak:.4f} would clip")
     return {
         "slug": excerpt.slug,
-        "file": f"assets/preview/{destination.name}",
+        "file": f"{MEDIA_ORIGIN}/{MEDIA_PATH}/{destination.name}",
         "template_id": excerpt.template_id,
         "phase_name": excerpt.phase_name,
         "phase_starts_at_minute": excerpt.offset_minutes,

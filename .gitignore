@@ -57,3 +57,9 @@ PORTING_PLAN.md
 BACKUP/
 ARCHIVE/
 archive/
+
+# Preview audio is a build output, not source: 17.2 MB that git would keep
+# for ever, in a repository that is private by default and where large-file
+# storage is billed. tools/build_offer_previews.py renders it deterministically
+# and operations/deploy_media.sh publishes it to the media host.
+operations/media/

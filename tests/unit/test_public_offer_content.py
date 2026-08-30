@@ -151,8 +151,17 @@ def test_the_carrier_principle_states_the_beat_carries_the_structure() -> None:
 
 
 def test_the_offer_state_notice_says_nothing_is_for_sale() -> None:
-    assert "is for sale yet" in OFFER_STATE_NOTICE
-    assert OFFER_STATE_NOTICE.startswith("Nothing here")
+    """The fact is required. Opening with it was not.
+
+    The notice used to begin "Nothing here is for sale yet", which is true and
+    which reads as a closed door before the reader has seen what is behind it.
+    The test pins the statement rather than the sentence it sits in, so the copy
+    can lead with what a reader can do now and still say plainly that nothing is
+    priced. What it must never do is omit it.
+    """
+
+    assert "Nothing is on sale yet" in OFFER_STATE_NOTICE
+    assert "before anything is priced" in OFFER_STATE_NOTICE
 
 
 def test_no_copy_field_is_left_empty() -> None:
@@ -252,3 +261,117 @@ def test_the_carrier_and_phase_principles_stay_on_the_waveform() -> None:
     for name, block in (("carrier", CARRIER_PRINCIPLE), ("phase shape", PHASE_SHAPE_PRINCIPLE)):
         assert BRAIN_STATE_LANGUAGE.search(block) is None, name
         assert OUTCOME_LANGUAGE.search(block) is None, name
+
+
+# --- a preview control that cannot work is worse than no control --------------
+
+SITE = ROOT / "docs/site"
+MEDIA_ORIGIN = "https://app.fluctara.com"
+
+
+def pages_with_a_preview_control() -> list[Path]:
+    """Return every published page offering a preview."""
+
+    return sorted(p for p in SITE.rglob("*.html") if "preview-trigger" in p.read_text("utf-8"))
+
+
+def test_every_page_that_offers_a_preview_carries_the_whole_player() -> None:
+    """The bug this pins: a button wired to nothing, on fifteen pages.
+
+    All fifteen offer pages shipped a "Hear the main phase" button while the
+    panel, the audio element, the script and the stylesheet lived only on the
+    landing page. ``preview.js`` returns immediately when the panel is absent, so
+    the control was present, enabled, and inert — the failure looks like nothing
+    at all happening, which is the hardest kind to notice.
+    """
+
+    pages = pages_with_a_preview_control()
+    assert len(pages) >= 16, "the landing page and every offer page"
+    for page in pages:
+        markup = page.read_text(encoding="utf-8")
+        relative = page.relative_to(SITE)
+        for part in (
+            'id="preview-dialog"',
+            'id="preview-audio"',
+            'id="preview-canvas"',
+            'id="preview-close"',
+            "js/preview.js",
+            "css/preview.css",
+        ):
+            assert part in markup, f"{relative} offers a preview without {part}"
+
+
+def test_no_audio_is_published_from_the_site_tree() -> None:
+    """Audio is a build output on the media host, not a file in this repository.
+
+    Fifteen excerpts are 17.2 MB that git would keep for ever, in a repository
+    that is private by default and where large-file storage is billed.
+    """
+
+    assert not list(SITE.rglob("*.mp3"))
+    assert not list(SITE.rglob("*.wav"))
+
+
+def test_every_preview_is_loaded_from_the_media_host() -> None:
+    for page in pages_with_a_preview_control():
+        for src in re.findall(r'data-preview-src="([^"]+)"', page.read_text("utf-8")):
+            assert src.startswith(f"{MEDIA_ORIGIN}/media/preview/"), f"{page.name}: {src}"
+
+
+def test_the_cross_origin_load_is_permitted_and_readable() -> None:
+    """Three things together, or the player fails in one of two quiet ways.
+
+    Without ``media-src`` the browser blocks the excerpt and shows nothing.
+    Without ``crossorigin`` the excerpt plays and every visualisation goes flat,
+    because a cross-origin media element taints the Web Audio node the analysers
+    read from — the audible half works and the visible half silently does not.
+    """
+
+    for page in pages_with_a_preview_control():
+        markup = page.read_text(encoding="utf-8")
+        assert f"media-src 'self' {MEDIA_ORIGIN}" in markup, page.name
+        assert 'id="preview-audio" controls preload="none" crossorigin="anonymous"' in markup
+
+
+def test_the_hand_authored_landing_panel_matches_the_generated_one() -> None:
+    """Authored in two places, so bind them rather than hoping."""
+
+    from tools.public_site_shell import PREVIEW_DIALOG
+
+    assert PREVIEW_DIALOG in (SITE / "index.html").read_text(encoding="utf-8")
+
+
+# --- honest, and not arguing the reader out of the purchase -------------------
+
+#: Sentences that send a reader away rather than telling them something true.
+#:
+#: The boundaries on these pages are load-bearing and none of them is softened.
+#: What is removed is the stance: a refusal states what the thing is not, and
+#: stops there. It does not advise against buying, rank the reader's alternatives,
+#: or send them off to read something else first. "It will not put you to sleep"
+#: also claimed more than we can know — in the negative direction, which is still
+#: a claim.
+SELF_DEFEATING = (
+    r"we would rather you",
+    r"than bought this",
+    r"before you buy",
+    r"it will not put you",
+    r"do not buy",
+)
+
+
+@pytest.mark.parametrize("slug", sorted(OFFER_COPY))
+def test_no_refusal_argues_the_reader_out_of_the_purchase(slug: str) -> None:
+    copy = OFFER_COPY[slug]
+    for field in TEXT_FIELDS:
+        body = str(getattr(copy, field)).lower()
+        for phrase in SELF_DEFEATING:
+            assert not re.search(phrase, body), f"{slug}.{field}: {phrase!r}"
+
+
+def test_the_sleep_programme_still_points_at_a_clinician() -> None:
+    """Removing the discouragement must not remove the signpost with it."""
+
+    refusal = OFFER_COPY["deep-sleep-induction"].not_claimed.lower()
+    assert "not a treatment for insomnia" in refusal
+    assert "clinician" in refusal

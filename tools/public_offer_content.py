@@ -55,8 +55,10 @@ PHASE_SHAPE_PRINCIPLE = (
 
 #: Said on every offer page. The catalogue is not open for sale.
 OFFER_STATE_NOTICE = (
-    "Nothing here is for sale yet. These are the starting points a session can be built "
-    "from, published so you can see the whole range before anything is priced."
+    "This is one of the starting points a session is built from, published in full — "
+    "phase plan, parameters and an excerpt you can hear — so the whole range is visible "
+    "before anything is priced. Nothing is on sale yet; when it is, what you buy is built "
+    "to the plan on this page."
 )
 
 
@@ -237,11 +239,12 @@ OFFER_COPY: dict[str, OfferCopy] = {
             "session simply ends at the bottom."
         ),
         not_claimed=(
-            "The name says induction. It is a name, and it is the one this programme has "
-            "always had. What is being sold is a forty-five minute structured audio session "
-            "built to the parameters above. It will not put you to sleep, it is not a "
-            "treatment for insomnia, and if you are not sleeping we would rather you saw "
-            "someone about it than bought this."
+            "The name says induction, and it is the name this programme has always had. "
+            "What it is, is a forty-five minute structured audio session built to the "
+            "parameters above: it opens in alpha, descends through theta, and spends its "
+            "long middle in delta, which is the shape it was designed around. It belongs at "
+            "the end of a wind-down you already have. It is not a treatment for insomnia — "
+            "sleep that stays broken is a matter for a clinician, and audio is not one."
         ),
         suited_to=(
             "People who already have a wind-down and want something to occupy the last part "
@@ -294,9 +297,10 @@ OFFER_COPY: dict[str, OfferCopy] = {
         not_claimed=(
             "Flow state is a term from psychology with a specific meaning, and this "
             "programme does not produce it. Our own evidence record says cognitive outcomes "
-            "are the least supported domain in the published literature — that record is on "
-            "this site and it is worth reading before you buy anything in the focus "
-            "category, ours included."
+            "are the least supported domain in the published literature; that record is "
+            "published on this site, and it applies to this programme exactly as it applies "
+            "to everyone else's. What you get is a structured session of a known length and "
+            "shape, and a full account of what it is made of."
         ),
         suited_to=(
             "A work block you have already decided to do. It is the wrong tool for making "

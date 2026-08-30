@@ -89,6 +89,12 @@ LEGACY_IDS = {
 }
 REQUIRED_CSP = {
     "default-src 'self'",
+    # Audio is not served from this origin. The site is static on Pages and the
+    # previews are on the media host, so every excerpt is a cross-origin load and
+    # `default-src 'self'` blocks it with nothing shown to the visitor. Required
+    # rather than optional: a page carrying a preview control and no media-src is
+    # a play button that cannot work.
+    "media-src 'self' https://app.fluctara.com",
     "script-src 'self'",
     "style-src 'self'",
     "connect-src 'none'",
@@ -125,6 +131,10 @@ BYTE_BUDGETS = {
     "css/main.css": 70_000,
     "css/landing.css": 40_000,
     "css/topic.css": 20_000,
+    # The preview player, lifted out of landing.css so an offer page can style
+    # the panel its own button opens without inheriting the landing page's
+    # identity. landing.css fell from 35,898 to 29,879 bytes in the move.
+    "css/preview.css": 12_000,
     "js/boot.js": 500,
     "js/main.js": 20_000,
     # Raised from 32,000 on 2026-08-30. The file carries no dead code — every
@@ -464,7 +474,7 @@ def validate_catalogue_page(
         if itemtypes["https://schema.org/Offer"] or parser.conversions.count("purchase-programme"):
             errors.append(f"{relative}: a build offer must not carry a purchase control")
         for needle, label in (
-            ("What this does not claim", "statement of what it does not claim"),
+            ("What this is", "statement of what the programme is and is not"),
             ("phase-table", "phase plan"),
             ("not what plays for the whole length", "note that the headline is the main phase"),
         ):

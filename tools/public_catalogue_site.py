@@ -37,7 +37,7 @@ from tools.public_offer_content import (
     OFFER_STATE_NOTICE,
     PHASE_SHAPE_PRINCIPLE,
 )
-from tools.public_site_shell import footer, navigation, page_head
+from tools.public_site_shell import footer, navigation, page_head, preview_dialog
 
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v2 -->"
 #: A build offer is not a product. The page says so in its own bytes so the
@@ -991,7 +991,7 @@ def render_offer_page(
     if preview is not None:
         trigger = (
             '<button type="button" class="btn btn-outline preview-trigger" '
-            f'data-preview-src="../../{escape(str(preview["file"]), quote=True)}" '
+            f'data-preview-src="{escape(str(preview["file"]), quote=True)}" '
             f'data-preview-title="{escape(name, quote=True)} &middot; 30-second excerpt" '
             f'data-preview-meta="Rendered at the parameters of the '
             f"{escape(str(preview['phase_name']), quote=True)} phase, which begins "
@@ -1009,7 +1009,7 @@ def render_offer_page(
         preview_note = "No preview has been rendered for this programme yet."
 
     return (
-        page_head(title, description, canonical, 2, marker=MARKER)
+        page_head(title, description, canonical, 2, marker=MARKER, preview_player=bool(trigger))
         + OFFER_PAGE_MARKER
         + navigation("/programmes/")
         + f"""<main id="main-content" class="route-main offer-main">
@@ -1025,11 +1025,15 @@ def render_offer_page(
 <section class="container"><h2>What this actually is</h2><p>{escape(copy.signal)}</p><p>{escape(BAND_NOTES[band])}</p></section>
 <section class="container offer-plan"><h2>The full phase plan</h2><p>{escape(copy.phase_plan)}</p>{render_phase_table(plan)}</section>
 <section class="container"><h2>Where the {carrier} Hz carrier comes from</h2><p><strong>{escape(carrier_note.tradition)}.</strong> {escape(carrier_note.account)}</p><p>{escape(carrier_note.standing)}</p><p>{escape(CARRIER_PRINCIPLE)}</p></section>
-<section class="container offer-refusal"><h2>What this does not claim</h2><p>{escape(copy.not_claimed)}</p></section>
+<section class="container offer-refusal"><h2>What this is</h2><p>{escape(copy.not_claimed)}</p></section>
 <section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}</p><p>{escape(OFFER_STATE_NOTICE)}</p></section>
 <section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a built session costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
 </main>
 """
+        # The panel the button opens. Without it the player's script returns on
+        # load and the control is inert, which is how all fifteen of these pages
+        # shipped a "Hear the main phase" button that did nothing.
+        + (preview_dialog() + "\n" if trigger else "")
         + footer(2)
     )
 
