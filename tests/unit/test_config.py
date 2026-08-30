@@ -21,6 +21,7 @@ from fluctara.config import (
     billing_db_path,
     claim_lifecycle_db_path,
     commerce_asset_root,
+    commerce_checkout_environment,
     commerce_checkout_return_url,
     commerce_checkout_success_url,
     commerce_delivery_asset_map,
@@ -62,6 +63,20 @@ def test_commerce_token_secret_is_dedicated_and_optional(
     monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "commerce-only-secret")
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "different-auth-secret")
     assert commerce_token_secret() == "commerce-only-secret"
+
+
+def test_commerce_checkout_environment_is_normalized_and_fail_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT", raising=False)
+    assert commerce_checkout_environment() == "sandbox"
+
+    monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT", "  PRODUCTION  ")
+    assert commerce_checkout_environment() == "production"
+
+    monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT", "live")
+    with pytest.raises(RuntimeError, match="must be 'sandbox' or 'production'"):
+        commerce_checkout_environment()
 
 
 def test_commerce_provider_and_customer_urls_are_centralized(
