@@ -115,6 +115,29 @@ def _last_rgb_frame(video: Path, width: int, height: int) -> np.ndarray:
     return np.frombuffer(result.stdout, dtype=np.uint8).reshape(height, width, 3)
 
 
+def _rgb_image(path: Path, width: int, height: int) -> np.ndarray:
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(path),
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "pipe:1",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return np.frombuffer(result.stdout, dtype=np.uint8).reshape(height, width, 3)
+
+
 def test_frame_renderer_preserves_background_signal_and_both_layouts() -> None:
     """Horizontal and vertical frames retain the mineral/cyan signal grammar."""
 
@@ -218,6 +241,10 @@ def test_real_app_capture_is_composited_into_each_trailer_layout(
         amber = np.asarray(AMBER, dtype=np.int16)
         distance = np.abs(final_frame.astype(np.int16) - amber)
         assert not np.any(np.all(distance[:, -2:, :] <= 48, axis=2))
+        static = next((package / "review").glob("*.png"))
+        static_frame = _rgb_image(static, profile.width, profile.height)
+        bright_or_cyan = np.max(static_frame[: profile.height // 3, -2:, :], axis=2) > 150
+        assert not np.any(bright_or_cyan)
 
 
 def test_app_builder_refuses_bad_commit_and_missing_capture(tmp_path: Path) -> None:

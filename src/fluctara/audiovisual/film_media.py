@@ -231,17 +231,19 @@ def write_png(
     font = escape_drawtext(str(FONT_PATH))
     text = escape_drawtext(title)
     status = escape_drawtext(profile.status_label)
+    status_size = max(5, min(profile.height // 30, profile.width // 30))
+    title_size = max(5, min(profile.height // 18, profile.width // 22))
     filter_value = ",".join(
         (
             f"scale={profile.width}:{profile.height}:flags=lanczos",
             (
                 f"drawtext=fontfile='{font}':text='{status}':"
-                f"fontcolor=0x00d4ff:fontsize={max(18, profile.height // 30)}:"
+                f"fontcolor=0x00d4ff:fontsize={status_size}:"
                 "x=w*0.06:y=h*0.08"
             ),
             (
                 f"drawtext=fontfile='{font}':text='{text}':"
-                f"fontcolor=0xe8eff0:fontsize={max(24, profile.height // 18)}:"
+                f"fontcolor=0xe8eff0:fontsize={title_size}:"
                 "x=w*0.06:y=h*0.15"
             ),
         )
