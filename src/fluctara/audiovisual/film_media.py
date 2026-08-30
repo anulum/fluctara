@@ -1,0 +1,381 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Channel film media transport
+"""PCM generation, lossless encoding, derivatives, probing and sensory scans."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from math import pi
+from pathlib import Path
+from typing import BinaryIO, Final, cast
+
+import numpy as np
+
+from fluctara.audio.synthesizer import stereo_to_wav_bytes
+from fluctara.audiovisual.film_manifest import VisualEnvelope
+from fluctara.audiovisual.film_timeline import FilmProfile
+from fluctara.audiovisual.film_visuals import (
+    FONT_PATH,
+    RgbFrame,
+    escape_drawtext,
+    render_mathematical_frame,
+    text_filters,
+)
+
+VISUAL_SCAN_WIDTH: Final = 160
+VISUAL_SCAN_HEIGHT: Final = 90
+MAXIMUM_MEAN_LUMA_STEP: Final = 0.08
+MAXIMUM_BRIGHT_AREA_STEP: Final = 0.10
+MAXIMUM_SATURATED_RED_SHARE: Final = 0.05
+
+
+class FilmRenderError(RuntimeError):
+    """A local render, encode, probe or sensory measurement that failed."""
+
+
+def soundtrack_wav(profile: FilmProfile, sample_rate: int = 48_000) -> bytes:
+    """Return a comfortable-level, dual-mono procedural PCM soundtrack."""
+
+    if sample_rate != 48_000:
+        raise FilmRenderError("channel film audio must remain at 48 kHz")
+    samples = int(round(profile.duration_s * sample_rate))
+    time = np.arange(samples, dtype=np.float64) / sample_rate
+    envelope = np.sin(np.pi * np.minimum(time / 3.0, 1.0)) ** 2
+    envelope *= np.sin(np.pi * np.minimum((profile.duration_s - time) / 3.0, 1.0)) ** 2
+    slow = 0.72 + 0.18 * np.sin(2.0 * pi * 0.035 * time)
+    mono = (
+        0.055 * np.sin(2.0 * pi * 110.0 * time)
+        + 0.032 * np.sin(2.0 * pi * 165.0 * time + 0.4)
+        + 0.018 * np.sin(2.0 * pi * 220.0 * time + 1.1)
+    )
+    signal = np.asarray(mono * envelope * slow, dtype=np.float32)
+    return stereo_to_wav_bytes(signal, signal, sample_rate, 24)
+
+
+def _run(command: list[str], *, input_bytes: bytes | None = None) -> None:
+    try:
+        subprocess.run(command, input=input_bytes, check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        detail = ""
+        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            detail = exc.stderr.decode("utf-8", errors="replace").strip()
+        raise FilmRenderError(detail or f"command failed: {command[0]}") from exc
+
+
+def encode_base_visual(profile: FilmProfile, destination: Path, ffmpeg: str) -> None:
+    """Stream deterministic RGB frames into a lossless FFV1 intermediate."""
+
+    command = [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "rgb24",
+        "-video_size",
+        f"{profile.width}x{profile.height}",
+        "-framerate",
+        str(profile.frame_rate),
+        "-i",
+        "pipe:0",
+        "-an",
+        "-c:v",
+        "ffv1",
+        "-level",
+        "3",
+        "-g",
+        "1",
+        "-slicecrc",
+        "1",
+        "-pix_fmt",
+        "yuv444p",
+        str(destination),
+    ]
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as exc:
+        raise FilmRenderError(f"could not start {ffmpeg}") from exc
+    raw_input = cast(BinaryIO, process.stdin)
+    try:
+        for frame_index in range(profile.frame_count):
+            raw_input.write(render_mathematical_frame(profile, frame_index).tobytes())
+        raw_input.close()
+        stderr = process.stderr.read() if process.stderr is not None else b""
+        return_code = process.wait()
+    except BrokenPipeError as exc:
+        process.kill()
+        raise FilmRenderError("ffmpeg stopped while receiving frames") from exc
+    if return_code != 0:
+        raise FilmRenderError(stderr.decode("utf-8", errors="replace").strip())
+
+
+def mux_master(
+    profile: FilmProfile,
+    base_video: Path,
+    audio: Path,
+    destination: Path,
+    ffmpeg: str,
+    capture: Path | None,
+) -> None:
+    """Combine the lossless visual, audio and optional real app capture."""
+
+    command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(base_video)]
+    capture_index: int | None = None
+    if capture is not None:
+        command.extend(("-stream_loop", "-1", "-i", str(capture)))
+        capture_index = 1
+    audio_index = 2 if capture_index is not None else 1
+    command.extend(("-i", str(audio)))
+    labels = text_filters(profile)
+    if capture_index is None:
+        command.extend(("-vf", labels, "-map", "0:v:0"))
+    else:
+        app_width = int(profile.width * (0.82 if not profile.vertical else 0.88)) & ~1
+        app_height = int(profile.height * (0.66 if not profile.vertical else 0.34)) & ~1
+        filter_graph = (
+            f"[{capture_index}:v]scale={app_width}:{app_height}:"
+            "force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,"
+            f"pad={app_width}:{app_height}:(ow-iw)/2:(oh-ih)/2:color=0x071018,"
+            f"trim=duration={profile.duration_s:.3f},setpts=PTS-STARTPTS[app];"
+            "[0:v][app]overlay=x=(W-w)/2:y=(H-h)/2:enable='between(t,6,28)',"
+            f"{labels}[video]"
+        )
+        command.extend(("-filter_complex", filter_graph, "-map", "[video]"))
+    command.extend(
+        (
+            "-map",
+            f"{audio_index}:a:0",
+            "-t",
+            f"{profile.duration_s:.3f}",
+            "-c:v",
+            "ffv1",
+            "-level",
+            "3",
+            "-g",
+            "1",
+            "-slicecrc",
+            "1",
+            "-pix_fmt",
+            "yuv444p",
+            "-c:a",
+            "flac",
+            "-ar",
+            "48000",
+            str(destination),
+        )
+    )
+    _run(command)
+
+
+def encode_platform_derivative(master: Path, destination: Path, ffmpeg: str = "ffmpeg") -> None:
+    """Encode a progressive BT.709 H.264/AAC fast-start upload derivative."""
+
+    _run(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(master),
+            "-c:v",
+            "libx264",
+            "-profile:v",
+            "high",
+            "-pix_fmt",
+            "yuv420p",
+            "-preset",
+            "slow",
+            "-crf",
+            "18",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-colorspace",
+            "bt709",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "320k",
+            "-ar",
+            "48000",
+            "-movflags",
+            "+faststart",
+            str(destination),
+        ]
+    )
+
+
+def write_png(
+    profile: FilmProfile,
+    frame: RgbFrame,
+    destination: Path,
+    title: str,
+    ffmpeg: str,
+) -> None:
+    """Write one labelled RGB frame as a lossless PNG."""
+
+    font = escape_drawtext(str(FONT_PATH))
+    text = escape_drawtext(title)
+    status = escape_drawtext(profile.status_label)
+    filter_value = ",".join(
+        (
+            f"scale={profile.width}:{profile.height}:flags=lanczos",
+            (
+                f"drawtext=fontfile='{font}':text='{status}':"
+                f"fontcolor=0x00d4ff:fontsize={max(18, profile.height // 30)}:"
+                "x=w*0.06:y=h*0.08"
+            ),
+            (
+                f"drawtext=fontfile='{font}':text='{text}':"
+                f"fontcolor=0xe8eff0:fontsize={max(24, profile.height // 18)}:"
+                "x=w*0.06:y=h*0.15"
+            ),
+        )
+    )
+    _run(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            "rgb24",
+            "-video_size",
+            f"{profile.width}x{profile.height}",
+            "-i",
+            "pipe:0",
+            "-frames:v",
+            "1",
+            "-vf",
+            filter_value,
+            str(destination),
+        ],
+        input_bytes=frame.tobytes(),
+    )
+
+
+def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
+    """Measure conservative frame-to-frame brightness and red-area bounds."""
+
+    command = [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(video),
+        "-vf",
+        f"scale={VISUAL_SCAN_WIDTH}:{VISUAL_SCAN_HEIGHT}:flags=area",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "pipe:1",
+    ]
+    try:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as exc:
+        raise FilmRenderError(f"could not start {ffmpeg}") from exc
+    raw_output = cast(BinaryIO, process.stdout)
+    frame_bytes = VISUAL_SCAN_WIDTH * VISUAL_SCAN_HEIGHT * 3
+    previous_mean: float | None = None
+    previous_bright: float | None = None
+    maximum_mean_step = 0.0
+    maximum_bright_step = 0.0
+    maximum_red_share = 0.0
+    frames = 0
+    while True:
+        raw = raw_output.read(frame_bytes)
+        if not raw:
+            break
+        if len(raw) != frame_bytes:
+            process.kill()
+            raise FilmRenderError("ffmpeg returned a partial visual-scan frame")
+        rgb = np.frombuffer(raw, dtype=np.uint8).reshape(VISUAL_SCAN_HEIGHT, VISUAL_SCAN_WIDTH, 3)
+        floating = rgb.astype(np.float32) / 255.0
+        luma = 0.2126 * floating[:, :, 0] + 0.7152 * floating[:, :, 1] + 0.0722 * floating[:, :, 2]
+        mean_luma = float(np.mean(luma))
+        bright_share = float(np.mean(luma >= 0.80))
+        red_share = float(
+            np.mean(
+                (floating[:, :, 0] >= 0.80)
+                & (floating[:, :, 0] >= floating[:, :, 1] * 1.5)
+                & (floating[:, :, 0] >= floating[:, :, 2] * 1.5)
+            )
+        )
+        if previous_mean is not None and previous_bright is not None:
+            maximum_mean_step = max(maximum_mean_step, abs(mean_luma - previous_mean))
+            maximum_bright_step = max(maximum_bright_step, abs(bright_share - previous_bright))
+        previous_mean = mean_luma
+        previous_bright = bright_share
+        maximum_red_share = max(maximum_red_share, red_share)
+        frames += 1
+    stderr = process.stderr.read() if process.stderr is not None else b""
+    return_code = process.wait()
+    if return_code != 0:
+        raise FilmRenderError(stderr.decode("utf-8", errors="replace").strip())
+    if frames == 0:
+        raise FilmRenderError("visual-envelope scan decoded no frames")
+    passed = (
+        maximum_mean_step <= MAXIMUM_MEAN_LUMA_STEP
+        and maximum_bright_step <= MAXIMUM_BRIGHT_AREA_STEP
+        and maximum_red_share <= MAXIMUM_SATURATED_RED_SHARE
+    )
+    return VisualEnvelope(
+        frames_scanned=frames,
+        maximum_mean_luma_step=maximum_mean_step,
+        maximum_bright_area_step=maximum_bright_step,
+        maximum_saturated_red_share=maximum_red_share,
+        passed=passed,
+    )
+
+
+def enforce_visual_envelope(envelope: VisualEnvelope) -> None:
+    """Fail closed when a measured derivative exceeds the channel envelope."""
+
+    if not envelope.passed:
+        raise FilmRenderError("film derivative exceeds the declared visual envelope")
+
+
+def probe_media(path: Path, ffprobe: str = "ffprobe") -> dict[str, object]:
+    """Return ffprobe JSON for one exact master or derivative."""
+
+    try:
+        result = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-show_streams",
+                "-show_format",
+                "-of",
+                "json",
+                str(path),
+            ],
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise FilmRenderError(f"ffprobe failed for {path}") from exc
+    try:
+        decoded = cast(object, json.loads(result.stdout.decode("utf-8")))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise FilmRenderError("ffprobe did not return valid JSON") from exc
+    if not isinstance(decoded, dict):
+        raise FilmRenderError("ffprobe did not return an object")
+    return cast(dict[str, object], decoded)
