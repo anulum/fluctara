@@ -343,20 +343,38 @@ def test_the_hand_authored_landing_panel_matches_the_generated_one() -> None:
 
 # --- honest, and not arguing the reader out of the purchase -------------------
 
-#: Sentences that send a reader away rather than telling them something true.
+#: Phrasings that talk a reader out of the thing the page exists to offer.
 #:
-#: The boundaries on these pages are load-bearing and none of them is softened.
-#: What is removed is the stance: a refusal states what the thing is not, and
-#: stops there. It does not advise against buying, rank the reader's alternatives,
-#: or send them off to read something else first. "It will not put you to sleep"
-#: also claimed more than we can know — in the negative direction, which is still
-#: a claim.
+#: Every boundary on these pages is load-bearing and none of them is softened —
+#: the medical refusals, the evidence record, the names called names. What is
+#: removed is the *stance*. A refusal says what the thing is not and stops; it
+#: does not advise against the purchase, defer it, send the reader to a different
+#: programme first, or treat selling as something to apologise for.
+#:
+#: Four kinds were found across the fifteen offers, and all four are regressions
+#: waiting to happen because each one felt like honesty when it was written.
 SELF_DEFEATING = (
+    # Advising against the purchase outright.
     r"we would rather you",
     r"than bought this",
-    r"before you buy",
-    r"it will not put you",
+    r"rather than buying",
+    r"than sell it to you",
     r"do not buy",
+    r"not the thing to reach for",
+    # Sending the reader somewhere else before letting them buy this.
+    r"before you buy",
+    r"most want you to read",
+    r"try the \w+ session first",
+    r"start with the \w+[- ]minute session",
+    r"good second programme",
+    # Claiming, in the negative direction, more than we can know.
+    r"it will not put you",
+    r"not something we can affect",
+    # Withholding, or apologising for our own evidence with a double negative.
+    r"tell you in advance",
+    r"least thin",
+    r"the wrong tool",
+    r"the honest way to buy",
 )
 
 
@@ -375,3 +393,36 @@ def test_the_sleep_programme_still_points_at_a_clinician() -> None:
     refusal = OFFER_COPY["deep-sleep-induction"].not_claimed.lower()
     assert "not a treatment for insomnia" in refusal
     assert "clinician" in refusal
+
+
+def test_the_shared_statements_are_not_self_defeating_either() -> None:
+    """The band notes and the offer notice appear on every page, so they carry
+    further than any single programme's copy does."""
+
+    from tools.public_offer_content import (
+        BAND_NOTES,
+        CARRIER_PRINCIPLE,
+        OFFER_STATE_NOTICE,
+        PHASE_SHAPE_PRINCIPLE,
+    )
+
+    shared = [CARRIER_PRINCIPLE, PHASE_SHAPE_PRINCIPLE, OFFER_STATE_NOTICE, *BAND_NOTES.values()]
+    for statement in shared:
+        for phrase in SELF_DEFEATING:
+            assert not re.search(phrase, statement.lower()), f"{phrase!r} in {statement[:60]!r}"
+
+
+@pytest.mark.parametrize("slug", sorted(OFFER_COPY))
+def test_every_programme_says_what_it_is_and_not_only_what_it_is_not(slug: str) -> None:
+    """A refusal that never turns the corner leaves the page with no offer in it.
+
+    Each ``not_claimed`` states a boundary — that is its job. It also has to say
+    what the reader would actually be getting, or the page ends on the absence.
+    """
+
+    refusal = OFFER_COPY[slug].not_claimed
+    negations = re.compile(r"\b(not|no|nothing|never|neither|nor|none)\b")
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?]) ", refusal) if part.strip()]
+    assert len(sentences) >= 2, f"{slug}: a refusal with one sentence cannot also affirm"
+    affirmative = [part for part in sentences if not negations.search(part.lower())]
+    assert affirmative, f"{slug}: every sentence in the refusal is a negation"
