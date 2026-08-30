@@ -177,3 +177,78 @@ def test_every_programme_opens_in_alpha_as_the_shared_note_claims() -> None:
 
     for slug, plan in phase_plans().items():
         assert plan["phases"][0]["band"] == "alpha", f"{slug} does not open in alpha"
+
+
+# --- the line a 1996 consent order drew, and this copy stays behind ------------
+
+#: Language about what the *brain* does, as opposed to what the *audio* does.
+#: The distinction is not stylistic. A consent order against a light-and-sound
+#: entrainment maker charged, among other claims, that a device "coaxes your
+#: brain into an Alpha/Theta pattern (brainwaves in the 4-10 Hz range)" and
+#: found it unsubstantiated, with consumer refunds ordered. A separate
+#: advertising ruling rejected an EEG trial as support for an outcome claim
+#: because it showed only transient change in undiagnosed participants with no
+#: long-term outcome. Stating the beat a phase runs at is a fact about a
+#: waveform; stating what it does to a listener is a claim needing evidence
+#: this field does not have.
+BRAIN_STATE_LANGUAGE = re.compile(
+    r"\b(your brain|the brain|brainwaves?|entrain\w*|coax\w*|"
+    r"synchronis\w+ your|tunes? your|shifts? you into|puts? you into|"
+    r"induces? (?:a )?(?:state|alpha|theta|delta|gamma)|"
+    r"(?:alpha|theta|delta|gamma) state)\b",
+    re.IGNORECASE,
+)
+
+#: Outcome verbs. Permitted only where they are being refused.
+OUTCOME_LANGUAGE = re.compile(
+    r"\b(treats?|cures?|heals?|relieves?|"
+    r"improves? (?:iq|immune|memory|cognition)|increases? (?:iq|focus))\b",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize("slug", sorted(OFFER_COPY))
+def test_no_programme_says_what_it_does_to_a_brain(slug: str) -> None:
+    """Every number in this copy describes a waveform, never a listener."""
+
+    copy = OFFER_COPY[slug]
+    for field_name in ("lede", "signal", "phase_plan", "suited_to"):
+        text = getattr(copy, field_name)
+        found = BRAIN_STATE_LANGUAGE.search(text)
+        assert found is None, f"{slug}.{field_name} claims a brain state: {found.group(0)!r}"
+
+
+@pytest.mark.parametrize("slug", sorted(OFFER_COPY))
+def test_an_outcome_verb_appears_only_where_it_is_being_refused(slug: str) -> None:
+    """``does not diagnose, treat, cure or prevent`` is the permitted use."""
+
+    copy = OFFER_COPY[slug]
+    for field_name in ("lede", "signal", "phase_plan", "suited_to"):
+        found = OUTCOME_LANGUAGE.search(getattr(copy, field_name))
+        assert found is None, f"{slug}.{field_name} claims an outcome: {found.group(0)!r}"
+
+    refusal = copy.not_claimed
+    for match in OUTCOME_LANGUAGE.finditer(refusal):
+        preceding = refusal[max(0, match.start() - 40) : match.start()].lower()
+        assert "not" in preceding or "never" in preceding, (
+            f"{slug}.not_claimed uses {match.group(0)!r} without refusing it"
+        )
+
+
+def test_the_shared_notes_only_name_brainwave_language_to_disown_it() -> None:
+    """The alpha note mentions the category by the name people use for it, and
+    says in the same breath that it carries the most overstatement. That is the
+    only place the word may appear."""
+
+    for band, note in BAND_NOTES.items():
+        for match in BRAIN_STATE_LANGUAGE.finditer(note):
+            window = note[match.start() : match.start() + 200].lower()
+            assert "overstate" in window or "not" in window, (
+                f"BAND_NOTES[{band}] uses {match.group(0)!r} without qualifying it"
+            )
+
+
+def test_the_carrier_and_phase_principles_stay_on_the_waveform() -> None:
+    for name, block in (("carrier", CARRIER_PRINCIPLE), ("phase shape", PHASE_SHAPE_PRINCIPLE)):
+        assert BRAIN_STATE_LANGUAGE.search(block) is None, name
+        assert OUTCOME_LANGUAGE.search(block) is None, name
