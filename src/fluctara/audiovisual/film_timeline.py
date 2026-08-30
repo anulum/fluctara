@@ -74,6 +74,11 @@ class FilmProfile:
             raise TimelineError("the vertical flag must match the frame orientation")
         if any(cue.end_s > self.duration_s for cue in self.captions):
             raise TimelineError("a caption cannot extend beyond the film")
+        if any(
+            current.end_s > following.start_s
+            for current, following in zip(self.captions, self.captions[1:], strict=False)
+        ):
+            raise TimelineError("captions must be chronological and non-overlapping")
 
     @property
     def frame_count(self) -> int:
@@ -92,10 +97,15 @@ class OscillatorFrame:
     coherence_control: float
 
 
-def _cue(start_s: float, end_s: float, text: str, duration_s: float) -> CaptionCue:
-    end = min(end_s, duration_s)
-    start = min(start_s, max(0.0, end - 0.25))
-    return CaptionCue(start, end, text)
+def _cue(
+    start_s: float,
+    end_s: float,
+    text: str,
+    duration_s: float,
+    source_duration_s: float,
+) -> CaptionCue:
+    scale = duration_s / source_duration_s
+    return CaptionCue(start_s * scale, end_s * scale, text)
 
 
 def four_oscillator_profile(
@@ -110,18 +120,26 @@ def four_oscillator_profile(
     if duration_s < 2.0:
         raise TimelineError("the oscillator film needs at least two seconds")
     cues = (
-        _cue(0.0, 8.0, "[Soft generated tone] Four oscillators, one order parameter.", duration_s),
+        _cue(
+            0.0,
+            8.0,
+            "[Soft generated tone] Four oscillators, one order parameter.",
+            duration_s,
+            180.0,
+        ),
         _cue(
             8.0,
             28.0,
             "R is the magnitude of the mean phase vector. It ranges from zero to one.",
             duration_s,
+            180.0,
         ),
         _cue(
             28.0,
             70.0,
             "Separated phases point in different directions, so their vectors largely cancel.",
             duration_s,
+            180.0,
         ),
         _cue(
             70.0,
@@ -129,18 +147,21 @@ def four_oscillator_profile(
             "The illustrative control moves the four phases toward one another. "
             "R is recomputed from the phases in every frame.",
             duration_s,
+            180.0,
         ),
         _cue(
             145.0,
             174.0,
             "When the phase vectors align, their mean has a larger magnitude.",
             duration_s,
+            180.0,
         ),
         _cue(
             174.0,
             180.0,
             "This is a mathematical illustration, not EEG and not a brain measurement.",
             duration_s,
+            180.0,
         ),
     )
     return FilmProfile(
@@ -173,6 +194,7 @@ def app_trailer_profile(
             6.0,
             "[Soft generated tone] Fluctara makes a signal inspectable.",
             resolved_duration,
+            60.0,
         ),
         _cue(
             6.0,
@@ -180,24 +202,28 @@ def app_trailer_profile(
             "Choose a session, inspect its phases and declared limits, "
             "then run it in the application.",
             resolved_duration,
+            60.0,
         ),
         _cue(
             28.0,
             43.0,
             "Mathematical and computational forms show how parameters become visible structure.",
             resolved_duration,
+            60.0,
         ),
         _cue(
             43.0,
             54.0,
             "Prebuilt programmes are the simpler supplementary path, not the main product.",
             resolved_duration,
+            60.0,
         ),
         _cue(
             54.0,
             60.0,
             "Open the application. Inspect the evidence. Keep the boundary visible.",
             resolved_duration,
+            60.0,
         ),
     )
     return FilmProfile(

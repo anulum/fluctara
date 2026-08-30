@@ -51,6 +51,7 @@ def test_profile_refuses_invalid_identity_timing_and_orientation() -> None:
         {"duration_s": 0.0},
         {"vertical": True},
         {"captions": (CaptionCue(0.0, 3.0, "late"),)},
+        {"captions": (CaptionCue(0.0, 1.5, "first"), CaptionCue(1.0, 2.0, "overlap"))},
     )
     for override in invalid_overrides:
         with pytest.raises(TimelineError):
@@ -75,6 +76,11 @@ def test_public_profiles_have_exact_shapes_durations_and_labels() -> None:
     assert (short.width, short.height, short.duration_s) == (1080, 1920, 45.0)
     assert film.status_label == "MATHEMATICAL ILLUSTRATION"
     assert trailer.status_label == "APPLICATION DEMONSTRATION"
+    for profile in (film, trailer, short):
+        assert all(
+            current.end_s <= following.start_s
+            for current, following in zip(profile.captions, profile.captions[1:], strict=False)
+        )
 
 
 def test_profiles_refuse_sub_two_second_renders() -> None:
