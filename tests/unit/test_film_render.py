@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -175,6 +176,17 @@ def test_soundtrack_is_48_khz_dual_mono_with_headroom() -> None:
         soundtrack_wav(profile, sample_rate=44_100)
 
 
+#: The three tests below drive a real encoder. The rest of this module tests the
+#: pure construction and the refusals — including the one for a missing binary —
+#: so a module-level skip would silently stop exercising the error path this
+#: module exists to prove. CI runners carry no ffmpeg, which is why these must
+#: skip rather than fail: an absent tool is not a defect in the code under test.
+needs_ffmpeg = pytest.mark.skipif(
+    shutil.which("ffmpeg") is None, reason="ffmpeg is required to render a film"
+)
+
+
+@needs_ffmpeg
 def test_real_oscillator_build_verifies_every_asset_and_media_stream(
     tmp_path: Path,
 ) -> None:
@@ -208,6 +220,7 @@ def test_real_oscillator_build_verifies_every_asset_and_media_stream(
         )
 
 
+@needs_ffmpeg
 @pytest.mark.parametrize("vertical", [False, True])
 def test_real_app_capture_is_composited_into_each_trailer_layout(
     tmp_path: Path,

@@ -10,11 +10,22 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from fluctara.audiovisual.film_manifest import verify_film_manifest
+
+#: The CLI this exercises shells out to a real encoder end to end, and CI
+#: runners carry no ffmpeg. Skipping is the established convention here — the
+#: preview and release builders' tests do the same — because a missing external
+#: tool is a fact about the runner, not a defect in the code being tested.
+pytestmark = pytest.mark.skipif(
+    shutil.which("ffmpeg") is None, reason="ffmpeg is required to build a film"
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "tools" / "build_channel_films.py"
