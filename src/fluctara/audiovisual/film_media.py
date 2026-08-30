@@ -46,8 +46,10 @@ def soundtrack_wav(profile: FilmProfile, sample_rate: int = 48_000) -> bytes:
         raise FilmRenderError("channel film audio must remain at 48 kHz")
     samples = int(round(profile.duration_s * sample_rate))
     time = np.arange(samples, dtype=np.float64) / sample_rate
-    envelope = np.sin(np.pi * np.minimum(time / 3.0, 1.0)) ** 2
-    envelope *= np.sin(np.pi * np.minimum((profile.duration_s - time) / 3.0, 1.0)) ** 2
+    envelope = np.sin(0.5 * np.pi * np.minimum(time / 3.0, 1.0)) ** 2
+    envelope *= (
+        np.sin(0.5 * np.pi * np.minimum((profile.duration_s - time) / 3.0, 1.0)) ** 2
+    )
     slow = 0.72 + 0.18 * np.sin(2.0 * pi * 0.035 * time)
     mono = (
         0.055 * np.sin(2.0 * pi * 110.0 * time)

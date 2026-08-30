@@ -133,13 +133,21 @@ def test_frame_renderer_preserves_background_signal_and_both_layouts() -> None:
 def test_soundtrack_is_48_khz_dual_mono_with_headroom() -> None:
     """The owned procedural soundtrack has no hidden channel-only information."""
 
-    profile = _oscillator_profile()
+    profile = four_oscillator_profile(
+        width=160,
+        height=90,
+        frame_rate=24,
+        duration_s=8.0,
+    )
     wav = soundtrack_wav(profile)
     samples, info = decode_wav(wav)
     assert info["sample_rate"] == 48_000
-    assert samples.shape == (96_000, 2)
+    assert samples.shape == (384_000, 2)
     assert np.array_equal(samples[:, 0], samples[:, 1])
-    assert float(np.max(np.abs(samples))) < 0.2
+    peak = float(np.max(np.abs(samples)))
+    sustained_rms = float(np.sqrt(np.mean(samples[144_000:240_000] ** 2)))
+    assert 0.02 < peak < 0.2
+    assert sustained_rms > 0.01
     with pytest.raises(FilmRenderError):
         soundtrack_wav(profile, sample_rate=44_100)
 
