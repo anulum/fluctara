@@ -101,6 +101,13 @@ REQUIRED_CSP = {
     "object-src 'none'",
     "base-uri 'self'",
 }
+#: A page still carrying one of these was never finished. The generator already
+#: refuses to write one, so this is the backstop for a page written by hand or
+#: pasted in: a published seller name, registered address or governing law that
+#: is a placeholder is worse than an absent page, because a buyer reads it as a
+#: statement.
+OWNER_PLACEHOLDER = "[[OWNER:"
+
 STALE_OR_UNSAFE_COPY = {
     "verified by real-time eeg",
     "clinical protocols",
@@ -303,6 +310,10 @@ def validate_strict_page(
     if parser.inline_handlers:
         errors.append(f"{relative}: inline event handlers are forbidden: {parser.inline_handlers}")
     csp_directives = {directive.strip() for directive in parser.csp.split(";") if directive.strip()}
+    if OWNER_PLACEHOLDER in html:
+        errors.append(
+            f"{relative}: published with an unresolved owner placeholder — a draft reached the site"
+        )
     missing_csp = sorted(REQUIRED_CSP - csp_directives)
     if missing_csp:
         errors.append(f"{relative}: missing CSP directives: {', '.join(missing_csp)}")

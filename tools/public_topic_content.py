@@ -1123,37 +1123,40 @@ LICENCE = TopicPage(
                 "and every scheme that has been tried broke playback for the people who paid "
                 "rather than for the people who did not.",
                 "So the licence is a permission, not a mechanism. What sits behind it is "
-                "three things we can actually do: state the boundary exactly, write it inside "
-                "the file so it is still legible years after the page that sold it, and make "
-                "each delivered copy tell us which order it came from. Together those turn an "
-                "upload from something anonymous into something traceable, which is the "
-                "honest limit of what a downloadable file allows.",
+                "two things we can actually do: state the boundary exactly, and write it "
+                "inside the file so it is still legible years after the page that sold it. "
+                "There is no third thing. We do not mark copies individually, so an uploaded "
+                "file cannot be traced back to whoever bought it — we would rather say that "
+                "than imply a capability we chose not to build.",
             ),
         ),
         Section(
-            heading="Every copy carries its own reference",
+            heading="Your copy is identical to everybody else's",
             paragraphs=(
-                "A file issued to you carries a short reference in its metadata, alongside "
-                "the parameters it was built from and the licence it was sold under. The "
-                "reference identifies the copy. It does not identify you: it is not your "
-                "name, your address or anything derived from them, and it is matched to an "
-                "order only in our own records.",
-                "That is deliberate, and it protects you rather than us. Metadata travels "
-                "with a file, so anything written there would become public the moment the "
-                "file was posted anywhere. Putting a buyer's address in it would be a "
-                "disclosure we had caused, so the field refuses one.",
+                "The file you download is byte for byte the file every other buyer of the "
+                "same session downloads. It carries what it was built from — the programme, "
+                "the beat and carrier, the length, the digest of the build, and the licence "
+                "with its version — and nothing that distinguishes your copy from anyone "
+                "else's.",
+                "That was a decision rather than an omission. Marking each copy would let us "
+                "trace a leaked file back to an order, and it would mean the file carried "
+                "something about you into every place it was ever posted. Metadata travels "
+                "with a file. We would rather not be able to trace an upload than build a "
+                "product that quietly tags the person who paid for it.",
+                "It has a second consequence worth stating: because every copy is the same "
+                "file, it is stored once and addressed by its digest. You can check that what "
+                "you received is what was published, and so can anybody else.",
             ),
             rows=(
                 Row(
                     "In the file",
                     "The programme, the beat and carrier, the length, the digest of the build "
-                    "that produced it, the licence and its version, and an opaque copy "
-                    "reference.",
+                    "that produced it, and the licence with its version.",
                 ),
                 Row(
                     "Not in the file",
-                    "Your name, your email address, your payment details, your country, and "
-                    "the time you bought it.",
+                    "Your name, your email address, your payment details, your country, the "
+                    "time you bought it, and any reference that would single out your copy.",
                 ),
             ),
         ),
@@ -1207,6 +1210,317 @@ LICENCE = TopicPage(
 )
 
 
+#: Marker for a fact only the owner holds. The site gate refuses to publish any
+#: page still containing one, so a draft cannot reach the web by being forgotten.
+OWNER_PLACEHOLDER = "[[OWNER:"
+
+#: Versions the purchase form posts. The checkout requires all three and matches
+#: its field set exactly, so a version here must name a document that exists.
+TERMS_VERSION = "2026-08-30-draft"
+STATUTORY_RIGHTS_NOTICE_VERSION = "2026-08-30-draft"
+
+
+TERMS = TopicPage(
+    slug="terms",
+    title="Terms of Sale — Fluctara",
+    description=(
+        "What you are buying, who you are buying it from, how it is delivered, what it "
+        "costs, and what happens if something is wrong."
+    ),
+    heading="Terms of sale",
+    lede=(
+        "These terms cover buying an audio session from this site. They are written to be "
+        "read rather than clicked past, so they are short and they say the awkward parts "
+        "out loud. They do not reduce any right the law gives you as a consumer, and where "
+        "they appear to, the law wins."
+    ),
+    sections=(
+        Section(
+            heading="Who you are buying from",
+            paragraphs=(
+                "Fluctara is developed within the Anulum Institute. The person responsible "
+                "for what it publishes is named on the about page, and the same address "
+                "reaches a human for anything on this page.",
+            ),
+            rows=(
+                Row("Seller", "[[OWNER: registered legal name and form]]"),
+                Row("Registered address", "[[OWNER: registered address]]"),
+                Row("Registration number", "[[OWNER: company or trade registration number]]"),
+                Row(
+                    "VAT",
+                    "[[OWNER: VAT number, or a statement that the seller is not VAT registered]]",
+                ),
+                Row("Contact", "protoscience@anulum.li"),
+            ),
+        ),
+        Section(
+            heading="What you are buying",
+            paragraphs=(
+                "A licence to one audio session, and the files that carry it. Not a "
+                "subscription, not a service, and not access to something that could later "
+                "be taken away: once a file is on your machine it is yours to keep under "
+                "the file licence, and that stays true if this site closes.",
+                "Each purchase delivers the same session in three formats — WAV, FLAC and "
+                "MP3 — at one price. They are three containers around one master, not three "
+                "editions, and buying is not a choice between them.",
+            ),
+            bullets=(
+                "What the licence lets you do, and what it does not, is set out in full on "
+                "the file licence page.",
+                "A programme listed as ready-made is rendered before you buy it and "
+                "downloads immediately.",
+                "A session built to order is generated after payment, so it arrives when the "
+                "render finishes rather than at once.",
+            ),
+        ),
+        Section(
+            heading="Price and tax",
+            paragraphs=(
+                "Prices are published on the pricing page and depend on two things only: "
+                "how long the session runs and whether video is included. The same session "
+                "costs the same for everyone, and no price depends on who is asking.",
+                "Value-added tax is calculated at checkout against the country you are "
+                "buying from, so the amount you pay may differ from the amount shown on the "
+                "pricing page. The total is shown before you confirm, and the invoice comes "
+                "from whoever is the seller of record for the transaction.",
+            ),
+            rows=(
+                Row("Currency", "Euro"),
+                Row(
+                    "Tax",
+                    "[[OWNER: confirm who is the seller of record for tax — the payment provider, or the seller named above]]",
+                ),
+            ),
+        ),
+        Section(
+            heading="Payment",
+            paragraphs=(
+                "Payment is taken by our payment provider on a page they host. We never see "
+                "your card details and never hold them; what reaches us is that a payment "
+                "succeeded, for which session, and an email address to deliver it to.",
+                "If a payment fails, nothing is charged and nothing is delivered. You can "
+                "try again without anything being held against the attempt.",
+            ),
+            rows=(
+                Row("Provider", "Polar"),
+                Row(
+                    "What we receive",
+                    "The fact of payment, the session bought, and your email address",
+                ),
+                Row(
+                    "What we never receive",
+                    "Card numbers, bank details, or anything that could be used to charge you",
+                ),
+            ),
+        ),
+        Section(
+            heading="Delivery",
+            paragraphs=(
+                "Delivery is a download rather than a shipment. After payment you get a "
+                "link by email; it opens a page listing the files your purchase covers, and "
+                "each can be downloaded and re-downloaded.",
+                "Downloads resume if a connection drops, and every file is checked against "
+                "the digest recorded when it was made before a byte is sent — so a corrupted "
+                "or substituted file is not delivered at all rather than delivered quietly.",
+            ),
+            rows=(
+                Row("How it arrives", "A link by email to the address given at checkout"),
+                Row(
+                    "When",
+                    "Immediately for a ready-made session; after the render for one built to order",
+                ),
+                Row(
+                    "Download window",
+                    "[[OWNER: how long the link stays valid, and whether re-download is unlimited within it]]",
+                ),
+                Row(
+                    "If the link expires",
+                    "Write to the contact address and it will be reissued to the same email",
+                ),
+            ),
+        ),
+        Section(
+            heading="Your right to change your mind",
+            paragraphs=(
+                "For most things bought at a distance you have fourteen days to withdraw "
+                "without giving a reason. Digital content delivered immediately is the "
+                "exception, and buying here asks you to accept that exception before you "
+                "pay. The statutory rights notice explains exactly what you are giving up "
+                "and what you keep, and it is worth reading before you buy rather than "
+                "after.",
+                "Everything you keep — the right to a file that works, matches its "
+                "description, and is what was advertised — is unaffected by anything on this "
+                "page.",
+            ),
+        ),
+        Section(
+            heading="If something is wrong",
+            paragraphs=(
+                "Write to the contact address and say what happened. A file that will not "
+                "play, does not match what the page described, or never arrived is our "
+                "problem to fix, and the fix is a working file or your money back.",
+                "We would rather hear about it than have you assume it is not worth "
+                "mentioning. There is no form to fill in.",
+            ),
+            rows=(
+                Row("Wrong or faulty file", "Replaced, or refunded if it cannot be put right"),
+                Row("Never delivered", "Delivered, or refunded"),
+                Row(
+                    "Bought the wrong session",
+                    "[[OWNER: goodwill policy — whether an unplayed purchase can be exchanged or refunded, and within what period]]",
+                ),
+            ),
+        ),
+        Section(
+            heading="When access can end",
+            paragraphs=(
+                "A file already downloaded stays yours; nothing here reaches onto your "
+                "machine. What can end is the download link and any further purchase, and "
+                "that happens only where the file licence has been broken — uploading a "
+                "purchased session, passing it on, or reselling it.",
+                "That ends a permission you were given. It does not entitle anyone to a "
+                "refund of a purchase already completed, and it is the only circumstance in "
+                "which we would do it.",
+            ),
+        ),
+        Section(
+            heading="Law, complaints, and these terms changing",
+            paragraphs=(
+                "If a complaint is not resolved by writing to us, you may take it to the "
+                "consumer authority or the courts of the country you live in; buying from a "
+                "trader in another country does not move that.",
+                "These terms carry a version, and the version you agreed to is the one "
+                "recorded with your purchase. Changing them later does not change what was "
+                "agreed when you bought.",
+            ),
+            rows=(
+                Row(
+                    "Governing law",
+                    "[[OWNER: governing law, stated so it cannot deprive a consumer of their home protections]]",
+                ),
+                Row("Version", TERMS_VERSION),
+            ),
+        ),
+    ),
+    boundary=(
+        "Nothing on this page is legal advice, and nothing on it reduces a statutory "
+        "consumer right. Fluctara is not a medical device and does not diagnose, treat, "
+        "cure or prevent any condition; buying a session does not change that."
+    ),
+    related=(
+        ("/statutory-rights/", "What you keep and what you give up"),
+        ("/licence/", "What you may do with a file you buy"),
+        ("/pricing/", "What a built session costs"),
+    ),
+)
+
+
+STATUTORY_RIGHTS = TopicPage(
+    slug="statutory-rights",
+    title="Statutory Rights Notice — Immediate Delivery of Digital Content",
+    description=(
+        "The fourteen-day right to withdraw, why immediate delivery of a digital file is "
+        "an exception to it, and which rights are not affected either way."
+    ),
+    heading="What you keep, and what you give up",
+    lede=(
+        "This page exists because the law requires you to be told one specific thing before "
+        "you buy a file that downloads immediately, and to agree to it knowingly rather "
+        "than by scrolling past. It is short on purpose."
+    ),
+    sections=(
+        Section(
+            heading="The right you normally have",
+            paragraphs=(
+                "When you buy from a trader at a distance you can usually change your mind "
+                "within fourteen days and get your money back, without giving a reason and "
+                "without anything having gone wrong. It is not a remedy for a fault; it is a "
+                "right to reconsider.",
+            ),
+        ),
+        Section(
+            heading="Why a downloaded file is different",
+            paragraphs=(
+                "That right ends early for digital content that you asked to receive "
+                "straight away. Once the download begins, the thing you would be returning "
+                "is already in your hands and cannot be taken back — so the law lets a "
+                "trader deliver immediately only if you have first asked for it and been "
+                "told, in these words, that doing so ends the fourteen days.",
+                "That is what the two tick boxes at checkout are. They are not "
+                "administrative: ticking them is the act that ends the right.",
+            ),
+            rows=(
+                Row(
+                    "You ask for immediate delivery",
+                    "You want the files now rather than after fourteen days",
+                ),
+                Row(
+                    "You acknowledge what that costs",
+                    "You understand that the fourteen-day right to withdraw ends once the "
+                    "download begins, and you will not get it back",
+                ),
+            ),
+        ),
+        Section(
+            heading="Said plainly",
+            paragraphs=(
+                "If you tick both boxes and download the files, you cannot then change your "
+                "mind and ask for the money back simply because you would rather not have "
+                "bought it. That is the whole of what you are giving up, and it is worth "
+                "being sure before you click rather than finding out afterwards.",
+            ),
+        ),
+        Section(
+            heading="What you keep, whatever you tick",
+            paragraphs=(
+                "Giving up the right to reconsider is not giving up the right to get what "
+                "you paid for. None of the following is affected, and no term of ours can "
+                "reduce them.",
+            ),
+            bullets=(
+                "The file has to work, and to be the session the page described.",
+                "It has to match what was advertised — the length, the beat, the carrier, "
+                "and the formats.",
+                "If it is faulty, wrong, or never arrives, you are entitled to a remedy: a "
+                "working file, or your money back.",
+                "You keep every right your national consumer law gives you, including the "
+                "right to complain to your own consumer authority or court.",
+            ),
+        ),
+        Section(
+            heading="If you would rather keep the fourteen days",
+            paragraphs=(
+                "There is currently no way to buy here without accepting immediate delivery, "
+                "so if you want to keep the right to reconsider, the honest answer is not to "
+                "buy yet. We would rather write that sentence than take a payment from "
+                "somebody who thought they had a fortnight.",
+                "[[OWNER: decide whether to offer a delayed-delivery purchase path that "
+                "preserves the fourteen days. The checkout currently requires the waiver, so "
+                "a buyer who wants to keep the right cannot buy at all. Common in the "
+                "industry, and worth a deliberate decision rather than an inherited one.]]",
+            ),
+        ),
+        Section(
+            heading="Version and record",
+            paragraphs=(
+                "The version of this notice you agreed to is recorded with your purchase, "
+                "so what you were told is recoverable later rather than being whatever this "
+                "page says today.",
+            ),
+            rows=(Row("Version", STATUTORY_RIGHTS_NOTICE_VERSION),),
+        ),
+    ),
+    boundary=(
+        "This page describes consumer rights in general terms and is not legal advice. "
+        "Where it and the law of your country differ, the law is right and this page is "
+        "wrong; tell us and it will be corrected."
+    ),
+    related=(
+        ("/terms/", "Terms of sale"),
+        ("/licence/", "What you may do with a file you buy"),
+    ),
+)
+
 TOPIC_PAGES: tuple[TopicPage, ...] = (
     TECHNOLOGY,
     SESSIONS,
@@ -1219,4 +1533,6 @@ TOPIC_PAGES: tuple[TopicPage, ...] = (
     FAQ,
     PRICING,
     LICENCE,
+    TERMS,
+    STATUTORY_RIGHTS,
 )

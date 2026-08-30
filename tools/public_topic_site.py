@@ -28,7 +28,13 @@ if __package__ in {None, ""}:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.public_site_shell import breadcrumb, footer, navigation, page_head
-from tools.public_topic_content import TOPIC_PAGES, Figure, Section, TopicPage
+from tools.public_topic_content import (
+    OWNER_PLACEHOLDER,
+    TOPIC_PAGES,
+    Figure,
+    Section,
+    TopicPage,
+)
 
 MARKER = "<!-- generated-by: fluctara-public-topic-v1 -->"
 BASE_URL = "https://fluctara.com"
@@ -167,7 +173,42 @@ def build(site_root: Path) -> list[Path]:
 
     written: list[Path] = []
     for page in TOPIC_PAGES:
+        if held_as_draft(page):
+            print(f"  held as draft (owner decisions outstanding): {page.slug}")
+            continue
         target = site_root / page.slug / "index.html"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render(page), encoding="utf-8")
+        written.append(target)
+    return written
+
+
+def held_as_draft(page: TopicPage) -> bool:
+    """Whether a page still contains a fact only the owner can supply.
+
+    A legal page whose seller, registered address or governing law is a marker is
+    not a page that should be one forgotten commit away from the web. The
+    generator refuses to write it at all, so a draft lives in source where it can
+    be reviewed and cannot reach a buyer by being overlooked.
+    """
+
+    return OWNER_PLACEHOLDER in render(page)
+
+
+def write_drafts(review_root: Path) -> list[Path]:
+    """Render the held pages somewhere private so they can actually be read.
+
+    A draft nobody can look at is reviewed by nobody. These go under
+    ``docs/internal``, which is private and ignored, so the text can be read as a
+    page rather than as a Python literal without being one mistake away from the
+    public site.
+    """
+
+    written: list[Path] = []
+    for page in TOPIC_PAGES:
+        if not held_as_draft(page):
+            continue
+        target = review_root / page.slug / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(render(page), encoding="utf-8")
         written.append(target)
@@ -179,6 +220,8 @@ def check(site_root: Path) -> list[str]:
 
     drift: list[str] = []
     for page in TOPIC_PAGES:
+        if held_as_draft(page):
+            continue
         target = site_root / page.slug / "index.html"
         if not target.is_file():
             drift.append(f"{page.slug}: page is missing")
@@ -218,6 +261,11 @@ def self_test() -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, default=Path("docs/site"))
+    parser.add_argument(
+        "--drafts",
+        type=Path,
+        help="Render pages held for owner decisions into this private directory",
+    )
     parser.add_argument("--check", action="store_true", help="Fail if committed pages drift")
     parser.add_argument("--self-test", action="store_true", help="Prove the refusals fire")
     args = parser.parse_args()
@@ -229,6 +277,13 @@ def main() -> int:
         if failures:
             return 1
         print(f"public-topic-site self-test: PASS ({len(TOPIC_PAGES)} pages)")
+        return 0
+
+    if args.drafts is not None:
+        written = write_drafts(args.drafts.resolve())
+        for path in written:
+            print(f"  draft: {path}")
+        print(f"public-topic-site drafts: {len(written)} page(s) held for owner decisions")
         return 0
 
     site_root = args.site.resolve()
