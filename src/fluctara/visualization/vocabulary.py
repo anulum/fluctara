@@ -61,10 +61,17 @@ class SaleState(StrEnum):
     renderer. ``CONTRACT_CONFLICT`` cannot: the envelope forbids it, and the
     only honest resolutions are to change the envelope deliberately or to stop
     showing it.
+
+    ``CONSENT_GATED`` sits between them and is the state a measurement puts a
+    figure in. The figure draws correctly and there is no gap to close; it fails
+    the photosensitivity screening in a way its own construction causes, so it
+    plays where a person is present, warned and able to stop, and does not go
+    into a file that will be replayed by someone who was not asked.
     """
 
     DELIVERABLE = "deliverable"
     RENDER_GAP = "render_gap"
+    CONSENT_GATED = "consent_gated"
     CONTRACT_CONFLICT = "contract_conflict"
 
 
@@ -148,12 +155,17 @@ FIGURES: tuple[Figure, ...] = (
         name="chladni",
         title="Chladni",
         render_path=RenderPath.SERVER,
-        sale_state=SaleState.DELIVERABLE,
+        sale_state=SaleState.CONSENT_GATED,
         implementation="chladni",
         note=(
             "The plate's nodal lines for a mode pair. Advancing the phase "
-            "exchanges the two orientations, which moves the lines without "
-            "changing overall brightness."
+            "exchanges the two orientations. That was recorded here as moving "
+            "the lines without changing overall brightness, and measuring the "
+            "whole exchange rather than one frame showed otherwise: the two "
+            "modes have nodal sets of different length, so the lit area breathes "
+            "by half a turn, and no mode pair from 1 to 6 does better than 1.76. "
+            "It plays in the browser behind the consent gate; it is not put in a "
+            "file."
         ),
     ),
     Figure(
@@ -179,13 +191,16 @@ FIGURES: tuple[Figure, ...] = (
         name="concentric",
         title="Concentric",
         render_path=RenderPath.SERVER,
-        sale_state=SaleState.DELIVERABLE,
+        sale_state=SaleState.CONSENT_GATED,
         implementation="membrane",
         note=(
             "The same membrane at angular order zero, where it answers with "
-            "rings rather than sectors. Its lit area swings four and a half "
-            "times over one exchange, the widest of any figure here, because "
-            "the pair mixes two radial modes rather than one mode with itself."
+            "rings rather than sectors. Its lit area swings between four and six "
+            "times over one exchange, the widest of any figure here, because the "
+            "pair mixes two radial modes rather than one mode with itself. That "
+            "was carried as a question about appearance until the swing was "
+            "screened as what it is — the whole frame changing brightness — and "
+            "it is the reason this plays in the browser and is not sold."
         ),
     ),
     Figure(
@@ -220,12 +235,16 @@ FIGURES: tuple[Figure, ...] = (
         name="tunnel",
         title="Tunnel",
         render_path=RenderPath.SERVER,
-        sale_state=SaleState.DELIVERABLE,
+        sale_state=SaleState.CONSENT_GATED,
         implementation="tunnel",
         note=(
             "A logarithmic radial phase, so the rings compress toward the centre "
-            "the way perspective does. Depth comes from radial falloff, never "
-            "from a change in overall brightness."
+            "the way perspective does. That compression is the figure and also "
+            "what stops it being sold: it crowds the rings without limit, "
+            "measuring 44 light-dark pairs against the 8 a drifting pattern is "
+            "allowed. Unwinding it thins them and starts the lit area swinging "
+            "instead, up to six times, because the phase stops being spread "
+            "evenly. Both axes were searched; nothing clears both."
         ),
     ),
     Figure(
@@ -237,7 +256,15 @@ FIGURES: tuple[Figure, ...] = (
         note=(
             "Not a figure: a full field of colour flashed at a rate. "
             "VisualBound declares full_field_flicker False, so a delivered "
-            "package may not contain it however well it renders."
+            "package may not contain it however well it renders. Settled on "
+            "2026-08-30 by keeping it that way. A tick box is a moment of "
+            "consent and the live player has one — a person is there, has read "
+            "the warning, and can stop. A file has no such moment: it is "
+            "replayed, forwarded, and autoplayed to people who were never "
+            "asked, and EN 301 549 clause 10.2.3.1 binds the threshold to the "
+            "document rather than to the circumstances it is opened in. So this "
+            "plays on the site and is not sold, and the envelope stays closed "
+            "at the type level rather than behind a flag someone could set."
         ),
     ),
 )
@@ -347,6 +374,17 @@ def deliverable_figures() -> tuple[Figure, ...]:
     """Return the figures that may appear in something a buyer receives."""
 
     return tuple(f for f in FIGURES if f.sale_state is SaleState.DELIVERABLE)
+
+
+def consent_gated_figures() -> tuple[Figure, ...]:
+    """Return the figures that play only where a person can be warned first.
+
+    These are complete and correct. What keeps them out of a file is a
+    measurement, not an omission, so the set is expected to be non-empty and a
+    figure moving into it is a finding rather than a regression.
+    """
+
+    return tuple(f for f in FIGURES if f.sale_state is SaleState.CONSENT_GATED)
 
 
 def unclosed_implementations() -> tuple[str, ...]:

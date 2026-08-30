@@ -148,6 +148,15 @@ class CopyMark:
 
     Held separately from the licence because a licence is the same for everyone
     and a copy reference is the one thing that is not.
+
+    **Available and not in use, decided on 2026-08-30.** Stamping every delivered
+    file would let a leaked copy be traced back to an order, and would end
+    deduplication to do it: two buyers of the same programme receive the same
+    bytes under the same digest today, and custody stores that once. Marking
+    makes every sale its own object for ever. With nothing sold yet that spends a
+    property we have on forensics for a leak that has not happened, so
+    :class:`~fluctara.audio.tagging.SessionTags` leaves ``copy`` unset and this
+    class waits for the day the trade is worth making.
     """
 
     #: Opaque order-scoped token, of the form ``FLX-XXXXXXXX``. Maps to an order

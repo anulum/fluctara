@@ -15,15 +15,25 @@ API that no curve implements, stops the suite.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
+from typing import Literal, get_args, get_origin
 
 import pytest
+from pydantic import ValidationError
 
 from fluctara.api.v1.visual import list_patterns
-from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
-from fluctara.cymatics.fields import FIELD_BUILDERS, FieldError
+from fluctara.audio.tagging import SessionTags
+from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS, VisualBound
+from fluctara.cymatics.fields import (
+    DELIVERABLE_SETTINGS,
+    FIELD_BUILDERS,
+    GATED_FIGURES,
+    FieldError,
+)
 from fluctara.cymatics.generator import CymaticsGenerator, PatternType
+from fluctara.licensing import CopyMark
 from fluctara.visualization.entrainment import ColorMode, VisualPattern
 from fluctara.visualization.vocabulary import (
     FIGURE_NAMES,
@@ -33,6 +43,7 @@ from fluctara.visualization.vocabulary import (
     SaleState,
     Scheme,
     VocabularyError,
+    consent_gated_figures,
     deliverable_figures,
     figure,
     modulation,
@@ -68,10 +79,34 @@ def test_every_server_figure_is_a_pattern_the_renderer_can_produce() -> None:
     assert server_names == {p.value for p in PatternType}
 
 
-def test_the_deliverable_set_is_exactly_the_server_set() -> None:
-    """Nothing the server cannot render may be marked deliverable."""
+def test_nothing_is_deliverable_that_the_server_cannot_render() -> None:
+    """The half of the old claim that is still true, and has to stay true."""
 
-    assert {f.name for f in deliverable_figures()} == {p.value for p in PatternType}
+    assert {f.name for f in deliverable_figures()} <= {p.value for p in PatternType}
+
+
+def test_a_gated_figure_renders_perfectly_well_and_is_still_not_sold() -> None:
+    """The distinction the state exists for.
+
+    These are not render gaps. Every one of them draws, and the server can
+    produce all three; what keeps them out of a file is that each fails the
+    photosensitivity screening for a reason its own construction causes. Reading
+    the gate as an unfinished renderer would invite someone to "finish" it.
+    """
+
+    gated = {f.name for f in consent_gated_figures()}
+    assert gated == set(GATED_FIGURES)
+    assert gated <= {p.value for p in PatternType}
+    for figure_name in gated:
+        assert figure(figure_name).sale_state is not SaleState.RENDER_GAP
+
+
+def test_the_vocabulary_and_the_renderer_agree_on_what_is_sold() -> None:
+    """Two files naming the same set is two chances to drift, so bind them."""
+
+    computed = set(FIELD_BUILDERS)
+    assert {f.name for f in deliverable_figures()} & computed == set(DELIVERABLE_SETTINGS)
+    assert {f.name for f in consent_gated_figures()} & computed == set(GATED_FIGURES)
 
 
 # --- the site draws what it lists, and lists what it can draw ------------------
@@ -268,3 +303,85 @@ def test_reduced_motion_still_refuses_the_flashing_view_outright() -> None:
 
     assert "reduced" in PREVIEW_JS
     assert "so the flashing views stay off" in PREVIEW_JS
+
+
+# --- the plate figure is one authored figure, and the page says so -------------
+
+
+def test_the_player_names_the_same_gated_figures_the_vocabulary_does() -> None:
+    """Authored twice because the site loads a bare script, so bind the copies."""
+
+    found = re.search(r"var GATED_FIGURES = \{([^}]*)\}", PREVIEW_JS)
+    assert found is not None
+    named = set(re.findall(r"(\w+):", found.group(1)))
+    assert named == set(GATED_FIGURES)
+    assert "not included in a delivered video" in PREVIEW_JS
+
+
+def test_every_offer_shows_the_same_plate_figure_and_the_player_admits_it() -> None:
+    """Fifteen offers carry carriers from 136.1 to 963 Hz and one plate figure.
+
+    A plate's mode numbers are set by its size, material and mounting, not by an
+    audio carrier. Deriving ``m`` and ``n`` from the carrier would be inventing a
+    mapping and then displaying it beside a real frequency, which reads as a
+    measurement. So the figure stays one authored illustration for every offer,
+    and the player says which of the two it is.
+    """
+
+    pages = sorted((ROOT / "docs/site/programmes").glob("*/index.html"))
+    assert len(pages) == 15
+    for page in pages:
+        markup = page.read_text(encoding="utf-8")
+        assert "data-preview-beat-hz=" in markup, page.name
+        for authored in ("data-preview-m=", "data-preview-n=", "data-preview-plate-hz="):
+            assert authored not in markup, f"{page.name} would vary the plate figure"
+
+    assert "Not measured from this audio, and it does not follow the carrier." in PREVIEW_JS
+
+
+# --- the two decisions taken on 2026-08-30, held where they can be checked ----
+
+
+def test_the_delivered_envelope_cannot_be_talked_into_full_field_flicker() -> None:
+    """The tick box gates the live player, and it is not a gate on a file.
+
+    A consent tick is a moment: someone is present, has read the warning, and can
+    stop. A delivered file has no such moment — it is replayed, forwarded and
+    autoplayed to people who were never asked — and EN 301 549 clause 10.2.3.1
+    binds the threshold to the document rather than to how it comes to be opened.
+    So the envelope stays shut at the type level, where no flag reaches it.
+    """
+
+    annotation = VisualBound.model_fields["full_field_flicker"].annotation
+    assert get_origin(annotation) is Literal
+    assert get_args(annotation) == (False,)
+
+    # The type checker rejects the next call outright, which is the guarantee
+    # this test is about: the refusal is not a runtime check someone can reach
+    # around, it is the declared type of the field. The ignore is here so the
+    # attempt can also be made at runtime and shown to fail there too.
+    with pytest.raises(ValidationError):
+        VisualBound(
+            profiles=("alpha_relaxation",),
+            width=1920,
+            height=1080,
+            frame_rate_hz=60,
+            maximum_brightness=0.5,
+            full_field_flicker=True,  # type: ignore[arg-type]
+        )
+    assert figure("entrainment").sale_state is SaleState.CONTRACT_CONFLICT
+
+
+def test_a_delivered_copy_is_not_marked_and_stays_addressable_by_its_digest() -> None:
+    """Marking each copy would trace a leak and end deduplication to do it.
+
+    Two buyers of the same programme receive the same bytes under the same
+    digest, so custody stores it once. A per-copy mark makes every sale its own
+    object for ever. With nothing sold yet, that trades a property we have for
+    forensics against a leak that has not happened, so copies stay unmarked and
+    the field stays optional rather than being removed.
+    """
+
+    copy_field = next(f for f in dataclasses.fields(SessionTags) if f.name == "copy")
+    assert copy_field.default is None, "an unmarked master is what a build produces"
+    assert CopyMark is not None, "the marker stays available for the day it is chosen"

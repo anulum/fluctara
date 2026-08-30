@@ -27,6 +27,14 @@ Three thresholds are checked here because three sources give numbers:
   cycles per degree and peaks between two and four. No published tool measures
   it, and it depends on how far away the viewer sits, so it cannot be settled in
   pixels — it has to be evaluated for an intended viewing geometry.
+- **Area held still while the figure moves.** Not from a published threshold;
+  from a hole this module had. Screening one frame cannot see a figure whose lit
+  area grows and shrinks as it advances, and a figure that lights a fifth of the
+  frame at one moment and three fifths at the next is a full-field brightness
+  change no matter how well each single frame scores. Measured over a whole
+  exchange, the tunnel swung by six times in configurations that passed every
+  other threshold, and the emblematic Chladni figure by 1.5. See
+  :func:`screen_cycle`, which is the function a deliverable must clear.
 
 **What this cannot do, stated rather than implied.** The regulatory thresholds
 are written in candelas per square metre, and a downloaded file plays on a
@@ -74,6 +82,20 @@ PEAK_CYCLES_PER_DEGREE = (2.0, 4.0)
 #: number.
 NEGLIGIBLE_CYCLES_PER_DEGREE = 0.3
 
+#: How far the lit area of a figure may swing across one full exchange before
+#: the movement is itself a brightness change. Total emitted light is what a
+#: photosensitive response follows, and a pattern that moves without changing
+#: how much of the frame it lights leaves that quantity alone; one that does not
+#: is a slow full-field modulation wearing a pattern's clothes. Ten percent is
+#: below the contrast step the standards treat as a flash and leaves room for
+#: the discretisation of a curved figure on a square grid.
+MAXIMUM_AREA_SWING = 1.10
+
+#: Mixing angles sampled across one exchange. Twenty-four resolves the swing to
+#: better than a percent on every figure in the catalogue; the measurement is
+#: stable from 256 samples per side upward, so it is not a sampling artefact.
+SCREENED_ANGLES = 24
+
 #: Horizontal field of view in degrees for the geometry a figure is screened
 #: against. A phone held close is the least forgiving common case and is the
 #: default, because designing for a television and shipping a file is how the
@@ -103,6 +125,11 @@ class Screening:
     fraction_in_provocative_band: float
     fraction_in_peak_band: float
     motion: MotionKind
+    #: Ratio of the largest lit area to the smallest across the angles screened.
+    #: One when the figure moves without changing how much of the frame it
+    #: lights. Exactly one for a single frame, which is the reason
+    #: :func:`screen_cycle` exists.
+    area_swing: float = 1.0
     concerns: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -173,10 +200,10 @@ def screen(
             f"{MAXIMUM_OSCILLATING_PAIRS} stripe pairs, above the {area_limit:.0%} "
             "in ITU-R BT.1702-3 Guideline 2"
         )
-    if cycles.size and float(np.max(cycles)) >= low:
-        inside = float(((cycles >= low) & (cycles <= high)).mean())
+    in_band = int(((cycles >= low) & (cycles <= high)).sum()) if cycles.size else 0
+    if in_band:
         concerns.append(
-            f"{inside:.0%} of the stripes fall between {low} and {high} cycles "
+            f"{in_band} of {cycles.size} stripes fall between {low} and {high} cycles "
             f"per degree at {degrees_across}° across, the band that provokes"
         )
 
@@ -192,5 +219,61 @@ def screen(
             float(((cycles >= peak_low) & (cycles <= peak_high)).mean()) if cycles.size else 0.0
         ),
         motion=motion,
+        concerns=tuple(concerns),
+    )
+
+
+def screen_cycle(
+    pair: FieldPair,
+    *,
+    motion: MotionKind = MotionKind.DRIFTING,
+    degrees_across: float = PHONE_AT_ARMS_LENGTH_DEGREES,
+    samples: int = SCREENED_ANGLES,
+) -> Screening:
+    """Screen a figure across a whole exchange rather than at one angle.
+
+    :func:`screen` measures a still. A delivered figure is not a still, and the
+    difference is not a refinement: measured this way the tunnel reaches six
+    times its own smallest lit area while passing every threshold :func:`screen`
+    knows about, and Chladni — which passes :func:`screen` outright — modulates
+    the frame by half. Both are brightness changes across the whole picture,
+    which is precisely what the delivered envelope forbids.
+
+    The scalars reported are the worst angle for each, so a figure clears this
+    only if it clears it everywhere. ``motion`` defaults to
+    :attr:`MotionKind.DRIFTING` because a figure screened over its whole cycle
+    is by construction one that moves.
+    """
+
+    from fluctara.cymatics.fields import coverage
+
+    if samples < 2:
+        raise ValueError("an exchange has to be sampled at more than one angle")
+
+    angles = [2.0 * np.pi * index / samples for index in range(samples)]
+    areas = [float(coverage(pair, angle).mean()) for angle in angles]
+    smallest = min(areas)
+    swing = max(areas) / smallest if smallest > 0 else float("inf")
+
+    frames = [screen(pair, angle, motion=motion, degrees_across=degrees_across) for angle in angles]
+    worst = max(frames, key=lambda frame: (frame.stripe_pairs, frame.lit_fraction))
+
+    concerns = list(dict.fromkeys(concern for frame in frames for concern in frame.concerns))
+    if swing > MAXIMUM_AREA_SWING:
+        concerns.append(
+            f"the lit area swings by {swing:.2f}× across one exchange, above the "
+            f"{MAXIMUM_AREA_SWING:.2f}× a figure may move within: the whole frame "
+            "changes brightness, which is the flicker the pairing exists to avoid"
+        )
+
+    return Screening(
+        lit_fraction=max(areas),
+        stripe_pairs=worst.stripe_pairs,
+        median_cycles_per_degree=max(frame.median_cycles_per_degree for frame in frames),
+        peak_cycles_per_degree=max(frame.peak_cycles_per_degree for frame in frames),
+        fraction_in_provocative_band=max(frame.fraction_in_provocative_band for frame in frames),
+        fraction_in_peak_band=max(frame.fraction_in_peak_band for frame in frames),
+        motion=motion,
+        area_swing=swing,
         concerns=tuple(concerns),
     )

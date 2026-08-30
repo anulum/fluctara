@@ -62,6 +62,31 @@ TUNNEL_LOG_OFFSET = 0.045
 #: arms do not alias into stair-steps.
 BAND_EDGE = 0.06
 
+#: Radius, in half-height units, of the disc a round figure is confined to.
+#:
+#: The band figures are built on a circular grid but were painted to the corners
+#: of the frame, and that had two costs neither of which is cosmetic. A filled
+#: band figure lights half of whatever it covers, so filling a 16:9 rectangle put
+#: it at 51 percent of the frame against the 25 percent in ITU-R BT.1702-3
+#: Guideline 2. And the corners break the figure's rotational symmetry, so the
+#: lit area no longer held still as the mix advanced — measured at 1.15 to 1.86
+#: times over one exchange, which is a brightness modulation of the whole frame
+#: however carefully the individual pixels behave.
+#:
+#: Confining the figure to the inscribed disc fixes both at once: the lit area
+#: falls to 22 percent, and the swing falls to 1.001. Held identical in
+#: ``docs/site/js/preview.js``.
+VIGNETTE_RADIUS = 1.0
+
+#: Radius of the core cut out of a spiral, in the same units.
+#:
+#: Four arms meeting at a point make the stripe width go to zero there, and one
+#: stripe measured 1.1 cycles per degree — inside the 1–8 band the clinical work
+#: treats as provocative — while every other stripe on the figure sat near 0.15.
+#: A spiral drawn around a core has no convergence point, and the whole figure
+#: then sits an order of magnitude below the band. Held in the player.
+SPIRAL_CORE = 0.10
+
 #: One full exchange every eight beat cycles: fast enough to read as motion,
 #: slow enough that nothing strobes.
 CYCLES_PER_EXCHANGE = 8.0
@@ -185,6 +210,17 @@ def _polar(gx: np.ndarray, gy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.sqrt(gx * gx + gy * gy), np.arctan2(gy, gx)
 
 
+def _vignette(r: np.ndarray, inner: float = 0.0) -> np.ndarray:
+    """Return the annulus or disc a round figure occupies, as a support mask.
+
+    See :data:`VIGNETTE_RADIUS` and :data:`SPIRAL_CORE`. The mask says the figure
+    is absent outside its bounds rather than zero there, which is the same
+    distinction the drumhead needs and for the same reason.
+    """
+
+    return np.asarray((r <= VIGNETTE_RADIUS) & (r >= inner))
+
+
 def chladni_pair(resolution: int = 256, m: int = 3, n: int = 5, aspect: float = 1.0) -> FieldPair:
     """The square plate, as its two degenerate orientations.
 
@@ -265,7 +301,7 @@ def spiral_pair(resolution: int = 256, hand: int = 1, aspect: float = 1.0) -> Fi
     gx, gy = _grid(resolution, aspect, circular=True)
     r, th = _polar(gx, gy)
     phase = SPIRAL_ARMS * th + hand * SPIRAL_WIND * r
-    return _normalised(np.cos(phase), hand * np.sin(phase), Style.BANDS)
+    return _normalised(np.cos(phase), hand * np.sin(phase), Style.BANDS, _vignette(r, SPIRAL_CORE))
 
 
 def double_spiral_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
@@ -281,7 +317,7 @@ def double_spiral_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
     first, second = th + wind, 2.0 * th - wind
     a = (np.cos(first) + np.cos(second)) / 2.0
     b = (np.sin(first) - np.sin(second)) / 2.0
-    return _normalised(a, b, Style.BANDS)
+    return _normalised(a, b, Style.BANDS, _vignette(r, SPIRAL_CORE))
 
 
 def tunnel_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
@@ -297,7 +333,7 @@ def tunnel_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
     r, _ = _polar(gx, gy)
     phase = TUNNEL_TURNS * np.log(r + TUNNEL_LOG_OFFSET) * 2.0 * np.pi
     depth = np.minimum(1.0, 0.25 + r * 0.9)
-    return _normalised(np.cos(phase) * depth, np.sin(phase) * depth, Style.BANDS)
+    return _normalised(np.cos(phase) * depth, np.sin(phase) * depth, Style.BANDS, _vignette(r))
 
 
 def concentric_pair(resolution: int = 256, n: int = 5, aspect: float = 1.0) -> FieldPair:
@@ -317,6 +353,63 @@ FIELD_BUILDERS: dict[str, Callable[..., FieldPair]] = {
     "double-spiral": double_spiral_pair,
     "tunnel": tunnel_pair,
 }
+
+#: The settings each figure is *delivered* at, and the reason a figure has one
+#: setting rather than a range.
+#:
+#: A figure is not deliverable or not; a figure **at given parameters** is. The
+#: same membrane at ``m=2, n=3`` clears the pattern thresholds and at ``m=3,
+#: n=5`` does not, because the second draws eleven light-dark pairs across the
+#: frame against the eight the clinical consensus allows a drifting pattern. So
+#: the delivered configuration is named here, and
+#: ``tests.unit.test_cymatic_fields`` screens every entry with
+#: :func:`fluctara.visualization.photosensitivity.screen_cycle` and fails if one
+#: stops clearing. Nothing here was chosen for looks; each was searched for.
+DELIVERABLE_SETTINGS: dict[str, dict[str, float]] = {
+    "faraday": {"frequency": 60.0},
+    "membrane": {"m": 2, "n": 3},
+    "spiral-right": {},
+    "spiral-left": {},
+    "double-spiral": {},
+}
+
+#: The figures that have no deliverable setting, and what stops each.
+#:
+#: These are not unfinished. Each was searched over its parameters and none of
+#: them clears, for a reason that belongs to the figure rather than to a number
+#: that could be tuned:
+#:
+#: - ``chladni`` exchanges two plate modes whose nodal sets have different
+#:   lengths, so the lit area breathes by half over one exchange whatever the
+#:   mode numbers — measured across every pair from 1 to 6, best case 1.76.
+#: - ``concentric`` is the same exchange with rings, and worse: 4.3 to 6.0.
+#: - ``tunnel`` spaces its rings logarithmically, which is what gives it depth
+#:   and also what crowds them without limit toward the centre: 44 pairs. Fewer
+#:   turns thins them and makes the area swing instead, because the phase stops
+#:   being equidistributed. Every configuration fails one axis or the other.
+#:
+#: They remain in the live player behind the consent gate, where a person is
+#: present, has been warned, and can stop. A file has none of those.
+GATED_FIGURES: dict[str, str] = {
+    "chladni": "the two plate modes it exchanges light different areas, so the frame breathes",
+    "concentric": "the ring exchange swings the lit area by six times over one turn",
+    "tunnel": "logarithmic rings crowd without limit; thinning them makes the area swing",
+}
+
+
+def deliverable_pair(name: str, resolution: int = 256, aspect: float = 1.0) -> FieldPair:
+    """Build a figure at the settings it is delivered at, or refuse to.
+
+    Refusing by name is the point: a caller that reaches for a gated figure while
+    building a file gets an error naming what stops it, rather than a picture
+    that screens badly later or not at all.
+    """
+
+    if name in GATED_FIGURES:
+        raise FieldError(f"{name} is not delivered: {GATED_FIGURES[name]}")
+    if name not in DELIVERABLE_SETTINGS:
+        raise FieldError(f"no figure named {name!r}")
+    return FIELD_BUILDERS[name](resolution=resolution, aspect=aspect, **DELIVERABLE_SETTINGS[name])
 
 
 def mixing_angle(seconds: float, beat_hz: float) -> float:

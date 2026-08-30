@@ -17,8 +17,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from fluctara.cymatics.fields import FIELD_BUILDERS, Style, tunnel_pair
+from fluctara.cymatics.fields import (
+    DELIVERABLE_SETTINGS,
+    FIELD_BUILDERS,
+    GATED_FIGURES,
+    Style,
+    deliverable_pair,
+    tunnel_pair,
+)
 from fluctara.visualization.photosensitivity import (
+    MAXIMUM_AREA_SWING,
     MAXIMUM_DRIFTING_PAIRS,
     MAXIMUM_OSCILLATING_PAIRS,
     OSCILLATING_AREA_LIMIT,
@@ -27,6 +35,7 @@ from fluctara.visualization.photosensitivity import (
     MotionKind,
     Screening,
     screen,
+    screen_cycle,
 )
 
 WIDE = 16 / 9
@@ -66,11 +75,16 @@ def test_the_thresholds_are_the_numbers_the_sources_give() -> None:
 # --- what our own figures measure ---------------------------------------------
 
 
-def test_the_band_figures_cover_more_of_the_frame_than_the_area_rule_allows() -> None:
-    """Painting the positive half is half the frame, and the rule is a quarter."""
+def test_the_band_figures_now_sit_under_the_area_rule_they_used_to_breach() -> None:
+    """They painted the positive half of the whole frame, which is half of it.
+
+    The rule is a quarter. Confining each figure to the disc it is actually drawn
+    on — rather than to the rectangle it happened to be painted into — brought all
+    four under without touching the winding that gives them their character.
+    """
 
     for name in ("spiral-right", "spiral-left", "double-spiral", "tunnel"):
-        assert screening(name).lit_fraction > OSCILLATING_AREA_LIMIT, name
+        assert screening(name).lit_fraction < OSCILLATING_AREA_LIMIT, name
 
 
 def test_the_nodal_figures_stay_well_under_the_area_rule() -> None:
@@ -92,11 +106,50 @@ def test_the_tunnel_is_the_one_figure_whose_stripes_land_in_the_provoking_band()
         assert screening(name).fraction_in_provocative_band == 0.0, name
 
 
-def test_only_one_figure_screens_clear_today() -> None:
-    """Recorded as the measured state, so an improvement is visible as one."""
+def test_a_concern_is_never_raised_to_report_that_nothing_is_wrong() -> None:
+    """It was: the spatial-frequency concern fired whenever any stripe touched
+    the band and then printed the share rounded to a percentage, so a figure with
+    one stripe in it was refused by a sentence reading "0% of the stripes fall".
+    A refusal has to say what is wrong in the words it says it in."""
 
-    clear = sorted(name for name in FIELD_BUILDERS if screening(name).passes)
-    assert clear == ["chladni"]
+    for name in FIELD_BUILDERS:
+        for concern in screening(name).concerns:
+            assert not concern.startswith("0 of"), f"{name}: {concern}"
+            assert "0%" not in concern, f"{name}: {concern}"
+
+
+def test_a_single_frame_cannot_see_what_a_whole_exchange_shows() -> None:
+    """The hole this module had, pinned so it cannot be reopened.
+
+    Screening one frame said Chladni was the one figure that cleared. Screened
+    across a whole exchange it is one of the figures that does not: its lit area
+    swings by half, which is the entire frame changing brightness. A screening
+    function that takes an angle is a measurement of a still, and a delivered
+    figure is not a still.
+    """
+
+    assert screening("chladni").passes
+    assert not screen_cycle(FIELD_BUILDERS["chladni"](resolution=192, aspect=WIDE)).passes
+
+
+def test_the_swing_bound_is_what_separates_the_sold_set_from_the_gated_one() -> None:
+    """And every figure lands on the side the vocabulary says it does."""
+
+    for name in DELIVERABLE_SETTINGS:
+        assert screen_cycle(deliverable_pair(name, 192, WIDE)).area_swing <= MAXIMUM_AREA_SWING
+    for name in GATED_FIGURES:
+        assert not screen_cycle(FIELD_BUILDERS[name](resolution=192, aspect=WIDE)).passes
+
+
+def test_a_still_frame_reports_no_swing_because_it_cannot_have_one() -> None:
+    """So the field is never mistaken for a measurement that was made."""
+
+    assert screening("tunnel").area_swing == 1.0
+
+
+def test_screening_an_exchange_needs_more_than_one_angle() -> None:
+    with pytest.raises(ValueError, match="more than one angle"):
+        screen_cycle(FIELD_BUILDERS["membrane"](resolution=32, aspect=1.0), samples=1)
 
 
 def test_the_log_offset_is_what_bounds_the_tunnel_centre() -> None:

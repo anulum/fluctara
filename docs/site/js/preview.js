@@ -476,6 +476,22 @@
     return {dx: dx, dy: dy, r: Math.sqrt(dx * dx + dy * dy), th: Math.atan2(dy, dx)};
   }
 
+  /* The band figures are round and the frame is not. Painted to the corners they
+     lit half the picture, against the quarter the pattern rule allows, and the
+     corners broke the symmetry that keeps the lit area still while the figure
+     turns. Confined to their own disc both go away at once. The spirals also
+     lose their centre: four arms meeting at a point make one stripe infinitely
+     fine, and that stripe alone landed in the band that provokes. */
+  var GATED_FIGURES = {chladni: 1, concentric: 1, tunnel: 1};
+  var VIGNETTE_RADIUS = 1;
+  var SPIRAL_CORE = 0.1;
+  function ringMask(inner) {
+    return function (x, y) {
+      var r = centred(x, y).r;
+      return r <= VIGNETTE_RADIUS && r >= inner;
+    };
+  }
+
   /* A hypnotic spiral is not a membrane mode. Carrying a Bessel amplitude gives
      the arms concentric nodal circles at every zero of J, which is correct for a
      drumhead and wrong for this: the arms end up cut into rings. The amplitude
@@ -490,7 +506,7 @@
     drawField(w, h, colours,
       function (x, y) { return Math.cos(phase(x, y)); },
       function (x, y) { return hand * Math.sin(phase(x, y)); },
-      'spiral:' + hand + ':' + arms + ':' + canvas.width, true);
+      'spiral:' + hand + ':' + arms + ':' + canvas.width, true, ringMask(SPIRAL_CORE));
   }
 
   function drawSpiralRight(w, h, colours) { spiralField(w, h, colours, 1); }
@@ -508,7 +524,7 @@
     drawField(w, h, colours,
       function (x, y) { var s = parts(x, y); return (Math.cos(s.p1) + Math.cos(s.p2)) / 2; },
       function (x, y) { var s = parts(x, y); return (Math.sin(s.p1) - Math.sin(s.p2)) / 2; },
-      'double:' + canvas.width, true);
+      'double:' + canvas.width, true, ringMask(SPIRAL_CORE));
   }
 
   /* A tunnel is the same band rendering with a logarithmic radial phase. Linear
@@ -529,7 +545,7 @@
     drawField(w, h, colours,
       function (x, y) { return Math.cos(phase(x, y)) * depth(x, y); },
       function (x, y) { return Math.sin(phase(x, y)) * depth(x, y); },
-      'tunnel:' + canvas.width, true);
+      'tunnel:' + canvas.width, true, ringMask(0));
   }
 
   /* The (0, n) family: the same membrane, driven where it answers with rings
@@ -641,11 +657,16 @@
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     if (kindEl) {
-      kindEl.textContent = next === 'entrainment'
+      var kind = next === 'entrainment'
         ? 'Visual entrainment. Flashing; starts only when you choose a profile.'
         : derived[next]
           ? 'Drawn from the playing audio.'
-          : 'Computed plate figure, not a measurement of this audio.';
+          : 'Computed plate figure. Not measured from this audio, and it does not follow the carrier.';
+      /* Three figures draw correctly and still do not go into a file: measured
+         over a whole turn their lit area breathes, or their rings crowd past the
+         pattern limit. Saying so here is cheaper than a buyer finding out. */
+      if (GATED_FIGURES[next]) kind += ' Plays here only; not included in a delivered video.';
+      kindEl.textContent = kind;
     }
     if (next === 'entrainment') showArmPanel();
   }
