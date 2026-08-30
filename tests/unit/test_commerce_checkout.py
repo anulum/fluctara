@@ -142,7 +142,7 @@ def test_each_environment_binds_its_own_api_base_and_checkout_host() -> None:
     assert sandbox.api_base == "https://sandbox-api.polar.sh"
     assert sandbox.checkout_host == "sandbox.polar.sh"
     assert production.api_base == "https://api.polar.sh"
-    assert production.checkout_host == "polar.sh"
+    assert production.checkout_host == "buy.polar.sh"
     assert sandbox.api_base != production.api_base
     assert sandbox.checkout_host != production.checkout_host
 
@@ -463,3 +463,89 @@ def test_fulfilment_scalar_helpers_fail_closed() -> None:
         CommerceFulfilment._timestamp("2026-08-09T00:00:00")
     with pytest.raises(CommerceProviderError, match="has no id"):
         CommerceFulfilment._string({}, "id")
+
+
+# --- the environments differ in host AND path, which one inference missed ------
+
+
+def _checkout_with(environment: object, url: str) -> object:
+    """Return a provider whose mocked checkout response carries ``url``."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "co_1",
+                "url": url,
+                "expires_at": "2026-09-01T00:00:00Z",
+                "product_id": "prod_1",
+            },
+        )
+
+    return configured_provider(
+        client=httpx.Client(transport=httpx.MockTransport(handler)), environment=environment
+    )
+
+
+def _create(provider: object) -> object:
+    return provider.create_checkout(  # type: ignore[attr-defined]
+        product_id="p", external_customer_id="c", order_id="o", attempt_id="a"
+    )
+
+
+def test_the_official_production_checkout_url_is_accepted() -> None:
+    """``https://buy.polar.sh/polar_cl_…``, from the provider's own source.
+
+    The first version of this validator expected ``polar.sh`` and a ``/checkout/``
+    path, inferred by symmetry with the sandbox pair. Both were wrong, and the
+    symptom would have been every production checkout failing. Caught in review.
+    """
+
+    from fluctara.commerce.provider import CheckoutEnvironment
+
+    result = _create(
+        _checkout_with(CheckoutEnvironment.PRODUCTION, "https://buy.polar.sh/polar_cl_123")
+    )
+    assert result["url"] == "https://buy.polar.sh/polar_cl_123"  # type: ignore[index]
+
+
+def test_the_inferred_host_that_was_wrong_is_now_refused() -> None:
+    """Pinned by name so the mistake cannot be reintroduced as a "fix"."""
+
+    from fluctara.commerce.provider import CheckoutEnvironment
+
+    with pytest.raises(CommerceProviderError, match="URL is invalid"):
+        _create(_checkout_with(CheckoutEnvironment.PRODUCTION, "https://polar.sh/checkout/abc"))
+
+
+def test_a_checkout_url_from_the_other_environment_is_refused_both_ways() -> None:
+    """A sandbox link served to a paying customer, or the reverse, is the failure
+    the paired endpoints exist to prevent."""
+
+    from fluctara.commerce.provider import CheckoutEnvironment
+
+    with pytest.raises(CommerceProviderError, match="URL is invalid"):
+        _create(
+            _checkout_with(CheckoutEnvironment.PRODUCTION, "https://sandbox.polar.sh/checkout/abc")
+        )
+    with pytest.raises(CommerceProviderError, match="URL is invalid"):
+        _create(_checkout_with(CheckoutEnvironment.SANDBOX, "https://buy.polar.sh/polar_cl_123"))
+
+
+def test_the_sandbox_url_shape_still_works() -> None:
+    """The environment that was already correct must not have moved."""
+
+    from fluctara.commerce.provider import CheckoutEnvironment
+
+    result = _create(
+        _checkout_with(CheckoutEnvironment.SANDBOX, "https://sandbox.polar.sh/checkout/abc")
+    )
+    assert result["url"] == "https://sandbox.polar.sh/checkout/abc"  # type: ignore[index]
+
+
+def test_each_environment_declares_its_own_path_prefix() -> None:
+    from fluctara.commerce.provider import ENDPOINTS, CheckoutEnvironment
+
+    assert ENDPOINTS[CheckoutEnvironment.SANDBOX].checkout_path_prefix == "/checkout/"
+    assert ENDPOINTS[CheckoutEnvironment.PRODUCTION].checkout_path_prefix == "/polar_cl_"
+    assert ENDPOINTS[CheckoutEnvironment.PRODUCTION].checkout_host == "buy.polar.sh"

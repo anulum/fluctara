@@ -60,7 +60,8 @@ def sku_ids() -> list[str]:
     """Return every sellable unit id, in catalogue order."""
 
     if not SKUS_PATH.is_file():
-        raise SystemExit(f"missing {SKUS_PATH.relative_to(REPO)} — run export_offer_skus.py first")
+        shown = SKUS_PATH.relative_to(REPO) if SKUS_PATH.is_relative_to(REPO) else SKUS_PATH
+        raise SystemExit(f"missing {shown} — run export_offer_skus.py first")
     document: dict[str, Any] = json.loads(SKUS_PATH.read_text(encoding="utf-8"))
     return [str(sku["sku_id"]) for sku in document["skus"]]
 

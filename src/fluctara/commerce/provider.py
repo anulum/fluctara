@@ -45,14 +45,18 @@ class CheckoutEnvironment(StrEnum):
 
 @dataclass(frozen=True)
 class ProviderEndpoints:
-    """The API base and the checkout host that belong to one environment.
+    """The API base, checkout host and path prefix belonging to one environment.
 
-    Kept as a pair because they are only ever correct together. Splitting them
-    into two settings invites the combination this class exists to prevent.
+    Kept together because they are only ever correct together. Splitting them
+    into separate settings invites the combination this class exists to prevent —
+    and the path prefix is here because the two environments genuinely differ in
+    it, which a validator sharing one prefix across both would silently get wrong
+    for exactly one of them.
     """
 
     api_base: str
     checkout_host: str
+    checkout_path_prefix: str
 
 
 POLAR_SANDBOX_API_BASE = "https://sandbox-api.polar.sh"
@@ -60,22 +64,35 @@ POLAR_PRODUCTION_API_BASE = "https://api.polar.sh"
 
 #: Endpoints per environment.
 #:
-#: The sandbox pair is the one this integration was built and tested against.
-#: The production pair mirrors it — ``api.polar.sh`` answers ``401`` to an
-#: unauthenticated request, so it exists — but the production **checkout host**
-#: below is inferred from that symmetry rather than read from the provider's
-#: documentation, and it must be confirmed against Polar before a deployment is
-#: switched. See ``COM-006`` in the internal task registry.
+#: The production values were **wrong when first written and are corrected here.**
+#: They had been inferred by symmetry with the sandbox pair — ``api.polar.sh``
+#: answers ``401`` so it exists, and ``buy.polar.sh`` redirects to ``polar.sh``
+#: in a browser — which produced ``polar.sh`` and the sandbox path prefix. Both
+#: were wrong: the provider's own source (``polarsource/polar`` at ``25c34cc6``)
+#: gives ``checkout_link_host = buy.polar.sh`` and
+#: ``checkout_base_url = https://buy.polar.sh/{client_secret}``, whose paths look
+#: like ``/polar_cl_…`` rather than ``/checkout/…``. Caught in review by
+#: ``FLUCTARA/codex-5760b``, who reproduced the refusal against a mocked official
+#: production URL.
 #:
-#: The consequence of that constant being wrong is bounded by design: the
-#: response validator refuses an unexpected host, so a wrong value blocks
-#: checkout rather than redirecting a customer.
+#: The browser redirect is what made the wrong answer look right, and it is worth
+#: naming: ``buy.polar.sh`` with no path serves the marketing site, which is a
+#: fact about the bare host and says nothing about where a checkout link points.
+#:
+#: The consequence of an error here is bounded by design — the validator refuses
+#: an unexpected host or path, so a wrong value blocks checkout rather than
+#: redirecting a customer — but bounded is not harmless: the first symptom would
+#: have been every production checkout failing.
 ENDPOINTS: dict[CheckoutEnvironment, ProviderEndpoints] = {
     CheckoutEnvironment.SANDBOX: ProviderEndpoints(
-        api_base=POLAR_SANDBOX_API_BASE, checkout_host="sandbox.polar.sh"
+        api_base=POLAR_SANDBOX_API_BASE,
+        checkout_host="sandbox.polar.sh",
+        checkout_path_prefix="/checkout/",
     ),
     CheckoutEnvironment.PRODUCTION: ProviderEndpoints(
-        api_base=POLAR_PRODUCTION_API_BASE, checkout_host="polar.sh"
+        api_base=POLAR_PRODUCTION_API_BASE,
+        checkout_host="buy.polar.sh",
+        checkout_path_prefix="/polar_cl_",
     ),
 }
 
@@ -201,7 +218,7 @@ class PolarProvider:
             or checkout_url.password is not None
             or checkout_url.query
             or checkout_url.fragment
-            or not checkout_url.path.startswith("/checkout/")
+            or not checkout_url.path.startswith(self._endpoints.checkout_path_prefix)
         ):
             raise CommerceProviderError(
                 f"Polar {self._environment} checkout response URL is invalid"

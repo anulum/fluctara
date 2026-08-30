@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -133,3 +134,91 @@ def test_the_committed_projection_is_current() -> None:
 
     committed = json.loads(SKUS_PATH.read_text(encoding="utf-8"))
     assert committed == project()
+
+
+# --- the command line, and every refusal it can reach --------------------------
+
+
+def test_check_passes_against_the_committed_projection(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import tools.export_offer_skus as skus
+
+    monkeypatch.setattr(sys, "argv", ["export_offer_skus.py", "--check"])
+    assert skus.main() == 0
+    assert "PASS" in capsys.readouterr().out
+
+
+def test_check_fails_when_the_committed_projection_is_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An offer whose length moved between bands must not sell at the old price."""
+
+    import tools.export_offer_skus as skus
+
+    stale = tmp_path / "offer_skus.json"
+    stale.write_text('{"schema_id": "wrong", "skus": []}\n', encoding="utf-8")
+    monkeypatch.setattr(skus, "SKUS_PATH", stale)
+    monkeypatch.setattr(sys, "argv", ["export_offer_skus.py", "--check"])
+    assert skus.main() == 1
+
+
+def test_check_fails_when_nothing_has_been_exported_yet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tools.export_offer_skus as skus
+
+    monkeypatch.setattr(skus, "SKUS_PATH", tmp_path / "absent.json")
+    monkeypatch.setattr(sys, "argv", ["export_offer_skus.py", "--check"])
+    assert skus.main() == 1
+
+
+def test_writing_the_projection_produces_the_bytes_that_belong_on_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import tools.export_offer_skus as skus
+
+    target = tmp_path / "offer_skus.json"
+    monkeypatch.setattr(skus, "SKUS_PATH", target)
+    monkeypatch.setattr(sys, "argv", ["export_offer_skus.py"])
+    assert skus.main() == 0
+    assert json.loads(target.read_text(encoding="utf-8")) == skus.project()
+    assert "15 sellable units" in capsys.readouterr().out
+
+
+def test_a_missing_catalogue_file_is_named_rather_than_traced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The operator needs to know which file, not which line raised."""
+
+    import tools.export_offer_skus as skus
+
+    monkeypatch.setattr(skus, "ASSETS_PATH", tmp_path / "no-assets.json")
+    with pytest.raises(SkuError, match="missing "):
+        skus.project()
+
+
+def test_an_offer_outside_every_band_is_reported_with_its_slug(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ "No band covers 120 minutes" is useless without knowing which offer."""
+
+    import tools.export_offer_skus as skus
+
+    def one_long_offer(path: Path, key: str) -> list[dict[str, Any]]:
+        if key == "offers":
+            return [{"slug": "impossible", "name": "X", "minutes": 120}]
+        return original(path, key)
+
+    original = skus.load
+    monkeypatch.setattr(skus, "load", one_long_offer)
+    with pytest.raises(SkuError, match="impossible: no published price band"):
+        skus.project()
+
+
+def test_the_rendered_document_is_stable_across_calls() -> None:
+    """It is committed, so a reordered render would show as a spurious diff."""
+
+    import tools.export_offer_skus as skus
+
+    assert skus.render(skus.project()) == skus.render(skus.project())

@@ -67,7 +67,10 @@ def load(path: Path, key: str) -> list[dict[str, Any]]:
     """Return one list from a catalogue document."""
 
     if not path.is_file():
-        raise SkuError(f"missing {path.relative_to(REPO)}")
+        # ``relative_to`` raises for a path outside the repository, so an
+        # error path built from it can fail while reporting a failure.
+        shown = path.relative_to(REPO) if path.is_relative_to(REPO) else path
+        raise SkuError(f"missing {shown}")
     document: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return list(document[key])
 

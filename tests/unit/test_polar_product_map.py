@@ -16,6 +16,8 @@ facing, and it is entirely preventable by comparing two local files.
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 
 import pytest
 from tools.check_polar_product_map import ENVIRONMENT_KEY, check, skeleton, sku_ids
@@ -85,3 +87,70 @@ def test_the_map_covers_exactly_the_fifteen_offers() -> None:
     ids = sku_ids()
     assert len(ids) == 15
     assert all(sku.endswith("-audio") for sku in ids)
+
+
+# --- the command line ----------------------------------------------------------
+
+
+def test_skeleton_mode_prints_the_object_to_fill_in(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import tools.check_polar_product_map as tool
+
+    monkeypatch.setattr(sys, "argv", ["check_polar_product_map.py", "--skeleton"])
+    assert tool.main() == 0
+    assert sorted(json.loads(capsys.readouterr().out)) == sorted(sku_ids())
+
+
+def test_check_mode_reports_a_complete_map(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import tools.check_polar_product_map as tool
+
+    monkeypatch.setenv(ENVIRONMENT_KEY, complete_map())
+    monkeypatch.setattr(sys, "argv", ["check_polar_product_map.py", "--check"])
+    assert tool.main() == 0
+    assert "PASS" in capsys.readouterr().out
+
+
+def test_check_mode_reports_an_incomplete_map(monkeypatch: pytest.MonkeyPatch) -> None:
+    import tools.check_polar_product_map as tool
+
+    monkeypatch.delenv(ENVIRONMENT_KEY, raising=False)
+    monkeypatch.setattr(sys, "argv", ["check_polar_product_map.py", "--check"])
+    assert tool.main() == 1
+
+
+def test_a_product_id_that_is_absurdly_long_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``config.py`` caps it at 256; the check should not let a longer one past."""
+
+    mapping = json.loads(complete_map())
+    mapping[sku_ids()[0]] = "x" * 300
+    monkeypatch.setenv(ENVIRONMENT_KEY, json.dumps(mapping))
+    assert check() == 1
+
+
+def test_missing_companion_settings_are_named_not_merely_implied(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A complete map with no token is a shop that still cannot take a payment."""
+
+    import tools.check_polar_product_map as tool
+
+    for key in tool.COMPANION_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv(ENVIRONMENT_KEY, complete_map())
+    assert check() == 0
+    assert "also unset" in capsys.readouterr().err
+
+
+def test_the_catalogue_must_exist_before_a_map_can_be_checked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tools.check_polar_product_map as tool
+
+    monkeypatch.setattr(tool, "SKUS_PATH", tmp_path / "absent.json")
+    with pytest.raises(SystemExit, match="run export_offer_skus"):
+        tool.sku_ids()

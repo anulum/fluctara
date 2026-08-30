@@ -1350,17 +1350,20 @@ TERMS = TopicPage(
                 ),
                 Row(
                     "Download window",
-                    "Twenty-four months from purchase, with no limit on how many times you "
-                    "download inside it.",
+                    "Ninety days from purchase, with no limit on how many times you download "
+                    "inside it. This is the window the pricing page states, and the two pages "
+                    "say one thing on purpose.",
                 ),
                 Row(
                     "After it closes",
-                    "Write to us and it is reissued to the same address. No charge, and no "
-                    "limit on asking — the files do not stop existing because a link did.",
+                    "Access ends and buying it again is the way back to it. Download the "
+                    "files while the window is open — the licence lets you keep them for "
+                    "good, and that is the part that does not expire.",
                 ),
                 Row(
-                    "If the link expires",
-                    "Write to the contact address and it will be reissued to the same email",
+                    "If the link stops working inside the window",
+                    "Write to the contact address and it is reissued to the same email. That "
+                    "covers a broken link, not an expired window.",
                 ),
             ),
         ),
