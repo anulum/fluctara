@@ -10,6 +10,7 @@ on:
       - 'docs/site/**'
       - 'schemas/fluctara.public-catalogue-publication.v1.schema.json'
       - 'schemas/fluctara.public-catalogue-publication.v2.schema.json'
+      - 'schemas/fluctara.public-catalogue-publication.v3.schema.json'
       - 'schemas/fluctara.public-evidence-publication.v1.schema.json'
       - 'schemas/fluctara.public-reliability-publication.v1.schema.json'
       - 'tools/public_catalogue_site.py'
@@ -45,7 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (aligned with ci.yml, was floating v6)
       - name: Validate public catalogue
         run: |
-          python -m json.tool schemas/fluctara.public-catalogue-publication.v2.schema.json >/dev/null
+          python -m json.tool schemas/fluctara.public-catalogue-publication.v3.schema.json >/dev/null
           python tools/public_catalogue_site.py validate \
             --publication docs/site/data/public_catalogue.json \
             --offers operations/catalogue/build_offers.json \
