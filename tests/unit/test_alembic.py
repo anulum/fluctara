@@ -282,7 +282,7 @@ def test_programme_catalogue_migration_is_reversible() -> None:
 
 
 def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> None:
-    """The purchase custody revision owns one table with five exact indexes."""
+    """Purchase custody owns an access row plus its immutable normalized asset set."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
     db_url = f"sqlite:///{db_path}"
@@ -307,8 +307,6 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
         "claim_token_ciphertext",
         "consent_json",
         "consent_sha256",
-        "asset_id",
-        "asset_sha256",
         "state",
         "access_generation",
         "access_token_digest",
@@ -330,6 +328,18 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
         "uq_commerce_purchase_access_token",
         "uq_commerce_purchase_session_token",
     }
+    assert [column["name"] for column in inspector.get_columns("commerce_purchase_assets")] == [
+        "row_id",
+        "merchant_id",
+        "purchase_id",
+        "asset_id",
+        "asset_sha256",
+        "created_at",
+    ]
+    assert {index["name"] for index in inspector.get_indexes("commerce_purchase_assets")} == {
+        "ix_commerce_purchase_asset_purchase",
+        "uq_commerce_purchase_asset",
+    }
     engine.dispose()
 
     command.downgrade(config, "b1c2d3e4f5a6")
@@ -338,7 +348,9 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
     engine.dispose()
     command.upgrade(config, "head")
     engine = create_engine(db_url)
-    assert "commerce_purchase_access" in inspect(engine).get_table_names()
+    assert {"commerce_purchase_access", "commerce_purchase_assets"} <= set(
+        inspect(engine).get_table_names()
+    )
     engine.dispose()
     with contextlib.suppress(OSError):
         os.unlink(db_path)
