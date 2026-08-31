@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Integration and Runtime Validation
+name: CI / Integration Runtime
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Live PostgreSQL/Timescale parity for the ORM and frame evidence store. The
+  # service container is disposable; tests skip elsewhere without the URL.
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb:2.27.1-pg16@sha256:ea5ede293d54cfd21d73693e51642060d0beea50ec7a814f0134027101b8f7d0
+        env:
+          # Throwaway service-container credential, scoped to this job's
+          # ephemeral database — not a real secret.
+          POSTGRES_USER: fluctara_ci
+          POSTGRES_PASSWORD: fluctara_ci
+          POSTGRES_DB: fluctara_ci
+          TIMESCALEDB_TELEMETRY: "off"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fluctara_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install -e . --no-deps
+      - name: Run the PostgreSQL parity suite
+        env:
+          FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
+          COVERAGE_FILE: .coverage.postgres-runtime
+        run: |
+          coverage run --branch --source=src/fluctara -m pytest \
+            tests/integration/test_postgres_parity.py \
+            tests/integration/test_evidence_findings_postgres.py \
+            tests/unit/test_persistent_dialect.py \
+            tests/unit/test_alembic.py::test_questionnaire_session_fk_dropped_but_user_fk_kept \
+            -q --timeout=90
+          coverage report \
+            --include='src/fluctara/db/migrations/versions/a7b8c9d0e1f2_drop_questionnaire_session_fk.py' \
+            --show-missing --precision=2 --fail-under=100
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-data-postgres-runtime
+          path: .coverage.postgres-runtime
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+      - name: Enforce evidence-store migration coverage
+        env:
+          FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
+          COVERAGE_FILE: /tmp/fluctara-evidence-migration-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-evidence-migration-coverage
+          coverage run --branch \
+            --source=fluctara.ops.evidence_store_migration,fluctara.evidence.store \
+            -m pytest tests/unit/test_evidence_store.py \
+            tests/integration/test_evidence_store_migration.py \
+            tests/integration/test_postgres_parity.py::TestMigrationsOnPostgres \
+            tests/integration/test_postgres_parity.py::TestEvidenceFrameStoreOnTimescale \
+            -q --timeout=90
+          coverage report --show-missing --precision=2 --fail-under=99.5
+      - name: Enforce operational observability coverage
+        env:
+          FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
+          COVERAGE_FILE: /tmp/fluctara-operational-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-operational-coverage
+          COVERAGE_PROCESS_CONFIG="$(python -c 'import os; from coverage.config import CoverageConfig; c = CoverageConfig(); c.branch = True; c.data_file = os.environ["COVERAGE_FILE"]; c.parallel = True; c.relative_files = True; c.source = ["src/fluctara"]; print(c.serialize())')"
+          export COVERAGE_PROCESS_CONFIG
+          pytest tests/unit/test_operational_observability.py \
+            tests/integration/test_operations_api.py \
+            tests/integration/test_operational_observability_postgres.py \
+            tests/unit/test_telemetry_metrics.py -q --timeout=90
+          coverage combine
+          coverage report \
+            --include='src/fluctara/contracts/operations.py,src/fluctara/ops/observability.py,src/fluctara/api/v1/operations.py,src/fluctara/telemetry/metrics.py' \
+            --show-missing --precision=2 --fail-under=99
+        timeout-minutes: 15

@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Compiler and FFI Validation
+name: CI / Compiler and FFI
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  python-with-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
+        with:
+          toolchain: stable
+      - run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install --require-hashes -r requirements-ci-py3.12.txt
+          pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.12.txt
+          pip install -e . --no-deps
+      - name: Build Rust extension
+        run: |
+          . .venv/bin/activate
+          maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
+      - name: Enforce real compiled WebSocket coverage
+        env:
+          COVERAGE_FILE: .coverage.rust-runtime
+        run: |
+          . .venv/bin/activate
+          coverage run --branch --source=src/fluctara -m pytest \
+            tests/unit/test_biometrics_processing.py \
+            tests/integration/test_biometrics_routes.py \
+            tests/unit/test_protocol_runner.py \
+            tests/integration/test_entrainment_routes.py \
+            tests/integration/test_entrainment_authz.py \
+            tests/integration/test_ws_entrainment.py \
+            tests/integration/test_breath_pacer_native_ws_authz.py \
+            tests/integration/test_breath_pacer_compat_authz.py \
+            tests/integration/test_ws_cymatics.py \
+            tests/integration/test_ws_orchestrator.py \
+            tests/integration/test_ws_vibrana.py \
+            tests/integration/test_wellnessai_routes.py \
+            tests/unit/test_federated_aggregation.py \
+            tests/unit/test_intelligence_adaptive.py \
+            tests/unit/test_input_validator.py \
+            tests/unit/test_correlation.py \
+            tests/unit/test_dose_response.py \
+            tests/unit/test_monitor.py \
+            tests/unit/test_optimizer.py \
+            tests/unit/test_session_predictor.py \
+            tests/unit/test_sacredgeometry_visualizer.py \
+            tests/unit/test_stats.py \
+            tests/unit/test_theta_gamma.py \
+            tests/unit/test_washout.py \
+            tests/integration/test_immersive_compat_runtime.py \
+            tests/unit/test_research_export.py \
+            tests/unit/test_programme_authenticity.py \
+            tests/unit/test_creator_pipeline.py \
+            tests/integration/test_creator_programme_pipeline_cli.py \
+            tests/unit/test_track_analysis.py \
+            tests/integration/test_track_analyser_cli.py \
+            tests/unit/test_evs_scorer.py \
+            tests/integration/test_evs_websocket_runtime.py \
+            tests/integration/test_scpn_bridge_runtime.py \
+            tests/integration/test_ws_scpn.py \
+            tests/integration/test_ssgf_routes.py \
+            tests/integration/test_ws_ssgf.py \
+            tests/unit/test_causal_contracts.py \
+            tests/unit/test_causal_integrity.py \
+            tests/unit/test_causal_assignment.py \
+            tests/unit/test_causal_adaptation.py \
+            tests/unit/test_causal_native.py \
+            tests/unit/test_causal_estimation.py \
+            tests/unit/test_causal_sensitivity.py \
+            tests/integration/test_causal_calibration_runtime.py -q --timeout=90
+          coverage report --include='src/fluctara/api/v1/biometrics.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/entrainment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/breath_pacer.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/cymatics.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/orchestrator.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/vibrana.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/wellnessai.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/dose_response.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/exposure_priors.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/evs.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/scpn.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/scpn/bridge.py' \
+            --show-missing --precision=2 --fail-under=97.5
+          coverage report --include='src/fluctara/api/v1/ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ws/ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/audio/track_analysis.py' \
+            --show-missing --precision=2 --fail-under=100
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-data-rust-runtime
+          path: .coverage.rust-runtime
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+      - name: Run full suite against the Rust extension
+        # Keep the complete production-configuration suite intact even though
+        # biometrics, entrainment and the explicitly ratcheted WebSocket
+        # surfaces also run above for their coverage gates. A narrow or
+        # excluded subset previously let
+        # Rust call-site defects ship.
+        run: |
+          . .venv/bin/activate
+          pytest tests/ --tb=short -q --timeout=30
+        # tests/e2e runs here too — with the extension present the Rust-gated
+        # e2e classes (entrainment/EVS/SCPN/SSGF/closed-loop) actually execute.
+        # The P0 god-file dissolution moved smoke methods into full route-contract
+        # tests that each build create_app, so the Rust suite outgrew the old
+        # 25 min wall (it timed out on run 29070744619). 45 gives headroom for
+        # runner variance; per-test --timeout=30 still catches a genuinely hung test.
+        timeout-minutes: 45

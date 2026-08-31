@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Static Analysis
+name: CI / Static Analysis
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  workflow-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - name: Audit distributed workflow ownership
+        run: python tools/audit_ci_workflow_modularity.py
+      - name: Install immutable Actionlint revision
+        env:
+          GOBIN: ${{ runner.temp }}/actionlint-bin
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca
+      - name: Validate GitHub Actions syntax
+        # The historical 300-line coverage shell block makes ShellCheck 0.9
+        # deadlock inside Actionlint. YAML, expressions, action inputs and the
+        # complete workflow graph remain checked; shell scripts execute in CI.
+        run: |
+          "$RUNNER_TEMP/actionlint-bin/actionlint" -shellcheck=
+      - name: Enforce exact workflow-governance coverage
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/ci-workflow-policy.coverage
+        run: |
+          python -m coverage run --branch \
+            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity \
+            -m pytest tests/unit/test_ci_workflow_modularity.py -q --timeout=30
+          python -m coverage report \
+            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py' \
+            --show-missing --precision=2 --fail-under=100
+
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: ruff check src/ tests/ tools/
+      - run: ruff format --check src/ tests/ tools/
+
+  mypy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install -e . --no-deps
+      - name: mypy (strict)
+        # The WHOLE tree is strict-clean and gated: src plus every test
+        # directory (the post-py.typed legacy backlog was worked off in
+        # directory slices). Keep it whole; never loosen the config.
+        run: mypy src/fluctara/ tests --ignore-missing-imports
+
+  rust-lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fluctara-rs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings

@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Unit and Component Quality
+name: CI / Unit Quality
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Full-suite correctness on the non-coverage interpreters. Python 3.12 is
+  # exercised by the sharded coverage job below.
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      # Hash-locked environment (supply-chain gate). Regenerate after any
+      # pyproject dependency change (--prerelease=if-necessary admits the OTel
+      # transitive opentelemetry-semantic-conventions 0.65b0, which has no stable
+      # release, without allowing prereleases elsewhere):
+      #   uv pip compile pyproject.toml --extra dev --extra all --extra rust \
+      #     --generate-hashes --prerelease=if-necessary --python-version 3.1X \
+      #     -o requirements-ci-py3.1X.txt
+      - run: pip install --require-hashes -r requirements-ci-py${{ matrix.python-version }}.txt
+      - run: pip install -e . --no-deps
+      - run: pytest tests/ --tb=short -q --timeout=30
+        # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
+        # the perf budgets run at base. Full suite without the Rust extension
+        # (~30-40 min). The cap is anti-zombie headroom. tests/e2e runs too: the
+        # TestClient e2e files are plain pytest; the browser smoke self-skips
+        # here (playwright importorskip — the e2e extra is not in these
+        # lockfiles) and runs for real in the dedicated browser-smoke job.
+        timeout-minutes: 90
+      - name: Enforce exact public catalogue publication coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-public-catalogue-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-public-catalogue-coverage
+          coverage run --branch --source=tools.public_catalogue_site \
+            -m pytest tests/unit/test_public_catalogue_site.py -q --timeout=30
+          coverage report --include='tools/public_catalogue_site.py' \
+            --show-missing --precision=2 --fail-under=100
+      - name: Enforce exact portable recovery coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-recovery-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-recovery-coverage
+          coverage run --branch \
+            --source=fluctara.contracts.recovery,fluctara.ops.recovery_bundle,fluctara.ops.recovery_sources,fluctara.ops.recovery_restore,fluctara.ops.recovery_reconciliation \
+            -m pytest tests/unit/test_recovery_contracts.py \
+            tests/unit/test_recovery_bundle.py \
+            tests/integration/test_recovery_drill_cli.py -q --timeout=90
+          coverage report \
+            --include='src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py,src/fluctara/ops/recovery_reconciliation.py' \
+            --show-missing --precision=2 --fail-under=100
+
+  # Python-only coverage is measured on 3.12 and SHARDED so no single leg runs
+  # the whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
+  # files are split round-robin across three shards over the sorted (unit +
+  # integration + e2e) list: modulo-N on a sorted list interleaves the heavy
+  # create_app/WS integration files with the light unit files, so each shard
+  # gets a proportional slice of both and the wall-clock stays balanced without
+  # a duration database. Each shard writes a partial data file; the compiled
+  # Rust job adds deterministic real biometrics, entrainment, breath-pacer,
+  # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, HDF5
+  # research export, EVS, SCPN and SSGF
+  # surfaces; compiled branches cannot execute in these Python-only
+  # environments. `coverage-gate`
+  # combines all five files (including live PostgreSQL) and enforces the 96.68 %
+  # floor on the union. No
+  # xdist: the perf budgets are inline wall-clock asserts and parallel workers
+  # would inflate them past even the coverage-aware multiplier. To rebalance as
+  # the suite grows, add shard indices to the matrix and bump the modulus.
+
+  coverage:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install -e . --no-deps
+      - name: Run coverage shard ${{ matrix.shard }} of 3
+        # --cov-fail-under=0 because a single shard sees only ~1/3 of the tests
+        # and would otherwise trip pyproject's fail_under=96.68; the gate enforces
+        # 96.68 % on the combined data. --timeout is 90 s: coverage tracing inflates
+        # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
+        # without their being hung.
+        run: |
+          mapfile -t FILES < <(find tests/unit tests/integration tests/e2e -name 'test_*.py' | sort | awk 'NR % 3 == ${{ matrix.shard }}')
+          echo "Shard ${{ matrix.shard }}: ${#FILES[@]} test files"
+          pytest "${FILES[@]}" --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0
+          mv .coverage .coverage.shard${{ matrix.shard }}
+        timeout-minutes: 120
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-data-${{ matrix.shard }}
+          path: .coverage.shard${{ matrix.shard }}
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fluctara-rs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - run: cargo test --all

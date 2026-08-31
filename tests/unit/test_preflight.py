@@ -67,12 +67,16 @@ class TestGateRoster:
     def test_static_gates_cover_the_ci_chain(self) -> None:
         names = {name for name, _, _ in preflight.STATIC_GATES}
         assert {
+            "CI workflow modularity",
+            "actionlint",
             "pre-commit",
             "ruff check",
             "ruff format",
             "mypy (src)",
             "bandit (medium+)",
         } <= names
+        actionlint = next(cmd for name, cmd, _ in preflight.STATIC_GATES if name == "actionlint")
+        assert actionlint == ["actionlint", "-shellcheck="]
 
     def test_pytest_gate_matches_ci_flags(self) -> None:
         _, cmd, _ = preflight.PYTEST_GATE
@@ -180,11 +184,12 @@ class TestMain:
     def test_first_failure_blocks_and_stops_the_chain(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        # ruff check is the second gate; nothing after it may run
+        # Nothing after the selected failing gate may run.
         rc, record = self._run(monkeypatch, [], {"ruff check": 1})
         assert rc == 1
         assert "BLOCKED: ruff check" in capsys.readouterr().out
-        assert len(record) == 2  # pre-commit + the failing ruff check
+        expected = [name for name, _, _ in preflight.STATIC_GATES]
+        assert len(record) == expected.index("ruff check") + 1
 
     def test_no_tests_flag_skips_the_pytest_gate(self, monkeypatch: pytest.MonkeyPatch) -> None:
         rc, record = self._run(monkeypatch, ["--no-tests"])

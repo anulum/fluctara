@@ -50,6 +50,12 @@ _SESSION_VARS = (
 )
 
 STATIC_GATES: list[tuple[str, list[str], Path]] = [
+    (
+        "CI workflow modularity",
+        [_PY, "tools/audit_ci_workflow_modularity.py"],
+        ROOT,
+    ),
+    ("actionlint", ["actionlint", "-shellcheck="], ROOT),
     ("pre-commit", ["pre-commit", "run", "--all-files"], ROOT),
     ("ruff check", [_PY, "-m", "ruff", "check", "src/", "tests/"], ROOT),
     (
@@ -177,7 +183,7 @@ def main() -> int:
     if failed:
         print(f"BLOCKED: {', '.join(failed)} ({elapsed:.1f}s)")
         return 1
-    print(f"ALL CLEAR: ready to push ({elapsed:.1f}s)")
+    print(f"ALL CLEAR: local gates passed ({elapsed:.1f}s)")
     return 0
 
 

@@ -1,0 +1,109 @@
+{
+  "schema": "fluctara.ci-workflow-inventory.v1",
+  "schema_version": 1,
+  "coordinator": ".github/workflows/ci.yml",
+  "coordinator_triggers": ["push", "pull_request"],
+  "required_gate": "required-gate",
+  "limits": {
+    "coordinator_max_lines": 160,
+    "coordinator_max_bytes": 16384,
+    "reusable_max_lines": 1000,
+    "reusable_max_bytes": 102400,
+    "max_reusable_workflows": 12
+  },
+  "categories": [
+    {
+      "id": "documentation",
+      "taxonomy_category": 9,
+      "workflow": ".github/workflows/ci-documentation.yml",
+      "caller_needs": [],
+      "jobs": ["native-docs"]
+    },
+    {
+      "id": "unit-quality",
+      "taxonomy_category": 4,
+      "workflow": ".github/workflows/ci-unit-quality.yml",
+      "caller_needs": [],
+      "jobs": ["python", "coverage", "rust"]
+    },
+    {
+      "id": "integration-runtime",
+      "taxonomy_category": 5,
+      "workflow": ".github/workflows/ci-integration-runtime.yml",
+      "caller_needs": [],
+      "jobs": ["postgres"]
+    },
+    {
+      "id": "product-validation",
+      "taxonomy_category": 10,
+      "workflow": ".github/workflows/ci-product-validation.yml",
+      "caller_needs": [],
+      "jobs": ["browser-smoke"]
+    },
+    {
+      "id": "static-analysis",
+      "taxonomy_category": 2,
+      "workflow": ".github/workflows/ci-static-analysis.yml",
+      "caller_needs": [],
+      "jobs": ["workflow-policy", "python-lint", "mypy", "rust-lint"]
+    },
+    {
+      "id": "compiler-ffi",
+      "taxonomy_category": 6,
+      "workflow": ".github/workflows/ci-compiler-ffi.yml",
+      "caller_needs": [],
+      "jobs": ["python-with-rust"]
+    },
+    {
+      "id": "security",
+      "taxonomy_category": 8,
+      "workflow": ".github/workflows/ci-security.yml",
+      "caller_needs": [],
+      "jobs": ["security-python", "security-rust"]
+    },
+    {
+      "id": "coverage-evidence",
+      "taxonomy_category": 7,
+      "workflow": ".github/workflows/ci-coverage-evidence.yml",
+      "caller_needs": ["unit-quality", "integration-runtime", "compiler-ffi"],
+      "jobs": ["coverage-gate"]
+    }
+  ],
+  "standalone_workflows": [
+    {
+      "id": "site-deployment",
+      "taxonomy_category": 10,
+      "workflow": ".github/workflows/pages.yml",
+      "triggers": ["push", "workflow_dispatch"],
+      "jobs": ["deploy"]
+    }
+  ],
+  "job_order": [
+    "native-docs",
+    "python",
+    "coverage",
+    "coverage-gate",
+    "postgres",
+    "browser-smoke",
+    "workflow-policy",
+    "python-lint",
+    "mypy",
+    "security-python",
+    "rust-lint",
+    "rust",
+    "python-with-rust",
+    "security-rust"
+  ],
+  "optional_jobs": [],
+  "artifact_flows": [
+    {
+      "id": "combined-coverage",
+      "consumer_category": "coverage-evidence",
+      "consumer_job": "coverage-gate",
+      "producer_categories": ["unit-quality", "integration-runtime", "compiler-ffi"],
+      "producer_jobs": ["coverage", "postgres", "python-with-rust"],
+      "artifact_pattern": "coverage-data-*",
+      "expected_files": 5
+    }
+  ]
+}
