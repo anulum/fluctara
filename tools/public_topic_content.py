@@ -1062,6 +1062,15 @@ PRICING = TopicPage(
     ),
 )
 
+#: Duplicated from ``fluctara.licensing.personal_use`` because the Pages job
+#: runs a bare interpreter with no package installed. A test binds the copies.
+MEDIA_LICENCE_VERSION = "2026-08-29"
+
+#: A version carrying this suffix names a document nobody has approved. The
+#: catalogue refuses to open for sale while any of the three does, so the sale
+#: cannot be switched on ahead of the review that makes the notices true.
+DRAFT_VERSION_SUFFIX = "-draft"
+
 LICENCE = TopicPage(
     slug="licence",
     title="Licence — What You May Do With a File You Buy",
@@ -1191,7 +1200,8 @@ LICENCE = TopicPage(
                 "Nothing here restricts you from generating comparable audio yourself, from "
                 "any source, including ours: the source code is published under the GNU "
                 "Affero General Public License and says so.",
-                "This is version 2026-08-29 of the personal use licence. Files carry the "
+                f"This is version {MEDIA_LICENCE_VERSION} of the personal use licence. "
+                "Files carry the "
                 "version they were sold under, and a later version does not reach back and "
                 "change it.",
             ),
@@ -1218,7 +1228,6 @@ OWNER_PLACEHOLDER = "[[OWNER:"
 #: its field set exactly, so a version here must name a document that exists.
 TERMS_VERSION = "2026-08-30-draft"
 STATUTORY_RIGHTS_NOTICE_VERSION = "2026-08-30-draft"
-
 
 TERMS = TopicPage(
     slug="terms-of-sale",

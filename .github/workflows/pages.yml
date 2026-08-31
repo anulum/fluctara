@@ -52,6 +52,7 @@ jobs:
             --offers operations/catalogue/build_offers.json \
             --phase-plans operations/catalogue/offer_phase_plans.json \
             --previews operations/catalogue/offer_previews.json \
+            --skus operations/catalogue/offer_skus.json \
             --site docs/site
       - name: Validate public evidence
         run: |

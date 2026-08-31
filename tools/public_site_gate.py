@@ -36,6 +36,14 @@ REQUIRED_SECTIONS = {
 #: error page and the two legal instruments, which are read on their own.
 STANDALONE_DOCUMENTS = frozenset({"404.html", "privacy-policy.html", "terms.html"})
 OFFER_PAGE_MARKER = "<!-- fluctara-page-kind: build-offer -->"
+#: The sale state is declared in the page's own bytes, like its kind. An
+#: offer carrying neither marker is refused rather than assumed to be a
+#: preview: a page that lost its state marker would otherwise pass by
+#: looking exactly like one that never had a purchase control.
+OFFER_STATE_MARKERS = {
+    "preview": "<!-- fluctara-offer-state: preview -->",
+    "on_sale": "<!-- fluctara-offer-state: on_sale -->",
+}
 
 TOPIC_SLUGS = frozenset(
     {
@@ -479,11 +487,24 @@ def validate_catalogue_page(
         and relative != "programmes/index.html"
         and not is_build_offer
     )
+    declared_states = [name for name, marker in OFFER_STATE_MARKERS.items() if marker in html]
+    offer_state = declared_states[0] if len(declared_states) == 1 else None
     if is_build_offer:
         if itemtypes["https://schema.org/Product"]:
             errors.append(f"{relative}: a build offer must not publish a Product")
-        if itemtypes["https://schema.org/Offer"] or parser.conversions.count("purchase-programme"):
-            errors.append(f"{relative}: a build offer must not carry a purchase control")
+        if len(declared_states) != 1:
+            errors.append(f"{relative}: a build offer must declare exactly one sale state")
+        has_control = bool(
+            itemtypes["https://schema.org/Offer"] or parser.conversions.count("purchase-programme")
+        )
+        if offer_state == "preview" and has_control:
+            errors.append(
+                f"{relative}: a build offer not on sale must not carry a purchase control"
+            )
+        if offer_state == "on_sale" and not has_control:
+            errors.append(f"{relative}: a build offer on sale must carry its purchase control")
+        if offer_state == "on_sale" and "Nothing is on sale yet" in html:
+            errors.append(f"{relative}: a build offer on sale still says nothing is on sale")
         for needle, label in (
             ("What this is", "statement of what the programme is and is not"),
             ("phase-table", "phase plan"),
@@ -531,7 +552,9 @@ def validate_catalogue_page(
             errors.append(
                 f"{relative}: required programme facts missing: {', '.join(missing_copy)}"
             )
-    elif itemtypes["https://schema.org/Product"] or offer_count or purchase_count:
+    elif itemtypes["https://schema.org/Product"] or (
+        (offer_count or purchase_count) and not (is_build_offer and offer_state == "on_sale")
+    ):
         errors.append(
             f"{relative}: product commerce data is forbidden outside programme detail pages"
         )

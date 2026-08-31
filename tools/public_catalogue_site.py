@@ -34,16 +34,28 @@ from tools.public_offer_content import (
     CARRIER_NOTES,
     CARRIER_PRINCIPLE,
     OFFER_COPY,
-    OFFER_STATE_NOTICE,
+    OFFER_STATE_NOTICES,
     PHASE_SHAPE_PRINCIPLE,
 )
 from tools.public_site_shell import footer, navigation, page_head, preview_dialog
+from tools.public_topic_content import (
+    DRAFT_VERSION_SUFFIX,
+    MEDIA_LICENCE_VERSION,
+    STATUTORY_RIGHTS_NOTICE_VERSION,
+    TERMS_VERSION,
+)
 
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v2 -->"
 #: A build offer is not a product. The page says so in its own bytes so the
 #: gate never has to infer it — a product page that lost its Product markup
 #: must fail, not quietly pass as an offer.
 OFFER_PAGE_MARKER = "<!-- fluctara-page-kind: build-offer -->"
+#: An offer page declares its sale state in its own bytes, for the same
+#: reason it declares its kind: the gate must read what a page *is* rather
+#: than infer it from what the page happens to be missing.
+OFFER_STATE_MARKER = "<!-- fluctara-offer-state: {state} -->"
+#: ``preview`` publishes the range; ``on_sale`` sells it. Nothing else.
+OFFER_STATES = ("preview", "on_sale")
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 LANDING_START = "<!-- catalogue-feature:start -->"
 LANDING_END = "<!-- catalogue-feature:end -->"
@@ -52,6 +64,7 @@ LANDING_CTA_END = "<!-- catalogue-cta:end -->"
 PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v3"
 PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
 OFFERS_SCHEMA = "fluctara.public-build-offers.v1"
+SKUS_SCHEMA = "fluctara.public-offer-skus.v1"
 PHASE_PLANS_SCHEMA = "fluctara.public-offer-phase-plans.v1"
 PREVIEWS_SCHEMA = "fluctara.public-offer-previews.v1"
 OFFER_KEYS = {
@@ -152,6 +165,8 @@ class CatalogueInputs:
     offers: list[dict[str, Any]] = field(default_factory=list)
     plans: dict[str, Any] = field(default_factory=dict)
     previews: dict[str, Any] = field(default_factory=dict)
+    offer_state: str = "preview"
+    skus: dict[str, Any] = field(default_factory=dict)
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -350,8 +365,8 @@ def validate_offers(document: dict[str, Any]) -> list[dict[str, Any]]:
     if document.get("schema_id") != OFFERS_SCHEMA:
         raise PublicationError("offers.schema_id: unsupported schema")
     parse_time(document.get("generated_at"), "offers.generated_at")
-    if document.get("offer_state") != "preview":
-        raise PublicationError("offers.offer_state: expected preview")
+    if document.get("offer_state") not in OFFER_STATES:
+        raise PublicationError(f"offers.offer_state: expected one of {list(OFFER_STATES)}")
     offers = document.get("offers")
     if not isinstance(offers, list) or not offers:
         raise PublicationError("offers.offers: expected a non-empty array")
@@ -950,6 +965,105 @@ def validate_previews(document: dict[str, Any]) -> dict[str, Any]:
     return keyed
 
 
+def validate_offer_skus(document: dict[str, Any]) -> dict[str, Any]:
+    """Return the sellable units keyed by offer slug."""
+
+    require_present(document, {"schema_id", "currency", "skus"}, "skus")
+    if document.get("schema_id") != SKUS_SCHEMA:
+        raise PublicationError("skus.schema_id: unsupported schema")
+    entries = document.get("skus")
+    if not isinstance(entries, list) or not entries:
+        raise PublicationError("skus.skus: expected a non-empty array")
+    keyed: dict[str, Any] = {}
+    for entry in entries:
+        require_present(
+            entry,
+            {"slug", "sku_id", "amount_minor", "currency", "price_label", "minutes", "entitles"},
+            "skus.skus[]",
+        )
+        slug = str(entry["slug"])
+        if slug in keyed:
+            raise PublicationError(f"skus.skus[{slug}]: duplicate slug")
+        if not isinstance(entry["amount_minor"], int) or entry["amount_minor"] <= 0:
+            raise PublicationError(f"skus.skus[{slug}]: expected a positive minor amount")
+        entitles = entry["entitles"]
+        if not isinstance(entitles, list) or not entitles:
+            raise PublicationError(f"skus.skus[{slug}]: a sellable unit must entitle a file")
+        keyed[slug] = entry
+    return keyed
+
+
+def require_sale_preconditions(offers: list[dict[str, Any]], skus: dict[str, Any]) -> None:
+    """Refuse to open the catalogue for sale before the sale can honestly happen.
+
+    Two things make a buy button a lie rather than a control. Selling something
+    with no sellable unit behind it takes an order the checkout cannot fill; and
+    collecting an acknowledgement of a notice nobody has approved asks the buyer
+    to waive a statutory right against a document that is still a draft. Both are
+    refused here rather than in review, so ``on_sale`` cannot be switched on
+    early by editing one field.
+    """
+
+    missing = sorted(str(offer["slug"]) for offer in offers if str(offer["slug"]) not in skus)
+    if missing:
+        raise PublicationError(f"offers.offer_state: on_sale needs a sellable unit for {missing}")
+    drafts = sorted(
+        name
+        for name, version in (
+            ("terms", TERMS_VERSION),
+            ("media licence", MEDIA_LICENCE_VERSION),
+            ("statutory rights notice", STATUTORY_RIGHTS_NOTICE_VERSION),
+        )
+        if version.endswith(DRAFT_VERSION_SUFFIX)
+    )
+    if drafts:
+        raise PublicationError(
+            f"offers.offer_state: on_sale needs an approved {', '.join(drafts)}, not a draft"
+        )
+
+
+def render_offer_purchase(offer: dict[str, Any], sku: dict[str, Any]) -> str:
+    """Render the one purchase control an offer page carries when it is on sale."""
+
+    amount = Decimal(int(sku["amount_minor"])) / Decimal(100)
+    formats = len(sku["entitles"])
+    return f"""<section class="container offer-purchase"><div class="purchase-panel" \
+itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="{escape(str(offer["name"]), quote=True)}">
+  <meta itemprop="priceCurrency" content="{escape(str(sku["currency"]), quote=True)}">
+  <meta itemprop="price" content="{amount:.2f}">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h2>Buy this session</h2>
+  <p class="programme-price">{escape(str(sku["price_label"]))}</p>
+  <p>One price for all {formats} formats. The file is rendered in advance to the plan \
+above, so it is available immediately; Polar takes the payment and Fluctara sends a \
+one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="{escape(PUBLIC_PURCHASE_ENDPOINT, quote=True)}" \
+method="post">
+    <input type="hidden" name="sku_id" value="{escape(str(sku["sku_id"]), quote=True)}">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="{escape(TERMS_VERSION, quote=True)}">
+    <input type="hidden" name="media_licence_version" \
+value="{escape(MEDIA_LICENCE_VERSION, quote=True)}">
+    <input type="hidden" name="statutory_rights_notice_version" \
+value="{escape(STATUTORY_RIGHTS_NOTICE_VERSION, quote=True)}">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" \
+maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" \
+required> I request delivery of the file immediately after payment.</label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" \
+required> I have read the <a href="/statutory-rights/">statutory rights notice</a> and \
+understand that asking for immediate delivery ends my right to withdraw.</label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the \
+<a href="/licence/">personal use licence</a>. Your statutory rights are otherwise \
+unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">\
+Continue to secure checkout</button>
+  </form>
+</div></section>
+"""
+
+
 def render_phase_table(plan: dict[str, Any]) -> str:
     """Render the real phase plan, which is the thing the headline numbers hide."""
 
@@ -975,7 +1089,11 @@ def render_phase_table(plan: dict[str, Any]) -> str:
 
 
 def render_offer_page(
-    offer: dict[str, Any], plan: dict[str, Any], preview: dict[str, Any] | None
+    offer: dict[str, Any],
+    plan: dict[str, Any],
+    preview: dict[str, Any] | None,
+    state: str = "preview",
+    sku: dict[str, Any] | None = None,
 ) -> str:
     """Render one offer's own page: what it is, its real plan, and its refusals."""
 
@@ -1016,9 +1134,20 @@ def render_offer_page(
         trigger = ""
         preview_note = "No preview has been rendered for this programme yet."
 
+    purchase = render_offer_purchase(offer, sku) if state == "on_sale" and sku else ""
+
     return (
-        page_head(title, description, canonical, 2, marker=MARKER, preview_player=bool(trigger))
+        page_head(
+            title,
+            description,
+            canonical,
+            2,
+            marker=MARKER,
+            preview_player=bool(trigger),
+            catalogue_forms=purchase != "",
+        )
         + OFFER_PAGE_MARKER
+        + OFFER_STATE_MARKER.format(state=state)
         + navigation("/programmes/")
         + f"""<main id="main-content" class="route-main offer-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/programmes/"><span itemprop="name">Programmes</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(name)}</span><meta itemprop="position" content="3"></li></ol></nav>
@@ -1034,8 +1163,8 @@ def render_offer_page(
 <section class="container offer-plan"><h2>The full phase plan</h2><p>{escape(copy.phase_plan)}</p>{render_phase_table(plan)}</section>
 <section class="container"><h2>Where the {carrier} Hz carrier comes from</h2><p><strong>{escape(carrier_note.tradition)}.</strong> {escape(carrier_note.account)}</p><p>{escape(carrier_note.standing)}</p><p>{escape(CARRIER_PRINCIPLE)}</p></section>
 <section class="container offer-refusal"><h2>What this is</h2><p>{escape(copy.not_claimed)}</p></section>
-<section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}</p><p>{escape(OFFER_STATE_NOTICE)}</p></section>
-<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a built session costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
+<section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}</p><p>{escape(OFFER_STATE_NOTICES[state])}</p></section>
+{purchase}<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a built session costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
 </main>
 """
         # The panel the button opens. Without it the player's script returns on
@@ -1052,6 +1181,8 @@ def expected_pages(inputs: CatalogueInputs) -> dict[Path, str]:
         Path("collections/index.html"): render_index(inputs, "collections"),
     }
     approved = {item["slug"] for item in inputs.publication["programmes"]}
+    if inputs.offer_state == "on_sale":
+        require_sale_preconditions(inputs.offers, inputs.skus)
     for offer in inputs.offers:
         slug = str(offer["slug"])
         if slug in approved:
@@ -1061,7 +1192,11 @@ def expected_pages(inputs: CatalogueInputs) -> dict[Path, str]:
         if slug not in inputs.plans:
             raise PublicationError(f"offer {slug} has no exported phase plan")
         pages[Path("programmes") / slug / "index.html"] = render_offer_page(
-            offer, inputs.plans[slug], inputs.previews.get(slug)
+            offer,
+            inputs.plans[slug],
+            inputs.previews.get(slug),
+            inputs.offer_state,
+            inputs.skus.get(slug),
         )
     if inputs.projection is None:
         return pages
@@ -1138,7 +1273,10 @@ def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
     projection = load_json(args.projection) if args.projection else None
     at = parse_time(args.at, "--at") if args.at else datetime.now(UTC)
     inputs = validate_inputs(publication, projection, at)
-    offers = validate_offers(load_json(args.offers)) if getattr(args, "offers", None) else []
+    offers_document = load_json(args.offers) if getattr(args, "offers", None) else None
+    offers = validate_offers(offers_document) if offers_document is not None else []
+    offer_state = str(offers_document["offer_state"]) if offers_document is not None else "preview"
+    skus = validate_offer_skus(load_json(args.skus)) if getattr(args, "skus", None) else {}
     plans = (
         validate_phase_plans(load_json(args.phase_plans))
         if getattr(args, "phase_plans", None)
@@ -1147,7 +1285,14 @@ def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
     previews = (
         validate_previews(load_json(args.previews)) if getattr(args, "previews", None) else {}
     )
-    return replace(inputs, offers=offers, plans=plans, previews=previews)
+    return replace(
+        inputs,
+        offers=offers,
+        plans=plans,
+        previews=previews,
+        offer_state=offer_state,
+        skus=skus,
+    )
 
 
 def main() -> int:
@@ -1160,6 +1305,7 @@ def main() -> int:
         sub.add_argument("--offers", type=Path)
         sub.add_argument("--phase-plans", type=Path)
         sub.add_argument("--previews", type=Path)
+        sub.add_argument("--skus", type=Path)
         sub.add_argument("--site", type=Path, required=True)
         sub.add_argument("--at")
     self_test = subparsers.add_parser("self-test")
@@ -1168,6 +1314,7 @@ def main() -> int:
     self_test.add_argument("--offers", type=Path)
     self_test.add_argument("--phase-plans", type=Path)
     self_test.add_argument("--previews", type=Path)
+    self_test.add_argument("--skus", type=Path)
     self_test.add_argument("--at", required=True)
     args = parser.parse_args()
     try:

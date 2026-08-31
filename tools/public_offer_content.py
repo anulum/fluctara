@@ -61,6 +61,23 @@ OFFER_STATE_NOTICE = (
     "to the plan on this page."
 )
 
+#: Said on every offer page once the catalogue is open for sale. It *replaces*
+#: OFFER_STATE_NOTICE rather than sitting beside it: the two make opposite
+#: statements about the same page, and a page carrying both is a page that lies.
+ON_SALE_STATE_NOTICE = (
+    "This is one of the starting points a session is built from, published in full — "
+    "phase plan, parameters and an excerpt you can hear — so you can see what you are "
+    "buying before you buy it. What arrives is rendered to the plan on this page, in "
+    "three formats, at one price."
+)
+
+#: The sentence a page carries is a function of the catalogue's state, so an
+#: offer cannot be rendered in one state while carrying the other's sentence.
+OFFER_STATE_NOTICES = {
+    "preview": OFFER_STATE_NOTICE,
+    "on_sale": ON_SALE_STATE_NOTICE,
+}
+
 
 @dataclass(frozen=True)
 class CarrierNote:
@@ -644,6 +661,8 @@ __all__ = [
     "CARRIER_PRINCIPLE",
     "OFFER_COPY",
     "OFFER_STATE_NOTICE",
+    "OFFER_STATE_NOTICES",
+    "ON_SALE_STATE_NOTICE",
     "PHASE_SHAPE_PRINCIPLE",
     "CarrierNote",
     "OfferCopy",
