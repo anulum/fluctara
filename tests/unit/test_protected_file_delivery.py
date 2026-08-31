@@ -61,7 +61,10 @@ def _delivery(
 
 def _signed(payload: bytes) -> str:
     signature = hmac.new(KEY, b"purchase-file\0" + payload, hashlib.sha256).digest()
-    encode = lambda value: base64.urlsafe_b64encode(value).rstrip(b"=").decode()  # noqa: E731
+
+    def encode(value: bytes) -> str:
+        return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
+
     return f"{encode(payload)}.{encode(signature)}"
 
 

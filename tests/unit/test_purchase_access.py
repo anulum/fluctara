@@ -780,9 +780,9 @@ def test_purchase_session_rejects_duplicate_or_unsorted_asset_identity() -> None
         "expires_at": START,
     }
     with pytest.raises(ValueError, match="unique and ascending"):
-        PurchaseSession(assets=(first, first), **common)
+        PurchaseSession.model_validate({**common, "assets": (first, first)})
     with pytest.raises(ValueError, match="unique and ascending"):
-        PurchaseSession(assets=(second, first), **common)
+        PurchaseSession.model_validate({**common, "assets": (second, first)})
 
 
 def test_purchase_contract_rejects_surrounding_email_whitespace() -> None:

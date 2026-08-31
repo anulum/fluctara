@@ -399,15 +399,19 @@ class PurchaseAccessService:
                 asset,
                 now=self._utcnow(),
             )
+            return PurchaseDownloadAuthorization(
+                asset=asset,
+                download_url=authorization.url,
+                expires_at=authorization.expires_at,
+            )
         elif self._objects is not None:
-            authorization = self._objects.authorize(asset, now=self._utcnow())
-        else:
-            raise PurchaseAccessUnavailable("private purchase delivery is not configured")
-        return PurchaseDownloadAuthorization(
-            asset=asset,
-            download_url=authorization.url,
-            expires_at=authorization.expires_at,
-        )
+            object_authorization = self._objects.authorize(asset, now=self._utcnow())
+            return PurchaseDownloadAuthorization(
+                asset=asset,
+                download_url=object_authorization.url,
+                expires_at=object_authorization.expires_at,
+            )
+        raise PurchaseAccessUnavailable("private purchase delivery is not configured")
 
     def open_file_download(
         self,
