@@ -54,7 +54,7 @@ from tools.public_site_gate import validate as validate_public_site
 
 ROOT = Path(__file__).parents[2]
 PROJECTION_FIXTURE = ROOT / "tests/fixtures/catalogue_projection_v1.json"
-PUBLICATION_SCHEMA = ROOT / "schemas/fluctara.public-catalogue-publication.v2.schema.json"
+PUBLICATION_SCHEMA = ROOT / "schemas/fluctara.public-catalogue-publication.v3.schema.json"
 SITE = ROOT / "docs/site"
 AT = datetime(2026, 8, 26, 12, tzinfo=UTC)
 
@@ -62,7 +62,7 @@ AT = datetime(2026, 8, 26, 12, tzinfo=UTC)
 def approved_publication() -> tuple[dict[str, Any], dict[str, Any]]:
     projection = json.loads(PROJECTION_FIXTURE.read_text(encoding="utf-8"))
     publication: dict[str, Any] = {
-        "schema_id": "fluctara.public-catalogue-publication.v2",
+        "schema_id": "fluctara.public-catalogue-publication.v3",
         "publication_state": "approved",
         "generated_at": "2026-08-26T10:00:00Z",
         "source_projection_sha256": projection["projection_sha256"],
@@ -100,9 +100,9 @@ def approved_publication() -> tuple[dict[str, Any], dict[str, Any]]:
                     "provider": "polar",
                     "checkout_kind": "guest_session",
                     "delivery_mode": "owner_controlled_passwordless_download",
-                    "object_custody": "private_s3_compatible_storage",
-                    "object_delivery_verified": True,
-                    "downloadable_artifact_sha256": "b" * 64,
+                    "delivery_custody": "private_digest_addressed_filesystem",
+                    "delivery_verified": True,
+                    "downloadable_artifact_sha256s": ["b" * 64],
                     "owner_approved": True,
                     "provider_product_created": True,
                     "provider_price_created": True,
@@ -146,6 +146,7 @@ def test_approved_direct_download_renders_without_app_gate() -> None:
 
     assert "Continue to secure Polar checkout" in html
     assert "passwordless private download" in html.lower()
+    assert "1 verified formats" in html
     assert "b" * 64 in html
     assert publication["programmes"][0]["price"]["purchase_endpoint"] in html
     assert "form-action 'self' https://api.fluctara.com" in html
@@ -174,8 +175,8 @@ def test_approved_direct_download_renders_without_app_gate() -> None:
             "invalid URL authority",
         ),
         ("checkout_kind", "temporary_session", "guest_session"),
-        ("object_delivery_verified", False, "delivery reviews"),
-        ("downloadable_artifact_sha256", "d" * 64, "published audio asset"),
+        ("delivery_verified", False, "delivery reviews"),
+        ("downloadable_artifact_sha256s", ["d" * 64], "published audio asset set"),
     ],
 )
 def test_direct_download_offer_fails_closed(field: str, value: object, match: str) -> None:
@@ -192,10 +193,10 @@ def test_publication_schema_requires_direct_delivery_evidence() -> None:
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
 
     assert list(validator.iter_errors(publication)) == []
-    del publication["programmes"][0]["price"]["downloadable_artifact_sha256"]
+    del publication["programmes"][0]["price"]["downloadable_artifact_sha256s"]
     errors = list(validator.iter_errors(publication))
     assert any(
-        child.validator == "required" and "downloadable_artifact_sha256" in child.validator_value
+        child.validator == "required" and "downloadable_artifact_sha256s" in child.validator_value
         for error in errors
         for child in error.context
     )
@@ -355,7 +356,7 @@ def test_review_validation_rejects_unapproved_future_and_expired() -> None:
         ("provider", "other", "reviewed Polar"),
         ("checkout_kind", "link", "guest_session"),
         ("delivery_mode", "app", "owner_controlled_passwordless_download"),
-        ("object_custody", "public_bucket", "private_s3_compatible_storage"),
+        ("delivery_custody", "public_directory", "private_digest_addressed_filesystem"),
         ("sku_id", "", "non-empty string"),
         ("terms_version", "bad version", "invalid contract version"),
         ("currency", None, "ISO-style currency"),
@@ -368,7 +369,7 @@ def test_review_validation_rejects_unapproved_future_and_expired() -> None:
         ("territory", "ch", "country code"),
         ("valid_from", "2026-08-27T10:00:00Z", "not currently valid"),
         ("valid_until", "2026-08-26T11:00:00Z", "not currently valid"),
-        ("downloadable_artifact_sha256", "B" * 64, "lowercase SHA-256"),
+        ("downloadable_artifact_sha256s", ["B" * 64], "lowercase SHA-256"),
     ],
 )
 def test_price_validation_rejects_invalid_fields(field: str, value: object, match: str) -> None:
@@ -378,6 +379,34 @@ def test_price_validation_rejects_invalid_fields(field: str, value: object, matc
 
     with pytest.raises(PublicationError, match=match):
         validate_price(price, "price", AT, projection["products"][0]["assets"])
+
+
+def test_price_requires_complete_ordered_unique_asset_set() -> None:
+    publication, projection = approved_publication()
+    baseline = copy.deepcopy(publication["programmes"][0]["price"])
+    assets = [
+        *projection["products"][0]["assets"],
+        {
+            "asset_id": "asset.alpha.flac",
+            "role": "encoded_variant",
+            "media_type": "audio/flac",
+            "artifact_sha256": "c" * 64,
+        },
+    ]
+    baseline["downloadable_artifact_sha256s"] = ["b" * 64, "c" * 64]
+
+    assert validate_price(copy.deepcopy(baseline), "price", AT, assets) == baseline
+    for digests, match in (
+        ([], "expected 1 to 32 digests"),
+        (("b" * 64,), "expected 1 to 32 digests"),
+        (["b" * 64, "b" * 64], "duplicate digest"),
+        (["c" * 64, "b" * 64], "complete ordered published audio asset set"),
+        (["b" * 64], "complete ordered published audio asset set"),
+    ):
+        invalid = copy.deepcopy(baseline)
+        invalid["downloadable_artifact_sha256s"] = digests
+        with pytest.raises(PublicationError, match=match):
+            validate_price(invalid, "price", AT, assets)
 
 
 @pytest.mark.parametrize(

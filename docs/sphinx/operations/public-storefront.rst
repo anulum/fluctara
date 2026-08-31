@@ -9,7 +9,7 @@
 Direct-download Public Storefront
 =================================
 
-The public storefront sells an approved pre-generated audio asset without
+The public storefront sells an approved pre-generated audio asset set without
 requiring a Fluctara application account. Fluctara creates a guest Polar
 checkout, processes only verified provider events, and delivers a passwordless
 vault link from the purchase email. The authenticated app remains optional and
@@ -30,13 +30,14 @@ content digest. A price block must additionally prove all of the following:
 * the Polar product and price exist;
 * ``purchase_endpoint`` is the exact public Fluctara guest-purchase route;
 * the SKU has a tested dynamic Polar checkout and verified paid webhook;
-* the exact object exists in private S3-compatible custody with matching digest,
-  byte length, and media type;
+* every purchased format exists in protected digest-addressed filesystem custody
+  with matching digest, byte length, and media type;
 * purchase recovery has been tested without account registration;
 * consumer terms, tax treatment, the proprietary media licence, and the
   statutory-rights notice have current reviewed versions; and
-* ``downloadable_artifact_sha256`` equals a ``source_master`` or
-  ``encoded_variant`` asset in that exact projected programme version.
+* ``downloadable_artifact_sha256s`` equals the complete ordered set of
+  ``source_master`` and ``encoded_variant`` assets sold for that exact projected
+  programme version.
 
 The generator rejects an unrecognised provider, a durable provider link in place
 of the guest endpoint, stale approval, public-object custody, missing legal or
@@ -74,25 +75,32 @@ Activation sequence
    an absolute no-refund rule: record the immediate-delivery request and notice,
    preserve mandatory statutory rights, and have the final customer wording
    reviewed for every offered territory.
-2. Verify the final file outside the provider: regular-file status, byte length,
-   format, and SHA-256 must match the catalogue asset passport.
-3. Upload the object to a private Hetzner S3-compatible bucket under the
-   content-addressed key. Disable public access and bucket listing. Store the
-   SHA-256 as object metadata and verify it together with byte length and media
-   type through ``HEAD`` before any signed ``GET`` is issued.
+2. Verify every final format outside the provider: regular-file status, byte
+   length, format, and SHA-256 must match its catalogue asset passport.
+3. Stage the complete set with ``tools/stage_release_custody.py`` into a
+   service-readable, non-public filesystem root under the content-addressed
+   path ``<root>/<sha256[0:2]>/<sha256>``. Verify the staged set with ``--check``
+   and back it up independently from the application database.
 4. Create the Polar product and fixed price under the approved merchant account.
    Map the reviewed local ``sku_id`` to that exact provider product. Do not add a
    provider-hosted downloadable benefit or durable Checkout Link.
-5. Configure the server-only object credentials, endpoint, region, bucket,
-   prefix, short URL lifetime, webhook secret, Polar token, product map, delivery
-   asset map, access URL, and dedicated commerce custody key. Never place these
-   values in the public manifest or generated site.
-6. Add the complete v2 approval block to the public manifest and rebuild with
+5. Configure the server-only absolute asset root, webhook secret, Polar token,
+   product map, complete SKU-to-asset-set map, access URL, download URL, and
+   dedicated commerce custody key. Never place these values in the public
+   manifest or generated site. The service account may read but not rewrite the
+   asset root, and nginx must not expose it through an alias. The delivery map
+   is derived without transcription from ``offer_skus.json``::
+
+      jq -c '[.skus[] | {key: .sku_id, value: .entitles}] | from_entries' \
+        operations/catalogue/offer_skus.json
+
+   Store that exact output as ``FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON``.
+6. Add the complete v3 approval block to the public manifest and rebuild with
    ``python tools/public_catalogue_site.py build`` using the exact projection
    and review time.
 7. Run the catalogue validator, public-site gate, and a browser journey through
    guest checkout, signed paid webhook, one-use email link, vault session,
-   metadata-verified download, recovery, and optional account claim. Confirm
+   digest-verified full and range download, recovery, and optional account claim. Confirm
    that no app login is required and that raw email does not enter the provider
    event journal.
 8. Publish only under separate deployment authority. Verify the exact deployed
@@ -105,14 +113,18 @@ The customer enters an email on the public programme page. The backend creates a
 one-time Polar checkout; the public site never handles card data. A verified
 ``order.paid`` webhook activates an encrypted-email, digest-token purchase
 record and queues a one-use vault link. Exchanging that link creates a short
-session. Each download request verifies exact private-object metadata and then
-returns a short presigned URL. Recovery gives the same public response whether
-or not an eligible purchase exists.
+session listing the complete immutable purchased set. Each authorization verifies
+that the requested asset belongs to that set and that its protected file still
+matches the exact length and SHA-256, then returns a two-hour signed guest URL.
+Every request through that URL rechecks purchase and entitlement revocation before
+streaming the requested range. Recovery gives the same public response whether or
+not an eligible purchase exists.
 
-Private buckets, unlisted content-addressed keys, passwordless sessions, and
-short presigned URLs keep crawlers and harvesters away from the origin. They do
-not constitute DRM and cannot prevent an authorised buyer from copying a file
-after delivery. The service must not claim otherwise.
+A non-public root, unlisted content-addressed paths, passwordless sessions, and
+short signed URLs keep crawlers and harvesters away from the origin. The URLs are
+bearer credentials and access logs must redact their token path component. These
+controls do not constitute DRM and cannot prevent an authorised buyer from
+copying a file after delivery. The service must not claim otherwise.
 
 If checkout or delivery is unhealthy, remove the price approval from the
 manifest or set the publication state to ``disabled``, regenerate, validate,
@@ -129,7 +141,3 @@ The provider contracts are documented in Polar's `Create checkout session
 <https://polar.sh/docs/api-reference/checkouts/create-session>`_ and
 `order.paid webhook
 <https://polar.sh/docs/api-reference/webhooks/order.paid>`_ documentation.
-Hetzner documents `private objects and presigned URLs
-<https://docs.hetzner.com/storage/object-storage/faq/buckets-objects/>`_ and its
-`S3-compatible library endpoints
-<https://docs.hetzner.com/storage/object-storage/getting-started/using-libraries/>`_.

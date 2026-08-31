@@ -49,7 +49,7 @@ LANDING_START = "<!-- catalogue-feature:start -->"
 LANDING_END = "<!-- catalogue-feature:end -->"
 LANDING_CTA_START = "<!-- catalogue-cta:start -->"
 LANDING_CTA_END = "<!-- catalogue-cta:end -->"
-PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v2"
+PUBLICATION_SCHEMA = "fluctara.public-catalogue-publication.v3"
 PROJECTION_SCHEMA = "fluctara.catalogue-projection.v1"
 OFFERS_SCHEMA = "fluctara.public-build-offers.v1"
 PHASE_PLANS_SCHEMA = "fluctara.public-offer-phase-plans.v1"
@@ -124,9 +124,9 @@ PRICE_KEYS = {
     "provider",
     "checkout_kind",
     "delivery_mode",
-    "object_custody",
-    "object_delivery_verified",
-    "downloadable_artifact_sha256",
+    "delivery_custody",
+    "delivery_verified",
+    "downloadable_artifact_sha256s",
     "owner_approved",
     "provider_product_created",
     "provider_price_created",
@@ -253,7 +253,7 @@ def validate_price(
             "owner_approved",
             "provider_product_created",
             "provider_price_created",
-            "object_delivery_verified",
+            "delivery_verified",
             "consumer_terms_reviewed",
             "media_licence_reviewed",
             "tax_reviewed",
@@ -271,8 +271,10 @@ def validate_price(
         raise PublicationError(
             f"{field}.delivery_mode: must be owner_controlled_passwordless_download"
         )
-    if value.get("object_custody") != "private_s3_compatible_storage":
-        raise PublicationError(f"{field}.object_custody: must be private_s3_compatible_storage")
+    if value.get("delivery_custody") != "private_digest_addressed_filesystem":
+        raise PublicationError(
+            f"{field}.delivery_custody: must be private_digest_addressed_filesystem"
+        )
     require_string(value.get("sku_id"), f"{field}.sku_id", maximum=128)
     for version_field in (
         "terms_version",
@@ -308,18 +310,24 @@ def validate_price(
         raise PublicationError(
             f"{field}.purchase_endpoint: must be the exact Fluctara public purchase endpoint"
         )
-    downloadable_digest = require_digest(
-        value.get("downloadable_artifact_sha256"),
-        f"{field}.downloadable_artifact_sha256",
-    )
-    eligible_digests = {
+    downloadable_digests = value.get("downloadable_artifact_sha256s")
+    if not isinstance(downloadable_digests, list) or not 1 <= len(downloadable_digests) <= 32:
+        raise PublicationError(f"{field}.downloadable_artifact_sha256s: expected 1 to 32 digests")
+    verified_digests = [
+        require_digest(digest, f"{field}.downloadable_artifact_sha256s[{index}]")
+        for index, digest in enumerate(downloadable_digests)
+    ]
+    if len(set(verified_digests)) != len(verified_digests):
+        raise PublicationError(f"{field}.downloadable_artifact_sha256s: duplicate digest")
+    eligible_digests = [
         asset.get("artifact_sha256")
         for asset in assets
         if isinstance(asset, dict) and asset.get("role") in {"source_master", "encoded_variant"}
-    }
-    if downloadable_digest not in eligible_digests:
+    ]
+    if verified_digests != eligible_digests:
         raise PublicationError(
-            f"{field}.downloadable_artifact_sha256: must match a published audio asset"
+            f"{field}.downloadable_artifact_sha256s: must equal the complete ordered "
+            "published audio asset set"
         )
     return value
 
@@ -805,7 +813,7 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
   <p class="programme-price">{escape(format_price(price))}</p>
   <p>{"Tax included" if price["tax_included"] else "Tax treatment shown at purchase"} &middot; Territory {escape(price["territory"])} &middot; valid until {escape(price["valid_until"])}</p>
   <h2>Buy the file directly</h2>
-  <p>Polar handles the secure payment. Fluctara sends a one-use access link to the purchase email and authorises only the exact file from private object storage. No app account is required; an account can be linked later.</p>
+  <p>Polar handles the secure payment. Fluctara sends a one-use access link to the purchase email and authorises only the complete purchased format set from protected storage. No app account is required; an account can be linked later.</p>
   <form class="purchase-form" action="{escape(price["purchase_endpoint"], quote=True)}" method="post">
     <input type="hidden" name="sku_id" value="{escape(price["sku_id"], quote=True)}">
     <input type="hidden" name="locale" value="en-GB">
@@ -818,7 +826,7 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
     <p>The file is licensed under the reviewed Fluctara proprietary media licence. Statutory consumer rights remain unaffected. <a href="../../terms.html">Review the purchase terms</a>.</p>
     <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure Polar checkout</button>
   </form>
-  <dl class="delivery-proof"><div><dt>Delivery</dt><dd>Passwordless private download</dd></div><div><dt>File SHA-256</dt><dd>{escape(price["downloadable_artifact_sha256"])}</dd></div></dl>
+  <dl class="delivery-proof"><div><dt>Delivery</dt><dd>Passwordless private download</dd></div><div><dt>Files</dt><dd>{len(price["downloadable_artifact_sha256s"])} verified formats</dd></div><div><dt>File SHA-256 set</dt><dd>{"<br>".join(escape(digest) for digest in price["downloadable_artifact_sha256s"])}</dd></div></dl>
 </div>"""
     else:
         purchase = """<div class="purchase-panel purchase-disabled"><span class="status-pill status-unavailable">Purchase unavailable</span><p>No approved public price or purchase action exists for this programme state.</p></div>"""

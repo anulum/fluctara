@@ -128,15 +128,25 @@ class PurchaseAsset(PurchaseModel):
 
 
 class PurchaseSession(PurchaseModel):
-    """Short-lived passwordless vault session and its exact purchased asset."""
+    """Short-lived passwordless vault session and its immutable purchased set."""
 
     purchase_id: Identifier
     order_id: Identifier
     programme_id: Identifier
     programme_version: Identifier
-    asset: PurchaseAsset
+    assets: tuple[PurchaseAsset, ...] = Field(min_length=1, max_length=32)
     session_token: PurchaseToken
     expires_at: datetime
+
+    @field_validator("assets")
+    @classmethod
+    def sorted_unique_assets(cls, values: tuple[PurchaseAsset, ...]) -> tuple[PurchaseAsset, ...]:
+        """Keep the purchased set deterministic and free of duplicate identities."""
+
+        identities = tuple(asset.asset_id for asset in values)
+        if identities != tuple(sorted(set(identities))):
+            raise ValueError("assets must be unique and ascending by asset_id")
+        return values
 
     @field_validator("expires_at")
     @classmethod

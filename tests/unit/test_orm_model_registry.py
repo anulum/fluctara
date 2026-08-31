@@ -80,6 +80,7 @@ EXPECTED_MODELS = {
         "CommerceProviderEventRecord",
         "CommerceDeliveryRecord",
         "CommercePurchaseAccessRecord",
+        "CommercePurchaseAssetRecord",
     ),
     "questionnaires": ("QuestionnaireResponseRecord",),
     "evidence": (
@@ -166,6 +167,7 @@ EXPECTED_TABLE_ORDER = (
     "commerce_provider_events",
     "commerce_deliveries",
     "commerce_purchase_access",
+    "commerce_purchase_assets",
     "questionnaire_responses",
     "evidence_frame_keys",
     "evidence_frames",
@@ -196,7 +198,7 @@ EXPECTED_TABLE_ORDER = (
     "evidence_finding_revisions",
 )
 
-EXPECTED_METADATA_SHA256 = "0daccf160e99aa8f426b06f485c827ac505545ae0a70b544fde3a699806a34cd"
+EXPECTED_METADATA_SHA256 = "8a24e92186c3b4aa14118a37c5f379ea607709377886583b21ecbc258cfabc78"
 
 
 def _default_fingerprint(value: Any) -> str | None:

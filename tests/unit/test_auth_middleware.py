@@ -28,7 +28,7 @@ from starlette.testclient import TestClient
 
 from fluctara.middleware import auth as auth_module
 from fluctara.middleware.auth import AuthMiddleware
-from fluctara.platform.auth import create_token
+from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, create_token
 
 _SECRET = "test-secret-123"
 
@@ -47,7 +47,7 @@ def _client() -> TestClient:
 
     app = Starlette(
         routes=[
-            Route("/api/v1/data", protected),
+            Route("/api/v1/data", protected, methods=["GET", "POST"]),
             Route("/api/v1/billing/webhook", public, methods=["POST"]),
             Route(
                 "/api/v1/public-purchases",
@@ -73,6 +73,11 @@ def _client() -> TestClient:
                 "/api/v1/public-purchases/access/assets/asset-one/download",
                 public,
                 methods=["POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/downloads/signed-file-ticket",
+                public,
+                methods=["GET", "POST"],
             ),
             Route(
                 "/api/v1/public-purchases/access/claim",
@@ -109,6 +114,25 @@ class TestAuthMiddleware:
         body = resp.json()
         assert body["user_id"] == "user42"
         assert body["tier"] == "free"
+
+    def test_cookie_auth_requires_matching_csrf_only_for_mutations(self) -> None:
+        token = create_token("cookie-user", _SECRET)
+        client = _client()
+        client.cookies.set(ACCESS_COOKIE, token)
+
+        assert client.get("/api/v1/data").status_code == 200
+        assert client.post("/api/v1/data").status_code == 403
+
+        client.cookies.set(CSRF_COOKIE, "cookie-csrf")
+        assert (
+            client.post("/api/v1/data", headers={"X-CSRF-Token": "wrong-csrf"}).status_code == 403
+        )
+        passed = client.post(
+            "/api/v1/data",
+            headers={"X-CSRF-Token": "cookie-csrf"},
+        )
+        assert passed.status_code == 200
+        assert passed.json()["user_id"] == "cookie-user"
 
     def test_ed25519_token_passes_with_public_verification(
         self, monkeypatch: pytest.MonkeyPatch
@@ -155,6 +179,7 @@ class TestAuthMiddleware:
             ("POST", "/api/v1/public-purchases/access"),
             ("GET", "/api/v1/public-purchases/access"),
             ("POST", "/api/v1/public-purchases/access/assets/asset-one/download"),
+            ("GET", "/api/v1/public-purchases/downloads/signed-file-ticket"),
         ],
     )
     def test_guest_purchase_journey_bypasses_account_auth(self, method: str, path: str) -> None:
@@ -166,6 +191,7 @@ class TestAuthMiddleware:
             ("GET", "/api/v1/public-purchases"),
             ("DELETE", "/api/v1/public-purchases"),
             ("POST", "/api/v1/public-purchases/access/claim"),
+            ("POST", "/api/v1/public-purchases/downloads/signed-file-ticket"),
         ],
     )
     def test_purchase_account_and_wrong_method_surfaces_remain_protected(

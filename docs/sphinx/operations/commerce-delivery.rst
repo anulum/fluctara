@@ -29,6 +29,9 @@ Before enabling delivery:
 4. Verify the service account can read but cannot rewrite the asset root.
 5. Exercise an account-bound partial range, resume with the remaining range,
    full digest verification, and completed-ticket replay rejection.
+6. Exercise a passwordless guest purchase with every purchased format, a signed
+   file URL, a partial range, a refund revocation, and recovery without creating
+   an account.
 
 Interruption and account recovery
 ---------------------------------

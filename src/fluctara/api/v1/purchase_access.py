@@ -9,13 +9,14 @@
 
 from __future__ import annotations
 
+import base64
 import os
 import secrets
 from typing import Annotated, NoReturn
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.commerce.fulfilment import CommerceFulfilment
@@ -24,6 +25,7 @@ from fluctara.commerce.object_storage import (
     ObjectStorageSettings,
     PrivateObjectDelivery,
 )
+from fluctara.commerce.protected_file_delivery import ProtectedFileDelivery
 from fluctara.commerce.provider import (
     CheckoutEnvironment,
     CommerceProvider,
@@ -35,6 +37,7 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessError,
     PurchaseAccessGone,
     PurchaseAccessNotFound,
+    PurchaseAccessRangeError,
     PurchaseAccessService,
     PurchaseAccessUnavailable,
 )
@@ -45,15 +48,17 @@ from fluctara.commerce.store import (
     CommerceTransitionError,
 )
 from fluctara.config import (
+    commerce_asset_root,
     commerce_checkout_environment,
     commerce_checkout_return_url,
     commerce_checkout_success_url,
-    commerce_delivery_asset_map,
+    commerce_delivery_assets_map,
     commerce_object_storage_config,
     commerce_polar_access_token,
     commerce_polar_product_map,
     commerce_polar_webhook_secret,
     commerce_purchase_access_url,
+    commerce_purchase_download_url,
     commerce_token_secret,
 )
 from fluctara.contracts.checkout import CheckoutCreate
@@ -113,10 +118,25 @@ def _purchase_access(
             status_code=503, detail="One-time commerce token custody is not configured"
         )
     storage_config = commerce_object_storage_config()
+    asset_root = commerce_asset_root()
+    if storage_config is not None and asset_root is not None:
+        raise HTTPException(
+            status_code=503,
+            detail="Private purchase delivery must select one custody backend",
+        )
     object_delivery = (
         None
         if storage_config is None
         else PrivateObjectDelivery(ObjectStorageSettings(**storage_config))  # type: ignore[arg-type]
+    )
+    file_delivery = (
+        None
+        if asset_root is None
+        else ProtectedFileDelivery(
+            root=asset_root,
+            token_key=secret.encode(),
+            download_base_url=commerce_purchase_download_url(),
+        )
     )
     return PurchaseAccessService(
         db,
@@ -126,6 +146,7 @@ def _purchase_access(
         mail_service=get_mail_service(),
         access_base_url=commerce_purchase_access_url(),
         object_delivery=object_delivery,
+        file_delivery=file_delivery,
     )
 
 
@@ -177,6 +198,8 @@ def _raise_error(exc: Exception) -> NoReturn:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     if isinstance(exc, PurchaseAccessGone):
         raise HTTPException(status_code=410, detail=str(exc)) from None
+    if isinstance(exc, PurchaseAccessRangeError):
+        raise HTTPException(status_code=416, detail=str(exc)) from None
     if isinstance(exc, (PurchaseAccessConflict, CommerceConflictError)):
         raise HTTPException(status_code=409, detail=str(exc)) from None
     if isinstance(exc, CommerceTransitionError):
@@ -245,7 +268,7 @@ def create_public_purchase(
 ) -> PublicPurchaseCheckout:
     """Create a guest order and redirectable checkout without an app account."""
 
-    if not access.object_delivery_configured:
+    if not access.delivery_configured:
         raise HTTPException(status_code=503, detail="Private purchase delivery is not configured")
     try:
         created = store.create_order(
@@ -253,8 +276,8 @@ def create_public_purchase(
             None,
             OrderCreate(idempotency_key=request.idempotency_key, sku_id=request.sku_id),
         )
-        asset = access.resolve_asset(merchant_id, created, commerce_delivery_asset_map())
-        purchase_id = access.prepare(merchant_id, created, request, asset)
+        assets = access.resolve_assets(merchant_id, created, commerce_delivery_assets_map())
+        purchase_id = access.prepare(merchant_id, created, request, assets)
         checkout = fulfilment.create_guest_checkout(
             merchant_id,
             purchase_id,
@@ -350,6 +373,43 @@ def authorize_purchase_download(
         return access.authorize_download(merchant_id, session_token, asset_id)
     except Exception as exc:
         _raise_error(exc)
+
+
+@router.get("/downloads/{token}")
+def download_public_purchase(
+    token: str,
+    request: Request,
+    merchant_id: MerchantId,
+    access: Access,
+) -> StreamingResponse:
+    """Stream one signed, revocation-checked guest file with range support."""
+
+    range_header = request.headers.get("range")
+    try:
+        item = access.open_file_download(merchant_id, token, range_header)
+    except Exception as exc:
+        _raise_error(exc)
+    digest_bytes = bytes.fromhex(item.artifact_sha256)
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": f'attachment; filename="{item.filename}"',
+        "Content-Length": str(item.length),
+        "ETag": f'"{item.artifact_sha256}"',
+        "Referrer-Policy": "no-referrer",
+        "Repr-Digest": f"sha-256=:{base64.b64encode(digest_bytes).decode()}:",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if range_header is not None:
+        headers["Content-Range"] = f"bytes {item.start}-{item.end}/{item.total}"
+    else:
+        headers["Content-Digest"] = headers["Repr-Digest"]
+    return StreamingResponse(
+        access.iter_file_bytes(item),
+        status_code=206 if range_header is not None else 200,
+        media_type=item.media_type,
+        headers=headers,
+    )
 
 
 @router.post("/access/claim", response_model=OrderView)

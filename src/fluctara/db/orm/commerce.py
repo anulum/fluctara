@@ -267,8 +267,6 @@ class CommercePurchaseAccessRecord(Base):
     claim_token_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
     consent_json: Mapped[str] = mapped_column(Text, nullable=False)
     consent_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    asset_id: Mapped[str] = mapped_column(String(128), nullable=False)
-    asset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     state: Mapped[str] = mapped_column(String(32), nullable=False)
     access_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     access_token_digest: Mapped[str | None] = mapped_column(String(64))
@@ -282,3 +280,26 @@ class CommercePurchaseAccessRecord(Base):
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CommercePurchaseAssetRecord(Base):
+    """Immutable asset-set member captured when a guest order is prepared."""
+
+    __tablename__ = "commerce_purchase_assets"
+    __table_args__ = (
+        Index(
+            "uq_commerce_purchase_asset",
+            "merchant_id",
+            "purchase_id",
+            "asset_id",
+            unique=True,
+        ),
+        Index("ix_commerce_purchase_asset_purchase", "merchant_id", "purchase_id"),
+    )
+
+    row_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    merchant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    purchase_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    asset_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    asset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

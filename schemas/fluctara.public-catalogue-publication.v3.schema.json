@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluctara.com/schemas/fluctara.public-catalogue-publication.v3.schema.json",
+  "title": "Fluctara Public Catalogue Publication v3",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "publication_state",
+    "generated_at",
+    "source_projection_sha256",
+    "programmes",
+    "collections"
+  ],
+  "properties": {
+    "schema_id": {"const": "fluctara.public-catalogue-publication.v3"},
+    "publication_state": {"enum": ["disabled", "approved"]},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "source_projection_sha256": {
+      "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+    },
+    "programmes": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/programmeApproval"}
+    },
+    "collections": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/collectionApproval"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"publication_state": {"const": "disabled"}}},
+      "then": {
+        "properties": {
+          "source_projection_sha256": {"type": "null"},
+          "programmes": {"maxItems": 0},
+          "collections": {"maxItems": 0}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"publication_state": {"const": "approved"}}},
+      "then": {
+        "properties": {"source_projection_sha256": {"$ref": "#/$defs/digest"}}
+      }
+    }
+  ],
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"
+    },
+    "contractVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "owner": {"type": "string", "minLength": 3, "maxLength": 256},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "faq": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "answer"],
+      "properties": {
+        "question": {"type": "string", "minLength": 1, "maxLength": 240},
+        "answer": {"type": "string", "minLength": 1, "maxLength": 1000}
+      }
+    },
+    "priceApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "unit_amount_minor",
+        "tax_included",
+        "territory",
+        "valid_from",
+        "valid_until",
+        "purchase_endpoint",
+        "sku_id",
+        "provider",
+        "checkout_kind",
+        "delivery_mode",
+        "delivery_custody",
+        "delivery_verified",
+        "downloadable_artifact_sha256s",
+        "owner_approved",
+        "provider_product_created",
+        "provider_price_created",
+        "consumer_terms_reviewed",
+        "media_licence_reviewed",
+        "tax_reviewed",
+        "purchase_recovery_verified",
+        "terms_version",
+        "media_licence_version",
+        "statutory_rights_notice_version"
+      ],
+      "properties": {
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "unit_amount_minor": {"type": "integer", "minimum": 0},
+        "tax_included": {"type": "boolean"},
+        "territory": {"type": "string", "pattern": "^[A-Z]{2}$"},
+        "valid_from": {"type": "string", "format": "date-time"},
+        "valid_until": {"type": "string", "format": "date-time"},
+        "purchase_endpoint": {
+          "const": "https://api.fluctara.com/api/v1/public-purchases/checkout"
+        },
+        "sku_id": {"$ref": "#/$defs/identifier"},
+        "provider": {"const": "polar"},
+        "checkout_kind": {"const": "guest_session"},
+        "delivery_mode": {"const": "owner_controlled_passwordless_download"},
+        "delivery_custody": {"const": "private_digest_addressed_filesystem"},
+        "delivery_verified": {"const": true},
+        "downloadable_artifact_sha256s": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/digest"}
+        },
+        "owner_approved": {"const": true},
+        "provider_product_created": {"const": true},
+        "provider_price_created": {"const": true},
+        "consumer_terms_reviewed": {"const": true},
+        "media_licence_reviewed": {"const": true},
+        "tax_reviewed": {"const": true},
+        "purchase_recovery_verified": {"const": true},
+        "terms_version": {"$ref": "#/$defs/contractVersion"},
+        "media_licence_version": {"$ref": "#/$defs/contractVersion"},
+        "statutory_rights_notice_version": {"$ref": "#/$defs/contractVersion"}
+      }
+    },
+    "programmeApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product_key",
+        "source_content_sha256",
+        "slug",
+        "publication_status",
+        "reviewed_at",
+        "expires_at",
+        "claim_owner",
+        "duration_minutes",
+        "safety_summary",
+        "accessibility_summary",
+        "faq",
+        "price",
+        "owner_approved"
+      ],
+      "properties": {
+        "product_key": {"$ref": "#/$defs/identifier"},
+        "source_content_sha256": {"$ref": "#/$defs/digest"},
+        "slug": {"$ref": "#/$defs/slug"},
+        "publication_status": {"enum": ["published", "withdrawn", "superseded"]},
+        "reviewed_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "claim_owner": {"$ref": "#/$defs/owner"},
+        "duration_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+        "safety_summary": {"$ref": "#/$defs/summary"},
+        "accessibility_summary": {"$ref": "#/$defs/summary"},
+        "faq": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/faq"}},
+        "price": {
+          "oneOf": [{"$ref": "#/$defs/priceApproval"}, {"type": "null"}]
+        },
+        "owner_approved": {"const": true}
+      }
+    },
+    "collectionApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collection_id",
+        "slug",
+        "publication_status",
+        "reviewed_at",
+        "expires_at",
+        "claim_owner",
+        "owner_approved"
+      ],
+      "properties": {
+        "collection_id": {"$ref": "#/$defs/identifier"},
+        "slug": {"$ref": "#/$defs/slug"},
+        "publication_status": {"enum": ["published", "withdrawn"]},
+        "reviewed_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "claim_owner": {"$ref": "#/$defs/owner"},
+        "owner_approved": {"const": true}
+      }
+    }
+  }
+}

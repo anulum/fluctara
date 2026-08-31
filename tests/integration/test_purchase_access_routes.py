@@ -5,17 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Passwordless Purchase Route Tests
-"""Real FastAPI, SQLAlchemy, signed webhook, mail, and S3-origin purchase journey."""
+"""Real FastAPI, SQLAlchemy, webhook, mail, and protected-file purchase journey."""
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
+from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -30,13 +32,15 @@ from fluctara.api.v1 import order_checkout as checkout_api
 from fluctara.api.v1 import purchase_access as purchase_api
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.commerce.fulfilment import CommerceFulfilment
-from fluctara.commerce.object_storage import ObjectStorageIntegrityError, PrivateObjectDelivery
+from fluctara.commerce.object_storage import ObjectStorageIntegrityError
+from fluctara.commerce.protected_file_delivery import ProtectedFileDelivery, ProtectedFileSlice
 from fluctara.commerce.provider import CommerceProviderError, PolarSandboxProvider
 from fluctara.commerce.purchase_access import (
     PurchaseAccessConflict,
     PurchaseAccessError,
     PurchaseAccessGone,
     PurchaseAccessNotFound,
+    PurchaseAccessRangeError,
     PurchaseAccessService,
     PurchaseAccessUnavailable,
 )
@@ -48,19 +52,29 @@ from fluctara.commerce.store import (
 )
 from fluctara.contracts.checkout import CheckoutCreate
 from fluctara.contracts.commerce import (
+    Entitlement,
+    EntitlementState,
     OrderCreate,
     OrderState,
     OrderView,
     PaymentAttemptCreate,
     PaymentEventApply,
 )
-from fluctara.contracts.purchase_access import PublicPurchaseCreate
+from fluctara.contracts.programme_catalogue import AssetRole, ProgrammeAsset
+from fluctara.contracts.purchase_access import (
+    PublicPurchaseCreate,
+    PurchaseAccessState,
+    PurchaseAsset,
+)
 from fluctara.db.models import (
     Base,
     CommerceCheckoutRecord,
+    CommerceEntitlementRecord,
     CommerceOrderRecord,
     CommerceProviderEventRecord,
     CommercePurchaseAccessRecord,
+    CommercePurchaseAssetRecord,
+    ProgrammeAssetRecord,
 )
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.mail.service import MailService
@@ -87,79 +101,147 @@ class RouteHarness:
     access: PurchaseAccessService
     fulfilment: CommerceFulfilment
     provider: PolarSandboxProvider
+    paid_files: dict[str, bytes]
+    file_delivery: ProtectedFileDelivery
+    custody_root: Path
 
 
 @pytest.fixture()
 def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHarness]:
-    monkeypatch.setenv(
-        "FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON",
-        json.dumps({SKU_ID: ASSET_ID}),
-    )
     engine = create_engine(f"sqlite:///{tmp_path / 'routes.db'}")
     Base.metadata.create_all(engine)
     db = sessionmaker(bind=engine, expire_on_commit=False)()
-    _seed_catalogue(db)
+    asset = _seed_catalogue(db)
+    paid_files = {
+        ASSET_ID: b"protected-paid-audio",
+        "asset-focus-mp3": b"protected-paid-mp3",
+        "asset-focus-wav": b"protected-paid-wav",
+    }
+    paid_bytes = paid_files[ASSET_ID]
+    asset = asset.model_copy(
+        update={
+            "artifact_sha256": hashlib.sha256(paid_bytes).hexdigest(),
+            "byte_length": len(paid_bytes),
+        }
+    )
+    asset_row = db.query(ProgrammeAssetRecord).one()
+    asset_row.artifact_sha256 = asset.artifact_sha256
+    asset_row.asset_json = asset.model_dump_json()
+    for asset_id, media_type, codec in (
+        ("asset-focus-mp3", "audio/mpeg", "mp3"),
+        ("asset-focus-wav", "audio/wav", "pcm_s24le"),
+    ):
+        contents = paid_files[asset_id]
+        variant = ProgrammeAsset(
+            asset_id=asset_id,
+            programme_id=asset.programme_id,
+            version=asset.version,
+            role=AssetRole.ENCODED_VARIANT,
+            artifact_sha256=hashlib.sha256(contents).hexdigest(),
+            media_type=media_type,
+            byte_length=len(contents),
+            codec=codec,
+            created_at=NOW,
+        )
+        db.add(
+            ProgrammeAssetRecord(
+                owner_id=MERCHANT,
+                asset_id=variant.asset_id,
+                programme_id=variant.programme_id,
+                version=variant.version,
+                asset_json=variant.model_dump_json(),
+                artifact_sha256=variant.artifact_sha256,
+                created_at=NOW,
+            )
+        )
+    db.commit()
+    delivery_asset_ids = tuple(sorted(paid_files))
+    monkeypatch.setenv(
+        "FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON",
+        json.dumps({SKU_ID: list(delivery_asset_ids)}),
+    )
+    custody_root = tmp_path / "paid-custody"
+    for row in db.query(ProgrammeAssetRecord).all():
+        stored = ProgrammeAsset.model_validate_json(row.asset_json)
+        custody_path = custody_root / stored.artifact_sha256[:2] / stored.artifact_sha256
+        custody_path.parent.mkdir(parents=True, exist_ok=True)
+        custody_path.write_bytes(paid_files[stored.asset_id])
     store = CommerceStore(db, token_key=TOKEN_KEY, now=lambda: NOW)
     mail = SQLiteMailStore(str(tmp_path / "mail.db"))
-    with object_origin() as endpoint:
-        access = PurchaseAccessService(
-            db,
-            store=store,
-            token_key=TOKEN_KEY,
-            mail_store=mail,
-            mail_service=MailService(mail),
-            access_base_url="https://fluctara.test/purchase/access/",
-            object_delivery=PrivateObjectDelivery(settings(endpoint)),
-            now=lambda: NOW,
+    file_delivery = ProtectedFileDelivery(
+        root=custody_root,
+        token_key=TOKEN_KEY,
+        download_base_url="https://api.fluctara.test/api/v1/public-purchases/downloads/",
+    )
+    access = PurchaseAccessService(
+        db,
+        store=store,
+        token_key=TOKEN_KEY,
+        mail_store=mail,
+        mail_service=MailService(mail),
+        access_base_url="https://fluctara.test/purchase/access/",
+        file_delivery=file_delivery,
+        now=lambda: NOW,
+    )
+
+    def checkout_handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(503, json={"detail": "reconciliation unavailable"})
+        body = json.loads(request.content)
+        if "customer_email" in body:
+            assert body["customer_email"] == "buyer@example.com"
+            assert body["external_customer_id"].startswith("purchase-")
+        return httpx.Response(
+            201,
+            json={
+                "id": "polar-checkout-one",
+                "url": "https://sandbox.polar.sh/checkout/one",
+                "status": "open",
+                "expires_at": (NOW + timedelta(hours=1)).isoformat(),
+                "product_id": "polar-product-one",
+            },
         )
 
-        def checkout_handler(request: httpx.Request) -> httpx.Response:
-            if request.method == "GET":
-                return httpx.Response(503, json={"detail": "reconciliation unavailable"})
-            body = json.loads(request.content)
-            if "customer_email" in body:
-                assert body["customer_email"] == "buyer@example.com"
-                assert body["external_customer_id"].startswith("purchase-")
-            return httpx.Response(
-                201,
-                json={
-                    "id": "polar-checkout-one",
-                    "url": "https://sandbox.polar.sh/checkout/one",
-                    "status": "open",
-                    "expires_at": (NOW + timedelta(hours=1)).isoformat(),
-                    "product_id": "polar-product-one",
-                },
-            )
-
-        provider = PolarSandboxProvider(
-            access_token="sandbox-token",
-            webhook_secret=SECRET,
-            success_url="https://fluctara.test/purchase/confirmation",
-            return_url="https://fluctara.test/programmes/focus/",
-            client=httpx.Client(transport=httpx.MockTransport(checkout_handler)),
-        )
-        fulfilment = CommerceFulfilment(
+    provider = PolarSandboxProvider(
+        access_token="sandbox-token",
+        webhook_secret=SECRET,
+        success_url="https://fluctara.test/purchase/confirmation",
+        return_url="https://fluctara.test/programmes/focus/",
+        client=httpx.Client(transport=httpx.MockTransport(checkout_handler)),
+    )
+    fulfilment = CommerceFulfilment(
+        db,
+        store=store,
+        provider=provider,
+        product_map={SKU_ID: "polar-product-one"},
+        purchase_access=access,
+        now=lambda: NOW,
+    )
+    app = FastAPI()
+    app.include_router(purchase_api.router)
+    app.include_router(checkout_api.router)
+    app.dependency_overrides[purchase_api._merchant_id] = lambda: MERCHANT
+    app.dependency_overrides[purchase_api._store] = lambda: store
+    app.dependency_overrides[purchase_api._purchase_access] = lambda: access
+    app.dependency_overrides[purchase_api._fulfilment] = lambda: fulfilment
+    app.dependency_overrides[checkout_api._merchant_id] = lambda: MERCHANT
+    app.dependency_overrides[checkout_api._fulfilment] = lambda: fulfilment
+    app.dependency_overrides[get_current_user_id] = lambda: "account-alice"
+    with TestClient(app) as client:
+        yield RouteHarness(
+            client,
             db,
-            store=store,
-            provider=provider,
-            product_map={SKU_ID: "polar-product-one"},
-            purchase_access=access,
-            now=lambda: NOW,
+            mail,
+            store,
+            access,
+            fulfilment,
+            provider,
+            paid_files,
+            file_delivery,
+            custody_root,
         )
-        app = FastAPI()
-        app.include_router(purchase_api.router)
-        app.include_router(checkout_api.router)
-        app.dependency_overrides[purchase_api._merchant_id] = lambda: MERCHANT
-        app.dependency_overrides[purchase_api._store] = lambda: store
-        app.dependency_overrides[purchase_api._purchase_access] = lambda: access
-        app.dependency_overrides[purchase_api._fulfilment] = lambda: fulfilment
-        app.dependency_overrides[checkout_api._merchant_id] = lambda: MERCHANT
-        app.dependency_overrides[checkout_api._fulfilment] = lambda: fulfilment
-        app.dependency_overrides[get_current_user_id] = lambda: "account-alice"
-        with TestClient(app) as client:
-            yield RouteHarness(client, db, mail, store, access, fulfilment, provider)
-        assert provider._client is not None  # noqa: SLF001 - test owns the injected client
-        provider._client.close()  # noqa: SLF001 - owns the real test HTTP client
+    assert provider._client is not None  # noqa: SLF001 - test owns the injected client
+    provider._client.close()  # noqa: SLF001 - owns the real test HTTP client
     mail.close()
     db.close()
     engine.dispose()
@@ -250,6 +332,28 @@ def _mail_token(routes: RouteHarness) -> str:
     return str(message["text_body"]).split("/purchase/access/", 1)[1].split(".", 1)[0]
 
 
+def _paid_session(routes: RouteHarness) -> dict[str, object]:
+    checkout = _create(routes)
+    row = routes.db.execute(
+        select(CommerceCheckoutRecord).where(
+            CommerceCheckoutRecord.checkout_id == checkout["checkout_id"]
+        )
+    ).scalar_one()
+    body, headers = _signed_event({"order_id": row.order_id, "attempt_id": row.attempt_id})
+    paid = routes.client.post(
+        "/api/v1/order-checkout/webhooks/polar",
+        content=body,
+        headers=headers,
+    )
+    assert paid.status_code == 200
+    exchanged = routes.client.post(
+        "/api/v1/public-purchases/access",
+        json={"token": _mail_token(routes)},
+    )
+    assert exchanged.status_code == 200
+    return cast(dict[str, object], exchanged.json())
+
+
 def test_guest_purchase_to_private_download_and_optional_account_claim(
     routes: RouteHarness,
 ) -> None:
@@ -292,6 +396,7 @@ def test_guest_purchase_to_private_download_and_optional_account_claim(
     )
     assert exchanged.status_code == 200
     session = exchanged.json()
+    assert [asset["asset_id"] for asset in session["assets"]] == sorted(routes.paid_files)
     session_headers = {"X-Fluctara-Purchase-Session": session["session_token"]}
     read = routes.client.get("/api/v1/public-purchases/access", headers=session_headers)
     assert read.json() == session
@@ -301,7 +406,31 @@ def test_guest_purchase_to_private_download_and_optional_account_claim(
         headers=session_headers,
     )
     assert download.status_code == 200
-    assert "X-Amz-Signature=" in download.json()["download_url"]
+    download_path = urlparse(download.json()["download_url"]).path
+    streamed = routes.client.get(download_path, headers={"Range": "bytes=2-8"})
+    assert streamed.status_code == 206
+    assert streamed.content == b"otected"
+    assert streamed.headers["cache-control"] == "private, no-store"
+    assert streamed.headers["referrer-policy"] == "no-referrer"
+    assert "repr-digest" in streamed.headers
+    assert "content-digest" not in streamed.headers
+    assert routes.client.get(download_path, headers={"Range": "bytes=999-"}).status_code == 416
+    tampered_path = download_path[:-1] + ("A" if download_path[-1] != "A" else "B")
+    assert routes.client.get(tampered_path).status_code == 404
+
+    for purchased_asset_id, expected_bytes in routes.paid_files.items():
+        authorized = routes.client.post(
+            f"/api/v1/public-purchases/access/assets/{purchased_asset_id}/download",
+            headers=session_headers,
+        )
+        assert authorized.status_code == 200
+        full_path = urlparse(authorized.json()["download_url"]).path
+        delivered = routes.client.get(full_path)
+        assert delivered.status_code == 200
+        assert delivered.content == expected_bytes
+        assert delivered.headers["content-length"] == str(len(expected_bytes))
+        assert delivered.headers["accept-ranges"] == "bytes"
+        assert delivered.headers["content-digest"] == delivered.headers["repr-digest"]
 
     claimed = routes.client.post(
         "/api/v1/public-purchases/access/claim",
@@ -321,6 +450,76 @@ def test_guest_purchase_to_private_download_and_optional_account_claim(
     )
     assert recovery.status_code == unknown.status_code == 202
     assert recovery.json() == unknown.json() == {"status": "accepted"}
+
+
+def test_guest_file_ticket_rechecks_every_custody_boundary(routes: RouteHarness) -> None:
+    session = _paid_session(routes)
+    session_token = cast(str, session["session_token"])
+    purchase_id = cast(str, session["purchase_id"])
+    assets = [PurchaseAsset.model_validate(item) for item in cast(list[object], session["assets"])]
+    asset = assets[0]
+    authorization = routes.access.authorize_download(MERCHANT, session_token, asset.asset_id)
+    token = authorization.download_url.rsplit("/", 1)[1]
+
+    with pytest.raises(PurchaseAccessNotFound, match="not found"):
+        routes.access.open_file_download("foreign-merchant", token, None)
+
+    expired = routes.file_delivery.authorize(
+        MERCHANT,
+        purchase_id,
+        asset,
+        now=NOW - timedelta(hours=3),
+    ).url.rsplit("/", 1)[1]
+    with pytest.raises(PurchaseAccessGone, match="expired"):
+        routes.access.open_file_download(MERCHANT, expired, None)
+
+    purchase_row = routes.db.query(CommercePurchaseAccessRecord).one()
+    purchase_row.state = PurchaseAccessState.REVOKED
+    routes.db.commit()
+    with pytest.raises(PurchaseAccessGone, match="no longer active"):
+        routes.access.open_file_download(MERCHANT, token, None)
+    purchase_row.state = PurchaseAccessState.ACTIVE
+    routes.db.commit()
+
+    entitlement_row = routes.db.query(CommerceEntitlementRecord).one()
+    original_entitlement = Entitlement.model_validate_json(entitlement_row.snapshot_json)
+    entitlement_row.snapshot_json = original_entitlement.model_copy(
+        update={"state": EntitlementState.SUSPENDED}
+    ).model_dump_json()
+    routes.db.commit()
+    with pytest.raises(PurchaseAccessGone, match="entitlement"):
+        routes.access.open_file_download(MERCHANT, token, None)
+    entitlement_row.snapshot_json = original_entitlement.model_dump_json()
+    routes.db.commit()
+
+    routes.db.query(CommercePurchaseAssetRecord).filter(
+        CommercePurchaseAssetRecord.asset_id == asset.asset_id
+    ).delete()
+    routes.db.commit()
+    with pytest.raises(PurchaseAccessNotFound, match="not found"):
+        routes.access.open_file_download(MERCHANT, token, None)
+
+    remaining = assets[1]
+    remaining_token = routes.file_delivery.authorize(
+        MERCHANT,
+        purchase_id,
+        remaining,
+        now=NOW,
+    ).url.rsplit("/", 1)[1]
+    with pytest.raises(PurchaseAccessRangeError, match="beyond"):
+        routes.access.open_file_download(MERCHANT, remaining_token, "bytes=999-")
+
+    path = routes.custody_root / remaining.artifact_sha256[:2] / remaining.artifact_sha256
+    original_bytes = path.read_bytes()
+    path.write_bytes(b"x" * len(original_bytes))
+    with pytest.raises(PurchaseAccessUnavailable, match="digest"):
+        routes.access.open_file_download(MERCHANT, remaining_token, None)
+    path.write_bytes(original_bytes)
+
+    routes.db.query(CommercePurchaseAssetRecord).delete()
+    routes.db.commit()
+    with pytest.raises(PurchaseAccessUnavailable, match="asset set"):
+        routes.access.session(MERCHANT, session_token)
 
 
 @pytest.mark.parametrize("origin", [None, "https://fluctara.com"])
@@ -417,6 +616,7 @@ def test_public_route_error_mapping_is_fail_closed() -> None:
         (PurchaseAccessNotFound("missing"), 404),
         (CommerceNotFoundError("missing"), 404),
         (PurchaseAccessGone("gone"), 410),
+        (PurchaseAccessRangeError("range"), 416),
         (PurchaseAccessConflict("conflict"), 409),
         (CommerceConflictError("conflict"), 409),
         (CommerceTransitionError("invalid"), 422),
@@ -454,7 +654,20 @@ def test_public_route_dependencies_build_only_from_complete_configuration(
         assert purchase_api._merchant_id() == MERCHANT
         store = purchase_api._store(routes.db)
         access_without_storage = purchase_api._purchase_access(routes.db, store)
-        assert access_without_storage.object_delivery_configured is False
+        assert access_without_storage.delivery_configured is False
+        with pytest.raises(PurchaseAccessUnavailable, match="not configured"):
+            access_without_storage.open_file_download(MERCHANT, "ticket", None)
+        unavailable_slice = ProtectedFileSlice(
+            path=tmp_path / "unavailable",
+            start=0,
+            end=0,
+            total=1,
+            media_type="audio/flac",
+            filename="unavailable.flac",
+            artifact_sha256="a" * 64,
+        )
+        with pytest.raises(PurchaseAccessUnavailable, match="not configured"):
+            access_without_storage.iter_file_bytes(unavailable_slice)
 
         with object_origin() as endpoint:
             configured = settings(endpoint)
@@ -469,7 +682,15 @@ def test_public_route_dependencies_build_only_from_complete_configuration(
             }.items():
                 monkeypatch.setenv(name, str(value))
             access = purchase_api._purchase_access(routes.db, store)
-            assert access.object_delivery_configured is True
+            assert access.delivery_configured is True
+
+            asset_root = tmp_path / "conflicting-custody"
+            asset_root.mkdir()
+            monkeypatch.setenv("FLUCTARA_COMMERCE_ASSET_ROOT", str(asset_root))
+            with pytest.raises(HTTPException) as conflicting_delivery:
+                purchase_api._purchase_access(routes.db, store)
+            assert conflicting_delivery.value.status_code == 503
+            monkeypatch.delenv("FLUCTARA_COMMERCE_ASSET_ROOT")
 
         provider = purchase_api._provider()
         fulfilment = purchase_api._fulfilment(routes.db, store, provider, access)

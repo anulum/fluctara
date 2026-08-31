@@ -1,5 +1,5 @@
 {
-  "schema_id": "fluctara.public-catalogue-publication.v2",
+  "schema_id": "fluctara.public-catalogue-publication.v3",
   "publication_state": "disabled",
   "generated_at": "2026-08-01T15:31:14+02:00",
   "source_projection_sha256": null,

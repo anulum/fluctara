@@ -48,8 +48,10 @@ from fluctara.contracts.purchase_access import (
     PublicPurchaseCheckout,
     PublicPurchaseCreate,
     PurchaseAccessState,
+    PurchaseAsset,
     PurchaseDownloadAuthorization,
     PurchaseRecoveryRequest,
+    PurchaseSession,
 )
 from fluctara.db.models import (
     Base,
@@ -183,7 +185,9 @@ def _request(
 
 
 def _prepared(
-    harness: PurchaseHarness, request: PublicPurchaseCreate | None = None
+    harness: PurchaseHarness,
+    request: PublicPurchaseCreate | None = None,
+    asset_ids: tuple[str, ...] = (ASSET_ID,),
 ) -> tuple[str, str]:
     resolved = request or _request()
     created = harness.store.create_order(
@@ -191,8 +195,8 @@ def _prepared(
         None,
         OrderCreate(idempotency_key=resolved.idempotency_key, sku_id=resolved.sku_id),
     )
-    asset = harness.service.resolve_asset(MERCHANT, created, {SKU_ID: ASSET_ID})
-    purchase_id = harness.service.prepare(MERCHANT, created, resolved, asset)
+    assets = harness.service.resolve_assets(MERCHANT, created, {SKU_ID: asset_ids})
+    purchase_id = harness.service.prepare(MERCHANT, created, resolved, assets)
     return purchase_id, created.order.order_id
 
 
@@ -229,8 +233,11 @@ def _provider_event(
     )
 
 
-def _activate(harness: PurchaseHarness) -> tuple[str, str, ProviderEvent]:
-    purchase_id, order_id = _prepared(harness)
+def _activate(
+    harness: PurchaseHarness,
+    asset_ids: tuple[str, ...] = (ASSET_ID,),
+) -> tuple[str, str, ProviderEvent]:
+    purchase_id, order_id = _prepared(harness, asset_ids=asset_ids)
     attempt_id = "attempt-one"
     harness.store.create_payment_attempt(
         MERCHANT,
@@ -285,7 +292,7 @@ def test_paid_purchase_recovers_exchanges_claims_and_revokes(purchase: PurchaseH
     session = purchase.service.exchange(MERCHANT, token)
     assert session.purchase_id == purchase_id
     assert session.order_id == order_id
-    assert session.asset.asset_id == ASSET_ID
+    assert tuple(asset.asset_id for asset in session.assets) == (ASSET_ID,)
     assert purchase.service.session(MERCHANT, session.session_token) == session
 
     claimed = purchase.service.claim(
@@ -341,30 +348,70 @@ def test_prepare_and_checkout_binding_are_idempotent(purchase: PurchaseHarness) 
         purchase.service.bind_checkout(MERCHANT, purchase_id, "checkout-two")
 
 
+def test_purchase_session_preserves_the_complete_immutable_asset_set(
+    purchase: PurchaseHarness,
+) -> None:
+    second = purchase.asset.model_copy(
+        update={
+            "asset_id": "asset-focus-mp3",
+            "artifact_sha256": "b" * 64,
+            "role": AssetRole.ENCODED_VARIANT,
+            "codec": "mp3",
+            "media_type": "audio/mpeg",
+            "byte_length": 512,
+        }
+    )
+    purchase.db.add(
+        ProgrammeAssetRecord(
+            owner_id=MERCHANT,
+            asset_id=second.asset_id,
+            programme_id=second.programme_id,
+            version=second.version,
+            asset_json=second.model_dump_json(),
+            artifact_sha256=second.artifact_sha256,
+            created_at=START,
+        )
+    )
+    purchase.db.commit()
+
+    _activate(purchase, asset_ids=(second.asset_id, ASSET_ID))
+    session = purchase.service.exchange(MERCHANT, _mailed_token(purchase))
+    assert tuple(asset.asset_id for asset in session.assets) == (ASSET_ID, second.asset_id)
+
+    replay, _ = _prepared(purchase, asset_ids=(second.asset_id, ASSET_ID))
+    assert replay == session.purchase_id
+    with pytest.raises(PurchaseAccessNotFound, match="not found"):
+        purchase.service.authorize_download(
+            MERCHANT,
+            session.session_token,
+            "not-in-purchased-set",
+        )
+
+
 def test_prepare_rejects_changed_email_under_same_idempotency(purchase: PurchaseHarness) -> None:
     _prepared(purchase)
     with pytest.raises(PurchaseAccessConflict, match="idempotency"):
         _prepared(purchase, _request(email="other@example.com"))
 
 
-def test_resolve_asset_rejects_missing_mapping(purchase: PurchaseHarness) -> None:
+def test_resolve_assets_rejects_missing_mapping(purchase: PurchaseHarness) -> None:
     created = purchase.store.create_order(
         MERCHANT,
         None,
         OrderCreate(idempotency_key="missing-map", sku_id=SKU_ID),
     )
     with pytest.raises(CommerceTransitionError, match="no private delivery"):
-        purchase.service.resolve_asset(MERCHANT, created, {})
+        purchase.service.resolve_assets(MERCHANT, created, {})
 
 
-def test_resolve_asset_rejects_missing_record(purchase: PurchaseHarness) -> None:
+def test_resolve_assets_rejects_missing_record(purchase: PurchaseHarness) -> None:
     created = purchase.store.create_order(
         MERCHANT,
         None,
         OrderCreate(idempotency_key="missing-record", sku_id=SKU_ID),
     )
-    with pytest.raises(CommerceTransitionError, match="not registered"):
-        purchase.service.resolve_asset(MERCHANT, created, {SKU_ID: "absent"})
+    with pytest.raises(CommerceTransitionError, match="not fully registered"):
+        purchase.service.resolve_assets(MERCHANT, created, {SKU_ID: ("absent",)})
 
 
 def test_prepare_rejects_account_order(purchase: PurchaseHarness) -> None:
@@ -374,7 +421,12 @@ def test_prepare_rejects_account_order(purchase: PurchaseHarness) -> None:
         OrderCreate(idempotency_key="account-order", sku_id=SKU_ID),
     )
     with pytest.raises(CommerceTransitionError, match="unbound guest"):
-        purchase.service.prepare(MERCHANT, created, _request(key="account-order"), purchase.asset)
+        purchase.service.prepare(
+            MERCHANT,
+            created,
+            _request(key="account-order"),
+            (purchase.asset,),
+        )
 
 
 def test_capture_payer_ignores_account_checkout_without_purchase(purchase: PurchaseHarness) -> None:
@@ -545,7 +597,7 @@ def test_constructor_accepts_local_http_directory(purchase: PurchaseHarness) -> 
         mail_service=MailService(purchase.mail),
         access_base_url="http://localhost:3000/access/",
     )
-    assert service.object_delivery_configured is False
+    assert service.delivery_configured is False
 
 
 def test_bind_checkout_rejects_unknown_purchase(purchase: PurchaseHarness) -> None:
@@ -576,7 +628,9 @@ def test_exchange_rejects_revoked_state_with_still_matching_token(
         purchase.service.exchange(MERCHANT, token)
 
 
-def test_resolve_asset_rejects_record_from_another_programme(purchase: PurchaseHarness) -> None:
+def test_resolve_assets_reject_record_from_another_programme(
+    purchase: PurchaseHarness,
+) -> None:
     created = purchase.store.create_order(
         MERCHANT,
         None,
@@ -587,7 +641,7 @@ def test_resolve_asset_rejects_record_from_another_programme(purchase: PurchaseH
     row.asset_json = asset.model_copy(update={"programme_id": "other"}).model_dump_json()
     purchase.db.commit()
     with pytest.raises(CommerceTransitionError, match="does not match"):
-        purchase.service.resolve_asset(MERCHANT, created, {SKU_ID: ASSET_ID})
+        purchase.service.resolve_assets(MERCHANT, created, {SKU_ID: (ASSET_ID,)})
 
 
 def test_activate_requires_entitlement(purchase: PurchaseHarness) -> None:
@@ -707,6 +761,28 @@ def test_purchase_contracts_normalize_email_and_absolute_times() -> None:
     )
     assert checkout.expires_at.tzinfo is UTC
     assert authorization.expires_at.tzinfo is UTC
+
+
+def test_purchase_session_rejects_duplicate_or_unsorted_asset_identity() -> None:
+    first = PurchaseAsset(
+        asset_id="asset-a",
+        artifact_sha256="a" * 64,
+        byte_length=1,
+        media_type="audio/flac",
+    )
+    second = first.model_copy(update={"asset_id": "asset-b", "artifact_sha256": "b" * 64})
+    common = {
+        "purchase_id": "purchase-one",
+        "order_id": "order-one",
+        "programme_id": "programme-one",
+        "programme_version": "1.0.0",
+        "session_token": "s" * 32,
+        "expires_at": START,
+    }
+    with pytest.raises(ValueError, match="unique and ascending"):
+        PurchaseSession(assets=(first, first), **common)
+    with pytest.raises(ValueError, match="unique and ascending"):
+        PurchaseSession(assets=(second, first), **common)
 
 
 def test_purchase_contract_rejects_surrounding_email_whitespace() -> None:

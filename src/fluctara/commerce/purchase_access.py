@@ -14,7 +14,7 @@ import hashlib
 import hmac
 import json
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from urllib.parse import urlparse
@@ -25,6 +25,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from fluctara.commerce.object_storage import PrivateObjectDelivery
+from fluctara.commerce.protected_file_delivery import (
+    ProtectedFileDelivery,
+    ProtectedFileGone,
+    ProtectedFileNotFound,
+    ProtectedFileRangeError,
+    ProtectedFileSlice,
+    ProtectedFileUnavailable,
+)
 from fluctara.commerce.store import CommerceStore, CommerceTransitionError
 from fluctara.contracts.checkout import ProviderEvent
 from fluctara.contracts.commerce import (
@@ -46,6 +54,7 @@ from fluctara.contracts.purchase_access import (
 from fluctara.db.models import (
     CommerceEntitlementRecord,
     CommercePurchaseAccessRecord,
+    CommercePurchaseAssetRecord,
     ProgrammeAssetRecord,
 )
 from fluctara.mail.bootstrap import ensure_purchase_access_mail_contract
@@ -81,8 +90,12 @@ class PurchaseAccessUnavailable(PurchaseAccessError):
     """Required encrypted custody or downstream delivery is unavailable."""
 
 
+class PurchaseAccessRangeError(PurchaseAccessError):
+    """A requested protected-file byte range is malformed or unsatisfiable."""
+
+
 class PurchaseAccessService:
-    """Own encrypted guest identity and short-lived access to one paid asset."""
+    """Own encrypted guest identity and short-lived access to one purchased set."""
 
     def __init__(
         self,
@@ -94,6 +107,7 @@ class PurchaseAccessService:
         mail_service: MailService,
         access_base_url: str,
         object_delivery: PrivateObjectDelivery | None = None,
+        file_delivery: ProtectedFileDelivery | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
         if len(token_key) < 32:
@@ -118,51 +132,54 @@ class PurchaseAccessService:
         self._mail = mail_service
         self._base_url = access_base_url
         self._objects = object_delivery
+        self._files = file_delivery
         self._now = now or (lambda: datetime.now(UTC))
 
     @property
-    def object_delivery_configured(self) -> bool:
-        """Return whether private object authorization is available."""
+    def delivery_configured(self) -> bool:
+        """Return whether exactly one protected delivery backend is available."""
 
-        return self._objects is not None
+        return (self._objects is None) != (self._files is None)
 
-    def resolve_asset(
+    def resolve_assets(
         self,
         merchant_id: str,
         order: OrderCreated,
-        asset_map: Mapping[str, str],
-    ) -> ProgrammeAsset:
-        """Resolve an exact configured delivery asset for the immutable order SKU."""
+        asset_map: Mapping[str, tuple[str, ...]],
+    ) -> tuple[ProgrammeAsset, ...]:
+        """Resolve the complete configured delivery set for the immutable order SKU."""
 
-        asset_id = asset_map.get(order.order.sku_id)
-        if not asset_id:
-            raise CommerceTransitionError("order SKU has no private delivery asset mapping")
-        row = (
+        asset_ids = asset_map.get(order.order.sku_id)
+        if not asset_ids:
+            raise CommerceTransitionError("order SKU has no private delivery asset-set mapping")
+        rows = (
             self._db.query(ProgrammeAssetRecord)
             .filter(
                 ProgrammeAssetRecord.owner_id == merchant_id,
-                ProgrammeAssetRecord.asset_id == asset_id,
+                ProgrammeAssetRecord.asset_id.in_(asset_ids),
             )
-            .first()
+            .order_by(ProgrammeAssetRecord.asset_id)
+            .all()
         )
-        if row is None:
-            raise CommerceTransitionError("private delivery asset is not registered")
-        asset = ProgrammeAsset.model_validate_json(row.asset_json)
-        if (
+        if len(rows) != len(asset_ids):
+            raise CommerceTransitionError("private delivery asset set is not fully registered")
+        assets = tuple(ProgrammeAsset.model_validate_json(row.asset_json) for row in rows)
+        if tuple(asset.asset_id for asset in assets) != tuple(sorted(asset_ids)) or any(
             asset.programme_id != order.order.programme_id
             or asset.version != order.order.programme_version
             or asset.role.value not in {"source_master", "encoded_variant"}
             or asset.byte_length < 1
+            for asset in assets
         ):
-            raise CommerceTransitionError("private delivery asset does not match the order")
-        return asset
+            raise CommerceTransitionError("private delivery asset set does not match the order")
+        return assets
 
     def prepare(
         self,
         merchant_id: str,
         created: OrderCreated,
         request: PublicPurchaseCreate,
-        asset: ProgrammeAsset,
+        assets: tuple[ProgrammeAsset, ...],
     ) -> str:
         """Persist encrypted guest custody before contacting the checkout provider."""
 
@@ -191,12 +208,14 @@ class PurchaseAccessService:
             "order_id": created.order.order_id,
             "email_digest": self._email_digest(email),
             "consent_sha256": hashlib.sha256(consent.encode()).hexdigest(),
-            "asset_id": asset.asset_id,
-            "asset_sha256": asset.artifact_sha256,
         }
         existing = self._purchase_row(merchant_id, purchase_id)
         if existing is not None:
-            if any(getattr(existing, key) != value for key, value in immutable.items()):
+            captured = self._asset_members(merchant_id, purchase_id)
+            expected = tuple((asset.asset_id, asset.artifact_sha256) for asset in assets)
+            if any(getattr(existing, key) != value for key, value in immutable.items()) or (
+                captured != expected
+            ):
                 raise PurchaseAccessConflict("purchase idempotency identity conflicts")
             return purchase_id
         now = self._utcnow()
@@ -210,8 +229,6 @@ class PurchaseAccessService:
                 claim_token_ciphertext=self._seal(created.claim_token),
                 consent_json=consent,
                 consent_sha256=immutable["consent_sha256"],
-                asset_id=asset.asset_id,
-                asset_sha256=asset.artifact_sha256,
                 state=PurchaseAccessState.AWAITING_PAYMENT,
                 access_generation=0,
                 session_generation=0,
@@ -219,6 +236,18 @@ class PurchaseAccessService:
                 created_at=now,
                 updated_at=now,
             )
+        )
+        self._db.add_all(
+            [
+                CommercePurchaseAssetRecord(
+                    merchant_id=merchant_id,
+                    purchase_id=purchase_id,
+                    asset_id=asset.asset_id,
+                    asset_sha256=asset.artifact_sha256,
+                    created_at=now,
+                )
+                for asset in assets
+            ]
         )
         self._commit("purchase identity already exists")
         return purchase_id
@@ -360,17 +389,71 @@ class PurchaseAccessService:
         """Verify purchase, entitlement, object metadata, and issue a bounded GET."""
 
         row = self._active_session_row(merchant_id, session_token)
-        asset = self._asset(row)
-        if asset.asset_id != asset_id:
+        asset = next((item for item in self._assets(row) if item.asset_id == asset_id), None)
+        if asset is None:
             raise PurchaseAccessNotFound("purchased asset not found")
-        if self._objects is None:
-            raise PurchaseAccessUnavailable("private object delivery is not configured")
-        authorization = self._objects.authorize(asset, now=self._utcnow())
+        if self._files is not None:
+            authorization = self._files.authorize(
+                merchant_id,
+                row.purchase_id,
+                asset,
+                now=self._utcnow(),
+            )
+        elif self._objects is not None:
+            authorization = self._objects.authorize(asset, now=self._utcnow())
+        else:
+            raise PurchaseAccessUnavailable("private purchase delivery is not configured")
         return PurchaseDownloadAuthorization(
             asset=asset,
             download_url=authorization.url,
             expires_at=authorization.expires_at,
         )
+
+    def open_file_download(
+        self,
+        merchant_id: str,
+        token: str,
+        range_header: str | None,
+    ) -> ProtectedFileSlice:
+        """Authenticate a signed guest ticket and open its exact protected interval."""
+
+        if self._files is None:
+            raise PurchaseAccessUnavailable("protected file delivery is not configured")
+        try:
+            ticket = self._files.inspect(token, now=self._utcnow())
+            if ticket.merchant_id != merchant_id:
+                raise ProtectedFileNotFound("protected file ticket not found")
+            row = self._required_purchase(merchant_id, ticket.purchase_id)
+            if row.state != PurchaseAccessState.ACTIVE:
+                raise PurchaseAccessGone("purchase access is no longer active")
+            entitlement = self._entitlement(merchant_id, row.order_id)
+            if entitlement.state not in {
+                EntitlementState.PENDING_CLAIM,
+                EntitlementState.ACTIVE,
+            }:
+                raise PurchaseAccessGone("purchase entitlement is no longer active")
+            asset = next(
+                (item for item in self._assets(row) if item.asset_id == ticket.asset_id),
+                None,
+            )
+            if asset is None:
+                raise ProtectedFileNotFound("protected file ticket not found")
+            return self._files.open(ticket, asset, range_header)
+        except ProtectedFileNotFound as exc:
+            raise PurchaseAccessNotFound(str(exc)) from exc
+        except ProtectedFileGone as exc:
+            raise PurchaseAccessGone(str(exc)) from exc
+        except ProtectedFileRangeError as exc:
+            raise PurchaseAccessRangeError(str(exc)) from exc
+        except ProtectedFileUnavailable as exc:
+            raise PurchaseAccessUnavailable(str(exc)) from exc
+
+    def iter_file_bytes(self, item: ProtectedFileSlice) -> Iterator[bytes]:
+        """Stream one protected interval without materialising a paid asset."""
+
+        if self._files is None:
+            raise PurchaseAccessUnavailable("protected file delivery is not configured")
+        return self._files.iter_bytes(item)
 
     def claim(
         self,
@@ -413,31 +496,66 @@ class PurchaseAccessService:
             order_id=row.order_id,
             programme_id=entitlement.programme_id,
             programme_version=entitlement.programme_version,
-            asset=self._asset(row),
+            assets=self._assets(row),
             session_token=token,
             expires_at=self._utc(cast(datetime, row.session_expires_at)),
         )
 
-    def _asset(self, row: CommercePurchaseAccessRecord) -> PurchaseAsset:
-        asset_row = (
+    def _assets(self, row: CommercePurchaseAccessRecord) -> tuple[PurchaseAsset, ...]:
+        members = (
+            self._db.query(CommercePurchaseAssetRecord)
+            .filter(
+                CommercePurchaseAssetRecord.merchant_id == row.merchant_id,
+                CommercePurchaseAssetRecord.purchase_id == row.purchase_id,
+            )
+            .order_by(CommercePurchaseAssetRecord.asset_id)
+            .all()
+        )
+        if not members:
+            raise PurchaseAccessUnavailable("purchased asset set is unavailable")
+        asset_rows = (
             self._db.query(ProgrammeAssetRecord)
             .filter(
                 ProgrammeAssetRecord.owner_id == row.merchant_id,
-                ProgrammeAssetRecord.asset_id == row.asset_id,
+                ProgrammeAssetRecord.asset_id.in_([member.asset_id for member in members]),
             )
-            .first()
+            .order_by(ProgrammeAssetRecord.asset_id)
+            .all()
         )
-        if asset_row is None:
+        if len(asset_rows) != len(members):
             raise PurchaseAccessUnavailable("purchased asset metadata is unavailable")
-        asset = ProgrammeAsset.model_validate_json(asset_row.asset_json)
-        if asset.artifact_sha256 != row.asset_sha256 or asset.byte_length < 1:
+        entitlement = self._entitlement(row.merchant_id, row.order_id)
+        assets = tuple(ProgrammeAsset.model_validate_json(asset.asset_json) for asset in asset_rows)
+        if any(
+            asset.asset_id != member.asset_id
+            or asset.artifact_sha256 != member.asset_sha256
+            or asset.programme_id != entitlement.programme_id
+            or asset.version != entitlement.programme_version
+            or asset.byte_length < 1
+            for asset, member in zip(assets, members, strict=True)
+        ):
             raise PurchaseAccessUnavailable("purchased asset metadata has drifted")
-        return PurchaseAsset(
-            asset_id=asset.asset_id,
-            artifact_sha256=asset.artifact_sha256,
-            byte_length=asset.byte_length,
-            media_type=asset.media_type,
+        return tuple(
+            PurchaseAsset(
+                asset_id=asset.asset_id,
+                artifact_sha256=asset.artifact_sha256,
+                byte_length=asset.byte_length,
+                media_type=asset.media_type,
+            )
+            for asset in assets
         )
+
+    def _asset_members(self, merchant_id: str, purchase_id: str) -> tuple[tuple[str, str], ...]:
+        rows = (
+            self._db.query(CommercePurchaseAssetRecord)
+            .filter(
+                CommercePurchaseAssetRecord.merchant_id == merchant_id,
+                CommercePurchaseAssetRecord.purchase_id == purchase_id,
+            )
+            .order_by(CommercePurchaseAssetRecord.asset_id)
+            .all()
+        )
+        return tuple((row.asset_id, row.asset_sha256) for row in rows)
 
     def _entitlement(self, merchant_id: str, order_id: str) -> Entitlement:
         row = (

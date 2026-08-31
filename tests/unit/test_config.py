@@ -24,12 +24,13 @@ from fluctara.config import (
     commerce_checkout_environment,
     commerce_checkout_return_url,
     commerce_checkout_success_url,
-    commerce_delivery_asset_map,
+    commerce_delivery_assets_map,
     commerce_object_storage_config,
     commerce_polar_access_token,
     commerce_polar_product_map,
     commerce_polar_webhook_secret,
     commerce_purchase_access_url,
+    commerce_purchase_download_url,
     commerce_token_secret,
     db_path,
     delivery_db_path,
@@ -88,6 +89,7 @@ def test_commerce_provider_and_customer_urls_are_centralized(
         "FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL",
         "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
         "FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL",
+        "FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL",
     ):
         monkeypatch.delenv(name, raising=False)
     assert commerce_polar_access_token() is None
@@ -95,17 +97,23 @@ def test_commerce_provider_and_customer_urls_are_centralized(
     assert commerce_purchase_access_url() == "https://fluctara.com/purchase/access/"
     assert "{CHECKOUT_ID}" in commerce_checkout_success_url()
     assert commerce_checkout_return_url() == "https://fluctara.com/programmes"
+    assert commerce_purchase_download_url().startswith("https://api.fluctara.com/")
 
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", "polar-token")
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", "polar-secret")
     monkeypatch.setenv("FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL", "https://example.test/access/")
     monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL", "https://example.test/success")
     monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL", "https://example.test/return")
+    monkeypatch.setenv(
+        "FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL",
+        "https://example.test/downloads/",
+    )
     assert commerce_polar_access_token() == "polar-token"
     assert commerce_polar_webhook_secret() == "polar-secret"
     assert commerce_purchase_access_url() == "https://example.test/access/"
     assert commerce_checkout_success_url() == "https://example.test/success"
     assert commerce_checkout_return_url() == "https://example.test/return"
+    assert commerce_purchase_download_url() == "https://example.test/downloads/"
 
 
 @pytest.mark.parametrize(
@@ -127,7 +135,7 @@ def test_commerce_provider_and_customer_urls_are_centralized(
             '{"sku": "product"}',
         ),
         (
-            commerce_delivery_asset_map,
+            commerce_delivery_assets_map,
             "FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON",
             [
                 "{",
@@ -135,17 +143,19 @@ def test_commerce_provider_and_customer_urls_are_centralized(
                 "{}",
                 '{"": "asset"}',
                 f'{{"{"s" * 129}": "asset"}}',
-                '{"sku": 1}',
-                '{"sku": ""}',
-                f'{{"sku": "{"a" * 129}"}}',
+                '{"sku": "asset"}',
+                '{"sku": []}',
+                '{"sku": [""]}',
+                '{"sku": ["asset", "asset"]}',
+                f'{{"sku": ["{"a" * 129}"]}}',
             ],
-            '{"sku": "asset"}',
+            '{"sku": ["asset-b", "asset-a"]}',
         ),
     ],
 )
 def test_commerce_maps_reject_every_incomplete_shape(
     monkeypatch: pytest.MonkeyPatch,
-    function: Callable[[], dict[str, str]],
+    function: Callable[[], dict[str, str] | dict[str, tuple[str, ...]]],
     environment: str,
     invalid_values: list[str],
     valid_value: str,
@@ -157,7 +167,9 @@ def test_commerce_maps_reject_every_incomplete_shape(
         with pytest.raises(RuntimeError):
             function()
     monkeypatch.setenv(environment, valid_value)
-    assert function() == {"sku": "product" if "POLAR" in environment else "asset"}
+    assert function() == (
+        {"sku": "product"} if "POLAR" in environment else {"sku": ("asset-a", "asset-b")}
+    )
 
 
 def test_private_object_storage_configuration_is_all_or_nothing(

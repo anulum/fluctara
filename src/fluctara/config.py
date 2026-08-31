@@ -261,8 +261,8 @@ def commerce_polar_product_map() -> dict[str, str]:
     return result
 
 
-def commerce_delivery_asset_map() -> dict[str, str]:
-    """Return the local SKU to exact private delivery-asset mapping."""
+def commerce_delivery_assets_map() -> dict[str, tuple[str, ...]]:
+    """Return each local SKU's complete immutable private-delivery asset set."""
 
     raw = os.environ.get("FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON", "")
     if not raw.strip():
@@ -273,14 +273,34 @@ def commerce_delivery_asset_map() -> dict[str, str]:
         raise RuntimeError("FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON must be valid JSON") from exc
     if not isinstance(value, dict) or not value:
         raise RuntimeError("FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON must be a non-empty object")
-    result: dict[str, str] = {}
-    for sku_id, asset_id in value.items():
+    result: dict[str, tuple[str, ...]] = {}
+    for sku_id, asset_ids in value.items():
         if not isinstance(sku_id, str) or not sku_id or len(sku_id) > 128:
             raise RuntimeError("commerce delivery-asset SKU is invalid")
-        if not isinstance(asset_id, str) or not asset_id or len(asset_id) > 128:
-            raise RuntimeError("commerce delivery-asset ID is invalid")
-        result[sku_id] = asset_id
+        if (
+            not isinstance(asset_ids, list)
+            or not asset_ids
+            or len(asset_ids) > 32
+            or any(
+                not isinstance(asset_id, str) or not asset_id or len(asset_id) > 128
+                for asset_id in asset_ids
+            )
+        ):
+            raise RuntimeError("commerce delivery asset set is invalid")
+        normalized = tuple(sorted(asset_ids))
+        if len(set(normalized)) != len(normalized):
+            raise RuntimeError("commerce delivery asset set contains duplicates")
+        result[sku_id] = normalized
     return result
+
+
+def commerce_purchase_download_url() -> str:
+    """Return the API directory that serves bounded guest file tickets."""
+
+    return os.environ.get(
+        "FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL",
+        "https://api.fluctara.com/api/v1/public-purchases/downloads/",
+    )
 
 
 def commerce_purchase_access_url() -> str:
