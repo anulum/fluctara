@@ -40,10 +40,10 @@ from tools.public_offer_content import (
 from tools.public_site_shell import footer, navigation, page_head, preview_dialog
 from tools.public_topic_content import (
     DRAFT_VERSION_SUFFIX,
-    MEDIA_LICENCE_VERSION,
     STATUTORY_RIGHTS_NOTICE_VERSION,
     TERMS_VERSION,
 )
+from tools.public_topic_content import MEDIA_LICENCE_VERSION as MEDIA_LICENCE_VERSION
 
 MARKER = "<!-- generated-by: fluctara-public-catalogue-v2 -->"
 #: A build offer is not a product. The page says so in its own bytes so the
