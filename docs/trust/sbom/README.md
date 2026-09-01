@@ -16,19 +16,25 @@ as the CI SBOMs' source of truth.
 ## Regeneration
 
 ```bash
-# Python runtime lock (input) — from pyproject, prod extra set:
-uv pip compile pyproject.toml --extra all --generate-hashes \
-  --python-version 3.12 \
-  --output-file docs/trust/sbom/requirements-runtime-py3.12.txt
+# Install the pinned generators inside this project's virtual environment:
+.venv/bin/python -m pip install "uv==0.12.6" "cyclonedx-bom==7.3.1"
 
-# Python SBOM from that lock:
-uvx --from cyclonedx-bom cyclonedx-py requirements \
-  docs/trust/sbom/requirements-runtime-py3.12.txt \
-  -o docs/trust/sbom/fluctara-python-runtime.cdx.json
+# Generate both Python artefacts, then validate their full parity:
+.venv/bin/python tools/runtime_sbom.py generate
+
+# Check committed artefacts without network access or regeneration:
+.venv/bin/python tools/runtime_sbom.py check
 
 # Rust per-crate SBOMs (writes <crate>.cdx.json next to each Cargo.toml):
 cd fluctara-rs && cargo cyclonedx -f json
 mv crates/*/*.cdx.json ../docs/trust/sbom/rust/
 ```
 
-Regenerate on: any dependency change (same commit), and at every release.
+The Python generator pins its own tool versions, resolves for CPython 3.12,
+hash-pins every distribution, and requests reproducible CycloneDX 1.6 output.
+It validates direct-dependency coverage, package/version/hash parity, component
+references, generator versions, and reproducibility metadata before replacing
+either committed artefact. `tests/unit/test_runtime_sbom.py` is the automatic
+drift gate.
+
+Regenerate on: any runtime dependency change (same commit), and at every release.
