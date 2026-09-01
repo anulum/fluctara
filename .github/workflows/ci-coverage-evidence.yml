@@ -32,7 +32,7 @@ jobs:
         with:
           pattern: coverage-data-*
           merge-multiple: true
-      - name: Combine shard coverage and enforce the 96.68% floor
+      - name: Combine shard coverage and enforce the 97.02% floor
         # Guard all producer files: three Python-only shards, one PostgreSQL
         # runtime file, and one compiled-runtime file. A missing producer could
         # otherwise pass falsely.
@@ -310,4 +310,4 @@ jobs:
           coverage report \
             --include='src/fluctara/contracts/evidence_findings.py,src/fluctara/evidence_findings/*.py,src/fluctara/api/v1/evidence_findings.py,src/fluctara/api/v1/registry.py,src/fluctara/db/models.py,src/fluctara/db/orm/evidence_findings.py,src/fluctara/db/migrations/versions/f8a9b0c1d2e3_add_evidence_findings.py,src/fluctara/config.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --show-missing --precision=2 --fail-under=96.68
+          coverage report --show-missing --precision=2 --fail-under=97.02
