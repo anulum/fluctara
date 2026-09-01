@@ -112,6 +112,20 @@ class TestBiorhythm:
         assert response.status_code == 200
         assert {"meditation", "spiritual_practice"} <= set(response.json()["optimal_activities"])
 
+    def test_high_physical_cycle_recommends_exercise(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/advanced-ai/biorhythm/set-birthdate",
+            json={"user_id": "physical-cycle", "birth_date": "2000-01-01"},
+        )
+
+        response = client.get(
+            "/api/v3/advanced-ai/biorhythm/physical-cycle",
+            params={"target_date": "2000-01-06"},
+        )
+
+        assert response.status_code == 200
+        assert "exercise" in response.json()["optimal_activities"]
+
     def test_get_biorhythm_invalid_target(self, client: TestClient) -> None:
         client.post(
             "/api/v3/advanced-ai/biorhythm/set-birthdate",
