@@ -33,7 +33,10 @@ class TestMobilePwaCompat:
         r = client.get("/api/v3/mobile-pwa/manifest.json")
         assert r.status_code == 200
         body = r.json()
-        assert body["name"] == "Fluctara — Audio Entrainment"
+        assert body["name"] == "Fluctara — SCPN Audio Engine"
+        assert body["description"] == (
+            "Rust-first SCPN audio engine with biometric feedback and Python"
+        )
         assert body["display"] == "standalone"
 
     def test_service_worker(self, client: TestClient) -> None:

@@ -7,7 +7,7 @@
   },
   "common": {
     "app_name": "Fluctara",
-    "tagline": "意識レベルのオーディオ同調",
+    "tagline": "生体信号フィードバック対応SCPNオーディオエンジン",
     "ok": "OK",
     "cancel": "キャンセル",
     "save": "保存",

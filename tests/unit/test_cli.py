@@ -22,6 +22,7 @@ def test_no_command_shows_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert ret == 0
     captured = capsys.readouterr()
     assert "fluctara" in captured.out
+    assert "Rust-first SCPN audio engine" in captured.out
 
 
 def test_version_flag() -> None:

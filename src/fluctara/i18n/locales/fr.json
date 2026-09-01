@@ -7,7 +7,7 @@
   },
   "common": {
     "app_name": "Fluctara",
-    "tagline": "Entraînement audio de niveau conscience",
+    "tagline": "Moteur audio SCPN avec retour biométrique",
     "ok": "OK",
     "cancel": "Annuler",
     "save": "Enregistrer",

@@ -9,7 +9,7 @@
 Fluctara Documentation
 ======================
 
-**Physics-first audio entrainment engine with SCPN dynamics and per-session verification.**
+**Rust-first SCPN audio engine with biometric feedback and per-session verification.**
 
 Fluctara computes personalised binaural and isochronic audio protocols from a
 16-layer coupled oscillator model (SCPN), measures the response with the EVS

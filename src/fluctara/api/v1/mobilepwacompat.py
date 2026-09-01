@@ -18,9 +18,9 @@ from fastapi.responses import PlainTextResponse
 router = APIRouter(prefix="/api/v3/mobile-pwa", tags=["mobile-pwa"])
 
 _PWA_MANIFEST: dict[str, Any] = {
-    "name": "Fluctara — Audio Entrainment",
+    "name": "Fluctara — SCPN Audio Engine",
     "short_name": "Fluctara",
-    "description": "Consciousness-grade audio entrainment engine",
+    "description": "Rust-first SCPN audio engine with biometric feedback and Python",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#0b0d12",

@@ -1,6 +1,6 @@
 {
-  "title": "Fluctara: Consciousness-Grade Audio Entrainment Engine",
-  "description": "Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. Generates personalized binaural/isochronic protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics.",
+  "title": "Fluctara: Rust-First SCPN Audio Engine",
+  "description": "Rust-first SCPN audio engine with biometric feedback and Python orchestration. Generates personalized binaural and isochronic protocols from Self-Consistent Phenomenological Network coupled-oscillator dynamics, biometric signals, and clinical parameters.",
   "upload_type": "software",
   "creators": [
     {

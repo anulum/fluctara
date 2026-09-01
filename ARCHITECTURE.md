@@ -2,7 +2,7 @@
 
 ## Overview
 
-Rust-first audio entrainment engine with Python orchestration layer.
+Rust-first SCPN audio engine with biometric feedback and Python orchestration.
 
 ```
 fluctara-rs/              Rust workspace (16 crates, 610 tests)

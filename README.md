@@ -1,7 +1,7 @@
 # Fluctara
 
 <p align="center">
-  <img src="docs/assets/fluctara_repo_header.png" width="1280" alt="Fluctara — Consciousness-Grade Audio Entrainment Engine">
+  <img src="docs/assets/fluctara_repo_header.png" width="1280" alt="Fluctara waveform header — Universal Stochastic Computing Flux">
 </p>
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
@@ -322,7 +322,7 @@ Contact: licensing@fluctara.com | www.anulum.li
 ```bibtex
 @software{fluctara,
   author = {Sotek, Miroslav},
-  title = {Fluctara: Consciousness-Grade Audio Entrainment Engine},
+  title = {Fluctara: Rust-First SCPN Audio Engine},
   year = {2026},
   url = {https://github.com/anulum/fluctara},
   license = {AGPL-3.0-or-later}

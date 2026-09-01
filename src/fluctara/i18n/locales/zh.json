@@ -7,7 +7,7 @@
   },
   "common": {
     "app_name": "Fluctara",
-    "tagline": "意识级音频同步",
+    "tagline": "支持生物信号反馈的 SCPN 音频引擎",
     "ok": "确定",
     "cancel": "取消",
     "save": "保存",

@@ -7,7 +7,7 @@
   },
   "common": {
     "app_name": "Fluctara",
-    "tagline": "의식 수준 오디오 동조",
+    "tagline": "생체 신호 피드백을 지원하는 SCPN 오디오 엔진",
     "ok": "확인",
     "cancel": "취소",
     "save": "저장",

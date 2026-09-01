@@ -1,5 +1,10 @@
-# Fluctara documentation build configuration
-# License: GNU AGPL v3 | Commercial licensing available
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Sphinx Documentation Configuration
 
 import os
 import sys
@@ -27,7 +32,7 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 html_theme = "alabaster"
 html_theme_options = {
-    "description": "Consciousness-grade audio entrainment engine with SCPN physics",
+    "description": "Rust-first SCPN audio engine with biometric feedback and Python",
     "github_user": "anulum",
     "github_repo": "fluctara",
     "github_banner": True,

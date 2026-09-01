@@ -44,8 +44,8 @@ _STATIC_DIR = Path(__file__).parent / "static"
 # spec. The description is the factual project summary (no marketing claims, no
 # endpoint counts that drift out of date).
 _API_DESCRIPTION = (
-    "Rust-first audio entrainment engine grounded in SCPN "
-    "(Self-Consistent Phenomenological Network) coupled-oscillator dynamics. "
+    "Rust-first SCPN audio engine with biometric feedback, grounded in "
+    "Self-Consistent Phenomenological Network coupled-oscillator dynamics. "
     "It generates personalised binaural and isochronic audio protocols from "
     "biometric feedback, clinical parameters, and 16-layer phase dynamics — "
     "computed in Rust, orchestrated in Python, and served over this versioned "

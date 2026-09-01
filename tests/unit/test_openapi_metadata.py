@@ -49,6 +49,8 @@ def test_openapi_description_is_substantive(app: FastAPI) -> None:
     # Longer than the previous one-line placeholder, and free of marketing labels.
     assert len(description) > 80
     assert "consciousness-grade" not in description.lower()
+    assert "audio entrainment engine" not in description.lower()
+    assert description.startswith("Rust-first SCPN audio engine with biometric feedback")
 
 
 def test_openapi_version_tracks_package(app: FastAPI) -> None:
