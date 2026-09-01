@@ -38,18 +38,25 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import itertools
 import json
+import math
 import sys
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
 import fluctara.cymatics.fields as fields  # noqa: E402
+from fluctara.cymatics.parameter_space import (  # noqa: E402
+    FIGURE_PARAMETER_SPACES,
+    FigureParameterSpace,
+    ParameterBinding,
+    ParameterPoint,
+    ParameterValue,
+    parameter_points,
+)
 from fluctara.visualization.photosensitivity import screen_cycle  # noqa: E402
 
 REPORT_PATH = REPO / "operations/catalogue/figure_safe_regions.json"
@@ -69,66 +76,83 @@ VIEWING_GEOMETRIES: dict[str, float] = {
 SWEEP_RESOLUTION = 192
 
 
-@dataclass(frozen=True)
-class Axis:
-    """One parameter and the values to try, and how it reaches the figure."""
+class GeometryVerdict(TypedDict):
+    """JSON representation of one viewing geometry's screening result."""
 
-    name: str
-    values: Sequence[Any]
-    #: ``True`` when the parameter is a module constant rather than a call
-    #: argument. Those are set and restored around each build.
-    constant: bool = False
-
-
-@dataclass(frozen=True)
-class FigureSpace:
-    """A figure and the parameter space worth searching for it."""
-
-    figure: str
-    axes: tuple[Axis, ...] = field(default_factory=tuple)
+    passes: bool
+    lit_fraction: float
+    stripe_pairs: int
+    area_swing: float
+    in_band: float
+    concerns: list[str]
 
 
-#: What to search, and why each range stops where it does.
-#:
-#: The orders are bounded by ``MAX_ANGULAR_ORDER`` / ``MAX_RADIAL_ORDER``; beyond
-#: those the field builders refuse. The spiral and tunnel ranges bracket the
-#: values shipped today so the sweep says whether the shipped choice is the best
-#: available rather than merely acceptable.
-SPACE: tuple[FigureSpace, ...] = (
-    FigureSpace("chladni", (Axis("m", range(1, 7)), Axis("n", range(1, 7)))),
-    FigureSpace("faraday", (Axis("frequency", (30.0, 45.0, 60.0, 80.0, 110.0)),)),
-    FigureSpace("membrane", (Axis("m", range(0, 5)), Axis("n", range(1, 6)))),
-    FigureSpace("concentric", (Axis("n", range(1, 7)),)),
-    FigureSpace(
-        "spiral-right",
-        (
-            Axis("SPIRAL_WIND", (7.0, 9.0, 11.0, 14.0), constant=True),
-            Axis("SPIRAL_ARMS", (2, 3, 4), constant=True),
-            Axis("SPIRAL_CORE", (0.0, 0.10, 0.20), constant=True),
-        ),
-    ),
-    FigureSpace(
-        "double-spiral",
-        (
-            Axis("SPIRAL_WIND", (7.0, 9.0, 11.0, 14.0), constant=True),
-            Axis("SPIRAL_CORE", (0.0, 0.10, 0.20), constant=True),
-        ),
-    ),
-    FigureSpace(
-        "tunnel",
-        (
-            Axis("TUNNEL_TURNS", (1.5, 2.0, 3.0, 4.0, 5.0, 7.0), constant=True),
-            Axis("TUNNEL_LOG_OFFSET", (0.045, 0.15, 0.25, 0.35), constant=True),
-        ),
-    ),
+class EvaluationResult(TypedDict):
+    """JSON representation of one built or rejected parameter point."""
+
+    built: bool
+    reason: NotRequired[str]
+    geometries: dict[str, GeometryVerdict]
+    safe_everywhere: NotRequired[bool]
+    safe_at: NotRequired[list[str]]
+
+
+class PointResult(EvaluationResult):
+    """One parameter point together with its screening result."""
+
+    parameters: ParameterPoint
+
+
+class FigureResult(TypedDict):
+    """Aggregate and point-level results for one declared figure."""
+
+    searched: int
+    safe_everywhere: int
+    safe_somewhere: int
+    points: list[PointResult]
+
+
+class SweepReport(TypedDict):
+    """Versioned safe-region report emitted by the sweep."""
+
+    schema_id: str
+    resolution: int
+    aspect: float
+    geometries: dict[str, float]
+    figures: dict[str, FigureResult]
+
+
+class FigureSweepError(RuntimeError):
+    """The declared sweep registry cannot be applied to the field builders."""
+
+
+MODULE_PARAMETER_NAMES = frozenset(
+    {
+        "SPIRAL_WIND",
+        "SPIRAL_ARMS",
+        "SPIRAL_CORE",
+        "TUNNEL_TURNS",
+        "TUNNEL_LOG_OFFSET",
+    }
 )
 
 
+def _module_constant(name: str) -> ParameterValue:
+    """Return one supported numeric field constant or fail closed."""
+
+    if name not in MODULE_PARAMETER_NAMES:
+        raise FigureSweepError(f"unsupported module parameter {name!r}")
+    value: object = getattr(fields, name)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise FigureSweepError(f"module parameter {name!r} is not numeric")
+    return value
+
+
 @contextlib.contextmanager
-def module_constants(values: dict[str, Any]) -> Iterator[None]:
+def module_constants(values: Mapping[str, ParameterValue]) -> Iterator[None]:
     """Set module-level figure constants for one build, then put them back."""
 
-    original = {name: getattr(fields, name) for name in values}
+    original = {name: _module_constant(name) for name in values}
     try:
         for name, value in values.items():
             setattr(fields, name, value)
@@ -138,26 +162,24 @@ def module_constants(values: dict[str, Any]) -> Iterator[None]:
             setattr(fields, name, value)
 
 
-def combinations(space: FigureSpace) -> Iterator[dict[str, Any]]:
-    """Yield every point in one figure's parameter space."""
-
-    if not space.axes:
-        yield {}
-        return
-    names = [axis.name for axis in space.axes]
-    for point in itertools.product(*(axis.values for axis in space.axes)):
-        yield dict(zip(names, point, strict=True))
-
-
-def evaluate(space: FigureSpace, point: dict[str, Any], aspect: float) -> dict[str, Any]:
+def evaluate(
+    space: FigureParameterSpace,
+    point: ParameterPoint,
+    aspect: float,
+) -> EvaluationResult:
     """Screen one parameter point at every viewing geometry."""
 
-    constant_names = {axis.name for axis in space.axes if axis.constant}
+    constant_names = {
+        axis.name for axis in space.axes if axis.binding is ParameterBinding.MODULE_CONSTANT
+    }
     constants = {k: v for k, v in point.items() if k in constant_names}
     call = {k: v for k, v in point.items() if k not in constant_names}
-    builder = fields.FIELD_BUILDERS[space.figure]
+    try:
+        builder = fields.FIELD_BUILDERS[space.figure]
+    except KeyError as error:
+        raise FigureSweepError(f"no field builder declared for {space.figure!r}") from error
 
-    verdicts: dict[str, Any] = {}
+    verdicts: dict[str, GeometryVerdict] = {}
     with module_constants(constants):
         try:
             pair = builder(resolution=SWEEP_RESOLUTION, aspect=aspect, **call)
@@ -182,21 +204,22 @@ def evaluate(space: FigureSpace, point: dict[str, Any], aspect: float) -> dict[s
     }
 
 
-def sweep(aspect: float) -> dict[str, Any]:
+def sweep(aspect: float) -> SweepReport:
     """Search every figure's parameter space and return the safe regions."""
 
-    report: dict[str, Any] = {
+    report: SweepReport = {
         "schema_id": "fluctara.figure-safe-regions.v1",
         "resolution": SWEEP_RESOLUTION,
         "aspect": aspect,
         "geometries": VIEWING_GEOMETRIES,
         "figures": {},
     }
-    for space in SPACE:
-        points: list[dict[str, Any]] = []
-        for point in combinations(space):
+    for space in FIGURE_PARAMETER_SPACES:
+        points: list[PointResult] = []
+        for point in parameter_points(space):
             outcome = evaluate(space, point, aspect)
-            points.append({"parameters": point, **outcome})
+            result = PointResult(parameters=point, **outcome)
+            points.append(result)
         everywhere = [p for p in points if p.get("safe_everywhere")]
         somewhere = [p for p in points if p.get("safe_at") and not p.get("safe_everywhere")]
         report["figures"][space.figure] = {
@@ -213,13 +236,30 @@ def sweep(aspect: float) -> dict[str, Any]:
     return report
 
 
-def main() -> int:
+def _positive_aspect(value: str) -> float:
+    """Parse one finite positive frame aspect for ``argparse``."""
+
+    try:
+        aspect = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("aspect must be a number") from error
+    if not math.isfinite(aspect) or aspect <= 0:
+        raise argparse.ArgumentTypeError("aspect must be finite and positive")
+    return aspect
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Command line entry point."""
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--aspect", type=float, default=16 / 9, help="Frame aspect ratio")
+    parser.add_argument(
+        "--aspect",
+        type=_positive_aspect,
+        default=16 / 9,
+        help="Frame aspect ratio",
+    )
     parser.add_argument("--write", action="store_true", help="Write the report to the catalogue")
-    arguments = parser.parse_args()
+    arguments = parser.parse_args(argv)
 
     print(
         f"sweeping at {SWEEP_RESOLUTION}px, aspect {arguments.aspect:.3f}, "

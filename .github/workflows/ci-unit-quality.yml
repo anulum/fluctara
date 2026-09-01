@@ -53,6 +53,18 @@ jobs:
             -m pytest tests/unit/test_public_catalogue_site.py -q --timeout=30
           coverage report --include='tools/public_catalogue_site.py' \
             --show-missing --precision=2 --fail-under=100
+      - name: Enforce exact figure safety-envelope coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-figure-sweep-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-figure-sweep-coverage
+          coverage run --branch \
+            --source=tools.sweep_figures,fluctara.cymatics.parameter_space \
+            -m pytest tests/unit/test_figure_sweep.py -q --timeout=90
+          coverage report \
+            --include='tools/sweep_figures.py,src/fluctara/cymatics/parameter_space.py' \
+            --show-missing --precision=2 --fail-under=100
       - name: Enforce exact portable recovery coverage
         if: ${{ matrix.python-version == '3.11' }}
         env:

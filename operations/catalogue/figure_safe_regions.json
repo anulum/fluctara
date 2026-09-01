@@ -4334,6 +4334,1860 @@
       "safe_somewhere": 0,
       "searched": 25
     },
+    "spiral-left": {
+      "points": [
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2192,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2192,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 2 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.5,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length"
+          ],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "2 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.667,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 3
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 3
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 3
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 3
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 3
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 3
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 3
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 3
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 2 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.5,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 5
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 7.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2192,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 5
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [
+            "phone in hand"
+          ],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "2 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.5,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 5
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "2 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.5,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 5
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2191,
+              "passes": false,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 9.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2192,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 3 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [
+            "phone in hand"
+          ],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "2 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.4,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [
+                "2 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.4,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 5
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 4
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 11.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.217,
+              "passes": true,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 2,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "2 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.333,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [
+                "2 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "2 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.4,
+              "lit_fraction": 0.219,
+              "passes": false,
+              "stripe_pairs": 7
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2168,
+              "passes": true,
+              "stripe_pairs": 5
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone at arm's length": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "phone in hand": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 5
+            },
+            "television across a room": {
+              "area_swing": 1.0,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2102,
+              "passes": true,
+              "stripe_pairs": 5
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 3,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.002,
+              "concerns": [
+                "2 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes",
+                "2 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 30.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.4,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "phone at arm's length": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 40.6\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "phone in hand": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 60.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.2,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            },
+            "television across a room": {
+              "area_swing": 1.002,
+              "concerns": [
+                "1 of 6 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 5 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes",
+                "1 of 4 stripes fall between 1.0 and 8.0 cycles per degree at 20.0\u00b0 across, the band that provokes"
+              ],
+              "in_band": 0.25,
+              "lit_fraction": 0.2192,
+              "passes": false,
+              "stripe_pairs": 7
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.0,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [],
+          "safe_everywhere": false
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2169,
+              "passes": true,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.1,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        },
+        {
+          "built": true,
+          "geometries": {
+            "laptop at a desk": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone at arm's length": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "phone in hand": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            },
+            "television across a room": {
+              "area_swing": 1.001,
+              "concerns": [],
+              "in_band": 0.0,
+              "lit_fraction": 0.2104,
+              "passes": true,
+              "stripe_pairs": 6
+            }
+          },
+          "parameters": {
+            "SPIRAL_ARMS": 4,
+            "SPIRAL_CORE": 0.2,
+            "SPIRAL_WIND": 14.0
+          },
+          "safe_at": [
+            "phone in hand",
+            "phone at arm's length",
+            "laptop at a desk",
+            "television across a room"
+          ],
+          "safe_everywhere": true
+        }
+      ],
+      "safe_everywhere": 24,
+      "safe_somewhere": 3,
+      "searched": 36
+    },
     "spiral-right": {
       "points": [
         {
