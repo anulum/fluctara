@@ -22,7 +22,7 @@ from typing import Any, cast
 
 import pytest
 import tools.public_catalogue_site as catalogue
-from jsonschema import Draft202012Validator, FormatChecker  # type: ignore[import-untyped]
+from jsonschema import Draft202012Validator, FormatChecker
 from tools.public_catalogue_site import (
     build,
     calculate_projection_digest,
