@@ -23,7 +23,7 @@
     }
   ],
   "currency": "EUR",
-  "schema_id": "fluctara.public-offer-skus.v1",
+  "schema_id": "fluctara.public-offer-skus.v2",
   "skus": [
     {
       "amount_minor": 700,
@@ -40,6 +40,24 @@
       "name": "Deep Sleep Induction",
       "price_label": "7 EUR",
       "sku_id": "deep-sleep-induction-audio",
+      "slug": "deep-sleep-induction"
+    },
+    {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1557981816,
+      "currency": "EUR",
+      "entitles": [
+        "deep-sleep-induction-wav_48000_24",
+        "deep-sleep-induction-flac_48000_24",
+        "deep-sleep-induction-mp3_320_cbr",
+        "deep-sleep-induction-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 45,
+      "name": "Deep Sleep Induction",
+      "price_label": "14 EUR",
+      "sku_id": "deep-sleep-induction-audiovisual",
       "slug": "deep-sleep-induction"
     },
     {
@@ -60,6 +78,24 @@
       "slug": "instant-calm"
     },
     {
+      "amount_minor": 800,
+      "band": "10 to 24 minutes",
+      "byte_length": 448026360,
+      "currency": "EUR",
+      "entitles": [
+        "instant-calm-wav_48000_24",
+        "instant-calm-flac_48000_24",
+        "instant-calm-mp3_320_cbr",
+        "instant-calm-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 10,
+      "name": "Instant Calm",
+      "price_label": "8 EUR",
+      "sku_id": "instant-calm-audiovisual",
+      "slug": "instant-calm"
+    },
+    {
       "amount_minor": 900,
       "band": "46 to 60 minutes",
       "byte_length": 1575810100,
@@ -74,6 +110,24 @@
       "name": "Deep Focus & Flow State",
       "price_label": "9 EUR",
       "sku_id": "deep-focus-and-flow-state-audio",
+      "slug": "deep-focus-and-flow-state"
+    },
+    {
+      "amount_minor": 1800,
+      "band": "46 to 60 minutes",
+      "byte_length": 3361516616,
+      "currency": "EUR",
+      "entitles": [
+        "deep-focus-and-flow-state-wav_48000_24",
+        "deep-focus-and-flow-state-flac_48000_24",
+        "deep-focus-and-flow-state-mp3_320_cbr",
+        "deep-focus-and-flow-state-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 60,
+      "name": "Deep Focus & Flow State",
+      "price_label": "18 EUR",
+      "sku_id": "deep-focus-and-flow-state-audiovisual",
       "slug": "deep-focus-and-flow-state"
     },
     {
@@ -94,6 +148,24 @@
       "slug": "zen-meditation"
     },
     {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1043952943,
+      "currency": "EUR",
+      "entitles": [
+        "zen-meditation-wav_48000_24",
+        "zen-meditation-flac_48000_24",
+        "zen-meditation-mp3_320_cbr",
+        "zen-meditation-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 30,
+      "name": "Zen Meditation",
+      "price_label": "14 EUR",
+      "sku_id": "zen-meditation-audiovisual",
+      "slug": "zen-meditation"
+    },
+    {
       "amount_minor": 700,
       "band": "25 to 45 minutes",
       "byte_length": 790869672,
@@ -108,6 +180,24 @@
       "name": "Deep Relaxation & Recovery",
       "price_label": "7 EUR",
       "sku_id": "deep-relaxation-and-recovery-audio",
+      "slug": "deep-relaxation-and-recovery"
+    },
+    {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1076369612,
+      "currency": "EUR",
+      "entitles": [
+        "deep-relaxation-and-recovery-wav_48000_24",
+        "deep-relaxation-and-recovery-flac_48000_24",
+        "deep-relaxation-and-recovery-mp3_320_cbr",
+        "deep-relaxation-and-recovery-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 30,
+      "name": "Deep Relaxation & Recovery",
+      "price_label": "14 EUR",
+      "sku_id": "deep-relaxation-and-recovery-audiovisual",
       "slug": "deep-relaxation-and-recovery"
     },
     {
@@ -128,6 +218,24 @@
       "slug": "twenty-minute-power-nap"
     },
     {
+      "amount_minor": 800,
+      "band": "10 to 24 minutes",
+      "byte_length": 860690797,
+      "currency": "EUR",
+      "entitles": [
+        "twenty-minute-power-nap-wav_48000_24",
+        "twenty-minute-power-nap-flac_48000_24",
+        "twenty-minute-power-nap-mp3_320_cbr",
+        "twenty-minute-power-nap-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 20,
+      "name": "20-Minute Power Nap",
+      "price_label": "8 EUR",
+      "sku_id": "twenty-minute-power-nap-audiovisual",
+      "slug": "twenty-minute-power-nap"
+    },
+    {
       "amount_minor": 400,
       "band": "10 to 24 minutes",
       "byte_length": 398855776,
@@ -142,6 +250,24 @@
       "name": "Morning Activation",
       "price_label": "4 EUR",
       "sku_id": "morning-activation-audio",
+      "slug": "morning-activation"
+    },
+    {
+      "amount_minor": 800,
+      "band": "10 to 24 minutes",
+      "byte_length": 837004437,
+      "currency": "EUR",
+      "entitles": [
+        "morning-activation-wav_48000_24",
+        "morning-activation-flac_48000_24",
+        "morning-activation-mp3_320_cbr",
+        "morning-activation-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 15,
+      "name": "Morning Activation",
+      "price_label": "8 EUR",
+      "sku_id": "morning-activation-audiovisual",
       "slug": "morning-activation"
     },
     {
@@ -162,6 +288,24 @@
       "slug": "study-and-learning-enhancement"
     },
     {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1654089323,
+      "currency": "EUR",
+      "entitles": [
+        "study-and-learning-enhancement-wav_48000_24",
+        "study-and-learning-enhancement-flac_48000_24",
+        "study-and-learning-enhancement-mp3_320_cbr",
+        "study-and-learning-enhancement-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 45,
+      "name": "Study & Learning Enhancement",
+      "price_label": "14 EUR",
+      "sku_id": "study-and-learning-enhancement-audiovisual",
+      "slug": "study-and-learning-enhancement"
+    },
+    {
       "amount_minor": 700,
       "band": "25 to 45 minutes",
       "byte_length": 1053995659,
@@ -176,6 +320,24 @@
       "name": "Creative Flow State",
       "price_label": "7 EUR",
       "sku_id": "creative-flow-state-audio",
+      "slug": "creative-flow-state"
+    },
+    {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1479793452,
+      "currency": "EUR",
+      "entitles": [
+        "creative-flow-state-wav_48000_24",
+        "creative-flow-state-flac_48000_24",
+        "creative-flow-state-mp3_320_cbr",
+        "creative-flow-state-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 40,
+      "name": "Creative Flow State",
+      "price_label": "14 EUR",
+      "sku_id": "creative-flow-state-audiovisual",
       "slug": "creative-flow-state"
     },
     {
@@ -196,6 +358,24 @@
       "slug": "afternoon-energy-recharge"
     },
     {
+      "amount_minor": 800,
+      "band": "10 to 24 minutes",
+      "byte_length": 535528816,
+      "currency": "EUR",
+      "entitles": [
+        "afternoon-energy-recharge-wav_48000_24",
+        "afternoon-energy-recharge-flac_48000_24",
+        "afternoon-energy-recharge-mp3_320_cbr",
+        "afternoon-energy-recharge-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 12,
+      "name": "Afternoon Energy Recharge",
+      "price_label": "8 EUR",
+      "sku_id": "afternoon-energy-recharge-audiovisual",
+      "slug": "afternoon-energy-recharge"
+    },
+    {
       "amount_minor": 700,
       "band": "25 to 45 minutes",
       "byte_length": 941206601,
@@ -210,6 +390,24 @@
       "name": "528 Hz Cellular Healing",
       "price_label": "7 EUR",
       "sku_id": "528-hz-cellular-healing-audio",
+      "slug": "528-hz-cellular-healing"
+    },
+    {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1833269159,
+      "currency": "EUR",
+      "entitles": [
+        "528-hz-cellular-healing-wav_48000_24",
+        "528-hz-cellular-healing-flac_48000_24",
+        "528-hz-cellular-healing-mp3_320_cbr",
+        "528-hz-cellular-healing-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 35,
+      "name": "528 Hz Cellular Healing",
+      "price_label": "14 EUR",
+      "sku_id": "528-hz-cellular-healing-audiovisual",
       "slug": "528-hz-cellular-healing"
     },
     {
@@ -230,6 +428,24 @@
       "slug": "theta-gateway-deep-meditation"
     },
     {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1589725973,
+      "currency": "EUR",
+      "entitles": [
+        "theta-gateway-deep-meditation-wav_48000_24",
+        "theta-gateway-deep-meditation-flac_48000_24",
+        "theta-gateway-deep-meditation-mp3_320_cbr",
+        "theta-gateway-deep-meditation-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 45,
+      "name": "Theta Gateway - Deep Meditation",
+      "price_label": "14 EUR",
+      "sku_id": "theta-gateway-deep-meditation-audiovisual",
+      "slug": "theta-gateway-deep-meditation"
+    },
+    {
       "amount_minor": 400,
       "band": "10 to 24 minutes",
       "byte_length": 529274008,
@@ -244,6 +460,24 @@
       "name": "Pre-Performance Peak State",
       "price_label": "4 EUR",
       "sku_id": "pre-performance-peak-state-audio",
+      "slug": "pre-performance-peak-state"
+    },
+    {
+      "amount_minor": 800,
+      "band": "10 to 24 minutes",
+      "byte_length": 725663544,
+      "currency": "EUR",
+      "entitles": [
+        "pre-performance-peak-state-wav_48000_24",
+        "pre-performance-peak-state-flac_48000_24",
+        "pre-performance-peak-state-mp3_320_cbr",
+        "pre-performance-peak-state-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 20,
+      "name": "Pre-Performance Peak State",
+      "price_label": "8 EUR",
+      "sku_id": "pre-performance-peak-state-audiovisual",
       "slug": "pre-performance-peak-state"
     },
     {
@@ -264,6 +498,24 @@
       "slug": "natural-pain-relief"
     },
     {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 866891042,
+      "currency": "EUR",
+      "entitles": [
+        "natural-pain-relief-wav_48000_24",
+        "natural-pain-relief-flac_48000_24",
+        "natural-pain-relief-mp3_320_cbr",
+        "natural-pain-relief-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 25,
+      "name": "Natural Pain Relief",
+      "price_label": "14 EUR",
+      "sku_id": "natural-pain-relief-audiovisual",
+      "slug": "natural-pain-relief"
+    },
+    {
       "amount_minor": 700,
       "band": "25 to 45 minutes",
       "byte_length": 1190182550,
@@ -278,6 +530,24 @@
       "name": "Sacred Connection",
       "price_label": "7 EUR",
       "sku_id": "sacred-connection-audio",
+      "slug": "sacred-connection"
+    },
+    {
+      "amount_minor": 1400,
+      "band": "25 to 45 minutes",
+      "byte_length": 1613450961,
+      "currency": "EUR",
+      "entitles": [
+        "sacred-connection-wav_48000_24",
+        "sacred-connection-flac_48000_24",
+        "sacred-connection-mp3_320_cbr",
+        "sacred-connection-mp4_1080p30"
+      ],
+      "kind": "audiovisual",
+      "minutes": 45,
+      "name": "Sacred Connection",
+      "price_label": "14 EUR",
+      "sku_id": "sacred-connection-audiovisual",
       "slug": "sacred-connection"
     }
   ]

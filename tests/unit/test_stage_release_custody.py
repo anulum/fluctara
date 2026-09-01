@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ from tools.stage_release_custody import (
     ASSETS_PATH,
     FORMATS,
     MANIFEST_PATH,
+    VIDEO_MANIFEST_PATH,
     CustodyError,
     custody_path,
     passports,
@@ -38,6 +40,13 @@ def manifest() -> dict[str, Any]:
     """Return the committed release manifest."""
 
     loaded: dict[str, Any] = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def video_manifest() -> dict[str, Any]:
+    """Return the committed paid-video manifest."""
+
+    loaded: dict[str, Any] = json.loads(VIDEO_MANIFEST_PATH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -59,7 +68,7 @@ def test_the_store_is_addressed_by_content_so_a_swapped_file_cannot_be_served() 
     is served wrongly.
     """
 
-    for entry in passports(manifest()):
+    for entry in passports(manifest(), video_manifest()):
         assert custody_path(Path("/r"), entry["artifact_sha256"]).name == entry["artifact_sha256"]
 
 
@@ -67,15 +76,15 @@ def test_the_store_is_addressed_by_content_so_a_swapped_file_cannot_be_served() 
 
 
 def test_every_delivered_object_has_a_passport() -> None:
-    entries = passports(manifest())
-    assert len(entries) == 45, "fifteen sessions in three formats"
-    assert len({e["asset_id"] for e in entries}) == 45, "asset ids must be unique"
+    entries = passports(manifest(), video_manifest())
+    assert len(entries) == 60, "fifteen sessions in three audio formats plus video"
+    assert len({e["asset_id"] for e in entries}) == 60, "asset ids must be unique"
 
 
 def test_a_source_master_carries_no_codec_and_a_variant_must() -> None:
     """``ProgrammeAssetCreate`` requires exactly this and rejects the reverse."""
 
-    for entry in passports(manifest()):
+    for entry in passports(manifest(), video_manifest()):
         if entry["role"] == "source_master":
             assert "codec" not in entry, entry["asset_id"]
         else:
@@ -87,12 +96,14 @@ def test_the_wav_is_the_master_and_the_other_two_are_variants() -> None:
     assert FORMATS["wav_48000_24"]["role"] == "source_master"
     assert FORMATS["flac_48000_24"]["role"] == "encoded_variant"
     assert FORMATS["mp3_320_cbr"]["role"] == "encoded_variant"
+    assert FORMATS["mp4_1080p30"]["role"] == "encoded_variant"
 
 
 def test_media_types_are_the_ones_a_browser_will_be_told() -> None:
     assert FORMATS["wav_48000_24"]["media_type"] == "audio/wav"
     assert FORMATS["flac_48000_24"]["media_type"] == "audio/flac"
     assert FORMATS["mp3_320_cbr"]["media_type"] == "audio/mpeg"
+    assert FORMATS["mp4_1080p30"]["media_type"] == "video/mp4"
 
 
 def test_an_unknown_format_is_refused_rather_than_given_a_default() -> None:
@@ -111,8 +122,9 @@ def test_an_unknown_format_is_refused_rather_than_given_a_default() -> None:
 def test_the_passport_digest_and_length_come_from_the_build_not_from_disk() -> None:
     """The identity was measured when the audio was made; this only re-checks it."""
 
-    entries = {e["asset_id"]: e for e in passports(manifest())}
-    for release in manifest()["releases"]:
+    entries = {e["asset_id"]: e for e in passports(manifest(), video_manifest())}
+    releases = [*manifest()["releases"], *video_manifest()["videos"]]
+    for release in releases:
         for format_id, record in release["formats"].items():
             entry = entries[f"{release['slug']}-{format_id}"]
             assert entry["artifact_sha256"] == record["sha256"]
@@ -147,13 +159,23 @@ def test_a_placed_object_is_the_same_bytes_rather_than_a_copy_that_can_drift(
     )
 
 
+def test_cross_filesystem_custody_streams_a_real_copy(tmp_path: Path) -> None:
+    """Exercise the Linux EXDEV boundary without holding the asset in memory."""
+
+    source = tmp_path / "object.bin"
+    source.write_bytes(b"paid bytes")
+    with tempfile.TemporaryDirectory(prefix="fluctara-custody-", dir="/dev/shm") as raw:
+        target = Path(raw) / "ab" / "cd"
+        assert source.stat().st_dev != Path(raw).stat().st_dev
+        assert place(source, target) == "copied"
+        assert target.read_bytes() == b"paid bytes"
+
+
 # --- and the committed description matches the committed manifest -------------
 
 
 def test_the_committed_asset_file_matches_the_committed_manifest() -> None:
     """Two records of one release are two chances to drift, so bind them."""
 
-    if not ASSETS_PATH.is_file():
-        pytest.skip("assets file not written yet")
     committed = json.loads(ASSETS_PATH.read_text(encoding="utf-8"))["assets"]
-    assert committed == passports(manifest())
+    assert committed == passports(manifest(), video_manifest())

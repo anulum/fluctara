@@ -26,6 +26,10 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install the media contract tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
       # Hash-locked environment (supply-chain gate). Regenerate after any
       # pyproject dependency change (--prerelease=if-necessary admits the OTel
       # transitive opentelemetry-semantic-conventions 0.65b0, which has no stable
@@ -49,9 +53,12 @@ jobs:
           COVERAGE_FILE: /tmp/fluctara-public-catalogue-coverage/.coverage
         run: |
           mkdir -p /tmp/fluctara-public-catalogue-coverage
-          coverage run --branch --source=tools.public_catalogue_site \
-            -m pytest tests/unit/test_public_catalogue_site.py -q --timeout=30
-          coverage report --include='tools/public_catalogue_site.py' \
+          coverage run --branch \
+            --source=tools.public_catalogue_site,tools.public_offer_skus,tools.public_purchase_controls \
+            -m pytest tests/unit/test_public_catalogue_site.py \
+            tests/unit/test_public_offer_storefront.py -q --timeout=30
+          coverage report \
+            --include='tools/public_catalogue_site.py,tools/public_offer_skus.py,tools/public_purchase_controls.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact figure safety-envelope coverage
         if: ${{ matrix.python-version == '3.11' }}
@@ -64,6 +71,41 @@ jobs:
             -m pytest tests/unit/test_figure_sweep.py -q --timeout=90
           coverage report \
             --include='tools/sweep_figures.py,src/fluctara/cymatics/parameter_space.py' \
+            --show-missing --precision=2 --fail-under=100
+      - name: Enforce exact paid audiovisual pipeline coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-offer-videos-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-offer-videos-coverage
+          coverage run --branch \
+            --source=src/fluctara/audiovisual,tools.offer_video_catalogue,tools.build_offer_videos,tools.verify_offer_video_release \
+            -m pytest \
+            tests/unit/test_programme_video_plan_visuals.py \
+            tests/unit/test_programme_video_audio.py \
+            tests/unit/test_programme_video_media.py \
+            tests/unit/test_programme_video_manifest.py \
+            tests/unit/test_offer_video_catalogue.py \
+            tests/unit/test_offer_video_builder.py \
+            tests/unit/test_offer_video_release_verifier.py \
+            -q --timeout=120
+          coverage report \
+            --include='src/fluctara/audiovisual/programme_video_*.py,tools/offer_video_catalogue.py,tools/build_offer_videos.py,tools/verify_offer_video_release.py' \
+            --show-missing --precision=2 --fail-under=100
+      - name: Enforce exact paid-asset projection and custody coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-paid-assets-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-paid-assets-coverage
+          coverage run --branch \
+            --source=tools.export_offer_skus,tools.stage_release_custody \
+            -m pytest tests/unit/test_offer_skus.py \
+            tests/unit/test_stage_release_custody.py \
+            tests/unit/test_stage_release_custody_command.py \
+            -q --timeout=30
+          coverage report \
+            --include='tools/export_offer_skus.py,tools/stage_release_custody.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact portable recovery coverage
         if: ${{ matrix.python-version == '3.11' }}
@@ -108,6 +150,10 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
+      - name: Install the media contract tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install -e . --no-deps
       - name: Run coverage shard ${{ matrix.shard }} of 3

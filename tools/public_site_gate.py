@@ -168,6 +168,7 @@ class SiteParser(HTMLParser):
         self.section_ids: set[str] = set()
         self.links: list[tuple[str, dict[str, str]]] = []
         self.purchase_forms: list[tuple[str, str]] = []
+        self.purchase_skus: list[str] = []
         self.resources: list[str] = []
         self.inline_scripts = 0
         self.structured_data_blocks = 0
@@ -207,6 +208,8 @@ class SiteParser(HTMLParser):
                 self.primary_actions.append((values.get("href", ""), conversion))
         if tag == "form" and "purchase-form" in values.get("class", "").split():
             self.purchase_forms.append((values.get("action", ""), values.get("method", "").lower()))
+        if tag == "input" and values.get("name") == "sku_id":
+            self.purchase_skus.append(values.get("value", ""))
         if values.get("data-conversion"):
             self.conversions.append(values["data-conversion"])
         if values.get("itemtype"):
@@ -513,15 +516,20 @@ def validate_catalogue_page(
                 errors.append(f"{relative}: build offer is missing its {label}")
     offer_count = itemtypes["https://schema.org/Offer"]
     purchase_count = parser.conversions.count("purchase-programme")
-    if offer_count != purchase_count or offer_count > 1:
+    maximum_purchase_count = 2 if is_build_offer else 1
+    if offer_count != purchase_count or offer_count > maximum_purchase_count:
         errors.append(f"{relative}: Offer and purchase CTA must be a one-to-one approved pair")
-    expected_purchase_forms = (
-        [("https://api.fluctara.com/api/v1/public-purchases/checkout", "post")]
-        if purchase_count
-        else []
-    )
+    if is_build_offer and offer_state == "on_sale" and purchase_count != 2:
+        errors.append(f"{relative}: an on-sale build offer needs audio and audiovisual controls")
+    if is_build_offer and offer_state == "on_sale":
+        slug = relative.removeprefix("programmes/").removesuffix("/index.html")
+        if parser.purchase_skus != [f"{slug}-audio", f"{slug}-audiovisual"]:
+            errors.append(f"{relative}: purchase controls do not bind the exact two variant SKUs")
+    expected_purchase_forms = [
+        ("https://api.fluctara.com/api/v1/public-purchases/checkout", "post")
+    ] * purchase_count
     if parser.purchase_forms != expected_purchase_forms:
-        errors.append(f"{relative}: purchase form must POST once to the exact public API endpoint")
+        errors.append(f"{relative}: every purchase form must POST to the exact public API endpoint")
     page_csp_directives = {
         directive.strip() for directive in parser.csp.split(";") if directive.strip()
     }

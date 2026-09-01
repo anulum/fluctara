@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tools.export_offer_skus import AUDIO_FORMATS, SKUS_PATH, SkuError, project
+from tools.export_offer_skus import AUDIO_FORMATS, SKUS_PATH, VIDEO_FORMAT, SkuError, project
 from tools.public_topic_content import LENGTH_BANDS, band_for
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,8 +82,8 @@ def test_no_price_appears_on_the_pricing_page_that_no_band_declares() -> None:
     declared = {band.audio_price for band in LENGTH_BANDS} | {
         band.video_price for band in LENGTH_BANDS
     }
-    # The build-to-order surcharge and the membership price are stated separately.
-    allowed = declared | {"3 EUR", "99 EUR"}
+    # The annual application membership price is stated separately.
+    allowed = declared | {"99 EUR"}
     found = set(re.findall(r"\d+ EUR", PRICING_HTML))
     assert found <= allowed, f"unexplained prices on the pricing page: {sorted(found - allowed)}"
 
@@ -91,28 +91,41 @@ def test_no_price_appears_on_the_pricing_page_that_no_band_declares() -> None:
 # --- a sellable unit has to be deliverable ------------------------------------
 
 
-def test_one_sellable_unit_per_programme() -> None:
+def test_two_sellable_variants_per_programme() -> None:
     document = project()
-    assert len(document["skus"]) == len(offers())
-    assert len({sku["sku_id"] for sku in document["skus"]}) == len(offers())
+    assert len(document["skus"]) == len(offers()) * 2
+    assert len({sku["sku_id"] for sku in document["skus"]}) == len(offers()) * 2
 
 
 def test_each_unit_is_priced_by_its_own_length_band() -> None:
     for sku in project()["skus"]:
         band = band_for(int(sku["minutes"]))
-        assert sku["amount_minor"] == band.euro_audio * 100
-        assert sku["price_label"] == band.audio_price
+        expected_amount = band.euro_video if sku["kind"] == "audiovisual" else band.euro_audio
+        expected_label = band.video_price if sku["kind"] == "audiovisual" else band.audio_price
+        assert sku["amount_minor"] == expected_amount * 100
+        assert sku["price_label"] == expected_label
         assert sku["band"] == band.label
 
 
-def test_each_unit_entitles_all_three_formats_at_one_price() -> None:
+def test_each_audio_unit_entitles_all_three_formats_at_one_price() -> None:
     """The page says three formats at no difference in price, so one unit buys all."""
 
-    for sku in project()["skus"]:
+    for sku in (item for item in project()["skus"] if item["kind"] == "audio"):
         assert [entitled.rsplit("-", 1)[-1] for entitled in sku["entitles"]] == [
             fmt.rsplit("-", 1)[-1] for fmt in AUDIO_FORMATS
         ]
         assert len(sku["entitles"]) == 3
+
+
+def test_audiovisual_variant_adds_mp4_beside_the_same_three_audio_files() -> None:
+    """The pricing page says video arrives alongside audio, not instead of it."""
+
+    for sku in (item for item in project()["skus"] if item["kind"] == "audiovisual"):
+        assert len(sku["entitles"]) == 4
+        assert sku["entitles"][-1].endswith(f"-{VIDEO_FORMAT}")
+        assert [item.rsplit("-", 1)[-1] for item in sku["entitles"][:3]] == [
+            item.rsplit("-", 1)[-1] for item in AUDIO_FORMATS
+        ]
 
 
 def test_a_unit_whose_objects_do_not_exist_is_refused() -> None:
@@ -127,6 +140,26 @@ def test_a_unit_whose_objects_do_not_exist_is_refused() -> None:
             skus.project()
     finally:
         skus.AUDIO_FORMATS = original
+
+
+def test_an_audiovisual_unit_without_its_video_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Audio availability cannot silently stand in for the promised MP4."""
+
+    import tools.export_offer_skus as skus
+
+    original = skus.load
+
+    def without_video(path: Path, key: str) -> list[dict[str, Any]]:
+        items = original(path, key)
+        if key == "assets":
+            return [item for item in items if item["media_type"] != "video/mp4"]
+        return items
+
+    monkeypatch.setattr(skus, "load", without_video)
+    with pytest.raises(SkuError, match="mp4_1080p30"):
+        skus.project()
 
 
 def test_the_committed_projection_is_current() -> None:
@@ -183,7 +216,33 @@ def test_writing_the_projection_produces_the_bytes_that_belong_on_disk(
     monkeypatch.setattr(sys, "argv", ["export_offer_skus.py"])
     assert skus.main() == 0
     assert json.loads(target.read_text(encoding="utf-8")) == skus.project()
-    assert "15 sellable units" in capsys.readouterr().out
+    assert "30 sellable units" in capsys.readouterr().out
+
+
+def test_cli_reports_projection_errors_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import tools.export_offer_skus as skus
+
+    def refuse() -> dict[str, Any]:
+        raise SkuError("deliberate projection refusal")
+
+    monkeypatch.setattr(skus, "project", refuse)
+    monkeypatch.setattr(sys, "argv", ["export_offer_skus.py"])
+    assert skus.main() == 1
+    assert "deliberate projection refusal" in capsys.readouterr().err
+
+
+def test_module_entry_point_returns_the_cli_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    import runpy
+
+    import tools.export_offer_skus as skus
+
+    monkeypatch.setattr(sys, "argv", ["export_offer_skus.py", "--check"])
+    assert skus.__file__ is not None
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(skus.__file__, run_name="__main__")
+    assert stopped.value.code == 0
 
 
 def test_a_missing_catalogue_file_is_named_rather_than_traced(

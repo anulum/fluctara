@@ -834,31 +834,31 @@ FAQ = TopicPage(
 
 PRICING = TopicPage(
     slug="pricing",
-    title="Pricing — How a Session Built to Order Is Priced",
+    title="Pricing — Ready-Made Fluctara Programmes",
     description=(
-        "How a Fluctara session is priced: the length it runs to, whether video is "
-        "included, the formats delivered, and why nothing is for sale yet."
+        "How a ready-made Fluctara programme is priced: the length it runs to, whether "
+        "video is included, the formats delivered, and why nothing is for sale yet."
     ),
-    heading="What a built session costs",
+    heading="What a ready-made programme costs",
     lede=(
-        "Most sessions are ready to download the moment you pay for them. If you want one "
-        "built to a shape that is not on the shelf, that is an extra rather than the normal "
-        "way through. Either way the price follows two things and nothing else: how long "
-        "the session runs and whether video is included. The same session costs the same "
-        "for everyone, and no price here depends on who is asking. Membership in the "
-        "application is a separate thing and is set out at the end."
+        "The fifteen programmes on the shelf are prepared before they are listed and are "
+        "ready to download after purchase. Their price follows two things and nothing else: "
+        "how long the programme runs and whether its audiovisual edition is included. The "
+        "same programme costs the same for everyone, and no price here depends on who is "
+        "asking. Membership in the application is a separate thing and is set out at the end."
     ),
     sections=(
         Section(
-            heading="Ready now, or built to order",
+            heading="Prepared before it is listed",
             paragraphs=(
                 "The programmes listed on the programmes page are rendered in advance and "
                 "wait for you. You pay, and the files are there — no queue, no render, "
-                "nothing to wait for. Several of them come with video prepared the same way.",
-                "Building your own is the extra. You set the length, the beat and the "
-                "carrier within the bounds each programme declares, and the session is "
-                "generated for you after payment. It costs three euro more than the same "
-                "length off the shelf, and it is not instant, because it has to be made.",
+                "nothing to wait for. Every listed programme has an audio edition and an "
+                "audiovisual edition prepared the same way.",
+                "The downloadable shelf is deliberately separate from the Fluctara application. "
+                "The application is the main product and generates interactive sessions; the "
+                "ready-made shelf is the simpler route when you want a fixed reviewed programme "
+                "without creating an account or entering the application.",
                 "The preview on the programmes page is there to show what the choices are "
                 "and what they sound and look like. It is not the product and it is not a "
                 "sample of one particular file.",
@@ -870,9 +870,9 @@ PRICING = TopicPage(
                     "listed. This is the normal way to buy.",
                 ),
                 Row(
-                    "Built to order — 3 EUR extra",
-                    "Configured by you inside the bounds the programme declares, generated "
-                    "after payment, and delivered when the render finishes.",
+                    "Application sessions",
+                    "Generated and played inside Fluctara. Application access is separate "
+                    "from a ready-made programme purchase.",
                 ),
             ),
         ),
@@ -917,8 +917,10 @@ PRICING = TopicPage(
                 "alongside the three audio files rather than instead of them.",
                 "A video you download plays on a display nobody has measured, so it carries "
                 "no calibrated visual dose and no full-field flashing. What it carries is "
-                "what the preview shows: the plate and membrane figures, the spirals, and "
-                "the oscilloscope, moving with the audio.",
+                "one of the screened Faraday, membrane, single-spiral or double-spiral "
+                "fields, with its movement driven phase by phase by the audio beat. "
+                "Chladni plates, concentric rings, tunnels and flashing entrainment "
+                "profiles are not placed in downloaded videos.",
             ),
             rows=tuple(Row(band.label, band.video_price) for band in LENGTH_BANDS),
         ),
@@ -928,34 +930,28 @@ PRICING = TopicPage(
                 "Video is delivered at 1920 by 1080, thirty frames a second, H.264 in an MP4 "
                 "alongside the audio. One quality rather than a choice of several, because a "
                 "choice you cannot judge before buying is not a useful one.",
-                "The figures below are why. They are measured on this material rather than "
-                "taken from a general table: a rendered field of thin bright lines on black "
-                "compresses unlike ordinary video. Four times the resolution costs eleven "
-                "times the processing for a picture whose detail is a one-pixel line, and a "
-                "session that took most of a day to produce would not be a session you could "
-                "order.",
+                "The figures below come from the complete fifteen-programme release rather "
+                "than a general video-size table. A field of thin bright lines on black "
+                "compresses differently from ordinary camera footage, and the membrane "
+                "programmes carry more encoded detail than the spiral programmes. That is "
+                "why one honest size cannot be quoted for every hour of this material.",
             ),
             rows=(
                 Row(
-                    "1280 by 720, 30 fps",
-                    "About 0.40 GB for an hour. Cheapest to produce, and visibly coarse on "
-                    "the thin nodal lines the figures are made of.",
+                    "Delivered resolution and frame rate",
+                    "1920 by 1080 at 30 fps for every programme, with H.264 High-profile "
+                    "video and stereo 48 kHz AAC audio.",
                 ),
                 Row(
-                    "1920 by 1080, 30 fps — what is delivered",
-                    "About 0.56 GB for an hour, and roughly forty minutes of processing to "
-                    "encode it. The figures rotate slowly enough that thirty frames a second "
-                    "carries them without judder.",
+                    "Measured size range",
+                    "The fifteen prepared files range from 0.51 to 1.79 GB per hour when "
+                    "normalised by running time. The exact byte length belongs to each "
+                    "programme and is verified before it can be offered.",
                 ),
                 Row(
-                    "1920 by 1080, 60 fps",
-                    "About 0.92 GB and nearly double the processing, for motion that is "
-                    "already smooth at thirty.",
-                ),
-                Row(
-                    "3840 by 2160, 60 fps",
-                    "About 1.81 GB and roughly seven hours of encoding for one hour of "
-                    "video. Not offered.",
+                    "Complete audiovisual shelf",
+                    "Fifteen MP4 files cover 477 minutes and occupy about 6.97 GB in total. "
+                    "No alternative resolution is advertised or silently substituted.",
                 ),
             ),
         ),
@@ -993,12 +989,12 @@ PRICING = TopicPage(
             paragraphs=(
                 "A file you buy stays available for ninety days, and you can download it as "
                 "many times as you like within that window. Keep your own copy before it "
-                "closes: after ninety days the file is deleted and buying it again is the "
-                "only way back to it.",
-                "Storage is a running cost for us, and ninety days is the window we hold "
-                "a file open for. There is a second reason to close it: a file bought under "
-                "your name is your data, and keeping it after nobody needs it any more is a "
-                "liability rather than a service.",
+                "closes: after ninety days your purchase access ends and buying the programme "
+                "again is the way back to the download vault.",
+                "The protected catalogue master is retained so the same reviewed bytes remain "
+                "available to every buyer. The ninety-day limit applies to your purchase access, "
+                "not to the integrity of that shared master, and the files are never exposed as "
+                "public URLs.",
             ),
         ),
         Section(
@@ -1275,21 +1271,21 @@ TERMS = TopicPage(
         Section(
             heading="What you are buying",
             paragraphs=(
-                "A licence to one audio session, and the files that carry it. Not a "
+                "A licence to one ready-made programme, and the files that carry it. Not a "
                 "subscription, not a service, and not access to something that could later "
                 "be taken away: once a file is on your machine it is yours to keep under "
                 "the file licence, and that stays true if this site closes.",
-                "Each purchase delivers the same session in three formats — WAV, FLAC and "
-                "MP3 — at one price. They are three containers around one master, not three "
-                "editions, and buying is not a choice between them.",
+                "An audio purchase delivers the same programme in WAV, FLAC and MP3 at one "
+                "price. The audiovisual edition delivers those same three audio files plus "
+                "the programme's 1080p30 MP4. Buying is not a choice between audio formats.",
             ),
             bullets=(
                 "What the licence lets you do, and what it does not, is set out in full on "
                 "the file licence page.",
-                "A programme listed as ready-made is rendered before you buy it and "
-                "downloads immediately.",
-                "A session built to order is generated after payment, so it arrives when the "
-                "render finishes rather than at once.",
+                "Every listed programme is rendered and reviewed before you buy it, then "
+                "downloads immediately after payment.",
+                "The audiovisual edition adds its programme-bound MP4; it does not replace "
+                "any of the three audio files.",
             ),
         ),
         Section(
@@ -1353,10 +1349,7 @@ TERMS = TopicPage(
             ),
             rows=(
                 Row("How it arrives", "A link by email to the address given at checkout"),
-                Row(
-                    "When",
-                    "Immediately for a ready-made session; after the render for one built to order",
-                ),
+                Row("When", "Immediately after payment for every listed programme"),
                 Row(
                     "Download window",
                     "Ninety days from purchase, with no limit on how many times you download "
@@ -1452,7 +1445,7 @@ TERMS = TopicPage(
     related=(
         ("/statutory-rights/", "What you keep and what you give up"),
         ("/licence/", "What you may do with a file you buy"),
-        ("/pricing/", "What a built session costs"),
+        ("/pricing/", "What a ready-made programme costs"),
         ("/terms.html", "Terms of Service, which cover the application rather than a purchase"),
     ),
 )

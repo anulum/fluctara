@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Public offer purchase-control renderer
+"""Render the exact purchase controls for validated public offer variants."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from html import escape
+from typing import Any
+
+PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
+
+
+def _render_purchase_variant(
+    offer: dict[str, Any],
+    sku: dict[str, Any],
+    *,
+    terms_version: str,
+    media_licence_version: str,
+    statutory_rights_notice_version: str,
+) -> str:
+    amount = Decimal(int(sku["amount_minor"])) / Decimal(100)
+    audiovisual = sku["kind"] == "audiovisual"
+    label = "Audio + video" if audiovisual else "Audio"
+    contents = "WAV, FLAC, MP3, and 1080p MP4" if audiovisual else "WAV, FLAC, and MP3"
+    return f"""<div class="purchase-panel" \
+itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="{escape(str(offer["name"]), quote=True)} — {label}">
+  <meta itemprop="priceCurrency" content="{escape(str(sku["currency"]), quote=True)}">
+  <meta itemprop="price" content="{amount:.2f}">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h3>{label}</h3>
+  <p class="programme-price">{escape(str(sku["price_label"]))}</p>
+  <p>{contents}. The files are rendered in advance to the plan above, so they are \
+available immediately; Polar takes the payment and Fluctara sends a \
+one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="{escape(PUBLIC_PURCHASE_ENDPOINT, quote=True)}" \
+method="post">
+    <input type="hidden" name="sku_id" value="{escape(str(sku["sku_id"]), quote=True)}">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="{escape(terms_version, quote=True)}">
+    <input type="hidden" name="media_licence_version" \
+value="{escape(media_licence_version, quote=True)}">
+    <input type="hidden" name="statutory_rights_notice_version" \
+value="{escape(statutory_rights_notice_version, quote=True)}">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" \
+maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" \
+required> I request delivery of the file immediately after payment.</label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" \
+required> I have read the <a href="/statutory-rights/">statutory rights notice</a> and \
+understand that asking for immediate delivery ends my right to withdraw.</label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the \
+<a href="/licence/">personal use licence</a>. Your statutory rights are otherwise \
+unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">\
+Continue to secure checkout</button>
+  </form>
+</div>
+"""
+
+
+def render_offer_purchase(
+    offer: dict[str, Any],
+    variants: dict[str, Any],
+    *,
+    terms_version: str,
+    media_licence_version: str,
+    statutory_rights_notice_version: str,
+) -> str:
+    """Render both priced variants without making the application a prerequisite."""
+
+    arguments = {
+        "terms_version": terms_version,
+        "media_licence_version": media_licence_version,
+        "statutory_rights_notice_version": statutory_rights_notice_version,
+    }
+    return (
+        '<section class="container offer-purchase"><h2>Choose your download</h2>'
+        '<div class="purchase-variants">'
+        + _render_purchase_variant(offer, variants["audio"], **arguments)
+        + _render_purchase_variant(offer, variants["audiovisual"], **arguments)
+        + "</div></section>"
+    )

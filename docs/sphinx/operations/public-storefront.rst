@@ -9,11 +9,14 @@
 Direct-download Public Storefront
 =================================
 
-The public storefront sells an approved pre-generated audio asset set without
-requiring a Fluctara application account. Fluctara creates a guest Polar
-checkout, processes only verified provider events, and delivers a passwordless
-vault link from the purchase email. The authenticated app remains optional and
-the paid entitlement can be claimed into an account later.
+The public storefront sells approved pre-generated audio and audiovisual asset
+sets without requiring a Fluctara application account. Each of the fifteen
+programmes has an audio SKU containing WAV, FLAC, and MP3, and an audiovisual
+SKU containing the same three files plus the 1080p30 H.264/AAC MP4. Fluctara
+creates a guest Polar checkout, processes only verified provider events, and
+delivers a passwordless vault link from the purchase email. The authenticated
+app remains the primary product but is optional for a ready-made purchase; the
+paid entitlement can be claimed into an account later.
 
 This runbook does not authorise a live product, price, file upload, provider
 mutation, deployment, or public offer. Those actions require the owner's exact
@@ -75,12 +78,20 @@ Activation sequence
    an absolute no-refund rule: record the immediate-delivery request and notice,
    preserve mandatory statutory rights, and have the final customer wording
    reviewed for every offered territory.
-2. Verify every final format outside the provider: regular-file status, byte
-   length, format, and SHA-256 must match its catalogue asset passport.
+2. Build or verify the fifteen audiovisual files with
+   ``tools/build_offer_videos.py``. The video manifest binds every MP4 to its
+   exact source audio, programme plan, renderer sources, codec contract, safety
+   report, byte length, and SHA-256. Verify every final audio and video format
+   outside the provider: regular-file status, byte length, media contract, and
+   SHA-256 must match its catalogue asset passport. Run
+   ``python tools/verify_offer_video_release.py`` as the final identity gate;
+   it recomputes every build identity from the current plan, WAV digest, safety
+   report, and renderer-source digests after the media checks pass.
 3. Stage the complete set with ``tools/stage_release_custody.py`` into a
    service-readable, non-public filesystem root under the content-addressed
    path ``<root>/<sha256[0:2]>/<sha256>``. Verify the staged set with ``--check``
-   and back it up independently from the application database.
+   and back it up independently from the application database. A complete shelf
+   contains sixty assets: forty-five audio files and fifteen MP4 files.
 4. Create the Polar product and fixed price under the approved merchant account.
    Map the reviewed local ``sku_id`` to that exact provider product. Do not add a
    provider-hosted downloadable benefit or durable Checkout Link.

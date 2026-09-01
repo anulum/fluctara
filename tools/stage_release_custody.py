@@ -22,16 +22,17 @@ object cannot be served at all: the path *is* the digest, and the digest is
 checked again at read time.
 
 **Hard links by default.** The release staging directory and the custody root are
-normally on one filesystem, so the same 12.5 GB does not need a second copy. A
-hard link is also the honest representation — these are the same bytes, not a
-duplicate that could drift. Where the two are on different filesystems the tool
-copies instead and says so.
+normally on one filesystem, so the audio and video shelf does not need a second
+copy. A hard link is also the honest representation — these are the same bytes,
+not a duplicate that could drift. Where the two are on different filesystems the
+tool streams a copy instead and says so; it never holds a multi-gigabyte asset in
+workstation memory.
 
 This writes ``operations/catalogue/offer_assets.json``: one passport per object,
 in the shape ``ProgrammeAssetCreate`` takes, so registering them is a load rather
-than a transcription. The WAV is the ``source_master``; FLAC and MP3 are
-``encoded_variant`` and carry their codec, which the contract requires of one and
-forbids of the other.
+than a transcription. The WAV is the ``source_master``; FLAC, MP3, and the
+H.264/AAC MP4 are ``encoded_variant`` objects and carry their codecs, which the
+contract requires of one role and forbids of the other.
 
 **This tool does not sell anything.** It places bytes and describes them. What a
 buyer may reach is decided by entitlements, and nothing here grants one.
@@ -43,6 +44,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -51,8 +53,10 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
 MANIFEST_PATH = REPO / "operations/catalogue/offer_releases.json"
+VIDEO_MANIFEST_PATH = REPO / "operations/catalogue/offer_videos.json"
 ASSETS_PATH = REPO / "operations/catalogue/offer_assets.json"
 RELEASE_DIR = REPO / "operations/media/release"
+VIDEO_RELEASE_DIR = RELEASE_DIR / "video"
 DEFAULT_ROOT = REPO / "operations/media/custody"
 
 ASSETS_SCHEMA = "fluctara.public-offer-assets.v1"
@@ -64,6 +68,11 @@ FORMATS: dict[str, dict[str, str]] = {
     "wav_48000_24": {"role": "source_master", "media_type": "audio/wav", "codec": ""},
     "flac_48000_24": {"role": "encoded_variant", "media_type": "audio/flac", "codec": "flac"},
     "mp3_320_cbr": {"role": "encoded_variant", "media_type": "audio/mpeg", "codec": "mp3"},
+    "mp4_1080p30": {
+        "role": "encoded_variant",
+        "media_type": "video/mp4",
+        "codec": "h264+aac",
+    },
 }
 
 CHUNK = 1 << 20
@@ -100,15 +109,21 @@ def place(source: Path, target: Path) -> str:
         return "linked"
     except OSError:
         # Different filesystem, or a filesystem without hard links.
-        target.write_bytes(source.read_bytes())
+        shutil.copyfile(source, target)
         return "copied"
 
 
-def passports(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+def passports(
+    manifest: dict[str, Any],
+    video_manifest: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """Return one passport per delivered object, in a fixed order."""
 
     entries: list[dict[str, Any]] = []
-    for release in manifest["releases"]:
+    releases = list(manifest["releases"])
+    if video_manifest is not None:
+        releases.extend(video_manifest["videos"])
+    for release in releases:
         for format_id, record in sorted(release["formats"].items()):
             shape = FORMATS.get(format_id)
             if shape is None:
@@ -135,13 +150,18 @@ def stage(root: Path, *, check_only: bool) -> int:
     if not MANIFEST_PATH.is_file():
         print("release-custody: FAIL — no release manifest; render first", file=sys.stderr)
         return 1
+    if not VIDEO_MANIFEST_PATH.is_file():
+        print("release-custody: FAIL — no video manifest; render videos first", file=sys.stderr)
+        return 1
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    entries = passports(manifest)
+    video_manifest = json.loads(VIDEO_MANIFEST_PATH.read_text(encoding="utf-8"))
+    entries = passports(manifest, video_manifest)
 
     counts = {"linked": 0, "copied": 0, "present": 0}
     bad = 0
     for entry in entries:
-        source = RELEASE_DIR / str(entry["filename"])
+        source_root = VIDEO_RELEASE_DIR if entry["media_type"] == "video/mp4" else RELEASE_DIR
+        source = source_root / str(entry["filename"])
         target = custody_path(root, str(entry["artifact_sha256"]))
 
         if check_only:

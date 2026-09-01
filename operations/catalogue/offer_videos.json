@@ -1,0 +1,1019 @@
+{
+  "release_date": "2026-08-30",
+  "safety_report_sha256": "ccd64ba1cae4cf1f031793e162803d1af79106c16cbdf88e1adf6e9448921a8f",
+  "schema_id": "fluctara.public-offer-videos.v1",
+  "screening_boundary": "Geometry-only screening; display luminance is not measured and safety is not certified.",
+  "videos": [
+    {
+      "audio_source_sha256": "7f9324e50cffca1e7081c7df1376d1fb8ebb8e9005cb9910a22437811bf8c2b6",
+      "build_sha256": "9d1a3e8d07593e9828a26b375b67cbbb11f664e112e2e3d1e3c1d740f43ecb91",
+      "decoded_audio_peak": 0.4906,
+      "figure": "spiral-right",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 380241175,
+          "colour_space": "bt709",
+          "file": "deep-sleep-induction-45min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "8e6afecd78708ceeadf7aa3d7ff5124c66a86e05b8bb3d0f9cdb7a47fce45703",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 81000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 2.5,
+      "minutes": 45,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 18000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Relaxation",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 40,
+          "declared_beat_hz": 6.0,
+          "duration_frames": 18000,
+          "effective_beat_hz": 6.0,
+          "exchanges_per_cycle": 1,
+          "name": "Theta Transition",
+          "start_angle": 6.283185307179515
+        },
+        {
+          "cycle_frames": 96,
+          "declared_beat_hz": 2.5,
+          "duration_frames": 45000,
+          "effective_beat_hz": 2.5,
+          "exchanges_per_cycle": 1,
+          "name": "Deep Delta",
+          "start_angle": 6.2831853071794725
+        }
+      ],
+      "slug": "deep-sleep-induction",
+      "template_id": "deep_sleep_induction",
+      "visual_envelope": {
+        "frames_scanned": 160,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 8.086860179901123e-05,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "4152c0b925a0b1da6be45e30dbb46ad4904662646c3cbf7ef9beb707dd3e1864",
+      "build_sha256": "b81bd12576f245ea340bb98111ae248bfee8b063b8555242d23f0906b9b5b995",
+      "decoded_audio_peak": 0.3856,
+      "figure": "faraday",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 184307857,
+          "colour_space": "bt709",
+          "file": "instant-calm-10min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "1300370ba98b5e0b9a3c728a879ebf2a8c8b59cf54de7b2178f46dd115da2317",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 18000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 10.0,
+      "minutes": 10,
+      "phases": [
+        {
+          "cycle_frames": 30,
+          "declared_beat_hz": 8.0,
+          "duration_frames": 5400,
+          "effective_beat_hz": 8.0,
+          "exchanges_per_cycle": 1,
+          "name": "Emergency Calm",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Stabilization",
+          "start_angle": 2.842170943040401e-14
+        },
+        {
+          "cycle_frames": 160,
+          "declared_beat_hz": 10.5,
+          "duration_frames": 3600,
+          "effective_beat_hz": 10.5,
+          "exchanges_per_cycle": 7,
+          "name": "Centered Return",
+          "start_angle": 2.2026824808563106e-13
+        }
+      ],
+      "slug": "instant-calm",
+      "template_id": "instant_calm",
+      "visual_envelope": {
+        "frames_scanned": 214,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 9.753555059432983e-05,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "eb1bd256b19dddd7e4b8dbd43898ec00ba67b86a7da83d078419f0505f7dab87",
+      "build_sha256": "cb4d357b2dcafcced4850ce0da2aa86875d0474c8f75e504842707f4c4424966",
+      "decoded_audio_peak": 0.3984,
+      "figure": "membrane",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 1785706516,
+          "colour_space": "bt709",
+          "file": "deep-focus-and-flow-state-60min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "86b954bb8f4469dc55453a805f1661f05364053bab8124b71673dacb6350c011",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 108000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 14.0,
+      "minutes": 60,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Activation",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 120,
+          "declared_beat_hz": 14.0,
+          "duration_frames": 45000,
+          "effective_beat_hz": 14.0,
+          "exchanges_per_cycle": 7,
+          "name": "Focus Block 1",
+          "start_angle": 6.283185307179551
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 5400,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Micro-Reset",
+          "start_angle": 6.283185307179302
+        },
+        {
+          "cycle_frames": 16,
+          "declared_beat_hz": 15.0,
+          "duration_frames": 45000,
+          "effective_beat_hz": 15.0,
+          "exchanges_per_cycle": 1,
+          "name": "Focus Block 2",
+          "start_angle": 6.283185307178826
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 3600,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Wind Down",
+          "start_angle": 3.141592653590358
+        }
+      ],
+      "slug": "deep-focus-and-flow-state",
+      "template_id": "deep_focus",
+      "visual_envelope": {
+        "frames_scanned": 208,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.00012443959712982178,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "2d9a51b63f4fbc348d9df5a4916137d32f86f5dcffe2b50f11e620fa4eba6b3c",
+      "build_sha256": "498cdb581e77170bd1cfa506b01cc896b1ebcd22a42e9cb38260dee05fdaffdc",
+      "decoded_audio_peak": 0.3863,
+      "figure": "spiral-left",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 298325157,
+          "colour_space": "bt709",
+          "file": "zen-meditation-30min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "c90689f6b9b26eb6eeef102e5529135faf7c7b4808da30a79730ccdeba7ff83b",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 54000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 7.0,
+      "minutes": 30,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Settling",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 429,
+          "declared_beat_hz": 7.83,
+          "duration_frames": 9000,
+          "effective_beat_hz": 7.8321678321678325,
+          "exchanges_per_cycle": 14,
+          "name": "Deepening",
+          "start_angle": 6.283185307179551
+        },
+        {
+          "cycle_frames": 240,
+          "declared_beat_hz": 7.0,
+          "duration_frames": 27000,
+          "effective_beat_hz": 7.0,
+          "exchanges_per_cycle": 7,
+          "name": "Stillness",
+          "start_angle": 4.437774237937759
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Return",
+          "start_angle": 1.296181584348119
+        }
+      ],
+      "slug": "zen-meditation",
+      "template_id": "zen_meditation",
+      "visual_envelope": {
+        "frames_scanned": 717,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 5.608797073364258e-05,
+        "maximum_saturated_red_share": 0.0008333333333333334,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "77c772d45a2a8225f5f5eafb8acb6512173df45c73fead0c12037b83fd9ab308",
+      "build_sha256": "62fc636a0ae7968a4ebf775c8c5e7686aab74bf60477aacbaca8144ffb0cf4c1",
+      "decoded_audio_peak": 0.4287,
+      "figure": "double-spiral",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 285499940,
+          "colour_space": "bt709",
+          "file": "deep-relaxation-and-recovery-30min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "011d1146012d72067d1599a733a9df908d4ac065c000890edb8dc567827eb50d",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 54000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 6.0,
+      "minutes": 30,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 14400,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Unwinding",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 40,
+          "declared_beat_hz": 6.0,
+          "duration_frames": 27000,
+          "effective_beat_hz": 6.0,
+          "exchanges_per_cycle": 1,
+          "name": "Deep Rest",
+          "start_angle": 6.283185307179529
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 12600,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Renewal",
+          "start_angle": 3.339550858072471e-13
+        }
+      ],
+      "slug": "deep-relaxation-and-recovery",
+      "template_id": "deep_relaxation",
+      "visual_envelope": {
+        "frames_scanned": 88,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.0013932585716247559,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "b2db3456b2ea23020096a58675e11692dcbf01d3ded128729eb66f6807ab4262",
+      "build_sha256": "f4b89b9492422b4d100df38fc59c639d1ec3cbf36d65b5918f46d415f0a63584",
+      "decoded_audio_peak": 0.4574,
+      "figure": "faraday",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 331270607,
+          "colour_space": "bt709",
+          "file": "twenty-minute-power-nap-20min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "cd64f3ee276fbd8beb0941a8c9f091b07703b09b70d30d91a2811b00dbb17664",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 36000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 5.5,
+      "minutes": 20,
+      "phases": [
+        {
+          "cycle_frames": 30,
+          "declared_beat_hz": 8.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 8.0,
+          "exchanges_per_cycle": 1,
+          "name": "Quick Drop",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 480,
+          "declared_beat_hz": 5.5,
+          "duration_frames": 18000,
+          "effective_beat_hz": 5.5,
+          "exchanges_per_cycle": 11,
+          "name": "Light Sleep",
+          "start_angle": 6.283185307179558
+        },
+        {
+          "cycle_frames": 20,
+          "declared_beat_hz": 12.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 12.0,
+          "exchanges_per_cycle": 1,
+          "name": "Gentle Wake",
+          "start_angle": 3.1415926535894982
+        }
+      ],
+      "slug": "twenty-minute-power-nap",
+      "template_id": "power_nap",
+      "visual_envelope": {
+        "frames_scanned": 530,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.00014204904437065125,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "f68fb6327a1173205efe39d4482ffa5e0330234edbf79328c55c859c1cea8d3d",
+      "build_sha256": "aeb96157c580df00392362d2ff9752a01e85e2176c4f685f482f2863114d69df",
+      "decoded_audio_peak": 0.3931,
+      "figure": "membrane",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 438148661,
+          "colour_space": "bt709",
+          "file": "morning-activation-15min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "1bd26dc202e4554a0f538a4127c6026195a3b8d07007770dedd473640df4e226",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 27000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 14.0,
+      "minutes": 15,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 5400,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Gentle Wake",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 120,
+          "declared_beat_hz": 14.0,
+          "duration_frames": 14400,
+          "effective_beat_hz": 14.0,
+          "exchanges_per_cycle": 7,
+          "name": "Activation",
+          "start_angle": 6.283185307179565
+        },
+        {
+          "cycle_frames": 15,
+          "declared_beat_hz": 16.0,
+          "duration_frames": 7200,
+          "effective_beat_hz": 16.0,
+          "exchanges_per_cycle": 1,
+          "name": "Ready State",
+          "start_angle": 6.283185307179394
+        }
+      ],
+      "slug": "morning-activation",
+      "template_id": "morning_activation",
+      "visual_envelope": {
+        "frames_scanned": 159,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.00012443959712982178,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "e28f25e23e6ed579972142a6d0e46f6b5388ba266c72e259d2017c16f09e2b6d",
+      "build_sha256": "fd8e59ecdf951ce25bcbb15f2743c7e0b4e9077b0448e776c0046b389edcaadd",
+      "decoded_audio_peak": 0.3985,
+      "figure": "double-spiral",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 467303057,
+          "colour_space": "bt709",
+          "file": "study-and-learning-enhancement-45min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "9f6072d6d8d84b1f6d782cd9ca3486be5286e45543292f5bcbefb52b187fbf25",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 81000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 12.0,
+      "minutes": 45,
+      "phases": [
+        {
+          "cycle_frames": 160,
+          "declared_beat_hz": 10.5,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.5,
+          "exchanges_per_cycle": 7,
+          "name": "Open Mind",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 20,
+          "declared_beat_hz": 12.0,
+          "duration_frames": 36000,
+          "effective_beat_hz": 12.0,
+          "exchanges_per_cycle": 1,
+          "name": "Active Learning",
+          "start_angle": 4.712388980384766
+        },
+        {
+          "cycle_frames": 32,
+          "declared_beat_hz": 7.5,
+          "duration_frames": 27000,
+          "effective_beat_hz": 7.5,
+          "exchanges_per_cycle": 1,
+          "name": "Memory Encoding",
+          "start_angle": 4.712388980385505
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Integration",
+          "start_angle": 3.141592653590642
+        }
+      ],
+      "slug": "study-and-learning-enhancement",
+      "template_id": "study_session",
+      "visual_envelope": {
+        "frames_scanned": 236,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.0016084760427474976,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "408114a2657c4108433e6e0e4bcbba79e4e019404677718f6505d7b641430bc6",
+      "build_sha256": "278fd283e05ddcc21dfaac9d955682956aae96b5abdb44231dd940c09d5ad4e3",
+      "decoded_audio_peak": 0.3856,
+      "figure": "spiral-right",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 425797793,
+          "colour_space": "bt709",
+          "file": "creative-flow-state-40min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "dcc3adebf329e0777316607793b3d5bba8b48a486ec236416d3f48334f359f70",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 72000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 8.0,
+      "minutes": 40,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 14400,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Open Mind",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 429,
+          "declared_beat_hz": 7.83,
+          "duration_frames": 12600,
+          "effective_beat_hz": 7.8321678321678325,
+          "exchanges_per_cycle": 14,
+          "name": "Alpha-Theta Gateway",
+          "start_angle": 6.283185307179529
+        },
+        {
+          "cycle_frames": 30,
+          "declared_beat_hz": 8.0,
+          "duration_frames": 36000,
+          "effective_beat_hz": 8.0,
+          "exchanges_per_cycle": 1,
+          "name": "Creative Flow",
+          "start_angle": 1.1863356873696418
+        },
+        {
+          "cycle_frames": 20,
+          "declared_beat_hz": 12.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 12.0,
+          "exchanges_per_cycle": 1,
+          "name": "Manifestation",
+          "start_angle": 1.186335687369528
+        }
+      ],
+      "slug": "creative-flow-state",
+      "template_id": "creative_flow",
+      "visual_envelope": {
+        "frames_scanned": 503,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.00010655820369720459,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "fa2a17989f5a90ab9e046f8d7927cdbab103997235d3815a1f1420cca1f7aa69",
+      "build_sha256": "11418f42795613aa5ba1a032538482984751905ca4df916a628a7e2ce4e59d8b",
+      "decoded_audio_peak": 0.3915,
+      "figure": "faraday",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 217784601,
+          "colour_space": "bt709",
+          "file": "afternoon-energy-recharge-12min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "010267924f289118011fd0e961d57f1cccc7249e98ee5ee2779c091a689e14fa",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 21600,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 18.0,
+      "minutes": 12,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 5400,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Reset",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 40,
+          "declared_beat_hz": 18.0,
+          "duration_frames": 10800,
+          "effective_beat_hz": 18.0,
+          "exchanges_per_cycle": 3,
+          "name": "Energize",
+          "start_angle": 6.283185307179565
+        },
+        {
+          "cycle_frames": 120,
+          "declared_beat_hz": 14.0,
+          "duration_frames": 5400,
+          "effective_beat_hz": 14.0,
+          "exchanges_per_cycle": 7,
+          "name": "Sustain",
+          "start_angle": 6.283185307179579
+        }
+      ],
+      "slug": "afternoon-energy-recharge",
+      "template_id": "afternoon_recharge",
+      "visual_envelope": {
+        "frames_scanned": 184,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 9.753555059432983e-05,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "c5cc60c5e3948c57d4abbcc5d84d2553ca6ed6002d10eb74d6b47059c8cc2b0a",
+      "build_sha256": "b16cc71cf14f11eee43f4c9c7c53e404d1633b200b6b7c53a57ea37f40b8456e",
+      "decoded_audio_peak": 0.4319,
+      "figure": "membrane",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 892062558,
+          "colour_space": "bt709",
+          "file": "528-hz-cellular-healing-35min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "bb23c150d36b768c33c12a79bd90261b3f3f10e297d3041ba3554c412bf8a526",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 63000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 7.0,
+      "minutes": 35,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Preparation",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 240,
+          "declared_beat_hz": 7.0,
+          "duration_frames": 45000,
+          "effective_beat_hz": 7.0,
+          "exchanges_per_cycle": 7,
+          "name": "Healing State",
+          "start_angle": 6.283185307179551
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Integration",
+          "start_angle": 3.1415926535898606
+        }
+      ],
+      "slug": "528-hz-cellular-healing",
+      "template_id": "cellular_healing",
+      "visual_envelope": {
+        "frames_scanned": 288,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.00020623207092285156,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "6304a33be9096a50d397690786aef4f759c96084f31ad103c79d5fd324365ad9",
+      "build_sha256": "ca90738824e31451dcef306f1a74585d23aec9bdca84100e83ed498869511fa9",
+      "decoded_audio_peak": 0.5013,
+      "figure": "spiral-left",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 409067393,
+          "colour_space": "bt709",
+          "file": "theta-gateway-deep-meditation-45min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "0ae2af8f7002b0ca88317801f3a81ab6b3654d1e0f173d894d16898b9417400b",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 81000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 4.5,
+      "minutes": 45,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 14400,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Preparation",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 480,
+          "declared_beat_hz": 6.5,
+          "duration_frames": 12600,
+          "effective_beat_hz": 6.5,
+          "exchanges_per_cycle": 13,
+          "name": "Descent",
+          "start_angle": 6.283185307179529
+        },
+        {
+          "cycle_frames": 160,
+          "declared_beat_hz": 4.5,
+          "duration_frames": 36000,
+          "effective_beat_hz": 4.5,
+          "exchanges_per_cycle": 3,
+          "name": "Deep Theta",
+          "start_angle": 1.5707963267956941
+        },
+        {
+          "cycle_frames": 240,
+          "declared_beat_hz": 7.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 7.0,
+          "exchanges_per_cycle": 7,
+          "name": "Integration",
+          "start_angle": 1.570796326796085
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Grounded Return",
+          "start_angle": 4.712388980386535
+        }
+      ],
+      "slug": "theta-gateway-deep-meditation",
+      "template_id": "theta_gateway",
+      "visual_envelope": {
+        "frames_scanned": 928,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 6.628036499023438e-05,
+        "maximum_saturated_red_share": 0.0008333333333333334,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "91a417b6c1c05dd42a9b36ffff982e315fecf998e7b8a1feda0ea2b02e6e7473",
+      "build_sha256": "ac474f43b5cdc1c29070a19e79469d3902068ad819d518c367e7ba82d811806c",
+      "decoded_audio_peak": 0.3962,
+      "figure": "double-spiral",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 196389536,
+          "colour_space": "bt709",
+          "file": "pre-performance-peak-state-20min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "469ec7b2c21b2a0c790d13301440e7b85ea6552b91778e68a417a49c57cb770a",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 36000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 8.5,
+      "minutes": 20,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Center",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 480,
+          "declared_beat_hz": 8.5,
+          "duration_frames": 14400,
+          "effective_beat_hz": 8.5,
+          "exchanges_per_cycle": 17,
+          "name": "Visualisation",
+          "start_angle": 6.283185307179551
+        },
+        {
+          "cycle_frames": 120,
+          "declared_beat_hz": 14.0,
+          "duration_frames": 12600,
+          "effective_beat_hz": 14.0,
+          "exchanges_per_cycle": 7,
+          "name": "Activation",
+          "start_angle": 7.105427357601002e-15
+        }
+      ],
+      "slug": "pre-performance-peak-state",
+      "template_id": "pre_performance",
+      "visual_envelope": {
+        "frames_scanned": 624,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 0.0018881261348724365,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "e9c65039b5b1bc548ff1e49edce7c621ad1bf8b2f433a21bb1e387e9fce21c90",
+      "build_sha256": "d06d6bf385c273604df728b0d472669ef74fc80ae3bc6b9a22f3875adff7ec8e",
+      "decoded_audio_peak": 0.4206,
+      "figure": "spiral-right",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 233869876,
+          "colour_space": "bt709",
+          "file": "natural-pain-relief-25min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "61e816603377e71202ac3489345f05b0a8ef5c76bc5266b2455aa62882b3273b",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 45000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 4.0,
+      "minutes": 25,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Relaxation",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 60,
+          "declared_beat_hz": 4.0,
+          "duration_frames": 27000,
+          "effective_beat_hz": 4.0,
+          "exchanges_per_cycle": 1,
+          "name": "Pain Modulation",
+          "start_angle": 6.283185307179551
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Comfort",
+          "start_angle": 6.283185307179053
+        }
+      ],
+      "slug": "natural-pain-relief",
+      "template_id": "pain_relief",
+      "visual_envelope": {
+        "frames_scanned": 108,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 7.826089859008789e-05,
+        "maximum_saturated_red_share": 0.0,
+        "passed": true
+      },
+      "width": 1920
+    },
+    {
+      "audio_source_sha256": "3278bab8461e395fda1195ff2a7fa34d5e5b6df3b0b6f8f7a55c999214c161f3",
+      "build_sha256": "3b9b656f9cebe78d933c335a2d06f89aa3302dbda9a6ac27e48217da7d93b400",
+      "decoded_audio_peak": 0.4601,
+      "figure": "spiral-left",
+      "formats": {
+        "mp4_1080p30": {
+          "audio_codec": "aac",
+          "bytes": 423268411,
+          "colour_space": "bt709",
+          "file": "sacred-connection-45min-1080p30.mp4",
+          "media_type": "video/mp4",
+          "pixel_format": "yuv420p",
+          "sha256": "9d6b93acf1db3516bfc6f9b89fcb7ebf27128cfe47a49bce584d6b0ec6b9bf84",
+          "video_codec": "h264"
+        }
+      },
+      "frame_count": 81000,
+      "frame_rate": 30,
+      "height": 1080,
+      "measured_audio_beat_hz": 4.0,
+      "minutes": 45,
+      "phases": [
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 14400,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Purification",
+          "start_angle": 0.0
+        },
+        {
+          "cycle_frames": 240,
+          "declared_beat_hz": 7.0,
+          "duration_frames": 18000,
+          "effective_beat_hz": 7.0,
+          "exchanges_per_cycle": 7,
+          "name": "Heart Opening",
+          "start_angle": 6.283185307179529
+        },
+        {
+          "cycle_frames": 60,
+          "declared_beat_hz": 4.0,
+          "duration_frames": 30600,
+          "effective_beat_hz": 4.0,
+          "exchanges_per_cycle": 1,
+          "name": "Crown Activation",
+          "start_angle": 6.283185307179025
+        },
+        {
+          "cycle_frames": 429,
+          "declared_beat_hz": 7.83,
+          "duration_frames": 9000,
+          "effective_beat_hz": 7.8321678321678325,
+          "exchanges_per_cycle": 14,
+          "name": "Integration",
+          "start_angle": 6.283185307179522
+        },
+        {
+          "cycle_frames": 24,
+          "declared_beat_hz": 10.0,
+          "duration_frames": 9000,
+          "effective_beat_hz": 10.0,
+          "exchanges_per_cycle": 1,
+          "name": "Grounded Return",
+          "start_angle": 4.437774237937276
+        }
+      ],
+      "slug": "sacred-connection",
+      "template_id": "sacred_connection",
+      "visual_envelope": {
+        "frames_scanned": 777,
+        "maximum_bright_area_step": 0.0,
+        "maximum_mean_luma_step": 5.930662155151367e-05,
+        "maximum_saturated_red_share": 0.0008333333333333334,
+        "passed": true
+      },
+      "width": 1920
+    }
+  ]
+}

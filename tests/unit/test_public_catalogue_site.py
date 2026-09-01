@@ -22,9 +22,8 @@ from typing import Any, cast
 
 import pytest
 import tools.public_catalogue_site as catalogue
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker  # type: ignore[import-untyped]
 from tools.public_catalogue_site import (
-    PublicationError,
     build,
     calculate_projection_digest,
     expected_pages,
@@ -50,6 +49,7 @@ from tools.public_catalogue_site import (
     validate_price,
     validate_review,
 )
+from tools.public_offer_skus import PublicationError
 from tools.public_site_gate import validate as validate_public_site
 
 ROOT = Path(__file__).parents[2]
@@ -961,7 +961,7 @@ def test_public_site_gate_rejects_purchase_form_on_static_origin(tmp_path: Path)
 
     errors = validate_public_site(site)
 
-    assert any("purchase form must POST once" in error for error in errors)
+    assert any("every purchase form must POST" in error for error in errors)
 
 
 def test_public_site_gate_rejects_purchase_csp_without_api_origin(tmp_path: Path) -> None:
@@ -1223,184 +1223,3 @@ def test_offer_pages_refuse_approved_slug_collisions_and_missing_plans() -> None
     missing = replace(base, offers=[offers[0]], plans={})
     with pytest.raises(PublicationError, match="has no exported phase plan"):
         expected_pages(missing)
-
-
-# --- opening the catalogue for sale ------------------------------------------
-#
-# The flip from ``preview`` to ``on_sale`` changes what fifteen pages assert
-# about themselves, so the interesting tests here are the refusals: the ones
-# that make a dishonest flip impossible rather than merely discouraged.
-
-SKUS_FIXTURE = ROOT / "operations/catalogue/offer_skus.json"
-
-
-def skus_document() -> dict[str, Any]:
-    return cast(dict[str, Any], json.loads(SKUS_FIXTURE.read_text(encoding="utf-8")))
-
-
-def approve_notices(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stand in for the review that drops the ``-draft`` suffix."""
-
-    monkeypatch.setattr(catalogue, "TERMS_VERSION", "2026-09-01")
-    monkeypatch.setattr(catalogue, "STATUTORY_RIGHTS_NOTICE_VERSION", "2026-09-01")
-
-
-def on_sale_inputs(monkeypatch: pytest.MonkeyPatch) -> catalogue.CatalogueInputs:
-    approve_notices(monkeypatch)
-    publication, projection = approved_publication()
-    return replace(
-        validate_inputs(publication, projection, AT),
-        offers=catalogue.validate_offers(offers_document()),
-        plans=catalogue.validate_phase_plans(
-            json.loads(PHASE_PLANS_FIXTURE.read_text(encoding="utf-8"))
-        ),
-        previews=catalogue.validate_previews(
-            json.loads(PREVIEWS_FIXTURE.read_text(encoding="utf-8"))
-        ),
-        offer_state="on_sale",
-        skus=catalogue.validate_offer_skus(skus_document()),
-    )
-
-
-def test_every_shipped_offer_has_exactly_one_sellable_unit() -> None:
-    """A catalogue that could be opened for sale with a gap would take orders it cannot fill."""
-
-    skus = catalogue.validate_offer_skus(skus_document())
-    slugs = {str(offer["slug"]) for offer in catalogue.validate_offers(offers_document())}
-
-    assert set(skus) == slugs
-    assert {sku["sku_id"] for sku in skus.values()} == {f"{slug}-audio" for slug in slugs}
-
-
-def test_on_sale_is_refused_while_a_notice_is_still_a_draft() -> None:
-    """Asking a buyer to waive withdrawal against an unapproved document is the failure."""
-
-    offers = catalogue.validate_offers(offers_document())
-    skus = catalogue.validate_offer_skus(skus_document())
-
-    with pytest.raises(catalogue.PublicationError, match="not a draft"):
-        catalogue.require_sale_preconditions(offers, skus)
-
-
-def test_on_sale_is_refused_when_an_offer_has_no_sellable_unit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    approve_notices(monkeypatch)
-    offers = catalogue.validate_offers(offers_document())
-    skus = catalogue.validate_offer_skus(skus_document())
-    skus.pop("zen-meditation")
-
-    with pytest.raises(catalogue.PublicationError, match="zen-meditation"):
-        catalogue.require_sale_preconditions(offers, skus)
-
-
-@pytest.mark.parametrize(
-    ("mutate", "match"),
-    [
-        (lambda d: d.__setitem__("schema_id", "other"), "unsupported schema"),
-        (lambda d: d.__setitem__("skus", []), "non-empty array"),
-        (lambda d: d.__setitem__("skus", {}), "non-empty array"),
-        (lambda d: d["skus"].append(copy.deepcopy(d["skus"][0])), "duplicate slug"),
-        (lambda d: d["skus"][0].__setitem__("amount_minor", 0), "positive minor amount"),
-        (lambda d: d["skus"][0].__setitem__("amount_minor", "700"), "positive minor amount"),
-        (lambda d: d["skus"][0].__setitem__("entitles", []), "entitle a file"),
-        (lambda d: d["skus"][0].__setitem__("entitles", "one"), "entitle a file"),
-    ],
-)
-def test_offer_sku_faults_fail_closed(mutate: Any, match: str) -> None:
-    """A sellable unit is what the checkout bills against, so every fault refuses."""
-
-    document = skus_document()
-    mutate(document)
-
-    with pytest.raises(catalogue.PublicationError, match=match):
-        catalogue.validate_offer_skus(document)
-
-
-def test_preview_offer_page_carries_no_purchase_control() -> None:
-    page = (SITE / "programmes/deep-sleep-induction/index.html").read_text(encoding="utf-8")
-
-    assert "<!-- fluctara-offer-state: preview -->" in page
-    assert "Nothing is on sale yet" in page
-    assert 'class="purchase-form"' not in page
-
-
-def test_on_sale_offer_page_sells_the_exact_unit_and_stops_saying_otherwise(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pages = catalogue.expected_pages(on_sale_inputs(monkeypatch))
-    page = pages[Path("programmes/deep-sleep-induction/index.html")]
-
-    assert "<!-- fluctara-offer-state: on_sale -->" in page
-    assert "Nothing is on sale yet" not in page
-    assert page.count('class="purchase-form"') == 1
-    assert 'action="https://api.fluctara.com/api/v1/public-purchases/checkout"' in page
-    assert 'name="sku_id" value="deep-sleep-induction-audio"' in page
-    # The price the page shows is the one the sellable unit carries, not a
-    # second copy typed beside it.
-    assert 'content="7.00"' in page
-    for field in (
-        "email",
-        "locale",
-        "terms_version",
-        "media_licence_version",
-        "statutory_rights_notice_version",
-        "immediate_digital_delivery_requested",
-        "statutory_rights_notice_acknowledged",
-    ):
-        assert f'name="{field}"' in page
-    # A draft version must never reach a live control, even by rendering.
-    assert "-draft" not in page
-
-
-def test_on_sale_pages_pass_the_public_site_gate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    site = tmp_path / "site"
-    shutil.copytree(SITE, site)
-    for relative, html in catalogue.expected_pages(on_sale_inputs(monkeypatch)).items():
-        target = site / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(html, encoding="utf-8")
-
-    assert validate_public_site(site) == []
-
-
-def test_gate_refuses_an_offer_page_that_declares_no_sale_state(tmp_path: Path) -> None:
-    site = tmp_path / "site"
-    shutil.copytree(SITE, site)
-    page = site / "programmes/deep-sleep-induction/index.html"
-    page.write_text(
-        page.read_text(encoding="utf-8").replace("<!-- fluctara-offer-state: preview -->", ""),
-        encoding="utf-8",
-    )
-
-    assert any("exactly one sale state" in error for error in validate_public_site(site))
-
-
-def test_gate_refuses_an_on_sale_offer_with_no_purchase_control(tmp_path: Path) -> None:
-    """A page that says it is for sale and offers no way to buy is the quiet failure."""
-
-    site = tmp_path / "site"
-    shutil.copytree(SITE, site)
-    page = site / "programmes/deep-sleep-induction/index.html"
-    page.write_text(
-        page.read_text(encoding="utf-8").replace(
-            "<!-- fluctara-offer-state: preview -->",
-            "<!-- fluctara-offer-state: on_sale -->",
-        ),
-        encoding="utf-8",
-    )
-
-    errors = validate_public_site(site)
-
-    assert any("must carry its purchase control" in error for error in errors)
-    assert any("still says nothing is on sale" in error for error in errors)
-
-
-def test_published_media_licence_version_matches_the_package() -> None:
-    """The Pages job runs a bare interpreter, so this constant is authored twice."""
-
-    from fluctara.licensing.personal_use import LICENCE_VERSION
-
-    assert catalogue.MEDIA_LICENCE_VERSION == LICENCE_VERSION

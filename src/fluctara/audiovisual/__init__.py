@@ -18,13 +18,27 @@ from fluctara.audiovisual.film_timeline import (
     app_trailer_profile,
     four_oscillator_profile,
 )
+from fluctara.audiovisual.programme_video_manifest import verify_video_manifest
+from fluctara.audiovisual.programme_video_media import render_programme_video
+from fluctara.audiovisual.programme_video_plan import (
+    ProgrammeVideoPlan,
+    VideoPhase,
+    build_programme_video_plan,
+)
+from fluctara.audiovisual.programme_video_probe import probe_programme_video
 
 __all__ = [
     "FilmProfile",
+    "ProgrammeVideoPlan",
+    "VideoPhase",
     "app_trailer_profile",
     "build_app_trailer",
     "build_oscillator_film",
     "enforce_visual_envelope",
     "four_oscillator_profile",
+    "build_programme_video_plan",
+    "probe_programme_video",
+    "render_programme_video",
     "verify_film_manifest",
+    "verify_video_manifest",
 ]

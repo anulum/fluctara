@@ -6,29 +6,31 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Derive the sellable units from the offers and the published prices.
-"""Name one sellable unit per programme, priced by the band the page publishes.
+"""Name two sellable variants per programme, priced by the band the page publishes.
 
 A purchase form posts a ``sku_id`` and nothing else about the price, so the SKU
 is where the page and the checkout have to agree. It is derived here rather than
 authored, from two things that already exist: the offers, and the length bands
 written once in ``public_topic_content``. A price is therefore never typed twice.
 
-**One SKU per programme rather than one per band.** Both would charge the same
+**Two SKUs per programme rather than one per band.** Both would charge the same
 amount, and the pricing page prices by length. What differs is the receipt: a
 band SKU tells a buyer they bought "audio, 25 to 45 minutes", which is not the
 thing they chose, and it makes every support question start with an
 investigation. The programme is what was chosen, so the programme is what is
 sold.
 
-**One SKU per programme rather than one per format.** The page says all three
+**One audio SKU and one audiovisual SKU, rather than one per format.** The page says all three
 audio formats arrive at no difference in price. Splitting them would be a change
-to the product, not to its naming.
+to the product, not to its naming. The audiovisual variant adds the MP4 beside
+those same three files, exactly as the pricing page promises.
 
-Each SKU carries the three asset ids it entitles, so the link from a payment to
-the bytes is data rather than a convention someone has to remember. The assets
-themselves come from ``offer_assets.json`` and must already exist: a SKU that
-promises an object nobody rendered is refused here rather than at the moment a
-buyer clicks download.
+Each audio SKU carries the three asset ids it entitles and each audiovisual SKU
+carries those three plus the MP4, so the link from a payment to the bytes is data
+rather than a convention someone has to remember. The assets themselves come
+from ``offer_assets.json`` and must already exist: a SKU that promises an object
+nobody rendered is refused here rather than at the moment a buyer clicks
+download.
 
 ``--check`` fails if the committed export has gone stale, so an offer whose
 length moved between bands cannot be sold at the old price.
@@ -47,7 +49,7 @@ sys.path.insert(0, str(REPO))
 
 from tools.public_topic_content import LENGTH_BANDS, band_for  # noqa: E402
 
-SKU_SCHEMA = "fluctara.public-offer-skus.v1"
+SKU_SCHEMA = "fluctara.public-offer-skus.v2"
 
 OFFERS_PATH = REPO / "operations/catalogue/build_offers.json"
 ASSETS_PATH = REPO / "operations/catalogue/offer_assets.json"
@@ -57,6 +59,7 @@ CURRENCY = "EUR"
 
 #: The formats one audio purchase entitles, in the order a buyer meets them.
 AUDIO_FORMATS: tuple[str, ...] = ("wav_48000_24", "flac_48000_24", "mp3_320_cbr")
+VIDEO_FORMAT = "mp4_1080p30"
 
 
 class SkuError(ValueError):
@@ -95,19 +98,39 @@ def project() -> dict[str, Any]:
         if missing:
             raise SkuError(f"{slug}: no rendered object for {', '.join(missing)}")
 
+        common = {
+            "slug": slug,
+            "name": str(offer["name"]),
+            "minutes": minutes,
+            "band": band.label,
+            "currency": CURRENCY,
+        }
         skus.append(
             {
+                **common,
                 "sku_id": f"{slug}-audio",
-                "slug": slug,
-                "name": str(offer["name"]),
                 "kind": "audio",
-                "minutes": minutes,
-                "band": band.label,
-                "currency": CURRENCY,
                 "amount_minor": band.euro_audio * 100,
                 "price_label": band.audio_price,
                 "entitles": entitles,
                 "byte_length": sum(int(assets[a]["byte_length"]) for a in entitles),
+            }
+        )
+        video_asset = f"{slug}-{VIDEO_FORMAT}"
+        if video_asset not in assets:
+            raise SkuError(f"{slug}: no rendered object for {video_asset}")
+        audiovisual_entitles = [*entitles, video_asset]
+        skus.append(
+            {
+                **common,
+                "sku_id": f"{slug}-audiovisual",
+                "kind": "audiovisual",
+                "amount_minor": band.euro_video * 100,
+                "price_label": band.video_price,
+                "entitles": audiovisual_entitles,
+                "byte_length": sum(
+                    int(assets[asset_id]["byte_length"]) for asset_id in audiovisual_entitles
+                ),
             }
         )
 
