@@ -25,76 +25,22 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import StrEnum
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
 import httpx
 
+from fluctara.commerce.checkout_endpoints import ENDPOINTS as ENDPOINTS
+from fluctara.commerce.checkout_endpoints import (
+    POLAR_PRODUCTION_API_BASE as POLAR_PRODUCTION_API_BASE,
+)
+from fluctara.commerce.checkout_endpoints import (
+    POLAR_SANDBOX_API_BASE as POLAR_SANDBOX_API_BASE,
+)
+from fluctara.commerce.checkout_endpoints import CheckoutEnvironment as CheckoutEnvironment
+from fluctara.commerce.checkout_endpoints import ProviderEndpoints as ProviderEndpoints
 from fluctara.contracts.checkout import ProviderEvent, ReceiptSummary
-
-
-class CheckoutEnvironment(StrEnum):
-    """Which Polar organisation a deployment transacts against."""
-
-    SANDBOX = "sandbox"
-    PRODUCTION = "production"
-
-
-@dataclass(frozen=True)
-class ProviderEndpoints:
-    """The API base, checkout host and path prefix belonging to one environment.
-
-    Kept together because they are only ever correct together. Splitting them
-    into separate settings invites the combination this class exists to prevent —
-    and the path prefix is here because the two environments genuinely differ in
-    it, which a validator sharing one prefix across both would silently get wrong
-    for exactly one of them.
-    """
-
-    api_base: str
-    checkout_host: str
-    checkout_path_prefix: str
-
-
-POLAR_SANDBOX_API_BASE = "https://sandbox-api.polar.sh"
-POLAR_PRODUCTION_API_BASE = "https://api.polar.sh"
-
-#: Endpoints per environment.
-#:
-#: The production values were **wrong when first written and are corrected here.**
-#: They had been inferred by symmetry with the sandbox pair — ``api.polar.sh``
-#: answers ``401`` so it exists, and ``buy.polar.sh`` redirects to ``polar.sh``
-#: in a browser — which produced ``polar.sh`` and the sandbox path prefix. Both
-#: were wrong: the provider's own source (``polarsource/polar`` at ``25c34cc6``)
-#: gives ``checkout_link_host = buy.polar.sh`` and
-#: ``checkout_base_url = https://buy.polar.sh/{client_secret}``, whose paths look
-#: like ``/polar_cl_…`` rather than ``/checkout/…``. Caught in review by
-#: ``FLUCTARA/codex-5760b``, who reproduced the refusal against a mocked official
-#: production URL.
-#:
-#: The browser redirect is what made the wrong answer look right, and it is worth
-#: naming: ``buy.polar.sh`` with no path serves the marketing site, which is a
-#: fact about the bare host and says nothing about where a checkout link points.
-#:
-#: The consequence of an error here is bounded by design — the validator refuses
-#: an unexpected host or path, so a wrong value blocks checkout rather than
-#: redirecting a customer — but bounded is not harmless: the first symptom would
-#: have been every production checkout failing.
-ENDPOINTS: dict[CheckoutEnvironment, ProviderEndpoints] = {
-    CheckoutEnvironment.SANDBOX: ProviderEndpoints(
-        api_base=POLAR_SANDBOX_API_BASE,
-        checkout_host="sandbox.polar.sh",
-        checkout_path_prefix="/checkout/",
-    ),
-    CheckoutEnvironment.PRODUCTION: ProviderEndpoints(
-        api_base=POLAR_PRODUCTION_API_BASE,
-        checkout_host="buy.polar.sh",
-        checkout_path_prefix="/polar_cl_",
-    ),
-}
 
 
 class CommerceProviderError(RuntimeError):
@@ -113,7 +59,7 @@ class CommerceProvider(Protocol):
         attempt_id: str,
         customer_email: str | None = None,
     ) -> Mapping[str, object]:
-        """Create a test-mode provider checkout."""
+        """Create a checkout in the provider environment bound at construction."""
 
     def verify_event(self, payload: bytes, headers: Mapping[str, str]) -> ProviderEvent:
         """Verify and minimise one provider delivery."""
@@ -138,9 +84,11 @@ class PolarProvider:
     ) -> None:
         if not access_token.strip() or not webhook_secret.strip():
             raise CommerceProviderError("Polar credentials are not configured")
-        endpoints = ENDPOINTS.get(CheckoutEnvironment(environment))
-        if endpoints is None:  # pragma: no cover - StrEnum admits nothing else
-            raise CommerceProviderError("unknown checkout environment")
+        try:
+            checkout_environment = CheckoutEnvironment(environment)
+        except ValueError as exc:
+            raise CommerceProviderError("unknown checkout environment") from exc
+        endpoints = ENDPOINTS[checkout_environment]
         # An explicit base is accepted only when it is the one this environment
         # already implies, so a test may pass it and a deployment cannot use it to
         # cross a sandbox token with a production endpoint.
@@ -150,7 +98,7 @@ class PolarProvider:
             )
         if not success_url.startswith("https://") or not return_url.startswith("https://"):
             raise CommerceProviderError("checkout return URLs must use HTTPS")
-        self._environment = CheckoutEnvironment(environment)
+        self._environment = checkout_environment
         self._endpoints = endpoints
         self._token = access_token
         self._secret = webhook_secret

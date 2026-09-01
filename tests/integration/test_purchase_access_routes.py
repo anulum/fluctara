@@ -195,7 +195,7 @@ def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHar
             201,
             json={
                 "id": "polar-checkout-one",
-                "url": "https://sandbox.polar.sh/checkout/one",
+                "url": "https://sandbox.polar.sh/checkout/polar_c_one",
                 "status": "open",
                 "expires_at": (NOW + timedelta(hours=1)).isoformat(),
                 "product_id": "polar-product-one",
@@ -358,7 +358,7 @@ def test_guest_purchase_to_private_download_and_optional_account_claim(
     routes: RouteHarness,
 ) -> None:
     checkout = _create(routes)
-    assert checkout["redirect_url"] == "https://sandbox.polar.sh/checkout/one"
+    assert checkout["redirect_url"] == "https://sandbox.polar.sh/checkout/polar_c_one"
     duplicate = _create(routes)
     assert duplicate == checkout
 
@@ -535,7 +535,7 @@ def test_no_javascript_public_form_redirects_to_exact_polar_checkout(
         follow_redirects=False,
     )
     assert response.status_code == 303
-    assert response.headers["location"] == "https://sandbox.polar.sh/checkout/one"
+    assert response.headers["location"] == "https://sandbox.polar.sh/checkout/polar_c_one"
 
 
 def test_no_javascript_public_form_rejects_unreviewed_shapes(

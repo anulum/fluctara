@@ -73,7 +73,7 @@ def _transport(request: httpx.Request) -> httpx.Response:
             201,
             json={
                 "id": "polar-checkout-1",
-                "url": "https://sandbox.polar.sh/checkout/polar-checkout-1",
+                "url": "https://sandbox.polar.sh/checkout/polar_c_checkout_1",
                 "status": "open",
                 "expires_at": (NOW + timedelta(hours=1)).isoformat(),
                 "product_id": PRODUCT,

@@ -744,7 +744,7 @@ def test_purchase_contracts_normalize_email_and_absolute_times() -> None:
     checkout = PublicPurchaseCheckout(
         purchase_id="purchase-one",
         checkout_id="checkout-one",
-        redirect_url="https://sandbox.polar.sh/checkout",
+        redirect_url="https://sandbox.polar.sh/checkout/polar_c_one",
         expires_at=START,
     )
     authorization = PurchaseDownloadAuthorization.model_validate(
@@ -800,7 +800,7 @@ def test_purchase_contracts_reject_naive_absolute_times() -> None:
         PublicPurchaseCheckout(
             purchase_id="purchase-one",
             checkout_id="checkout-one",
-            redirect_url="https://sandbox.polar.sh/checkout",
+            redirect_url="https://sandbox.polar.sh/checkout/polar_c_one",
             expires_at=datetime(2026, 8, 26, 16),
         )
     with pytest.raises(ValueError, match="UTC offset"):

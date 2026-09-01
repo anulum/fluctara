@@ -203,7 +203,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/commerce/object_storage.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --include='src/fluctara/commerce/provider.py' \
+          coverage report \
+            --include='src/fluctara/commerce/checkout_endpoints.py,src/fluctara/commerce/provider.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/commerce/purchase_access.py' \
             --show-missing --precision=2 --fail-under=100

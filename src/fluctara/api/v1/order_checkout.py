@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — One-Time Checkout API
-"""Polar sandbox checkout, signed fulfilment, and operator recovery routes."""
+"""Polar checkout, signed fulfilment, and operator recovery routes."""
 
 from __future__ import annotations
 
@@ -149,7 +149,7 @@ def recover_provider_events(
     merchant_id: MerchantId,
     fulfilment: Fulfilment,
 ) -> RecoveryResult:
-    """Retry pending deliveries and reconcile dead letters from Polar sandbox."""
+    """Retry pending deliveries and reconcile dead letters from Polar."""
 
     del operator_id
     return fulfilment.recover(merchant_id, request.limit)
@@ -163,7 +163,7 @@ def create_checkout(
     merchant_id: MerchantId,
     fulfilment: Fulfilment,
 ) -> CheckoutSession:
-    """Create a Polar sandbox checkout for an existing caller-owned order."""
+    """Create a Polar checkout for an existing caller-owned order."""
 
     try:
         return fulfilment.create_checkout(merchant_id, user_id, order_id, request)
