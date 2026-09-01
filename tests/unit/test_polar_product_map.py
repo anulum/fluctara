@@ -83,10 +83,14 @@ def test_a_unit_that_is_not_in_the_catalogue_is_caught(
     assert check() == 1
 
 
-def test_the_map_covers_exactly_the_fifteen_offers() -> None:
+def test_the_map_covers_exactly_fifteen_audio_and_audiovisual_pairs() -> None:
     ids = sku_ids()
-    assert len(ids) == 15
-    assert all(sku.endswith("-audio") for sku in ids)
+    audio = {sku.removesuffix("-audio") for sku in ids if sku.endswith("-audio")}
+    audiovisual = {sku.removesuffix("-audiovisual") for sku in ids if sku.endswith("-audiovisual")}
+
+    assert len(ids) == 30
+    assert len(audio) == 15
+    assert audiovisual == audio
 
 
 # --- the command line ----------------------------------------------------------
