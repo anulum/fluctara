@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from tools.public_site_gate import SiteParser, validate, validate_landing
+from tools.public_site_gate import BYTE_BUDGETS, SiteParser, validate, validate_landing
 
 ROOT = Path(__file__).parents[2]
 SITE = ROOT / "docs/site"
@@ -125,6 +125,31 @@ def test_landing_keeps_accessibility_and_evidence_boundaries() -> None:
 
 def test_complete_public_site_passes_app_first_gate() -> None:
     assert validate(SITE) == []
+
+
+def test_main_stylesheet_contains_only_site_referenced_class_selectors() -> None:
+    css = (SITE / "css/main.css").read_text(encoding="utf-8")
+    css_without_comments = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    defined_classes = set(re.findall(r"(?<![\w-])\.([A-Za-z_][\w-]*)", css_without_comments))
+    html_classes: set[str] = set()
+    javascript = "\n".join(path.read_text(encoding="utf-8") for path in SITE.rglob("*.js"))
+    for path in SITE.rglob("*.html"):
+        html = path.read_text(encoding="utf-8")
+        html_classes.update(
+            token
+            for attribute in re.findall(r'\bclass\s*=\s*["\']([^"\']*)["\']', html)
+            for token in attribute.split()
+        )
+
+    unreferenced = sorted(
+        name
+        for name in defined_classes
+        if name not in html_classes
+        and not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", javascript)
+    )
+
+    assert unreferenced == []
+    assert len(css.encode("utf-8")) <= BYTE_BUDGETS["css/main.css"] == 40_000
 
 
 def test_complete_public_site_requires_dedicated_landing_stylesheet(tmp_path: Path) -> None:

@@ -138,12 +138,11 @@ ALLOWED_EXTERNAL_HOSTS = {
 }
 BYTE_BUDGETS = {
     "index.html": 45_000,
-    # Raised from 68,000 to fit the site field. Measured on 2026-08-29:
-    # 180 of the 304 classes this file defines are referenced by no HTML
-    # or JS on the site, about 29 KB of rules left over from the previous
-    # site. The ceiling is not what is tight; that is. Removing them is a
-    # change of its own and is not done here.
-    "css/main.css": 70_000,
+    # HYG-001 removed rules gated by 187 class names referenced by no site HTML
+    # class attribute or JS, plus orphaned theme overrides, keyframes, and token. Measured on
+    # 2026-09-01: 69,966 -> 35,356 bytes. Keep enough deliberate growth room
+    # without allowing the retired stylesheet to accumulate again.
+    "css/main.css": 40_000,
     "css/landing.css": 40_000,
     "css/topic.css": 20_000,
     # The preview player, lifted out of landing.css so an offer page can style
