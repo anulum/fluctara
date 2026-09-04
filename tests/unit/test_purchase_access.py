@@ -449,7 +449,8 @@ def test_capture_payer_accepts_matching_unverified_email(purchase: PurchaseHarne
     purchase.service.capture_payer(MERCHANT, event)
 
     row = purchase.db.query(CommercePurchaseAccessRecord).one()
-    assert row.payer_verified_at == event.occurred_at
+    assert row.payer_verified_at is not None
+    assert row.payer_verified_at.replace(tzinfo=UTC) == event.occurred_at
     assert row.email_ciphertext != "buyer@example.com"
 
 
