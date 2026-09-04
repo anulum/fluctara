@@ -5,13 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Sale terms and statutory rights notice tests
-"""That a draft cannot be published, and that what it promises matches the files.
+"""That unfinished legal pages cannot publish and released terms stay exact.
 
-The two pages the checkout depends on are drafts: they carry facts only the owner
-holds — the registered seller, the governing law — and a page that states a
-placeholder as though it were a fact is worse than an absent page, because a
-buyer reads it as a statement. These pin the holding mechanism and the parts of
-the text that are load-bearing rather than editorial.
+The owner supplied the seller facts and approved the self-release on 2026-09-04.
+These tests keep the unresolved-placeholder holding mechanism while pinning the
+released versions and the parts of the text that are load-bearing rather than
+editorial.
 """
 
 from __future__ import annotations
@@ -47,7 +46,7 @@ def text_of(page: object) -> str:
     return "\n".join(parts)
 
 
-# --- a draft must not reach the web ------------------------------------------
+# --- an unfinished page must not reach the web -------------------------------
 
 
 def test_both_pages_are_registered_and_no_longer_held() -> None:
@@ -173,11 +172,11 @@ def test_the_terms_do_not_claim_to_reduce_statutory_rights() -> None:
     assert "does not reduce a statutory" in body or "the law wins" in body
 
 
-def test_both_versions_are_declared_and_marked_as_drafts() -> None:
-    """A live control must never post a draft version, so make it visible."""
+def test_both_versions_are_declared_and_released() -> None:
+    """The checkout and rendered notices must bind the owner-approved release."""
 
-    assert TERMS_VERSION.endswith("-draft")
-    assert STATUTORY_RIGHTS_NOTICE_VERSION.endswith("-draft")
+    assert TERMS_VERSION == "2026-09-04"
+    assert STATUTORY_RIGHTS_NOTICE_VERSION == "2026-09-04"
     assert TERMS_VERSION in text_of(TERMS)
     assert STATUTORY_RIGHTS_NOTICE_VERSION in text_of(STATUTORY_RIGHTS)
 
