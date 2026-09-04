@@ -207,7 +207,9 @@ def test_verify_rejects_programme_set_drift(db: Session) -> None:
 
 def test_verify_rejects_programme_identity_drift(db: Session) -> None:
     units = _seed(db)
-    db.query(ProgrammeRecord).first().title = "Changed"
+    row = db.query(ProgrammeRecord).first()
+    assert row is not None
+    row.title = "Changed"
     db.commit()
     with pytest.raises(catalogue.CatalogueImportError, match="programme identity"):
         catalogue.verify_units(db, "fluctara", units)
@@ -220,6 +222,7 @@ def test_verify_rejects_inactive_version(db: Session) -> None:
         .filter(ProgrammeVersionStateRecord.state_revision == 2)
         .first()
     )
+    assert row is not None
     row.lifecycle = "withdrawn"
     db.commit()
     with pytest.raises(catalogue.CatalogueImportError, match="not active"):
@@ -237,6 +240,7 @@ def test_verify_rejects_asset_identity_drift(db: Session) -> None:
 def test_verify_rejects_asset_metadata_drift(db: Session) -> None:
     units = _seed(db)
     row = db.query(ProgrammeAssetRecord).first()
+    assert row is not None
     value = json.loads(row.asset_json)
     value["byte_length"] += 1
     row.asset_json = json.dumps(value)
@@ -256,6 +260,7 @@ def test_verify_rejects_sku_identity_drift(db: Session) -> None:
 def test_verify_rejects_sku_metadata_drift(db: Session) -> None:
     units = _seed(db)
     row = db.query(ProgrammeSkuRecord).first()
+    assert row is not None
     value = json.loads(row.sku_json)
     value["unit_amount_minor"] += 1
     row.sku_json = json.dumps(value)
