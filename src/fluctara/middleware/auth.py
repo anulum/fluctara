@@ -83,10 +83,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             (request.method, path) in _PUBLIC_PURCHASE_REQUESTS
             or (request.method == "POST" and path.startswith(_PUBLIC_PURCHASE_AUTHORIZATION_PREFIX))
             or (request.method == "GET" and path.startswith(_PUBLIC_PURCHASE_FILE_PREFIX))
-            or (
-                request.method == "GET"
-                and path.startswith(_PUBLIC_PURCHASE_ACCESS_LINK_PREFIX)
-            )
+            or (request.method == "GET" and path.startswith(_PUBLIC_PURCHASE_ACCESS_LINK_PREFIX))
             or (
                 request.method in {"GET", "POST"}
                 and (

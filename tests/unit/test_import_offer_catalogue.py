@@ -145,9 +145,9 @@ def _wrong_record_count(documents: list[dict[str, Any]]) -> None:
 
 def _multiple_versions(documents: list[dict[str, Any]]) -> None:
     programme_id = documents[1]["plans"][documents[0]["offers"][0]["slug"]]["template_id"]
-    next(
-        asset for asset in documents[2]["assets"] if asset["programme_id"] == programme_id
-    )["version"] = "other"
+    next(asset for asset in documents[2]["assets"] if asset["programme_id"] == programme_id)[
+        "version"
+    ] = "other"
 
 
 def _entitlement_mismatch(documents: list[dict[str, Any]]) -> None:

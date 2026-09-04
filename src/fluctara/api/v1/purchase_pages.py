@@ -174,7 +174,7 @@ def purchase_confirmation() -> HTMLResponse:
 
     return _page(
         "Payment confirmation",
-        "<h1>Thank you.</h1><div class=\"card\"><p>Polar is confirming the payment. "
+        '<h1>Thank you.</h1><div class="card"><p>Polar is confirming the payment. '
         "Fluctara will send the private access link to the purchase email after the "
         "signed payment event is verified.</p><p>The browser redirect alone never grants "
         "access. If the message does not arrive, check spam and contact support.</p></div>",
