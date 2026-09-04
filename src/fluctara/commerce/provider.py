@@ -52,6 +52,14 @@ class CommerceProviderError(RuntimeError):
 class CommerceProvider(Protocol):
     """Minimal provider boundary used by one-time fulfilment."""
 
+    @property
+    def environment(self) -> CheckoutEnvironment:
+        """Return the immutable provider environment."""
+
+    @property
+    def checkout_origin(self) -> str:
+        """Return the validated checkout origin for recovered records."""
+
     def create_checkout(
         self,
         *,
@@ -108,6 +116,18 @@ class PolarProvider:
         self._success_url = success_url
         self._return_url = return_url
         self._client = client
+
+    @property
+    def environment(self) -> CheckoutEnvironment:
+        """Return the immutable Polar organisation environment."""
+
+        return self._environment
+
+    @property
+    def checkout_origin(self) -> str:
+        """Return the HTTPS origin accepted for checkout-session redirects."""
+
+        return f"https://{self._endpoints.checkout_host}"
 
     def create_checkout(
         self,

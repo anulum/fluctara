@@ -30,6 +30,7 @@ from fluctara.contracts.purchase_access import PurchaseAsset
 
 KEY = b"protected-file-test-key-at-least-32-bytes"
 NOW = datetime(2026, 8, 31, tzinfo=UTC)
+ACCESS_END = NOW + timedelta(days=90)
 
 
 def _asset(contents: bytes) -> PurchaseAsset:
@@ -70,7 +71,9 @@ def _signed(payload: bytes) -> str:
 
 def test_authorization_opens_whole_and_partial_files_without_buffering(tmp_path: Path) -> None:
     delivery, asset, _ = _delivery(tmp_path)
-    authorization = delivery.authorize("merchant", "purchase", asset, now=NOW)
+    authorization = delivery.authorize(
+        "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
+    )
     assert authorization.expires_at == NOW + AUTHORIZATION_LIFETIME
     assert authorization.url.startswith("https://api.fluctara.test/downloads/")
 
@@ -90,9 +93,146 @@ def test_authorization_opens_whole_and_partial_files_without_buffering(tmp_path:
     assert b"".join(delivery.iter_bytes(open_ended)) == b"789"
 
 
+def test_authorization_is_clamped_to_access_window_and_refuses_expired_access(
+    tmp_path: Path,
+) -> None:
+    delivery, asset, _ = _delivery(tmp_path)
+    access_end = NOW + timedelta(minutes=15)
+
+    authorization = delivery.authorize(
+        "merchant",
+        "purchase",
+        asset,
+        now=NOW,
+        access_expires_at=access_end,
+    )
+
+    assert authorization.expires_at == access_end
+    with pytest.raises(ProtectedFileGone, match="access window"):
+        delivery.authorize(
+            "merchant",
+            "purchase",
+            asset,
+            now=access_end,
+            access_expires_at=access_end,
+        )
+
+
+def test_verified_unchanged_file_is_not_rehashed_and_mp4_keeps_its_extension(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    delivery, asset, _ = _delivery(tmp_path)
+    original_sha256 = hashlib.sha256
+    calls = 0
+
+    def counted_sha256(*args: object, **kwargs: object) -> object:
+        nonlocal calls
+        calls += 1
+        return original_sha256(*args, **kwargs)
+
+    monkeypatch.setattr(hashlib, "sha256", counted_sha256)
+    authorization = delivery.authorize(
+        "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
+    )
+    ticket = delivery.inspect(authorization.url.rsplit("/", 1)[1], now=NOW)
+    calls_before_open = calls
+
+    item = delivery.open(ticket, asset.model_copy(update={"media_type": "video/mp4"}), None)
+
+    assert calls == calls_before_open
+    assert item.filename == "session-flac.mp4"
+
+
+def test_same_length_mutation_invalidates_cached_integrity(tmp_path: Path) -> None:
+    delivery, asset, path = _delivery(tmp_path)
+    authorization = delivery.authorize(
+        "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
+    )
+    ticket = delivery.inspect(authorization.url.rsplit("/", 1)[1], now=NOW)
+    path.write_bytes(b"abcdefghij")
+
+    with pytest.raises(ProtectedFileUnavailable, match="digest"):
+        delivery.open(ticket, asset, None)
+
+
+def test_symlink_escape_and_non_regular_custody_are_refused(tmp_path: Path) -> None:
+    contents = b"immutable"
+    asset = _asset(contents)
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / asset.artifact_sha256).write_bytes(contents)
+    (root / asset.artifact_sha256[:2]).symlink_to(outside, target_is_directory=True)
+    delivery = ProtectedFileDelivery(
+        root=root,
+        token_key=KEY,
+        download_base_url="https://api.fluctara.test/downloads/",
+    )
+
+    with pytest.raises(ProtectedFileUnavailable, match="unavailable"):
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
+
+    escaped = root / asset.artifact_sha256[:2]
+    escaped.unlink()
+    escaped.mkdir()
+    (escaped / asset.artifact_sha256).mkdir()
+    with pytest.raises(ProtectedFileUnavailable, match="unavailable"):
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
+
+
+@pytest.mark.parametrize("failure", ["second_missing", "missing", "length", "changed"])
+def test_custody_changes_during_digest_verification_fail_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
+) -> None:
+    delivery, asset, path = _delivery(tmp_path)
+    original_identity = delivery._file_identity
+    calls = 0
+
+    def changing_identity(candidate: Path, digest: str) -> tuple[int, int, int, int, int, str]:
+        nonlocal calls
+        calls += 1
+        if calls == 2 and failure == "second_missing":
+            candidate.unlink()
+        if calls == 2 and failure == "length":
+            candidate.write_bytes(b"short")
+        if calls == 3 and failure == "missing":
+            candidate.unlink()
+        if calls == 3 and failure == "changed":
+            candidate.write_bytes(path.read_bytes())
+        return original_identity(candidate, digest)
+
+    monkeypatch.setattr(delivery, "_file_identity", changing_identity)
+    message = "length" if failure == "length" else "changed|unavailable"
+    with pytest.raises(ProtectedFileUnavailable, match=message):
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
+
+
+def test_integrity_cache_evicts_oldest_verified_file(tmp_path: Path) -> None:
+    delivery = ProtectedFileDelivery(
+        root=tmp_path,
+        token_key=KEY,
+        download_base_url="https://api.fluctara.test/downloads/",
+    )
+    for index in range(257):
+        contents = index.to_bytes(2, "big")
+        asset = _asset(contents).model_copy(update={"asset_id": f"asset-{index}"})
+        path = tmp_path / asset.artifact_sha256[:2] / asset.artifact_sha256
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(contents)
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
+
+    assert len(delivery._integrity_cache) == 256
+
+
 def test_ticket_authentication_expiry_and_asset_binding_fail_closed(tmp_path: Path) -> None:
     delivery, asset, _ = _delivery(tmp_path)
-    authorization = delivery.authorize("merchant", "purchase", asset, now=NOW)
+    authorization = delivery.authorize(
+        "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
+    )
     token = authorization.url.rsplit("/", 1)[1]
 
     with pytest.raises(ProtectedFileNotFound, match="not found"):
@@ -225,7 +365,9 @@ def test_authenticated_malformed_ticket_payload_is_still_refused(
 )
 def test_invalid_ranges_are_refused(tmp_path: Path, value: str, message: str) -> None:
     delivery, asset, _ = _delivery(tmp_path)
-    token = delivery.authorize("merchant", "purchase", asset, now=NOW).url.rsplit("/", 1)[1]
+    token = delivery.authorize(
+        "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
+    ).url.rsplit("/", 1)[1]
     ticket = delivery.inspect(token, now=NOW)
     with pytest.raises(ProtectedFileRangeError, match=message):
         delivery.open(ticket, asset, value)
@@ -237,18 +379,20 @@ def test_custody_absence_length_digest_and_midstream_truncation_are_refused(
     delivery, asset, path = _delivery(tmp_path)
     path.unlink()
     with pytest.raises(ProtectedFileUnavailable, match="unavailable"):
-        delivery.authorize("merchant", "purchase", asset, now=NOW)
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
 
     path.write_bytes(b"short")
     with pytest.raises(ProtectedFileUnavailable, match="length"):
-        delivery.authorize("merchant", "purchase", asset, now=NOW)
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
 
     path.write_bytes(b"abcdefghij")
     with pytest.raises(ProtectedFileUnavailable, match="digest"):
-        delivery.authorize("merchant", "purchase", asset, now=NOW)
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
 
     path.write_bytes(b"0123456789")
-    token = delivery.authorize("merchant", "purchase", asset, now=NOW).url.rsplit("/", 1)[1]
+    token = delivery.authorize(
+        "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
+    ).url.rsplit("/", 1)[1]
     item = delivery.open(delivery.inspect(token, now=NOW), asset, None)
     path.write_bytes(b"")
     with pytest.raises(ProtectedFileUnavailable, match="ended before"):
@@ -283,7 +427,9 @@ def test_constructor_rejects_unsafe_inputs_and_accepts_local_http(tmp_path: Path
     path = tmp_path / asset.artifact_sha256[:2] / asset.artifact_sha256
     path.parent.mkdir()
     path.write_bytes(b"x")
-    token = delivery.authorize("merchant", "purchase", asset, now=NOW).url.rsplit("/", 1)[1]
+    token = delivery.authorize(
+        "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
+    ).url.rsplit("/", 1)[1]
     ticket = delivery.inspect(token, now=NOW.replace(tzinfo=None))
     unknown = asset.model_copy(update={"media_type": "application/octet-stream"})
     assert delivery.open(ticket, unknown, None).filename.endswith(".bin")

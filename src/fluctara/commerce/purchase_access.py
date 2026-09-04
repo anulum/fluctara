@@ -21,18 +21,21 @@ from urllib.parse import urlparse
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from fluctara.commerce.object_storage import PrivateObjectDelivery
+from fluctara.commerce.object_storage import ObjectStorageError, PrivateObjectDelivery
 from fluctara.commerce.protected_file_delivery import (
     ProtectedFileDelivery,
+    ProtectedFileError,
     ProtectedFileGone,
     ProtectedFileNotFound,
     ProtectedFileRangeError,
     ProtectedFileSlice,
     ProtectedFileUnavailable,
 )
+from fluctara.commerce.purchase_policy import has_current_contract, purchase_access_ends
 from fluctara.commerce.store import CommerceStore, CommerceTransitionError
 from fluctara.contracts.checkout import ProviderEvent
 from fluctara.contracts.commerce import (
@@ -84,6 +87,10 @@ class PurchaseAccessConflict(PurchaseAccessError):
 
 class PurchaseAccessGone(PurchaseAccessError):
     """A once-valid passwordless access path has expired or been revoked."""
+
+
+class PurchaseAccessWindowExpired(PurchaseAccessGone):
+    """The purchase's absolute download window has ended."""
 
 
 class PurchaseAccessUnavailable(PurchaseAccessError):
@@ -183,6 +190,8 @@ class PurchaseAccessService:
     ) -> str:
         """Persist encrypted guest custody before contacting the checkout provider."""
 
+        if not has_current_contract(request):
+            raise CommerceTransitionError("purchase contract versions are not current")
         if created.order.purchaser_user_id is not None or created.claim_token is None:
             raise CommerceTransitionError("passwordless purchase requires an unbound guest order")
         purchase_id = (
@@ -267,17 +276,21 @@ class PurchaseAccessService:
         """Match and encrypt the signed-event payer before PII-minimised journaling."""
 
         row = self._order_purchase(merchant_id, event.order_id)
-        if row is None:
+        if row is None or event.event_type != "order.paid":
             return
         if not event.customer_email:
             raise CommerceTransitionError("paid purchase has no payer email")
-        if not hmac.compare_digest(row.email_digest, self._email_digest(event.customer_email)):
-            raise CommerceTransitionError("provider payer email does not match checkout custody")
-        if row.payer_verified_at is None:
-            row.email_ciphertext = self._seal(event.customer_email)
-            row.payer_verified_at = event.occurred_at
-            row.updated_at = self._utcnow()
-            self._commit("payer identity custody conflicts")
+        payer_digest = self._email_digest(event.customer_email)
+        if row.payer_verified_at is not None:
+            established = row.payer_email_digest or row.email_digest
+            if not hmac.compare_digest(established, payer_digest):
+                raise CommerceTransitionError("provider payer email changed after verification")
+            return
+        row.payer_email_digest = payer_digest
+        row.email_ciphertext = self._seal(event.customer_email)
+        row.payer_verified_at = self._utc(event.occurred_at)
+        row.updated_at = self._utcnow()
+        self._commit("payer identity custody conflicts")
 
     def activate_paid(self, merchant_id: str, event: ProviderEvent) -> None:
         """Activate one paid guest purchase and queue its replay-stable access link."""
@@ -290,16 +303,24 @@ class PurchaseAccessService:
         entitlement = self._entitlement(merchant_id, event.order_id)
         if entitlement.state not in {EntitlementState.PENDING_CLAIM, EntitlementState.ACTIVE}:
             raise CommerceTransitionError("paid purchase entitlement is not active")
-        if row.state in {PurchaseAccessState.REFUNDED, PurchaseAccessState.REVOKED}:
-            raise CommerceTransitionError("revoked purchase cannot be reactivated")
+        if row.state in {
+            PurchaseAccessState.EXPIRED,
+            PurchaseAccessState.REFUNDED,
+            PurchaseAccessState.REVOKED,
+        }:
+            raise CommerceTransitionError("inactive purchase cannot be reactivated")
         now = self._utcnow()
+        row.activated_at = row.activated_at or self._utc(event.occurred_at)
+        access_ends = purchase_access_ends(row.activated_at)
+        if access_ends <= now:
+            self._expire(row, now)
+            return
         if row.state != PurchaseAccessState.ACTIVE or row.access_token_digest is None:
             row.state = PurchaseAccessState.ACTIVE
             row.access_generation += 1
             token = self._access_token(row)
             row.access_token_digest = self._token_digest(token)
-            row.access_expires_at = now + ACCESS_LIFETIME
-            row.activated_at = row.activated_at or now
+            row.access_expires_at = min(now + ACCESS_LIFETIME, access_ends)
             row.updated_at = now
             self._commit("purchase activation conflicts")
         self._queue_access(row)
@@ -310,31 +331,41 @@ class PurchaseAccessService:
         row = self._order_purchase(merchant_id, event.order_id)
         if row is None:
             return
-        row.state = PurchaseAccessState.REFUNDED
-        row.access_token_digest = None
-        row.access_expires_at = None
-        row.session_token_digest = None
-        row.session_expires_at = None
-        row.updated_at = self._utcnow()
+        self._clear_access(row, PurchaseAccessState.REFUNDED, self._utcnow())
         self._commit("purchase refund revocation conflicts")
 
     def recover(self, merchant_id: str, email: str) -> PurchaseRecoveryAccepted:
         """Reissue active links without revealing whether the email has a purchase."""
 
         now = self._utcnow()
+        email_digest = self._email_digest(email)
         with self._db.no_autoflush:
             rows = (
                 self._db.query(CommercePurchaseAccessRecord)
                 .filter(
                     CommercePurchaseAccessRecord.merchant_id == merchant_id,
-                    CommercePurchaseAccessRecord.email_digest == self._email_digest(email),
+                    or_(
+                        CommercePurchaseAccessRecord.payer_email_digest == email_digest,
+                        and_(
+                            CommercePurchaseAccessRecord.payer_email_digest.is_(None),
+                            CommercePurchaseAccessRecord.email_digest == email_digest,
+                        ),
+                    ),
                     CommercePurchaseAccessRecord.state == PurchaseAccessState.ACTIVE,
                 )
                 .order_by(CommercePurchaseAccessRecord.created_at)
                 .all()
             )
         queued: list[CommercePurchaseAccessRecord] = []
+        expired = False
         for row in rows:
+            if row.activated_at is None:
+                self._clear_access(row, PurchaseAccessState.REVOKED, now)
+                expired = True
+                continue
+            if self._expire_if_needed(row, now):
+                expired = True
+                continue
             started = (
                 None
                 if row.recovery_window_started_at is None
@@ -349,10 +380,13 @@ class PurchaseAccessService:
             row.access_generation += 1
             token = self._access_token(row)
             row.access_token_digest = self._token_digest(token)
-            row.access_expires_at = now + ACCESS_LIFETIME
+            row.access_expires_at = min(
+                now + ACCESS_LIFETIME,
+                purchase_access_ends(row.activated_at),
+            )
             row.updated_at = now
             queued.append(row)
-        if queued:
+        if queued or expired:
             self._commit("purchase recovery conflicts")
             for row in queued:
                 self._queue_access(row)
@@ -363,8 +397,7 @@ class PurchaseAccessService:
 
         row = self._row_by_token(merchant_id, "access_token_digest", token)
         now = self._utcnow()
-        if row.state != PurchaseAccessState.ACTIVE:
-            raise PurchaseAccessGone("purchase access is no longer active")
+        access_ends = self._require_live_access(row, now)
         if row.access_expires_at is None or self._utc(row.access_expires_at) <= now:
             raise PurchaseAccessGone("purchase access link has expired")
         row.access_token_digest = None
@@ -372,7 +405,7 @@ class PurchaseAccessService:
         row.session_generation += 1
         session_token = self._session_token(row)
         row.session_token_digest = self._token_digest(session_token)
-        row.session_expires_at = now + SESSION_LIFETIME
+        row.session_expires_at = min(now + SESSION_LIFETIME, access_ends)
         row.updated_at = now
         self._commit("purchase access exchange conflicts")
         return self._session(row, session_token)
@@ -389,28 +422,40 @@ class PurchaseAccessService:
         """Verify purchase, entitlement, object metadata, and issue a bounded GET."""
 
         row = self._active_session_row(merchant_id, session_token)
+        now = self._utcnow()
+        access_ends = self._require_live_access(row, now)
         asset = next((item for item in self._assets(row) if item.asset_id == asset_id), None)
         if asset is None:
             raise PurchaseAccessNotFound("purchased asset not found")
-        if self._files is not None:
-            authorization = self._files.authorize(
-                merchant_id,
-                row.purchase_id,
-                asset,
-                now=self._utcnow(),
-            )
-            return PurchaseDownloadAuthorization(
-                asset=asset,
-                download_url=authorization.url,
-                expires_at=authorization.expires_at,
-            )
-        elif self._objects is not None:
-            object_authorization = self._objects.authorize(asset, now=self._utcnow())
-            return PurchaseDownloadAuthorization(
-                asset=asset,
-                download_url=object_authorization.url,
-                expires_at=object_authorization.expires_at,
-            )
+        try:
+            if self._files is not None:
+                authorization = self._files.authorize(
+                    merchant_id,
+                    row.purchase_id,
+                    asset,
+                    now=now,
+                    access_expires_at=access_ends,
+                )
+                return PurchaseDownloadAuthorization(
+                    asset=asset,
+                    download_url=authorization.url,
+                    expires_at=authorization.expires_at,
+                )
+            if self._objects is not None:
+                object_authorization = self._objects.authorize(
+                    asset,
+                    now=now,
+                    access_expires_at=access_ends,
+                )
+                return PurchaseDownloadAuthorization(
+                    asset=asset,
+                    download_url=object_authorization.url,
+                    expires_at=object_authorization.expires_at,
+                )
+        except ProtectedFileGone as exc:
+            raise PurchaseAccessGone(str(exc)) from exc
+        except (ProtectedFileError, ObjectStorageError) as exc:
+            raise PurchaseAccessUnavailable(str(exc)) from exc
         raise PurchaseAccessUnavailable("private purchase delivery is not configured")
 
     def open_file_download(
@@ -428,8 +473,7 @@ class PurchaseAccessService:
             if ticket.merchant_id != merchant_id:
                 raise ProtectedFileNotFound("protected file ticket not found")
             row = self._required_purchase(merchant_id, ticket.purchase_id)
-            if row.state != PurchaseAccessState.ACTIVE:
-                raise PurchaseAccessGone("purchase access is no longer active")
+            self._require_live_access(row, self._utcnow())
             entitlement = self._entitlement(merchant_id, row.order_id)
             if entitlement.state not in {
                 EntitlementState.PENDING_CLAIM,
@@ -484,8 +528,7 @@ class PurchaseAccessService:
     ) -> CommercePurchaseAccessRecord:
         row = self._row_by_token(merchant_id, "session_token_digest", session_token)
         now = self._utcnow()
-        if row.state != PurchaseAccessState.ACTIVE:
-            raise PurchaseAccessGone("purchase access is no longer active")
+        self._require_live_access(row, now)
         if row.session_expires_at is None or self._utc(row.session_expires_at) <= now:
             raise PurchaseAccessGone("purchase session has expired")
         entitlement = self._entitlement(merchant_id, row.order_id)
@@ -653,6 +696,41 @@ class PurchaseAccessService:
 
     def _email_digest(self, email: str) -> str:
         return hmac.new(self._key, b"email\0" + email.encode(), hashlib.sha256).hexdigest()
+
+    def _require_live_access(self, row: CommercePurchaseAccessRecord, now: datetime) -> datetime:
+        if row.state != PurchaseAccessState.ACTIVE:
+            raise PurchaseAccessGone("purchase access is no longer active")
+        if row.activated_at is None:
+            self._clear_access(row, PurchaseAccessState.REVOKED, now)
+            self._commit("purchase access without activation timestamp")
+            raise PurchaseAccessUnavailable("purchase activation timestamp is unavailable")
+        if self._expire_if_needed(row, now):
+            self._commit("purchase access expiry conflicts")
+            raise PurchaseAccessWindowExpired("purchase access window has expired")
+        return purchase_access_ends(row.activated_at)
+
+    def _expire_if_needed(self, row: CommercePurchaseAccessRecord, now: datetime) -> bool:
+        if row.activated_at is None or purchase_access_ends(row.activated_at) > now:
+            return False
+        self._clear_access(row, PurchaseAccessState.EXPIRED, now)
+        return True
+
+    @staticmethod
+    def _clear_access(
+        row: CommercePurchaseAccessRecord,
+        state: PurchaseAccessState,
+        now: datetime,
+    ) -> None:
+        row.state = state
+        row.access_token_digest = None
+        row.access_expires_at = None
+        row.session_token_digest = None
+        row.session_expires_at = None
+        row.updated_at = now
+
+    def _expire(self, row: CommercePurchaseAccessRecord, now: datetime) -> None:
+        self._clear_access(row, PurchaseAccessState.EXPIRED, now)
+        self._commit("purchase access expiry conflicts")
 
     @staticmethod
     def _token_digest(token: str) -> str:

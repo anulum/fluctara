@@ -209,7 +209,7 @@ class CommerceFulfilment:
                 raise CommerceConflictError("checkout identity already exists") from exc
             self._store.apply_payment_event(
                 merchant_id,
-                "provider:polar:sandbox",
+                f"provider:polar:{self._provider.environment}",
                 order.order_id,
                 attempt_id,
                 PaymentEventApply(
@@ -351,7 +351,7 @@ class CommerceFulfilment:
             sequence = max(2, int(event.occurred_at.timestamp() * 1_000_000))
             view = self._store.apply_payment_event(
                 row.merchant_id,
-                "provider:polar:sandbox",
+                f"provider:polar:{self._provider.environment}",
                 event.order_id,
                 event.attempt_id,
                 PaymentEventApply(
@@ -479,7 +479,7 @@ class CommerceFulfilment:
             attempt_id=event.attempt_id,
             provider_checkout_id=event.provider_checkout_id,
             provider_product_id=event.provider_product_id,
-            redirect_url="https://sandbox.polar.sh/",
+            redirect_url=f"{self._provider.checkout_origin}/",
             state=CheckoutState.SUCCEEDED,
             expires_at=event.occurred_at,
             created_at=now,

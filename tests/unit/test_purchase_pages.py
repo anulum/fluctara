@@ -21,6 +21,7 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessGone,
     PurchaseAccessNotFound,
     PurchaseAccessUnavailable,
+    PurchaseAccessWindowExpired,
 )
 from fluctara.contracts.purchase_access import (
     PurchaseAsset,
@@ -161,6 +162,18 @@ def test_access_errors_are_bounded_html(
     assert response.status_code == status
     assert message in response.text
     assert str(error) not in response.text
+
+
+def test_expired_purchase_window_does_not_offer_a_free_reissue() -> None:
+    response = _client(StubAccess(PurchaseAccessWindowExpired("window has expired"))).get(
+        f"/api/v1/public-purchases/access-link/{TOKEN}",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 410
+    assert "ninety-day download window has ended" in response.text
+    assert "Purchase the programme again" in response.text
+    assert "free reissue" not in response.text
 
 
 def test_missing_or_short_vault_cookie_is_not_forwarded() -> None:

@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import cast
 from urllib.parse import parse_qs, urlparse
@@ -93,7 +93,12 @@ def settings(endpoint: str) -> ObjectStorageSettings:
 def test_private_object_delivery_uses_real_signed_head_and_bounded_get() -> None:
     with object_origin() as endpoint:
         delivery = PrivateObjectDelivery(settings(endpoint))
-        issued = delivery.authorize(ASSET, now=datetime(2026, 8, 26, 16, tzinfo=UTC))
+        now = datetime(2026, 8, 26, 16, tzinfo=UTC)
+        issued = delivery.authorize(
+            ASSET,
+            now=now,
+            access_expires_at=now + timedelta(days=90),
+        )
 
     parsed = urlparse(issued.url)
     query = parse_qs(parsed.query)
@@ -105,32 +110,64 @@ def test_private_object_delivery_uses_real_signed_head_and_bounded_get() -> None
     assert issued.expires_at == datetime(2026, 8, 26, 16, 5, tzinfo=UTC)
 
 
+def test_private_object_authorization_cannot_outlive_purchase_access() -> None:
+    with object_origin() as endpoint:
+        delivery = PrivateObjectDelivery(settings(endpoint))
+        now = datetime(2026, 8, 26, 16, tzinfo=UTC)
+        issued = delivery.authorize(
+            ASSET,
+            now=now,
+            access_expires_at=now + timedelta(seconds=45),
+        )
+
+    assert parse_qs(urlparse(issued.url).query)["X-Amz-Expires"] == ["45"]
+    assert issued.expires_at == now + timedelta(seconds=45)
+
+    with (
+        object_origin() as endpoint,
+        pytest.raises(ObjectStorageUnavailable, match="access window"),
+    ):
+        PrivateObjectDelivery(settings(endpoint)).authorize(
+            ASSET,
+            now=now,
+            access_expires_at=now,
+        )
+
+
 def test_private_object_delivery_rejects_digest_drift() -> None:
     with object_origin() as endpoint:
         _ObjectHandler.digest = "b" * 64
         with pytest.raises(ObjectStorageIntegrityError, match="does not match"):
-            PrivateObjectDelivery(settings(endpoint)).authorize(ASSET)
+            PrivateObjectDelivery(settings(endpoint)).authorize(
+                ASSET, access_expires_at=datetime.now(UTC) + timedelta(days=90)
+            )
 
 
 def test_private_object_delivery_rejects_length_drift() -> None:
     with object_origin() as endpoint:
         _ObjectHandler.length = 1025
         with pytest.raises(ObjectStorageIntegrityError, match="does not match"):
-            PrivateObjectDelivery(settings(endpoint)).authorize(ASSET)
+            PrivateObjectDelivery(settings(endpoint)).authorize(
+                ASSET, access_expires_at=datetime.now(UTC) + timedelta(days=90)
+            )
 
 
 def test_private_object_delivery_rejects_media_type_drift() -> None:
     with object_origin() as endpoint:
         _ObjectHandler.media_type = "application/octet-stream"
         with pytest.raises(ObjectStorageIntegrityError, match="does not match"):
-            PrivateObjectDelivery(settings(endpoint)).authorize(ASSET)
+            PrivateObjectDelivery(settings(endpoint)).authorize(
+                ASSET, access_expires_at=datetime.now(UTC) + timedelta(days=90)
+            )
 
 
 def test_private_object_delivery_maps_real_origin_failure_to_unavailable() -> None:
     with object_origin() as endpoint:
         _ObjectHandler.status = 503
         with pytest.raises(ObjectStorageUnavailable, match="metadata is unavailable"):
-            PrivateObjectDelivery(settings(endpoint)).authorize(ASSET)
+            PrivateObjectDelivery(settings(endpoint)).authorize(
+                ASSET, access_expires_at=datetime.now(UTC) + timedelta(days=90)
+            )
 
 
 def test_object_key_rejects_non_sha256_identity() -> None:

@@ -20,6 +20,8 @@ def _make_app(
     max_requests: int = 5,
     global_max_requests: int | None = None,
     prefix: str | tuple[str, ...] | None = None,
+    exact_paths: frozenset[str] | None = None,
+    methods: frozenset[str] | None = None,
     trusted_proxies: frozenset[str] | None = None,
 ) -> FastAPI:
     app = FastAPI()
@@ -29,6 +31,8 @@ def _make_app(
         global_requests_per_window=global_max_requests,
         window_seconds=60,
         path_prefix=prefix,
+        exact_paths=exact_paths,
+        methods=methods,
         trusted_proxies=trusted_proxies,
     )
 
@@ -42,6 +46,10 @@ def _make_app(
 
     @app.get("/free")
     async def free_route() -> Any:
+        return {"ok": True}
+
+    @app.post("/test")
+    async def post_test_route() -> dict[str, bool]:
         return {"ok": True}
 
     return app
@@ -132,6 +140,21 @@ def test_tuple_prefix_shares_one_budget_across_prefixes() -> None:
     assert client.get("/other").status_code == 429
     # A path outside every listed prefix is never throttled.
     assert client.get("/free").status_code == 200
+
+
+def test_exact_paths_do_not_throttle_descendants_or_other_methods() -> None:
+    client = TestClient(
+        _make_app(
+            max_requests=1,
+            exact_paths=frozenset({"/test"}),
+            methods=frozenset({"POST"}),
+        )
+    )
+
+    assert client.get("/test").status_code == 200
+    assert client.post("/test").status_code == 200
+    assert client.post("/test").status_code == 429
+    assert client.get("/other").status_code == 200
 
 
 def test_ignores_xff_from_untrusted_client() -> None:

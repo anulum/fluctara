@@ -121,10 +121,18 @@ class PrivateObjectDelivery:
         )
 
     def authorize(
-        self, asset: PurchaseAsset, *, now: datetime | None = None
+        self,
+        asset: PurchaseAsset,
+        *,
+        access_expires_at: datetime,
+        now: datetime | None = None,
     ) -> ObjectAuthorization:
-        """Verify exact metadata and sign a short-lived GET for ``asset``."""
+        """Verify metadata and sign a GET that cannot outlive purchase access."""
 
+        issued_at = _utc(now or datetime.now(UTC))
+        remaining_seconds = int((_utc(access_expires_at) - issued_at).total_seconds())
+        if remaining_seconds <= 0:
+            raise ObjectStorageUnavailable("purchase access window has expired")
         key = self.object_key(asset.artifact_sha256)
         try:
             metadata = self._client.head_object(Bucket=self._settings.bucket, Key=key)
@@ -139,6 +147,10 @@ class PrivateObjectDelivery:
             or stored_type != asset.media_type
         ):
             raise ObjectStorageIntegrityError("private object metadata does not match the asset")
+        authorization_seconds = min(
+            self._settings.authorization_seconds,
+            remaining_seconds,
+        )
         url = self._client.generate_presigned_url(
             "get_object",
             Params={
@@ -147,13 +159,12 @@ class PrivateObjectDelivery:
                 "ResponseContentDisposition": f'attachment; filename="{asset.asset_id}"',
                 "ResponseContentType": asset.media_type,
             },
-            ExpiresIn=self._settings.authorization_seconds,
+            ExpiresIn=authorization_seconds,
             HttpMethod="GET",
         )
-        issued_at = _utc(now or datetime.now(UTC))
         return ObjectAuthorization(
             url=url,
-            expires_at=issued_at + timedelta(seconds=self._settings.authorization_seconds),
+            expires_at=issued_at + timedelta(seconds=authorization_seconds),
         )
 
     def object_key(self, digest: str) -> str:

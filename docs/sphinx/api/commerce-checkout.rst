@@ -64,9 +64,9 @@ Provider route:
 Operator routes:
 
 * ``GET /api/v1/order-checkout/operations/events`` lists PII-minimised journal
-projections, never raw payloads, customer fields, secrets, or signed URLs.
+  projections, never raw payloads, customer fields, secrets, or signed URLs.
 * ``POST /api/v1/order-checkout/operations/recover`` retries due deliveries and
-reconciles dead letters from the selected environment's Orders API.
+  reconciles dead letters from the selected environment's Orders API.
 
 Event and Receipt Custody
 -------------------------

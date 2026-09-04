@@ -71,6 +71,18 @@ _AUTH_RATE_LIMIT_PATHS = (
     "/api/v1/auth/passkeys/authentication",
     "/api/v1/auth/passkeys/registration",
 )
+_PURCHASE_INITIATION_PATHS = frozenset(
+    {
+        "/api/v1/public-purchases",
+        "/api/v1/public-purchases/checkout",
+        "/api/v1/public-purchases/recovery",
+    }
+)
+_PURCHASE_DELIVERY_PATHS = (
+    "/api/v1/public-purchases/access/assets/",
+    "/api/v1/public-purchases/vault/assets/",
+    "/api/v1/public-purchases/downloads/",
+)
 
 
 class _AuthSecretProxy:
@@ -224,6 +236,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # Review helpful-vote throttle: generous enough for any legitimate reader
     # (30 votes/min/IP), tight enough to make bulk vote-stuffing impractical.
     vote_rate_limit_default = 1000 if dev_mode else 30
+    purchase_rate_limit_default = 1000 if dev_mode else 10
+    purchase_global_rate_limit_default = 10000 if dev_mode else 100
+    purchase_delivery_rate_limit_default = 1000 if dev_mode else 60
+    purchase_delivery_global_rate_limit_default = 10000 if dev_mode else 600
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
     app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
@@ -248,6 +264,35 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS", auth_rate_window_default
         ),
         path_prefix=_AUTH_RATE_LIMIT_PATHS,
+        trusted_proxies=cfg.trusted_proxies,
+    )
+    app.add_middleware(
+        RateLimiterMiddleware,
+        requests_per_window=_int_env(
+            "FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS", purchase_rate_limit_default
+        ),
+        global_requests_per_window=_int_env(
+            "FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS",
+            purchase_global_rate_limit_default,
+        ),
+        window_seconds=_int_env("FLUCTARA_PURCHASE_RATE_LIMIT_WINDOW_SECONDS", 300),
+        exact_paths=_PURCHASE_INITIATION_PATHS,
+        methods=frozenset({"POST"}),
+        trusted_proxies=cfg.trusted_proxies,
+    )
+    app.add_middleware(
+        RateLimiterMiddleware,
+        requests_per_window=_int_env(
+            "FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS",
+            purchase_delivery_rate_limit_default,
+        ),
+        global_requests_per_window=_int_env(
+            "FLUCTARA_PURCHASE_DELIVERY_GLOBAL_RATE_LIMIT_REQUESTS",
+            purchase_delivery_global_rate_limit_default,
+        ),
+        window_seconds=_int_env("FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_WINDOW_SECONDS", 60),
+        path_prefix=_PURCHASE_DELIVERY_PATHS,
+        methods=frozenset({"GET", "POST"}),
         trusted_proxies=cfg.trusted_proxies,
     )
     app.add_middleware(

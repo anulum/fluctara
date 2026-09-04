@@ -14,6 +14,9 @@ import hashlib
 import hmac
 import json
 import re
+import stat
+import threading
+from collections import OrderedDict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -26,6 +29,9 @@ AUTHORIZATION_LIFETIME = timedelta(hours=2)
 CHUNK_SIZE = 256 * 1024
 _RANGE_PATTERN = re.compile(r"^bytes=(\d*)-(\d*)$")
 _TOKEN_VERSION = 1
+_INTEGRITY_CACHE_SIZE = 256
+_INTEGRITY_LOCK_COUNT = 32
+_FileIdentity = tuple[int, int, int, int, int, str]
 
 
 class ProtectedFileError(RuntimeError):
@@ -111,6 +117,9 @@ class ProtectedFileDelivery:
         self._root = resolved
         self._key = token_key
         self._base_url = download_base_url
+        self._integrity_cache: OrderedDict[_FileIdentity, None] = OrderedDict()
+        self._integrity_cache_lock = threading.Lock()
+        self._integrity_locks = tuple(threading.Lock() for _ in range(_INTEGRITY_LOCK_COUNT))
 
     def authorize(
         self,
@@ -119,17 +128,24 @@ class ProtectedFileDelivery:
         asset: PurchaseAsset,
         *,
         now: datetime,
+        access_expires_at: datetime,
     ) -> FileAuthorization:
-        """Verify current custody and issue a two-hour signed bearer URL."""
+        """Verify current custody and issue a bearer within the purchase window."""
 
-        self._verified_path(asset)
         issued_at = self._utc(now)
+        expires_at = min(
+            issued_at + AUTHORIZATION_LIFETIME,
+            self._utc(access_expires_at),
+        )
+        if expires_at <= issued_at:
+            raise ProtectedFileGone("purchase access window has expired")
+        self._verified_path(asset)
         ticket = FileTicket(
             merchant_id=merchant_id,
             purchase_id=purchase_id,
             asset_id=asset.asset_id,
             artifact_sha256=asset.artifact_sha256,
-            expires_at=issued_at + AUTHORIZATION_LIFETIME,
+            expires_at=expires_at,
         )
         token = self._encode(ticket)
         return FileAuthorization(url=f"{self._base_url}{token}", expires_at=ticket.expires_at)
@@ -217,17 +233,69 @@ class ProtectedFileDelivery:
 
     def _verified_path(self, asset: PurchaseAsset) -> Path:
         path = (self._root / asset.artifact_sha256[:2] / asset.artifact_sha256).resolve()
-        if not path.is_relative_to(self._root) or not path.is_file():
+        if not path.is_relative_to(self._root):
             raise ProtectedFileUnavailable("catalogued protected file is unavailable")
-        if path.stat().st_size != asset.byte_length:
+        try:
+            identity = self._file_identity(path, asset.artifact_sha256)
+        except OSError as exc:
+            raise ProtectedFileUnavailable("catalogued protected file is unavailable") from exc
+        if identity[2] != asset.byte_length:
             raise ProtectedFileUnavailable("protected file length does not match the catalogue")
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(CHUNK_SIZE), b""):
-                digest.update(chunk)
-        if not hmac.compare_digest(digest.hexdigest(), asset.artifact_sha256):
-            raise ProtectedFileUnavailable("protected file digest does not match the catalogue")
+        lock = self._integrity_locks[hash(path) % len(self._integrity_locks)]
+        with lock:
+            try:
+                identity = self._file_identity(path, asset.artifact_sha256)
+            except OSError as exc:
+                raise ProtectedFileUnavailable("catalogued protected file is unavailable") from exc
+            if identity[2] != asset.byte_length:
+                raise ProtectedFileUnavailable("protected file length does not match the catalogue")
+            if not self._integrity_cached(identity):
+                digest = hashlib.sha256()
+                try:
+                    with path.open("rb") as handle:
+                        for chunk in iter(lambda: handle.read(CHUNK_SIZE), b""):
+                            digest.update(chunk)
+                    verified_identity = self._file_identity(path, asset.artifact_sha256)
+                except OSError as exc:
+                    raise ProtectedFileUnavailable(
+                        "catalogued protected file is unavailable"
+                    ) from exc
+                if identity != verified_identity:
+                    raise ProtectedFileUnavailable("protected file changed during verification")
+                if not hmac.compare_digest(digest.hexdigest(), asset.artifact_sha256):
+                    raise ProtectedFileUnavailable(
+                        "protected file digest does not match the catalogue"
+                    )
+                self._remember_integrity(identity)
         return path
+
+    @staticmethod
+    def _file_identity(path: Path, expected_digest: str) -> _FileIdentity:
+        file_stat = path.stat()
+        if not stat.S_ISREG(file_stat.st_mode):
+            raise OSError("protected path is not a regular file")
+        return (
+            file_stat.st_dev,
+            file_stat.st_ino,
+            file_stat.st_size,
+            file_stat.st_mtime_ns,
+            file_stat.st_ctime_ns,
+            expected_digest,
+        )
+
+    def _integrity_cached(self, identity: _FileIdentity) -> bool:
+        with self._integrity_cache_lock:
+            if identity not in self._integrity_cache:
+                return False
+            self._integrity_cache.move_to_end(identity)
+            return True
+
+    def _remember_integrity(self, identity: _FileIdentity) -> None:
+        with self._integrity_cache_lock:
+            self._integrity_cache[identity] = None
+            self._integrity_cache.move_to_end(identity)
+            while len(self._integrity_cache) > _INTEGRITY_CACHE_SIZE:
+                self._integrity_cache.popitem(last=False)
 
     def _encode(self, ticket: FileTicket) -> str:
         payload = json.dumps(
@@ -280,6 +348,7 @@ class ProtectedFileDelivery:
             "audio/flac": ".flac",
             "audio/mpeg": ".mp3",
             "audio/wav": ".wav",
+            "video/mp4": ".mp4",
         }.get(media_type, ".bin")
 
     @staticmethod

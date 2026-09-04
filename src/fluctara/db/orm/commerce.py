@@ -263,6 +263,7 @@ class CommercePurchaseAccessRecord(Base):
     order_id: Mapped[str] = mapped_column(String(128), nullable=False)
     checkout_id: Mapped[str | None] = mapped_column(String(128))
     email_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    payer_email_digest: Mapped[str | None] = mapped_column(String(64))
     email_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
     claim_token_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
     consent_json: Mapped[str] = mapped_column(Text, nullable=False)

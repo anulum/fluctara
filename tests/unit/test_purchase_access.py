@@ -19,6 +19,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.commerce.object_storage import PrivateObjectDelivery
+from fluctara.commerce.protected_file_delivery import ProtectedFileDelivery, ProtectedFileGone
 from fluctara.commerce.purchase_access import (
     ACCESS_LIFETIME,
     MAX_RECOVERIES_PER_WINDOW,
@@ -27,6 +28,11 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessNotFound,
     PurchaseAccessService,
     PurchaseAccessUnavailable,
+)
+from fluctara.commerce.purchase_policy import (
+    PURCHASE_MEDIA_LICENCE_VERSION,
+    PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
+    PURCHASE_TERMS_VERSION,
 )
 from fluctara.commerce.store import CommerceStore, CommerceTransitionError
 from fluctara.contracts.checkout import ProviderEvent, ReceiptSummary
@@ -176,9 +182,9 @@ def _request(
         idempotency_key=key,
         sku_id=SKU_ID,
         email=email,
-        terms_version="terms-v1",
-        media_licence_version="media-v1",
-        statutory_rights_notice_version="rights-v1",
+        terms_version=PURCHASE_TERMS_VERSION,
+        media_licence_version=PURCHASE_MEDIA_LICENCE_VERSION,
+        statutory_rights_notice_version=PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
         immediate_digital_delivery_requested=True,
         statutory_rights_notice_acknowledged=True,
     )
@@ -394,6 +400,13 @@ def test_prepare_rejects_changed_email_under_same_idempotency(purchase: Purchase
         _prepared(purchase, _request(email="other@example.com"))
 
 
+def test_prepare_rejects_stale_public_contract(purchase: PurchaseHarness) -> None:
+    request = _request().model_copy(update={"terms_version": "superseded"})
+
+    with pytest.raises(CommerceTransitionError, match="not current"):
+        _prepared(purchase, request)
+
+
 def test_resolve_assets_rejects_missing_mapping(purchase: PurchaseHarness) -> None:
     created = purchase.store.create_order(
         MERCHANT,
@@ -454,12 +467,21 @@ def test_capture_payer_accepts_matching_unverified_email(purchase: PurchaseHarne
     assert row.email_ciphertext != "buyer@example.com"
 
 
-def test_capture_payer_rejects_email_mismatch(purchase: PurchaseHarness) -> None:
+def test_capture_payer_accepts_checkout_email_correction_then_rejects_drift(
+    purchase: PurchaseHarness,
+) -> None:
     _, order_id = _prepared(purchase)
-    with pytest.raises(CommerceTransitionError, match="does not match"):
+    corrected = _provider_event(order_id, "attempt", email="corrected@example.com")
+
+    purchase.service.capture_payer(MERCHANT, corrected)
+    purchase.service.capture_payer(MERCHANT, corrected)
+
+    row = purchase.db.query(CommercePurchaseAccessRecord).one()
+    assert row.payer_email_digest is not None
+    assert row.payer_email_digest != row.email_digest
+    with pytest.raises(CommerceTransitionError, match="changed after verification"):
         purchase.service.capture_payer(
-            MERCHANT,
-            _provider_event(order_id, "attempt", email="foreign@example.com"),
+            MERCHANT, _provider_event(order_id, "attempt", email="other@example.com")
         )
 
 
@@ -523,6 +545,79 @@ def test_recovery_rate_limit_is_durable_and_resets(purchase: PurchaseHarness) ->
     purchase.clock.advance(hours=25)
     purchase.service.recover(MERCHANT, "buyer@example.com")
     assert len(purchase.mail.list_outbox(status="queued")) == 2 + MAX_RECOVERIES_PER_WINDOW
+
+
+def test_purchase_access_expires_ninety_days_after_paid_event(
+    purchase: PurchaseHarness,
+) -> None:
+    _activate(purchase)
+    purchase.clock.value = START + timedelta(days=90, minutes=2)
+
+    accepted = purchase.service.recover(MERCHANT, "buyer@example.com")
+
+    row = purchase.db.query(CommercePurchaseAccessRecord).one()
+    assert accepted.status == "accepted"
+    assert row.state == PurchaseAccessState.EXPIRED
+    assert row.access_token_digest is None
+    assert row.session_token_digest is None
+    assert len(purchase.mail.list_outbox(status="queued")) == 1
+
+
+def test_old_paid_event_never_activates_access(purchase: PurchaseHarness) -> None:
+    purchase.clock.value = START + timedelta(days=91)
+
+    _activate(purchase)
+
+    row = purchase.db.query(CommercePurchaseAccessRecord).one()
+    assert row.state == PurchaseAccessState.EXPIRED
+    assert row.access_token_digest is None
+    assert purchase.mail.list_outbox(status="queued") == []
+
+
+def test_recovery_revokes_active_row_without_activation_timestamp(
+    purchase: PurchaseHarness,
+) -> None:
+    _activate(purchase)
+    row = purchase.db.query(CommercePurchaseAccessRecord).one()
+    row.activated_at = None
+    purchase.db.commit()
+
+    assert purchase.service.recover(MERCHANT, "buyer@example.com").status == "accepted"
+    assert row.state == PurchaseAccessState.REVOKED
+    assert len(purchase.mail.list_outbox(status="queued")) == 1
+
+
+def test_session_revokes_active_row_without_activation_timestamp(
+    purchase: PurchaseHarness,
+) -> None:
+    _activate(purchase)
+    session = purchase.service.exchange(MERCHANT, _mailed_token(purchase))
+    row = purchase.db.query(CommercePurchaseAccessRecord).one()
+    row.activated_at = None
+    purchase.db.commit()
+
+    with pytest.raises(PurchaseAccessUnavailable, match="timestamp is unavailable"):
+        purchase.service.session(MERCHANT, session.session_token)
+    assert row.state == PurchaseAccessState.REVOKED
+
+
+def test_access_and_session_tokens_are_clamped_to_purchase_end(
+    purchase: PurchaseHarness,
+) -> None:
+    _activate(purchase)
+    purchase.clock.value = START + timedelta(days=89, hours=23, minutes=41)
+    purchase.service.recover(MERCHANT, "buyer@example.com")
+
+    row = purchase.db.query(CommercePurchaseAccessRecord).one()
+    access_end = START + timedelta(days=90, minutes=1)
+    assert row.access_expires_at is not None
+    assert row.access_expires_at.replace(tzinfo=UTC) == access_end
+    session = purchase.service.exchange(MERCHANT, _mailed_token(purchase))
+    assert session.expires_at == access_end
+
+    purchase.clock.value = access_end
+    with pytest.raises(PurchaseAccessGone, match="window has expired"):
+        purchase.service.session(MERCHANT, session.session_token)
 
 
 def test_session_rejects_suspended_entitlement(purchase: PurchaseHarness) -> None:
@@ -708,6 +803,62 @@ def test_authorize_returns_real_private_object_signature(purchase: PurchaseHarne
         authorized = purchase.service.authorize_download(MERCHANT, session.session_token, ASSET_ID)
     assert authorized.asset.asset_id == ASSET_ID
     assert "X-Amz-Signature=" in authorized.download_url
+
+
+def test_authorize_maps_private_delivery_failure_to_service_error(
+    purchase: PurchaseHarness,
+    tmp_path: Path,
+) -> None:
+    purchase.service = PurchaseAccessService(
+        purchase.db,
+        store=purchase.store,
+        token_key=TOKEN_KEY,
+        mail_store=purchase.mail,
+        mail_service=MailService(purchase.mail),
+        access_base_url="https://fluctara.test/purchase/access/",
+        file_delivery=ProtectedFileDelivery(
+            root=tmp_path,
+            token_key=TOKEN_KEY,
+            download_base_url="https://fluctara.test/api/v1/public-purchases/downloads/",
+        ),
+        now=purchase.clock,
+    )
+    _activate(purchase)
+    session = purchase.service.exchange(MERCHANT, _mailed_token(purchase))
+
+    with pytest.raises(PurchaseAccessUnavailable, match="unavailable"):
+        purchase.service.authorize_download(MERCHANT, session.session_token, ASSET_ID)
+
+
+def test_authorize_maps_delivery_expiry_to_gone(
+    purchase: PurchaseHarness,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    delivery = ProtectedFileDelivery(
+        root=tmp_path,
+        token_key=TOKEN_KEY,
+        download_base_url="https://fluctara.test/api/v1/public-purchases/downloads/",
+    )
+    purchase.service = PurchaseAccessService(
+        purchase.db,
+        store=purchase.store,
+        token_key=TOKEN_KEY,
+        mail_store=purchase.mail,
+        mail_service=MailService(purchase.mail),
+        access_base_url="https://fluctara.test/purchase/access/",
+        file_delivery=delivery,
+        now=purchase.clock,
+    )
+    _activate(purchase)
+    session = purchase.service.exchange(MERCHANT, _mailed_token(purchase))
+
+    def expired(*_args: object, **_kwargs: object) -> None:
+        raise ProtectedFileGone("purchase access window has expired")
+
+    monkeypatch.setattr(delivery, "authorize", expired)
+    with pytest.raises(PurchaseAccessGone, match="window has expired"):
+        purchase.service.authorize_download(MERCHANT, session.session_token, ASSET_ID)
 
 
 def test_session_rejects_revoked_purchase_with_matching_token(purchase: PurchaseHarness) -> None:

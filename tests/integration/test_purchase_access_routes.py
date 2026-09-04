@@ -44,6 +44,11 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessService,
     PurchaseAccessUnavailable,
 )
+from fluctara.commerce.purchase_policy import (
+    PURCHASE_MEDIA_LICENCE_VERSION,
+    PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
+    PURCHASE_TERMS_VERSION,
+)
 from fluctara.commerce.store import (
     CommerceConflictError,
     CommerceNotFoundError,
@@ -257,9 +262,9 @@ def _create(routes: RouteHarness) -> dict[str, object]:
             "sku_id": SKU_ID,
             "email": "buyer@example.com",
             "locale": "en",
-            "terms_version": "terms-v1",
-            "media_licence_version": "media-v1",
-            "statutory_rights_notice_version": "rights-v1",
+            "terms_version": PURCHASE_TERMS_VERSION,
+            "media_licence_version": PURCHASE_MEDIA_LICENCE_VERSION,
+            "statutory_rights_notice_version": PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
             "immediate_digital_delivery_requested": True,
             "statutory_rights_notice_acknowledged": True,
         },
@@ -273,9 +278,9 @@ def _form_data() -> dict[str, str]:
         "sku_id": SKU_ID,
         "email": "buyer@example.com",
         "locale": "en-GB",
-        "terms_version": "terms-v1",
-        "media_licence_version": "media-v1",
-        "statutory_rights_notice_version": "rights-v1",
+        "terms_version": PURCHASE_TERMS_VERSION,
+        "media_licence_version": PURCHASE_MEDIA_LICENCE_VERSION,
+        "statutory_rights_notice_version": PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
         "immediate_digital_delivery_requested": "true",
         "statutory_rights_notice_acknowledged": "true",
     }
@@ -289,6 +294,7 @@ def _signed_event(
     provider_checkout_id: str = "polar-checkout-one",
     provider_product_id: str = "polar-product-one",
     total_amount_minor: int = 4900,
+    customer_email: str = "buyer@example.com",
 ) -> tuple[bytes, dict[str, str]]:
     refunded = 4900 if event_type == "order.refunded" else 0
     event = {
@@ -312,7 +318,7 @@ def _signed_event(
                 "fluctara_attempt_id": checkout["attempt_id"],
             },
             "customer": {
-                "email": "buyer@example.com",
+                "email": customer_email,
                 "email_verified": True,
             },
         },
@@ -454,6 +460,66 @@ def test_guest_purchase_to_private_download_and_optional_account_claim(
     assert recovery.json() == unknown.json() == {"status": "accepted"}
 
 
+def test_signed_payer_email_correction_receives_access_and_recovery(
+    routes: RouteHarness,
+) -> None:
+    checkout = _create(routes)
+    checkout_row = routes.db.execute(
+        select(CommerceCheckoutRecord).where(
+            CommerceCheckoutRecord.checkout_id == checkout["checkout_id"]
+        )
+    ).scalar_one()
+    body, headers = _signed_event(
+        {"order_id": checkout_row.order_id, "attempt_id": checkout_row.attempt_id},
+        customer_email="corrected@example.com",
+    )
+
+    paid = routes.client.post(
+        "/api/v1/order-checkout/webhooks/polar",
+        content=body,
+        headers=headers,
+    )
+
+    assert paid.status_code == 200
+    purchase_row = routes.db.query(CommercePurchaseAccessRecord).one()
+    assert purchase_row.payer_email_digest is not None
+    assert purchase_row.payer_email_digest != purchase_row.email_digest
+    outbox = routes.mail.list_outbox(status="queued")
+    assert outbox[-1]["to_email"] == "corrected@example.com"
+    routes.client.post(
+        "/api/v1/public-purchases/recovery",
+        json={"email": "buyer@example.com"},
+    )
+    assert len(routes.mail.list_outbox(status="queued")) == len(outbox)
+    routes.client.post(
+        "/api/v1/public-purchases/recovery",
+        json={"email": "corrected@example.com"},
+    )
+    assert len(routes.mail.list_outbox(status="queued")) == len(outbox) + 1
+
+
+def test_public_purchase_rejects_stale_terms_before_creating_an_order(
+    routes: RouteHarness,
+) -> None:
+    payload = {
+        "idempotency_key": "stale-contract",
+        "sku_id": SKU_ID,
+        "email": "buyer@example.com",
+        "locale": "en",
+        "terms_version": "superseded",
+        "media_licence_version": PURCHASE_MEDIA_LICENCE_VERSION,
+        "statutory_rights_notice_version": PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
+        "immediate_digital_delivery_requested": True,
+        "statutory_rights_notice_acknowledged": True,
+    }
+
+    response = routes.client.post("/api/v1/public-purchases", json=payload)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Purchase terms have changed; review them again"}
+    assert routes.db.query(CommerceOrderRecord).count() == 0
+
+
 def test_guest_file_ticket_rechecks_every_custody_boundary(routes: RouteHarness) -> None:
     session = _paid_session(routes)
     session_token = cast(str, session["session_token"])
@@ -471,6 +537,7 @@ def test_guest_file_ticket_rechecks_every_custody_boundary(routes: RouteHarness)
         purchase_id,
         asset,
         now=NOW - timedelta(hours=3),
+        access_expires_at=NOW + timedelta(days=90),
     ).url.rsplit("/", 1)[1]
     with pytest.raises(PurchaseAccessGone, match="expired"):
         routes.access.open_file_download(MERCHANT, expired, None)
@@ -507,6 +574,7 @@ def test_guest_file_ticket_rechecks_every_custody_boundary(routes: RouteHarness)
         purchase_id,
         remaining,
         now=NOW,
+        access_expires_at=NOW + timedelta(days=90),
     ).url.rsplit("/", 1)[1]
     with pytest.raises(PurchaseAccessRangeError, match="beyond"):
         routes.access.open_file_download(MERCHANT, remaining_token, "bytes=999-")
@@ -701,9 +769,9 @@ def test_public_route_dependencies_build_only_from_complete_configuration(
             idempotency_key="dependency-unconfigured-delivery",
             sku_id=SKU_ID,
             email="buyer@example.com",
-            terms_version="terms-v1",
-            media_licence_version="media-v1",
-            statutory_rights_notice_version="rights-v1",
+            terms_version=PURCHASE_TERMS_VERSION,
+            media_licence_version=PURCHASE_MEDIA_LICENCE_VERSION,
+            statutory_rights_notice_version=PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
             immediate_digital_delivery_requested=True,
             statutory_rights_notice_acknowledged=True,
         )
@@ -759,9 +827,9 @@ def test_public_routes_map_real_service_failures(routes: RouteHarness) -> None:
             "sku_id": "sku-missing",
             "email": "buyer@example.com",
             "locale": "en",
-            "terms_version": "terms-v1",
-            "media_licence_version": "media-v1",
-            "statutory_rights_notice_version": "rights-v1",
+            "terms_version": PURCHASE_TERMS_VERSION,
+            "media_licence_version": PURCHASE_MEDIA_LICENCE_VERSION,
+            "statutory_rights_notice_version": PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
             "immediate_digital_delivery_requested": True,
             "statutory_rights_notice_acknowledged": True,
         },
@@ -852,9 +920,9 @@ def test_guest_checkout_refuses_account_order_and_conflicting_replay(
             "sku_id": SKU_ID,
             "email": "buyer@example.com",
             "locale": "en",
-            "terms_version": "terms-v1",
-            "media_licence_version": "media-v1",
-            "statutory_rights_notice_version": "rights-v1",
+            "terms_version": PURCHASE_TERMS_VERSION,
+            "media_licence_version": PURCHASE_MEDIA_LICENCE_VERSION,
+            "statutory_rights_notice_version": PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
             "immediate_digital_delivery_requested": True,
             "statutory_rights_notice_acknowledged": True,
         },
@@ -873,9 +941,9 @@ def test_checkout_commit_maps_real_unique_provider_identity_conflict(
             "sku_id": SKU_ID,
             "email": "buyer@example.com",
             "locale": "en",
-            "terms_version": "terms-v1",
-            "media_licence_version": "media-v1",
-            "statutory_rights_notice_version": "rights-v1",
+            "terms_version": PURCHASE_TERMS_VERSION,
+            "media_licence_version": PURCHASE_MEDIA_LICENCE_VERSION,
+            "statutory_rights_notice_version": PURCHASE_STATUTORY_RIGHTS_NOTICE_VERSION,
             "immediate_digital_delivery_requested": True,
             "statutory_rights_notice_acknowledged": True,
         },

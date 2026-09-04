@@ -24,6 +24,8 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
     shares ONE per-IP budget across all its prefixes (one instance = one
     bucket map), which is the intent when several route families form a
     single abuse surface (e.g. the native and compat helpful-vote routes).
+    ``exact_paths`` limits only complete path matches, and ``methods`` can
+    restrict the same budget to selected HTTP methods.
 
     ``global_requests_per_window`` adds one budget shared by every client IP
     reaching this middleware instance. Both budgets are in-memory and therefore
@@ -39,6 +41,8 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         global_requests_per_window: int | None = None,
         window_seconds: int = 60,
         path_prefix: str | tuple[str, ...] | None = None,
+        exact_paths: frozenset[str] | None = None,
+        methods: frozenset[str] | None = None,
         trusted_proxies: frozenset[str] | None = None,
     ) -> None:
         super().__init__(app)
@@ -46,6 +50,8 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         self._global_max = global_requests_per_window
         self._window = window_seconds
         self._prefix = path_prefix
+        self._exact_paths = exact_paths or frozenset()
+        self._methods = frozenset(method.upper() for method in (methods or frozenset()))
         self._trusted_proxies = trusted_proxies or frozenset()
         self._buckets: dict[str, list[float]] = {}
         self._global_hits: list[float] = []
@@ -80,7 +86,11 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         )
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        if self._prefix and not request.url.path.startswith(self._prefix):
+        prefix_matches = self._prefix is not None and request.url.path.startswith(self._prefix)
+        exact_matches = request.url.path in self._exact_paths
+        if (self._prefix or self._exact_paths) and not (prefix_matches or exact_matches):
+            return await call_next(request)
+        if self._methods and request.method.upper() not in self._methods:
             return await call_next(request)
 
         ip = self._client_ip(request)

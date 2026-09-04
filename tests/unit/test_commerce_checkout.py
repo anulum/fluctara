@@ -23,7 +23,9 @@ from standardwebhooks import Webhook
 from fluctara.api.v1 import order_checkout as checkout_api
 from fluctara.commerce.fulfilment import CommerceFulfilment
 from fluctara.commerce.provider import (
+    CheckoutEnvironment,
     CommerceProviderError,
+    PolarProvider,
     PolarSandboxProvider,
     _polar_event,
 )
@@ -98,6 +100,22 @@ def test_provider_refuses_incomplete_or_unsafe_configuration() -> None:
         configured_provider(access_token="")
     with pytest.raises(CommerceProviderError, match="HTTPS"):
         configured_provider(success_url="http://fluctara.com/success")
+
+
+def test_provider_exposes_environment_bound_checkout_origin() -> None:
+    sandbox = _provider()
+    production = PolarProvider(
+        access_token="token",
+        webhook_secret=SECRET,
+        success_url="https://fluctara.com/success",
+        return_url="https://fluctara.com/return",
+        environment=CheckoutEnvironment.PRODUCTION,
+    )
+
+    assert sandbox.environment is CheckoutEnvironment.SANDBOX
+    assert sandbox.checkout_origin == "https://sandbox.polar.sh"
+    assert production.environment is CheckoutEnvironment.PRODUCTION
+    assert production.checkout_origin == "https://polar.sh"
 
 
 @pytest.mark.parametrize(

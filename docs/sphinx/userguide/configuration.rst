@@ -215,8 +215,8 @@ After setting the application database path, run migrations explicitly:
 Middleware Defaults
 --------------------
 
-These are currently hardcoded in ``create_app()`` and will be
-configurable in a future release:
+These defaults are applied by ``create_app()``. The purchase budgets can be
+overridden with the named server-only environment variables:
 
 .. list-table::
    :header-rows: 1
@@ -228,6 +228,19 @@ configurable in a future release:
    * - Rate limit
      - 30 req/60s
      - Applied to ``/api/v1/audio/*`` endpoints
+   * - ``FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS``
+     - 10 req/300s per client
+     - Shared by guest checkout creation, form checkout, and recovery
+   * - ``FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS``
+     - 100 req/300s per process
+     - Aggregate guest checkout and recovery budget
+   * - ``FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS``
+     - 60 req/60s per client
+     - Shared by passwordless download authorization and byte delivery
+   * - ``FLUCTARA_PURCHASE_DELIVERY_GLOBAL_RATE_LIMIT_REQUESTS``
+     - 600 req/60s per process
+     - Aggregate protected-delivery budget
+
    * - Body size limit
      - 1 MB
      - Maximum request body size
@@ -237,6 +250,11 @@ configurable in a future release:
    * - Security headers
      - Full set
      - X-Frame-Options, CSP, X-Content-Type-Options
+
+``FLUCTARA_PURCHASE_RATE_LIMIT_WINDOW_SECONDS`` and
+``FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_WINDOW_SECONDS`` override the two
+window lengths. These in-memory budgets are process-local; multiplying API
+workers multiplies the aggregate deployment capacity.
 
 Audio Defaults
 ---------------

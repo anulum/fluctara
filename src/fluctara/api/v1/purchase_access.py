@@ -41,6 +41,7 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessService,
     PurchaseAccessUnavailable,
 )
+from fluctara.commerce.purchase_policy import has_current_contract
 from fluctara.commerce.store import (
     CommerceConflictError,
     CommerceNotFoundError,
@@ -270,6 +271,10 @@ def create_public_purchase(
 
     if not access.delivery_configured:
         raise HTTPException(status_code=503, detail="Private purchase delivery is not configured")
+    if not has_current_contract(request):
+        raise HTTPException(
+            status_code=409, detail="Purchase terms have changed; review them again"
+        )
     try:
         created = store.create_order(
             merchant_id,

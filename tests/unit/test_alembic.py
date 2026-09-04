@@ -320,9 +320,11 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
         "activated_at",
         "created_at",
         "updated_at",
+        "payer_email_digest",
     ]
     assert {index["name"] for index in inspector.get_indexes("commerce_purchase_access")} == {
         "ix_commerce_purchase_access_email",
+        "ix_commerce_purchase_access_payer_email",
         "uq_commerce_purchase_access_id",
         "uq_commerce_purchase_access_order",
         "uq_commerce_purchase_access_token",
@@ -351,6 +353,45 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
     assert {"commerce_purchase_access", "commerce_purchase_assets"} <= set(
         inspect(engine).get_table_names()
     )
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+
+
+def test_signed_payer_digest_migration_is_exact_and_reversible() -> None:
+    """The signed payer lookup can be added and removed without losing access rows."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
+        db_path = file.name
+    db_url = f"sqlite:///{db_path}"
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(config, "a9b0c1d2e3f4")
+    engine = create_engine(db_url)
+    assert "payer_email_digest" not in {
+        column["name"] for column in inspect(engine).get_columns("commerce_purchase_access")
+    }
+    engine.dispose()
+
+    command.upgrade(config, "b0c1d2e3f4a5")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    assert "payer_email_digest" in {
+        column["name"] for column in inspector.get_columns("commerce_purchase_access")
+    }
+    assert "ix_commerce_purchase_access_payer_email" in {
+        index["name"] for index in inspector.get_indexes("commerce_purchase_access")
+    }
+    engine.dispose()
+
+    command.downgrade(config, "a9b0c1d2e3f4")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    assert "payer_email_digest" not in {
+        column["name"] for column in inspector.get_columns("commerce_purchase_access")
+    }
+    assert "ix_commerce_purchase_access_payer_email" not in {
+        index["name"] for index in inspector.get_indexes("commerce_purchase_access")
+    }
     engine.dispose()
     with contextlib.suppress(OSError):
         os.unlink(db_path)

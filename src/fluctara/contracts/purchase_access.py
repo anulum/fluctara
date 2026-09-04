@@ -42,6 +42,7 @@ class PurchaseAccessState(StrEnum):
 
     AWAITING_PAYMENT = "awaiting_payment"
     ACTIVE = "active"
+    EXPIRED = "expired"
     REFUNDED = "refunded"
     REVOKED = "revoked"
 

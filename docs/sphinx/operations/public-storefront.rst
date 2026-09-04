@@ -140,11 +140,15 @@ one-time Polar checkout; the public site never handles card data. A verified
 ``order.paid`` webhook activates an encrypted-email, digest-token purchase
 record and queues a one-use vault link. Exchanging that link creates a short
 session listing the complete immutable purchased set. Each authorization verifies
-that the requested asset belongs to that set and that its protected file still
-matches the exact length and SHA-256, then returns a two-hour signed guest URL.
-Every request through that URL rechecks purchase and entitlement revocation before
-streaming the requested range. Recovery gives the same public response whether or
-not an eligible purchase exists.
+that the requested asset belongs to that set. The first access to an unchanged
+protected file in each process verifies its exact length and SHA-256; later
+requests reuse that result only while the device, inode, length, modification
+time, and change time remain identical. The returned guest URL lasts no more
+than two hours and never beyond the ninety-day purchase-access window measured
+from the signed paid event. Every request through that URL rechecks purchase,
+the absolute access window, and entitlement revocation before streaming the
+requested range. Recovery gives the same public response whether or not an
+eligible purchase exists and never extends the absolute window.
 
 A non-public root, unlisted content-addressed paths, passwordless sessions, and
 short signed URLs keep crawlers and harvesters away from the origin. The URLs are

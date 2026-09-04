@@ -242,6 +242,41 @@ def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPat
     assert auth_limiter.kwargs["global_requests_per_window"] == 100
 
 
+def test_purchase_rate_limits_cover_initiation_and_delivery(monkeypatch: MonkeyPatch) -> None:
+    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+    from fluctara.server import (
+        _PURCHASE_DELIVERY_PATHS,
+        _PURCHASE_INITIATION_PATHS,
+        create_app,
+    )
+
+    monkeypatch.delenv("FLUCTARA_DEV_MODE", raising=False)
+    app = create_app()
+    limiters = [
+        middleware
+        for middleware in app.user_middleware
+        if middleware.cls is cast(Any, RateLimiterMiddleware)
+    ]
+    initiation = next(
+        middleware
+        for middleware in limiters
+        if middleware.kwargs.get("exact_paths") == _PURCHASE_INITIATION_PATHS
+    )
+    delivery = next(
+        middleware
+        for middleware in limiters
+        if middleware.kwargs.get("path_prefix") == _PURCHASE_DELIVERY_PATHS
+    )
+
+    assert initiation.kwargs["requests_per_window"] == 10
+    assert initiation.kwargs["global_requests_per_window"] == 100
+    assert initiation.kwargs["methods"] == frozenset({"POST"})
+    assert delivery.kwargs["requests_per_window"] == 60
+    assert delivery.kwargs["global_requests_per_window"] == 600
+    assert delivery.kwargs["methods"] == frozenset({"GET", "POST"})
+    assert "/api/v1/public-purchases/vault/assets/" in _PURCHASE_DELIVERY_PATHS
+
+
 def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> None:
     """The helpful-vote throttle covers both route families and relaxes in dev."""
     from fluctara.middleware.rate_limiter import RateLimiterMiddleware

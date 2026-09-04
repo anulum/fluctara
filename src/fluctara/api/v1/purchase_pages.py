@@ -22,6 +22,7 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessGone,
     PurchaseAccessNotFound,
     PurchaseAccessUnavailable,
+    PurchaseAccessWindowExpired,
 )
 
 router = APIRouter(prefix="/api/v1/public-purchases", tags=["public-purchase-pages"])
@@ -64,6 +65,14 @@ small{{color:#a8c3c2}}h1{{font-size:clamp(2rem,7vw,4rem);line-height:1.05}}
 
 
 def _failure(exc: PurchaseAccessError) -> HTMLResponse:
+    if isinstance(exc, PurchaseAccessWindowExpired):
+        return _page(
+            "Purchase access ended",
+            "<h1>The ninety-day download window has ended.</h1>"
+            "<p>Purchase the programme again if you need the files again, or contact "
+            "support if you believe this is an error.</p>",
+            status_code=410,
+        )
     if isinstance(exc, PurchaseAccessGone):
         return _page(
             "Access link expired",
