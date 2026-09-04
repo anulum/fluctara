@@ -26,6 +26,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
     single abuse surface (e.g. the native and compat helpful-vote routes).
     ``exact_paths`` limits only complete path matches, and ``methods`` can
     restrict the same budget to selected HTTP methods.
+    ``excluded_paths`` bypasses only exact paths with their own admission policy.
 
     ``global_requests_per_window`` adds one budget shared by every client IP
     reaching this middleware instance. Both budgets are in-memory and therefore
@@ -42,6 +43,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         window_seconds: int = 60,
         path_prefix: str | tuple[str, ...] | None = None,
         exact_paths: frozenset[str] | None = None,
+        excluded_paths: frozenset[str] = frozenset(),
         methods: frozenset[str] | None = None,
         trusted_proxies: frozenset[str] | None = None,
     ) -> None:
@@ -51,6 +53,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         self._window = window_seconds
         self._prefix = path_prefix
         self._exact_paths = exact_paths or frozenset()
+        self._excluded_paths = excluded_paths
         self._methods = frozenset(method.upper() for method in (methods or frozenset()))
         self._trusted_proxies = trusted_proxies or frozenset()
         self._buckets: dict[str, list[float]] = {}
@@ -86,6 +89,8 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         )
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if request.url.path in self._excluded_paths:
+            return await call_next(request)
         prefix_matches = self._prefix is not None and request.url.path.startswith(self._prefix)
         exact_matches = request.url.path in self._exact_paths
         if (self._prefix or self._exact_paths) and not (prefix_matches or exact_matches):

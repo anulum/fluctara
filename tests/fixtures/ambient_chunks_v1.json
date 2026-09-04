@@ -1,0 +1,24 @@
+{
+  "valid": {
+    "schema_version": "fluctara.ambient-chunk-request.v1",
+    "source_id": "procedural-gentle-rain",
+    "source_version": "1.0.0",
+    "sample_rate_hz": 48000,
+    "start_frame": 0,
+    "frame_count": 96000,
+    "request_id": "source-preview-1",
+    "playback_epoch": 1,
+    "selection_revision": 2
+  },
+  "invalid": {
+    "schema_version": "fluctara.ambient-chunk-request.v1",
+    "source_id": "procedural-gentle-rain",
+    "source_version": "1.0.0",
+    "sample_rate_hz": 48000,
+    "start_frame": 0,
+    "frame_count": 96001,
+    "request_id": "source-preview-1",
+    "playback_epoch": 1,
+    "selection_revision": 2
+  }
+}

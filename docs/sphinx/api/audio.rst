@@ -6,7 +6,8 @@ Audio Generation
 
 The audio API generates binaural, monaural, isochronic, noise, carrier-mix,
 environmental-mix, and governed procedural-source packages. Compute routes are
-rate-limited (30 requests per 60 s).
+rate-limited (30 requests per 60 s), except the separately bounded ambient
+chunk transport below.
 
 For the underlying synthesis theory, see :doc:`../theory/audio-synthesis`.
 
@@ -66,6 +67,50 @@ Endpoints
 
 Request Models
 --------------
+
+Ambient binary chunks
+~~~~~~~~~~~~~~~~~~~~~
+
+``POST /api/v1/audio/ambient/chunks`` requires authentication and, for cookie
+authentication, the existing CSRF token. It returns ``application/octet-stream``
+with ``Cache-Control: private, no-store``. It does not restart or generate a
+carrier. Background playback and signal qualification remain client concerns.
+
+The body uses ``fluctara.ambient-chunk-request.v1`` and contains ``source_id``,
+exact ``source_version``, ``sample_rate_hz`` (44100 or 48000), ``start_frame``,
+``frame_count`` (at most two seconds), ``request_id``, ``playback_epoch`` and
+``selection_revision``. Unknown fields and unsafe/noninteger frame identities
+are rejected. The source version owns its seed and finite use window.
+
+Wire layout: four-byte unsigned little-endian JSON-header byte length, UTF-8
+header (at most 65536 bytes), then exactly ``frame_count * 4`` bytes of mono
+little-endian float32 PCM. Header schema ``fluctara.ambient-chunk.v1`` echoes the
+request identity, source kind, decimal-string seed, generator version, window,
+``channels=1``, ``encoding=f32le`` and raw ``pcm_sha256``. The separate
+``source_manifest_sha256`` identifies the native source record, not the raw PCM.
+The schemas live in ``schemas/fluctara.ambient-chunk*.schema.json``.
+
+The process-local sliding limits are 120 admissions per minute per authenticated
+principal and 1200 per process, with at most two active renders per principal
+and four per process. No render queue is admitted beyond these slots. Cancelled
+HTTP callers retain their slot until native work finishes. Multiple API workers
+multiply process-local limits. Aggregate observations contain no user identifiers.
+
+Chunks do not consume the full-file ``audio_generations`` quota or the legacy
+30/min audio throttle; the general daily HTTP quota still applies. Existing
+export quotas and other audio routes are unchanged. Responses use 404 for an
+unknown source/version, 410 for inactive sources, 422 for invalid intervals,
+429 with ``Retry-After`` for admission limits and 503 for unavailable/invalid
+native output. Detected pre-render disconnects return 499 without admission.
+
+.. automodule:: fluctara.contracts.ambient_playback
+   :members:
+
+.. automodule:: fluctara.audio.ambient_chunks
+   :members:
+
+.. automodule:: fluctara.audio.ambient_admission
+   :members:
 
 **BinauralRequest:**
 

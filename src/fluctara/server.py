@@ -300,6 +300,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         requests_per_window=30,
         window_seconds=60,
         path_prefix="/api/v1/audio",
+        excluded_paths=frozenset({"/api/v1/audio/ambient/chunks"}),
         trusted_proxies=cfg.trusted_proxies,
     )
     # Helpful-vote endpoints are the review vote-stuffing surface. The native

@@ -18,6 +18,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
+
 # Tier-based quotas: requests per day
 TIER_QUOTAS: dict[str, int] = {
     "free": 10000,
@@ -85,7 +87,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         resource_limits = RESOURCE_QUOTAS.get(tier, RESOURCE_QUOTAS["free"])
         for prefix, resource_name in RESOURCE_PATHS.items():
-            if path.startswith(prefix):
+            if path != AMBIENT_CHUNK_PATH and path.startswith(prefix):
                 self._counters[user_id][resource_name] += 1
                 limit = resource_limits.get(resource_name, 999999)
                 if self._counters[user_id][resource_name] > limit:
