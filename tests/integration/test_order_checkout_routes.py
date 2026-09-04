@@ -67,6 +67,7 @@ def _transport(request: httpx.Request) -> httpx.Response:
     if request.method == "POST" and request.url.path == "/v1/checkouts/":
         body = json.loads(request.content)
         assert isinstance(body["products"], list) and len(body["products"]) == 1
+        assert body["currency"] == "chf"
         assert body["allow_trial"] is False
         assert request.headers["authorization"] == "Bearer sandbox-token"
         return httpx.Response(
@@ -75,6 +76,7 @@ def _transport(request: httpx.Request) -> httpx.Response:
                 "id": "polar-checkout-1",
                 "url": "https://sandbox.polar.sh/checkout/polar_c_checkout_1",
                 "status": "open",
+                "currency": "chf",
                 "expires_at": (NOW + timedelta(hours=1)).isoformat(),
                 "product_id": PRODUCT,
             },
