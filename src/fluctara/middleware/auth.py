@@ -32,6 +32,7 @@ _PUBLIC_PURCHASE_REQUESTS = frozenset(
         ("GET", "/api/v1/public-purchases/access"),
     }
 )
+_SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset({("POST", "/api/v1/order-checkout/webhooks/polar")})
 _PUBLIC_PURCHASE_AUTHORIZATION_PREFIX = "/api/v1/public-purchases/access/assets/"
 _PUBLIC_PURCHASE_FILE_PREFIX = "/api/v1/public-purchases/downloads/"
 _PUBLIC_PURCHASE_ACCESS_LINK_PREFIX = "/api/v1/public-purchases/access-link/"
@@ -93,9 +94,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
             )
             or (request.method == "GET" and path == "/api/v1/public-purchases/confirmation")
         )
+        signed_provider_webhook = (request.method, path) in _SIGNED_PROVIDER_WEBHOOK_REQUESTS
         if (
             public_get
             or public_purchase
+            or signed_provider_webhook
             or any(path.startswith(p) for p in EXEMPT_PREFIXES)
             or path in EXEMPT_EXACT
         ):

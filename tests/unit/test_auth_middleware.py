@@ -100,6 +100,11 @@ def _client() -> TestClient:
                 methods=["GET", "POST"],
             ),
             Route(
+                "/api/v1/order-checkout/webhooks/polar",
+                public,
+                methods=["GET", "POST"],
+            ),
+            Route(
                 "/api/v1/public-purchases/vault-other",
                 public,
                 methods=["GET"],
@@ -190,6 +195,12 @@ class TestAuthMiddleware:
         resp = _client().post("/api/v1/billing/webhook")
         assert resp.status_code == 200
 
+    def test_signed_polar_webhook_bypasses_bearer_auth(self) -> None:
+        # Polar authenticates this exact POST with its webhook signature. The
+        # route must reach the signature verifier without an account bearer.
+        resp = _client().post("/api/v1/order-checkout/webhooks/polar")
+        assert resp.status_code == 200
+
     @pytest.mark.parametrize(
         ("method", "path"),
         [
@@ -219,6 +230,8 @@ class TestAuthMiddleware:
             ("POST", "/api/v1/public-purchases/access-link/token-value"),
             ("POST", "/api/v1/public-purchases/confirmation"),
             ("GET", "/api/v1/public-purchases/vault-other"),
+            ("GET", "/api/v1/order-checkout/webhooks/polar"),
+            ("POST", "/api/v1/order-checkout/webhooks/polar/retry"),
         ],
     )
     def test_purchase_account_and_wrong_method_surfaces_remain_protected(
