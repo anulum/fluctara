@@ -198,7 +198,7 @@ EXPECTED_TABLE_ORDER = (
     "evidence_finding_revisions",
 )
 
-EXPECTED_METADATA_SHA256 = "8a24e92186c3b4aa14118a37c5f379ea607709377886583b21ecbc258cfabc78"
+EXPECTED_METADATA_SHA256 = "8ad8dff417dd1a1efb37cd38f1044760e3133f39488206d5cc68962ee0033d11"
 
 
 def _default_fingerprint(value: Any) -> str | None:

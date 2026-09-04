@@ -15,6 +15,7 @@ import hmac
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -123,24 +124,17 @@ def test_verified_unchanged_file_is_not_rehashed_and_mp4_keeps_its_extension(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     delivery, asset, _ = _delivery(tmp_path)
-    original_sha256 = hashlib.sha256
-    calls = 0
-
-    def counted_sha256(*args: object, **kwargs: object) -> object:
-        nonlocal calls
-        calls += 1
-        return original_sha256(*args, **kwargs)
-
+    counted_sha256 = Mock(wraps=hashlib.sha256)
     monkeypatch.setattr(hashlib, "sha256", counted_sha256)
     authorization = delivery.authorize(
         "merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END
     )
     ticket = delivery.inspect(authorization.url.rsplit("/", 1)[1], now=NOW)
-    calls_before_open = calls
+    calls_before_open = counted_sha256.call_count
 
     item = delivery.open(ticket, asset.model_copy(update={"media_type": "video/mp4"}), None)
 
-    assert calls == calls_before_open
+    assert counted_sha256.call_count == calls_before_open
     assert item.filename == "session-flac.mp4"
 
 
