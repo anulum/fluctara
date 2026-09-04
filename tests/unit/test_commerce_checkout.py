@@ -113,6 +113,7 @@ def test_create_checkout_rejects_provider_failures(response: httpx.Response, mes
     with pytest.raises(CommerceProviderError, match=message):
         provider.create_checkout(
             product_id="provider-product",
+            currency="CHF",
             external_customer_id="alice",
             order_id="order-1",
             attempt_id="attempt-1",
@@ -128,6 +129,7 @@ def test_create_checkout_uses_exact_sandbox_contract() -> None:
             "fluctara_order_id": "order-1",
             "fluctara_attempt_id": "attempt-1",
         }
+        assert body["currency"] == "chf"
         return httpx.Response(
             201,
             json={
@@ -135,11 +137,13 @@ def test_create_checkout_uses_exact_sandbox_contract() -> None:
                 "url": "https://sandbox.polar.sh/checkout/polar_c_1",
                 "expires_at": NOW.isoformat(),
                 "product_id": "provider-product",
+                "currency": "chf",
             },
         )
 
     result = _provider(httpx.MockTransport(handler)).create_checkout(
         product_id="provider-product",
+        currency="CHF",
         external_customer_id="alice",
         order_id="order-1",
         attempt_id="attempt-1",
@@ -159,11 +163,13 @@ def test_guest_checkout_prefills_verified_purchase_email() -> None:
                 "url": "https://sandbox.polar.sh/checkout/polar_c_1",
                 "expires_at": NOW.isoformat(),
                 "product_id": "provider-product",
+                "currency": "chf",
             },
         )
 
     result = _provider(httpx.MockTransport(handler)).create_checkout(
         product_id="provider-product",
+        currency="CHF",
         external_customer_id="purchase-opaque",
         customer_email="buyer@example.com",
         order_id="order-1",
@@ -194,12 +200,47 @@ def test_create_checkout_rejects_unsafe_redirect_url(checkout_url: str) -> None:
             "url": checkout_url,
             "expires_at": NOW.isoformat(),
             "product_id": "provider-product",
+            "currency": "chf",
         },
     )
     provider = _provider(httpx.MockTransport(lambda request: response))
     with pytest.raises(CommerceProviderError, match="response URL is invalid"):
         provider.create_checkout(
             product_id="provider-product",
+            currency="CHF",
+            external_customer_id="alice",
+            order_id="order-1",
+            attempt_id="attempt-1",
+        )
+
+
+def test_create_checkout_rejects_invalid_or_mismatched_currency() -> None:
+    provider = _provider(
+        httpx.MockTransport(
+            lambda request: httpx.Response(
+                201,
+                json={
+                    "id": "provider-checkout",
+                    "url": "https://sandbox.polar.sh/checkout/polar_c_1",
+                    "expires_at": NOW.isoformat(),
+                    "product_id": "provider-product",
+                    "currency": "usd",
+                },
+            )
+        )
+    )
+    with pytest.raises(CommerceProviderError, match="currency is invalid"):
+        provider.create_checkout(
+            product_id="provider-product",
+            currency="EU",
+            external_customer_id="alice",
+            order_id="order-1",
+            attempt_id="attempt-1",
+        )
+    with pytest.raises(CommerceProviderError, match="unexpected currency"):
+        provider.create_checkout(
+            product_id="provider-product",
+            currency="EUR",
             external_customer_id="alice",
             order_id="order-1",
             attempt_id="attempt-1",

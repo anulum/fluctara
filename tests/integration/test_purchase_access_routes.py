@@ -191,6 +191,7 @@ def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHar
         if "customer_email" in body:
             assert body["customer_email"] == "buyer@example.com"
             assert body["external_customer_id"].startswith("purchase-")
+        assert body["currency"] == "chf"
         return httpx.Response(
             201,
             json={
@@ -199,6 +200,7 @@ def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHar
                 "status": "open",
                 "expires_at": (NOW + timedelta(hours=1)).isoformat(),
                 "product_id": "polar-product-one",
+                "currency": "chf",
             },
         )
 

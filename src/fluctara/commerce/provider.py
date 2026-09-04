@@ -56,6 +56,7 @@ class CommerceProvider(Protocol):
         self,
         *,
         product_id: str,
+        currency: str,
         external_customer_id: str,
         order_id: str,
         attempt_id: str,
@@ -112,6 +113,7 @@ class PolarProvider:
         self,
         *,
         product_id: str,
+        currency: str,
         external_customer_id: str,
         order_id: str,
         attempt_id: str,
@@ -119,8 +121,12 @@ class PolarProvider:
     ) -> Mapping[str, object]:
         """Create one checkout without creating a provider product or price."""
 
+        requested_currency = currency.strip().lower()
+        if len(requested_currency) != 3 or not requested_currency.isalpha():
+            raise CommerceProviderError("checkout currency is invalid")
         payload = {
             "products": [product_id],
+            "currency": requested_currency,
             "external_customer_id": external_customer_id,
             "success_url": self._success_url,
             "return_url": self._return_url,
@@ -148,10 +154,14 @@ class PolarProvider:
             ) from exc
         if not isinstance(body, dict):
             raise CommerceProviderError(f"Polar {self._environment} checkout response is invalid")
-        required = ("id", "url", "expires_at", "product_id")
+        required = ("id", "url", "expires_at", "product_id", "currency")
         if any(not isinstance(body.get(key), str) or not body[key] for key in required):
             raise CommerceProviderError(
                 f"Polar {self._environment} checkout response is incomplete"
+            )
+        if body["currency"].lower() != requested_currency:
+            raise CommerceProviderError(
+                f"Polar {self._environment} checkout selected an unexpected currency"
             )
         try:
             checkout_url = urlparse(body["url"])

@@ -163,6 +163,7 @@ class CommerceFulfilment:
             )
             body = self._provider.create_checkout(
                 product_id=product_id,
+                currency=order.currency,
                 external_customer_id=external_customer_id,
                 customer_email=customer_email,
                 order_id=order.order_id,

@@ -37,6 +37,7 @@ def _provider(
                 "url": checkout_url,
                 "expires_at": "2026-09-01T00:00:00Z",
                 "product_id": "product-1",
+                "currency": "eur",
             },
         )
         client = httpx.Client(transport=httpx.MockTransport(lambda request: response))
@@ -54,6 +55,7 @@ def _provider(
 def _create_checkout(provider: PolarProvider) -> Mapping[str, object]:
     return provider.create_checkout(
         product_id="product-1",
+        currency="EUR",
         external_customer_id="customer-1",
         order_id="order-1",
         attempt_id="attempt-1",
