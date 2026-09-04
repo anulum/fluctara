@@ -233,6 +233,26 @@ def test_verified_event_uses_real_standard_webhooks_signature() -> None:
     with pytest.raises(CommerceProviderError, match="signature"):
         provider.verify_event(body, {})
 
+    legacy_secret = "polar_whs_unit_checkout_legacy_secret"
+    legacy_provider = PolarSandboxProvider(
+        access_token="token",
+        webhook_secret=legacy_secret,
+        success_url="https://fluctara.com/success",
+        return_url="https://fluctara.com/return",
+    )
+    legacy_signature = Webhook(base64.b64encode(legacy_secret.encode()).decode()).sign(
+        "msg-legacy", signed_at, body.decode()
+    )
+    legacy = legacy_provider.verify_event(
+        body,
+        {
+            "webhook-id": "msg-legacy",
+            "webhook-timestamp": str(int(signed_at.timestamp())),
+            "webhook-signature": legacy_signature,
+        },
+    )
+    assert legacy.event_id == "evt-1"
+
     list_body = b"[]"
     list_signed_at = datetime.now(UTC)
     list_signature = Webhook(SECRET).sign("msg-list", list_signed_at, list_body.decode())
