@@ -84,6 +84,26 @@ def _client() -> TestClient:
                 protected,
                 methods=["POST"],
             ),
+            Route(
+                "/api/v1/public-purchases/access-link/token-value",
+                public,
+                methods=["GET", "POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/vault",
+                public,
+                methods=["GET", "POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/confirmation",
+                public,
+                methods=["GET", "POST"],
+            ),
+            Route(
+                "/api/v1/public-purchases/vault-other",
+                public,
+                methods=["GET"],
+            ),
             Route("/health", public),
             Route("/", public),
         ]
@@ -180,6 +200,10 @@ class TestAuthMiddleware:
             ("GET", "/api/v1/public-purchases/access"),
             ("POST", "/api/v1/public-purchases/access/assets/asset-one/download"),
             ("GET", "/api/v1/public-purchases/downloads/signed-file-ticket"),
+            ("GET", "/api/v1/public-purchases/access-link/token-value"),
+            ("GET", "/api/v1/public-purchases/vault"),
+            ("POST", "/api/v1/public-purchases/vault"),
+            ("GET", "/api/v1/public-purchases/confirmation"),
         ],
     )
     def test_guest_purchase_journey_bypasses_account_auth(self, method: str, path: str) -> None:
@@ -192,6 +216,9 @@ class TestAuthMiddleware:
             ("DELETE", "/api/v1/public-purchases"),
             ("POST", "/api/v1/public-purchases/access/claim"),
             ("POST", "/api/v1/public-purchases/downloads/signed-file-ticket"),
+            ("POST", "/api/v1/public-purchases/access-link/token-value"),
+            ("POST", "/api/v1/public-purchases/confirmation"),
+            ("GET", "/api/v1/public-purchases/vault-other"),
         ],
     )
     def test_purchase_account_and_wrong_method_surfaces_remain_protected(

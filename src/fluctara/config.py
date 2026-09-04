@@ -337,7 +337,7 @@ def commerce_object_storage_config() -> dict[str, str | int] | None:
 
 
 def commerce_checkout_success_url() -> str:
-    """Return the fixed informational redirect after Polar sandbox checkout."""
+    """Return the fixed informational redirect after the selected Polar checkout."""
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
@@ -346,7 +346,7 @@ def commerce_checkout_success_url() -> str:
 
 
 def commerce_checkout_return_url() -> str:
-    """Return the fixed customer return URL for Polar sandbox checkout."""
+    """Return the fixed customer return URL for the selected Polar checkout."""
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL",

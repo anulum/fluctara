@@ -75,6 +75,10 @@ async def _ok(_: Any) -> PlainTextResponse:
     return PlainTextResponse("ok")
 
 
+async def _private(_: Any) -> PlainTextResponse:
+    return PlainTextResponse("ok", headers={"Referrer-Policy": "no-referrer"})
+
+
 def test_hsts_can_be_disabled_and_csp_customized() -> None:
     app = Starlette(routes=[Route("/ok", _ok)])
     app.add_middleware(
@@ -93,3 +97,12 @@ def test_documentation_uses_its_cdn_aware_csp() -> None:
     response = _fresh_client().get("/docs")
 
     assert "https://cdn.jsdelivr.net" in response.headers["Content-Security-Policy"]
+
+
+def test_route_can_strengthen_referrer_policy() -> None:
+    app = Starlette(routes=[Route("/private", _private)])
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    response = TestClient(app).get("/private")
+
+    assert response.headers["Referrer-Policy"] == "no-referrer"

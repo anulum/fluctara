@@ -60,6 +60,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response: Response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
+            if name == "Referrer-Policy" and name in response.headers:
+                continue
             response.headers[name] = value
         if self._enable_hsts:
             response.headers[HSTS_HEADER] = HSTS_VALUE

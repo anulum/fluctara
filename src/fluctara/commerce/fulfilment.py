@@ -66,7 +66,7 @@ class PurchaseAccessEvents(Protocol):
 
 
 class CommerceFulfilment:
-    """Bind Polar sandbox checkouts to the transactional commerce authority."""
+    """Bind environment-selected Polar checkouts to the commerce authority."""
 
     _LOCK_COUNT = 64
     _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
@@ -95,7 +95,7 @@ class CommerceFulfilment:
         order_id: str,
         request: CheckoutCreate,
     ) -> CheckoutSession:
-        """Create or replay one account-bound Polar sandbox checkout."""
+        """Create or replay one account-bound Polar checkout."""
 
         view = self._store.get_order(merchant_id, user_id, order_id)
         return self._open_checkout(
@@ -151,7 +151,7 @@ class CommerceFulfilment:
                 return CheckoutSession.model_validate_json(existing.snapshot_json)
             product_id = self._products.get(order.sku_id)
             if not product_id:
-                raise CommerceTransitionError("order SKU has no sandbox provider product mapping")
+                raise CommerceTransitionError("order SKU has no provider product mapping")
             self._store.create_payment_attempt(
                 merchant_id,
                 customer_id,
@@ -274,7 +274,7 @@ class CommerceFulfilment:
             return WebhookResult(event_id=event.event_id, state=state, duplicate=False)
 
     def recover(self, merchant_id: str, limit: int) -> RecoveryResult:
-        """Retry transient events and reconcile dead letters from Polar sandbox."""
+        """Retry transient events and reconcile dead letters from the selected Polar API."""
 
         now = self._utcnow()
         rows = (

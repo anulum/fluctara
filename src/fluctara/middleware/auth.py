@@ -34,6 +34,8 @@ _PUBLIC_PURCHASE_REQUESTS = frozenset(
 )
 _PUBLIC_PURCHASE_AUTHORIZATION_PREFIX = "/api/v1/public-purchases/access/assets/"
 _PUBLIC_PURCHASE_FILE_PREFIX = "/api/v1/public-purchases/downloads/"
+_PUBLIC_PURCHASE_ACCESS_LINK_PREFIX = "/api/v1/public-purchases/access-link/"
+_PUBLIC_PURCHASE_VAULT_PREFIX = "/api/v1/public-purchases/vault"
 
 # User IDs with enterprise tier (no quota restrictions).
 # Comma-separated in FLUCTARA_ENTERPRISE_USERS env var.
@@ -81,6 +83,18 @@ class AuthMiddleware(BaseHTTPMiddleware):
             (request.method, path) in _PUBLIC_PURCHASE_REQUESTS
             or (request.method == "POST" and path.startswith(_PUBLIC_PURCHASE_AUTHORIZATION_PREFIX))
             or (request.method == "GET" and path.startswith(_PUBLIC_PURCHASE_FILE_PREFIX))
+            or (
+                request.method == "GET"
+                and path.startswith(_PUBLIC_PURCHASE_ACCESS_LINK_PREFIX)
+            )
+            or (
+                request.method in {"GET", "POST"}
+                and (
+                    path == _PUBLIC_PURCHASE_VAULT_PREFIX
+                    or path.startswith(f"{_PUBLIC_PURCHASE_VAULT_PREFIX}/")
+                )
+            )
+            or (request.method == "GET" and path == "/api/v1/public-purchases/confirmation")
         )
         if (
             public_get

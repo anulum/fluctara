@@ -1222,8 +1222,8 @@ OWNER_PLACEHOLDER = "[[OWNER:"
 
 #: Versions the purchase form posts. The checkout requires all three and matches
 #: its field set exactly, so a version here must name a document that exists.
-TERMS_VERSION = "2026-08-30-draft"
-STATUTORY_RIGHTS_NOTICE_VERSION = "2026-08-30-draft"
+TERMS_VERSION = "2026-09-04"
+STATUTORY_RIGHTS_NOTICE_VERSION = "2026-09-04"
 
 TERMS = TopicPage(
     slug="terms-of-sale",

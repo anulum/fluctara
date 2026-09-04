@@ -48,8 +48,8 @@ def skus_document() -> dict[str, Any]:
 def approve_notices(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stand in for the review that drops the ``-draft`` suffix."""
 
-    monkeypatch.setattr(catalogue, "TERMS_VERSION", "2026-09-01")
-    monkeypatch.setattr(catalogue, "STATUTORY_RIGHTS_NOTICE_VERSION", "2026-09-01")
+    monkeypatch.setattr(catalogue, "TERMS_VERSION", "2026-09-04")
+    monkeypatch.setattr(catalogue, "STATUTORY_RIGHTS_NOTICE_VERSION", "2026-09-04")
 
 
 def on_sale_inputs(monkeypatch: pytest.MonkeyPatch) -> catalogue.CatalogueInputs:
@@ -82,9 +82,12 @@ def test_every_shipped_offer_has_audio_and_audiovisual_sellable_units() -> None:
     }
 
 
-def test_on_sale_is_refused_while_a_notice_is_still_a_draft() -> None:
+def test_on_sale_is_refused_while_a_notice_is_still_a_draft(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Asking a buyer to waive withdrawal against an unapproved document is the failure."""
 
+    monkeypatch.setattr(catalogue, "TERMS_VERSION", "2026-09-04-draft")
     offers = catalogue.validate_offers(offers_document())
     skus = sku_catalogue.validate_offer_skus(skus_document())
 

@@ -9,10 +9,12 @@
 Commerce Checkout and Fulfilment
 =================================
 
-The one-time checkout boundary creates Polar **sandbox** checkout sessions for
+The one-time checkout boundary creates Polar checkout sessions in the single
+deployment-selected environment for
 existing account-bound orders. It never creates or edits a provider product or
-price. Provider access tokens remain server-side. The adapter refuses every API
-base except ``https://sandbox-api.polar.sh`` and refuses non-HTTPS return URLs.
+price. Provider access tokens remain server-side. The adapter accepts only the
+exact API and checkout-host pair defined for ``sandbox`` or ``production`` and
+refuses non-HTTPS return URLs.
 
 Checkout is not entitlement authority. The browser redirect and the
 informational checkout-status route can only report ``open``, ``succeeded``,
@@ -28,13 +30,13 @@ The following environment variables are required in addition to the one-time
 commerce owner and token key:
 
 ``FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN``
-   Server-only Organization Access Token created in Polar's isolated sandbox.
+   Server-only Organization Access Token created in the selected Polar environment.
 
 ``FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET``
-   Sandbox endpoint secret used by the reference ``standardwebhooks`` verifier.
+   Matching endpoint secret used by the reference ``standardwebhooks`` verifier.
 
 ``FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON``
-   Non-empty JSON object mapping local SKU IDs to pre-existing Polar sandbox
+   Non-empty JSON object mapping local SKU IDs to pre-existing Polar
    product IDs. No product or price mutation is performed.
 
 ``FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL``
@@ -62,9 +64,9 @@ Provider route:
 Operator routes:
 
 * ``GET /api/v1/order-checkout/operations/events`` lists PII-minimised journal
-  projections, never raw payloads, customer fields, secrets, or signed URLs.
+projections, never raw payloads, customer fields, secrets, or signed URLs.
 * ``POST /api/v1/order-checkout/operations/recover`` retries due deliveries and
-  reconciles dead letters from the sandbox Orders API.
+reconciles dead letters from the selected environment's Orders API.
 
 Event and Receipt Custody
 -------------------------

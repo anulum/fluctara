@@ -16,7 +16,7 @@ own account and not in a deployment.
 
 What is missing on the way to that boundary is anything checking the map is
 *complete*. An unmapped SKU does not fail at deploy or at start-up; it fails at
-`CommerceTransitionError("order SKU has no sandbox provider product mapping")`,
+`CommerceTransitionError("order SKU has no provider product mapping")`,
 which is to say at the moment a buyer clicks pay. This tool moves that discovery
 to a command you can run before anybody clicks anything.
 

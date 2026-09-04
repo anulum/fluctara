@@ -107,6 +107,19 @@ jobs:
           coverage report \
             --include='tools/export_offer_skus.py,tools/stage_release_custody.py' \
             --show-missing --precision=2 --fail-under=100
+      - name: Enforce exact production storefront activation coverage
+        if: ${{ matrix.python-version == '3.11' }}
+        env:
+          COVERAGE_FILE: /tmp/fluctara-storefront-activation-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-storefront-activation-coverage
+          coverage run --branch \
+            --source=fluctara.api.v1.purchase_pages,tools.import_offer_catalogue \
+            -m pytest tests/unit/test_purchase_pages.py \
+            tests/unit/test_import_offer_catalogue.py -q --timeout=30
+          coverage report \
+            --include='src/fluctara/api/v1/purchase_pages.py,tools/import_offer_catalogue.py' \
+            --show-missing --precision=2 --fail-under=100
       - name: Enforce exact portable recovery coverage
         if: ${{ matrix.python-version == '3.11' }}
         env:

@@ -20,6 +20,19 @@ from starlette.responses import Response
 logger = structlog.get_logger("fluctara.access")
 
 REQUEST_ID_HEADER = "X-Request-ID"
+_BEARER_PATH_PREFIXES = (
+    "/api/v1/public-purchases/access-link/",
+    "/api/v1/public-purchases/downloads/",
+)
+
+
+def _safe_path(path: str) -> str:
+    """Redact bearer credentials carried in purpose-built URL path segments."""
+
+    for prefix in _BEARER_PATH_PREFIXES:
+        if path.startswith(prefix):
+            return f"{prefix}[REDACTED]"
+    return path
 
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
@@ -44,7 +57,7 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
         logger.info(
             "request",
             method=request.method,
-            path=request.url.path,
+            path=_safe_path(request.url.path),
             status=response.status_code,
             duration_ms=round(elapsed_ms, 1),
             request_id=rid,

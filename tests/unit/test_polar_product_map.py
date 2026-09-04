@@ -8,7 +8,7 @@
 """That an unmapped sellable unit is found by a command, not by a buyer.
 
 Without this check the first sign of a missing mapping is
-``CommerceTransitionError("order SKU has no sandbox provider product mapping")``
+``CommerceTransitionError("order SKU has no provider product mapping")``
 raised at the moment somebody clicks pay. The failure is late, it is customer
 facing, and it is entirely preventable by comparing two local files.
 """

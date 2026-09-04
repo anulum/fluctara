@@ -106,6 +106,15 @@ Activation sequence
         operations/catalogue/offer_skus.json
 
    Store that exact output as ``FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON``.
+   Import the exact reviewed programme, asset and SKU projections through the
+   append-only domain store, then prove database parity before enabling checkout::
+
+      python tools/import_offer_catalogue.py
+      python tools/import_offer_catalogue.py --check
+
+   The command reads ``FLUCTARA_DB_URL`` and ``FLUCTARA_COMMERCE_OWNER_ID``.
+   It is replay-safe and refuses orphaned assets, incomplete SKU pairs, inactive
+   versions, or any database drift from the reviewed source projections.
 6. Add the complete v3 approval block to the public manifest and rebuild with
    ``python tools/public_catalogue_site.py build`` using the exact projection
    and review time.
@@ -114,7 +123,13 @@ Activation sequence
    digest-verified full and range download, recovery, and optional account claim. Confirm
    that no app login is required and that raw email does not enter the provider
    event journal.
-8. Publish only under separate deployment authority. Verify the exact deployed
+8. Set ``FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL`` to the API-hosted one-use
+   exchange directory
+   ``https://api.fluctara.com/api/v1/public-purchases/access-link/``. The bearer
+   is immediately exchanged for a 30-minute ``HttpOnly``, ``Secure``,
+   ``SameSite=Strict`` vault cookie and removed from the browser URL. Ensure both
+   nginx and application access logs redact or suppress the bearer path.
+9. Publish only under separate deployment authority. Verify the exact deployed
    revision and complete one approved end-to-end delivery check.
 
 Customer journey and recovery

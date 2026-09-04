@@ -1,0 +1,181 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Passwordless purchase vault pages
+"""Minimal no-account HTML journey for purchased programme downloads."""
+
+from __future__ import annotations
+
+from html import escape
+from typing import Annotated
+
+from fastapi import APIRouter, Cookie, Path
+from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.responses import Response
+
+from fluctara.api.v1.purchase_access import Access, MerchantId
+from fluctara.commerce.purchase_access import (
+    PurchaseAccessError,
+    PurchaseAccessGone,
+    PurchaseAccessNotFound,
+    PurchaseAccessUnavailable,
+)
+
+router = APIRouter(prefix="/api/v1/public-purchases", tags=["public-purchase-pages"])
+
+SESSION_COOKIE = "__Secure-fluctara-purchase-session"
+VAULT_PATH = "/api/v1/public-purchases/vault"
+COOKIE_SECONDS = 30 * 60
+TokenPath = Annotated[str, Path(min_length=32, max_length=256, pattern=r"^[A-Za-z0-9_-]+$")]
+SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
+
+
+def _page(title: str, content: str, *, status_code: int = 200) -> HTMLResponse:
+    body = f"""<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>{escape(title)} — Fluctara</title>
+<style>
+:root{{color-scheme:dark;background:#071014;color:#eaf7f6;font:16px/1.55 system-ui,sans-serif}}
+body{{margin:0}}main{{max-width:48rem;margin:0 auto;padding:clamp(2rem,7vw,6rem) 1.25rem}}
+a{{color:#63d9d1}}
+.card{{background:#0d1a1f;border:1px solid #284149;border-radius:1rem;padding:1.25rem}}
+.asset{{display:flex;align-items:center;justify-content:space-between;gap:1rem;
+border-top:1px solid #284149;padding:1rem 0}}
+button{{background:#63d9d1;color:#041012;border:0;border-radius:2rem;
+padding:.7rem 1rem;font-weight:700;cursor:pointer}}
+small{{color:#a8c3c2}}h1{{font-size:clamp(2rem,7vw,4rem);line-height:1.05}}
+</style></head><body><main><p><a href="https://fluctara.com/">FLUCTARA</a></p>{content}
+<p><small>Need help? <a href="mailto:support@fluctara.com">support@fluctara.com</a></small></p>
+</main></body></html>"""
+    return HTMLResponse(
+        body,
+        status_code=status_code,
+        headers={
+            "Cache-Control": "private, no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex, nofollow, noarchive",
+        },
+    )
+
+
+def _failure(exc: PurchaseAccessError) -> HTMLResponse:
+    if isinstance(exc, PurchaseAccessGone):
+        return _page(
+            "Access link expired",
+            "<h1>This access link has expired.</h1><p>Contact support for a free reissue.</p>",
+            status_code=410,
+        )
+    if isinstance(exc, PurchaseAccessNotFound):
+        return _page(
+            "Access link unavailable",
+            "<h1>This access link is not available.</h1>"
+            "<p>Check the complete link or contact support.</p>",
+            status_code=404,
+        )
+    status_code = 503 if isinstance(exc, PurchaseAccessUnavailable) else 400
+    return _page(
+        "Purchase vault unavailable",
+        "<h1>The purchase vault is temporarily unavailable.</h1><p>Please try again later.</p>",
+        status_code=status_code,
+    )
+
+
+def _require_session(value: str | None) -> str:
+    if value is None or len(value) < 32:
+        raise PurchaseAccessNotFound("purchase session not found")
+    return value
+
+
+@router.get("/access-link/{token}", response_model=None, include_in_schema=False)
+def consume_access_link(token: TokenPath, merchant_id: MerchantId, access: Access) -> Response:
+    """Consume the emailed bearer and move it into a bounded HttpOnly session."""
+
+    try:
+        session = access.exchange(merchant_id, token)
+    except PurchaseAccessError as exc:
+        return _failure(exc)
+    response = RedirectResponse(VAULT_PATH, status_code=303)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.set_cookie(
+        SESSION_COOKIE,
+        session.session_token,
+        max_age=COOKIE_SECONDS,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+        path=VAULT_PATH,
+    )
+    return response
+
+
+@router.get("/vault", response_model=None, include_in_schema=False)
+def purchase_vault(
+    merchant_id: MerchantId,
+    access: Access,
+    session_cookie: SessionCookie = None,
+) -> Response:
+    """Render only the exact assets authorized by the short vault session."""
+
+    try:
+        session = access.session(merchant_id, _require_session(session_cookie))
+    except PurchaseAccessError as exc:
+        return _failure(exc)
+    assets = []
+    for asset in session.assets:
+        label = escape(asset.asset_id.replace("_", " ").replace("-", " ").title())
+        size = f"{asset.byte_length / (1024 * 1024):.1f} MB"
+        asset_id = escape(asset.asset_id, quote=True)
+        assets.append(
+            f'<div class="asset"><div><strong>{label}</strong><br><small>{size} · '
+            f'{escape(asset.media_type)}</small></div><form method="post" '
+            f'action="{VAULT_PATH}/assets/'
+            f'{asset_id}"><button type="submit">Download</button></form></div>'
+        )
+    return _page(
+        "Your programme",
+        "<h1>Your programme is ready.</h1><p>Each button creates a short, single-file "
+        "download authorization. This vault session remains open for 30 minutes.</p>"
+        f'<section class="card">{"".join(assets)}</section>',
+    )
+
+
+@router.post("/vault/assets/{asset_id}", response_model=None, include_in_schema=False)
+def authorize_vault_download(
+    asset_id: str,
+    merchant_id: MerchantId,
+    access: Access,
+    session_cookie: SessionCookie = None,
+) -> Response:
+    """Create a fresh signed file URL only when the buyer presses download."""
+
+    try:
+        authorization = access.authorize_download(
+            merchant_id,
+            _require_session(session_cookie),
+            asset_id,
+        )
+    except PurchaseAccessError as exc:
+        return _failure(exc)
+    response = RedirectResponse(authorization.download_url, status_code=303)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@router.get("/confirmation", response_model=None, include_in_schema=False)
+def purchase_confirmation() -> HTMLResponse:
+    """Explain the asynchronous, webhook-authoritative fulfilment boundary."""
+
+    return _page(
+        "Payment confirmation",
+        "<h1>Thank you.</h1><div class=\"card\"><p>Polar is confirming the payment. "
+        "Fluctara will send the private access link to the purchase email after the "
+        "signed payment event is verified.</p><p>The browser redirect alone never grants "
+        "access. If the message does not arrive, check spam and contact support.</p></div>",
+    )
