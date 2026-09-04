@@ -264,13 +264,13 @@ class PurchaseAccessService:
             self._commit("purchase checkout binding conflicts")
 
     def capture_payer(self, merchant_id: str, event: ProviderEvent) -> None:
-        """Verify and encrypt the payer address before PII-minimised journaling."""
+        """Match and encrypt the signed-event payer before PII-minimised journaling."""
 
         row = self._order_purchase(merchant_id, event.order_id)
         if row is None:
             return
-        if not event.customer_email or not event.customer_email_verified:
-            raise CommerceTransitionError("paid purchase has no verified payer email")
+        if not event.customer_email:
+            raise CommerceTransitionError("paid purchase has no payer email")
         if not hmac.compare_digest(row.email_digest, self._email_digest(event.customer_email)):
             raise CommerceTransitionError("provider payer email does not match checkout custody")
         if row.payer_verified_at is None:

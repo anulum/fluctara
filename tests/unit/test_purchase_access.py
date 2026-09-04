@@ -433,13 +433,24 @@ def test_capture_payer_ignores_account_checkout_without_purchase(purchase: Purch
     purchase.service.capture_payer(MERCHANT, _provider_event("unknown", "attempt"))
 
 
-def test_capture_payer_requires_verified_email(purchase: PurchaseHarness) -> None:
+def test_capture_payer_requires_email(purchase: PurchaseHarness) -> None:
     _, order_id = _prepared(purchase)
-    with pytest.raises(CommerceTransitionError, match="verified payer"):
+    with pytest.raises(CommerceTransitionError, match="no payer email"):
         purchase.service.capture_payer(
             MERCHANT,
             _provider_event(order_id, "attempt", email=None, verified=False),
         )
+
+
+def test_capture_payer_accepts_matching_unverified_email(purchase: PurchaseHarness) -> None:
+    _, order_id = _prepared(purchase)
+    event = _provider_event(order_id, "attempt", verified=False)
+
+    purchase.service.capture_payer(MERCHANT, event)
+
+    row = purchase.db.query(CommercePurchaseAccessRecord).one()
+    assert row.payer_verified_at == event.occurred_at
+    assert row.email_ciphertext != "buyer@example.com"
 
 
 def test_capture_payer_rejects_email_mismatch(purchase: PurchaseHarness) -> None:
