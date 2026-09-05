@@ -176,6 +176,12 @@ class CommerceFulfilment:
             provider_product_id = self._string(body, "product_id")
             if provider_product_id != product_id:
                 raise CommerceProviderError("provider checkout selected an unexpected product")
+            amount = body.get("amount")
+            if type(amount) is not int or amount != order.unit_amount_minor:
+                raise CommerceProviderError("provider checkout price does not match the order")
+            discount = body.get("discount_amount")
+            if type(discount) is not int or discount != 0:
+                raise CommerceProviderError("provider checkout discount does not match the order")
             session = CheckoutSession(
                 environment=self._provider.environment.value,
                 checkout_id=checkout_id,

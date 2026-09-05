@@ -76,6 +76,8 @@ def _transport(request: httpx.Request) -> httpx.Response:
             201,
             json={
                 "id": "polar-checkout-1",
+                "amount": 4900,
+                "discount_amount": 0,
                 "url": "https://sandbox.polar.sh/checkout/polar_c_checkout_1",
                 "status": "open",
                 "currency": "chf",
@@ -532,6 +534,8 @@ def test_checkout_environment_survives_read_and_replay(
             201,
             json={
                 "id": "polar-checkout-1",
+                "amount": 4900,
+                "discount_amount": 0,
                 "url": f"https://{origin}/checkout/polar_c_checkout_1",
                 "currency": "chf",
                 "expires_at": (NOW + timedelta(hours=1)).isoformat(),
@@ -654,3 +658,54 @@ def test_invalid_product_mapping_stops_checkout_before_provider_call(
         with _Session() as db:
             assert db.query(CommerceCheckoutRecord).count() == 0
         assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("amount", 4800),
+        ("amount", 5000),
+        ("amount", 0),
+        ("amount", None),
+        ("amount", "4900"),
+        ("amount", 4900.0),
+        ("amount", True),
+        ("discount_amount", 1),
+        ("discount_amount", None),
+        ("discount_amount", False),
+    ],
+)
+def test_checkout_rejects_unexpected_price_before_redirect(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: object
+) -> None:
+    def transport(request: httpx.Request) -> httpx.Response:
+        response = _transport(request)
+        body = response.json()
+        if value is None:
+            body.pop(field)
+        else:
+            body[field] = value
+        return httpx.Response(201, json=body)
+
+    with httpx.Client(transport=httpx.MockTransport(transport)) as http:
+        provider = PolarProvider(
+            access_token="sandbox-token",
+            webhook_secret=SECRET,
+            success_url="https://fluctara.com/success",
+            return_url="https://fluctara.com/programmes",
+            client=http,
+        )
+        monkeypatch.setitem(_app.dependency_overrides, _provider, lambda: provider)
+        with _as("alice") as client:
+            order = client.post(
+                "/api/v1/orders", json={"idempotency_key": "price.order", "sku_id": SKU}
+            )
+            assert order.status_code == 201
+            order_id = order.json()["order"]["order_id"]
+            response = client.post(f"{API}/{order_id}", json={"idempotency_key": "price.checkout"})
+            assert response.status_code == 503
+            assert "redirect_url" not in response.text
+            assert "polar_c_" not in response.text
+            with _Session() as db:
+                assert db.query(CommerceCheckoutRecord).count() == 0
+            assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
