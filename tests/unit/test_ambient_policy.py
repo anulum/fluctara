@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
+from importlib.util import find_spec
 from typing import Any, Literal
 
 import numpy as np
@@ -68,6 +69,7 @@ def test_native_interval_preserves_carrier_and_source(
     mode: Literal["binaural", "isochronic"],
     kind: str,
 ) -> None:
+    pytest.importorskip("fluctara_engine")
     pcm, request = capture(rate, mode)
     request = AmbientQualificationRequest.model_validate(
         {**request.model_dump(), "source_id": f"procedural-gentle-{kind}"}
@@ -92,6 +94,7 @@ def test_native_interval_preserves_carrier_and_source(
     "amplitude,reason", [(0.9, "peak_sum_exceeded"), (1e-8, "native_integrity_refused")]
 )
 def test_refuses_bed_without_attenuating_carrier(amplitude: float, reason: str) -> None:
+    pytest.importorskip("fluctara_engine")
     pcm, request = capture(amplitude=amplitude)
     before = pcm.copy()
     result = qualify_ambient_interval(pcm, request)
@@ -106,6 +109,16 @@ def test_carrier_digest_prevents_capture_substitution() -> None:
     pcm[0, 100] += 0.01
     with pytest.raises(ValueError, match="digest mismatch"):
         qualify_ambient_interval(pcm, request)
+
+
+@pytest.mark.skipif(find_spec("fluctara_engine") is not None, reason="Python-only runtime")
+def test_missing_native_renderer_refuses_qualification_without_changing_carrier() -> None:
+    pcm, request = capture()
+    before = pcm.copy()
+    with pytest.raises(AmbientChunkError, match="ambient_renderer_unavailable") as failure:
+        qualify_ambient_interval(pcm, request)
+    assert failure.value.status == 503
+    assert np.array_equal(pcm, before)
 
 
 @pytest.mark.parametrize("shape", [(2, 95999), (1, 96000), (2, 1, 96000)])
@@ -168,6 +181,7 @@ def test_source_custody_is_enforced(changes: dict[str, object], status: int) -> 
 def test_slow_cycles_use_native_forty_second_windows(
     rate: int, mode: Literal["binaural", "isochronic"]
 ) -> None:
+    pytest.importorskip("fluctara_engine")
     synth = AudioSynthesizer(rate)
     if mode == "binaural":
         channels = synth.binaural(BinauralParams(400, 0.1, 0.2, 0.7), 40)
@@ -203,6 +217,7 @@ def test_slow_cycles_use_native_forty_second_windows(
 
 
 def test_extended_window_preserves_partial_final_native_chunk() -> None:
+    pytest.importorskip("fluctara_engine")
     _, template = capture()
     pcm = np.asarray(AudioSynthesizer(48000).binaural(BinauralParams(400, 10, 0.2), 2.5))
     request = AmbientQualificationRequest.model_validate(
@@ -261,6 +276,7 @@ def test_v1_does_not_silently_gain_extended_window_authority(
 
 
 def test_extended_window_refuses_source_end_before_rendering_remaining_chunks() -> None:
+    pytest.importorskip("fluctara_engine")
     _, request = capture()
     request = AmbientQualificationRequest.model_validate(
         {
@@ -287,6 +303,7 @@ def test_native_boundary_corruption_fails_closed(
     fault: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Corrupt a real native result, never replace positive-path DSP with a mock."""
+    pytest.importorskip("fluctara_engine")
     pcm, request = capture(amplitude=1e-8 if fault == "refused_audio" else 0.2)
     original = AudioSynthesizer.environmental_mix
     calls = []

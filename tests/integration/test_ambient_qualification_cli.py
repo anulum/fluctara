@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_cli_records_native_pass_or_bed_refusal(
     tmp_path: Path, amplitude: float, code: int, version: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    pytest.importorskip("fluctara_engine")
     duration = 2 if version == 1 else 2.5
     pcm = np.asarray(
         AudioSynthesizer(48000).binaural(BinauralParams(amplitude=amplitude), duration)

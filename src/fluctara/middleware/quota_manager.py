@@ -18,8 +18,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
-
 # Tier-based quotas: requests per day
 TIER_QUOTAS: dict[str, int] = {
     "free": 10000,
@@ -66,6 +64,8 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         self._last_sweep = now
 
     async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
+        from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
+
         user_id = getattr(request.state, "user_id", None) or "anonymous"
         tier = getattr(request.state, "tier", None) or self._default_tier
 

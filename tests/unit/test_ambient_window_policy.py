@@ -13,6 +13,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -59,8 +60,21 @@ def window_input(rate: int = 48000) -> tuple[npt.NDArray[np.float32], AmbientWin
     return pcm, request
 
 
+@pytest.mark.skipif(find_spec("fluctara_engine") is not None, reason="Python-only runtime")
+def test_missing_native_renderer_refuses_window_without_changing_carrier() -> None:
+    from fluctara.audio.ambient_chunks import AmbientChunkError
+
+    pcm, request = window_input()
+    before = pcm.copy()
+    with pytest.raises(AmbientChunkError, match="ambient_renderer_unavailable") as failure:
+        qualify_ambient_interval(pcm, request, capture_metadata=METADATA)
+    assert failure.value.status == 503
+    assert np.array_equal(pcm, before)
+
+
 @pytest.mark.parametrize("rate", [44100, 48000])
 def test_native_multi_probe_window_has_exact_source_routes_and_carrier(rate: int) -> None:
+    pytest.importorskip("fluctara_engine")
     pcm, request = window_input(rate)
     before = pcm.copy()
     result = qualify_ambient_interval(pcm, request, capture_metadata=METADATA)
@@ -171,6 +185,7 @@ def test_legacy_contract_cannot_silently_accept_post_route_metadata() -> None:
 
 @pytest.mark.parametrize("amplitude", [0.95, 1e-9])
 def test_window_refusal_preserves_carrier(amplitude: float) -> None:
+    pytest.importorskip("fluctara_engine")
     pcm, request = window_input()
     pcm *= amplitude / np.max(np.abs(pcm))
     request = AmbientWindowRequest.model_validate(
@@ -187,6 +202,7 @@ def test_window_refusal_preserves_carrier(amplitude: float) -> None:
 
 
 def test_real_cli_reads_window_metadata_and_preserves_evidence(tmp_path: Path) -> None:
+    pytest.importorskip("fluctara_engine")
     pcm, request = window_input()
     request_path, carrier_path, metadata_path = [
         tmp_path / name for name in ("request.json", "carrier.f32", "metadata.json")

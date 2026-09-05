@@ -313,6 +313,8 @@ def test_server_import_does_not_load_route_modules() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
 
+    assert not any(name.startswith("fluctara.contracts") for name in loaded), loaded
+
     # Lazy registry: core platform/middleware imports only, not the 60+ route
     # modules. Cap = 24 platform/middleware modules + platform.route_warmup
     # (cold-start warm-up, not a route module) + the two fluctara_engine

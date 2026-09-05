@@ -38,6 +38,17 @@ jobs:
         run: |
           . .venv/bin/activate
           maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
+      - name: Require compiled ambient entry points
+        run: |
+          . .venv/bin/activate
+          python - <<'PY'
+          from fluctara_engine import (
+              py_build_procedural_soundscape_asset,
+              py_mix_environmental_soundscape,
+          )
+          assert callable(py_build_procedural_soundscape_asset)
+          assert callable(py_mix_environmental_soundscape)
+          PY
       - name: Enforce real compiled WebSocket coverage
         env:
           COVERAGE_FILE: .coverage.rust-runtime
