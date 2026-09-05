@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Guest purchase recovery integration
+"""Public HTML recovery uses real purchase custody, mail queue and token exchange."""
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1.purchase_pages import RECOVERY_PATH
+from fluctara.server import create_app
+from tests.integration.test_purchase_access_routes import (
+    RouteHarness,
+    _mail_token,
+    _paid_session,
+)
+from tests.integration.test_purchase_access_routes import (
+    routes as routes,
+)
+
+
+@dataclass
+class RecoveryHarness:
+    app: FastAPI
+    client: TestClient
+    purchase: RouteHarness
+
+
+@pytest.fixture
+def recovery(routes: RouteHarness) -> Iterator[RecoveryHarness]:
+    app = create_app()
+    app.dependency_overrides.update(routes.client.app.dependency_overrides)
+    # The actual service/DB/mail fixtures own their lifecycle; app startup is not needed.
+    client = TestClient(app, base_url="https://testserver")
+    try:
+        yield RecoveryHarness(app, client, routes)
+    finally:
+        client.close()
+
+
+def test_public_form_and_recovery_are_enumeration_safe(recovery: RecoveryHarness) -> None:
+    _paid_session(recovery.purchase)
+    page = recovery.client.get(RECOVERY_PATH)
+    assert page.status_code == 200
+    assert 'autocomplete="email"' in page.text
+    before = len(recovery.purchase.mail.list_outbox(status="queued"))
+    known = recovery.client.post(RECOVERY_PATH, data={"email": "buyer@example.com"})
+    unknown = recovery.client.post(RECOVERY_PATH, data={"email": "unknown@example.com"})
+    assert known.status_code == unknown.status_code == 200
+    assert known.text == unknown.text
+    assert len(recovery.purchase.mail.list_outbox(status="queued")) == before + 1
+    for response in [page, known, unknown]:
+        assert response.headers["cache-control"] == "private, no-store"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert "buyer@example.com" not in response.text
+        assert "unknown@example.com" not in response.text
+    # Refreshing the confirmation is a GET and does not rotate or resend a link.
+    recovery.client.get(str(known.url))
+    assert len(recovery.purchase.mail.list_outbox(status="queued")) == before + 1
+    token = _mail_token(recovery.purchase)
+    exchanged = recovery.client.get("/api/v1/public-purchases/access-link/" + token)
+    assert exchanged.status_code == 200
+    assert "Your programme is ready" in exchanged.text
+    assert token not in exchanged.text
+
+
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        ("email=invalid", 400),
+        ("email=a%40example.com&email=b%40example.com", 400),
+        ("email=a%40example.com&unexpected=true", 400),
+        ("email=" + "x" * 4096, 413),
+        ("%FF", 400),
+    ],
+)
+def test_invalid_form_does_not_queue_mail(
+    recovery: RecoveryHarness, body: str, status: int
+) -> None:
+    response = recovery.client.post(
+        RECOVERY_PATH, content=body, headers={"Content-Type": "application/x-www-form-urlencoded"}
+    )
+    assert response.status_code == status
+    assert 'role="alert"' in response.text
+    assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+def test_recovery_rejects_cross_origin_and_wrong_encoding(recovery: RecoveryHarness) -> None:
+    response = recovery.client.post(
+        RECOVERY_PATH,
+        data={"email": "buyer@example.com"},
+        headers={"Origin": "https://unrelated.example"},
+    )
+    assert response.status_code == 403
+    assert (
+        recovery.client.post(RECOVERY_PATH, json={"email": "buyer@example.com"}).status_code == 415
+    )
+    assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+def test_recovery_budget_and_expired_vault_keep_a_customer_path(recovery: RecoveryHarness) -> None:
+    _paid_session(recovery.purchase)
+    from fluctara.commerce.purchase_access import MAX_RECOVERIES_PER_WINDOW
+
+    before = len(recovery.purchase.mail.list_outbox(status="queued"))
+    bodies = [
+        recovery.client.post(RECOVERY_PATH, data={"email": "buyer@example.com"}).text
+        for _ in range(MAX_RECOVERIES_PER_WINDOW + 2)
+    ]
+    assert len(set(bodies)) == 1
+    assert (
+        len(recovery.purchase.mail.list_outbox(status="queued"))
+        == before + MAX_RECOVERIES_PER_WINDOW
+    )
+    recovery.client.cookies.clear()
+    expired = recovery.client.get("/api/v1/public-purchases/vault")
+    assert expired.status_code == 404
+    assert RECOVERY_PATH in expired.text
+
+
+@pytest.mark.parametrize("site,status", [("same-origin", 200), ("cross-site", 403), ("none", 403)])
+def test_opaque_origin_requires_same_origin_fetch(
+    recovery: RecoveryHarness, site: str, status: int
+) -> None:
+    response = recovery.client.post(
+        RECOVERY_PATH,
+        data={"email": "unknown@example.com"},
+        headers={"Origin": "null", "Sec-Fetch-Site": site},
+    )
+    assert response.status_code == status
+    assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+def test_recovery_failure_offers_safe_retry(recovery: RecoveryHarness) -> None:
+    from fluctara.db.models import CommercePurchaseAccessRecord
+
+    _paid_session(recovery.purchase)
+    custody = recovery.purchase.db.query(CommercePurchaseAccessRecord).one()
+    custody.email_ciphertext = "unsupported"
+    recovery.purchase.db.commit()
+    before = len(recovery.purchase.mail.list_outbox(status="queued"))
+    response = recovery.client.post(RECOVERY_PATH, data={"email": "buyer@example.com"})
+    assert response.status_code == 503
+    assert "Please try again later" in response.text
+    assert 'role="alert"' in response.text
+    assert "buyer@example.com" not in response.text
+    assert "unsupported" not in response.text
+    assert len(recovery.purchase.mail.list_outbox(status="queued")) == before

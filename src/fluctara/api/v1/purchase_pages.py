@@ -11,9 +11,12 @@ from __future__ import annotations
 
 from html import escape
 from typing import Annotated
+from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Cookie, Path
+from fastapi import APIRouter, Cookie, Path, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from fluctara.api.v1.purchase_access import Access, MerchantId
@@ -24,11 +27,13 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessUnavailable,
     PurchaseAccessWindowExpired,
 )
+from fluctara.contracts.purchase_access import PurchaseRecoveryRequest
 
 router = APIRouter(prefix="/api/v1/public-purchases", tags=["public-purchase-pages"])
 
 SESSION_COOKIE = "__Secure-fluctara-purchase-session"
 VAULT_PATH = "/api/v1/public-purchases/vault"
+RECOVERY_PATH = "/api/v1/public-purchases/recover"
 COOKIE_SECONDS = 30 * 60
 TokenPath = Annotated[str, Path(min_length=32, max_length=256, pattern=r"^[A-Za-z0-9_-]+$")]
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
@@ -49,8 +54,12 @@ a{{color:#63d9d1}}
 border-top:1px solid #284149;padding:1rem 0}}
 button{{background:#63d9d1;color:#041012;border:0;border-radius:2rem;
 padding:.7rem 1rem;font-weight:700;cursor:pointer}}
+input{{box-sizing:border-box;display:block;width:100%;max-width:30rem;min-height:44px;
+padding:.65rem;margin:.5rem 0 1rem;background:#071014;color:inherit;border:1px solid #a8c3c2;
+border-radius:.4rem;font:inherit}}:focus-visible{{outline:3px solid #63d9d1;outline-offset:4px}}
 small{{color:#a8c3c2}}h1{{font-size:clamp(2rem,7vw,4rem);line-height:1.05}}
 </style></head><body><main><p><a href="https://fluctara.com/">FLUCTARA</a></p>{content}
+<p><a href="{RECOVERY_PATH}">My purchases — recover access</a></p>
 <p><small>Need help? <a href="mailto:support@fluctara.com">support@fluctara.com</a></small></p>
 </main></body></html>"""
     return HTMLResponse(
@@ -76,7 +85,9 @@ def _failure(exc: PurchaseAccessError) -> HTMLResponse:
     if isinstance(exc, PurchaseAccessGone):
         return _page(
             "Access link expired",
-            "<h1>This access link has expired.</h1><p>Contact support for a free reissue.</p>",
+            "<h1>This access link has expired.</h1>"
+            f'<p><a href="{RECOVERY_PATH}">Request a new access link</a> '
+            "using your purchase email.</p>",
             status_code=410,
         )
     if isinstance(exc, PurchaseAccessNotFound):
@@ -186,5 +197,90 @@ def purchase_confirmation() -> HTMLResponse:
         '<h1>Thank you.</h1><div class="card"><p>Polar is confirming the payment. '
         "Fluctara will send the private access link to the purchase email after the "
         "signed payment event is verified.</p><p>The browser redirect alone never grants "
-        "access. If the message does not arrive, check spam and contact support.</p></div>",
+        "access. If the message does not arrive, check spam or use the recovery link "
+        "below.</p></div>",
     )
+
+
+def _recovery_form(error: str = "", *, status_code: int = 200) -> HTMLResponse:
+    message = f'<p role="alert">{escape(error)}</p>' if error else ""
+    return _page(
+        "My purchases",
+        "<h1>Recover your purchases</h1><p>Enter the email used at checkout. "
+        "If it has an eligible purchase, we will email a new private access link. "
+        "No account or subscription is required.</p>"
+        f'{message}<form method="post" action="{RECOVERY_PATH}" class="card">'
+        '<label for="purchase-email">Purchase email</label>'
+        '<input id="purchase-email" name="email" type="email" autocomplete="email" '
+        'inputmode="email" maxlength="320" required aria-describedby="recovery-help">'
+        '<p id="recovery-help"><small>Recovery does not extend the ninety-day '
+        "download window. Check spam if a message does not arrive.</small></p>"
+        '<button type="submit">Send access link</button></form>',
+        status_code=status_code,
+    )
+
+
+@router.get("/recover", response_model=None, include_in_schema=False)
+def recovery_page(sent: bool = False) -> HTMLResponse:
+    """Render the public form or generic confirmation; neither reveals purchase existence."""
+    if sent:
+        return _page(
+            "Check your email",
+            '<h1>Check your email</h1><p role="status">If that address has an eligible purchase, '
+            "a new access link will be sent. Check spam and allow a few minutes. "
+            "If you recently requested a link, use the latest message.</p>",
+        )
+    return _recovery_form()
+
+
+@router.post("/recover", response_model=None, include_in_schema=False)
+async def submit_recovery(request: Request, merchant_id: MerchantId, access: Access) -> Response:
+    """Validate a bounded HTML form and reuse the existing recovery budget and mail queue.
+
+    Parameters
+    ----------
+    request : Request
+        URL-encoded form; the email is never reflected in URLs or HTML.
+    merchant_id : str
+        Server-owned merchant scope.
+    access : PurchaseAccessService
+        Existing purchase custody and recovery service.
+
+    Returns
+    -------
+    Response
+        Constant accepted page for eligible and unknown addresses, or a safe retry form.
+    """
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != (
+        "application/x-www-form-urlencoded"
+    ):
+        return _recovery_form("Please submit the email form below.", status_code=415)
+    origin = request.headers.get("origin")
+    # Our no-referrer policy can produce an opaque Origin on browser form POSTs.
+    same_origin_opaque = origin == "null" and request.headers.get("sec-fetch-site") == "same-origin"
+    if origin not in {None, str(request.base_url).rstrip("/")} and not same_origin_opaque:
+        return _recovery_form("Please submit the form from this page.", status_code=403)
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > 4096:
+            return _recovery_form("The submitted form is too large.", status_code=413)
+    try:
+        fields = parse_qs(
+            body.decode("utf-8"), strict_parsing=True, keep_blank_values=True, max_num_fields=2
+        )
+        if set(fields) != {"email"} or len(fields["email"]) != 1:
+            raise ValueError("Expected one email field")
+        payload = PurchaseRecoveryRequest(email=fields["email"][0])
+    except (UnicodeError, ValueError, ValidationError):
+        return _recovery_form("Enter a valid purchase email address.", status_code=400)
+    try:
+        await run_in_threadpool(access.recover, merchant_id, payload.email)
+    except PurchaseAccessError:
+        return _recovery_form(
+            "Recovery is temporarily unavailable. Please try again later.", status_code=503
+        )
+    response = RedirectResponse(f"{RECOVERY_PATH}?sent=true", status_code=303)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response

@@ -29,6 +29,7 @@ from tools.public_structured_data import render_block
 
 BASE_URL = "https://fluctara.com"
 APP_SESSION_URL = "https://app.fluctara.com/session"
+PURCHASE_RECOVERY_URL = "https://api.fluctara.com/api/v1/public-purchases/recover"
 SOCIAL_IMAGE = f"{BASE_URL}/assets/screenshot.png"
 SOCIAL_IMAGE_ALT = "Fluctara app-first session surface with a cyan sinusoidal signal"
 
@@ -65,6 +66,7 @@ FOOTER_MAP: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         "Catalogue",
         (
             ("/programmes/", "Programmes"),
+            (PURCHASE_RECOVERY_URL, "My purchases"),
             ("/collections/", "Collections"),
             ("/licence/", "File licence"),
             (APP_SESSION_URL, "Open App"),
