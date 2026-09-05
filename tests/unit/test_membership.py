@@ -16,6 +16,8 @@ The module is pure logic with no Rust path.
 
 from __future__ import annotations
 
+import pytest
+
 from fluctara.platform.membership import (
     Tier,
     can_access,
@@ -64,6 +66,28 @@ class TestApiGates:
 
 
 class TestTierInfo:
+    @pytest.mark.parametrize(
+        ("tier", "sessions", "minutes", "devices", "history"),
+        [
+            (Tier.FREE, 3, 20, 0, 7),
+            (Tier.PREMIUM, None, 60, 3, 90),
+            (Tier.PRO, None, 120, None, None),
+        ],
+    )
+    def test_approved_personal_plan_limits(
+        self,
+        tier: Tier,
+        sessions: int | None,
+        minutes: int,
+        devices: int | None,
+        history: int | None,
+    ) -> None:
+        limits = get_limits(tier)
+        assert limits.sessions_per_week == sessions
+        assert limits.max_duration_min == minutes
+        assert limits.device_integrations == devices
+        assert limits.history_days == history
+
     def test_limits_per_tier(self) -> None:
         assert get_limits(Tier.FREE).sessions_per_week == 3
         assert get_limits(Tier.PRO).expert_mode is True

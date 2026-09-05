@@ -14,9 +14,32 @@ from tools.public_topic_content import TOPIC_PAGES
 from tools.public_topic_site import render
 
 from fluctara.commerce.purchase_policy import purchase_access_ends
-from fluctara.platform.membership import get_tier_info
+from fluctara.platform.membership import Tier, get_limits, get_tier_info
 
 SITE = Path(__file__).resolve().parents[2] / "docs/site"
+
+
+def test_membership_copy_matches_explicit_unlimited_policy() -> None:
+    """Bind the advertised personal-plan allowances to the canonical limits."""
+    page = next(page for page in TOPIC_PAGES if page.slug == "pricing")
+    section = next(
+        section
+        for section in page.sections
+        if section.heading == "Membership is a different thing entirely"
+    )
+    free, premium, pro, _enterprise = section.rows
+    assert get_limits(Tier.FREE).sessions_per_week == 3
+    assert "Three sessions a week" in free.detail
+    assert get_limits(Tier.PREMIUM).sessions_per_week is None
+    assert get_limits(Tier.PREMIUM).max_duration_min == 60
+    assert "Unlimited sessions up to 60 minutes" in premium.detail
+    assert get_limits(Tier.PRO).sessions_per_week is None
+    assert get_limits(Tier.PRO).device_integrations is None
+    assert get_limits(Tier.PRO).history_days is None
+    assert get_limits(Tier.PRO).max_duration_min == 120
+    assert "Unlimited sessions up to 120 minutes" in pro.detail
+    assert "unlimited device integrations" in pro.detail
+    assert "unlimited history" in pro.detail
 
 
 def test_membership_prices_match_the_application_catalogue() -> None:

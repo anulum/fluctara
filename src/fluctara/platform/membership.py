@@ -27,18 +27,24 @@ class Tier(IntEnum):
 
 @dataclass(frozen=True)
 class TierLimits:
-    sessions_per_week: int
+    """Declared commercial limits, independent of runtime safety and capacity.
+
+    ``None`` means no commercial cap, not an exemption from safety checks.
+    ``history_days`` describes the visible history window, not data deletion.
+    """
+
+    sessions_per_week: int | None
     max_duration_min: int
-    device_integrations: int
-    history_days: int
+    device_integrations: int | None
+    history_days: int | None
     expert_mode: bool
     api_requests_per_hour: int
 
 
 LIMITS: dict[Tier, TierLimits] = {
     Tier.FREE: TierLimits(3, 20, 0, 7, False, 60),
-    Tier.PREMIUM: TierLimits(999, 60, 3, 90, True, 200),
-    Tier.PRO: TierLimits(999, 120, 999, 9999, True, 500),
+    Tier.PREMIUM: TierLimits(None, 60, 3, 90, True, 200),
+    Tier.PRO: TierLimits(None, 120, None, None, True, 500),
     Tier.ENTERPRISE: TierLimits(999, 999, 999, 9999, True, 2000),
 }
 
@@ -131,6 +137,18 @@ def check_api_path(user_tier: Tier, path: str) -> bool:
 
 
 def get_limits(tier: Tier) -> TierLimits:
+    """Return the declared limits of one tier without measuring consumption.
+
+    Parameters
+    ----------
+    tier : Tier
+        Canonical membership tier.
+
+    Returns
+    -------
+    TierLimits
+        Immutable caps; None denotes unlimited commercial allowance.
+    """
     return LIMITS[tier]
 
 
@@ -145,7 +163,8 @@ def get_tier_info() -> list[dict[str, Any]]:
     -------
     list of dict
         Ordered tiers with monthly/yearly major-unit prices, ISO 4217 currency
-        and declared limits. Catalogue presence does not enable checkout.
+        and declared limits, where None denotes no commercial cap. Catalogue
+        presence does not enable checkout or demonstrate runtime enforcement.
     """
     return [
         {
