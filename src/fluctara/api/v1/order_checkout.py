@@ -87,11 +87,15 @@ def _fulfilment(
         raise HTTPException(
             status_code=503, detail="One-time commerce token custody is not configured"
         )
+    try:
+        products = commerce_polar_product_map()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Polar product mapping is invalid") from exc
     return CommerceFulfilment(
         db,
         store=CommerceStore(db, token_key=secret.encode()),
         provider=provider,
-        product_map=commerce_polar_product_map(),
+        product_map=products,
         purchase_access=purchase_access,
     )
 

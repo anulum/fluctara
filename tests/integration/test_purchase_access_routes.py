@@ -1211,3 +1211,24 @@ def test_fulfilment_retries_if_store_projection_violates_state_contract(
     )
     result = fulfilment.receive_webhook(MERCHANT, body, headers)
     assert result.state.value == "retry"
+
+
+def test_guest_checkout_rejects_ambiguous_provider_map(
+    routes: RouteHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fluctara.db.deps import get_db
+
+    app = routes.client.app
+    monkeypatch.delitem(app.dependency_overrides, purchase_api._fulfilment)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: routes.db)
+    monkeypatch.setitem(app.dependency_overrides, purchase_api._provider, lambda: routes.provider)
+    monkeypatch.setenv(
+        "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON",
+        json.dumps({SKU_ID: "polar-product-one", "other-sku": "polar-product-one"}),
+    )
+    response = routes.client.post("/api/v1/public-purchases/checkout", data=_form_data())
+    assert response.status_code == 503
+    assert "Polar product mapping is invalid" in response.text
+    assert routes.db.query(CommerceCheckoutRecord).count() == 0
+    assert routes.db.query(CommerceOrderRecord).count() == 0
+    assert routes.mail.list_outbox(status="queued") == []

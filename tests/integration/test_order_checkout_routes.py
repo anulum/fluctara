@@ -626,3 +626,31 @@ def test_taxed_payment_and_full_refund_preserve_exact_terms(tax_behaviour: TaxBe
         assert _signed_post(client, refund).json()["state"] == "processed"
         assert _signed_post(client, refund).json()["duplicate"] is True
         assert client.get(f"/api/v1/orders/{order_id}").json()["order"]["state"] == "refunded"
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        json.dumps({SKU: PRODUCT, "other-sku": PRODUCT}),
+        f'{{"{SKU}": "other-product", "{SKU}": "{PRODUCT}"}}',
+        json.dumps({SKU: " " + PRODUCT}),
+    ],
+)
+def test_invalid_product_mapping_stops_checkout_before_provider_call(
+    monkeypatch: pytest.MonkeyPatch, mapping: str
+) -> None:
+    with _as("alice") as client:
+        order = client.post(
+            "/api/v1/orders", json={"idempotency_key": "invalid.map.order", "sku_id": SKU}
+        )
+        assert order.status_code == 201
+        order_id = order.json()["order"]["order_id"]
+        monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON", mapping)
+        response = client.post(
+            f"{API}/{order_id}", json={"idempotency_key": "invalid.map.checkout"}
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Polar product mapping is invalid"
+        with _Session() as db:
+            assert db.query(CommerceCheckoutRecord).count() == 0
+        assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []

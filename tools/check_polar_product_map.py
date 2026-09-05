@@ -40,6 +40,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from fluctara.config import commerce_polar_product_map
+
 REPO = Path(__file__).resolve().parents[1]
 
 SKUS_PATH = REPO / "operations/catalogue/offer_skus.json"
@@ -88,25 +90,15 @@ def check() -> int:
         return 1
 
     try:
-        mapping = json.loads(raw)
-    except json.JSONDecodeError as error:
-        print(f"polar-product-map: FAIL — not valid JSON: {error}", file=sys.stderr)
-        return 1
-    if not isinstance(mapping, dict):
-        print("polar-product-map: FAIL — must be a JSON object", file=sys.stderr)
+        mapping = commerce_polar_product_map()
+    except RuntimeError as error:
+        print(f"polar-product-map: FAIL — {error}", file=sys.stderr)
         return 1
 
     problems = 0
     for sku in wanted:
-        value = mapping.get(sku)
-        if value is None:
+        if sku not in mapping:
             print(f"    MISSING: {sku}", file=sys.stderr)
-            problems += 1
-        elif not isinstance(value, str) or not value.strip():
-            print(f"    EMPTY: {sku}", file=sys.stderr)
-            problems += 1
-        elif len(value) > 256:
-            print(f"    TOO LONG: {sku}", file=sys.stderr)
             problems += 1
 
     for sku in sorted(set(mapping) - set(wanted)):

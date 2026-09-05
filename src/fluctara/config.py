@@ -234,29 +234,51 @@ def commerce_polar_webhook_secret() -> str | None:
     return os.environ.get("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET")
 
 
+def _polar_map_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise RuntimeError("commerce Polar product map repeats a SKU")
+        result[key] = value
+    return result
+
+
 def commerce_polar_product_map() -> dict[str, str]:
-    """Return the local SKU to pre-existing Polar sandbox product mapping.
+    """Return an unambiguous SKU map for the configured Polar environment.
 
-    The configuration is a JSON object. It authorises checkout only against
-    already-created sandbox products; this function never creates or changes a
-    provider product or price.
+    Each SKU maps to a distinct existing provider product. Duplicate JSON keys
+    and padded identifiers are rejected rather than silently overwritten or trimmed.
+    This function never creates or changes a provider product or price.
     """
-
     raw = os.environ.get("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON", "")
     if not raw.strip():
         return {}
     try:
-        value = json.loads(raw)
+        value = json.loads(raw, object_pairs_hook=_polar_map_pairs)
     except json.JSONDecodeError as exc:
         raise RuntimeError("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON must be valid JSON") from exc
     if not isinstance(value, dict) or not value:
         raise RuntimeError("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON must be a non-empty object")
     result: dict[str, str] = {}
+    products: set[str] = set()
     for sku_id, product_id in value.items():
-        if not isinstance(sku_id, str) or not sku_id or len(sku_id) > 128:
+        if (
+            not isinstance(sku_id, str)
+            or not sku_id
+            or len(sku_id) > 128
+            or sku_id != sku_id.strip()
+        ):
             raise RuntimeError("commerce Polar product-map SKU is invalid")
-        if not isinstance(product_id, str) or not product_id or len(product_id) > 256:
+        if (
+            not isinstance(product_id, str)
+            or not product_id
+            or len(product_id) > 256
+            or product_id != product_id.strip()
+        ):
             raise RuntimeError("commerce Polar product-map product ID is invalid")
+        if product_id in products:
+            raise RuntimeError("commerce Polar product map shares a product across SKUs")
+        products.add(product_id)
         result[sku_id] = product_id
     return result
 
