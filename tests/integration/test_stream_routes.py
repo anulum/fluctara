@@ -17,14 +17,22 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1 import billing
+from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.platform.stream_tokens import create_stream_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-@pytest.fixture(scope="module")
-def app() -> FastAPI:
-    return create_app()
+@pytest.fixture
+def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FastAPI]:
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+    monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+    application = create_app()
+    with TestClient(application):
+        yield application
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +58,15 @@ def _token_for(authed: TestClient, protocol_id: str = "power_nap", duration_s: f
         json={"protocol_id": protocol_id, "duration_s": duration_s},
     )
     assert resp.status_code == 200, resp.text
-    return cast("str", resp.json()["token"])
+    activated = authed.post(
+        "/api/v1/stream/activate",
+        json={
+            "token": resp.json()["token"],
+            "intent_id": "stream-test",
+        },
+    )
+    assert activated.status_code == 200, activated.text
+    return cast("str", activated.json()["token"])
 
 
 class TestIssueToken:
@@ -103,7 +119,7 @@ class TestStreamAudio:
         resp = authed.get("/api/v1/stream/audio?token=bogus.signature")
         assert resp.status_code == 401
 
-    def test_token_for_unknown_protocol_is_404(self, authed: TestClient) -> None:
+    def test_legacy_token_without_admission_is_refused(self, authed: TestClient) -> None:
         token = create_stream_token(
             _AUTH_SECRET,
             protocol_id="does_not_exist",
@@ -114,8 +130,48 @@ class TestStreamAudio:
             ttl_s=3600,
         )
         resp = authed.get(f"/api/v1/stream/audio?token={token}")
-        assert resp.status_code == 404
+        assert resp.status_code == 403
 
     def test_missing_token_is_422(self, authed: TestClient) -> None:
         resp = authed.get("/api/v1/stream/audio")
         assert resp.status_code == 422
+
+
+def test_preparation_activation_playback_and_cancel(authed: TestClient) -> None:
+    base = "/api/v1/membership/listening"
+    prepared = authed.post(
+        "/api/v1/stream/tokens",
+        json={
+            "protocol_id": "power_nap",
+            "duration_s": 1,
+        },
+    ).json()
+    assert authed.get(prepared["url"]).status_code == 403
+    assert authed.get(base).json()["usage"]["used"] == 0
+    body = {"token": prepared["token"], "intent_id": "one"}
+    activated = authed.post("/api/v1/stream/activate", json=body).json()
+    repeated = authed.post("/api/v1/stream/activate", json=body).json()
+    assert repeated["admission_id"] == activated["admission_id"]
+    assert authed.get(base).json()["usage"]["used"] == 1
+    for _ in range(2):
+        response = authed.get(activated["url"], headers={"Range": "bytes=0-99"})
+        assert response.status_code == 206
+        assert response.content[:4] == b"RIFF"
+    admission = activated["admission_id"]
+    assert authed.post(f"{base}/admissions/{admission}/cancel").json() == {"cancelled": True}
+    assert authed.get(activated["url"]).status_code == 403
+    assert authed.get(base).json()["usage"]["used"] == 0
+
+
+def test_activation_is_owner_bound_and_duration_limited(authed: TestClient) -> None:
+    prepared = authed.post(
+        "/api/v1/stream/tokens",
+        json={
+            "protocol_id": "power_nap",
+            "duration_s": 1201,
+        },
+    ).json()
+    body = {"token": prepared["token"], "intent_id": "one"}
+    assert authed.post("/api/v1/stream/activate", json=body).status_code == 409
+    authed.headers["Authorization"] = f"Bearer {create_token('other', _AUTH_SECRET)}"
+    assert authed.post("/api/v1/stream/activate", json=body).status_code == 403

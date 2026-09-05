@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from fluctara.api.v1.listening import router as listening_router
 from fluctara.platform.membership import (
     Tier,
     check_api_path,
@@ -23,6 +24,7 @@ from fluctara.platform.membership import (
 )
 
 router = APIRouter(prefix="/api/v1/membership", tags=["membership"])
+router.include_router(listening_router)
 
 
 @router.get("/tiers")

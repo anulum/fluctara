@@ -133,13 +133,19 @@ def _compose_lifespan(redis_url: str | None) -> Any:
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[None]:
         materialise_included_routers(app_.routes)
-        if redis_url:
-            from fluctara.ws.backplane import make_lifespan
+        try:
+            if redis_url:
+                from fluctara.ws.backplane import make_lifespan
 
-            async with make_lifespan(redis_url)(app_):
+                async with make_lifespan(redis_url)(app_):
+                    yield
+            else:
                 yield
-        else:
-            yield
+        finally:
+            listening_store = getattr(app_.state, "listening_store", None)
+            if listening_store is not None:
+                listening_store.close()
+                del app_.state.listening_store
 
     return _lifespan
 

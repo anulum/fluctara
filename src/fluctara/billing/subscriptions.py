@@ -395,7 +395,7 @@ class SubscriptionBilling:
                 return polar_subscription
         sub = self._store.get_latest_subscription_for_user(user_id)
         if sub is None:
-            return self._granted_access_subscription(user_id)
+            return self.get_access_grant(user_id)
         return sub
 
     def cancel_subscription(self, user_id: str) -> bool:
@@ -421,7 +421,19 @@ class SubscriptionBilling:
             return cast(str, sub["tier"])
         return "FREE"
 
-    def _granted_access_subscription(self, user_id: str) -> dict[str, Any] | None:
+    def get_access_grant(self, user_id: str) -> dict[str, Any] | None:
+        """Return the account's unexpired operator grant, independently of payment.
+
+        Parameters
+        ----------
+        user_id : str
+            Registered account whose normalised email binds the stored grant.
+
+        Returns
+        -------
+        dict or None
+            Subscription-shaped grant, or None when missing or expired.
+        """
         if not self._granted_access:
             return None
         from fluctara.platform.user_store_provider import get_user_store
