@@ -310,14 +310,14 @@ class TestTierEndpoints:
     def test_tier_map_shape(self, client: TestClient) -> None:
         body = client.get("/api/v3/auth/tier-map").json()
         assert "feature_gates" in body
-        assert body["tier_order"] == ["free", "starter", "pro", "enterprise"]
+        assert body["tier_order"] == ["free", "premium", "pro", "enterprise"]
         assert body["feature_gates"]["basic_protocols"] == "free"
-        assert body["feature_gates"]["ai_coach"] == "pro"
+        assert body["feature_gates"]["ai_coach"] == "premium"
 
     def test_tier_info_shape(self, client: TestClient) -> None:
         body = client.get("/api/v3/auth/tier-info").json()
-        assert {"free", "starter", "pro", "enterprise"} == set(body["tiers"].keys())
-        assert body["tiers"]["pro"]["price_chf_per_month"] == 29.0
+        assert {"free", "premium", "pro", "enterprise"} == set(body["tiers"].keys())
+        assert body["tiers"]["pro"]["price_chf_per_month"] == 19.99
         for t in body["tiers"].values():
             assert {
                 "name",
@@ -336,11 +336,8 @@ class TestUpgrade:
             json={"target_tier": "pro"},
             headers=_auth_headers(access),
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["status"] == "pending"
-        assert body["current_tier"] == "free"
-        assert body["requested_tier"] == "pro"
+        assert r.status_code == 409
+        assert r.json()["detail"]["code"] == "platform_checkout_required"
 
     def test_upgrade_invalid_tier(self, client: TestClient) -> None:
         _register(client)
@@ -370,23 +367,22 @@ class TestSessionUsage:
         assert body["allowed"] is True
         assert body["tier"] == "free"
         assert body["used"] == 0
-        assert body["limit"] == 5
+        assert body["limit"] == 3
 
-    def test_session_usage_pro_unlimited(self, client: TestClient) -> None:
+    def test_profile_tier_cannot_grant_unlimited_listening(self, client: TestClient) -> None:
         _register(client)
         access, _ = _login(client)
         auth_module._users["alice"]["tier"] = "pro"
         body = client.get("/api/v3/auth/session-usage", headers=_auth_headers(access)).json()
-        assert body["limit"] == "unlimited"
-        assert body["tier"] == "pro"
+        assert body["limit"] == 3
+        assert body["tier"] == "free"
 
-    def test_session_usage_guest_fallback(self, client: TestClient) -> None:
-        # The default fixture token (test_user) is not registered as a v3 user,
-        # so the route falls back to the guest defaults.
+    def test_session_usage_platform_subject(self, client: TestClient) -> None:
+        # A platform subject uses its own canonical membership and ledger.
         body = client.get("/api/v3/auth/session-usage").json()
         assert body["tier"] == "free"
         assert body["allowed"] is True
-        assert body["limit"] == 5
+        assert body["limit"] == 3
 
 
 class TestBadInputRejection:

@@ -46,6 +46,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
+from fluctara.platform.membership import Tier, check_api_path
+
 router = APIRouter(prefix="/api/v3/developer", tags=["developer-portal"])
 
 
@@ -113,42 +115,6 @@ def _guess_category(path: str, tags: list[str]) -> str:
     return "General"
 
 
-def _guess_tier(path: str, tags: list[str]) -> str:
-    haystack = f"{path} {' '.join(tags)}".lower()
-    if any(token in haystack for token in ("enterprise", "tenant", "developer", "partners")):
-        return "enterprise"
-    if any(
-        token in haystack
-        for token in (
-            "analytics",
-            "biometrics",
-            "closedloop",
-            "community",
-            "marketplace",
-            "monitor",
-            "notifications",
-            "research",
-            "sdk",
-        )
-    ):
-        return "pro"
-    if any(
-        token in haystack
-        for token in (
-            "billing",
-            "devices",
-            "discovery",
-            "lazarus",
-            "player",
-            "protocol",
-            "session",
-            "voice",
-        )
-    ):
-        return "starter"
-    return "free"
-
-
 def _describe_route(route: APIRoute, method: str) -> dict[str, Any]:
     path = getattr(route, "path_format", route.path)
     tags = list(getattr(route, "tags", []) or [])
@@ -160,7 +126,8 @@ def _describe_route(route: APIRoute, method: str) -> dict[str, Any]:
         "category": _guess_category(path, tags),
         "summary": summary,
         "description": description,
-        "tier_required": _guess_tier(path, tags),
+        "tier_required": next(t.name.lower() for t in Tier if check_api_path(t, path)),
+        "tier_scope": "personal",
     }
 
 
@@ -325,4 +292,9 @@ def dev_key_usage(key_id: str, http_request: Request) -> dict[str, Any]:
 
 @router.get("/tiers")
 def dev_tiers() -> dict[str, Any]:
-    return {"tiers": dict(_TIER_LIMITS)}
+    return {
+        "tiers": dict(_TIER_LIMITS),
+        "tier_scope": "legacy_developer_keys",
+        "grants_personal_membership": False,
+        "enforcement": "compatibility_only",
+    }

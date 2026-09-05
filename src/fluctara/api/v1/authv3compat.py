@@ -9,7 +9,7 @@
 
 Mirrors the contract surface of CCW Standalone `auth_routes.py
 auth_v3_router` — register, login, logout, refresh, /me get/update,
-password change, tier-map, tier-info, upgrade placeholder, and
+password change, tier-map, tier-info, upgrade guidance, and
 session-usage stats.
 
 **Authorisation (lead first):**
@@ -37,8 +37,9 @@ session-usage stats.
   This is intentionally weak — the standalone uses crud.create_user
   with proper hashing in production. The compat shim is for shape
   parity only.
-- `/upgrade` is a stub that returns "coming soon" — there is NO
-  Stripe integration, NO real billing.
+- `/upgrade` rejects with platform checkout guidance; it never creates a payment.
+- Tier and usage projections reuse canonical membership and the durable listening ledger.
+  In-memory profile tier values never confer entitlement.
 - `/me` updates and password changes are stored in-memory and reset
   on restart.
 - All routes pass through the global fluctara auth middleware, so a
@@ -62,7 +63,12 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.billing import _get_engine
+from fluctara.api.v1.listening import listening_status
+from fluctara.billing.subscriptions import BillingProviderError
 from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.platform.membership import FEATURE_GATES, Tier
+from fluctara.platform.membership import get_tier_info as membership_tiers
 
 router = APIRouter(prefix="/api/v3/auth", tags=["authentication-v3"])
 
@@ -71,49 +77,22 @@ router = APIRouter(prefix="/api/v3/auth", tags=["authentication-v3"])
 # Tier catalogue — mirrors standalone tier-map / tier-info
 # -----------------------------------------------------------------------------
 
-_TIER_INFO: dict[str, dict[str, Any]] = {
-    "free": {
-        "name": "Free",
-        "price_chf_per_month": 0.0,
-        "max_sessions_per_week": 5,
-        "features": ["basic_protocols", "session_history"],
-    },
-    "starter": {
-        "name": "Starter",
-        "price_chf_per_month": 9.0,
-        "max_sessions_per_week": 21,
-        "features": ["basic_protocols", "session_history", "biometrics_basic"],
-    },
-    "pro": {
-        "name": "Pro",
-        "price_chf_per_month": 29.0,
-        "max_sessions_per_week": 999_999,
-        "features": [
-            "basic_protocols",
-            "session_history",
-            "biometrics_full",
-            "ai_coach",
-            "advanced_analytics",
-        ],
-    },
-    "enterprise": {
-        "name": "Enterprise",
-        "price_chf_per_month": 199.0,
-        "max_sessions_per_week": 999_999,
-        "features": ["all"],
-    },
+# Old feature names are adapters to canonical feature IDs, not a second policy.
+_FEATURE_ALIASES = {
+    "basic_protocols": "tab:frequencies",
+    "session_history": "tab:profile",
+    "biometrics_basic": "device_integration",
+    "biometrics_full": "tab:biofeedback",
+    "ai_coach": "tab:ai-coach",
+    "advanced_analytics": "tab:analytics",
+    "white_label": "white_label_sdk",
 }
 
-_FEATURE_GATES: dict[str, str] = {
-    "basic_protocols": "free",
-    "session_history": "free",
-    "biometrics_basic": "starter",
-    "biometrics_full": "pro",
-    "ai_coach": "pro",
-    "advanced_analytics": "pro",
-    "white_label": "enterprise",
-    "audit_logs": "enterprise",
-}
+
+def _feature_gates() -> dict[str, str]:
+    return {
+        alias: FEATURE_GATES[feature].name.lower() for alias, feature in _FEATURE_ALIASES.items()
+    }
 
 
 # -----------------------------------------------------------------------------
@@ -158,13 +137,22 @@ def _password_matches(user: dict[str, Any], candidate: str) -> bool:
 
 
 def _build_user_dict(user: dict[str, Any]) -> dict[str, Any]:
+    tier: str | None
+    try:
+        tier = _get_engine().user_tier(user["subject"]).lower()
+    except BillingProviderError:
+        # Authentication must remain usable during a billing outage. Null is
+        # explicitly unavailable, never an invented Free or paid entitlement.
+        tier = None
     return {
         "id": user["id"],
         "username": user["username"],
         "email": user["email"],
         "display_name": user["display_name"],
         "roles": list(user["roles"]),
-        "tier": user["tier"],
+        "tier": tier,
+        "account_scope": "legacy_compatibility",
+        "membership_verified": tier is not None,
         "is_active": user["is_active"],
         "created_at": user["created_at"],
     }
@@ -290,10 +278,11 @@ def login(payload: LoginRequest) -> dict[str, Any]:
         if not _password_matches(user, payload.password):
             raise HTTPException(401, "Invalid credentials")
     access, refresh = _issue_token_pair(user)
+    # The bearer token_type below is an OAuth scheme name, not a credential.
     return {
         "access_token": access,
         "refresh_token": refresh,
-        "token_type": "bearer",
+        "token_type": "bearer",  # nosec B105
         "expires_in": 3600,
         "user": _build_user_dict(user),
     }
@@ -318,10 +307,11 @@ def refresh(refresh_token: str = Body(..., embed=True)) -> dict[str, Any]:
             raise HTTPException(401, "User not found or inactive")
         del _refresh_tokens[refresh_token]
     new_access, new_refresh = _issue_token_pair(user)
+    # The bearer token_type below is an OAuth scheme name, not a credential.
     return {
         "access_token": new_access,
         "refresh_token": new_refresh,
-        "token_type": "bearer",
+        "token_type": "bearer",  # nosec B105
         "expires_in": 3600,
         "user": _build_user_dict(user),
     }
@@ -375,49 +365,66 @@ def change_password(payload: PasswordChangeRequest, request: Request) -> dict[st
 @router.get("/tier-map")
 def get_tier_map() -> dict[str, Any]:
     return {
-        "feature_gates": dict(_FEATURE_GATES),
-        "tier_order": ["free", "starter", "pro", "enterprise"],
+        "feature_gates": _feature_gates(),
+        "tier_order": [tier.name.lower() for tier in Tier],
+        "membership_scope": "personal",
     }
 
 
 @router.get("/tier-info")
 def get_tier_info() -> dict[str, Any]:
-    return {"tiers": dict(_TIER_INFO)}
+    gates = _feature_gates()
+    return {
+        "membership_scope": "personal",
+        "tiers": {
+            row["tier"]: {
+                "name": row["tier"].title(),
+                "price_chf_per_month": row["monthly"],
+                "price_chf_per_year": row["yearly"],
+                "currency": row["currency"],
+                "max_sessions_per_week": row["limits"]["sessions_per_week"],
+                "max_duration_min": row["limits"]["max_duration_min"],
+                "features": [
+                    alias
+                    for alias, required in gates.items()
+                    if Tier[row["tier"].upper()] >= Tier[required.upper()]
+                ],
+            }
+            for row in membership_tiers()
+        },
+    }
 
 
 @router.post("/upgrade")
 def upgrade(request: Request, target_tier: str = Body(..., embed=True)) -> dict[str, Any]:
-    user = _current_user(request)
-    if target_tier not in _TIER_INFO:
+    _current_user(request)
+    if target_tier not in {tier.name.lower() for tier in Tier}:
         raise HTTPException(400, f"Invalid tier: {target_tier}")
-    return {
-        "message": "Payment integration coming soon",
-        "current_tier": user["tier"],
-        "requested_tier": target_tier,
-        "status": "pending",
-        "note": "Stripe Checkout will be integrated in a future update.",
-    }
+    # Never represent a placeholder as a pending payment or create a second checkout.
+    raise HTTPException(
+        409,
+        {
+            "code": "platform_checkout_required",
+            "message": "Sign in with your platform account and use the membership checkout.",
+            "membership_url": "/membership",
+        },
+    )
 
 
 @router.get("/session-usage")
 def get_session_usage(request: Request) -> dict[str, Any]:
     subject: str = request.state.user_id
-    username = _subject_index.get(subject)
-    user = _users.get(username) if username is not None else None
-    if user is None:
-        # Guest fallback — free-tier defaults (also for real platform tokens
-        # that carry no shim account).
-        return {
-            "allowed": True,
-            "used": 0,
-            "limit": _TIER_INFO["free"]["max_sessions_per_week"],
-            "tier": "free",
-        }
-    tier = user["tier"]
-    limit = _TIER_INFO[tier]["max_sessions_per_week"]
+    if subject in _subject_index:
+        _current_user(request)  # Preserve inactive-account rejection and subject isolation.
+    status = listening_status(request, subject)
+    usage = status.usage
     return {
-        "allowed": True,
-        "used": 0,
-        "limit": "unlimited" if limit >= 999_999 else limit,
-        "tier": tier,
+        "allowed": usage.remaining is None or usage.remaining > 0,
+        "used": usage.used,
+        "limit": "unlimited" if usage.limit is None else usage.limit,
+        "tier": status.policy.tier.lower(),
+        "remaining": usage.remaining,
+        "resets_at": usage.resets_at,
+        "usage_unit": "free_listening_starts",
+        "membership_scope": "personal",
     }

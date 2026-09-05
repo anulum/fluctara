@@ -343,7 +343,7 @@ def test_user_tier_after_cancel() -> None:
     session = engine.create_checkout_session("u1", "PREMIUM")
     engine.complete_checkout(session.session_id)
     engine.cancel_subscription("u1")
-    assert engine.user_tier("u1") == "FREE"
+    assert engine.user_tier("u1") == "PREMIUM"
 
 
 def test_handle_webhook_checkout_completed() -> None:

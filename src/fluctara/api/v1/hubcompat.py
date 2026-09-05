@@ -41,7 +41,9 @@ from datetime import UTC, datetime, timedelta
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from fluctara.api.v1.partnerscompat import PARTNER_RATE_LIMITS
 
 router_v4 = APIRouter(prefix="/api/v4", tags=["integration-hub"])
 router_v3_hub = APIRouter(prefix="/api/v3/hub", tags=["integration-hub"])
@@ -50,14 +52,6 @@ router_v3_hub = APIRouter(prefix="/api/v3/hub", tags=["integration-hub"])
 # -----------------------------------------------------------------------------
 # Catalogues — match standalone phase50_integration_hub.py shapes
 # -----------------------------------------------------------------------------
-
-_PARTNER_TIERS: list[str] = [
-    "sandbox",
-    "starter",
-    "growth",
-    "enterprise",
-    "strategic",
-]
 
 _INTEGRATION_TYPES: list[str] = [
     "api",
@@ -193,24 +187,35 @@ def _filter_templates(
 
 
 @router_v4.get("/documentation")
-def get_documentation() -> dict[str, Any]:
+def get_documentation(request: Request) -> dict[str, Any]:
+    """Describe this server's compatibility hub and its distinct partner limits.
+
+    Parameters
+    ----------
+    request : Request
+        Current request supplies the deployed origin instead of a legacy hostname.
+
+    Returns
+    -------
+    dict
+        Route metadata and partner catalogue; compatibility keys confer neither
+        platform authentication nor personal membership.
+    """
     return {
-        "base_url": "https://api.ccw.app",
+        "base_url": str(request.base_url).rstrip("/"),
+        "runtime_mode": "compatibility_only",
         "current_version": "v4",
         "versions_available": ["v1", "v2", "v3", "v4"],
         "authentication": {
             "type": "Bearer Token",
-            "header": "Authorization: Bearer YOUR_API_KEY",
+            "header": "Authorization: Bearer YOUR_ACCESS_TOKEN",
+            "compatibility_keys_authenticate": False,
         },
         "rate_limiting": {
             "header": "X-RateLimit-Remaining",
-            "tiers": {
-                "sandbox": "100/hour",
-                "starter": "1,000/hour",
-                "growth": "5,000/hour",
-                "enterprise": "20,000/hour",
-                "strategic": "100,000/hour",
-            },
+            "tier_scope": "legacy_partners",
+            "grants_personal_membership": False,
+            "tiers": {tier: f"{limit:,}/hour" for tier, limit in PARTNER_RATE_LIMITS.items()},
         },
         "endpoints_summary": {
             "/sessions": "Session management",
@@ -305,7 +310,7 @@ def hub_status_v3() -> dict[str, Any]:
         "active_partners": 0,
         "total_templates": len(_TEMPLATES),
         "total_sandboxes": sandbox_count,
-        "partner_tiers": list(_PARTNER_TIERS),
+        "partner_tiers": list(PARTNER_RATE_LIMITS),
         "webhook_events": list(_WEBHOOK_EVENTS),
         "integration_types": list(_INTEGRATION_TYPES),
         "initialized_at": _INITIALISED_AT.isoformat(),

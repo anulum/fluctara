@@ -158,14 +158,14 @@ class TestPlatformTokenCannotReadShimAccount:
         # Alice's record is untouched.
         assert auth_module._users["alice"]["display_name"] == "alice"
 
-    def test_plain_named_token_gets_guest_usage_not_target_tier(self, client: TestClient) -> None:
+    def test_plain_named_token_uses_own_ledger_not_target_profile(self, client: TestClient) -> None:
         _register(client, MALLORY, "pro-user")
         auth_module._users["pro-user"]["tier"] = "pro"
-        # A plain token subject "pro-user" must fall back to guest defaults,
-        # never read the pro account's unlimited quota.
+        # A platform subject reads its own entitlement, never the similarly
+        # named compatibility profile's editable tier.
         body = client.get("/api/v3/auth/session-usage", headers=_auth("pro-user")).json()
         assert body["tier"] == "free"
-        assert body["limit"] == 5
+        assert body["limit"] == 3
 
 
 class TestOwnTokenStillRoundTrips:
@@ -176,7 +176,7 @@ class TestOwnTokenStillRoundTrips:
         assert me.status_code == 200
         assert me.json()["username"] == "carol"
 
-    def test_v3_access_token_reports_own_session_usage(self, client: TestClient) -> None:
+    def test_v3_profile_tier_cannot_grant_paid_usage(self, client: TestClient) -> None:
         _register(client, MALLORY, "dave")
         access, _ = _login(client, MALLORY, "dave")
         auth_module._users["dave"]["tier"] = "pro"
@@ -184,5 +184,5 @@ class TestOwnTokenStillRoundTrips:
             "/api/v3/auth/session-usage",
             headers={"Authorization": f"Bearer {access}"},
         ).json()
-        assert body["tier"] == "pro"
-        assert body["limit"] == "unlimited"
+        assert body["tier"] == "free"
+        assert body["limit"] == 3

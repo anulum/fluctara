@@ -416,10 +416,10 @@ class SubscriptionBilling:
         return self._store.get_checkout_session(session_id)
 
     def user_tier(self, user_id: str) -> str:
-        sub = self.get_subscription(user_id)
-        if sub and sub["status"] == "active":
-            return cast(str, sub["tier"])
-        return "FREE"
+        """Use the same expiry and independent-grant resolution as listening admission."""
+        from fluctara.billing.listening_policy import listening_policy
+
+        return listening_policy(self, user_id).tier
 
     def get_access_grant(self, user_id: str) -> dict[str, Any] | None:
         """Return the account's unexpired operator grant, independently of payment.

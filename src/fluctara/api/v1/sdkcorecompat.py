@@ -217,6 +217,9 @@ def sdk_status(http_request: Request) -> dict[str, Any]:
             "approved_partners": sum(1 for p in own_partners if p["is_approved"]),
             "total_api_keys": sum(1 for k in _api_keys.values() if k["partner_id"] in own_ids),
             "supported_tiers": [t.value for t in PartnerTier],
+            "tier_scope": "legacy_sdk_partners",
+            "runtime_mode": "compatibility_only",
+            "grants_personal_membership": False,
         }
 
 

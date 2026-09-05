@@ -36,7 +36,9 @@ class TestDocumentation:
         r = client.get("/api/v4/documentation")
         assert r.status_code == 200
         body = r.json()
-        assert body["base_url"] == "https://api.ccw.app"
+        assert body["base_url"] == "http://testserver"
+        assert body["runtime_mode"] == "compatibility_only"
+        assert body["authentication"]["compatibility_keys_authenticate"] is False
         assert body["current_version"] == "v4"
         assert body["versions_available"] == ["v1", "v2", "v3", "v4"]
         assert body["authentication"]["type"] == "Bearer Token"

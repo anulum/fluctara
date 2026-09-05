@@ -496,9 +496,9 @@ def test_cancel_subscription() -> None:
     assert r.status_code == 200
     assert r.json()["ok"] is True
 
-    # tier falls back to FREE after cancel
+    # Cancellation retains access until the verified paid period ends.
     r2 = c.get("/api/v1/billing/tier")
-    assert r2.json()["tier"] == "FREE"
+    assert r2.json()["tier"] == "PREMIUM"
 
 
 def test_cancel_nonexistent_subscription() -> None:

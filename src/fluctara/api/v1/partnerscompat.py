@@ -71,7 +71,7 @@ router = APIRouter(prefix="/api/v4/partners", tags=["integration-hub"])
 # Catalogues — match standalone phase50_integration_hub.py shapes
 # -----------------------------------------------------------------------------
 
-_PARTNER_TIERS: dict[str, int] = {
+PARTNER_RATE_LIMITS: dict[str, int] = {
     "sandbox": 100,
     "starter": 1_000,
     "growth": 5_000,
@@ -192,7 +192,7 @@ def register_partner(
         "company": request.company,
         "tier": "sandbox",
         "api_key": api_key,
-        "rate_limit": _PARTNER_TIERS["sandbox"],
+        "rate_limit": PARTNER_RATE_LIMITS["sandbox"],
         "active": True,
         "created_at": _now_iso(),
         "webhook_url": None,
@@ -216,7 +216,7 @@ def register_partner(
         "partner_id": partner_id,
         "api_key": api_key,
         "tier": "sandbox",
-        "rate_limit": _PARTNER_TIERS["sandbox"],
+        "rate_limit": PARTNER_RATE_LIMITS["sandbox"],
     }
 
 
@@ -234,6 +234,8 @@ def get_partner(
         "name": partner["name"],
         "company": partner["company"],
         "tier": partner["tier"],
+        "tier_scope": "legacy_partners",
+        "grants_personal_membership": False,
         "rate_limit": partner["rate_limit"],
         "active": partner["active"],
     }
@@ -246,13 +248,13 @@ def update_tier(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Change the tier (and rate limit) of the caller's partner."""
-    if tier not in _PARTNER_TIERS:
+    if tier not in PARTNER_RATE_LIMITS:
         raise HTTPException(400, "Invalid tier")
     with _LOCK:
         partner = _require_owned_partner(partner_id, user_id)
         previous_tier = partner["tier"]
         partner["tier"] = tier
-        partner["rate_limit"] = _PARTNER_TIERS[tier]
+        partner["rate_limit"] = PARTNER_RATE_LIMITS[tier]
         _record_usage(partner, f"PATCH /api/v4/partners/{partner_id}/tier")
         _append_history(
             partner,
@@ -263,7 +265,7 @@ def update_tier(
                 "rate_limit": partner["rate_limit"],
             },
         )
-    return {"updated": True, "tier": tier, "rate_limit": _PARTNER_TIERS[tier]}
+    return {"updated": True, "tier": tier, "rate_limit": PARTNER_RATE_LIMITS[tier]}
 
 
 @router.post("/{partner_id}/regenerate-key")
@@ -353,6 +355,8 @@ def get_usage(
         "total_errors": sum(1 for entry in recent if entry["status_code"] >= 400),
         "rate_limit": partner["rate_limit"],
         "tier": partner["tier"],
+        "tier_scope": "legacy_partners",
+        "grants_personal_membership": False,
     }
 
 
@@ -371,6 +375,8 @@ def check_rate_limit(
     return {
         "partner_id": partner_id,
         "tier": partner["tier"],
+        "tier_scope": "legacy_partners",
+        "grants_personal_membership": False,
         "rate_limit": partner["rate_limit"],
         "remaining": remaining,
         "window_seconds": 3600,

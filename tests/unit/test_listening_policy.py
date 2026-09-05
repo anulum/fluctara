@@ -74,6 +74,9 @@ def test_provider_failure_preserves_only_independent_grant(
         billing = SubscriptionBilling()
         with pytest.raises(BillingProviderError):
             listening_policy(billing, "ungranted")
+        with pytest.raises(BillingProviderError):
+            billing.user_tier("ungranted")
+        assert billing.user_tier(user.id) == "ENTERPRISE"
         assert listening_policy(billing, user.id).tier == "ENTERPRISE"
         assert listening_policy(billing, user.id).valid_until is None
     finally:

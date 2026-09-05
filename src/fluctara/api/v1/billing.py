@@ -293,8 +293,10 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
 
 
 @router.get("/tier", summary="Get the caller's tier")
-async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Return the caller's current entitlement tier."""
+async def get_user_tier(request: Request, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the same effective tier used for listening admission."""
+    if getattr(request.state, "tier", None) == "enterprise":
+        return {"tier": "ENTERPRISE"}
     engine = _get_engine()
     try:
         return {"tier": engine.user_tier(user_id)}
