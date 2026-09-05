@@ -224,7 +224,7 @@ PREVIEW_DIALOG = """<dialog id="preview-dialog" class="preview-dialog" aria-labe
   </div>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
   <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
-  <p class="preview-note">The Lissajous figure rotates once per beat cycle, so its rotation rate is the beat itself. This excerpt is taken byte-for-byte from the rendered programme; it is not a separately compiled clip. Start at a low volume.</p>
+  <p class="preview-note">Explore the sound with audio-driven figures and simulated plate patterns. These visualisations are not measurements of your hearing. This player loads only a short preview, never the full paid programme. Start at a low volume.</p>
 </dialog>"""
 
 

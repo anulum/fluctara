@@ -990,6 +990,31 @@ PHASE_PLANS_FIXTURE = ROOT / "operations/catalogue/offer_phase_plans.json"
 PREVIEWS_FIXTURE = ROOT / "operations/catalogue/offer_previews.json"
 
 
+def test_programmes_hero_demo_uses_manifest_and_shared_player() -> None:
+    """Publish a usable demo in the requested hero, only when a preview exists."""
+    inputs = validate_inputs(load_json(SITE / "data/public_catalogue.json"), None, AT)
+    previews = catalogue.validate_previews(load_json(PREVIEWS_FIXTURE))
+    inputs = replace(inputs, previews=previews)
+    html = catalogue.render_index(inputs, "programmes")
+    demo = html.index('class="catalogue-demo"')
+    assert html.index("<h1>Programmes</h1>") < demo < html.index("</section>", demo)
+    assert html.count('id="preview-dialog"') == 1
+    assert html.count('src="../js/preview.js"') == 1
+    assert 'href="../css/preview.css"' in html
+    assert previews["instant-calm"]["file"] in html
+    assert 'data-preview-beat-hz="10"' in html
+    assert "432 Hz carrier, 10 Hz beat" in html
+    assert "Listen to the audio preview" in html
+    assert "byte-for-byte" not in html
+    assert "autoplay" not in html
+    for missing in (replace(inputs, previews={}), inputs):
+        kind = "programmes" if not missing.previews else "collections"
+        without_demo = catalogue.render_index(missing, kind)
+        assert "catalogue-demo" not in without_demo
+        assert 'id="preview-dialog"' not in without_demo
+        assert 'src="../js/preview.js"' not in without_demo
+
+
 def offers_document() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(OFFERS_FIXTURE.read_text(encoding="utf-8")))
 

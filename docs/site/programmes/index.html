@@ -30,7 +30,9 @@
   <link rel="alternate" hreflang="x-default" href="https://fluctara.com/programmes/">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/preview.css">
   <script src="../js/main.js" defer></script>
+  <script src="../js/preview.js" defer></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -70,7 +72,7 @@
   </div>
 </nav><main id="main-content" class="route-main catalogue-index-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">Programmes</span><meta itemprop="position" content="2"></li></ol></nav>
-<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>Programmes</h1><p>Review approved Fluctara programmes with exact versions, formats, direct-download availability, evidence, safety, and accessibility.</p></div></section>
+<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>Programmes</h1><p>Review approved Fluctara programmes with exact versions, formats, direct-download availability, evidence, safety, and accessibility.</p><div class="catalogue-demo"><h2>Hear it. See the signal.</h2><p>Try a 30-second Instant Calm preview with interactive visualisations. Use headphones for the binaural effect and start at a low volume.</p><button type="button" class="btn btn-outline preview-trigger" data-preview-src="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3" data-preview-title="Instant Calm &middot; 30-second preview" data-preview-meta="A short preview rendered at the main-phase parameters, not the full paid programme. 432 Hz carrier, 10 Hz beat." data-preview-beat-hz="10">Play the interactive demo</button><noscript><p>The interactive visualisations need JavaScript. <a href="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3">Listen to the audio preview</a></p></noscript></div></div></section>
 <section class="container" aria-labelledby="offer-title">
 <header class="section-intro">
 <p class="eyebrow"><span>02</span> Starting points</p>
@@ -81,6 +83,63 @@
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; 136.1 Hz, 174 Hz, 285 Hz, 396 Hz, 432 Hz, 528 Hz, 963 Hz &mdash; and they are recorded here as cultural context because that is what they are.</p>
 </section>
 <div class="container catalogue-grid"></div>
+<dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+  <div class="preview-head">
+    <div>
+      <h2 id="preview-title">Preview</h2>
+      <p id="preview-meta"></p>
+    </div>
+    <button type="button" id="preview-close" class="preview-close" aria-label="Close preview">&times;</button>
+  </div>
+  <div id="preview-stage" class="preview-stage">
+    <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
+    <button type="button" id="preview-fullscreen" class="preview-full" aria-pressed="false" aria-label="Full screen"><span aria-hidden="true">&#9974;</span></button>
+  </div>
+  <div class="preview-modes" role="group" aria-label="View">
+    <button type="button" data-preview-mode="lissajous" aria-pressed="true">Lissajous</button>
+    <button type="button" data-preview-mode="oscilloscope" aria-pressed="false">Oscilloscope</button>
+    <button type="button" data-preview-mode="spectrum" aria-pressed="false">Spectrum</button>
+    <button type="button" data-preview-mode="chladni" aria-pressed="false">Chladni</button>
+    <button type="button" data-preview-mode="faraday" aria-pressed="false">Faraday</button>
+    <button type="button" data-preview-mode="membrane" aria-pressed="false">Membrane</button>
+    <button type="button" data-preview-mode="concentric" aria-pressed="false">Concentric</button>
+    <button type="button" data-preview-mode="spiral-right" aria-pressed="false">Spiral R</button>
+    <button type="button" data-preview-mode="spiral-left" aria-pressed="false">Spiral L</button>
+    <button type="button" data-preview-mode="double-spiral" aria-pressed="false">Double spiral</button>
+    <button type="button" data-preview-mode="tunnel" aria-pressed="false">Tunnel</button>
+    <button type="button" data-preview-mode="entrainment" aria-pressed="false">Entrainment</button>
+  </div>
+  <div id="preview-arm" class="preview-arm" hidden>
+    <p id="preview-arm-warning"></p>
+    <label class="preview-consent" for="preview-consent">
+      <input type="checkbox" id="preview-consent">
+      <span>I have read the warning above. I do not have photosensitive epilepsy, or I accept the risk of continuing.</span>
+    </label>
+    <div class="preview-profiles">
+      <button type="button" data-preview-profile="delta_sleep">Delta &middot; 2 Hz</button>
+      <button type="button" data-preview-profile="theta_meditation">Theta &middot; 6 Hz</button>
+      <button type="button" data-preview-profile="safe_mode">Reduced &middot; 6 Hz</button>
+      <button type="button" data-preview-profile="color_therapy">Colour &middot; 8 Hz</button>
+      <button type="button" data-preview-profile="alpha_relaxation">Alpha &middot; 10 Hz</button>
+      <button type="button" data-preview-profile="bilateral_hemisync">Bilateral &middot; 10 Hz</button>
+      <button type="button" data-preview-profile="beta_focus">Beta &middot; 14 Hz</button>
+      <button type="button" data-preview-profile="gamma_genus_40hz">Gamma &middot; 40 Hz</button>
+    </div>
+  </div>
+  <button type="button" id="preview-stop" class="preview-stop" hidden>Stop the flashing</button>
+  <div class="preview-schemes" role="group" aria-label="Colour">
+    <button type="button" data-preview-scheme="brand" aria-pressed="true">Cyan</button>
+    <button type="button" data-preview-scheme="red" aria-pressed="false">Red</button>
+    <button type="button" data-preview-scheme="warm" aria-pressed="false">Amber</button>
+    <button type="button" data-preview-scheme="green" aria-pressed="false">Green</button>
+    <button type="button" data-preview-scheme="purple" aria-pressed="false">Purple</button>
+    <button type="button" data-preview-scheme="white" aria-pressed="false">White</button>
+    <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
+  </div>
+  <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
+  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
+  <p class="preview-note">Explore the sound with audio-driven figures and simulated plate patterns. These visualisations are not measurements of your hearing. This player loads only a short preview, never the full paid programme. Start at a low volume.</p>
+</dialog>
 </main>
 <footer id="support" class="footer">
   <div class="container">

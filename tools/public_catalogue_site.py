@@ -752,6 +752,21 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
 
 
 def render_index(inputs: CatalogueInputs, kind: str) -> str:
+    """Render a catalogue index with a manifest-backed programme preview.
+
+    Parameters
+    ----------
+    inputs : CatalogueInputs
+        Validated publication, offers and preview manifests.
+    kind : str
+        Catalogue family: ``programmes`` or ``collections``.
+
+    Returns
+    -------
+    str
+        Complete HTML; the demo and player assets appear only for programmes
+        when the Instant Calm preview is present.
+    """
     is_programmes = kind == "programmes"
     approvals = inputs.publication["programmes" if is_programmes else "collections"]
     title = "Programmes — Fluctara" if is_programmes else "Collections — Fluctara"
@@ -805,14 +820,43 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
 </section>"""
         )
     canonical = f"https://fluctara.com/{kind}/"
+    preview = inputs.previews.get("instant-calm") if is_programmes else None
+    demo = ""
+    if preview is not None:
+        seconds = f"{float(preview['seconds']):g}"
+        carrier = f"{float(preview['carrier_hz']):g}"
+        beat = f"{float(preview['beat_hz']):g}"
+        demo = (
+            '<div class="catalogue-demo"><h2>Hear it. See the signal.</h2>'
+            f"<p>Try a {seconds}-second Instant Calm preview with interactive visualisations. "
+            "Use headphones for the binaural effect and start at a low volume.</p>"
+            '<button type="button" class="btn btn-outline preview-trigger" '
+            f'data-preview-src="{escape(str(preview["file"]), quote=True)}" '
+            f'data-preview-title="Instant Calm &middot; {seconds}-second preview" '
+            'data-preview-meta="A short preview rendered at the main-phase parameters, '
+            f'not the full paid programme. {carrier} Hz carrier, {beat} Hz beat." '
+            f'data-preview-beat-hz="{beat}">Play the interactive demo</button>'
+            "<noscript><p>The interactive visualisations need JavaScript. "
+            f'<a href="{escape(str(preview["file"]), quote=True)}">Listen to the audio preview</a>'
+            "</p></noscript></div>"
+        )
     return (
-        page_head(title, description, canonical, 1, marker=MARKER, catalogue_forms=True)
+        page_head(
+            title,
+            description,
+            canonical,
+            1,
+            marker=MARKER,
+            catalogue_forms=True,
+            preview_player=preview is not None,
+        )
         + navigation(f"/{kind}/")
         + f"""<main id="main-content" class="route-main catalogue-index-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
-<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
+<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p>{demo}</div></section>
 {offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
 """
+        + (preview_dialog() + "\n" if preview is not None else "")
         + footer(1)
     )
 

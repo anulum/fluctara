@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page
+    from playwright.sync_api import Page, Route
 
 SITE = Path(__file__).resolve().parents[2] / "docs/site"
 EVIDENCE = (
@@ -50,7 +50,7 @@ def public_page() -> Iterator[Page]:
     """Reuse one Chromium page; the browser CI job rejects optional-extra skips."""
     api = pytest.importorskip("playwright.sync_api", reason="requires the e2e extra")
     with api.sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        browser = playwright.chromium.launch(headless=True, args=["--mute-audio"])
         try:
             yield browser.new_page(reduced_motion="reduce")
         finally:
@@ -143,3 +143,69 @@ def test_shared_navigation_remains_available_without_javascript(
             assert page.evaluate("document.documentElement.scrollWidth") <= 390
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_catalogue_demo_plays_visualises_and_closes(public_origin_page: Page, width: int) -> None:
+    """Exercise the public preview media and canvas through the catalogue trigger."""
+    public_page = public_origin_page
+    public_page.set_viewport_size({"width": width, "height": 900})
+    public_page.goto("https://fluctara.com/programmes/")
+    audio = public_page.locator("#preview-audio")
+    assert audio.get_attribute("src") is None
+    assert audio.evaluate("e => e.paused")
+    trigger = public_page.get_by_role("button", name="Play the interactive demo", exact=True)
+    assert public_page.locator(".route-hero .catalogue-demo").is_visible()
+    trigger.click()
+    public_page.wait_for_function(
+        """() => {
+            const a = document.getElementById('preview-audio');
+            return a.readyState >= 3 && a.currentTime > 0.1 && !a.paused;
+        }""",
+        timeout=30000,
+    )
+    assert audio.evaluate("e => e.error") is None
+    canvas = public_page.locator("#preview-canvas")
+    assert canvas.is_visible()
+    assert canvas.evaluate("e => e.width > 0 && e.height > 0")
+    public_page.wait_for_function(
+        """() => {
+            const c = document.getElementById('preview-canvas');
+            const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let lit = 0;
+            for (let i = 1; i < data.length; i += 4) if (data[i] > 100) lit++;
+            return lit > 100;
+        }""",
+        timeout=5000,
+    )
+    spectrum = public_page.get_by_role("group", name="View", exact=True).get_by_role(
+        "button", name="Spectrum", exact=True
+    )
+    spectrum.click()
+    assert spectrum.get_attribute("aria-pressed") == "true"
+    assert public_page.locator("#preview-dialog").evaluate("e => e.scrollWidth <= e.clientWidth")
+    public_page.keyboard.press("Escape")
+    assert not public_page.locator("#preview-dialog").is_visible()
+    assert audio.evaluate("e => e.paused")
+    assert audio.get_attribute("src") is None
+    assert trigger.evaluate("e => document.activeElement === e")
+
+
+@pytest.fixture
+def public_origin_page(public_page: Page, public_site_url: str) -> Iterator[Page]:
+    """Proxy real local site bytes under the origin permitted by the media host.
+
+    Audio still comes from the live public media URL with its unmodified CORS
+    headers. Only HTML/static assets use the local HTTP server; no media, player
+    or browser response is fabricated and no production server is modified.
+    """
+
+    def local_site(route: Route) -> None:
+        path = route.request.url.removeprefix("https://fluctara.com")
+        route.fulfill(response=route.fetch(url=public_site_url + path))
+
+    public_page.route("https://fluctara.com/**", local_site)
+    try:
+        yield public_page
+    finally:
+        public_page.unroute("https://fluctara.com/**", local_site)
