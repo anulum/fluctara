@@ -25,7 +25,7 @@ from sqlalchemy.pool import StaticPool
 from standardwebhooks import Webhook
 
 from fluctara.api.v1.order_checkout import _provider
-from fluctara.commerce.provider import PolarSandboxProvider
+from fluctara.commerce.provider import CheckoutEnvironment, PolarProvider, PolarSandboxProvider
 from fluctara.contracts.programme_catalogue import (
     AssetRole,
     ProgrammeAsset,
@@ -35,6 +35,7 @@ from fluctara.contracts.programme_catalogue import (
 from fluctara.db.deps import get_db
 from fluctara.db.models import (
     Base,
+    CommerceCheckoutRecord,
     CommerceProviderEventRecord,
     ProgrammeAssetRecord,
     ProgrammeSkuRecord,
@@ -69,6 +70,7 @@ def _transport(request: httpx.Request) -> httpx.Response:
         assert isinstance(body["products"], list) and len(body["products"]) == 1
         assert body["currency"] == "chf"
         assert body["allow_trial"] is False
+        assert body["allow_discount_codes"] is False
         assert request.headers["authorization"] == "Bearer sandbox-token"
         return httpx.Response(
             201,
@@ -168,7 +170,7 @@ def _as(user_id: str) -> TestClient:
     return client
 
 
-def _start(client: TestClient) -> tuple[str, str]:
+def _start(client: TestClient, *, environment: str = "sandbox") -> tuple[str, str]:
     order = client.post(
         "/api/v1/orders",
         json={"idempotency_key": "checkout.order.1", "sku_id": SKU},
@@ -180,7 +182,7 @@ def _start(client: TestClient) -> tuple[str, str]:
         json={"idempotency_key": "checkout.start.1"},
     )
     assert checkout.status_code == 201
-    assert checkout.json()["environment"] == "sandbox"
+    assert checkout.json()["environment"] == environment
     assert checkout.json()["state"] == "open"
     return order_id, cast(str, checkout.json()["checkout_id"])
 
@@ -510,3 +512,117 @@ def test_checkout_requires_exact_local_sku_provider_mapping(
     )
     assert mismatch.status_code == 503
     assert "unexpected product" in mismatch.json()["detail"]
+
+
+@pytest.mark.parametrize("environment", list(CheckoutEnvironment))
+def test_checkout_environment_survives_read_and_replay(
+    monkeypatch: pytest.MonkeyPatch, environment: CheckoutEnvironment
+) -> None:
+    calls = []
+
+    def transport(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        body = json.loads(request.content)
+        assert body["allow_discount_codes"] is False
+        origin = "sandbox.polar.sh" if environment is CheckoutEnvironment.SANDBOX else "polar.sh"
+        assert request.url.host == (
+            "sandbox-api.polar.sh" if environment is CheckoutEnvironment.SANDBOX else "api.polar.sh"
+        )
+        return httpx.Response(
+            201,
+            json={
+                "id": "polar-checkout-1",
+                "url": f"https://{origin}/checkout/polar_c_checkout_1",
+                "currency": "chf",
+                "expires_at": (NOW + timedelta(hours=1)).isoformat(),
+                "product_id": PRODUCT,
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(transport)) as http:
+        provider = PolarProvider(
+            access_token="test-token",
+            webhook_secret=SECRET,
+            success_url="https://fluctara.com/success",
+            return_url="https://fluctara.com/programmes",
+            client=http,
+            environment=environment,
+        )
+        monkeypatch.setitem(_app.dependency_overrides, _provider, lambda: provider)
+        with _as("alice") as client:
+            order_id, checkout_id = _start(client, environment=environment.value)
+            read = client.get(f"{API}/{checkout_id}")
+            assert read.status_code == 200
+            assert read.json()["environment"] == environment.value
+            replay = client.post(f"{API}/{order_id}", json={"idempotency_key": "checkout.start.1"})
+            assert replay.status_code == 201
+            assert replay.json() == read.json()
+            assert len(calls) == 1
+            event = _event(
+                event_id="environment-recovered",
+                event_type="order.paid",
+                order_id=order_id,
+                paid=True,
+            )
+            with _Session() as db:
+                db.query(CommerceCheckoutRecord).delete()
+                db.commit()
+            assert _signed_post(client, event).json()["state"] == "processed"
+            with _Session() as db:
+                recovered_id = db.query(CommerceCheckoutRecord).one().checkout_id
+            assert client.get(f"{API}/{recovered_id}").json()["environment"] == environment.value
+
+
+@pytest.mark.parametrize("tax_behaviour", [TaxBehaviour.INCLUSIVE, TaxBehaviour.EXCLUSIVE])
+def test_taxed_payment_and_full_refund_preserve_exact_terms(tax_behaviour: TaxBehaviour) -> None:
+    with _Session() as db:
+        row = db.query(ProgrammeSkuRecord).one()
+        sku = ProgrammeSku.model_validate_json(row.sku_json)
+        row.sku_json = sku.model_copy(update={"tax_behaviour": tax_behaviour}).model_dump_json()
+        db.commit()
+    with _as("alice") as client:
+        order_id, _ = _start(client)
+        total = 5250 if tax_behaviour is TaxBehaviour.EXCLUSIVE else 4900
+        subtotal = total - 350
+        timestamp = datetime.now(UTC)
+        paid = _event(
+            event_id="taxed-paid",
+            event_type="order.paid",
+            order_id=order_id,
+            paid=True,
+            total=total,
+            occurred_at=timestamp,
+        )
+        cast(dict[str, object], paid["data"])["subtotal_amount"] = subtotal
+        # A signed zero-total event cannot silently waive a paid SKU's price.
+        discounted = json.loads(json.dumps(paid))
+        discounted["id"] = "unexpected-discount"
+        discounted["data"]["total_amount"] = 0
+        assert _signed_post(client, discounted).json()["state"] == "retry"
+        assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+        assert _signed_post(client, paid).json()["state"] == "processed"
+        assert _signed_post(client, paid).json()["duplicate"] is True
+        view = client.get(f"/api/v1/orders/{order_id}").json()
+        assert view["order"]["state"] == "fulfilled"
+        assert len(view["entitlements"]) == 1
+        refund = _event(
+            event_id="taxed-refund",
+            event_type="order.refunded",
+            order_id=order_id,
+            paid=True,
+            total=total,
+            refunded=subtotal,
+            occurred_at=timestamp + timedelta(seconds=1),
+        )
+        cast(dict[str, object], refund["data"]).update(
+            subtotal_amount=subtotal,
+            refunded_tax_amount=350,
+        )
+        partial = json.loads(json.dumps(refund))
+        partial["id"] = "partial-tax-refund"
+        partial["data"]["refunded_tax_amount"] = 349
+        assert _signed_post(client, partial).json()["state"] == "retry"
+        assert client.get(f"/api/v1/orders/{order_id}").json()["order"]["state"] == "fulfilled"
+        assert _signed_post(client, refund).json()["state"] == "processed"
+        assert _signed_post(client, refund).json()["duplicate"] is True
+        assert client.get(f"/api/v1/orders/{order_id}").json()["order"]["state"] == "refunded"

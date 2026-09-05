@@ -41,12 +41,14 @@ from fluctara.contracts.commerce import (
     PaymentEventApply,
     PaymentState,
 )
+from fluctara.contracts.programme_catalogue import ProgrammeSku, TaxBehaviour
 from fluctara.db.models import (
     CommerceCheckoutRecord,
     CommerceOrderRecord,
     CommercePaymentAttemptRecord,
     CommerceProviderEventRecord,
     CommercePurchaseAccessRecord,
+    ProgrammeSkuRecord,
 )
 
 MAX_RETRIES = 5
@@ -175,6 +177,7 @@ class CommerceFulfilment:
             if provider_product_id != product_id:
                 raise CommerceProviderError("provider checkout selected an unexpected product")
             session = CheckoutSession(
+                environment=self._provider.environment.value,
                 checkout_id=checkout_id,
                 order_id=order.order_id,
                 attempt_id=attempt_id,
@@ -474,6 +477,7 @@ class CommerceFulfilment:
             + hashlib.sha256(event.provider_checkout_id.encode()).hexdigest()[:24]
         )
         session = CheckoutSession(
+            environment=self._provider.environment.value,
             checkout_id=checkout_id,
             order_id=event.order_id,
             attempt_id=event.attempt_id,
@@ -519,13 +523,31 @@ class CommerceFulfilment:
         if row is None:
             raise CommerceNotFoundError("order not found")
         order = Order.model_validate_json(row.snapshot_json)
+        sku_row = (
+            self._db.query(ProgrammeSkuRecord)
+            .filter(
+                ProgrammeSkuRecord.owner_id == merchant_id,
+                ProgrammeSkuRecord.sku_id == order.sku_id,
+            )
+            .first()
+        )
+        if sku_row is None:
+            raise CommerceNotFoundError("order SKU not found")
+        sku = ProgrammeSku.model_validate_json(sku_row.sku_json)
         if event.receipt.currency != order.currency:
             raise CommerceConflictError("provider currency does not match immutable order terms")
-        if event.receipt.total_amount_minor != order.unit_amount_minor:
+        expected_total = order.unit_amount_minor
+        if sku.tax_behaviour is TaxBehaviour.EXCLUSIVE:
+            if event.receipt.subtotal_amount_minor != order.unit_amount_minor:
+                raise CommerceConflictError(
+                    "provider subtotal does not match immutable order terms"
+                )
+            expected_total += event.receipt.tax_amount_minor
+        if event.receipt.total_amount_minor != expected_total:
             raise CommerceConflictError("provider total does not match immutable order terms")
         if (
             event.event_type == "order.refunded"
-            and event.receipt.refunded_amount_minor != order.unit_amount_minor
+            and event.receipt.refunded_amount_minor != expected_total
         ):
             raise CommerceConflictError("provider refund is not the immutable order total")
 

@@ -155,6 +155,7 @@ class PolarProvider:
                 "fluctara_attempt_id": attempt_id,
             },
             "allow_trial": False,
+            "allow_discount_codes": False,
         }
         if customer_email is not None:
             payload["customer_email"] = customer_email
@@ -295,7 +296,9 @@ def _polar_event(raw: Mapping[str, Any], *, payload_sha256: str) -> ProviderEven
         subtotal_amount_minor=_amount(data, "subtotal_amount"),
         tax_amount_minor=_amount(data, "tax_amount"),
         total_amount_minor=_amount(data, "total_amount"),
-        refunded_amount_minor=_amount(data, "refunded_amount"),
+        refunded_amount_minor=(
+            _amount(data, "refunded_amount") + _amount(data, "refunded_tax_amount")
+        ),
         receipt_available=bool(data.get("paid")) and bool(data.get("is_invoice_generated")),
     )
     event_id = _optional_string(raw, "id") or f"polar-{payload_sha256}"
