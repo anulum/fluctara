@@ -109,6 +109,38 @@ native output. Detected pre-render disconnects return 499 without admission.
 .. automodule:: fluctara.audio.ambient_chunks
    :members:
 
+Captured-carrier interval qualification
+------------------------------------------
+
+The local command ``tools/qualify_ambient_interval.py`` accepts ``--request``
+(versioned JSON), ``--carrier`` (channel-major little-endian float32: left then
+right) and ``--output`` (a new JSON evidence file). Use the project virtual
+environment. Exit code 0 means the exact interval passed; 2 means bed refusal
+or command input rejection. Existing evidence files are never overwritten.
+
+Each capture contains exactly two seconds at 44,100 or 48,000 Hz. The request
+binds its raw PCM SHA-256, source version, absolute source interval and declared
+probe frequencies. Isochronic probes require 2–100 Hz modulation; slower cases
+need a separate, longer-window qualification contract. Unknown, inactive and
+out-of-window sources are refused through the native chunk path.
+
+Carrier gain is fixed at unity. The policy first checks the sum of carrier and
+bed absolute peaks against -1 dBFS, then uses the native mixer's -1 dBTP ceiling,
+6 dB spectral margin, and (for isochronic audio) 6 dB temporal margin. Native
+gain, phase, frequency and reconstruction checks remain unchanged. The library
+and mixer must produce identical scaled bed samples; the native receipt must
+verify and bind the supplied carrier bytes.
+
+This is evidence for the native sum of captured pre-output samples and one
+stationary bed, not permission to enable a runtime overlay. A pass does not
+qualify other frames, output routes, level ramps, scene overlaps or source
+crossfades. Declared probe frequencies do not prove synthesis provenance.
+Browser composite hashes, hardware delivery, audibility and biological effects
+are not claimed. No new HTTP route is introduced by this command.
+
+.. automodule:: fluctara.audio.ambient_policy
+   :members:
+
 .. automodule:: fluctara.audio.ambient_admission
    :members:
 
