@@ -20,8 +20,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fluctara import __version__
+from fluctara.api.v1.purchase_pages import purchase_http_error
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import is_production, load_config
@@ -230,6 +232,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # (JSON NaN/Infinity rejected by a bounded or allow_inf_nan=False field)
     # made that echo unserialisable and turned every such 422 into a 500.
     app.add_exception_handler(RequestValidationError, validation_error_response)
+    app.add_exception_handler(StarletteHTTPException, purchase_http_error)
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
     # Falls back to the Bearer secret when a dedicated one is not configured.

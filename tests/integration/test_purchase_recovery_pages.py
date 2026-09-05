@@ -153,3 +153,62 @@ def test_recovery_failure_offers_safe_retry(recovery: RecoveryHarness) -> None:
     assert "buyer@example.com" not in response.text
     assert "unsupported" not in response.text
     assert len(recovery.purchase.mail.list_outbox(status="queued")) == before
+
+
+def test_checkout_form_failure_has_customer_recovery_path(recovery: RecoveryHarness) -> None:
+    from tests.integration.test_purchase_access_routes import _form_data
+
+    form = _form_data()
+    form["terms_version"] = "outdated"
+    response = recovery.client.post("/api/v1/public-purchases/checkout", data=form)
+    assert response.status_code == 409
+    assert response.headers["content-type"].startswith("text/html")
+    assert 'href="https://fluctara.com/programmes/"' in response.text
+    assert RECOVERY_PATH in response.text
+    assert 'role="alert"' in response.text
+    assert "buyer@example.com" not in response.text
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+def test_checkout_dependency_error_is_html_but_json_api_stays_json(
+    recovery: RecoveryHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fluctara.api.v1 import purchase_access as api
+    from fluctara.db.deps import get_db
+    from tests.integration.test_purchase_access_routes import _form_data
+
+    monkeypatch.delitem(recovery.app.dependency_overrides, api._fulfilment)
+    monkeypatch.setitem(recovery.app.dependency_overrides, get_db, lambda: recovery.purchase.db)
+    monkeypatch.setitem(
+        recovery.app.dependency_overrides, api._provider, lambda: recovery.purchase.provider
+    )
+    monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON", "invalid-private-config")
+    response = recovery.client.post("/api/v1/public-purchases/checkout", data=_form_data())
+    assert response.status_code == 503
+    assert response.headers["content-type"].startswith("text/html")
+    assert "invalid-private-config" not in response.text
+    assert "Polar product mapping" not in response.text
+    assert RECOVERY_PATH in response.text
+    machine = recovery.client.post("/api/v1/public-purchases", json={})
+    assert machine.status_code == 503
+    assert machine.json()["detail"] == "Polar product mapping is invalid"
+    from fluctara.platform.auth import create_token, get_auth_secret
+
+    missing = recovery.client.get(
+        "/api/v1/not-a-route",
+        headers={"Authorization": f"Bearer {create_token('account-alice', get_auth_secret())}"},
+    )
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "Not Found"}
+
+
+def test_valid_purchase_form_still_redirects(recovery: RecoveryHarness) -> None:
+    from tests.integration.test_purchase_access_routes import _form_data
+
+    response = recovery.client.post(
+        "/api/v1/public-purchases/checkout", data=_form_data(), follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "https://sandbox.polar.sh/checkout/polar_c_one"

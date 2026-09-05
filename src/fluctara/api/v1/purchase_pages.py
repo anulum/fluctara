@@ -14,9 +14,11 @@ from typing import Annotated
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Cookie, Path, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from fluctara.api.v1.purchase_access import Access, MerchantId
@@ -37,6 +39,28 @@ RECOVERY_PATH = "/api/v1/public-purchases/recover"
 COOKIE_SECONDS = 30 * 60
 TokenPath = Annotated[str, Path(min_length=32, max_length=256, pattern=r"^[A-Za-z0-9_-]+$")]
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
+
+
+async def purchase_http_error(request: Request, exc: Exception) -> Response:
+    """Render checkout form failures, including dependencies; retain default API errors."""
+    if not isinstance(exc, HTTPException):
+        raise exc
+    if request.method != "POST" or request.url.path != "/api/v1/public-purchases/checkout":
+        return await http_exception_handler(request, exc)
+    response = _page(
+        "Checkout unavailable",
+        '<h1>We could not open checkout</h1><p role="alert">'
+        "Return to the programme catalogue to check your selection and try again. "
+        "If the problem continues, contact support.</p>"
+        '<p><a href="https://fluctara.com/programmes/">Return to programmes</a></p>'
+        "<p>If you have already paid, use My purchases below to recover your access.</p>",
+        status_code=exc.status_code,
+    )
+    if exc.headers:
+        for name, value in exc.headers.items():
+            if name.lower() == "retry-after":
+                response.headers["Retry-After"] = value
+    return response
 
 
 def _page(title: str, content: str, *, status_code: int = 200) -> HTMLResponse:
