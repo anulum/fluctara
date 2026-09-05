@@ -33,45 +33,6 @@ body.landing-page {
   text-wrap: pretty;
 }
 
-.landing-page .landing-nav {
-  height: 74px;
-  border-bottom: 1px solid transparent;
-}
-
-.landing-page .landing-nav.nav-scrolled {
-  border-bottom-color: var(--border-faint);
-  box-shadow: none;
-}
-
-.landing-page .nav-links {
-  gap: clamp(10px, 1.55vw, 24px);
-}
-
-.landing-page .nav-links a {
-  color: var(--text-secondary);
-  font-size: 0.76rem;
-  letter-spacing: 0.035em;
-}
-
-.landing-page .nav-links a.nav-app-link {
-  padding-inline: 16px;
-  border-color: var(--accent-cyan);
-  border-radius: 0;
-  background: var(--accent-cyan);
-  color: var(--on-accent);
-  font-weight: 720;
-}
-
-.landing-page .nav-links a.nav-app-link:hover {
-  border-color: var(--accent-cyan-hover);
-  background: var(--accent-cyan-hover);
-  color: var(--on-accent);
-}
-
-.landing-page .theme-toggle {
-  border-radius: 0;
-}
-
 .landing-page .landing-hero {
   min-height: min(940px, 100svh);
   padding-block: 0;
@@ -993,14 +954,6 @@ body.landing-page {
     gap: 42px;
   }
 
-  .landing-page .nav-links {
-    gap: 11px;
-  }
-
-  .landing-page .nav-links a {
-    font-size: 0.7rem;
-  }
-
   .signal-stack li {
     grid-template-columns: 36px minmax(180px, 0.8fr) minmax(240px, 1.2fr);
   }
@@ -1102,39 +1055,6 @@ body.landing-page {
 }
 
 @media (max-width: 768px) {
-  .landing-page .landing-nav {
-    height: 64px;
-  }
-
-  .landing-page .hamburger {
-    position: relative;
-    z-index: 102;
-  }
-
-  .landing-page .nav-links.open {
-    gap: 0;
-    padding-top: 78px;
-    background: var(--bg-primary);
-  }
-
-  .landing-page .nav-links a {
-    width: 100%;
-    justify-content: flex-start;
-    border-bottom: 1px solid var(--border-faint);
-    font-size: 0.86rem;
-  }
-
-  .landing-page .nav-links a.nav-app-link {
-    width: calc(100% - 48px);
-    justify-content: center;
-    margin: 20px 24px;
-    border-bottom: 1px solid var(--accent-cyan);
-  }
-
-  .landing-page .nav-links li:last-child {
-    padding-inline: 24px;
-  }
-
   .landing-page section {
     padding-block: 82px;
   }

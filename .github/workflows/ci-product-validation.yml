@@ -30,7 +30,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: Panel smoke (no silent skips)
         run: |
-          pytest tests/e2e/test_panel_smoke.py -q -rs --timeout=300 2>&1 | tee smoke_out.txt
+          pytest tests/e2e/test_panel_smoke.py tests/e2e/test_public_site_layout.py -q -rs --timeout=300 2>&1 | tee smoke_out.txt
           test "${PIPESTATUS[0]}" -eq 0
           if grep -qE "skipped" smoke_out.txt; then
             echo "::error::panel smoke skipped — chromium/e2e provisioning failed in CI"

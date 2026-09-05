@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Public page layout browser regressions
+"""Measure the actual static site's shared navigation, spacing and reflow."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
+
+SITE = Path(__file__).resolve().parents[2] / "docs/site"
+EVIDENCE = (
+    "/evidence/binaural-beats-cognitive-outcomes/",
+    "/evidence/binaural-beats-procedural-anxiety/",
+)
+
+
+@pytest.fixture(scope="module")
+def public_site_url() -> Iterator[str]:
+    """Serve repository HTML and assets on an ephemeral loopback port."""
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(SITE))
+    )
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+
+
+@pytest.fixture(scope="module")
+def public_page() -> Iterator[Page]:
+    """Reuse one Chromium page; the browser CI job rejects optional-extra skips."""
+    api = pytest.importorskip("playwright.sync_api", reason="requires the e2e extra")
+    with api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            yield browser.new_page(reduced_motion="reduce")
+        finally:
+            browser.close()
+
+
+@pytest.mark.parametrize("width", [320, 390, 768, 900, 1080, 1280])
+def test_navigation_matches_home_across_page_families(
+    public_page: Page, public_site_url: str, width: int
+) -> None:
+    """Keep link metrics and menu controls stable across public navigation."""
+    public_page.set_viewport_size({"width": width, "height": 900})
+    baseline = None
+    for route in ("/", "/programmes/", "/programmes/instant-calm/", "/technology/", *EVIDENCE):
+        response = public_page.goto(public_site_url + route)
+        assert response is not None and response.status == 200
+        if width <= 768:
+            public_page.get_by_role("button", name="Open navigation", exact=True).click()
+        metrics = public_page.locator(".nav").evaluate(
+            """nav => ({
+                height: nav.getBoundingClientRect().height,
+                links: [...nav.querySelectorAll('.nav-links a')].map(link => {
+                    const s = getComputedStyle(link);
+                    return [s.fontSize, s.letterSpacing, s.padding, s.borderRadius,
+                            link.getBoundingClientRect().height];
+                }),
+                padding: getComputedStyle(nav.querySelector('.container')).paddingInline,
+                gap: getComputedStyle(nav.querySelector('.nav-links')).gap
+            })"""
+        )
+        if baseline is None:
+            baseline = metrics
+        assert metrics == baseline, route
+        assert metrics["height"] == 64
+        assert all(link[-1] >= 44 for link in metrics["links"])
+        assert public_page.evaluate("document.documentElement.scrollWidth") <= width
+        assert public_page.locator(".footer").evaluate(
+            "e => getComputedStyle(e).position !== 'static' && "
+            "Number(getComputedStyle(e).zIndex) > "
+            "Number(getComputedStyle(document.querySelector('#site-canvas')).zIndex)"
+        )
+        if width <= 768:
+            public_page.keyboard.press("Escape")
+            button = public_page.get_by_role("button", name="Open navigation", exact=True)
+            assert button.get_attribute("aria-expanded") == "false"
+            assert button.evaluate("button => document.activeElement === button")
+
+
+@pytest.mark.parametrize("width", [320, 390, 768, 1280])
+def test_programme_spacing_and_evidence_reflow(
+    public_page: Page, public_site_url: str, width: int
+) -> None:
+    """Separate explanatory text from cards and preserve evidence at narrow widths."""
+    public_page.set_viewport_size({"width": width, "height": 900})
+    public_page.goto(public_site_url + "/programmes/")
+    gap = public_page.locator(".offer-grid").evaluate(
+        "e => e.nextElementSibling.getBoundingClientRect().top - e.getBoundingClientRect().bottom"
+    )
+    assert 24 <= gap <= 40
+    public_page.goto(public_site_url + "/programmes/instant-calm/")
+    paragraphs = public_page.locator(".route-main > section.container > p + p")
+    assert paragraphs.count() >= 2
+    for paragraph in paragraphs.all():
+        gap = paragraph.evaluate(
+            "e => e.getBoundingClientRect().top - "
+            "e.previousElementSibling.getBoundingClientRect().bottom"
+        )
+        assert gap >= 16
+    table = public_page.locator(".phase-table-scroll")
+    assert table.evaluate("e => getComputedStyle(e).overflowX") == "auto"
+    for route in EVIDENCE:
+        public_page.goto(public_site_url + route)
+        assert public_page.evaluate("document.documentElement.scrollWidth") <= width
+        assert public_page.locator(".evidence-record-content").is_visible()
+
+
+def test_shared_navigation_remains_available_without_javascript(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Keep the mobile fallback visible rather than hiding the only navigation."""
+    browser = public_page.context.browser
+    assert browser is not None
+    context = browser.new_context(java_script_enabled=False, viewport={"width": 390, "height": 900})
+    try:
+        page = context.new_page()
+        for route in ("/", "/programmes/"):
+            page.goto(public_site_url + route)
+            assert page.locator(".nav-links").is_visible()
+            assert page.locator(".nav-links a").first.is_visible()
+            assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    finally:
+        context.close()
