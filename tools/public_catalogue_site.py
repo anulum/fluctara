@@ -743,7 +743,7 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
 <header class="section-intro">
 <p class="eyebrow"><span>02</span> Starting points</p>
 <h2 id="offer-title">Fifteen ways in.</h2>
-<p>These are the sessions on offer. Most are rendered in advance and download the moment you buy them; any of them can also be built to a length and a beat you choose, for three euro more. The band and the beat are what the construction is set by; the length and the phase plan are where one differs from another. Nothing here claims an outcome, and none of it is a medical device.</p>
+<p>Explore the programme plans and hear their previews. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
 </header>
 <div class="intro-grid offer-grid">{"".join(cards)}</div>
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>

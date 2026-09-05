@@ -837,12 +837,13 @@ PRICING = TopicPage(
     title="Pricing — Ready-Made Fluctara Programmes",
     description=(
         "How a ready-made Fluctara programme is priced: the length it runs to, whether "
-        "video is included, the formats delivered, and why nothing is for sale yet."
+        "video is included, the formats delivered, and how to check purchase availability."
     ),
     heading="What a ready-made programme costs",
     lede=(
         "The fifteen programmes on the shelf are prepared before they are listed and are "
-        "ready to download after purchase. Their price follows two things and nothing else: "
+        "available to download after a supported purchase completes. Preview listings are "
+        "not offers for sale. Prices follow two things: "
         "how long the programme runs and whether its audiovisual edition is included. The "
         "same programme costs the same for everyone, and no price here depends on who is "
         "asking. Membership in the application is a separate thing and is set out at the end."
@@ -851,9 +852,9 @@ PRICING = TopicPage(
         Section(
             heading="Prepared before it is listed",
             paragraphs=(
-                "The programmes listed on the programmes page are rendered in advance and "
-                "wait for you. You pay, and the files are there — no queue, no render, "
-                "nothing to wait for. Every listed programme has an audio edition and an "
+                "The ready-made programmes are rendered in advance. An enabled purchase "
+                "delivers prepared files rather than placing a new render in a queue. "
+                "Each programme has an audio edition and an "
                 "audiovisual edition prepared the same way.",
                 "The downloadable shelf is deliberately separate from the Fluctara application. "
                 "The application is the main product and generates interactive sessions; the "
@@ -866,8 +867,8 @@ PRICING = TopicPage(
             rows=(
                 Row(
                     "Ready-made",
-                    "Rendered in advance, available immediately, and reviewed before it is "
-                    "listed. This is the normal way to buy.",
+                    "Rendered in advance. A preview listing is not purchase availability; "
+                    "use the programme page to check whether checkout is enabled.",
                 ),
                 Row(
                     "Application sessions",
@@ -1031,10 +1032,11 @@ PRICING = TopicPage(
             ),
         ),
         Section(
-            heading="Nothing on this page is for sale yet",
+            heading="Check availability on the programme page",
             paragraphs=(
-                "These are the prices a session will carry, not prices you can pay today. "
-                "The purchase path is not open, and this page does not offer one.",
+                "This page explains pricing; it does not take payment. A programme is "
+                "available to buy only when its page offers an enabled purchase action "
+                "with an exact edition and price. A preview alone does not mean it is on sale.",
                 "Before it opens, each price needs an approved payment object behind it, a "
                 "tested guest checkout, verified delivery of the exact file, a reviewed "
                 "licence for what you may do with it, a settled tax treatment, and a "
@@ -1044,10 +1046,11 @@ PRICING = TopicPage(
         ),
     ),
     boundary=(
-        "This page states how a session is priced. It is not an offer, it does not create a "
-        "contract, and no amount here is payable, because the purchase path is not open. "
-        "Prices exclude any value-added tax, which is settled at checkout. Purchased files "
-        "are kept for ninety days and then deleted, so the copy you keep is the lasting one. "
+        "This page explains pricing, not purchase availability. Check the programme page "
+        "for an enabled purchase action and the exact edition and price. "
+        "Prices exclude any value-added tax, which is settled at checkout. Purchase access "
+        "lasts ninety days; keep your downloaded copy before that window closes. The "
+        "protected shared catalogue master is retained, not deleted when your access ends. "
         "The membership tiers are the ones the application carries today and are stated here "
         "for comparison, not sold from this page."
     ),
@@ -1168,9 +1171,9 @@ LICENCE = TopicPage(
         Section(
             heading="If a copy is published anyway",
             paragraphs=(
-                "We ask the platform to take it down, and the reference tells us which order "
-                "it was issued against. The licence on that order ends at that point, and "
-                "with it any further access to files bought under it.",
+                "We can ask the platform to remove an unauthorised copy using evidence "
+                "of our rights in the programme. Because every buyer receives identical "
+                "bytes, the uploaded file alone does not identify a buyer or an order.",
                 "We do not use automated content matching and do not intend to. A ten hertz "
                 "beat on a two hundred hertz carrier is not distinctive enough to match "
                 "reliably, and a matcher trained on it would claim other people's recordings "

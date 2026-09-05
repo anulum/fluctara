@@ -64,7 +64,15 @@ def test_navigation_matches_home_across_page_families(
     """Keep link metrics and menu controls stable across public navigation."""
     public_page.set_viewport_size({"width": width, "height": 900})
     baseline = None
-    for route in ("/", "/programmes/", "/programmes/instant-calm/", "/technology/", *EVIDENCE):
+    for route in (
+        "/",
+        "/programmes/",
+        "/programmes/instant-calm/",
+        "/technology/",
+        "/pricing/",
+        "/licence/",
+        *EVIDENCE,
+    ):
         response = public_page.goto(public_site_url + route)
         assert response is not None and response.status == 200
         if width <= 768:
