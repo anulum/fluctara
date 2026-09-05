@@ -203,9 +203,9 @@ boto3==1.43.81 \
     --hash=sha256:62ecf695088e06f37500d6cc49a240dc1331379bd5ae992d185fef212038ca29 \
     --hash=sha256:6e24f98974400a3845223bba77f457be92517f78e2cffadfa273e18ea1fe1944
     # via fluctara (pyproject.toml)
-boto3-stubs==1.43.80 \
-    --hash=sha256:d0a2d98cafd8828a1cab6e348a8414d0dc665f46a3cc798679746e8c040409ef \
-    --hash=sha256:e13442baaaa68ae1f8ec4ecd19c232e9d3e0b5991640f1bcb6c7ac2c385a3b7b
+boto3-stubs==1.43.86 \
+    --hash=sha256:4413fa83bbf4cb212cbbba7d9edee85865ef9681483e1e029e2531b3336a9b82 \
+    --hash=sha256:7b79812aa0284dce548a9a131da4acc35109639320863ba899a1548a3b77f213
     # via fluctara (pyproject.toml)
 botocore==1.43.81 \
     --hash=sha256:49eb02dac7eb4418ae589dc0da816d47bf40be1a7ccfdbed5f772c7a2efcf64d \
