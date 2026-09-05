@@ -214,3 +214,46 @@ def test_valid_purchase_form_still_redirects(recovery: RecoveryHarness) -> None:
     )
     assert response.status_code == 303
     assert response.headers["location"] == "https://sandbox.polar.sh/checkout/polar_c_one"
+
+
+@pytest.mark.parametrize("token", ["short", "x" * 257, "invalid-token-with-@-characters-123456"])
+def test_malformed_access_link_is_private_html_with_recovery(
+    recovery: RecoveryHarness, token: str
+) -> None:
+    """Damaged email links do not echo their bearer or strand a buyer in JSON."""
+    response = recovery.client.get("/api/v1/public-purchases/access-link/" + token)
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
+    assert "This access link is not available" in response.text
+    assert RECOVERY_PATH in response.text
+    assert token not in response.text
+    assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+@pytest.mark.parametrize("suffix", ["", "/"])
+def test_missing_access_token_offers_recovery(recovery: RecoveryHarness, suffix: str) -> None:
+    response = recovery.client.get("/api/v1/public-purchases/access-link" + suffix)
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("text/html")
+    assert RECOVERY_PATH in response.text
+    assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+@pytest.mark.parametrize("email,expected", [('"not-an-email"', "not-an-email"), ("NaN", "nan")])
+def test_machine_validation_remains_json_and_finite_safe(
+    recovery: RecoveryHarness, email: str, expected: str
+) -> None:
+    response = recovery.client.post(
+        "/api/v1/public-purchases/recovery",
+        content='{"email": ' + email + "}",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/json")
+    error = response.json()["detail"][0]
+    assert error["loc"] == ["body", "email"]
+    assert error["input"] == expected
+    assert recovery.purchase.mail.list_outbox(status="queued") == []

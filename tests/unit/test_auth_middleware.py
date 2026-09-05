@@ -84,6 +84,7 @@ def _client() -> TestClient:
                 protected,
                 methods=["POST"],
             ),
+            Route("/api/v1/public-purchases/access-link", public, methods=["GET", "POST"]),
             Route(
                 "/api/v1/public-purchases/access-link/token-value",
                 public,
@@ -211,6 +212,7 @@ class TestAuthMiddleware:
             ("GET", "/api/v1/public-purchases/access"),
             ("POST", "/api/v1/public-purchases/access/assets/asset-one/download"),
             ("GET", "/api/v1/public-purchases/downloads/signed-file-ticket"),
+            ("GET", "/api/v1/public-purchases/access-link"),
             ("GET", "/api/v1/public-purchases/access-link/token-value"),
             ("GET", "/api/v1/public-purchases/vault"),
             ("POST", "/api/v1/public-purchases/vault"),
@@ -227,6 +229,7 @@ class TestAuthMiddleware:
             ("DELETE", "/api/v1/public-purchases"),
             ("POST", "/api/v1/public-purchases/access/claim"),
             ("POST", "/api/v1/public-purchases/downloads/signed-file-ticket"),
+            ("POST", "/api/v1/public-purchases/access-link"),
             ("POST", "/api/v1/public-purchases/access-link/token-value"),
             ("POST", "/api/v1/public-purchases/confirmation"),
             ("GET", "/api/v1/public-purchases/vault-other"),

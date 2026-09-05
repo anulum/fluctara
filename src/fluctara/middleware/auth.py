@@ -32,6 +32,7 @@ _PUBLIC_PURCHASE_REQUESTS = frozenset(
         ("POST", "/api/v1/public-purchases/recover"),
         ("POST", "/api/v1/public-purchases/access"),
         ("GET", "/api/v1/public-purchases/access"),
+        ("GET", "/api/v1/public-purchases/access-link"),
     }
 )
 _SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset({("POST", "/api/v1/order-checkout/webhooks/polar")})

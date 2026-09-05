@@ -33,7 +33,6 @@ from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMidd
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
-from fluctara.middleware.validation_errors import validation_error_response
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.route_warmup import materialise_included_routers
 
@@ -230,7 +229,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # The default 422 handler echoes the offending input; a non-finite float
     # (JSON NaN/Infinity rejected by a bounded or allow_inf_nan=False field)
     # made that echo unserialisable and turned every such 422 into a 500.
-    app.add_exception_handler(RequestValidationError, validation_error_response)
+    async def purchase_validation_error(request: Request, exc: Exception) -> Response:
+        from fluctara.api.v1.purchase_pages import purchase_validation_error as render_error
+
+        return await render_error(request, exc)
 
     async def purchase_http_error(request: Request, exc: Exception) -> Response:
         # Preserve the lazy server import: purchase custody loads only on demand.
@@ -238,6 +240,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
         return await render_error(request, exc)
 
+    app.add_exception_handler(RequestValidationError, purchase_validation_error)
     app.add_exception_handler(StarletteHTTPException, purchase_http_error)
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).

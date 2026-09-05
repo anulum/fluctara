@@ -30,6 +30,7 @@ from fluctara.commerce.purchase_access import (
     PurchaseAccessWindowExpired,
 )
 from fluctara.contracts.purchase_access import PurchaseRecoveryRequest
+from fluctara.middleware.validation_errors import validation_error_response
 
 router = APIRouter(prefix="/api/v1/public-purchases", tags=["public-purchase-pages"])
 
@@ -61,6 +62,24 @@ async def purchase_http_error(request: Request, exc: Exception) -> Response:
             if name.lower() == "retry-after":
                 response.headers["Retry-After"] = value
     return response
+
+
+async def purchase_validation_error(request: Request, exc: Exception) -> Response:
+    """Offer recovery for malformed email links; preserve finite-safe API validation."""
+    if request.method == "GET" and request.scope.get("endpoint") is consume_access_link:
+        return _unavailable_access_link(status_code=422)
+    return await validation_error_response(request, exc)
+
+
+def _unavailable_access_link(*, status_code: int = 404) -> HTMLResponse:
+    return _page(
+        "Access link unavailable",
+        "<h1>This access link is not available.</h1>"
+        "<p>Check that you opened the complete link from your email, or "
+        f'<a href="{RECOVERY_PATH}">request a new access link</a> '
+        "using your purchase email.</p>",
+        status_code=status_code,
+    )
 
 
 def _page(title: str, content: str, *, status_code: int = 200) -> HTMLResponse:
@@ -115,12 +134,7 @@ def _failure(exc: PurchaseAccessError) -> HTMLResponse:
             status_code=410,
         )
     if isinstance(exc, PurchaseAccessNotFound):
-        return _page(
-            "Access link unavailable",
-            "<h1>This access link is not available.</h1>"
-            "<p>Check the complete link or contact support.</p>",
-            status_code=404,
-        )
+        return _unavailable_access_link()
     status_code = 503 if isinstance(exc, PurchaseAccessUnavailable) else 400
     return _page(
         "Purchase vault unavailable",
@@ -133,6 +147,13 @@ def _require_session(value: str | None) -> str:
     if value is None or len(value) < 32:
         raise PurchaseAccessNotFound("purchase session not found")
     return value
+
+
+@router.get("/access-link", response_model=None, include_in_schema=False)
+@router.get("/access-link/", response_model=None, include_in_schema=False)
+def missing_access_link() -> HTMLResponse:
+    """Keep a truncated email URL recoverable without reading or creating custody."""
+    return _unavailable_access_link()
 
 
 @router.get("/access-link/{token}", response_model=None, include_in_schema=False)

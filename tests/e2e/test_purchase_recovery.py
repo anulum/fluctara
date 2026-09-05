@@ -49,38 +49,39 @@ def recovery_url(recovery: RecoveryHarness) -> Iterator[str]:
         assert not thread.is_alive()
 
 
-def test_recovery_in_browser_without_javascript(
-    recovery: RecoveryHarness, recovery_url: str
-) -> None:
-    api = pytest.importorskip("playwright.sync_api", reason="requires the e2e extra")
+@pytest.fixture
+def purchase_page(public_page: Page) -> Iterator[Page]:
+    """Isolate no-JavaScript customer state within the module-owned browser."""
+    browser = public_page.context.browser
+    assert browser is not None
+    context = browser.new_context(java_script_enabled=False, viewport={"width": 320, "height": 800})
+    try:
+        yield context.new_page()
+    finally:
+        context.close()
 
+
+def test_recovery_in_browser_without_javascript(
+    recovery: RecoveryHarness, recovery_url: str, purchase_page: Page
+) -> None:
     _paid_session(recovery.purchase)
-    with api.sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
-        context = browser.new_context(
-            java_script_enabled=False, viewport={"width": 320, "height": 800}
-        )
-        page = context.new_page()
-        try:
-            path = recovery_url + "/api/v1/public-purchases/recover"
-            page.goto(path)
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            page.get_by_label("Purchase email", exact=True).fill("buyer@example.com")
-            page.get_by_role("button", name="Send access link").press("Enter")
-            page.wait_for_url("**/recover?sent=true")
-            assert page.get_by_role("heading", name="Check your email", exact=True).is_visible()
-            count = len(recovery.purchase.mail.list_outbox(status="queued"))
-            page.reload()
-            assert len(recovery.purchase.mail.list_outbox(status="queued")) == count
-            page.get_by_role("link", name="My purchases — recover access").click()
-            page.get_by_label("Purchase email", exact=True).fill("unknown@example.com")
-            page.get_by_role("button", name="Send access link").click()
-            page.wait_for_url("**/recover?sent=true")
-            assert len(recovery.purchase.mail.list_outbox(status="queued")) == count
-            assert "buyer@example.com" not in page.url
-        finally:
-            context.close()
-            browser.close()
+    page = purchase_page
+    path = recovery_url + "/api/v1/public-purchases/recover"
+    page.goto(path)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_label("Purchase email", exact=True).fill("buyer@example.com")
+    page.get_by_role("button", name="Send access link").press("Enter")
+    page.wait_for_url("**/recover?sent=true")
+    assert page.get_by_role("heading", name="Check your email", exact=True).is_visible()
+    count = len(recovery.purchase.mail.list_outbox(status="queued"))
+    page.reload()
+    assert len(recovery.purchase.mail.list_outbox(status="queued")) == count
+    page.get_by_role("link", name="My purchases — recover access").click()
+    page.get_by_label("Purchase email", exact=True).fill("unknown@example.com")
+    page.get_by_role("button", name="Send access link").click()
+    page.wait_for_url("**/recover?sent=true")
+    assert len(recovery.purchase.mail.list_outbox(status="queued")) == count
+    assert "buyer@example.com" not in page.url
 
 
 def test_public_footer_exposes_purchase_recovery(public_page: Page, public_site_url: str) -> None:
@@ -91,3 +92,22 @@ def test_public_footer_exposes_purchase_recovery(public_page: Page, public_site_
         assert (
             link.get_attribute("href") == "https://api.fluctara.com/api/v1/public-purchases/recover"
         )
+
+
+def test_damaged_email_links_reach_recovery_without_javascript(
+    recovery: RecoveryHarness, recovery_url: str, purchase_page: Page
+) -> None:
+    """A keyboard user can leave malformed, missing and unknown links safely."""
+    page = purchase_page
+    for token, status in [("short", 422), ("", 404), ("x" * 43, 404)]:
+        response = page.goto(recovery_url + "/api/v1/public-purchases/access-link/" + token)
+        assert response is not None and response.status == status
+        assert page.get_by_role("heading", name="This access link is not available.").is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        link = page.get_by_role("link", name="request a new access link", exact=True)
+        link.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_url("**/public-purchases/recover")
+        assert page.get_by_label("Purchase email", exact=True).is_visible()
+        assert token == "" or token not in page.url
+    assert recovery.purchase.mail.list_outbox(status="queued") == []
