@@ -598,6 +598,13 @@ def test_taxed_payment_and_full_refund_preserve_exact_terms(tax_behaviour: TaxBe
             occurred_at=timestamp,
         )
         cast(dict[str, object], paid["data"])["subtotal_amount"] = subtotal
+        if tax_behaviour is TaxBehaviour.EXCLUSIVE:
+            wrong_subtotal = json.loads(json.dumps(paid))
+            wrong_subtotal["id"] = "wrong-exclusive-subtotal"
+            wrong_subtotal["data"]["subtotal_amount"] = subtotal - 1
+            wrong_subtotal["data"]["tax_amount"] = 351
+            assert _signed_post(client, wrong_subtotal).json()["state"] == "retry"
+            assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
         # A signed zero-total event cannot silently waive a paid SKU's price.
         discounted = json.loads(json.dumps(paid))
         discounted["id"] = "unexpected-discount"
@@ -775,3 +782,23 @@ def test_completed_checkout_does_not_expire_or_reopen() -> None:
             assert response.status_code == 422
             assert "redirect_url" not in response.text
         assert len(client.get(f"/api/v1/orders/{order_id}").json()["entitlements"]) == 1
+
+
+def test_missing_order_sku_cannot_grant_access_from_a_signed_payment() -> None:
+    with _as("alice") as client:
+        order_id, _ = _start(client)
+        with _Session() as db:
+            db.delete(db.query(ProgrammeSkuRecord).one())
+            db.commit()
+        result = _signed_post(
+            client,
+            _event(
+                event_id="missing-order-sku",
+                event_type="order.paid",
+                order_id=order_id,
+                paid=True,
+            ),
+        )
+        assert result.status_code == 200
+        assert result.json()["state"] == "retry"
+        assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []

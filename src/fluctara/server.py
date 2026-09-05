@@ -236,7 +236,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         # Preserve the lazy server import: purchase custody loads only on demand.
         from fluctara.api.v1.purchase_pages import purchase_http_error as render_error
 
-        return await render_error(request, exc)
+        return await render_error(request, cast(StarletteHTTPException, exc))
 
     app.add_exception_handler(StarletteHTTPException, purchase_http_error)
 
