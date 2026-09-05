@@ -14,7 +14,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 from typing import Any
 
 import pytest
@@ -28,13 +28,27 @@ from tests.integration.test_checkout_admission import client as client
 
 
 @contextmanager
-def _provider(payload: bytes) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+def _provider(
+    payload: bytes, *, waiting: tuple[Event, Event, Event] | None = None
+) -> Iterator[tuple[str, list[dict[str, Any]]]]:
     requests: list[dict[str, Any]] = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-            self.send_response(201)
+            self._respond()
+
+        def do_GET(self) -> None:
+            requests.append({"path": self.path})
+            self._respond()
+
+        def _respond(self) -> None:
+            if waiting is not None:
+                entered, release, replied = waiting
+                entered.set()
+                release.wait(timeout=5)
+                replied.set()
+            self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
@@ -122,3 +136,48 @@ def test_explicit_provider_quote_is_preserved_without_activating_membership(
     assert stored["status"] == "pending"
     with sqlite3.connect(billing_db_path()) as connection:
         assert connection.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("POST", "/checkout/session"),
+        ("GET", "/subscription"),
+        ("GET", "/tier"),
+        ("POST", "/subscription/cancel"),
+    ],
+)
+def test_slow_provider_does_not_block_health(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, method: str, path: str
+) -> None:
+    entered, release, replied = Event(), Event(), Event()
+    payload = {
+        "url": "https://buy.polar.sh/session",
+        "amount": 999,
+        "currency": "chf",
+        "active_subscriptions": [],
+    }
+    responses: list[int] = []
+
+    def request_membership() -> None:
+        response = client.request(method, BASE + path, json={"tier": "PREMIUM"})
+        responses.append(response.status_code)
+
+    with _provider(json.dumps(payload).encode(), waiting=(entered, release, replied)) as (
+        base,
+        requests,
+    ):
+        _configure(monkeypatch, base)
+        worker = Thread(target=request_membership)
+        worker.start()
+        try:
+            assert entered.wait(timeout=5), "Billing did not reach the provider"
+            health = client.get("/health")
+            assert health.status_code == 200
+            assert not replied.is_set(), "Health waited for the payment provider"
+        finally:
+            release.set()
+            worker.join(timeout=10)
+        assert not worker.is_alive()
+    assert requests
+    assert responses == [200]

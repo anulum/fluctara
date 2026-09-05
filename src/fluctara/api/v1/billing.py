@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.notification_service import BillingNotificationFlow
@@ -201,7 +202,8 @@ async def create_checkout(
     """Create a payment checkout session for a subscription tier."""
     engine = _get_engine()
     try:
-        session = engine.create_checkout_session(
+        session = await run_in_threadpool(
+            engine.create_checkout_session,
             user_id=user_id,
             tier=req.tier,
             interval=req.interval,
@@ -268,7 +270,7 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the caller's current subscription record."""
     engine = _get_engine()
     try:
-        sub = engine.get_subscription(user_id)
+        sub = await run_in_threadpool(engine.get_subscription, user_id)
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if not sub:
@@ -281,8 +283,8 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
     """Cancel the caller's active subscription."""
     engine = _get_engine()
     try:
-        existing_subscription = engine.get_subscription(user_id)
-        ok = engine.cancel_subscription(user_id)
+        existing_subscription = await run_in_threadpool(engine.get_subscription, user_id)
+        ok = await run_in_threadpool(engine.cancel_subscription, user_id)
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if ok and existing_subscription is not None:
@@ -303,7 +305,7 @@ async def get_user_tier(request: Request, user_id: str = Depends(get_current_use
         return {"tier": "ENTERPRISE"}
     engine = _get_engine()
     try:
-        return {"tier": engine.user_tier(user_id)}
+        return {"tier": await run_in_threadpool(engine.user_tier, user_id)}
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
