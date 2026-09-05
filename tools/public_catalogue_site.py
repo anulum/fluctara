@@ -809,7 +809,18 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
     # than looking broken. A page that leads with fifteen starting points is not
     # that page, and the notice contradicts what sits above it. The publication
     # boundary further down still states that nothing is approved.
-    if not cards and not offers_section:
+    if not cards and not is_programmes and inputs.offer_state == "on_sale" and inputs.offers:
+        description = "Explore Fluctara downloads available individually while programme collections are in preparation."
+        cards.append(
+            f"""<section class="catalogue-empty" aria-labelledby="empty-title">
+  <div><span class="status-pill status-unavailable">Collections in preparation</span>
+  <h2 id="empty-title">Start with an individual programme</h2>
+  <p>Programme bundles are not available yet. You can buy {len(inputs.offers)} individual programmes now, each as Audio or Audio + video. Choose a programme to hear a preview, review its full plan, and see the download options and price.</p>
+  <a class="text-link" href="/programmes/">Browse all programmes <span aria-hidden="true">&rarr;</span></a></div>
+  <aside class="catalogue-empty-next" aria-label="About programme downloads"><strong>No subscription required</strong><p>Purchase a programme and receive a one-use download link by email. Already bought a download?</p><a href="https://api.fluctara.com/api/v1/public-purchases/recover">Access my purchases</a></aside>
+</section>"""
+        )
+    elif not cards and not offers_section:
         cards.append(
             f"""<section class="catalogue-empty" aria-labelledby="empty-title">
   <div><span class="status-pill status-unavailable">First release in preparation</span>

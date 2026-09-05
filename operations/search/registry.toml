@@ -235,7 +235,7 @@ consent_purpose = "aggregate_conversion_measurement"
 
 [[events]]
 id = "programme-updates"
-state = "ephemeral_seam"
+state = "release_gated"
 meaning = "A visitor activated the programme-availability contact link."
 consent_purpose = "aggregate_conversion_measurement"
 

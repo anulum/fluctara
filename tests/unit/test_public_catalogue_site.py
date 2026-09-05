@@ -1162,6 +1162,41 @@ def test_load_inputs_reads_offers_only_when_asked(tmp_path: Path) -> None:
     assert len(load_inputs(arguments).offers) == 15
 
 
+@pytest.mark.parametrize("state", ["preview", "on_sale"])
+def test_collections_index_follows_individual_download_availability(
+    tmp_path: Path, state: str
+) -> None:
+    """Build both release states without advertising unapproved bundles."""
+    offers = offers_document()
+    offers["offer_state"] = state
+    manifest = tmp_path / "offers.json"
+    manifest.write_text(json.dumps(offers), encoding="utf-8")
+    inputs = load_inputs(
+        Namespace(
+            publication=SITE / "data/public_catalogue.json",
+            projection=None,
+            offers=manifest,
+            phase_plans=PHASE_PLANS_FIXTURE,
+            previews=PREVIEWS_FIXTURE,
+            skus=ROOT / "operations/catalogue/offer_skus.json",
+            at="2026-09-06T00:00:00Z",
+        )
+    )
+    site = tmp_path / "site"
+    build(inputs, site)
+    validate_output(inputs, site)
+    html = (site / "collections/index.html").read_text(encoding="utf-8")
+    assert "<form" not in html
+    if state == "on_sale":
+        assert "Programme bundles are not available yet" in html
+        assert f"buy {len(inputs.offers)} individual programmes now" in html
+        assert 'href="/programmes/">Browse all programmes' in html
+        assert "First release in preparation" not in html
+    else:
+        assert "First release in preparation" in html
+        assert "individual programmes now" not in html
+
+
 def test_shipped_offer_pages_render_their_phase_plans_and_measured_previews() -> None:
     publication = load_json(SITE / "data/public_catalogue.json")
     inputs = replace(
