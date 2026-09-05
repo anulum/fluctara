@@ -109,20 +109,6 @@ jobs:
           coverage report \
             --include='tools/export_offer_skus.py,tools/stage_release_custody.py' \
             --show-missing --precision=2 --fail-under=100
-      - name: Enforce exact production storefront activation coverage
-        if: ${{ matrix.python-version == '3.11' }}
-        env:
-          COVERAGE_FILE: /tmp/fluctara-storefront-activation-coverage/.coverage
-        run: |
-          mkdir -p /tmp/fluctara-storefront-activation-coverage
-          coverage run --branch \
-            --source=fluctara.api.v1.purchase_pages,tools.import_offer_catalogue \
-            -m pytest tests/unit/test_purchase_pages.py \
-            tests/unit/test_import_offer_catalogue.py \
-            tests/integration/test_purchase_recovery_pages.py -q --timeout=30
-          coverage report \
-            --include='src/fluctara/api/v1/purchase_pages.py,tools/import_offer_catalogue.py' \
-            --show-missing --precision=2 --fail-under=100
       - name: Enforce exact portable recovery coverage
         if: ${{ matrix.python-version == '3.11' }}
         env:
@@ -136,6 +122,33 @@ jobs:
             tests/integration/test_recovery_drill_cli.py -q --timeout=90
           coverage report \
             --include='src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py,src/fluctara/ops/recovery_reconciliation.py' \
+            --show-missing --precision=2 --fail-under=100
+
+  # Python 3.11 tracing misses executed lines after the recovery body's async
+  # iteration. Measure on the same interpreter as aggregate coverage, while
+  # both correctness interpreters still exercise these tests in their full suites.
+  storefront-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install -e . --no-deps
+      - name: Enforce exact production storefront activation coverage
+        env:
+          COVERAGE_FILE: /tmp/fluctara-storefront-activation-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-storefront-activation-coverage
+          coverage run --branch \
+            --source=fluctara.api.v1.purchase_pages,tools.import_offer_catalogue \
+            -m pytest tests/unit/test_purchase_pages.py \
+            tests/unit/test_import_offer_catalogue.py \
+            tests/integration/test_purchase_recovery_pages.py -q --timeout=30
+          coverage report \
+            --include='src/fluctara/api/v1/purchase_pages.py,tools/import_offer_catalogue.py' \
             --show-missing --precision=2 --fail-under=100
 
   # Python-only coverage is measured on 3.12 and SHARDED so no single leg runs

@@ -145,7 +145,7 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
 
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 8
-    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 14
+    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 15
     assert len(policy["standalone_workflows"]) == 1
     assert modularity.audit_ci_workflow_modularity(policy) == []
     assert modularity.main() == 0
