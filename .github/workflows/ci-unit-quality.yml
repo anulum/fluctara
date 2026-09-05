@@ -56,7 +56,8 @@ jobs:
           coverage run --branch \
             --source=tools.public_catalogue_site,tools.public_offer_skus,tools.public_purchase_controls \
             -m pytest tests/unit/test_public_catalogue_site.py \
-            tests/unit/test_public_offer_storefront.py -q --timeout=30
+            tests/unit/test_public_offer_storefront.py \
+            tests/unit/test_landing_purchase.py -q --timeout=30
           coverage report \
             --include='tools/public_catalogue_site.py,tools/public_offer_skus.py,tools/public_purchase_controls.py' \
             --show-missing --precision=2 --fail-under=100

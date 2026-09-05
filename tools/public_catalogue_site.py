@@ -46,6 +46,7 @@ from tools.public_offer_skus import (
 )
 from tools.public_purchase_controls import (
     PUBLIC_PURCHASE_ENDPOINT,
+    render_featured_downloads,
 )
 from tools.public_purchase_controls import (
     render_offer_purchase as _render_offer_purchase,
@@ -592,6 +593,9 @@ def format_price(price: dict[str, Any]) -> str:
 def render_landing_catalogue(inputs: CatalogueInputs) -> str:
     """Render the landing catalogue shelf from the exact publication authority."""
     cards: list[str] = []
+    if inputs.offer_state == "on_sale" and inputs.offers:
+        require_sale_preconditions(inputs.offers, inputs.skus)
+        cards.append(render_featured_downloads(inputs.offers, inputs.skus))
     if inputs.projection is not None:
         products = {product_key(item): item for item in inputs.projection["products"]}
         for approval in inputs.publication["programmes"]:
@@ -636,6 +640,9 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
 
 def render_landing_cta(inputs: CatalogueInputs) -> str:
     """Render landing actions without implying that an unavailable offer exists."""
+    has_sale_offers = inputs.offer_state == "on_sale" and bool(inputs.offers)
+    if has_sale_offers:
+        require_sale_preconditions(inputs.offers, inputs.skus)
     has_published_programme = any(
         approval["publication_status"] == "published"
         for approval in inputs.publication["programmes"]
@@ -644,7 +651,7 @@ def render_landing_cta(inputs: CatalogueInputs) -> str:
         approval["publication_status"] == "published" and approval["price"] is not None
         for approval in inputs.publication["programmes"]
     )
-    if has_direct_offer:
+    if has_direct_offer or has_sale_offers:
         primary = (
             '<a href="/programmes/" class="btn btn-primary" '
             'data-conversion="explore-programmes">Browse direct downloads</a>'

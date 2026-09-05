@@ -16,6 +16,29 @@ from typing import Any
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 
 
+def render_featured_downloads(offers: list[dict[str, Any]], skus: dict[str, Any]) -> str:
+    """Link three validated on-sale offers to their full details and consent forms."""
+
+    cards = []
+    for offer in offers[:3]:
+        slug = str(offer["slug"])
+        variants = skus[slug]
+        audio = escape(str(variants["audio"]["price_label"]))
+        video = escape(str(variants["audiovisual"]["price_label"]))
+        cards.append(
+            '<article class="catalogue-feature-card">'
+            '<span class="status-pill status-implemented">Ready-made downloads</span>'
+            f"<h3>{escape(str(offer['name']))}</h3>"
+            f"<p>{int(offer['minutes'])} minutes · "
+            "Audio: WAV, FLAC and MP3. Audio + video adds 1080p MP4.</p>"
+            f'<p class="catalogue-feature-price">Audio {audio} · Audio + video {video}</p>'
+            f'<a class="text-link" href="/programmes/{escape(slug, quote=True)}/">'
+            'View programme and buy <span aria-hidden="true">&rarr;</span></a>'
+            "</article>"
+        )
+    return "".join(cards)
+
+
 def _render_purchase_variant(
     offer: dict[str, Any],
     sku: dict[str, Any],
