@@ -1254,14 +1254,13 @@ TERMS = TopicPage(
             rows=(
                 Row(
                     "Seller",
-                    "Miroslav Šotek, trading as Fluctara — an Einzelunternehmen, which is "
-                    "the Swiss form for a business carried on by one named person.",
+                    "Miroslav Šotek, trading as Sotek Schafft, operating Fluctara as a "
+                    "Swiss sole proprietor (Einzelunternehmer).",
                 ),
-                Row("Registered address", "Obergasse 8, CH-9437 Marbach SG, Switzerland"),
+                Row("Pseudonym", "anulum"),
                 Row(
-                    "Commercial register",
-                    "Not entered. A Swiss sole proprietorship is required to register only "
-                    "above an annual turnover of CHF 100,000, and this one is below it.",
+                    "Business address",
+                    "Obergasse 8, CH-9437 Marbach SG, Canton St. Gallen, Switzerland",
                 ),
                 Row(
                     "VAT",
