@@ -42,10 +42,8 @@ TokenPath = Annotated[str, Path(min_length=32, max_length=256, pattern=r"^[A-Za-
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
 
 
-async def purchase_http_error(request: Request, exc: Exception) -> Response:
+async def purchase_http_error(request: Request, exc: HTTPException) -> Response:
     """Render checkout form failures, including dependencies; retain default API errors."""
-    if not isinstance(exc, HTTPException):
-        raise exc
     if request.method != "POST" or request.url.path != "/api/v1/public-purchases/checkout":
         return await http_exception_handler(request, exc)
     response = _page(

@@ -19,6 +19,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.11", "3.13"]
     steps:
@@ -117,7 +118,8 @@ jobs:
           coverage run --branch \
             --source=fluctara.api.v1.purchase_pages,tools.import_offer_catalogue \
             -m pytest tests/unit/test_purchase_pages.py \
-            tests/unit/test_import_offer_catalogue.py -q --timeout=30
+            tests/unit/test_import_offer_catalogue.py \
+            tests/integration/test_purchase_recovery_pages.py -q --timeout=30
           coverage report \
             --include='src/fluctara/api/v1/purchase_pages.py,tools/import_offer_catalogue.py' \
             --show-missing --precision=2 --fail-under=100

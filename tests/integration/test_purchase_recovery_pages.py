@@ -257,3 +257,31 @@ def test_machine_validation_remains_json_and_finite_safe(
     assert error["loc"] == ["body", "email"]
     assert error["input"] == expected
     assert recovery.purchase.mail.list_outbox(status="queued") == []
+
+
+@pytest.mark.parametrize("retry_header", ["Retry-After", "retry-after"])
+def test_checkout_dependency_throttle_preserves_retry_without_provider_headers(
+    recovery: RecoveryHarness, retry_header: str
+) -> None:
+    from starlette.exceptions import HTTPException
+
+    from fluctara.api.v1 import purchase_access as api
+    from tests.integration.test_purchase_access_routes import _form_data
+
+    def unavailable_checkout() -> None:
+        raise HTTPException(
+            503,
+            "private provider failure",
+            headers={retry_header: "60", "X-Provider-Debug": "private-provider-data"},
+        )
+
+    recovery.app.dependency_overrides[api._fulfilment] = unavailable_checkout
+    response = recovery.client.post("/api/v1/public-purchases/checkout", data=_form_data())
+    assert response.status_code == 503
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["retry-after"] == "60"
+    assert "x-provider-debug" not in response.headers
+    assert "private provider failure" not in response.text
+    assert "private-provider-data" not in response.text
+    assert RECOVERY_PATH in response.text
+    assert recovery.purchase.mail.list_outbox(status="queued") == []

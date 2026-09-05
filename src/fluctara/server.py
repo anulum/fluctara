@@ -226,6 +226,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         redoc_url="/redoc" if expose_schema else None,
         lifespan=lifespan,
     )
+
     # The default 422 handler echoes the offending input; a non-finite float
     # (JSON NaN/Infinity rejected by a bounded or allow_inf_nan=False field)
     # made that echo unserialisable and turned every such 422 into a 500.
@@ -238,7 +239,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         # Preserve the lazy server import: purchase custody loads only on demand.
         from fluctara.api.v1.purchase_pages import purchase_http_error as render_error
 
-        return await render_error(request, exc)
+        return await render_error(request, cast(StarletteHTTPException, exc))
 
     app.add_exception_handler(RequestValidationError, purchase_validation_error)
     app.add_exception_handler(StarletteHTTPException, purchase_http_error)
