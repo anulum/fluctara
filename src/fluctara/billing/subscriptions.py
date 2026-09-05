@@ -533,17 +533,29 @@ class SubscriptionBilling:
             response.raise_for_status()
         except httpx.HTTPError as exc:
             raise BillingProviderError("Polar checkout session could not be created") from exc
-        body = response.json()
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise BillingProviderError("Polar checkout response is invalid") from exc
+        if not isinstance(body, dict):
+            raise BillingProviderError("Polar checkout response is invalid")
         url = body.get("url")
         if not isinstance(url, str) or not url:
             raise BillingProviderError("Polar checkout response did not include a URL")
         amount = body.get("amount")
         currency = body.get("currency")
-        return (
-            url,
-            amount if isinstance(amount, int) else 0,
-            currency if isinstance(currency, str) else "chf",
-        )
+        if (
+            type(amount) is not int
+            or amount < 0
+            or not isinstance(currency, str)
+            or len(currency) != 3
+            or not currency.isascii()
+            or not currency.isalpha()
+        ):
+            raise BillingProviderError(
+                "Polar checkout response did not include a valid price quote"
+            )
+        return url, amount, currency.lower()
 
     def _polar_subscription(self, user_id: str) -> dict[str, Any] | None:
         try:
