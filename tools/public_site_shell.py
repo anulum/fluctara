@@ -294,6 +294,7 @@ def footer(depth: int) -> str:
       <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
     </div>
     <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+    <p class="footer-signature"><span>Swiss technology</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> <span>Engineered in Switzerland</span></p>
   </div>
 </footer>
 </body>
