@@ -572,10 +572,15 @@ class SubscriptionBilling:
             response.raise_for_status()
         except httpx.HTTPError as exc:
             raise BillingProviderError("Polar customer state could not be loaded") from exc
-        body = response.json()
-        subscriptions = body.get("active_subscriptions", [])
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise BillingProviderError("Polar returned invalid customer state") from exc
+        if not isinstance(body, dict):
+            raise BillingProviderError("Polar returned invalid customer state")
+        subscriptions = body.get("active_subscriptions")
         if not isinstance(subscriptions, list):
-            return None
+            raise BillingProviderError("Polar returned invalid customer subscriptions")
 
         product_tiers = {
             product_id: (tier, interval)
