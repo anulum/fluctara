@@ -184,7 +184,7 @@ def _queue_invoice_available_notice(data: dict[str, Any]) -> None:
 
 
 class CheckoutRequest(BaseModel):
-    tier: str = Field(..., pattern="^(PREMIUM|PRO|ENTERPRISE)$")
+    tier: str = Field(..., pattern="^(PREMIUM|PRO)$")
     interval: str = Field("monthly", pattern="^(monthly|yearly)$")
     success_url: str = ""
     cancel_url: str = ""
@@ -233,10 +233,14 @@ async def complete_checkout(
     The completion is bound to the caller: a checkout session belonging to another
     account is indistinguishable from a missing or already-completed one (same 404),
     so a foreign token can neither activate another user's subscription nor read its
-    tier/status back. Provider-verified webhooks complete unscoped via the engine.
+    tier/status back. Customer completion is available only in non-production demo
+    mode. Live payment activation belongs to verified provider webhooks.
     """
     engine = _get_engine()
-    sub = engine.complete_checkout(session_id, owner=user_id)
+    try:
+        sub = engine.complete_checkout(session_id, owner=user_id)
+    except BillingProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if not sub:
         raise HTTPException(status_code=404, detail="Invalid or already-completed checkout session")
     user = get_user_store().get_user(sub.user_id)

@@ -21,7 +21,11 @@ import httpx
 import pytest
 
 from fluctara.billing.sqlite_store import SQLiteBillingStore
-from fluctara.billing.subscriptions import WEBHOOK_TOLERANCE_S, SubscriptionBilling
+from fluctara.billing.subscriptions import (
+    WEBHOOK_TOLERANCE_S,
+    BillingProviderError,
+    SubscriptionBilling,
+)
 from fluctara.platform import user_store_provider
 from fluctara.platform.store import UserStore
 
@@ -422,10 +426,12 @@ def test_get_checkout_session_not_found() -> None:
     assert engine.get_checkout_session("fake") is None
 
 
-def test_free_tier_zero_amount() -> None:
+@pytest.mark.parametrize("tier", ["FREE", "ENTERPRISE", "STARTER", "UNKNOWN"])
+def test_non_self_service_tiers_do_not_create_checkout(tier: str) -> None:
     engine = SubscriptionBilling()
-    session = engine.create_checkout_session("u1", "FREE")
-    assert session.amount_cents == 0
+    with pytest.raises(ValueError):
+        engine.create_checkout_session("u1", tier)
+    assert engine.get_subscription("u1") is None
 
 
 def test_polar_checkout_session_posts_user_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -622,8 +628,8 @@ def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatc
 class TestBillingStripeCheckoutFallback:
     """Exercise the _stripe_checkout method when stripe-python is not installed."""
 
-    def test_stripe_checkout_import_error_returns_demo_url(self) -> None:
-        """When `import stripe` raises ImportError, _stripe_checkout returns a demo URL."""
+    def test_stripe_checkout_import_error_is_unavailable(self) -> None:
+        """A missing live dependency must never fabricate a demo checkout."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
@@ -641,11 +647,11 @@ class TestBillingStripeCheckoutFallback:
                 raise ImportError("No module named 'stripe'")
             return original_import(name, *args, **kwargs)
 
-        with patch("builtins.__import__", side_effect=mock_import):
-            url = engine._stripe_checkout("user1", Tier.PREMIUM, "monthly", 999, "", "")
-
-        assert "demo=true" in url
-        assert "tier=PREMIUM" in url
+        with (
+            patch("builtins.__import__", side_effect=mock_import),
+            pytest.raises(BillingProviderError, match="dependency is unavailable"),
+        ):
+            engine._stripe_checkout("user1", Tier.PREMIUM, "monthly", 999, "", "")
 
     def test_stripe_checkout_live_mode_creates_real_session(self) -> None:
         """When stripe is importable, _stripe_checkout calls stripe.checkout.Session.create."""
@@ -678,8 +684,8 @@ class TestBillingStripeCheckoutFallback:
         assert call_kwargs.kwargs["success_url"] == "https://example.com/success"
         assert call_kwargs.kwargs["cancel_url"] == "https://example.com/cancel"
 
-    def test_stripe_checkout_session_url_none_returns_empty(self) -> None:
-        """When stripe session.url is None, method returns empty string."""
+    def test_stripe_checkout_session_url_none_is_unavailable(self) -> None:
+        """A provider response without a checkout URL is unavailable."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
@@ -691,10 +697,11 @@ class TestBillingStripeCheckoutFallback:
         mock_session.url = None
         mock_stripe.checkout.Session.create.return_value = mock_session
 
-        with patch.dict(sys.modules, {"stripe": mock_stripe}):
-            url = engine._stripe_checkout("u1", Tier.PREMIUM, "monthly", 999, "", "")
-
-        assert url == ""
+        with (
+            patch.dict(sys.modules, {"stripe": mock_stripe}),
+            pytest.raises(BillingProviderError, match="URL is unavailable"),
+        ):
+            engine._stripe_checkout("u1", Tier.PREMIUM, "monthly", 999, "", "")
 
     def test_stripe_checkout_default_urls(self) -> None:
         """When success/cancel URLs are empty, defaults are used."""

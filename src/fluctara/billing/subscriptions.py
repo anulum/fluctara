@@ -31,7 +31,7 @@ from urllib.parse import quote
 import httpx
 
 from fluctara.billing.sqlite_store import SQLiteBillingStore
-from fluctara.config import billing_db_path
+from fluctara.config import billing_db_path, is_production
 from fluctara.platform.membership import PRICING, PRICING_CURRENCY, Tier, parse_tier
 
 # Reject webhook events whose signature timestamp is older than this (replay
@@ -282,7 +282,7 @@ class SubscriptionBilling:
         user_id : str
             Account that owns the checkout.
         tier : str
-            Membership tier name.
+            Premium or Pro; Free needs no checkout and Enterprise is individually agreed.
         interval : str
             ``monthly`` or ``yearly`` billing interval.
         success_url, cancel_url : str
@@ -293,9 +293,23 @@ class SubscriptionBilling:
         CheckoutSession
             Pending checkout with integer minor-unit amount and currency.
             Polar supplies its checkout quote; demo and Stripe use the catalogue.
+
+        Raises
+        ------
+        ValueError
+            Tier or billing interval is not a supported self-service option.
+        BillingProviderError
+            Live payment configuration is unavailable; production never falls back to demo.
         """
-        parsed = parse_tier(tier)
-        prices = PRICING.get(parsed, (0, 0))
+        try:
+            parsed = Tier[tier.upper()]
+        except (KeyError, AttributeError) as exc:
+            raise ValueError("Unknown membership tier") from exc
+        if parsed not in {Tier.PREMIUM, Tier.PRO}:
+            raise ValueError("Only Premium and Pro support self-service checkout")
+        if self.provider == "demo" and is_production():
+            raise BillingProviderError("Payment provider is unavailable; demo checkout is disabled")
+        prices = PRICING[parsed]
         amount = round(prices[0] * 100) if interval == "monthly" else round(prices[1] * 100)
         parsed_interval = BillingInterval(interval)
 
@@ -346,6 +360,12 @@ class SubscriptionBilling:
         Subscription or None
             Activated subscription, or None when missing, already completed or
             not owned by the requested account. Invoice creation is atomic.
+
+        Raises
+        ------
+        BillingProviderError
+            A customer attempts live activation without provider verification, or
+            demo activation is attempted in production.
         """
         session_record = self._store.get_checkout_session(session_id)
         if session_record is None:
@@ -358,6 +378,10 @@ class SubscriptionBilling:
             return None
         if cs.status != "pending":
             return None
+        if owner is not None and self.is_live:
+            raise BillingProviderError("Live membership requires verified provider payment")
+        if self.provider == "demo" and is_production():
+            raise BillingProviderError("Demo checkout completion is disabled in production")
 
         now = datetime.now(UTC)
         delta = timedelta(days=30) if cs.interval == "monthly" else timedelta(days=365)
@@ -668,9 +692,11 @@ class SubscriptionBilling:
                 cancel_url=cancel_url or "https://fluctara.com/app/billing?canceled=true",
                 metadata={"user_id": user_id, "tier": tier.name},
             )
-            return session.url or ""
-        except ImportError:
-            return f"/billing/success?demo=true&tier={tier.name}"
+            if not session.url:
+                raise BillingProviderError("Stripe checkout URL is unavailable")
+            return session.url
+        except ImportError as exc:
+            raise BillingProviderError("Stripe checkout dependency is unavailable") from exc
 
 
 def _normalize_email(value: object) -> str | None:
