@@ -7,7 +7,7 @@
 # Fluctara — Membership
 """Membership tiers and feature gating.
 
-Four tiers: FREE → PREMIUM ($9.99/mo) → PRO ($19.99/mo) → ENTERPRISE (custom).
+Four tiers: FREE → PREMIUM (CHF 9.99/mo) → PRO (CHF 19.99/mo) → ENTERPRISE (custom).
 Feature gates control tab access, API paths, and capabilities.
 """
 
@@ -41,6 +41,9 @@ LIMITS: dict[Tier, TierLimits] = {
     Tier.PRO: TierLimits(999, 120, 999, 9999, True, 500),
     Tier.ENTERPRISE: TierLimits(999, 999, 999, 9999, True, 2000),
 }
+
+#: ISO 4217 currency of the membership catalogue; amounts are major units.
+PRICING_CURRENCY = "chf"
 
 PRICING: dict[Tier, tuple[float, float]] = {
     Tier.FREE: (0, 0),
@@ -136,12 +139,21 @@ def get_frontend_gates() -> dict[str, str]:
 
 
 def get_tier_info() -> list[dict[str, Any]]:
+    """Return declared plan prices and limits, not measured usage.
+
+    Returns
+    -------
+    list of dict
+        Ordered tiers with monthly/yearly major-unit prices, ISO 4217 currency
+        and declared limits. Catalogue presence does not enable checkout.
+    """
     return [
         {
             "tier": t.name.lower(),
             "level": t.value,
             "monthly": PRICING[t][0],
             "yearly": PRICING[t][1],
+            "currency": PRICING_CURRENCY,
             "limits": {
                 "sessions_per_week": LIMITS[t].sessions_per_week,
                 "max_duration_min": LIMITS[t].max_duration_min,

@@ -56,6 +56,7 @@ class TestTiersCatalogue:
         assert (rows["free"]["monthly"], rows["free"]["yearly"]) == (0, 0)
         assert (rows["premium"]["monthly"], rows["premium"]["yearly"]) == (9.99, 99.99)
         assert (rows["pro"]["monthly"], rows["pro"]["yearly"]) == (19.99, 199.99)
+        assert all(row["currency"] == "chf" for row in rows.values())
         assert (rows["enterprise"]["monthly"], rows["enterprise"]["yearly"]) == (0, 0)
         # The catalogue limits view exposes five fields and hides api_requests_per_hour.
         assert set(rows["free"]["limits"]) == {

@@ -20,6 +20,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 
+from fluctara.billing.sqlite_store import SQLiteBillingStore
 from fluctara.billing.subscriptions import WEBHOOK_TOLERANCE_S, SubscriptionBilling
 from fluctara.platform import user_store_provider
 from fluctara.platform.store import UserStore
@@ -97,7 +98,8 @@ def test_create_checkout_session() -> None:
     assert session.user_id == "u1"
     assert session.tier == "PREMIUM"
     assert session.interval == "monthly"
-    assert session.amount_cents == 999  # $9.99
+    assert session.amount_cents == 999
+    assert session.currency == "chf"
     assert session.status == "pending"
     assert "demo=true" in session.url
 
@@ -105,13 +107,15 @@ def test_create_checkout_session() -> None:
 def test_create_checkout_yearly() -> None:
     engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM", "yearly")
-    assert session.amount_cents == 9999  # $99.99
+    assert session.amount_cents == 9999
+    assert session.currency == "chf"
 
 
 def test_create_checkout_pro() -> None:
     engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PRO", "monthly")
-    assert session.amount_cents == 1999  # $19.99
+    assert session.amount_cents == 1999
+    assert session.currency == "chf"
 
 
 def test_complete_checkout() -> None:
@@ -124,6 +128,38 @@ def test_complete_checkout() -> None:
     assert sub.status == "active"
     assert sub.current_period_start != ""
     assert sub.current_period_end != ""
+    assert engine.get_invoices("u1")[0]["currency"] == session.currency
+
+
+@pytest.mark.parametrize("currency", ["usd", "eur", "chf"])
+def test_completed_invoice_preserves_persisted_checkout_currency(
+    currency: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reopening a legacy checkout must not re-denominate the customer's invoice."""
+    db_path = str(tmp_path / "billing.db")
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", db_path)
+    store = SQLiteBillingStore(db_path)
+    store.upsert_checkout_session(
+        {
+            "session_id": "legacy-checkout",
+            "user_id": "legacy-user",
+            "tier": "PREMIUM",
+            "interval": "monthly",
+            "amount_cents": 999,
+            "currency": currency,
+            "url": "/billing/success",
+            "status": "pending",
+            "created_at": "2026-08-01T00:00:00+00:00",
+        }
+    )
+    store.close()
+    engine = SubscriptionBilling()
+    assert engine.complete_checkout("legacy-checkout", owner="legacy-user") is not None
+    invoice = engine.get_invoices("legacy-user")[0]
+    assert invoice["currency"] == currency
+    assert invoice["amount_cents"] == 999
+    assert engine.complete_checkout("legacy-checkout", owner="legacy-user") is None
+    assert len(engine.get_invoices("legacy-user")) == 1
 
 
 def test_complete_checkout_invalid_session() -> None:
@@ -638,6 +674,7 @@ class TestBillingStripeCheckoutFallback:
         mock_stripe.checkout.Session.create.assert_called_once()
         call_kwargs = mock_stripe.checkout.Session.create.call_args
         assert call_kwargs.kwargs["mode"] == "subscription"
+        assert call_kwargs.kwargs["line_items"][0]["price_data"]["currency"] == "chf"
         assert call_kwargs.kwargs["success_url"] == "https://example.com/success"
         assert call_kwargs.kwargs["cancel_url"] == "https://example.com/cancel"
 

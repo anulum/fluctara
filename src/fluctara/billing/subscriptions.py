@@ -32,7 +32,7 @@ import httpx
 
 from fluctara.billing.sqlite_store import SQLiteBillingStore
 from fluctara.config import billing_db_path
-from fluctara.platform.membership import PRICING, Tier, parse_tier
+from fluctara.platform.membership import PRICING, PRICING_CURRENCY, Tier, parse_tier
 
 # Reject webhook events whose signature timestamp is older than this (replay
 # protection), matching Stripe's default tolerance.
@@ -275,6 +275,25 @@ class SubscriptionBilling:
         success_url: str = "",
         cancel_url: str = "",
     ) -> CheckoutSession:
+        """Create and persist a checkout without changing existing subscriptions.
+
+        Parameters
+        ----------
+        user_id : str
+            Account that owns the checkout.
+        tier : str
+            Membership tier name.
+        interval : str
+            ``monthly`` or ``yearly`` billing interval.
+        success_url, cancel_url : str
+            Redirect destinations, or empty strings for provider defaults.
+
+        Returns
+        -------
+        CheckoutSession
+            Pending checkout with integer minor-unit amount and currency.
+            Polar supplies its checkout quote; demo and Stripe use the catalogue.
+        """
         parsed = parse_tier(tier)
         prices = PRICING.get(parsed, (0, 0))
         amount = round(prices[0] * 100) if interval == "monthly" else round(prices[1] * 100)
@@ -283,7 +302,7 @@ class SubscriptionBilling:
         sid = uuid.uuid4().hex[:16]
         now = datetime.now(UTC).isoformat()
 
-        currency = "usd"
+        currency = PRICING_CURRENCY
         if self.provider == "polar":
             url, amount, currency = self._polar_checkout(
                 user_id=user_id,
@@ -313,6 +332,21 @@ class SubscriptionBilling:
         return session
 
     def complete_checkout(self, session_id: str, owner: str | None = None) -> Subscription | None:
+        """Complete a pending checkout once, preserving its quoted currency.
+
+        Parameters
+        ----------
+        session_id : str
+            Persisted checkout identifier.
+        owner : str or None
+            Required account owner for customer calls; None for internal calls.
+
+        Returns
+        -------
+        Subscription or None
+            Activated subscription, or None when missing, already completed or
+            not owned by the requested account. Invoice creation is atomic.
+        """
         session_record = self._store.get_checkout_session(session_id)
         if session_record is None:
             return None
@@ -344,6 +378,7 @@ class SubscriptionBilling:
             user_id=cs.user_id,
             subscription_id=sub.subscription_id,
             amount_cents=cs.amount_cents,
+            currency=cs.currency,
             period_start=sub.current_period_start,
             period_end=sub.current_period_end,
             created_at=now.isoformat(),
@@ -609,7 +644,7 @@ class SubscriptionBilling:
                 line_items=[
                     {
                         "price_data": {
-                            "currency": "usd",
+                            "currency": PRICING_CURRENCY,
                             "unit_amount": amount_cents,
                             "recurring": {"interval": "month" if interval == "monthly" else "year"},
                             "product_data": {"name": f"Fluctara {tier.name}"},

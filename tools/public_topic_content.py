@@ -1015,12 +1015,12 @@ PRICING = TopicPage(
                     "history, no device integrations.",
                 ),
                 Row(
-                    "Premium — 9.99 EUR a month, or 99.99 a year",
+                    "Premium — 9.99 CHF a month, or 99.99 CHF a year",
                     "Unlimited sessions up to 60 minutes, three device integrations, ninety "
                     "days of history, expert mode.",
                 ),
                 Row(
-                    "Pro — 19.99 EUR a month, or 199.99 a year",
+                    "Pro — 19.99 CHF a month, or 199.99 CHF a year",
                     "Unlimited sessions up to 120 minutes, unlimited device integrations, "
                     "unlimited history, expert mode.",
                 ),

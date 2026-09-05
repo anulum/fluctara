@@ -78,6 +78,7 @@ class TestTierInfo:
         assert len(info) == 4
         premium = next(row for row in info if row["tier"] == "premium")
         assert premium["monthly"] == 9.99
+        assert all(row["currency"] == "chf" for row in info)
         assert premium["limits"]["expert_mode"] is True
 
 

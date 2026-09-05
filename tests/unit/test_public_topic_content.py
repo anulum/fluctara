@@ -14,8 +14,25 @@ from tools.public_topic_content import TOPIC_PAGES
 from tools.public_topic_site import render
 
 from fluctara.commerce.purchase_policy import purchase_access_ends
+from fluctara.platform.membership import get_tier_info
 
 SITE = Path(__file__).resolve().parents[2] / "docs/site"
+
+
+def test_membership_prices_match_the_application_catalogue() -> None:
+    """Keep bare-Python public copy bound to the application's price contract."""
+    page = next(page for page in TOPIC_PAGES if page.slug == "pricing")
+    html = render(page)
+    for tier in get_tier_info():
+        if tier["monthly"]:
+            currency = tier["currency"].upper()
+            assert (
+                f"{tier['tier'].title()} — {tier['monthly']:.2f} {currency} a month, "
+                f"or {tier['yearly']:.2f} {currency} a year"
+            ) in html
+    terms = (SITE / "terms.html").read_text(encoding="utf-8")
+    assert "limited sessions per month" not in terms
+    assert "See the application's membership page for the current plan limits" in terms
 
 
 def test_pricing_describes_access_expiry_not_master_deletion() -> None:
