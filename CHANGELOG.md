@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed — Retired standalone compatibility services (2026-09-05)
+
+- Removed the standalone auth v3, developer portal, integration-partner,
+  integration-hub and SDK-core partner shims: 47 operations across six router
+  registrations. These routes are no longer served or advertised in OpenAPI.
+- Canonical platform authentication, membership, billing, streaming and purchased
+  content access remain available. Legacy shim identities and keys have no
+  automatic migration or replacement; use platform accounts for current services.
+- Historical implementations and their tests are recoverable at Git commit
+  `e12b270165b16e4f653d99f3c42d0a50d65ea392`. The exact retired method/path manifest
+  is preserved in `tests/fixtures/retired_compatibility_routes.json`.
+
 ### Added — Reviewed accessibility substitution atlas (2026-08-28)
 - Added a versioned, content-addressed server-held atlas for explicit visual,
   tactile, and non-stimulatory text alternatives, with time-bounded review,

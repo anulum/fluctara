@@ -700,7 +700,7 @@ _WRAPPED_POLICY_ROWS = (
 )
 
 
-COMPATIBILITY_FAMILY_POLICIES: tuple[CompatibilityFamilyPolicy, ...] = tuple(
+_HISTORICAL_FAMILY_POLICIES: tuple[CompatibilityFamilyPolicy, ...] = tuple(
     CompatibilityFamilyPolicy(
         module=module,
         router_attribute=router_attribute,
@@ -739,3 +739,41 @@ COMPATIBILITY_FAMILY_POLICIES: tuple[CompatibilityFamilyPolicy, ...] = tuple(
     ) in _WRAPPED_POLICY_ROWS
 )
 """Retained compatibility families approved by the product owner on 2026-08-28."""
+
+
+@dataclass(frozen=True, slots=True)
+class RetiredCompatibilityFamily:
+    """Owner-approved retirement with an exact recoverable historical contract."""
+
+    contract: CompatibilityFamilyPolicy
+    retired_on: date
+    archive_commit: str
+    decision_owner: str
+
+
+_RETIRED_MODULES = frozenset(
+    {
+        "fluctara.api.v1.authv3compat",
+        "fluctara.api.v1.developercompat",
+        "fluctara.api.v1.partnerscompat",
+        "fluctara.api.v1.hubcompat",
+        "fluctara.api.v1.sdkcorecompat",
+    }
+)
+
+RETIRED_COMPATIBILITY_FAMILIES: tuple[RetiredCompatibilityFamily, ...] = tuple(
+    RetiredCompatibilityFamily(
+        contract=policy,
+        retired_on=date(2026, 9, 5),
+        archive_commit="e12b270165b16e4f653d99f3c42d0a50d65ea392",
+        decision_owner=_DECISION_OWNER,
+    )
+    for policy in _HISTORICAL_FAMILY_POLICIES
+    if policy.module in _RETIRED_MODULES
+)
+"""Retired implementations exist only in Git history, outside the live registry."""
+
+COMPATIBILITY_FAMILY_POLICIES: tuple[CompatibilityFamilyPolicy, ...] = tuple(
+    policy for policy in _HISTORICAL_FAMILY_POLICIES if policy.module not in _RETIRED_MODULES
+)
+"""Active retained families after applying the owner's explicit retirements."""

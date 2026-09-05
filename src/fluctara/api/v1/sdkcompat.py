@@ -45,10 +45,9 @@ license tier catalogue.
 - Embed code and protocol templates are static placeholders.
 - Tests verify SHAPE only — they do NOT verify PHI security or
   white-label runtime fidelity.
-- This module is independent from `tenantcompat.py` and
-  `sdkcorecompat.py` per the per-root compat pattern; the three
-  modules share conceptual catalogues (LicenseTier, ThemeMode,
-  WidgetType) but do NOT share state.
+- This module is independent from `tenantcompat.py`. The former
+  `sdkcorecompat.py` partner programme was retired on 2026-09-05;
+  it shared no state with this module.
 
 **Contract-locked American spellings:** the URL paths
 `/organizations/...`, the request/response fields

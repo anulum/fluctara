@@ -1144,10 +1144,6 @@ def test_multi_router_modules_preserve_distinct_versioned_prefixes() -> None:
             "router_v1": "/api/v1/devices",
             "router_v3": "/api/v3/devices",
         },
-        "fluctara.api.v1.hubcompat": {
-            "router_v3_hub": "/api/v3/hub",
-            "router_v4": "/api/v4",
-        },
         "fluctara.api.v1.spaceweather": {
             "compat_router": "/api/v2/space-weather",
             "router": "/api/v1/spaceweather",
