@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
@@ -23,7 +23,6 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fluctara import __version__
-from fluctara.api.v1.purchase_pages import purchase_http_error
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import is_production, load_config
@@ -232,6 +231,13 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # (JSON NaN/Infinity rejected by a bounded or allow_inf_nan=False field)
     # made that echo unserialisable and turned every such 422 into a 500.
     app.add_exception_handler(RequestValidationError, validation_error_response)
+
+    async def purchase_http_error(request: Request, exc: Exception) -> Response:
+        # Preserve the lazy server import: purchase custody loads only on demand.
+        from fluctara.api.v1.purchase_pages import purchase_http_error as render_error
+
+        return await render_error(request, exc)
+
     app.add_exception_handler(StarletteHTTPException, purchase_http_error)
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
