@@ -100,6 +100,13 @@ jobs:
             tests/unit/test_causal_estimation.py \
             tests/unit/test_causal_sensitivity.py \
             tests/integration/test_causal_calibration_runtime.py -q --timeout=90
+          coverage run --append --branch --source=src/fluctara -m pytest \
+            tests/unit/test_ambient_policy.py \
+            tests/unit/test_ambient_window_policy.py \
+            tests/integration/test_ambient_qualification_cli.py -q --timeout=90
+          coverage report \
+            --include='src/fluctara/audio/ambient_policy.py,src/fluctara/contracts/ambient_qualification.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/biometrics.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/entrainment.py' \
