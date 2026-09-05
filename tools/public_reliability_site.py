@@ -403,7 +403,7 @@ def render_index(inputs: ReliabilityInputs) -> str:
 <section class="container evidence-guide" aria-labelledby="ledger-policy"><div><p class="section-label">Disclosure policy</p><h2 id="ledger-policy">Reviewed, delayed, and redacted</h2><p>{escape(policy_copy)}</p></div><ol><li><strong>Quality</strong><span>Aggregate release status and compatibility.</span></li><li><strong>Issues</strong><span>Known public impact without exploit detail.</span></li><li><strong>Corrections</strong><span>Every prior public revision remains visible.</span></li><li><strong>Freshness</strong><span>Overdue status checks display an explicit warning.</span></li></ol></section>
 <section class="container evidence-explorer" aria-labelledby="ledger-records"><div class="evidence-explorer-heading"><div><p class="section-label">Reviewed records</p><h2 id="ledger-records">Release, correction, and recovery history</h2></div></div>{ledger}</section>
 <aside class="container catalogue-boundary evidence-boundary"><h2>Disclosure boundary</h2><p>Public records contain aggregate, redacted, non-exploit information only. Silence or delay is not proof that no issue exists. Security-sensitive detail and private user data remain outside this projection.</p></aside>"""
-        + footer(1)
+        + footer(1, "https://fluctara.com/reliability/")
     )
 
 

@@ -534,6 +534,24 @@ section > .container { position: relative; z-index: 1; }
   text-transform: uppercase;
 }
 .footer-signature .swiss-flag { flex: none; }
+.footer-share {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+  margin-top: 20px; padding-right: 64px;
+  font-size: 0.75rem; color: var(--text-secondary);
+}
+.footer-share button, .footer-share a {
+  display: inline-flex; align-items: center; min-height: 44px;
+  margin: 0; padding: 0;
+  border: 0; background: none; color: var(--accent-cyan);
+  font: inherit; cursor: pointer;
+}
+.footer-share input {
+  width: 100%; min-width: 0; padding: 10px;
+  border: 1px solid var(--border-strong); border-radius: 4px;
+  background: var(--bg-card); color: var(--text-primary); font: inherit;
+}
+.footer-share [role="status"] { flex-basis: 100%; }
+.footer-share [role="status"]:empty, .footer-share [hidden] { display: none; }
 
 .legacy-anchor {
   position: absolute;

@@ -21,6 +21,7 @@ from __future__ import annotations
 import sys
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 if __package__ in {None, ""}:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -276,10 +277,24 @@ def navigation(current: str = "", *, body_class: str = "") -> str:
 </nav>"""
 
 
-def footer(depth: int) -> str:
-    """Render the shared public footer and close the document."""
+def footer(depth: int, canonical: str = "https://fluctara.com/") -> str:
+    """Render the public footer with sharing of the exact canonical page URL.
+
+    Parameters
+    ----------
+    depth : int
+        Directory depth used to resolve local scripts and legal documents.
+    canonical : str
+        Public page URL for copying, native sharing and recipient-free email drafts.
+
+    Returns
+    -------
+    str
+        Shared footer markup and closing document tags.
+    """
 
     prefix = "../" * depth
+    email_share = "mailto:?subject=Fluctara&body=" + quote(canonical, safe="")
     columns = "".join(
         f"\n      <div><h3>{heading}</h3>"
         + "".join(f'<a href="{href}">{label}</a>' for href, label in links)
@@ -295,8 +310,17 @@ def footer(depth: int) -> str:
     </div>
     <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
     <p class="footer-signature"><span>Swiss technology</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> <span>Engineered in Switzerland</span></p>
+    <div class="footer-share" data-share-url="{escape(canonical, quote=True)}">
+      <span>Recommend Fluctara</span>
+      <button type="button" data-share-native hidden>Share</button>
+      <button type="button" data-share-copy hidden>Copy link</button>
+      <a href="{escape(email_share, quote=True)}">Email a link</a>
+      <input type="text" aria-label="Link to share" value="{escape(canonical, quote=True)}" readonly hidden>
+      <span role="status" aria-live="polite"></span>
+    </div>
   </div>
 </footer>
+<script src="{prefix}js/share.js" defer></script>
 </body>
 </html>
 """

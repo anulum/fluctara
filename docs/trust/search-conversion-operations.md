@@ -27,6 +27,14 @@ The `purchase-programme` event is present on active download checkout controls.
 It records activation of the control, not a completed payment or file delivery;
 those require the provider and fulfilment records. Measurement remains disabled.
 
+The footer's recommendation controls use the rendered canonical page URL, excluding
+query strings and fragments. Copy link writes to the clipboard only after activation;
+if access is unavailable, a selected text field supports manual copying. Share opens
+the device's native sharing interface where supported. Email a link opens a draft
+without a preset recipient and remains available without JavaScript. These controls
+do not record conversion events or embed social-network widgets. Cancelling native
+sharing does not trigger another action.
+
 Only daily counts by registered page and event may enter the observation file. Do not
 write raw search queries, URLs with query strings, IP addresses, user or session IDs,
 device identifiers, contact details, account/profile attributes, payment/support data,

@@ -868,7 +868,7 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
 {offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
 """
         + (preview_dialog() + "\n" if preview is not None else "")
-        + footer(1)
+        + footer(1, canonical)
     )
 
 
@@ -949,7 +949,7 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
   </div>
 </article>
 """
-        + footer(2)
+        + footer(2, canonical)
     )
 
 
@@ -977,7 +977,7 @@ def render_collection(
 <section class="container collection-members"><h2>Included programme versions</h2><ol>{members}</ol></section>
 <aside class="container catalogue-boundary"><h2>Collection boundary</h2><p>A collection does not broaden the evidence, safety, accessibility, availability, or purchase status of any member programme.</p></aside>
 """
-        + footer(2)
+        + footer(2, canonical)
     )
 
 
@@ -1168,7 +1168,7 @@ def render_offer_page(
         # load and the control is inert, which is how all fifteen of these pages
         # shipped a "Hear the main phase" button that did nothing.
         + (preview_dialog() + "\n" if trigger else "")
-        + footer(2)
+        + footer(2, canonical)
     )
 
 
