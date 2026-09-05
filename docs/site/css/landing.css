@@ -1,5 +1,40 @@
 /* Fluctara public landing — app-first editorial surface */
 
+/* Preview shelf belongs to the landing renderer, including its paused-sale state. */
+.catalogue-feature-empty {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1.12fr) minmax(280px, 0.88fr);
+  gap: 40px;
+  align-items: center;
+  max-width: none;
+  min-height: 0;
+  min-width: 0;
+}
+.catalogue-feature-empty > * { min-width: 0; }
+.release-preview-copy h3 { max-width: 590px; }
+.release-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--border-subtle);
+  background: var(--border-subtle);
+}
+.release-preview div { min-height: 96px; padding: 18px; background: var(--bg-secondary); }
+.release-preview dt {
+  color: var(--text-secondary);
+  font: 0.64rem/1.4 'Courier New', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.release-preview dd { margin-top: 8px; font-size: 0.78rem; line-height: 1.45; }
+
+@media (max-width: 768px) {
+  .catalogue-feature-empty { grid-column: auto; grid-template-columns: 1fr; width: 100%; gap: 24px; padding: 24px; }
+  .release-preview { grid-template-columns: 1fr; }
+  .release-preview dd { overflow-wrap: anywhere; }
+}
+
 body.landing-page {
   --landing-warm: #ffbd72;
   --landing-warm-soft: rgba(255, 189, 114, 0.12);

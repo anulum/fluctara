@@ -570,33 +570,6 @@ section > .container { position: relative; z-index: 1; }
 .catalogue-feature-card h3 { margin: 26px 0 12px; font-size: 1.35rem; }
 .catalogue-feature-card > p { color: var(--text-secondary); font-size: 0.86rem; line-height: 1.7; }
 .catalogue-feature-card .text-link { display: inline-block; margin-top: 24px; }
-.catalogue-feature-empty {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1.12fr) minmax(280px, 0.88fr);
-  gap: 40px;
-  align-items: center;
-  max-width: none;
-  min-height: 0;
-  min-width: 0;
-}
-.catalogue-feature-empty > * { min-width: 0; }
-.release-preview-copy h3 { max-width: 590px; }
-.release-preview {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  border: 1px solid var(--border-subtle);
-  background: var(--border-subtle);
-}
-.release-preview div { min-height: 96px; padding: 18px; background: var(--bg-secondary); }
-.release-preview dt {
-  color: var(--text-secondary);
-  font: 0.64rem/1.4 'Courier New', monospace;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.release-preview dd { margin-top: 8px; font-size: 0.78rem; line-height: 1.45; }
 
 @media (max-width: 1020px) {
   .catalogue-feature-grid { grid-template-columns: repeat(2, 1fr); }
@@ -606,8 +579,6 @@ section > .container { position: relative; z-index: 1; }
   .hero h1 { font-size: clamp(3rem, 15vw, 4.7rem); }
   .hero .btn { justify-content: center; }
   .catalogue-feature-grid { grid-template-columns: 1fr; }
-  .catalogue-feature-empty { grid-column: auto; }
-  .release-preview { grid-template-columns: 1fr; }
 }
 .cymatics-rings { stroke: var(--accent-cyan); stroke-width: 1.4; opacity: 0.82; }
 .cymatics-rings circle:nth-child(2) { stroke: #38bdf8; }
@@ -644,12 +615,9 @@ section > .container { position: relative; z-index: 1; }
 
 
 @media (max-width: 768px) {
-  .catalogue-feature-empty,
   .catalogue-empty { grid-template-columns: 1fr; }
   .catalogue-empty-next { padding: 22px 0 0; border-top: 1px solid var(--border-strong); border-left: 0; }
   .catalogue-feature-grid { grid-template-columns: minmax(0, 1fr); }
-  .catalogue-feature-empty { width: 100%; gap: 24px; padding: 24px; }
-  .release-preview dd { overflow-wrap: anywhere; }
 }
 
 .route-main {

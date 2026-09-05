@@ -182,7 +182,9 @@ def test_complete_public_site_requires_dedicated_landing_stylesheet(tmp_path: Pa
             "app primary CTAs must target the exact session surface",
         ),
         (
-            lambda html: html.replace("programme-updates", "catalogue-unknown"),
+            lambda html: html.replace("programme-updates", "catalogue-unknown").replace(
+                "explore-programmes", "catalogue-unknown"
+            ),
             "supplementary catalogue CTAs must explore approved programmes",
         ),
         (
@@ -230,9 +232,11 @@ def test_complete_public_site_requires_dedicated_landing_stylesheet(tmp_path: Pa
     ],
 )
 def test_app_first_gate_rejects_regressions(mutate: Callable[[str], str], expected: str) -> None:
+    """Every negative control must change the live landing before testing its refusal."""
     html = LANDING.read_text(encoding="utf-8")
-
-    errors = validate_landing_html(mutate(html))
+    mutated = mutate(html)
+    assert mutated != html
+    errors = validate_landing_html(mutated)
 
     assert any(expected in error for error in errors)
 
