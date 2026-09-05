@@ -241,7 +241,7 @@ consent_purpose = "aggregate_conversion_measurement"
 
 [[events]]
 id = "purchase-programme"
-state = "release_gated"
+state = "ephemeral_seam"
 meaning = "A visitor activated an approved programme purchase link."
 consent_purpose = "aggregate_conversion_measurement"
 

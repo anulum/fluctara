@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://api.fluctara.com; upgrade-insecure-requests">
   <script src="../../js/boot.js"></script>
   <title>Morning Activation — Fluctara</title>
   <meta name="description" content="Morning Activation: a 15-minute beta session in 3 phases, 14 Hz beat on a 528 Hz carrier. What it is, its full phase plan, and what it does not claim.">
@@ -30,6 +30,7 @@
   <link rel="alternate" hreflang="x-default" href="https://fluctara.com/programmes/morning-activation/">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../css/main.css">
+  <link rel="stylesheet" href="../../css/storefront.css">
   <link rel="stylesheet" href="../../css/preview.css">
   <script src="../../js/main.js" defer></script>
   <script src="../../js/preview.js" defer></script>
@@ -51,7 +52,7 @@
     ]
   }
   </script>
-</head><!-- fluctara-page-kind: build-offer --><!-- fluctara-offer-state: preview --><body>
+</head><!-- fluctara-page-kind: build-offer --><!-- fluctara-offer-state: on_sale --><body>
 <div class="site-field" aria-hidden="true"></div>
 <canvas id="site-canvas" aria-hidden="true"></canvas>
 <a href="#main-content" class="skip-link">Skip to content</a>
@@ -84,8 +85,50 @@
 <section class="container offer-plan"><h2>The full phase plan</h2><p>Three phases across fifteen minutes, rising the whole way: ten hertz, then fourteen for the eight-minute middle, then sixteen to finish. It ends at its fastest, which is the exact reverse of the sleep programmes and the reason it is where it is in the day.</p><div class="phase-table-scroll"><table class="phase-table"><thead><tr><th>Phase</th><th>Role</th><th>When</th><th>Beat</th><th>Band</th><th>Carrier</th></tr></thead><tbody><tr><td>Gentle Wake</td><td>induction</td><td>0&ndash;3 min</td><td>10 Hz</td><td>Alpha</td><td>528 Hz</td></tr><tr><td>Activation</td><td>main</td><td>3&ndash;11 min</td><td>14 Hz</td><td>Beta</td><td>528 Hz</td></tr><tr><td>Ready State</td><td>emergence</td><td>11&ndash;15 min</td><td>16 Hz</td><td>Beta</td><td>440 Hz</td></tr></tbody></table></div></section>
 <section class="container"><h2>Where the 528 Hz carrier comes from</h2><p><strong>Solfeggio.</strong> Sung as MI in the tradition, and by a distance the most marketed tone in the whole category.</p><p>The claims attached to this frequency are the strongest in the Solfeggio set and the least supported. It is a pleasant carrier and it is a cultural artefact. It is not a treatment, and nothing here suggests it is.</p><p>The carrier is the pitch you actually hear. The binaural difference — the part that makes this a structured session rather than a tone — lives between the two channels and is set by the beat, not by the carrier. Choosing one carrier over another is a tonal choice, the way picking a key is a tonal choice. It is not a functional one.</p></section>
 <section class="container offer-refusal"><h2>What this is</h2><p>Activation describes the shape of the phase plan — quiet to active — and nothing about you. It is not a stimulant, it does not replace sleep you did not get, and it makes no claim about alertness. What it is, is fifteen minutes that rise the whole way and end at their fastest, which is the reverse of every sleep programme here.</p></section>
-<section class="container"><h2>Who it is for</h2><p>A morning routine that already exists and has fifteen minutes in it.</p><p>This is one of the starting points a session is built from, published in full — phase plan, parameters and an excerpt you can hear — so the whole range is visible before anything is priced. Nothing is on sale yet; when it is, what you buy is built to the plan on this page.</p></section>
-<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
+<section class="container"><h2>Who it is for</h2><p>A morning routine that already exists and has fifteen minutes in it.</p><p>This is one of the starting points a session is built from, published in full — phase plan, parameters and an excerpt you can hear — so you can see what you are buying before you buy it. What arrives is rendered to the plan on this page, in three formats, at one price.</p></section>
+<section class="container offer-purchase"><h2>Choose your download</h2><div class="purchase-variants"><div class="purchase-panel" itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="Morning Activation — Audio">
+  <meta itemprop="priceCurrency" content="EUR">
+  <meta itemprop="price" content="4.00">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h3>Audio</h3>
+  <p class="programme-price">4 EUR</p>
+  <p>WAV, FLAC, and MP3. The files are rendered in advance to the plan above, so they are available immediately; Polar takes the payment and Fluctara sends a one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="https://api.fluctara.com/api/v1/public-purchases/checkout" method="post">
+    <input type="hidden" name="sku_id" value="morning-activation-audio">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="2026-09-04">
+    <input type="hidden" name="media_licence_version" value="2026-08-29">
+    <input type="hidden" name="statutory_rights_notice_version" value="2026-09-04">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required><span>I request delivery of the file immediately after payment.</span></label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and understand that asking for immediate delivery ends my right to withdraw.</span></label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the <a href="/licence/">personal use licence</a>. Your statutory rights are otherwise unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure checkout</button>
+  </form>
+</div>
+<div class="purchase-panel" itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="Morning Activation — Audio + video">
+  <meta itemprop="priceCurrency" content="EUR">
+  <meta itemprop="price" content="8.00">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h3>Audio + video</h3>
+  <p class="programme-price">8 EUR</p>
+  <p>WAV, FLAC, MP3, and 1080p MP4. The files are rendered in advance to the plan above, so they are available immediately; Polar takes the payment and Fluctara sends a one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="https://api.fluctara.com/api/v1/public-purchases/checkout" method="post">
+    <input type="hidden" name="sku_id" value="morning-activation-audiovisual">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="2026-09-04">
+    <input type="hidden" name="media_licence_version" value="2026-08-29">
+    <input type="hidden" name="statutory_rights_notice_version" value="2026-09-04">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required><span>I request delivery of the file immediately after payment.</span></label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and understand that asking for immediate delivery ends my right to withdraw.</span></label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the <a href="/licence/">personal use licence</a>. Your statutory rights are otherwise unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure checkout</button>
+  </form>
+</div>
+</div></section><section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
 </main>
 <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
   <div class="preview-head">

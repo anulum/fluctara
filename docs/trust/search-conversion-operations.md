@@ -23,6 +23,10 @@ authority, a named lawful purpose, consent-before-load proof where required, a r
 destination, retention and deletion rules, and a real-browser rejected-consent network
 test.
 
+The `purchase-programme` event is present on active download checkout controls.
+It records activation of the control, not a completed payment or file delivery;
+those require the provider and fulfilment records. Measurement remains disabled.
+
 Only daily counts by registered page and event may enter the observation file. Do not
 write raw search queries, URLs with query strings, IP addresses, user or session IDs,
 device identifiers, contact details, account/profile attributes, payment/support data,

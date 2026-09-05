@@ -74,10 +74,10 @@ value="{escape(statutory_rights_notice_version, quote=True)}">
     <label>Purchase email<input type="email" name="email" autocomplete="email" \
 maxlength="320" required></label>
     <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" \
-required> I request delivery of the file immediately after payment.</label>
+required><span>I request delivery of the file immediately after payment.</span></label>
     <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" \
-required> I have read the <a href="/statutory-rights/">statutory rights notice</a> and \
-understand that asking for immediate delivery ends my right to withdraw.</label>
+required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and \
+understand that asking for immediate delivery ends my right to withdraw.</span></label>
     <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the \
 <a href="/licence/">personal use licence</a>. Your statutory rights are otherwise \
 unaffected.</p>

@@ -930,8 +930,12 @@ def test_module_entrypoint_exits_with_main_result(
 
 
 def test_public_site_gate_rejects_mislabeled_availability_primary(tmp_path: Path) -> None:
+    """Reject a misleading preview CTA independently of the current sale state."""
     site = tmp_path / "site"
     shutil.copytree(SITE, site)
+    publication = load_json(SITE / "data/public_catalogue.json")
+    build(validate_inputs(publication, None, AT), site)
+    assert validate_public_site(site) == []
     index = site / "index.html"
     index.write_text(
         index.read_text(encoding="utf-8").replace(

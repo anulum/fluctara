@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://api.fluctara.com; upgrade-insecure-requests">
   <script src="../../js/boot.js"></script>
   <title>Study &amp; Learning Enhancement — Fluctara</title>
   <meta name="description" content="Study &amp; Learning Enhancement: a 45-minute alpha session in 4 phases, 12 Hz beat on a 440 Hz carrier. What it is, its full phase plan, and what it does not claim.">
@@ -30,6 +30,7 @@
   <link rel="alternate" hreflang="x-default" href="https://fluctara.com/programmes/study-and-learning-enhancement/">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../css/main.css">
+  <link rel="stylesheet" href="../../css/storefront.css">
   <link rel="stylesheet" href="../../css/preview.css">
   <script src="../../js/main.js" defer></script>
   <script src="../../js/preview.js" defer></script>
@@ -51,7 +52,7 @@
     ]
   }
   </script>
-</head><!-- fluctara-page-kind: build-offer --><!-- fluctara-offer-state: preview --><body>
+</head><!-- fluctara-page-kind: build-offer --><!-- fluctara-offer-state: on_sale --><body>
 <div class="site-field" aria-hidden="true"></div>
 <canvas id="site-canvas" aria-hidden="true"></canvas>
 <a href="#main-content" class="skip-link">Skip to content</a>
@@ -84,8 +85,50 @@
 <section class="container offer-plan"><h2>The full phase plan</h2><p>Four phases across forty-five minutes, and the shape is not what the name suggests. It opens at ten and a half, works at twelve for twenty minutes — then drops to seven and a half hertz for a fifteen-minute phase before coming back to ten. The long slow stretch after the work block is the largest part of the second half.</p><div class="phase-table-scroll"><table class="phase-table"><thead><tr><th>Phase</th><th>Role</th><th>When</th><th>Beat</th><th>Band</th><th>Carrier</th></tr></thead><tbody><tr><td>Open Mind</td><td>induction</td><td>0&ndash;5 min</td><td>10.5 Hz</td><td>Alpha</td><td>528 Hz</td></tr><tr><td>Active Learning</td><td>main</td><td>5&ndash;25 min</td><td>12 Hz</td><td>Alpha</td><td>440 Hz</td></tr><tr><td>Memory Encoding</td><td>deepening</td><td>25&ndash;40 min</td><td>7.5 Hz</td><td>Theta</td><td>417 Hz</td></tr><tr><td>Integration</td><td>emergence</td><td>40&ndash;45 min</td><td>10 Hz</td><td>Alpha</td><td>432 Hz</td></tr></tbody></table></div></section>
 <section class="container"><h2>Where the 440 Hz carrier comes from</h2><p><strong>Standard concert pitch.</strong> The A above middle C as standardised internationally, and the reference nearly every instrument you have heard is tuned to.</p><p>This one is simply a standard. It carries no tradition and claims nothing, which is exactly why it is used where a neutral carrier is wanted.</p><p>The carrier is the pitch you actually hear. The binaural difference — the part that makes this a structured session rather than a tone — lives between the two channels and is set by the beat, not by the carrier. Choosing one carrier over another is a tonal choice, the way picking a key is a tonal choice. It is not a functional one.</p></section>
 <section class="container offer-refusal"><h2>What this is</h2><p>The name says enhancement, and the evidence does not support the word. **Cognition is the least supported domain in the published literature** — the reviews say so themselves, and one of the two evidence records we publish is about exactly that. What this is instead is a forty-five minute session at the top of the alpha band, with its whole phase plan on this page: a known shape, for a known length, and the reasoning behind every number in it.</p></section>
-<section class="container"><h2>Who it is for</h2><p>Somebody who already studies with audio and wants something structured instead of a playlist. It is a container for a study block you were going to do anyway.</p><p>This is one of the starting points a session is built from, published in full — phase plan, parameters and an excerpt you can hear — so the whole range is visible before anything is priced. Nothing is on sale yet; when it is, what you buy is built to the plan on this page.</p></section>
-<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
+<section class="container"><h2>Who it is for</h2><p>Somebody who already studies with audio and wants something structured instead of a playlist. It is a container for a study block you were going to do anyway.</p><p>This is one of the starting points a session is built from, published in full — phase plan, parameters and an excerpt you can hear — so you can see what you are buying before you buy it. What arrives is rendered to the plan on this page, in three formats, at one price.</p></section>
+<section class="container offer-purchase"><h2>Choose your download</h2><div class="purchase-variants"><div class="purchase-panel" itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="Study &amp; Learning Enhancement — Audio">
+  <meta itemprop="priceCurrency" content="EUR">
+  <meta itemprop="price" content="7.00">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h3>Audio</h3>
+  <p class="programme-price">7 EUR</p>
+  <p>WAV, FLAC, and MP3. The files are rendered in advance to the plan above, so they are available immediately; Polar takes the payment and Fluctara sends a one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="https://api.fluctara.com/api/v1/public-purchases/checkout" method="post">
+    <input type="hidden" name="sku_id" value="study-and-learning-enhancement-audio">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="2026-09-04">
+    <input type="hidden" name="media_licence_version" value="2026-08-29">
+    <input type="hidden" name="statutory_rights_notice_version" value="2026-09-04">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required><span>I request delivery of the file immediately after payment.</span></label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and understand that asking for immediate delivery ends my right to withdraw.</span></label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the <a href="/licence/">personal use licence</a>. Your statutory rights are otherwise unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure checkout</button>
+  </form>
+</div>
+<div class="purchase-panel" itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="Study &amp; Learning Enhancement — Audio + video">
+  <meta itemprop="priceCurrency" content="EUR">
+  <meta itemprop="price" content="14.00">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h3>Audio + video</h3>
+  <p class="programme-price">14 EUR</p>
+  <p>WAV, FLAC, MP3, and 1080p MP4. The files are rendered in advance to the plan above, so they are available immediately; Polar takes the payment and Fluctara sends a one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="https://api.fluctara.com/api/v1/public-purchases/checkout" method="post">
+    <input type="hidden" name="sku_id" value="study-and-learning-enhancement-audiovisual">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="2026-09-04">
+    <input type="hidden" name="media_licence_version" value="2026-08-29">
+    <input type="hidden" name="statutory_rights_notice_version" value="2026-09-04">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required><span>I request delivery of the file immediately after payment.</span></label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and understand that asking for immediate delivery ends my right to withdraw.</span></label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the <a href="/licence/">personal use licence</a>. Your statutory rights are otherwise unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure checkout</button>
+  </form>
+</div>
+</div></section><section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
 </main>
 <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
   <div class="preview-head">
