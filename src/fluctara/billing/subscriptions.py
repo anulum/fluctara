@@ -692,9 +692,10 @@ class SubscriptionBilling:
                 cancel_url=cancel_url or "https://fluctara.com/app/billing?canceled=true",
                 metadata={"user_id": user_id, "tier": tier.name},
             )
-            if not session.url:
+            url = session.url
+            if not isinstance(url, str) or not url:
                 raise BillingProviderError("Stripe checkout URL is unavailable")
-            return session.url
+            return url
         except ImportError as exc:
             raise BillingProviderError("Stripe checkout dependency is unavailable") from exc
 

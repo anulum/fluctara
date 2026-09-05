@@ -684,8 +684,9 @@ class TestBillingStripeCheckoutFallback:
         assert call_kwargs.kwargs["success_url"] == "https://example.com/success"
         assert call_kwargs.kwargs["cancel_url"] == "https://example.com/cancel"
 
-    def test_stripe_checkout_session_url_none_is_unavailable(self) -> None:
-        """A provider response without a checkout URL is unavailable."""
+    @pytest.mark.parametrize("url", [None, "", 123, True, {"url": "https://checkout.stripe.com"}])
+    def test_stripe_checkout_session_url_invalid_is_unavailable(self, url: object) -> None:
+        """Missing or non-string provider URLs cannot become checkout redirects."""
         from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
@@ -694,7 +695,7 @@ class TestBillingStripeCheckoutFallback:
 
         mock_stripe = MagicMock()
         mock_session = MagicMock()
-        mock_session.url = None
+        mock_session.url = url
         mock_stripe.checkout.Session.create.return_value = mock_session
 
         with (
