@@ -81,7 +81,7 @@ def _transport(request: httpx.Request) -> httpx.Response:
                 "url": "https://sandbox.polar.sh/checkout/polar_c_checkout_1",
                 "status": "open",
                 "currency": "chf",
-                "expires_at": (NOW + timedelta(hours=1)).isoformat(),
+                "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
                 "product_id": PRODUCT,
             },
         )
@@ -538,7 +538,7 @@ def test_checkout_environment_survives_read_and_replay(
                 "discount_amount": 0,
                 "url": f"https://{origin}/checkout/polar_c_checkout_1",
                 "currency": "chf",
-                "expires_at": (NOW + timedelta(hours=1)).isoformat(),
+                "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
                 "product_id": PRODUCT,
             },
         )
@@ -673,9 +673,14 @@ def test_invalid_product_mapping_stops_checkout_before_provider_call(
         ("discount_amount", 1),
         ("discount_amount", None),
         ("discount_amount", False),
+        ("expires_at", NOW.isoformat()),
+        ("status", "expired"),
+        ("status", "failed"),
+        ("status", "succeeded"),
+        ("status", "unexpected"),
     ],
 )
-def test_checkout_rejects_unexpected_price_before_redirect(
+def test_checkout_rejects_invalid_provider_session_before_redirect(
     monkeypatch: pytest.MonkeyPatch, field: str, value: object
 ) -> None:
     def transport(request: httpx.Request) -> httpx.Response:
@@ -709,3 +714,64 @@ def test_checkout_rejects_unexpected_price_before_redirect(
             with _Session() as db:
                 assert db.query(CommerceCheckoutRecord).count() == 0
             assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+
+
+def test_expired_checkout_requires_explicit_new_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+
+    def transport(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        body = _transport(request).json()
+        body["id"] = f"checkout-expiry-{calls}"
+        body["url"] = f"https://sandbox.polar.sh/checkout/polar_c_expiry_{calls}"
+        return httpx.Response(201, json=body)
+
+    with httpx.Client(transport=httpx.MockTransport(transport)) as http:
+        provider = PolarProvider(
+            access_token="sandbox-token",
+            webhook_secret=SECRET,
+            success_url="https://fluctara.com/success",
+            return_url="https://fluctara.com/programmes",
+            client=http,
+        )
+        monkeypatch.setitem(_app.dependency_overrides, _provider, lambda: provider)
+        with _as("alice") as client:
+            order_id, checkout_id = _start(client)
+            with _Session() as db:
+                row = db.query(CommerceCheckoutRecord).one()
+                snapshot = json.loads(row.snapshot_json)
+                snapshot["expires_at"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+                row.snapshot_json = json.dumps(snapshot)
+                db.commit()
+            assert client.get(f"{API}/{checkout_id}").json()["state"] == "expired"
+            replay = client.post(f"{API}/{order_id}", json={"idempotency_key": "checkout.start.1"})
+            assert replay.status_code == 422
+            assert "redirect_url" not in replay.text
+            assert calls == 1
+            fresh = client.post(f"{API}/{order_id}", json={"idempotency_key": "checkout.retry.2"})
+            assert fresh.status_code == 201
+            assert fresh.json()["checkout_id"] != checkout_id
+            assert fresh.json()["state"] == "open"
+            assert calls == 2
+
+
+def test_completed_checkout_does_not_expire_or_reopen() -> None:
+    with _as("alice") as client:
+        order_id, checkout_id = _start(client)
+        event = _event(
+            event_id="paid-before-expiry", event_type="order.paid", order_id=order_id, paid=True
+        )
+        assert _signed_post(client, event).json()["state"] == "processed"
+        with _Session() as db:
+            row = db.query(CommerceCheckoutRecord).one()
+            snapshot = json.loads(row.snapshot_json)
+            snapshot["expires_at"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+            row.snapshot_json = json.dumps(snapshot)
+            db.commit()
+        assert client.get(f"{API}/{checkout_id}").json()["state"] == "succeeded"
+        for key in ("checkout.start.1", "checkout.after.payment"):
+            response = client.post(f"{API}/{order_id}", json={"idempotency_key": key})
+            assert response.status_code == 422
+            assert "redirect_url" not in response.text
+        assert len(client.get(f"/api/v1/orders/{order_id}").json()["entitlements"]) == 1

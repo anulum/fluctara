@@ -150,7 +150,12 @@ class CommerceFulfilment:
             if existing is not None:
                 if existing.customer_id != customer_id or existing.order_id != order.order_id:
                     raise CommerceConflictError("checkout idempotency identity conflicts")
-                return CheckoutSession.model_validate_json(existing.snapshot_json)
+                session = self._checkout_snapshot(existing)
+                if session.state is not CheckoutState.OPEN:
+                    raise CommerceTransitionError(
+                        "checkout is no longer open; request a new checkout for an unpaid order"
+                    )
+                return session
             product_id = self._products.get(order.sku_id)
             if not product_id:
                 raise CommerceTransitionError("order SKU has no provider product mapping")
@@ -182,6 +187,9 @@ class CommerceFulfilment:
             discount = body.get("discount_amount")
             if type(discount) is not int or discount != 0:
                 raise CommerceProviderError("provider checkout discount does not match the order")
+            expires_at = self._timestamp(body.get("expires_at"))
+            if expires_at <= now or self._string(body, "status", "open") != "open":
+                raise CommerceProviderError("provider checkout is not open or has expired")
             session = CheckoutSession(
                 environment=self._provider.environment.value,
                 checkout_id=checkout_id,
@@ -190,8 +198,8 @@ class CommerceFulfilment:
                 provider_checkout_id=provider_checkout_id,
                 provider_product_id=provider_product_id,
                 redirect_url=self._string(body, "url"),
-                state=CheckoutState(self._string(body, "status", "open")),
-                expires_at=self._timestamp(body.get("expires_at")),
+                state=CheckoutState.OPEN,
+                expires_at=expires_at,
                 created_at=now,
                 updated_at=now,
             )
@@ -231,13 +239,19 @@ class CommerceFulfilment:
             )
             return session
 
+    def _checkout_snapshot(self, row: CommerceCheckoutRecord) -> CheckoutSession:
+        session = CheckoutSession.model_validate_json(row.snapshot_json)
+        if session.state is CheckoutState.OPEN and session.expires_at <= self._utcnow():
+            return session.model_copy(update={"state": CheckoutState.EXPIRED})
+        return session
+
     def get_checkout(self, merchant_id: str, user_id: str, checkout_id: str) -> CheckoutSession:
         """Return one checkout only to its bound account."""
 
         row = self._checkout_row(merchant_id, checkout_id)
         if row is None or row.customer_id != user_id:
             raise CommerceNotFoundError("checkout not found")
-        return CheckoutSession.model_validate_json(row.snapshot_json)
+        return self._checkout_snapshot(row)
 
     def receive_webhook(
         self,
