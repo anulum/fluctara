@@ -10,14 +10,16 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import struct
+from decimal import Decimal
 from typing import Literal, Self
 
 import numpy as np
 import numpy.typing as npt
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from fluctara.audio.ambient_chunks import render_ambient_chunk
+from fluctara.audio.ambient_chunks import AmbientChunkError, render_ambient_chunk
 from fluctara.audio.synthesizer import (
     AudioSynthesizer,
     EnvironmentalMixParams,
@@ -34,32 +36,90 @@ from fluctara.contracts.ambient_playback import (
 
 
 class AmbientQualificationRequest(AmbientInterval):
-    """Bind declared probe frequencies to two seconds of captured stereo f32le.
+    """Bind probe frequencies to bounded captured stereo f32le.
 
     The digest uses channel-major bytes: all left samples, then all right samples.
     Declared frequencies are probe targets, not proof of how PCM was synthesised.
     This contract has no output-route, crossfade or whole-session authority.
     """
 
-    model_config = ConfigDict(frozen=True)
-    schema_version: Literal["fluctara.ambient-qualification-request.v1"]
+    model_config = ConfigDict(
+        frozen=True,
+        json_schema_extra={
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "schema_version": {
+                                "const": f"fluctara.ambient-qualification-request.v{version}"
+                            },
+                            "sample_rate_hz": {"const": rate},
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "frame_count": {
+                                "minimum": 2 * rate,
+                                "maximum": seconds * rate,
+                            }
+                        }
+                    },
+                }
+                for version, seconds in ((1, 2), (2, 40))
+                for rate in (44_100, 48_000)
+            ]
+        },
+    )
+    schema_version: Literal[
+        "fluctara.ambient-qualification-request.v1",
+        "fluctara.ambient-qualification-request.v2",
+    ]
+    frame_count: int = Field(ge=1, le=1_920_000)
     carrier_pcm_sha256: Digest
     carrier_kind: Literal["binaural", "isochronic"]
     carrier_hz: float = Field(ge=20, le=20_000, allow_inf_nan=False)
-    secondary_carrier_hz: float | None = Field(default=None, ge=20, le=20_000)
-    modulation_hz: float | None = Field(default=None, ge=2, le=100)
+    secondary_carrier_hz: float | None = Field(default=None, ge=20, le=20_100)
+    modulation_hz: float | None = Field(default=None, ge=0.1, le=100)
     bed_gain_db: float = Field(default=-30, ge=-120, le=0, allow_inf_nan=False)
 
     @model_validator(mode="after")
+    def validate_interval(self) -> Self:
+        """Keep wire chunks at two seconds; allow v2 measurement up to forty."""
+        if self.sample_rate_hz not in (44_100, 48_000):
+            raise ValueError("unsupported ambient sample rate")
+        maximum_seconds = 2 if self.schema_version.endswith(".v1") else 40
+        if self.frame_count > maximum_seconds * self.sample_rate_hz:
+            raise ValueError("qualification window exceeds versioned duration limit")
+        if self.start_frame + self.frame_count > 2**53 - 1:
+            raise ValueError("qualification window exceeds safe frame range")
+        return self
+
+    @model_validator(mode="after")
     def validate_probe(self) -> Self:
-        """Require a two-second interval and only the owning protocol's probe fields."""
-        if self.frame_count != 2 * self.sample_rate_hz:
-            raise ValueError("qualification requires exactly two seconds")
+        """Retain v1; require at least four slow cycles in v2 measurement windows."""
         if self.carrier_kind == "binaural":
             if self.secondary_carrier_hz is None or self.modulation_hz is not None:
                 raise ValueError("binaural qualification requires only a secondary carrier")
         elif self.modulation_hz is None or self.secondary_carrier_hz is not None:
             raise ValueError("isochronic qualification requires only a modulation frequency")
+        if self.schema_version.endswith(".v1"):
+            if self.frame_count != 2 * self.sample_rate_hz:
+                raise ValueError("qualification requires exactly two seconds")
+            if self.modulation_hz is not None and self.modulation_hz < 2:
+                raise ValueError("v1 modulation requires at least two hertz")
+            if self.secondary_carrier_hz is not None and self.secondary_carrier_hz > 20_000:
+                raise ValueError("v1 secondary carrier exceeds twenty kilohertz")
+        else:
+            frequency = (
+                abs(Decimal(str(self.secondary_carrier_hz)) - Decimal(str(self.carrier_hz)))
+                if self.carrier_kind == "binaural"
+                else Decimal(str(self.modulation_hz))
+            )
+            if not Decimal("0.1") <= frequency <= Decimal(100):
+                raise ValueError("qualification cycle frequency must be 0.1 to 100 hertz")
+            minimum = max(2 * self.sample_rate_hz, math.ceil(4 * self.sample_rate_hz / frequency))
+            if self.frame_count < minimum:
+                raise ValueError("qualification requires at least two seconds and four cycles")
         return self
 
 
@@ -67,14 +127,15 @@ class AmbientQualificationResult(BaseModel):
     """Interval evidence; native composite hashes do not describe browser output."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
-    schema_version: Literal["fluctara.ambient-qualification.v1"] = (
-        "fluctara.ambient-qualification.v1"
-    )
+    schema_version: Literal[
+        "fluctara.ambient-qualification.v1", "fluctara.ambient-qualification.v2"
+    ] = "fluctara.ambient-qualification.v1"
     authority: Literal["captured_pre_output_interval_only_not_runtime_permission"] = (
         "captured_pre_output_interval_only_not_runtime_permission"
     )
     request: AmbientQualificationRequest
     source: AmbientChunkHeader
+    source_intervals: list[AmbientChunkHeader] = Field(default_factory=list)
     peak_sum_linear: float
     passed: bool
     reasons: list[str]
@@ -120,22 +181,41 @@ def qualify_ambient_interval(
     captured = np.frombuffer(payload, dtype="<f4").reshape(2, request.frame_count)
     if not np.isfinite(captured).all():
         raise ValueError("carrier samples must be finite")
-    chunk_request = AmbientChunkRequest.model_validate(
-        {
-            **request.model_dump(include=set(AmbientInterval.model_fields)),
-            "schema_version": "fluctara.ambient-chunk-request.v1",
-        }
+    mono = np.empty(request.frame_count, dtype=np.float32)
+    headers: list[AmbientChunkHeader] = []
+    for offset in range(0, request.frame_count, 2 * request.sample_rate_hz):
+        count = min(2 * request.sample_rate_hz, request.frame_count - offset)
+        chunk_request = AmbientChunkRequest.model_validate(
+            {
+                **request.model_dump(include=set(AmbientInterval.model_fields)),
+                "schema_version": "fluctara.ambient-chunk-request.v1",
+                "start_frame": request.start_frame + offset,
+                "frame_count": count,
+            }
+        )
+        packet = render_ambient_chunk(chunk_request)
+        header_size = struct.unpack_from("<I", packet)[0]
+        header = AmbientChunkHeader.model_validate_json(packet[4 : 4 + header_size])
+        if request.start_frame + request.frame_count > (
+            header.approved_use_window_seconds * request.sample_rate_hz
+        ):
+            raise AmbientChunkError(422, "ambient_source_window_exceeded")
+        headers.append(header)
+        mono[offset : offset + count] = np.frombuffer(packet, dtype="<f4", offset=4 + header_size)
+    header = headers[0]
+    version: Literal["fluctara.ambient-qualification.v1", "fluctara.ambient-qualification.v2"] = (
+        "fluctara.ambient-qualification.v2"
+        if request.schema_version.endswith(".v2")
+        else "fluctara.ambient-qualification.v1"
     )
-    packet = render_ambient_chunk(chunk_request)
-    header_size = struct.unpack_from("<I", packet)[0]
-    header = AmbientChunkHeader.model_validate_json(packet[4 : 4 + header_size])
-    mono = np.frombuffer(packet, dtype="<f4", offset=4 + header_size)
     scaled_bed = (mono.astype(np.float64) * 10 ** (request.bed_gain_db / 20)).astype(np.float32)
     peak_sum = float(np.max(np.abs(captured))) + float(np.max(np.abs(scaled_bed)))
     if peak_sum > 10 ** (-1 / 20):
         return AmbientQualificationResult(
+            schema_version=version,
             request=request,
             source=header,
+            source_intervals=headers,
             peak_sum_linear=peak_sum,
             passed=False,
             reasons=["peak_sum_exceeded"],
@@ -177,6 +257,7 @@ def qualify_ambient_interval(
             bed_gain_db=request.bed_gain_db,
             true_peak_ceiling_dbtp=-1.0,
         ),
+        sample_budget=max(2_000_000, 2 * request.frame_count),
     )
     if not py_verify_environmental_mix_receipt(document_json(receipt).decode("utf-8")):
         raise RuntimeError("ambient native receipt verification failed")
@@ -198,8 +279,10 @@ def qualify_ambient_interval(
     elif output or bed:
         raise RuntimeError("refused native mix returned audio")
     return AmbientQualificationResult(
+        schema_version=version,
         request=request,
         source=header,
+        source_intervals=headers,
         peak_sum_linear=peak_sum,
         passed=passed,
         reasons=[] if passed else ["native_integrity_refused"],

@@ -24,11 +24,14 @@ from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("amplitude,code", [(0.2, 0), (0.9, 2)])
+@pytest.mark.parametrize("amplitude,code,version", [(0.2, 0, 1), (0.9, 2, 1), (0.2, 0, 2)])
 def test_cli_records_native_pass_or_bed_refusal(
-    tmp_path: Path, amplitude: float, code: int, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, amplitude: float, code: int, version: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pcm = np.asarray(AudioSynthesizer(48000).binaural(BinauralParams(amplitude=amplitude), 2))
+    duration = 2 if version == 1 else 2.5
+    pcm = np.asarray(
+        AudioSynthesizer(48000).binaural(BinauralParams(amplitude=amplitude), duration)
+    )
     payload = pcm.astype("<f4").tobytes()
     carrier = tmp_path / "carrier.f32"
     carrier.write_bytes(payload)
@@ -36,12 +39,12 @@ def test_cli_records_native_pass_or_bed_refusal(
     request.write_text(
         json.dumps(
             {
-                "schema_version": "fluctara.ambient-qualification-request.v1",
+                "schema_version": f"fluctara.ambient-qualification-request.v{version}",
                 "source_id": "procedural-gentle-rain",
                 "source_version": "1.0.0",
                 "sample_rate_hz": 48000,
                 "start_frame": 0,
-                "frame_count": 96000,
+                "frame_count": int(48000 * duration),
                 "request_id": "cli-capture",
                 "playback_epoch": 0,
                 "selection_revision": 0,
@@ -68,6 +71,7 @@ def test_cli_records_native_pass_or_bed_refusal(
     assert result.returncode == code, result.stderr
     receipt = json.loads(output.read_text())
     assert receipt["passed"] is (code == 0)
+    assert receipt["schema_version"] == f"fluctara.ambient-qualification.v{version}"
     assert receipt["request"]["carrier_pcm_sha256"] == hashlib.sha256(payload).hexdigest()
     assert carrier.read_bytes() == payload
     before = output.read_bytes()

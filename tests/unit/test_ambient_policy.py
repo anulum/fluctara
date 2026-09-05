@@ -138,7 +138,7 @@ def test_rejects_nonfinite_capture_even_with_matching_digest(value: float) -> No
         {"carrier_hz": float("nan")},
         {"bed_gain_db": 1.0},
         {"carrier_gain_db": -1.0},
-        {"schema_version": "fluctara.ambient-qualification-request.v2"},
+        {"schema_version": "fluctara.ambient-qualification-request.v3"},
     ],
 )
 def test_contract_refuses_unsupported_or_ambiguous_probe(changes: dict[str, object]) -> None:
@@ -163,6 +163,125 @@ def test_source_custody_is_enforced(changes: dict[str, object], status: int) -> 
     assert failure.value.status == status
 
 
+@pytest.mark.parametrize("rate", [44100, 48000])
+@pytest.mark.parametrize("mode", ["binaural", "isochronic"])
+def test_slow_cycles_use_native_forty_second_windows(
+    rate: int, mode: Literal["binaural", "isochronic"]
+) -> None:
+    synth = AudioSynthesizer(rate)
+    if mode == "binaural":
+        channels = synth.binaural(BinauralParams(400, 0.1, 0.2, 0.7), 40)
+    else:
+        mono = synth.isochronic(IsochronicParams(400, 0.1, 0.2, 0.37, 220), 40)
+        channels = (mono, mono)
+    pcm = np.asarray(channels, dtype=np.float32)
+    _, template = capture(rate, mode)
+    request = AmbientQualificationRequest.model_validate(
+        {
+            **template.model_dump(),
+            "schema_version": "fluctara.ambient-qualification-request.v2",
+            "frame_count": 40 * rate,
+            "carrier_pcm_sha256": sha256(pcm.tobytes()).hexdigest(),
+            "secondary_carrier_hz": 400.1 if mode == "binaural" else None,
+            "modulation_hz": 0.1 if mode == "isochronic" else None,
+        }
+    )
+    result = qualify_ambient_interval(pcm, request)
+    assert result.passed, result.reasons
+    assert result.schema_version == "fluctara.ambient-qualification.v2"
+    assert len(result.source_intervals) == 20
+    assert result.source == result.source_intervals[0]
+    assert [header.start_frame for header in result.source_intervals] == [
+        request.start_frame + 2 * rate * index for index in range(20)
+    ]
+    assert all(header.frame_count == 2 * rate for header in result.source_intervals)
+    assert result.native_receipt is not None
+    assert result.native_receipt["frame_count"] == 40 * rate
+    assert result.native_receipt["carrier_gain_db"] == 0
+    assert sha256(pcm.tobytes()).hexdigest() == request.carrier_pcm_sha256
+    assert "not_runtime_permission" in result.authority
+
+
+def test_extended_window_preserves_partial_final_native_chunk() -> None:
+    _, template = capture()
+    pcm = np.asarray(AudioSynthesizer(48000).binaural(BinauralParams(400, 10, 0.2), 2.5))
+    request = AmbientQualificationRequest.model_validate(
+        {
+            **template.model_dump(),
+            "schema_version": "fluctara.ambient-qualification-request.v2",
+            "frame_count": 120000,
+            "carrier_pcm_sha256": sha256(pcm.astype("<f4").tobytes()).hexdigest(),
+        }
+    )
+    result = qualify_ambient_interval(pcm.astype(np.float32), request)
+    assert result.passed
+    assert [header.frame_count for header in result.source_intervals] == [96000, 24000]
+    assert result.source_intervals[-1].start_frame == request.start_frame + 96000
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"sample_rate_hz": 32000},
+        {"sample_rate_hz": 44100, "frame_count": 1764001},
+        {"start_frame": 2**53 - 96000},
+        {"secondary_carrier_hz": 400.0},
+        {"secondary_carrier_hz": 500.1},
+        {"secondary_carrier_hz": 400.1},
+    ],
+)
+def test_extended_window_rejects_invalid_or_insufficient_capture(
+    changes: dict[str, object],
+) -> None:
+    _, request = capture()
+    with pytest.raises(ValidationError):
+        AmbientQualificationRequest.model_validate(
+            {
+                **request.model_dump(),
+                "schema_version": "fluctara.ambient-qualification-request.v2",
+                **changes,
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    "mode,changes",
+    [
+        ("isochronic", {"modulation_hz": 0.1}),
+        ("binaural", {"secondary_carrier_hz": 20100.0}),
+        ("binaural", {"frame_count": 96001}),
+    ],
+)
+def test_v1_does_not_silently_gain_extended_window_authority(
+    mode: Literal["binaural", "isochronic"], changes: dict[str, object]
+) -> None:
+    _, request = capture(mode=mode)
+    with pytest.raises(ValidationError):
+        AmbientQualificationRequest.model_validate({**request.model_dump(), **changes})
+
+
+def test_extended_window_refuses_source_end_before_rendering_remaining_chunks() -> None:
+    _, request = capture()
+    request = AmbientQualificationRequest.model_validate(
+        {
+            **request.model_dump(),
+            "schema_version": "fluctara.ambient-qualification-request.v2",
+            "start_frame": 1797 * 48000,
+            "frame_count": 4 * 48000,
+        }
+    )
+    pcm = np.full((2, request.frame_count), 0.1, dtype=np.float32)
+    request = AmbientQualificationRequest.model_validate(
+        {
+            **request.model_dump(),
+            "carrier_pcm_sha256": sha256(pcm.tobytes()).hexdigest(),
+        }
+    )
+    with pytest.raises(AmbientChunkError) as failure:
+        qualify_ambient_interval(pcm, request)
+    assert failure.value.status == 422
+
+
 @pytest.mark.parametrize("fault", ["receipt", "carrier", "bed", "refused_audio"])
 def test_native_boundary_corruption_fails_closed(
     fault: str, monkeypatch: pytest.MonkeyPatch
@@ -176,11 +295,13 @@ def test_native_boundary_corruption_fails_closed(
         self: AudioSynthesizer,
         channels: list[npt.NDArray[np.floating[Any]]],
         params: EnvironmentalMixParams,
+        *,
+        sample_budget: int = 2_000_000,
     ) -> tuple[list[npt.NDArray[np.float32]], list[npt.NDArray[np.float32]], dict[str, Any]]:
         calls.append(params)
         if fault == "carrier":
             channels = [-channel for channel in channels]
-        output, bed, receipt = original(self, channels, params)
+        output, bed, receipt = original(self, channels, params, sample_budget=sample_budget)
         if fault == "receipt":
             receipt["passed"] = not receipt["passed"]
         elif fault == "bed":

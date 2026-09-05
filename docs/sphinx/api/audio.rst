@@ -118,11 +118,23 @@ right) and ``--output`` (a new JSON evidence file). Use the project virtual
 environment. Exit code 0 means the exact interval passed; 2 means bed refusal
 or command input rejection. Existing evidence files are never overwritten.
 
-Each capture contains exactly two seconds at 44,100 or 48,000 Hz. The request
+Version 1 captures contain exactly two seconds at 44,100 or 48,000 Hz. The request
 binds its raw PCM SHA-256, source version, absolute source interval and declared
 probe frequencies. Isochronic probes require 2–100 Hz modulation; slower cases
-need a separate, longer-window qualification contract. Unknown, inactive and
-out-of-window sources are refused through the native chunk path.
+use version 2 (``fluctara.ambient-qualification-request.v2``). Version 2 requires
+at least two seconds and four periods of the declared pulse or binaural beat,
+rounded up to whole sample frames. Its range is 0.1–100 Hz and at most forty
+seconds: a 0.1 Hz measurement requires forty seconds. Four periods define the
+measurement window, not evidence of biological efficacy or general runtime
+qualification. Arbitrary longer sessions still need separate admission evidence.
+
+The native source is assembled from contiguous, at-most-two-second chunks; the
+network playback contract and buffers do not change. Results bind all chunks in
+``source_intervals``; ``source`` retains the first chunk's metadata. Version 2
+returns ``fluctara.ambient-qualification.v2``. Unknown, inactive and out-of-window
+sources are refused. Capture memory is bounded by forty seconds, not session
+duration. The largest accepted carrier payload is 15,360,000 bytes at 48 kHz;
+the CLI may read one additional byte to detect oversized input.
 
 Carrier gain is fixed at unity. The policy first checks the sum of carrier and
 bed absolute peaks against -1 dBFS, then uses the native mixer's -1 dBTP ceiling,

@@ -131,3 +131,18 @@ def test_environmental_mix_rejects_before_large_python_list_conversion() -> None
     carrier = np.zeros(1_000_001, dtype=np.float32)
     with pytest.raises(ValueError, match="Python boundary sample budget"):
         AudioSynthesizer(48_000).environmental_mix([carrier, carrier], _params())
+
+
+@pytest.mark.parametrize("budget", [0, -1, 3_840_001, True, 1.5])
+def test_environmental_mix_refuses_invalid_explicit_budget(budget: int) -> None:
+    carrier = np.zeros(64, dtype=np.float32)
+    with pytest.raises(ValueError, match="sample_budget must"):
+        AudioSynthesizer(48_000).environmental_mix(
+            [carrier, carrier], _params(), sample_budget=budget
+        )
+
+
+def test_environmental_mix_enforces_explicit_lower_budget() -> None:
+    carrier = np.zeros(64, dtype=np.float32)
+    with pytest.raises(ValueError, match="Python boundary sample budget"):
+        AudioSynthesizer(48_000).environmental_mix([carrier, carrier], _params(), sample_budget=127)

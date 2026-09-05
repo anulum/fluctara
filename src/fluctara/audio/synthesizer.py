@@ -600,13 +600,21 @@ class AudioSynthesizer:
         self,
         carrier_channels: list[npt.NDArray[np.floating[Any]]],
         params: EnvironmentalMixParams,
+        *,
+        sample_budget: int = 2_000_000,
     ) -> tuple[list[npt.NDArray[np.float32]], list[npt.NDArray[np.float32]], dict[str, Any]]:
         """Apply the authoritative Rust environmental bus and return its receipt.
 
         There is intentionally no NumPy substitute: the receipt identifies one
         exact DSP implementation, and silently falling back would make its
         algorithm/version claim false.
+
+        ``sample_budget`` limits total planar input samples before conversion to
+        Python lists. The default remains 2,000,000; explicit offline measurement
+        callers may request at most 3,840,000 (forty seconds of stereo at 48 kHz).
         """
+        if type(sample_budget) is not int or not 1 <= sample_budget <= 3_840_000:
+            raise ValueError("sample_budget must be an integer in 1..=3,840,000")
         if not carrier_channels:
             raise ValueError("at least one carrier channel is required")
         planar = [np.asarray(channel, dtype=np.float32) for channel in carrier_channels]
@@ -615,7 +623,7 @@ class AudioSynthesizer:
             raise ValueError("carrier channels must be non-empty one-dimensional arrays")
         if any(channel.size != frame_count for channel in planar):
             raise ValueError("carrier channels must have identical frame counts")
-        if frame_count * len(planar) > 2_000_000:
+        if frame_count * len(planar) > sample_budget:
             raise ValueError("environmental mix exceeds the Python boundary sample budget")
         if any(not np.isfinite(channel).all() for channel in planar):
             raise ValueError("carrier channels must contain only finite samples")
