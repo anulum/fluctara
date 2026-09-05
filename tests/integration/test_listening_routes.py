@@ -63,7 +63,12 @@ def test_cancel_before_start_and_request_validation(client: TestClient) -> None:
     assert client.post(f"{BASE}/admissions/{a}/cancel").json()["cancelled"]
     assert client.get(BASE).json()["usage"]["used"] == 0
     assert client.post(f"{BASE}/admissions/{a}/started").status_code == 404
-    for update in [{"duration_s": 0}, {"tier": "PRO"}, {"source_key": "stream:forged"}]:
+    updates: list[dict[str, object]] = [
+        {"duration_s": 0},
+        {"tier": "PRO"},
+        {"source_key": "stream:forged"},
+    ]
+    for update in updates:
         assert client.post(BASE + "/admissions", json={**body, **update}).status_code == 422
     assert client.post(BASE + "/admissions", json={**body, "duration_s": 1201}).status_code == 409
     client.headers.pop("Authorization")

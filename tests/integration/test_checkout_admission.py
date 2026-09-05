@@ -55,7 +55,9 @@ def test_live_checkout_cannot_be_completed_by_customer(
     monkeypatch.setattr(billing, "_engine", engine)
     response = client.post(BASE + "/checkout/complete/" + pending["session_id"])
     assert response.status_code == 503
-    assert engine.get_checkout_session(pending["session_id"])["status"] == "pending"
+    stored = engine.get_checkout_session(pending["session_id"])
+    assert stored is not None
+    assert stored["status"] == "pending"
     assert engine.get_invoices("checkout-test") == []
     # Reading raw persisted subscription state avoids any provider network call.
     from fluctara.billing.sqlite_store import SQLiteBillingStore
@@ -77,7 +79,9 @@ def test_production_cannot_create_or_complete_demo_checkout(
     assert client.post(BASE + "/checkout/complete/" + pending["session_id"]).status_code == 503
     engine = billing._engine
     assert engine is not None
-    assert engine.get_checkout_session(pending["session_id"])["status"] == "pending"
+    stored = engine.get_checkout_session(pending["session_id"])
+    assert stored is not None
+    assert stored["status"] == "pending"
     assert engine.get_invoices("checkout-test") == []
 
 
@@ -129,4 +133,6 @@ def test_verified_live_webhook_activates_once(
         assert response.status_code == 200
     assert engine.user_tier("checkout-test") == "PREMIUM"
     assert len(engine.get_invoices("checkout-test")) == 1
-    assert engine.get_checkout_session(pending["session_id"])["status"] == "completed"
+    stored = engine.get_checkout_session(pending["session_id"])
+    assert stored is not None
+    assert stored["status"] == "completed"

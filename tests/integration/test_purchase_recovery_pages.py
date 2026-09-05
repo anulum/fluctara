@@ -36,7 +36,9 @@ class RecoveryHarness:
 @pytest.fixture
 def recovery(routes: RouteHarness) -> Iterator[RecoveryHarness]:
     app = create_app()
-    app.dependency_overrides.update(routes.client.app.dependency_overrides)
+    purchase_app = routes.client.app
+    assert isinstance(purchase_app, FastAPI)
+    app.dependency_overrides.update(purchase_app.dependency_overrides)
     # The actual service/DB/mail fixtures own their lifecycle; app startup is not needed.
     client = TestClient(app, base_url="https://testserver")
     try:

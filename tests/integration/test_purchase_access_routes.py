@@ -1221,6 +1221,7 @@ def test_guest_checkout_rejects_ambiguous_provider_map(
     from fluctara.db.deps import get_db
 
     app = routes.client.app
+    assert isinstance(app, FastAPI)
     monkeypatch.delitem(app.dependency_overrides, purchase_api._fulfilment)
     monkeypatch.setitem(app.dependency_overrides, get_db, lambda: routes.db)
     monkeypatch.setitem(app.dependency_overrides, purchase_api._provider, lambda: routes.provider)
@@ -1270,9 +1271,9 @@ def test_guest_checkout_does_not_redirect_to_a_wrong_price(
             purchase_access=routes.access,
             now=lambda: NOW,
         )
-        monkeypatch.setitem(
-            routes.client.app.dependency_overrides, purchase_api._fulfilment, lambda: fulfilment
-        )
+        app = routes.client.app
+        assert isinstance(app, FastAPI)
+        monkeypatch.setitem(app.dependency_overrides, purchase_api._fulfilment, lambda: fulfilment)
         response = routes.client.post("/api/v1/public-purchases/checkout", data=_form_data())
         assert response.status_code == 503
         assert "location" not in response.headers

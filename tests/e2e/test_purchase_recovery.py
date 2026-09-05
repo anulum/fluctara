@@ -7,10 +7,13 @@
 # Fluctara — Browser purchase recovery
 """Exercise the no-JavaScript recovery form against the real application and stores."""
 
+from __future__ import annotations
+
 import socket
 import time
 from collections.abc import Iterator
 from threading import Thread
+from typing import TYPE_CHECKING
 
 import pytest
 import uvicorn
@@ -21,6 +24,9 @@ from tests.integration.test_purchase_access_routes import _paid_session
 from tests.integration.test_purchase_access_routes import routes as routes
 from tests.integration.test_purchase_recovery_pages import RecoveryHarness
 from tests.integration.test_purchase_recovery_pages import recovery as recovery
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
 
 
 @pytest.fixture
@@ -77,7 +83,7 @@ def test_recovery_in_browser_without_javascript(
             browser.close()
 
 
-def test_public_footer_exposes_purchase_recovery(public_page, public_site_url: str) -> None:
+def test_public_footer_exposes_purchase_recovery(public_page: Page, public_site_url: str) -> None:
     for path in ["/", "/programmes/instant-calm/", "/pricing/"]:
         public_page.goto(public_site_url + path)
         link = public_page.get_by_role("link", name="My purchases", exact=True)
