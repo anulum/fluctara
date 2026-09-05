@@ -13,9 +13,11 @@ import argparse
 from pathlib import Path
 
 import numpy as np
+from pydantic import TypeAdapter
 
 from fluctara.audio.ambient_chunks import AmbientChunkError
 from fluctara.audio.ambient_policy import AmbientQualificationRequest, qualify_ambient_interval
+from fluctara.contracts.ambient_qualification import AmbientWindowRequest
 
 
 def main() -> int:
@@ -24,6 +26,7 @@ def main() -> int:
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--carrier", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--capture-metadata", type=Path)
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output already exists; evidence must not be overwritten")
@@ -32,7 +35,9 @@ def main() -> int:
     if len(request_bytes) > 65_536:
         parser.error("request exceeds 65536 bytes")
     try:
-        request = AmbientQualificationRequest.model_validate_json(request_bytes)
+        request: AmbientQualificationRequest | AmbientWindowRequest = TypeAdapter(
+            AmbientQualificationRequest | AmbientWindowRequest
+        ).validate_json(request_bytes)
     except ValueError:
         parser.error("invalid qualification request")
     expected_bytes = 2 * request.frame_count * 4
@@ -41,8 +46,12 @@ def main() -> int:
     if len(payload) != expected_bytes:
         parser.error("carrier byte length does not match request")
     carrier = np.frombuffer(payload, dtype="<f4").reshape(2, request.frame_count)
+    metadata = None
+    if args.capture_metadata is not None:
+        with args.capture_metadata.open("rb") as source:
+            metadata = source.read(65_537)
     try:
-        result = qualify_ambient_interval(carrier, request)
+        result = qualify_ambient_interval(carrier, request, capture_metadata=metadata)
     except (ValueError, RuntimeError, ImportError, AmbientChunkError) as error:
         parser.error(f"qualification failed: {type(error).__name__}")
     with args.output.open("x", encoding="utf-8") as destination:

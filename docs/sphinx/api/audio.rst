@@ -153,6 +153,37 @@ are not claimed. No new HTTP route is introduced by this command.
 .. automodule:: fluctara.audio.ambient_policy
    :members:
 
+Aggregate captured-window observations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``fluctara.ambient-window-request.v1`` accepts a captured post-route stereo
+window and up to 64 uniquely named binaural/isochronic probes. Each probe runs
+over the entire aggregate, including samples containing multiple scenes. The
+window requires 2–40 seconds and at least four periods of every declared cycle.
+These duration checks do not establish four periods within each individual
+scene. Short transition-specific margins require separate analysis.
+
+Use the same qualification command with ``--capture-metadata PATH``. The exact
+nonempty metadata bytes are bounded to 65,536 bytes and must match
+``capture_metadata_sha256``. This binds documentary provenance; the command
+does not interpret or attest the plan, phase map or route receipts in that file.
+``carrier_pcm_sha256`` independently binds the actual channel-major f32le PCM.
+The two ``bed_route_gain_db`` values express fixed output-channel attenuation
+after the independent ``bed_gain_db``. Both must be between -120 and 0 dB.
+The captured carrier is never scaled again. Time-varying output routes and
+master ramps cannot be represented by these two constant values.
+
+The result schema is ``fluctara.ambient-window-observation.v1`` with authority
+``aggregate_window_observations_not_scene_or_runtime_permission``. A pass means
+the exact native sum passed all declared whole-window probes and unchanged
+peak/reconstruction gates. It does not prove per-scene isolation, local masking
+through every fade, browser composite identity or permission for later frames.
+Legacy qualification requests reject supplied window metadata rather than
+silently applying their pre-output interpretation to a post-route capture.
+
+.. automodule:: fluctara.contracts.ambient_qualification
+   :members:
+
 .. automodule:: fluctara.audio.ambient_admission
    :members:
 

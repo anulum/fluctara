@@ -33,6 +33,7 @@ from fluctara.contracts.ambient_playback import (
     AmbientInterval,
     Digest,
 )
+from fluctara.contracts.ambient_qualification import AmbientWindowProbe, AmbientWindowRequest
 
 
 class AmbientQualificationRequest(AmbientInterval):
@@ -128,12 +129,15 @@ class AmbientQualificationResult(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
     schema_version: Literal[
-        "fluctara.ambient-qualification.v1", "fluctara.ambient-qualification.v2"
+        "fluctara.ambient-qualification.v1",
+        "fluctara.ambient-qualification.v2",
+        "fluctara.ambient-window-observation.v1",
     ] = "fluctara.ambient-qualification.v1"
-    authority: Literal["captured_pre_output_interval_only_not_runtime_permission"] = (
-        "captured_pre_output_interval_only_not_runtime_permission"
-    )
-    request: AmbientQualificationRequest
+    authority: Literal[
+        "captured_pre_output_interval_only_not_runtime_permission",
+        "aggregate_window_observations_not_scene_or_runtime_permission",
+    ] = "captured_pre_output_interval_only_not_runtime_permission"
+    request: AmbientQualificationRequest | AmbientWindowRequest
     source: AmbientChunkHeader
     source_intervals: list[AmbientChunkHeader] = Field(default_factory=list)
     peak_sum_linear: float
@@ -143,17 +147,24 @@ class AmbientQualificationResult(BaseModel):
 
 
 def qualify_ambient_interval(
-    carrier: npt.NDArray[np.float32], request: AmbientQualificationRequest
+    carrier: npt.NDArray[np.float32],
+    request: AmbientQualificationRequest | AmbientWindowRequest,
+    *,
+    capture_metadata: bytes | None = None,
 ) -> AmbientQualificationResult:
     """Apply fixed native integrity gates to an exact captured carrier interval.
 
     Parameters
     ----------
     carrier : numpy.ndarray
-        Float32 array of shape (2, frame_count), before output route and master.
+        Float32 array of shape (2, frame_count). Legacy captures precede output;
+        window captures include fixed output routing and master attenuation.
         Samples, phases and envelopes are preserved, not regenerated or scaled.
-    request : AmbientQualificationRequest
+    request : AmbientQualificationRequest or AmbientWindowRequest
         Exact source interval, carrier byte digest and declared probe frequencies.
+    capture_metadata : bytes or None
+        Exact metadata bytes, required for window observations and bounded to
+        65,536 bytes. Their digest binds provenance, not semantic plan approval.
 
     Returns
     -------
@@ -173,6 +184,14 @@ def qualify_ambient_interval(
     AmbientChunkError
         Source is unknown, inactive, outside its window or cannot be rendered.
     """
+    window = isinstance(request, AmbientWindowRequest)
+    if isinstance(request, AmbientWindowRequest):
+        if not capture_metadata or len(capture_metadata) > 65_536:
+            raise ValueError("window metadata is required and bounded to 65536 bytes")
+        if hashlib.sha256(capture_metadata).hexdigest() != request.capture_metadata_sha256:
+            raise ValueError("capture metadata digest mismatch")
+    elif capture_metadata is not None:
+        raise ValueError("legacy qualification does not accept window metadata")
     if carrier.shape != (2, request.frame_count) or carrier.dtype != np.dtype("float32"):
         raise ValueError("carrier must be a two-channel float32 interval")
     payload = carrier.astype("<f4").tobytes()
@@ -203,16 +222,40 @@ def qualify_ambient_interval(
         headers.append(header)
         mono[offset : offset + count] = np.frombuffer(packet, dtype="<f4", offset=4 + header_size)
     header = headers[0]
-    version: Literal["fluctara.ambient-qualification.v1", "fluctara.ambient-qualification.v2"] = (
-        "fluctara.ambient-qualification.v2"
+    version: Literal[
+        "fluctara.ambient-qualification.v1",
+        "fluctara.ambient-qualification.v2",
+        "fluctara.ambient-window-observation.v1",
+    ] = (
+        "fluctara.ambient-window-observation.v1"
+        if window
+        else "fluctara.ambient-qualification.v2"
         if request.schema_version.endswith(".v2")
         else "fluctara.ambient-qualification.v1"
     )
-    scaled_bed = (mono.astype(np.float64) * 10 ** (request.bed_gain_db / 20)).astype(np.float32)
+    route_gains = (
+        request.bed_route_gain_db if isinstance(request, AmbientWindowRequest) else (0.0, 0.0)
+    )
+    scaled_beds = [
+        (mono.astype(np.float64) * 10 ** (request.bed_gain_db / 20) * 10 ** (gain / 20)).astype(
+            np.float32
+        )
+        for gain in route_gains
+    ]
+    scaled_bed = np.asarray(scaled_beds)
+    authority: Literal[
+        "captured_pre_output_interval_only_not_runtime_permission",
+        "aggregate_window_observations_not_scene_or_runtime_permission",
+    ] = (
+        "aggregate_window_observations_not_scene_or_runtime_permission"
+        if window
+        else "captured_pre_output_interval_only_not_runtime_permission"
+    )
     peak_sum = float(np.max(np.abs(captured))) + float(np.max(np.abs(scaled_bed)))
     if peak_sum > 10 ** (-1 / 20):
         return AmbientQualificationResult(
             schema_version=version,
+            authority=authority,
             request=request,
             source=header,
             source_intervals=headers,
@@ -224,7 +267,19 @@ def qualify_ambient_interval(
 
     from fluctara_engine import py_verify_environmental_mix_receipt
 
-    is_pulse = request.carrier_kind == "isochronic"
+    probes = (
+        request.probes
+        if isinstance(request, AmbientWindowRequest)
+        else (
+            AmbientWindowProbe(
+                probe_id="captured-carrier",
+                kind=request.carrier_kind,
+                carrier_hz=request.carrier_hz,
+                secondary_carrier_hz=request.secondary_carrier_hz,
+                modulation_hz=request.modulation_hz,
+            ),
+        )
+    )
     output, bed, receipt = AudioSynthesizer(request.sample_rate_hz).environmental_mix(
         [captured[0], captured[1]],
         EnvironmentalMixParams(
@@ -236,21 +291,22 @@ def qualify_ambient_interval(
             ),
             channel_map=["left_ear", "right_ear"],
             bed_routes=[
-                {"source_channel": 0, "output_channel": channel, "gain_db": 0.0}
+                {"source_channel": 0, "output_channel": channel, "gain_db": route_gains[channel]}
                 for channel in range(2)
             ],
             probes=[
                 EnvironmentalProbeParams(
-                    probe_id="captured-carrier",
-                    kind=request.carrier_kind,
+                    probe_id=probe.probe_id,
+                    kind=probe.kind,
                     channels=[0, 1],
-                    carrier_hz=request.carrier_hz,
-                    secondary_carrier_hz=request.secondary_carrier_hz,
-                    modulation_hz=request.modulation_hz,
+                    carrier_hz=probe.carrier_hz,
+                    secondary_carrier_hz=probe.secondary_carrier_hz,
+                    modulation_hz=probe.modulation_hz,
                     spectral_half_width_hz=1.0,
                     min_spectral_margin_db=6.0,
-                    min_temporal_margin_db=6.0 if is_pulse else None,
+                    min_temporal_margin_db=6.0 if probe.kind == "isochronic" else None,
                 )
+                for probe in probes
             ],
             start_frame=request.start_frame,
             carrier_gain_db=0.0,
@@ -273,13 +329,17 @@ def qualify_ambient_interval(
         if (
             len(output) != 2
             or len(bed) != 2
-            or any(not np.array_equal(channel, scaled_bed) for channel in bed)
+            or any(
+                not np.array_equal(channel, expected)
+                for channel, expected in zip(bed, scaled_beds, strict=True)
+            )
         ):
             raise RuntimeError("ambient library and mixer PCM disagree")
     elif output or bed:
         raise RuntimeError("refused native mix returned audio")
     return AmbientQualificationResult(
         schema_version=version,
+        authority=authority,
         request=request,
         source=header,
         source_intervals=headers,
