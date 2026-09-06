@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.models import AuditEntry as AuditORM
 from fluctara.db.models import ConsentRecord as ConsentORM
 from fluctara.db.models import Profile as ProfileORM
+from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.privacy.suite import (
     PII_FIELDS,
     AnonymizationLevel,
@@ -75,6 +76,12 @@ class ORMPrivacyStore:
         consent_hash = None
         if consent_text:
             consent_hash = hashlib.sha256(consent_text.encode()).hexdigest()[:16]
+        # Anchor the auth-store user in the ORM database so the consent row's
+        # foreign key resolves (credentials stay in the separate auth store).
+        # Without this the row's integrity depends on the connection carrying
+        # PRAGMA foreign_keys=ON: enforced it raises, unenforced it silently
+        # orphans the consent evidence from its subject.
+        ensure_orm_user(self._db, user_id)
         record = ConsentORM(
             user_id=user_id,
             purpose=purpose,
@@ -111,6 +118,7 @@ class ORMPrivacyStore:
         )
         if record is None:
             return False
+        ensure_orm_user(self._db, user_id)
         new = ConsentORM(user_id=user_id, purpose=purpose, granted=False)
         self._db.add(new)
         self._db.commit()
