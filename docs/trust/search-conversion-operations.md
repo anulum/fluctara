@@ -118,11 +118,33 @@ are addressed from transactional email and must never appear in a result page.
 
 ## Search-service ownership
 
-The local Google verification file is a repository fact only; it does not prove live
-property ownership, verification, indexing, or access. Bing is not configured. Account
-login, property creation, verification, sitemap submission, API access, data export, and
-provider mutation require separate owner authority. Store no credential or verification
-secret in this registry or dashboard.
+The dated service entries in `operations/search/registry.toml` record the last verified
+provider state. A local ownership file alone does not prove account access or indexing.
+Google and Bing have existing verified properties; reuse those properties and the
+canonical `https://fluctara.com/sitemap.xml` rather than creating duplicate registrations.
+The `www` sitemap redirects to that canonical address.
+
+After an authorised public release, validate the live sitemap and every submitted URL
+before resubmitting it through Search Console and Bing Webmaster Tools. For Seznam,
+publish the sitemap address in `robots.txt`; its Webmaster console provides crawl and
+index observations. Submit changed public canonical URLs through one IndexNow endpoint:
+participating engines share the notification, so per-engine duplicate submissions are
+unnecessary. HTTP 200 confirms receipt; HTTP 202 means ownership validation is pending.
+Neither response establishes indexing. Google indexing requests use Search Console,
+not IndexNow. Never include application, account, order or token-bearing download URLs.
+
+Retain dated submission receipts separately from discovered and indexed page counts.
+Review those counts and exclusion reasons after the providers refresh their reports;
+do not treat an intentional redirect or a waiting crawl as a failed submission.
+Account login, property creation, verification, sitemap submission, API access, data
+export and provider mutation require owner authority. The owner authorised the
+2026-09-06 discovery refresh; this is not authority for unrelated accounts or analytics.
+Store no credential or verification secret in this registry or dashboard.
+
+Provider references: [Google sitemap submission](https://support.google.com/webmasters/answer/7451001),
+[Bing sitemaps](https://www.bing.com/webmasters/help/sitemaps-3b5cf6ed),
+[Seznam sitemap discovery](https://o-seznam.cz/napoveda/vyhledavani/seznambot/sitemap-xml/),
+and [IndexNow receipt semantics](https://www.indexnow.org/documentation).
 
 <a id="alert-crawl-failure"></a>
 ## Alert: crawl failure
