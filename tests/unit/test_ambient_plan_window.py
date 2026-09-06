@@ -242,6 +242,29 @@ class TestWindowCoherence:
             frame_count=RATE // 2, occurrences=(occurrence(active_frames=RATE),)
         )
 
+    def test_a_tail_running_past_the_frames_the_window_holds_is_refused(self) -> None:
+        """The tail is bounded from the end of the active span, not its start.
+
+        A single frame of ring-out declared by an occurrence that already fills
+        the window is one frame nobody captured. Measured from the start of the
+        occurrence — as this was written before the player's `armScene` was read
+        — the same window passes, because the active span sits between the two
+        reference points and makes that test strictly weaker.
+        """
+        assert "tail leaves the window" in refusal(
+            scenes=(binaural_scene(duration_ms=2_000),),
+            occurrences=(occurrence(active_frames=RATE, tail_frames=1),),
+        )
+
+    def test_a_tail_that_fits_after_the_active_span_is_accepted(self) -> None:
+        """The ring-out the capture actually holds is legitimate."""
+        accepted = window(
+            frame_count=RATE + 500,
+            scenes=(binaural_scene(duration_ms=2_000),),
+            occurrences=(occurrence(active_frames=RATE + 500, tail_frames=0),),
+        )
+        assert accepted.occurrences[0].tail_frames == 0
+
     def test_a_tail_leaving_the_window_is_refused(self) -> None:
         """A tail past the capture is the same defect one field along."""
         assert "tail leaves the window" in refusal(

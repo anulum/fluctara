@@ -276,7 +276,17 @@ class AmbientPlanWindow(BaseModel):
                 raise ValueError("occurrence tail exceeds what the scene can produce")
             if occurrence.window_end_frame > self.frame_count:
                 raise ValueError("occurrence active span leaves the window")
-            if occurrence.window_start_frame + occurrence.tail_frames > self.frame_count:
+            # The tail is measured from the END of the active span, because that
+            # is where the player's ring-out begins: `armScene` holds the gain at
+            # 1 until the scene boundary and only then runs the fade-out curve,
+            # whose length is the next scene's entry transition. This bounded the
+            # tail from the START of the occurrence until the scheduler was read,
+            # which was strictly the weaker test — the active span sits between
+            # the two reference points, so it let a window declare ring-out that
+            # runs past the frames it holds. A window may only declare what its
+            # own capture contains, so a producer whose capture ends mid-ring-out
+            # declares the part it caught, not the part the plan scheduled.
+            if occurrence.window_end_frame + occurrence.tail_frames > self.frame_count:
                 raise ValueError("occurrence tail leaves the window")
             if previous is not None:
                 if occurrence.window_start_frame < previous.window_start_frame:
