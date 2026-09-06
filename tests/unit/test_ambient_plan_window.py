@@ -10,8 +10,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
+import json
 import math
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -545,3 +548,72 @@ class TestAttestationGate:
         assert reason is not None
         assert "probes not implied by the captured plan" in reason
         assert "binaural@400.0Hz" in reason
+
+
+class TestPublishedSchema:
+    """The published schema is the artefact other languages validate against."""
+
+    SCHEMA = Path(__file__).parents[2] / "schemas/fluctara.ambient-plan-window.v1.schema.json"
+    FIXTURE = Path(__file__).parents[1] / "fixtures/ambient_plan_window_v1.json"
+
+    def validator_factory(self) -> Any:
+        """Return the Draft 2020-12 validator class."""
+        return importlib.import_module("jsonschema").Draft202012Validator
+
+    def test_the_published_schema_matches_the_runtime_model(self) -> None:
+        """A model change without regenerating the schema must fail here.
+
+        Exact equality, not compatibility: the schema is what a TypeScript or
+        Rust consumer reads, and a schema that merely resembles the model is how
+        a consumer starts accepting shapes the model refuses.
+        """
+        schema = json.loads(self.SCHEMA.read_text(encoding="utf-8"))
+        self.validator_factory().check_schema(schema)
+        assert {key: value for key, value in schema.items() if key != "$schema"} == (
+            AmbientPlanWindow.model_json_schema()
+        )
+
+    def test_the_fixture_is_accepted_by_both_the_schema_and_the_model(self) -> None:
+        """The published example must be genuinely publishable."""
+        fixture = json.loads(self.FIXTURE.read_text(encoding="utf-8"))
+        schema = json.loads(self.SCHEMA.read_text(encoding="utf-8"))
+        assert self.validator_factory()(schema).is_valid(fixture["valid"])
+        assert AmbientPlanWindow.model_validate_json(json.dumps(fixture["valid"])).plan_id
+
+    def test_the_invalid_fixture_is_refused_by_both(self) -> None:
+        """A shape the schema rejects must not be reachable through the model."""
+        fixture = json.loads(self.FIXTURE.read_text(encoding="utf-8"))
+        schema = json.loads(self.SCHEMA.read_text(encoding="utf-8"))
+        assert not self.validator_factory()(schema).is_valid(fixture["invalid"])
+        with pytest.raises(ValidationError):
+            AmbientPlanWindow.model_validate_json(json.dumps(fixture["invalid"]))
+
+    def test_schema_validity_is_not_semantic_validity(self) -> None:
+        """Guard the mistake a published schema invites.
+
+        JSON Schema expresses the shape. Every semantic check in this contract —
+        occurrences tiling the window, frames following from milliseconds, a seek
+        agreeing with its first occurrence — lives in the model validator and is
+        invisible to the schema. A consumer that validates only against the
+        schema has checked nothing this contract exists to check, so that gap is
+        asserted here rather than left for someone to discover by trusting it.
+        """
+        fixture = json.loads(self.FIXTURE.read_text(encoding="utf-8"))
+        schema = json.loads(self.SCHEMA.read_text(encoding="utf-8"))
+        incoherent = {**fixture["valid"], "frame_count": fixture["valid"]["frame_count"] + 480}
+        assert self.validator_factory()(schema).is_valid(incoherent)
+        with pytest.raises(ValidationError, match="outlasts its last occurrence"):
+            AmbientPlanWindow.model_validate_json(json.dumps(incoherent))
+
+    def test_wire_bytes_must_be_validated_as_json_not_as_a_parsed_mapping(self) -> None:
+        """Record the strictness a consumer will otherwise hit.
+
+        The contract declares tuples under `strict=True`, matching the existing
+        ambient contracts, so a JSON array parsed into a list is refused by
+        `model_validate` and accepted by `model_validate_json`. Callers must hand
+        it the bytes, which is what the qualification command does.
+        """
+        fixture = json.loads(self.FIXTURE.read_text(encoding="utf-8"))
+        with pytest.raises(ValidationError, match="valid tuple"):
+            AmbientPlanWindow.model_validate(fixture["valid"])
+        assert AmbientPlanWindow.model_validate_json(json.dumps(fixture["valid"]))
