@@ -10,7 +10,9 @@ use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_audio::binaural::BinauralGenerator;
 use fluctara_audio::chaos::{AttractorType, ChaosEngine};
+#[cfg(feature = "native")]
 use fluctara_audio::cymatics::chladni_pattern;
+#[cfg(feature = "native")]
 use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 use fluctara_audio::isochronic::IsochronicGenerator;
 use fluctara_audio::mixer::{CarrierConfig, MixerConfig, MultiCarrierMixer};
@@ -79,6 +81,7 @@ fn bench_mixer_3_carriers_1s(c: &mut Criterion) {
     });
 }
 
+#[cfg(feature = "native")]
 fn bench_generative_inference(c: &mut Criterion) {
     let cfg = GenerativeConfig {
         model_path: "non_existent.onnx".to_string(),
@@ -109,6 +112,7 @@ fn bench_chaos_modulated_1s(c: &mut Criterion) {
     });
 }
 
+#[cfg(feature = "native")]
 fn bench_cymatics_chladni_256(c: &mut Criterion) {
     c.bench_function("cymatics_chladni_256", |b| {
         b.iter(|| chladni_pattern(256, 3, 5, 440.0))
@@ -220,12 +224,24 @@ criterion_group!(
     bench_pink_noise_1s,
     bench_spatial_1s,
     bench_mixer_3_carriers_1s,
-    bench_generative_inference,
     bench_binaural_30min,
     bench_chaos_modulated_1s,
-    bench_cymatics_chladni_256,
     bench_audio_quality_1s_48000,
     bench_environmental_mix_1s_48000,
     bench_soundscape_library_build_1s_48000,
 );
+
+// The generative and cymatics paths live behind the `native` feature. Without it
+// they are absent from the run rather than substituted, so a build configured
+// without native support reports no figure for them instead of a misleading one.
+#[cfg(feature = "native")]
+criterion_group!(
+    native_benches,
+    bench_generative_inference,
+    bench_cymatics_chladni_256,
+);
+
+#[cfg(feature = "native")]
+criterion_main!(benches, native_benches);
+#[cfg(not(feature = "native"))]
 criterion_main!(benches);
