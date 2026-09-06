@@ -807,6 +807,56 @@ pub struct ObservationInterval {
     pub frame_count: usize,
 }
 
+/// Measures a bounded interval can carry whatever its length, because none of
+/// them assumes a period.
+///
+/// A transition is refused a spectrum, and that must not leave it with nothing
+/// to say. Peaks bound headroom; the largest per-sample step finds a
+/// discontinuity, which is what a mis-scheduled crossfade sounds like; and the
+/// step the reconstruction adds beyond the reference's own says whether the
+/// decomposition introduced one. All three are exact on any interval.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LocalSignalChecks {
+    pub peak_abs_carrier: f64,
+    pub peak_abs_reconstructed: f64,
+    pub max_sample_step_carrier: f64,
+    pub max_sample_step_reconstructed: f64,
+    /// How much larger the reconstruction's largest step is than the reference's.
+    /// Positive means the reconstruction is less smooth than what it reproduces.
+    pub excess_step: f64,
+}
+
+/// Exact, period-free measures over one interval of one channel set.
+fn local_signal_checks(
+    carrier: &[Vec<f32>],
+    reconstructed: &[Vec<f32>],
+    channels: &[usize],
+) -> LocalSignalChecks {
+    let peak = |samples: &[Vec<f32>]| -> f64 {
+        channels
+            .iter()
+            .flat_map(|&channel| samples[channel].iter())
+            .map(|&sample| f64::from(sample).abs())
+            .fold(0.0, f64::max)
+    };
+    let max_step = |samples: &[Vec<f32>]| -> f64 {
+        channels
+            .iter()
+            .flat_map(|&channel| samples[channel].windows(2))
+            .map(|pair| (f64::from(pair[1]) - f64::from(pair[0])).abs())
+            .fold(0.0, f64::max)
+    };
+    let carrier_step = max_step(carrier);
+    let reconstructed_step = max_step(reconstructed);
+    LocalSignalChecks {
+        peak_abs_carrier: peak(carrier),
+        peak_abs_reconstructed: peak(reconstructed),
+        max_sample_step_carrier: carrier_step,
+        max_sample_step_reconstructed: reconstructed_step,
+        excess_step: reconstructed_step - carrier_step,
+    }
+}
+
 /// What a bounded interval supports, and — explicitly — what it does not.
 ///
 /// `observe_probe` scales its own frequency tolerance by the length of what it
@@ -830,6 +880,9 @@ pub struct LocalProbeObservation {
     /// Frames needed for `MIN_OBSERVED_CYCLES` of that cycle and to resolve the
     /// declared spectral half-width.
     pub required_frames: usize,
+    /// Exact measures that hold at any length, so a refused interval still
+    /// reports something true.
+    pub local: LocalSignalChecks,
     /// Present only when the interval is long enough to have earned it.
     pub spectral: Option<ProbeObservation>,
 }
@@ -952,6 +1005,7 @@ pub fn observe_probe_interval(
         reconstruction_max_abs_error,
         cycle_hz,
         required_frames,
+        local: local_signal_checks(&carrier_slice, &reconstructed_slice, &probe.channels),
         spectral,
     })
 }
@@ -1408,6 +1462,54 @@ mod tests {
         )
         .expect("interval fits the capture");
         assert!(over.reconstruction_max_abs_error > 0.5);
+    }
+
+    #[test]
+    fn a_refused_interval_still_reports_exact_local_checks() {
+        // The point of the local checks: a transition gets no spectrum and must
+        // not therefore be silent about what it can measure.
+        let capture = interval_capture(96_000);
+        let probe = binaural_config(96_000).probes[0].clone();
+        let observed = observe_probe_interval(
+            &probe,
+            &capture.carrier,
+            &capture.reconstructed,
+            &capture.bed,
+            48_000,
+            &interval("transition", 47_000, 4_800),
+        )
+        .expect("interval fits the capture");
+        assert!(observed.spectral.is_none());
+        assert!((observed.local.peak_abs_carrier - 0.3).abs() < 0.01);
+        assert_eq!(
+            observed.local.peak_abs_carrier,
+            observed.local.peak_abs_reconstructed
+        );
+        // An exact reproduction adds no discontinuity of its own.
+        assert_eq!(observed.local.excess_step, 0.0);
+        assert!(observed.local.max_sample_step_carrier > 0.0);
+    }
+
+    #[test]
+    fn a_discontinuity_the_reference_does_not_have_shows_as_excess_step() {
+        // A click at a crossfade is exactly this shape: the reproduction jumps
+        // where the reference does not.
+        let mut capture = interval_capture(96_000);
+        capture.reconstructed[0][47_500] = 0.9;
+        let probe = binaural_config(96_000).probes[0].clone();
+        let observed = observe_probe_interval(
+            &probe,
+            &capture.carrier,
+            &capture.reconstructed,
+            &capture.bed,
+            48_000,
+            &interval("clicked", 47_000, 4_800),
+        )
+        .expect("interval fits the capture");
+        assert!(observed.local.excess_step > 0.5);
+        assert!(observed.local.peak_abs_reconstructed > observed.local.peak_abs_carrier);
+        // The sample-wise error sees it too; the two agree rather than compete.
+        assert!(observed.reconstruction_max_abs_error > 0.5);
     }
 
     #[test]

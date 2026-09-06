@@ -25,6 +25,14 @@ from fluctara.contracts.ambient_local_observation import (
     ObservationInterval,
 )
 
+LOCAL = {
+    "peak_abs_carrier": 0.3,
+    "peak_abs_reconstructed": 0.3,
+    "max_sample_step_carrier": 0.04,
+    "max_sample_step_reconstructed": 0.04,
+    "excess_step": 0.0,
+}
+
 SPECTRAL = {
     "probe_id": "alpha",
     "passed": True,
@@ -44,6 +52,7 @@ def observation(**overrides: Any) -> LocalProbeObservation:
         "reconstruction_max_abs_error": 1e-9,
         "cycle_hz": 10.0,
         "required_frames": 48_000,
+        "local": LOCAL,
         "spectral": SPECTRAL,
     }
     fields.update(overrides)
@@ -81,12 +90,28 @@ class TestObservation:
         """The earned case is accepted and says so."""
         assert observation().carries_spectral_evidence is True
 
-    def test_a_short_interval_withholds_it(self) -> None:
-        """The refusal is the normal outcome around a transition."""
+    def test_a_short_interval_withholds_it_but_still_measures(self) -> None:
+        """The refusal is the normal outcome around a transition.
+
+        What matters is that the refused interval is not left silent: the
+        sample-wise error and the exact local checks need no cycles and are
+        carried regardless.
+        """
         withheld = observation(label="transition", frame_count=4_800, spectral=None)
         assert withheld.carries_spectral_evidence is False
-        # The sample-wise error needs no cycles, so it is still carried.
         assert withheld.reconstruction_max_abs_error == 1e-9
+        assert withheld.local.peak_abs_carrier == 0.3
+        assert withheld.local.excess_step == 0.0
+
+    def test_a_reconstruction_that_adds_a_discontinuity_is_visible_locally(self) -> None:
+        """A click at a crossfade is a step the reference does not have."""
+        clicked = observation(
+            label="clicked",
+            frame_count=4_800,
+            spectral=None,
+            local={**LOCAL, "max_sample_step_reconstructed": 0.9, "excess_step": 0.86},
+        )
+        assert clicked.local.excess_step > 0.5
 
     def test_a_spectral_claim_on_too_short_an_interval_is_refused(self) -> None:
         """This is the fabrication the whole contract exists to prevent.

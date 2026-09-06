@@ -49,6 +49,9 @@
           "title": "Required Frames",
           "type": "integer"
         },
+        "local": {
+          "$ref": "#/$defs/LocalSignalChecks"
+        },
         "spectral": {
           "anyOf": [
             {
@@ -67,9 +70,49 @@
         "start_frame",
         "frame_count",
         "reconstruction_max_abs_error",
-        "required_frames"
+        "required_frames",
+        "local"
       ],
       "title": "LocalProbeObservation",
+      "type": "object"
+    },
+    "LocalSignalChecks": {
+      "additionalProperties": false,
+      "description": "Measures that hold at any interval length, because none assumes a period.\n\nA transition is refused a spectrum, and that must not leave it with nothing\nto say. Peaks bound headroom; the largest per-sample step finds a\ndiscontinuity, which is what a mis-scheduled crossfade sounds like; and\n`excess_step` says whether the reconstruction introduced one the reference\ndoes not have.",
+      "properties": {
+        "peak_abs_carrier": {
+          "minimum": 0,
+          "title": "Peak Abs Carrier",
+          "type": "number"
+        },
+        "peak_abs_reconstructed": {
+          "minimum": 0,
+          "title": "Peak Abs Reconstructed",
+          "type": "number"
+        },
+        "max_sample_step_carrier": {
+          "minimum": 0,
+          "title": "Max Sample Step Carrier",
+          "type": "number"
+        },
+        "max_sample_step_reconstructed": {
+          "minimum": 0,
+          "title": "Max Sample Step Reconstructed",
+          "type": "number"
+        },
+        "excess_step": {
+          "title": "Excess Step",
+          "type": "number"
+        }
+      },
+      "required": [
+        "peak_abs_carrier",
+        "peak_abs_reconstructed",
+        "max_sample_step_carrier",
+        "max_sample_step_reconstructed",
+        "excess_step"
+      ],
+      "title": "LocalSignalChecks",
       "type": "object"
     },
     "ProbeObservation": {

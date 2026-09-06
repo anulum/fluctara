@@ -65,6 +65,25 @@ class ProbeObservation(BaseModel):
     required_spectral_margin_db: float
 
 
+class LocalSignalChecks(BaseModel):
+    """Measures that hold at any interval length, because none assumes a period.
+
+    A transition is refused a spectrum, and that must not leave it with nothing
+    to say. Peaks bound headroom; the largest per-sample step finds a
+    discontinuity, which is what a mis-scheduled crossfade sounds like; and
+    `excess_step` says whether the reconstruction introduced one the reference
+    does not have.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    peak_abs_carrier: float = Field(ge=0)
+    peak_abs_reconstructed: float = Field(ge=0)
+    max_sample_step_carrier: float = Field(ge=0)
+    max_sample_step_reconstructed: float = Field(ge=0)
+    #: Positive means the reconstruction is less smooth than what it reproduces.
+    excess_step: float
+
+
 class LocalProbeObservation(BaseModel):
     """What one probe observed over one bounded interval."""
 
@@ -79,6 +98,9 @@ class LocalProbeObservation(BaseModel):
     cycle_hz: float | None = None
     #: Frames the interval would have needed to carry the spectral estimate.
     required_frames: int = Field(ge=1)
+    #: Exact measures that hold at any length, so a refused interval still
+    #: reports something true.
+    local: LocalSignalChecks
     #: Absent when the interval was too short to have earned it.
     spectral: ProbeObservation | None = None
 
