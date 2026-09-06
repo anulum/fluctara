@@ -1,0 +1,479 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Server-side bed admission against the carrier's own headroom
+"""Decide a bed's level from the declared carrier, never from a client's claim.
+
+The application already reaches this verdict in ``headroom.ts``, and the mix it
+schedules is the one that verdict describes. That is enough for an honest client
+and nothing for any other: the peak ceiling is a property of the audio, so it has
+to hold whatever code asked for the bytes.
+
+This module is the same policy on the side that hands out the audio. It reads the
+carrier the request declares, derives the worst case that schedule can reach, and
+answers with the level a bed may occupy underneath it — clamping where the ask is
+merely too loud and refusing where no bed fits at all. It never lowers the
+carrier to make a bed fit; the carrier is the session and the bed is the guest.
+
+Exactness. Every scheduled gain is a curve *table* that Web Audio interpolates
+linearly, so the summed envelope is piecewise linear and its maximum can only sit
+on a table knot. Evaluating the sum at the union of all knots is therefore exact
+for the schedule rather than a sampling of it.
+
+Agreement with the client. Both sides run the same arithmetic on IEEE-754
+doubles, so they agree except possibly in the last unit in the last place of a
+transcendental. That cannot turn an admission into a refusal: the client sends
+the level its *plan* asks for, not the level it concluded it may have, and a
+ceiling a hair lower here comes back as a slightly deeper clamp rather than a
+rejection. The client applies the number this returns.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Literal
+
+import numpy as np
+
+from fluctara.contracts.ambient_playback import MIN_BED_GAIN_DB, AmbientCarrier, CarrierScene
+from fluctara.contracts.ambient_scene import TransitionCurve, scene_peak
+
+#: The curves a boundary can actually schedule.
+#:
+#: "hold" is absent by construction rather than by omission: :func:`audible_curve`
+#: substitutes the linear pair for it before any curve is evaluated, so a shape
+#: reading a held boundary would be unreachable code pretending to be a case.
+AudibleCurve = Literal["linear", "logarithmic", "raised-cosine"]
+
+#: Ceiling for the summed peak of carrier and bed, in dBFS.
+#:
+#: Named in dBTP by AUD-009, but ``qualify_ambient_interval`` compares a *sample*
+#: peak against it and so does this module. Neither models inter-sample peaks,
+#: and neither claims to.
+PEAK_SUM_CEILING_DBFS = -1.0
+
+#: :data:`PEAK_SUM_CEILING_DBFS` as a linear amplitude.
+PEAK_SUM_CEILING_LINEAR = 10 ** (PEAK_SUM_CEILING_DBFS / 20)
+
+#: Upper bound on a bed chunk's sample peak, per full-scale float32.
+#:
+#: The catalogue declares no peak for a source and the chunk render path gates
+#: repetition, adjacent delta and safety flags but *not* amplitude. Full scale is
+#: the only bound the wire contract guarantees, so a worst case may not assume
+#: better.
+BED_SAMPLE_PEAK_BOUND = 1.0
+
+#: Shortest fade a scene boundary may schedule, in seconds. Mirrors ``MIN_FADE_S``
+#: in the application's ``crossfade.ts``; anything reconstructing the scheduled
+#: envelope has to apply the same floor to agree with it.
+MIN_FADE_S = 0.02
+
+#: Steps in a scheduled fade curve table, mirroring ``fadeCurveTable``'s default.
+FADE_TABLE_STEPS = 64
+
+#: Floor of the logarithmic fade, in decibels, below which it reads as silence.
+#:
+#: Part of the curve's definition rather than a guard: the mapping
+#: ``(dB - FLOOR) / -FLOOR`` is negative for anything quieter, and a negative gain
+#: inverts polarity instead of fading. No table step reaches it at 64 steps — the
+#: finest is 1/64, about -36 dB — but the floor is what keeps that true if the
+#: step count ever rises.
+LOGARITHMIC_FADE_FLOOR_DB = -40.0
+
+#: Scene bodies a bed may play under.
+#:
+#: Binaural and isochronic are the named starting scope. Solfeggio joins them
+#: because the engine has no pure-tone route and renders it as a binaural pair,
+#: so it already is one of the two. Noise has no oscillator rates at all, and
+#: carrying a neighbouring scene's rates through it would be a claim about
+#: frequencies that are not sounding.
+BED_QUALIFIABLE_TYPES = ("binaural", "isochronic", "solfeggio")
+
+
+def _clamp01(value: float) -> float:
+    """Clamp a fade ratio to [0, 1].
+
+    The application's ``clamp01`` also maps non-finite input to a full fade. Every
+    ratio here is ``step / FADE_TABLE_STEPS`` over a bounded integer range, so
+    there is no non-finite input to map and no branch is carried for one.
+    """
+    if value <= 0:
+        return 0.0
+    if value >= 1:
+        return 1.0
+    return value
+
+
+def _fade_gain(curve: AudibleCurve, progress: float) -> float:
+    """Return the incoming gain for a curve at ``progress``."""
+    ratio = _clamp01(progress)
+    if curve == "linear":
+        return ratio
+    if curve == "logarithmic":
+        # 20·log10(p) mapped into [0, 1] against the floor below.
+        if ratio == 0:
+            return 0.0
+        decibels = 20 * math.log10(ratio)
+        if decibels <= LOGARITHMIC_FADE_FLOOR_DB:
+            return 0.0
+        return (decibels - LOGARITHMIC_FADE_FLOOR_DB) / -LOGARITHMIC_FADE_FLOOR_DB
+    return math.sin((math.pi * ratio) / 2)
+
+
+def _complementary_fade_gain(curve: AudibleCurve, progress: float) -> float:
+    """Return the outgoing gain that complements :func:`_fade_gain` for a curve."""
+    ratio = _clamp01(progress)
+    if curve == "linear":
+        return 1 - ratio
+    if curve == "logarithmic":
+        return _fade_gain("logarithmic", 1 - ratio)
+    return math.cos((math.pi * ratio) / 2)
+
+
+def _fade_curve_table(curve: AudibleCurve, *, outgoing: bool) -> list[float]:
+    """Sample a fade curve into ``FADE_TABLE_STEPS + 1`` gains across p ∈ [0, 1].
+
+    Each entry is rounded to float32, because the table is what is handed to Web
+    Audio's ``setValueCurveAtTime`` and that takes a ``Float32Array``. The
+    scheduled envelope therefore *is* single precision, and computing it in
+    double here would model an envelope the browser never plays. Left in double,
+    this module disagreed with the client by around 1e-8 on a summed peak —
+    small, but a hundred million times the last-place difference the two are
+    otherwise entitled to, and enough to move which instant is reported as the
+    worst case. The interpolation between entries stays in double, as reading a
+    ``Float32Array`` element in JavaScript promotes it.
+    """
+    side = _complementary_fade_gain if outgoing else _fade_gain
+    return [
+        float(np.float32(side(curve, step / FADE_TABLE_STEPS)))
+        for step in range(FADE_TABLE_STEPS + 1)
+    ]
+
+
+def audible_curve(curve: TransitionCurve) -> AudibleCurve:
+    """Map a requested curve to the one a boundary actually schedules.
+
+    "hold" means "do not fade in", which is honest at a session's start but at a
+    boundary between two running scenes it is a step, and a step clicks. Boundary
+    scheduling therefore substitutes the linear pair.
+
+    Parameters
+    ----------
+    curve:
+        The curve the scene was authored with.
+
+    Returns
+    -------
+    AudibleCurve
+        The curve the boundary schedules.
+    """
+    return "linear" if curve == "hold" else curve
+
+
+@dataclass(frozen=True)
+class _Occurrence:
+    """One scheduled occurrence of a scene, mirroring what ``armScene`` schedules."""
+
+    peak: float
+    start_s: float
+    boundary_s: float
+    stop_at_s: float
+    fade_in_s: float
+    fade_out_s: float
+    fade_in: tuple[float, ...]
+    fade_out: tuple[float, ...] | None
+
+
+def _table_at(table: tuple[float, ...], progress: float) -> float:
+    """Read a fade table at a fractional progress, as Web Audio interpolates it."""
+    steps = len(table) - 1
+    position = min(steps, max(0.0, progress * steps))
+    lower = math.floor(position)
+    upper = min(steps, lower + 1)
+    return table[lower] + (table[upper] - table[lower]) * (position - lower)
+
+
+def _gain_at(occurrence: _Occurrence, moment: float) -> float:
+    """Return the gain of one occurrence at ``moment``.
+
+    ``armScene`` writes three phases: the fade-in curve, a hold at 1 until the
+    scene's boundary, then either the fade-out curve or a step to 0. They abut
+    exactly whenever the entry transition fits inside the scene, which the
+    contract enforces — but the 20 ms fade floor can still stretch a fade past a
+    shorter scene, so where phases overlap this takes the larger. Overstating a
+    gain can only refuse a bed that would have fitted; understating one would
+    admit a bed that does not, and only the second is a safety failure.
+    """
+    if moment < occurrence.start_s or moment > occurrence.stop_at_s:
+        return 0.0
+    gain = 0.0
+    if moment <= occurrence.start_s + occurrence.fade_in_s:
+        gain = _table_at(occurrence.fade_in, (moment - occurrence.start_s) / occurrence.fade_in_s)
+    if occurrence.start_s + occurrence.fade_in_s <= moment <= occurrence.boundary_s:
+        gain = max(gain, 1.0)
+    if occurrence.fade_out is not None and moment >= occurrence.boundary_s:
+        gain = max(
+            gain,
+            _table_at(
+                occurrence.fade_out, (moment - occurrence.boundary_s) / occurrence.fade_out_s
+            ),
+        )
+    return gain
+
+
+def _cycle_occurrences(carrier: AmbientCarrier, cycle_start_s: float) -> list[_Occurrence]:
+    """Build the occurrences one cycle of the carrier schedules, at ``cycle_start_s``."""
+    occurrences: list[_Occurrence] = []
+    offset_ms = 0
+    scenes: list[CarrierScene] = carrier.scenes
+    for index, scene in enumerate(scenes):
+        start_s = cycle_start_s + offset_ms / 1_000
+        offset_ms += scene.duration_ms
+        boundary_s = start_s + scene.duration_ms / 1_000
+        has_next = index + 1 < len(scenes) or carrier.loop
+        following = scenes[(index + 1) % len(scenes)]
+        fade_in_s = max(MIN_FADE_S, scene.transition_in_ms / 1_000)
+        fade_out_s = max(MIN_FADE_S, following.transition_in_ms / 1_000)
+        occurrences.append(
+            _Occurrence(
+                peak=scene_peak(scene.body),
+                start_s=start_s,
+                boundary_s=boundary_s,
+                stop_at_s=boundary_s + fade_out_s if has_next else boundary_s,
+                fade_in_s=fade_in_s,
+                fade_out_s=fade_out_s,
+                fade_in=tuple(
+                    _fade_curve_table(audible_curve(scene.transition_curve), outgoing=False)
+                ),
+                fade_out=(
+                    tuple(
+                        _fade_curve_table(audible_curve(following.transition_curve), outgoing=True)
+                    )
+                    if has_next
+                    else None
+                ),
+            )
+        )
+    return occurrences
+
+
+@dataclass(frozen=True)
+class CarrierPeak:
+    """Where the carrier's own peak lands, and what is overlapping when it does."""
+
+    #: Worst-case summed sample peak of the carrier alone, per channel.
+    linear: float
+    #: Earliest offset from the session's audio start at which that peak occurs.
+    #: Several knots can reach the same maximum; the first is reported.
+    at_seconds: float
+    #: How many scene occurrences are audible at that instant.
+    overlapping_scenes: int
+
+
+def carrier_worst_case_peak(carrier: AmbientCarrier) -> CarrierPeak:
+    """Return the worst-case summed sample peak of the carrier, over its whole schedule.
+
+    A looping carrier is walked for three cycles so the wrap from the last scene
+    into the next cycle's first is surrounded on both sides. Every instant
+    evaluated is one a real session actually schedules, so the maximum is the
+    true one rather than an inflated one.
+
+    Parameters
+    ----------
+    carrier:
+        The declared carrier schedule.
+
+    Returns
+    -------
+    CarrierPeak
+        The peak, when it occurs, and how many scenes are sounding then.
+    """
+    passes = 3 if carrier.loop else 1
+    cycle_s = sum(scene.duration_ms for scene in carrier.scenes) / 1_000
+    occurrences: list[_Occurrence] = []
+    for cycle in range(passes):
+        occurrences.extend(_cycle_occurrences(carrier, cycle * cycle_s))
+    knots: set[float] = set()
+    for occurrence in occurrences:
+        in_steps = len(occurrence.fade_in) - 1
+        for step in range(in_steps + 1):
+            knots.add(occurrence.start_s + (step / in_steps) * occurrence.fade_in_s)
+        knots.add(occurrence.boundary_s)
+        if occurrence.fade_out is not None:
+            out_steps = len(occurrence.fade_out) - 1
+            for step in range(out_steps + 1):
+                knots.add(occurrence.boundary_s + (step / out_steps) * occurrence.fade_out_s)
+    linear = 0.0
+    at_seconds = 0.0
+    overlapping_scenes = 0
+    # Sorted so a tie is resolved by the earliest instant rather than by set
+    # iteration order, which would make the reported location implementation-defined.
+    for moment in sorted(knots):
+        total = 0.0
+        overlapping = 0
+        for occurrence in occurrences:
+            gain = _gain_at(occurrence, moment)
+            if gain > 0:
+                overlapping += 1
+            total += occurrence.peak * gain
+        if total > linear:
+            linear = total
+            at_seconds = moment
+            overlapping_scenes = overlapping
+    return CarrierPeak(linear=linear, at_seconds=at_seconds, overlapping_scenes=overlapping_scenes)
+
+
+def unqualifiable_scenes(carrier: AmbientCarrier) -> tuple[int, ...]:
+    """Return the indices of scenes no bed can be qualified under.
+
+    Indices rather than the identifiers the application uses: a chunk request
+    declares a schedule, not a named plan, and a refusal that echoed client-chosen
+    labels would be putting caller-supplied text into a server verdict.
+
+    Parameters
+    ----------
+    carrier:
+        The declared carrier schedule.
+
+    Returns
+    -------
+    tuple of int
+        Positions in ``carrier.scenes`` whose body has no probe.
+    """
+    return tuple(
+        index
+        for index, scene in enumerate(carrier.scenes)
+        if scene.body.type not in BED_QUALIFIABLE_TYPES
+    )
+
+
+def bed_headroom_linear(carrier: AmbientCarrier) -> float:
+    """Return the linear amplitude a bed may occupy under this carrier.
+
+    The master gain scales carrier and bed alike — the bed joins at the master,
+    upstream of the route — and is bounded to [0, 1], so this ratio is the same at
+    every volume and the worst case is unity.
+
+    Parameters
+    ----------
+    carrier:
+        The declared carrier schedule.
+
+    Returns
+    -------
+    float
+        Amplitude left under the ceiling, which may be zero or negative.
+    """
+    return PEAK_SUM_CEILING_LINEAR - carrier_worst_case_peak(carrier).linear
+
+
+def max_admissible_bed_gain_db(carrier: AmbientCarrier) -> float | None:
+    """Return the loudest bed level this carrier admits, or ``None`` when it admits none.
+
+    ``None`` means the carrier alone already reaches the ceiling, so no
+    attenuation however deep would fit a bed underneath it.
+
+    Parameters
+    ----------
+    carrier:
+        The declared carrier schedule.
+
+    Returns
+    -------
+    float or None
+        Ceiling in decibels, or ``None`` when no bed fits.
+    """
+    headroom = bed_headroom_linear(carrier)
+    if headroom <= 0:
+        return None
+    return 20 * math.log10(headroom / BED_SAMPLE_PEAK_BOUND)
+
+
+@dataclass(frozen=True)
+class BedAdmission:
+    """What the peak policy decided about one request's bed."""
+
+    #: ``admitted`` served at the requested level, ``clamped`` served quieter,
+    #: ``refused`` served no bed at all.
+    outcome: Literal["admitted", "clamped", "refused"]
+    #: Level the bed may play at, or ``None`` when it is refused.
+    gain_db: float | None
+    #: Stable code for a refusal or a clamp; empty when admitted as asked.
+    reason_code: str
+    #: Worst-case summed sample peak of the carrier alone.
+    carrier_peak_linear: float
+    #: Amplitude left under the ceiling for a bed.
+    headroom_linear: float
+
+
+def admit_bed(
+    carrier: AmbientCarrier,
+    requested_gain_db: float,
+    min_gain_db: float = MIN_BED_GAIN_DB,
+) -> BedAdmission:
+    """Decide whether this carrier leaves room for the requested bed.
+
+    Clamping is preferred to refusing: a bed that is merely too loud becomes a
+    quieter bed rather than silence. Refusal is for the cases where no bed can
+    play — a scene type with no probe to qualify against, the carrier reaching the
+    ceiling on its own, and headroom so thin that the admissible level falls below
+    the quietest the configuration language can express.
+
+    Reasons are stable codes, not prose. The application renders the sentence a
+    listener sees, and it has the plan to name scenes from; a server that returned
+    text here would be inventing a second, divergent wording of the same verdict.
+
+    Parameters
+    ----------
+    carrier:
+        The declared carrier schedule.
+    requested_gain_db:
+        Level the plan asks for, in decibels of attenuation.
+    min_gain_db:
+        Quietest level the configuration language can express.
+
+    Returns
+    -------
+    BedAdmission
+        The verdict, the level to play at, and the figures it was derived from.
+    """
+    peak = carrier_worst_case_peak(carrier)
+    headroom_linear = PEAK_SUM_CEILING_LINEAR - peak.linear
+    # Scope before level: a bed under a carrier that cannot be qualified is
+    # refused however much headroom is going spare.
+    if unqualifiable_scenes(carrier):
+        return BedAdmission(
+            outcome="refused",
+            gain_db=None,
+            reason_code="ambient_bed_scene_unqualifiable",
+            carrier_peak_linear=peak.linear,
+            headroom_linear=headroom_linear,
+        )
+    ceiling = max_admissible_bed_gain_db(carrier)
+    if ceiling is None or ceiling < min_gain_db:
+        return BedAdmission(
+            outcome="refused",
+            gain_db=None,
+            reason_code="ambient_bed_no_headroom",
+            carrier_peak_linear=peak.linear,
+            headroom_linear=headroom_linear,
+        )
+    if requested_gain_db <= ceiling:
+        return BedAdmission(
+            outcome="admitted",
+            gain_db=requested_gain_db,
+            reason_code="",
+            carrier_peak_linear=peak.linear,
+            headroom_linear=headroom_linear,
+        )
+    return BedAdmission(
+        outcome="clamped",
+        gain_db=ceiling,
+        reason_code="ambient_bed_clamped",
+        carrier_peak_linear=peak.linear,
+        headroom_linear=headroom_linear,
+    )

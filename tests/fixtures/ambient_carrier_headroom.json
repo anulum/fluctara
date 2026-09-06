@@ -1,0 +1,429 @@
+{
+  "cases": [
+    {
+      "name": "single scene, no boundary",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 60000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.3
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -12,
+      "expected": {
+        "carrier_peak_linear": 0.3,
+        "carrier_peak_at_seconds": 2,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -4.564563143231113,
+        "outcome": "admitted",
+        "gain_db": -12
+      }
+    },
+    {
+      "name": "two scenes, raised-cosine boundary",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 30000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.4
+            }
+          },
+          {
+            "duration_ms": 30000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "isochronic",
+              "carrier_hz": 300,
+              "pulse_hz": 8,
+              "amplitude": 0.4,
+              "duty_cycle": 0.5
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -18,
+      "expected": {
+        "carrier_peak_linear": 0.5656854152679444,
+        "carrier_peak_at_seconds": 31,
+        "overlapping_scenes": 2,
+        "max_admissible_bed_gain_db": -9.747231855873743,
+        "outcome": "admitted",
+        "gain_db": -18
+      }
+    },
+    {
+      "name": "two scenes, linear boundary sums higher",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 30000,
+            "transition_in_ms": 2000,
+            "transition_curve": "linear",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.4
+            }
+          },
+          {
+            "duration_ms": 30000,
+            "transition_in_ms": 2000,
+            "transition_curve": "linear",
+            "body": {
+              "type": "solfeggio",
+              "frequency_hz": 528,
+              "amplitude": 0.4
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -18,
+      "expected": {
+        "carrier_peak_linear": 0.4,
+        "carrier_peak_at_seconds": 2,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -6.173932145015531,
+        "outcome": "admitted",
+        "gain_db": -18
+      }
+    },
+    {
+      "name": "logarithmic boundary",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 20000,
+            "transition_in_ms": 3000,
+            "transition_curve": "logarithmic",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.35
+            }
+          },
+          {
+            "duration_ms": 20000,
+            "transition_in_ms": 3000,
+            "transition_curve": "logarithmic",
+            "body": {
+              "type": "isochronic",
+              "carrier_hz": 300,
+              "pulse_hz": 8,
+              "amplitude": 0.35,
+              "duty_cycle": 0.5
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -20,
+      "expected": {
+        "carrier_peak_linear": 0.5946394860744476,
+        "carrier_peak_at_seconds": 21.5,
+        "overlapping_scenes": 2,
+        "max_admissible_bed_gain_db": -10.556241700667604,
+        "outcome": "admitted",
+        "gain_db": -20
+      }
+    },
+    {
+      "name": "hold becomes linear at a boundary",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 15000,
+            "transition_in_ms": 1000,
+            "transition_curve": "hold",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.3
+            }
+          },
+          {
+            "duration_ms": 15000,
+            "transition_in_ms": 1000,
+            "transition_curve": "hold",
+            "body": {
+              "type": "solfeggio",
+              "frequency_hz": 528,
+              "amplitude": 0.3
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -15,
+      "expected": {
+        "carrier_peak_linear": 0.3,
+        "carrier_peak_at_seconds": 1,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -4.564563143231113,
+        "outcome": "admitted",
+        "gain_db": -15
+      }
+    },
+    {
+      "name": "looping wraps last into first",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 10000,
+            "transition_in_ms": 2500,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.45
+            }
+          },
+          {
+            "duration_ms": 10000,
+            "transition_in_ms": 2500,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "isochronic",
+              "carrier_hz": 300,
+              "pulse_hz": 8,
+              "amplitude": 0.45,
+              "duty_cycle": 0.5
+            }
+          }
+        ],
+        "loop": true
+      },
+      "requested_gain_db": -14,
+      "expected": {
+        "carrier_peak_linear": 0.6363960921764374,
+        "carrier_peak_at_seconds": 11.25,
+        "overlapping_scenes": 2,
+        "max_admissible_bed_gain_db": -11.874142081410541,
+        "outcome": "admitted",
+        "gain_db": -14
+      }
+    },
+    {
+      "name": "minimum fade floor stretches past a short scene",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 10,
+            "transition_in_ms": 0,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.4
+            }
+          },
+          {
+            "duration_ms": 10,
+            "transition_in_ms": 0,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "isochronic",
+              "carrier_hz": 300,
+              "pulse_hz": 8,
+              "amplitude": 0.4,
+              "duty_cycle": 0.5
+            }
+          }
+        ],
+        "loop": true
+      },
+      "requested_gain_db": -20,
+      "expected": {
+        "carrier_peak_linear": 0.8000000000000003,
+        "carrier_peak_at_seconds": 0.03,
+        "overlapping_scenes": 3,
+        "max_admissible_bed_gain_db": -20.795253238971775,
+        "outcome": "clamped",
+        "gain_db": -20.795253238971775
+      }
+    },
+    {
+      "name": "three overlapping scenes",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 3000,
+            "transition_in_ms": 2500,
+            "transition_curve": "linear",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.3
+            }
+          },
+          {
+            "duration_ms": 3000,
+            "transition_in_ms": 2500,
+            "transition_curve": "linear",
+            "body": {
+              "type": "isochronic",
+              "carrier_hz": 300,
+              "pulse_hz": 8,
+              "amplitude": 0.3,
+              "duty_cycle": 0.5
+            }
+          },
+          {
+            "duration_ms": 3000,
+            "transition_in_ms": 2500,
+            "transition_curve": "linear",
+            "body": {
+              "type": "solfeggio",
+              "frequency_hz": 528,
+              "amplitude": 0.3
+            }
+          }
+        ],
+        "loop": true
+      },
+      "requested_gain_db": -25,
+      "expected": {
+        "carrier_peak_linear": 0.3,
+        "carrier_peak_at_seconds": 2.5,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -4.564563143231113,
+        "outcome": "admitted",
+        "gain_db": -25
+      }
+    },
+    {
+      "name": "carrier at the ceiling admits no bed",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 60000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.95
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -30,
+      "expected": {
+        "carrier_peak_linear": 0.95,
+        "carrier_peak_at_seconds": 2,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": null,
+        "outcome": "refused",
+        "gain_db": null
+      }
+    },
+    {
+      "name": "headroom thinner than the quietest expressible level",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 60000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.8912
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -40,
+      "expected": {
+        "carrier_peak_linear": 0.8912,
+        "carrier_peak_at_seconds": 2,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -85.85913941235889,
+        "outcome": "refused",
+        "gain_db": null
+      }
+    },
+    {
+      "name": "noise scene has no probe",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 60000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "noise",
+              "color": "pink",
+              "amplitude": 0.2
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -20,
+      "expected": {
+        "carrier_peak_linear": 0.2,
+        "carrier_peak_at_seconds": 2,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -3.207285325649934,
+        "outcome": "refused",
+        "gain_db": null
+      }
+    },
+    {
+      "name": "request louder than the ceiling is clamped",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 60000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.7
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -3,
+      "expected": {
+        "carrier_peak_linear": 0.7,
+        "carrier_peak_at_seconds": 2,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -14.367928516918557,
+        "outcome": "clamped",
+        "gain_db": -14.367928516918557
+      }
+    }
+  ]
+}

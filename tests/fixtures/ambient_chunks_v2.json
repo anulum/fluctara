@@ -1,0 +1,58 @@
+{
+  "valid": {
+    "schema_version": "fluctara.ambient-chunk-request.v2",
+    "source_id": "procedural-gentle-rain",
+    "source_version": "1.0.0",
+    "sample_rate_hz": 48000,
+    "start_frame": 0,
+    "frame_count": 96000,
+    "request_id": "source-preview-1",
+    "playback_epoch": 1,
+    "selection_revision": 2,
+    "bed_gain_db": -18.0,
+    "carrier": {
+      "loop": false,
+      "scenes": [
+        {
+          "duration_ms": 60000,
+          "transition_in_ms": 2000,
+          "transition_curve": "raised-cosine",
+          "body": {
+            "type": "binaural",
+            "carrier_hz": 200.0,
+            "beat_hz": 10.0,
+            "amplitude": 0.3
+          }
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "schema_version": "fluctara.ambient-chunk-request.v2",
+    "source_id": "procedural-gentle-rain",
+    "source_version": "1.0.0",
+    "sample_rate_hz": 48000,
+    "start_frame": 0,
+    "frame_count": 96000,
+    "request_id": "source-preview-1",
+    "playback_epoch": 1,
+    "selection_revision": 2,
+    "bed_gain_db": 6.0,
+    "carrier": {
+      "loop": false,
+      "scenes": [
+        {
+          "duration_ms": 60000,
+          "transition_in_ms": 2000,
+          "transition_curve": "raised-cosine",
+          "body": {
+            "type": "binaural",
+            "carrier_hz": 200.0,
+            "beat_hz": 10.0,
+            "amplitude": 0.3
+          }
+        }
+      ]
+    }
+  }
+}

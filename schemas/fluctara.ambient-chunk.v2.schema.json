@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sample_rate_hz": {
+            "const": 44100
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "frame_count": {
+            "maximum": 88200
+          }
+        }
+      }
+    }
+  ],
+  "description": "A chunk header that also carries the level the bed is admitted at.\n\nThe v1 fields are restated rather than inherited. Narrowing the version\nliteral in a subclass is not a subtype relation — a v2 header is not usable\neverywhere a v1 header is, and the type checker says so — while reordering\nv1's fields to share a common base would rewrite a schema that is already\npublished for the sake of a private detail.\n\nRestating invites the copy to drift, so it is pinned:\n`test_the_v2_header_restates_v1_exactly` compares the two field by field,\nannotation and constraints included, and fails on any divergence other than\nthe version literal and the one added field.\n\n`admitted_bed_gain_db` is at most the requested level and never above it.\nA clamp is not advice: the client applies this number, and a client that\napplies its own instead is playing a mix this header does not describe.",
+  "properties": {
+    "source_id": {
+      "maxLength": 80,
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]+$",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "source_version": {
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "title": "Source Version",
+      "type": "string"
+    },
+    "sample_rate_hz": {
+      "enum": [
+        44100,
+        48000
+      ],
+      "title": "Sample Rate Hz",
+      "type": "integer"
+    },
+    "start_frame": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Start Frame",
+      "type": "integer"
+    },
+    "frame_count": {
+      "maximum": 96000,
+      "minimum": 1,
+      "title": "Frame Count",
+      "type": "integer"
+    },
+    "request_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "playback_epoch": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Playback Epoch",
+      "type": "integer"
+    },
+    "selection_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Selection Revision",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "fluctara.ambient-chunk.v2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "rain",
+        "forest",
+        "stream",
+        "ocean",
+        "wind",
+        "fire",
+        "night"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "seed": {
+      "pattern": "^[0-9]{1,20}$",
+      "title": "Seed",
+      "type": "string"
+    },
+    "generator_version": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Generator Version",
+      "type": "string"
+    },
+    "approved_use_window_seconds": {
+      "minimum": 1,
+      "title": "Approved Use Window Seconds",
+      "type": "integer"
+    },
+    "channels": {
+      "const": 1,
+      "title": "Channels",
+      "type": "integer"
+    },
+    "encoding": {
+      "const": "f32le",
+      "title": "Encoding",
+      "type": "string"
+    },
+    "pcm_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Pcm Sha256",
+      "type": "string"
+    },
+    "source_manifest_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Manifest Sha256",
+      "type": "string"
+    },
+    "admitted_bed_gain_db": {
+      "maximum": 0,
+      "minimum": -60.0,
+      "title": "Admitted Bed Gain Db",
+      "type": "number"
+    }
+  },
+  "required": [
+    "source_id",
+    "source_version",
+    "sample_rate_hz",
+    "start_frame",
+    "frame_count",
+    "request_id",
+    "playback_epoch",
+    "selection_revision",
+    "schema_version",
+    "kind",
+    "seed",
+    "generator_version",
+    "approved_use_window_seconds",
+    "channels",
+    "encoding",
+    "pcm_sha256",
+    "source_manifest_sha256",
+    "admitted_bed_gain_db"
+  ],
+  "title": "AmbientChunkHeaderV2",
+  "type": "object"
+}

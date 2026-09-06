@@ -38,6 +38,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.contracts.ambient_playback import Digest, SafeFrame
 from fluctara.contracts.ambient_qualification import AmbientWindowProbe
+from fluctara.contracts.ambient_scene import (
+    BinauralBody,
+    IsochronicBody,
+    Milliseconds,
+    SceneBody,
+    SolfeggioBody,
+    TransitionCurve,
+)
 
 #: The one browser capture schema this contract can read. A capture announcing
 #: any other version is refused: reading an unknown layout on a best-effort
@@ -55,22 +63,8 @@ SUPPORTED_RATES = (44_100, 48_000)
 #: under-declare a target the capture genuinely contains.
 SOLFEGGIO_BEAT_HZ = 0.1
 
-#: Crossfade curves the player can schedule at a scene boundary.
-#:
-#: These are exactly the members of ``CrossfadeCurve`` in the application's
-#: ``crossfade.ts``, which is the only producer of the value this field carries.
-#: The set was previously written from the prose above those curves rather than
-#: from the union itself: "equal-power" is how that file *describes* the
-#: raised-cosine pair, not a curve anything can request, while "logarithmic" and
-#: "hold" — two curves a scene may genuinely be authored with — were missing. A
-#: window carrying either was refused as malformed, and a window carrying a
-#: curve no producer can emit was accepted.
-TransitionCurve = Literal["linear", "logarithmic", "raised-cosine", "hold"]
-
 Radians = Annotated[float, Field(ge=-math.tau, le=math.tau, allow_inf_nan=False)]
 Hertz = Annotated[float, Field(ge=0, le=20_000, allow_inf_nan=False)]
-Amplitude = Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)]
-Milliseconds = Annotated[int, Field(ge=0, le=6 * 60 * 60 * 1_000)]
 
 
 def quantise_frames(milliseconds: float, sample_rate_hz: int) -> int:
@@ -96,51 +90,6 @@ def quantise_frames(milliseconds: float, sample_rate_hz: int) -> int:
         Frame count the player would schedule for that duration.
     """
     return math.floor(milliseconds * sample_rate_hz / 1_000 + 0.5)
-
-
-class BinauralBody(BaseModel):
-    """Two carriers whose difference is the perceived beat."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    type: Literal["binaural"]
-    carrier_hz: float = Field(ge=20, le=20_000, allow_inf_nan=False)
-    beat_hz: float = Field(ge=0.1, le=100, allow_inf_nan=False)
-    amplitude: Amplitude
-
-
-class IsochronicBody(BaseModel):
-    """One carrier gated by a pulse at a fixed duty."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    type: Literal["isochronic"]
-    carrier_hz: float = Field(ge=20, le=20_000, allow_inf_nan=False)
-    pulse_hz: float = Field(ge=0.1, le=100, allow_inf_nan=False)
-    amplitude: Amplitude
-    duty_cycle: float = Field(gt=0, lt=1, allow_inf_nan=False)
-
-
-class SolfeggioBody(BaseModel):
-    """A named frequency, rendered as a binaural pair at the fixed solfeggio beat."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    type: Literal["solfeggio"]
-    frequency_hz: float = Field(ge=20, le=20_000, allow_inf_nan=False)
-    amplitude: Amplitude
-
-
-class NoiseBody(BaseModel):
-    """Shaped noise, the one body with no carrier or cycle to observe."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    type: Literal["noise"]
-    color: Literal["white", "pink", "brown"]
-    amplitude: Amplitude
-
-
-SceneBody = Annotated[
-    BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody,
-    Field(discriminator="type"),
-]
 
 
 class PlanWindowScene(BaseModel):

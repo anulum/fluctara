@@ -24,21 +24,23 @@ from fluctara.contracts.ambient_plan_window import (
     SOLFEGGIO_BEAT_HZ,
     SUPPORTED_CAPTURE_SCHEMA,
     AmbientPlanWindow,
-    BinauralBody,
     ChannelRouteApplication,
-    IsochronicBody,
-    NoiseBody,
     PhaseAnchor,
     PlanWindowScene,
     SceneOccurrence,
     SeekOrigin,
-    SolfeggioBody,
     StartOrigin,
     attestation_refusal,
     quantise_frames,
     unattested_probes,
 )
 from fluctara.contracts.ambient_qualification import AmbientWindowProbe
+from fluctara.contracts.ambient_scene import (
+    BinauralBody,
+    IsochronicBody,
+    NoiseBody,
+    SolfeggioBody,
+)
 
 DIGEST = "0" * 64
 RATE = 48_000
