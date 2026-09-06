@@ -11,10 +11,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import sqlite3
-import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -23,7 +21,6 @@ import pytest
 from fluctara.billing.sqlite_store import SQLiteBillingStore
 from fluctara.billing.subscriptions import (
     WEBHOOK_TOLERANCE_S,
-    BillingProviderError,
     SubscriptionBilling,
 )
 from fluctara.platform import user_store_provider
@@ -280,6 +277,31 @@ def test_granted_access_email_gets_enterprise_without_paid_subscription(
     assert sub["interval"] == "granted"
     assert sub["source"] == "granted_access"
     assert engine.user_tier(user.id) == "ENTERPRISE"
+
+
+def test_granted_access_needs_a_usable_address_on_the_account(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_user_store: UserStore,
+) -> None:
+    """An account whose address cannot be normalised matches no grant."""
+    user = isolated_user_store.create_user("founder@example.test", "Founder", "password")
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "founder@example.test")
+    engine = SubscriptionBilling()
+    assert engine.get_access_grant(user.id) is not None
+
+    stored = isolated_user_store.get_user(user.id)
+    assert stored is not None
+    object.__setattr__(stored, "email", "   ")
+    with patch.object(isolated_user_store, "get_user", return_value=stored):
+        assert engine.get_access_grant(user.id) is None
+
+
+def test_a_checkout_completed_concurrently_activates_only_once() -> None:
+    """When the store refuses the completion, no second subscription is returned."""
+    engine = SubscriptionBilling()
+    session = engine.create_checkout_session("u1", "PREMIUM", "monthly")
+    with patch.object(engine._store, "complete_checkout", return_value=False):
+        assert engine.complete_checkout(session.session_id) is None
 
 
 def test_granted_access_survives_env_removal_through_billing_database(
@@ -625,142 +647,24 @@ def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatc
 # ---------------------------------------------------------------------------
 
 
-class TestBillingStripeCheckoutFallback:
-    """Exercise the _stripe_checkout method when stripe-python is not installed."""
+class TestBillingStripeDelegation:
+    """The engine must delegate live checkout to the Stripe adapter, not reimplement it.
 
-    def test_stripe_checkout_import_error_is_unavailable(self) -> None:
-        """A missing live dependency must never fabricate a demo checkout."""
-        from fluctara.billing.subscriptions import SubscriptionBilling
-        from fluctara.platform.membership import Tier
+    The adapter's own transport behaviour is covered by tests/unit/test_stripe_provider.py.
+    """
 
-        engine = SubscriptionBilling()
-        # Force live mode by setting a key
-        engine._stripe_key = "sk_test_fake"
-
-        # Patch builtins.__import__ to raise ImportError for stripe
-        original_import: Any = (
-            __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
-        )
-
-        def mock_import(name: Any, *args: object, **kwargs: object) -> Any:
-            if name == "stripe":
-                raise ImportError("No module named 'stripe'")
-            return original_import(name, *args, **kwargs)
-
-        with (
-            patch("builtins.__import__", side_effect=mock_import),
-            pytest.raises(BillingProviderError, match="dependency is unavailable"),
-        ):
-            engine._stripe_checkout("user1", Tier.PREMIUM, "monthly", 999, "", "")
-
-    def test_stripe_checkout_live_mode_creates_real_session(self) -> None:
-        """When stripe is importable, _stripe_checkout calls stripe.checkout.Session.create."""
-        from fluctara.billing.subscriptions import SubscriptionBilling
-        from fluctara.platform.membership import Tier
-
-        engine = SubscriptionBilling()
-        engine._stripe_key = "sk_test_fake"
-
-        mock_stripe = MagicMock()
-        mock_session = MagicMock()
-        mock_session.url = "https://checkout.stripe.com/test123"
-        mock_stripe.checkout.Session.create.return_value = mock_session
-
-        with patch.dict(sys.modules, {"stripe": mock_stripe}):
-            url = engine._stripe_checkout(
-                "user1",
-                Tier.PRO,
-                "yearly",
-                19999,
-                "https://example.com/success",
-                "https://example.com/cancel",
-            )
-
-        assert url == "https://checkout.stripe.com/test123"
-        mock_stripe.checkout.Session.create.assert_called_once()
-        call_kwargs = mock_stripe.checkout.Session.create.call_args
-        assert call_kwargs.kwargs["mode"] == "subscription"
-        assert call_kwargs.kwargs["line_items"][0]["price_data"]["currency"] == "chf"
-        assert call_kwargs.kwargs["success_url"] == "https://example.com/success"
-        assert call_kwargs.kwargs["cancel_url"] == "https://example.com/cancel"
-
-    @pytest.mark.parametrize("url", [None, "", 123, True, {"url": "https://checkout.stripe.com"}])
-    def test_stripe_checkout_session_url_invalid_is_unavailable(self, url: object) -> None:
-        """Missing or non-string provider URLs cannot become checkout redirects."""
-        from fluctara.billing.subscriptions import SubscriptionBilling
-        from fluctara.platform.membership import Tier
-
-        engine = SubscriptionBilling()
-        engine._stripe_key = "sk_test_fake"
-
-        mock_stripe = MagicMock()
-        mock_session = MagicMock()
-        mock_session.url = url
-        mock_stripe.checkout.Session.create.return_value = mock_session
-
-        with (
-            patch.dict(sys.modules, {"stripe": mock_stripe}),
-            pytest.raises(BillingProviderError, match="URL is unavailable"),
-        ):
-            engine._stripe_checkout("u1", Tier.PREMIUM, "monthly", 999, "", "")
-
-    def test_stripe_checkout_default_urls(self) -> None:
-        """When success/cancel URLs are empty, defaults are used."""
-        from fluctara.billing.subscriptions import SubscriptionBilling
-        from fluctara.platform.membership import Tier
-
-        engine = SubscriptionBilling()
-        engine._stripe_key = "sk_test_fake"
-
-        mock_stripe = MagicMock()
-        mock_session = MagicMock()
-        mock_session.url = "https://checkout.stripe.com/test"
-        mock_stripe.checkout.Session.create.return_value = mock_session
-
-        with patch.dict(sys.modules, {"stripe": mock_stripe}):
-            engine._stripe_checkout("u1", Tier.PRO, "monthly", 1999, "", "")
-
-        call_kwargs = mock_stripe.checkout.Session.create.call_args.kwargs
-        assert "fluctara.com" in call_kwargs["success_url"]
-        assert "fluctara.com" in call_kwargs["cancel_url"]
-
-    def test_stripe_checkout_interval_mapping(self) -> None:
-        """Monthly interval maps to 'month', yearly to 'year'."""
-        from fluctara.billing.subscriptions import SubscriptionBilling
-        from fluctara.platform.membership import Tier
-
-        engine = SubscriptionBilling()
-        engine._stripe_key = "sk_test_fake"
-
-        mock_stripe = MagicMock()
-        mock_session = MagicMock()
-        mock_session.url = "https://stripe.com/test"
-        mock_stripe.checkout.Session.create.return_value = mock_session
-
-        with patch.dict(sys.modules, {"stripe": mock_stripe}):
-            engine._stripe_checkout("u1", Tier.PREMIUM, "monthly", 999, "", "")
-        line_items = mock_stripe.checkout.Session.create.call_args.kwargs["line_items"]
-        assert line_items[0]["price_data"]["recurring"]["interval"] == "month"
-
-        mock_stripe.reset_mock()
-        mock_stripe.checkout.Session.create.return_value = mock_session
-
-        with patch.dict(sys.modules, {"stripe": mock_stripe}):
-            engine._stripe_checkout("u1", Tier.PREMIUM, "yearly", 9999, "", "")
-        line_items = mock_stripe.checkout.Session.create.call_args.kwargs["line_items"]
-        assert line_items[0]["price_data"]["recurring"]["interval"] == "year"
-
-    def test_live_mode_checkout_uses_stripe_checkout(self) -> None:
-        """create_checkout_session delegates to _stripe_checkout when is_live is True."""
+    def test_live_mode_checkout_uses_the_stripe_adapter(self) -> None:
+        """create_checkout_session delegates to the adapter when is_live is True."""
         from fluctara.billing.subscriptions import SubscriptionBilling
 
         engine = SubscriptionBilling()
         engine._stripe_key = "sk_test_fake"
         assert engine.is_live
 
-        with patch.object(
-            engine, "_stripe_checkout", return_value="https://checkout.stripe.com/sess"
-        ) as mock_sc:
+        adapter = MagicMock()
+        adapter.create_checkout.return_value = "https://checkout.stripe.com/sess"
+        with patch.object(engine, "_stripe", return_value=adapter):
+            mock_sc = adapter.create_checkout
             session = engine.create_checkout_session(
                 "u1",
                 "PRO",
