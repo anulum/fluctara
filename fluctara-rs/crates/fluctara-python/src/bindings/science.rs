@@ -179,6 +179,44 @@ fn py_mix_environmental_soundscape(
     ))
 }
 
+/// Observe one integrity probe over a bounded interval of an existing capture.
+///
+/// The whole-capture path scales its own frequency tolerance by the length it is
+/// handed, so a short interval passes it against a limit that carries no
+/// information. This reports the sample-wise reconstruction error, which needs
+/// no cycles, and withholds the spectral observation unless the interval could
+/// have carried it, saying how many frames that would have taken.
+#[pyfunction]
+fn py_observe_probe_interval(
+    py: Python<'_>,
+    probe_json: &str,
+    carrier_channels: Vec<Vec<f32>>,
+    reconstructed_channels: Vec<Vec<f32>>,
+    bed_channels: Vec<Vec<f32>>,
+    sample_rate_hz: u32,
+    interval_json: &str,
+) -> PyResult<String> {
+    let probe = serde_json::from_str::<fluctara_audio::IntegrityProbe>(probe_json)
+        .map_err(|error| PyValueError::new_err(format!("invalid integrity probe: {error}")))?;
+    let interval = serde_json::from_str::<fluctara_audio::ObservationInterval>(interval_json)
+        .map_err(|error| PyValueError::new_err(format!("invalid observation interval: {error}")))?;
+    let observation = py
+        .detach(|| {
+            fluctara_audio::observe_probe_interval(
+                &probe,
+                &carrier_channels,
+                &reconstructed_channels,
+                &bed_channels,
+                sample_rate_hz,
+                &interval,
+            )
+        })
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&observation).map_err(|error| {
+        PyValueError::new_err(format!("observation serialization failed: {error}"))
+    })
+}
+
 /// Verify the canonical digest and decision invariants of an environmental
 /// component receipt without accepting any audio or user-controlled path.
 #[pyfunction]
@@ -612,6 +650,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_metatron_cube, m)?)?;
     m.add_function(wrap_pyfunction!(py_generate_soundscape, m)?)?;
     m.add_function(wrap_pyfunction!(py_mix_environmental_soundscape, m)?)?;
+    m.add_function(wrap_pyfunction!(py_observe_probe_interval, m)?)?;
     m.add_function(wrap_pyfunction!(py_verify_environmental_mix_receipt, m)?)?;
     m.add_function(wrap_pyfunction!(py_build_procedural_soundscape_asset, m)?)?;
     m.add_function(wrap_pyfunction!(py_detect_cycles, m)?)?;

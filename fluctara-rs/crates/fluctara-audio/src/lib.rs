@@ -95,8 +95,9 @@ pub use soundscape::{
     BedRoute, ENVIRONMENTAL_INTEGRITY_ALGORITHM, ENVIRONMENTAL_MIX_SCHEMA,
     ENVIRONMENTAL_RECEIPT_SCHEMA, EnvironmentalCrossfade, EnvironmentalKind,
     EnvironmentalMixConfig, EnvironmentalMixOutcome, EnvironmentalMixReceipt, EnvironmentalSource,
-    IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType,
-    StemReceipt, generate_soundscape, mix_environmental_soundscape,
+    IntegrityProbe, LocalProbeObservation, MIN_OBSERVED_CYCLES, ObservationInterval,
+    PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType, StemReceipt,
+    generate_soundscape, mix_environmental_soundscape, observe_probe_interval,
     verify_environmental_mix_receipt,
 };
 pub use soundscape_library::{

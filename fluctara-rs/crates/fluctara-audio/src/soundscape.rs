@@ -794,6 +794,168 @@ fn observe_probe(
     }
 }
 
+/// Whole cycles a bounded interval must contain before a cycle-dependent
+/// estimate may be reported from it.
+pub const MIN_OBSERVED_CYCLES: f64 = 4.0;
+
+/// One bounded interval of a capture, named so evidence says where it looked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObservationInterval {
+    pub label: String,
+    pub start_frame: usize,
+    pub frame_count: usize,
+}
+
+/// What a bounded interval supports, and — explicitly — what it does not.
+///
+/// `observe_probe` scales its own frequency tolerance by the length of what it
+/// is given, so a short slice passes it against a limit so coarse that the pass
+/// carries no information. A transition is exactly that case: the interval is
+/// short by nature, and a beat measured in hertz needs seconds to be seen at
+/// all. Reporting a spectral figure from such an interval would fabricate the
+/// periods it never observed, so this reports the reconstruction error — which
+/// is sample-wise and needs no cycles — and leaves `spectral` empty, saying how
+/// many frames it would have needed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LocalProbeObservation {
+    pub probe_id: String,
+    pub label: String,
+    pub start_frame: usize,
+    pub frame_count: usize,
+    /// Largest per-sample difference inside the interval. Valid at any length.
+    pub reconstruction_max_abs_error: f64,
+    /// The cycle this probe's kind depends on, if it has one.
+    pub cycle_hz: Option<f64>,
+    /// Frames needed for `MIN_OBSERVED_CYCLES` of that cycle and to resolve the
+    /// declared spectral half-width.
+    pub required_frames: usize,
+    /// Present only when the interval is long enough to have earned it.
+    pub spectral: Option<ProbeObservation>,
+}
+
+/// Frames an interval needs before this probe's cycle-dependent estimates hold.
+fn required_interval_frames(probe: &IntegrityProbe, sample_rate_hz: u32) -> (Option<f64>, usize) {
+    let rate = f64::from(sample_rate_hz);
+    let cycle_hz = match probe.kind {
+        ProbeKind::Binaural => probe
+            .secondary_carrier_hz
+            .map(|secondary| (secondary - probe.carrier_hz).abs())
+            .filter(|difference| *difference > 0.0),
+        ProbeKind::Isochronic => probe.modulation_hz.filter(|rate| *rate > 0.0),
+        ProbeKind::Generic => None,
+    };
+    // Two independent requirements: enough whole cycles of the probe's own
+    // cycle, and enough length to resolve the band it protects. A discrete
+    // spectrum's resolution is the rate over the sample count, so a half-width
+    // narrower than that cannot be distinguished however many cycles are seen.
+    let for_cycles = cycle_hz
+        .map(|hz| (MIN_OBSERVED_CYCLES * rate / hz).ceil() as usize)
+        .unwrap_or(0);
+    let for_resolution = if probe.spectral_half_width_hz > 0.0 {
+        (rate / probe.spectral_half_width_hz).ceil() as usize
+    } else {
+        0
+    };
+    (cycle_hz, for_cycles.max(for_resolution).max(1))
+}
+
+/// Observe one probe over a bounded interval of an existing capture.
+///
+/// The interval is sliced out of the same channel-major arrays the whole-capture
+/// path uses and handed to the same `observe_probe`; no signal processing is
+/// repeated here and no tone is retuned. What this adds is the refusal: a
+/// spectral observation is reported only when the interval could have carried
+/// it.
+///
+/// # Errors
+///
+/// Returns an error when the interval is empty, leaves the capture, or names
+/// channels the capture does not have.
+pub fn observe_probe_interval(
+    probe: &IntegrityProbe,
+    carrier: &[Vec<f32>],
+    reconstructed: &[Vec<f32>],
+    bed: &[Vec<f32>],
+    sample_rate_hz: u32,
+    interval: &ObservationInterval,
+) -> Result<LocalProbeObservation, String> {
+    if interval.frame_count == 0 {
+        return Err("observation interval is empty".to_string());
+    }
+    if probe.channels.is_empty() {
+        return Err("probe names no channels".to_string());
+    }
+    let end = interval
+        .start_frame
+        .checked_add(interval.frame_count)
+        .ok_or_else(|| "observation interval overflows".to_string())?;
+    for channels in [carrier, reconstructed, bed] {
+        for &channel in &probe.channels {
+            let samples = channels
+                .get(channel)
+                .ok_or_else(|| format!("capture has no channel {channel}"))?;
+            if end > samples.len() {
+                return Err(format!(
+                    "observation interval ends at {end} beyond the {} captured frames",
+                    samples.len()
+                ));
+            }
+        }
+    }
+
+    let slice = |channels: &[Vec<f32>]| -> Vec<Vec<f32>> {
+        channels
+            .iter()
+            .map(|samples| {
+                if end <= samples.len() {
+                    samples[interval.start_frame..end].to_vec()
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect()
+    };
+    let carrier_slice = slice(carrier);
+    let reconstructed_slice = slice(reconstructed);
+    let bed_slice = slice(bed);
+
+    let reconstruction_max_abs_error = probe
+        .channels
+        .iter()
+        .flat_map(|&channel| {
+            carrier_slice[channel]
+                .iter()
+                .zip(&reconstructed_slice[channel])
+        })
+        .map(|(&expected, &observed)| (f64::from(expected) - f64::from(observed)).abs())
+        .fold(0.0, f64::max);
+
+    let (cycle_hz, required_frames) = required_interval_frames(probe, sample_rate_hz);
+    let spectral = if interval.frame_count >= required_frames {
+        Some(observe_probe(
+            probe,
+            &carrier_slice,
+            &reconstructed_slice,
+            &bed_slice,
+            sample_rate_hz,
+        ))
+    } else {
+        None
+    };
+
+    Ok(LocalProbeObservation {
+        probe_id: probe.probe_id.clone(),
+        label: interval.label.clone(),
+        start_frame: interval.start_frame,
+        frame_count: interval.frame_count,
+        reconstruction_max_abs_error,
+        cycle_hz,
+        required_frames,
+        spectral,
+    })
+}
+
 pub(crate) fn render_environmental(
     kind: EnvironmentalKind,
     sample_rate_hz: u32,
@@ -1146,6 +1308,170 @@ mod tests {
             }],
             crossfade: None,
         }
+    }
+
+    struct IntervalCapture {
+        carrier: Vec<Vec<f32>>,
+        reconstructed: Vec<Vec<f32>>,
+        bed: Vec<Vec<f32>>,
+    }
+
+    fn interval_capture(frames: usize) -> IntervalCapture {
+        let carrier = vec![
+            sine(400.0, 0.3, 48_000, frames, 0.0),
+            sine(410.0, 0.3, 48_000, frames, 0.0),
+        ];
+        let reconstructed = carrier.clone();
+        IntervalCapture {
+            carrier,
+            reconstructed,
+            bed: vec![
+                sine(1_000.0, 0.001, 48_000, frames, 0.0),
+                sine(1_000.0, 0.001, 48_000, frames, 0.3),
+            ],
+        }
+    }
+
+    fn interval(label: &str, start_frame: usize, frame_count: usize) -> ObservationInterval {
+        ObservationInterval {
+            label: label.into(),
+            start_frame,
+            frame_count,
+        }
+    }
+
+    #[test]
+    fn local_observation_reports_spectral_evidence_when_the_interval_earns_it() {
+        let capture = interval_capture(96_000);
+        let probe = binaural_config(96_000).probes[0].clone();
+        let observed = observe_probe_interval(
+            &probe,
+            &capture.carrier,
+            &capture.reconstructed,
+            &capture.bed,
+            48_000,
+            &interval("steady", 24_000, 48_000),
+        )
+        .expect("interval fits the capture");
+        assert_eq!(observed.required_frames, 48_000);
+        assert!(observed.spectral.is_some());
+        assert!(observed.spectral.expect("earned").passed);
+    }
+
+    #[test]
+    fn local_observation_withholds_spectral_evidence_from_a_short_interval() {
+        // A hundred milliseconds around a transition cannot carry a 10 Hz beat
+        // or resolve a 1 Hz band. `observe_probe` would still return a verdict,
+        // because it scales its own tolerance by the length it is handed, and
+        // that verdict would assert periods nothing observed.
+        let capture = interval_capture(96_000);
+        let probe = binaural_config(96_000).probes[0].clone();
+        let observed = observe_probe_interval(
+            &probe,
+            &capture.carrier,
+            &capture.reconstructed,
+            &capture.bed,
+            48_000,
+            &interval("transition", 47_000, 4_800),
+        )
+        .expect("interval fits the capture");
+        assert!(observed.spectral.is_none());
+        assert_eq!(observed.required_frames, 48_000);
+        assert_eq!(observed.cycle_hz, Some(10.0));
+        // The sample-wise comparison needs no cycles, so it is still reported.
+        assert!(observed.reconstruction_max_abs_error < 1.0e-9);
+    }
+
+    #[test]
+    fn local_observation_measures_only_inside_its_interval() {
+        let mut capture = interval_capture(96_000);
+        // A defect well outside the interval must not appear in its error.
+        capture.reconstructed[0][90_000] = 1.0;
+        let probe = binaural_config(96_000).probes[0].clone();
+        let inside = observe_probe_interval(
+            &probe,
+            &capture.carrier,
+            &capture.reconstructed,
+            &capture.bed,
+            48_000,
+            &interval("clean", 0, 4_800),
+        )
+        .expect("interval fits the capture");
+        assert!(inside.reconstruction_max_abs_error < 1.0e-9);
+        let over = observe_probe_interval(
+            &probe,
+            &capture.carrier,
+            &capture.reconstructed,
+            &capture.bed,
+            48_000,
+            &interval("defective", 88_000, 4_800),
+        )
+        .expect("interval fits the capture");
+        assert!(over.reconstruction_max_abs_error > 0.5);
+    }
+
+    #[test]
+    fn local_observation_requirement_takes_the_longer_of_cycle_and_resolution() {
+        let mut probe = binaural_config(4).probes[0].clone();
+        // Wide band, slow beat: the cycle binds. 4 cycles of 0.1 Hz at 48 kHz.
+        probe.spectral_half_width_hz = 10.0;
+        probe.secondary_carrier_hz = Some(400.1);
+        let (_, frames) = required_interval_frames(&probe, 48_000);
+        assert_eq!(frames, 1_920_000);
+        // Narrow band, fast beat: the resolution binds.
+        probe.spectral_half_width_hz = 0.5;
+        probe.secondary_carrier_hz = Some(440.0);
+        let (cycle, frames) = required_interval_frames(&probe, 48_000);
+        assert_eq!(cycle, Some(40.0));
+        assert_eq!(frames, 96_000);
+    }
+
+    #[test]
+    fn local_observation_refuses_an_interval_it_cannot_honour() {
+        let capture = interval_capture(4_800);
+        let probe = binaural_config(4_800).probes[0].clone();
+        let refuse = |chosen: ObservationInterval| {
+            observe_probe_interval(
+                &probe,
+                &capture.carrier,
+                &capture.reconstructed,
+                &capture.bed,
+                48_000,
+                &chosen,
+            )
+            .expect_err("interval must be refused")
+        };
+        assert!(refuse(interval("empty", 0, 0)).contains("empty"));
+        assert!(refuse(interval("past", 4_000, 1_000)).contains("beyond"));
+        assert!(refuse(interval("overflow", usize::MAX, 2)).contains("overflows"));
+        let mut channelless = probe.clone();
+        channelless.channels = vec![];
+        assert!(
+            observe_probe_interval(
+                &channelless,
+                &capture.carrier,
+                &capture.reconstructed,
+                &capture.bed,
+                48_000,
+                &interval("any", 0, 100),
+            )
+            .expect_err("a probe with no channels is refused")
+            .contains("no channels")
+        );
+        let mut missing = probe.clone();
+        missing.channels = vec![0, 7];
+        assert!(
+            observe_probe_interval(
+                &missing,
+                &capture.carrier,
+                &capture.reconstructed,
+                &capture.bed,
+                48_000,
+                &interval("any", 0, 100),
+            )
+            .expect_err("an unknown channel is refused")
+            .contains("no channel 7")
+        );
     }
 
     #[test]
