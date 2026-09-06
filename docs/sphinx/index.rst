@@ -172,6 +172,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    benchmarks/protocol-engine
    benchmarks/consciousness-gate
    benchmarks/closed-loop
+   benchmarks/contract-types
 
 Indices and tables
 ==================
