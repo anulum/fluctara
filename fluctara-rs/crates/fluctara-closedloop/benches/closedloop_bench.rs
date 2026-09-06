@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Closed-Loop Benches
+//
+// Every call here sits on a per-update path, so each is measured on both of the
+// branches it can take: the PID with its output inside the range and clamped
+// against it, and the rule evaluator with its rules quiet and firing. A
+// single-branch figure would report whichever half happened to be cheaper.
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use fluctara_closedloop::{
+    AdaptationRuleEvaluator, AudioParams, BiometricSnapshot, BiometricToAudioMapper, PidController,
+    SessionStateMachine,
+};
+use std::hint::black_box;
+
+fn bench_pid_update_linear(c: &mut Criterion) {
+    // Output well inside the range: no clamp taken.
+    let mut pid = PidController::new(0.5, 0.1, 0.05, -10.0, 10.0);
+    c.bench_function("pid_update_linear", |b| {
+        b.iter(|| black_box(&mut pid).update(black_box(0.25), black_box(0.01)))
+    });
+}
+
+fn bench_pid_update_saturated(c: &mut Criterion) {
+    // A large error drives the output onto the limit, taking the clamp branch
+    // and whatever integral handling goes with it.
+    let mut pid = PidController::new(5.0, 2.0, 0.5, -1.0, 1.0);
+    c.bench_function("pid_update_saturated", |b| {
+        b.iter(|| black_box(&mut pid).update(black_box(50.0), black_box(0.01)))
+    });
+}
+
+fn bench_mapper_map(c: &mut Criterion) {
+    // Biometrics to audio parameters, once per update.
+    let mapper = BiometricToAudioMapper::new(AudioParams::default());
+    let bio = BiometricSnapshot::default();
+    c.bench_function("mapper_map", |b| {
+        b.iter(|| black_box(&mapper).map(black_box(&bio)))
+    });
+}
+
+fn bench_adaptation_quiet(c: &mut Criterion) {
+    // Every metric inside its threshold: the loop walks all rules and fires none.
+    let mut evaluator = AdaptationRuleEvaluator::default_rules();
+    let metrics = [0.5f64, 0.6, 0.6, 0.5];
+    let mut now = 0.0f64;
+    c.bench_function("adaptation_evaluate_quiet", |b| {
+        b.iter(|| {
+            now += 0.01;
+            black_box(evaluator.evaluate(black_box(&metrics), black_box(now)))
+        })
+    });
+}
+
+fn bench_adaptation_firing(c: &mut Criterion) {
+    // Metrics that cross every threshold at once.
+    //
+    // Batched with a fresh evaluator, because the rules carry cooldowns of 30 to
+    // 60 seconds: reusing one evaluator would fire on the first iteration and
+    // measure the cooldown path for all the rest, under a name that says firing.
+    let metrics = [0.9f64, 0.2, 0.2, 0.9];
+    c.bench_function("adaptation_evaluate_firing", |b| {
+        b.iter_batched_ref(
+            AdaptationRuleEvaluator::default_rules,
+            |evaluator| black_box(evaluator.evaluate(black_box(&metrics), black_box(120.0))),
+            BatchSize::SmallInput,
+        )
+    });
+}
+
+fn bench_state_machine_tick(c: &mut Criterion) {
+    let mut machine = SessionStateMachine::new(30.0, 15.0);
+    machine.start();
+    c.bench_function("state_machine_tick", |b| {
+        b.iter(|| black_box(&mut machine).tick(black_box(0.01)))
+    });
+}
+
+criterion_group!(
+    benches,
+    bench_pid_update_linear,
+    bench_pid_update_saturated,
+    bench_mapper_map,
+    bench_adaptation_quiet,
+    bench_adaptation_firing,
+    bench_state_machine_tick,
+);
+criterion_main!(benches);

@@ -171,6 +171,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    benchmarks/audio-generation
    benchmarks/protocol-engine
    benchmarks/consciousness-gate
+   benchmarks/closed-loop
 
 Indices and tables
 ==================
