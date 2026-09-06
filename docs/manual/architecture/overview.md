@@ -1,0 +1,92 @@
+# System Overview
+
+Fluctara is a dual-language system: **Rust** handles all numerical computation (audio synthesis, signal processing, SCPN physics), while **Python** provides the API layer, device integrations, and orchestration logic. The two are bridged via PyO3/maturin.
+
+**System Statistics**
+
+|                 |                                                           |
+|-----------------|-----------------------------------------------------------|
+| Python files    | 596 modules across 79 domain packages                     |
+| Rust crates     | 16 (workspace in `fluctara-rs/`)                          |
+| API routers     | 176 REST (2,091 operations) + 15 WebSocket (25 endpoints) |
+| Engines         | 79 domain packages, 54 ORM-backed persistent stores       |
+| Database models | 20 SQLAlchemy tables + 1 generic key-value store          |
+| Device adapters | 30+ (EEG, HRV, fNIRS, CGM, wearables)                     |
+| Test files      | 613 (10,102 Python test definitions)                      |
+
+## Boundary Principle
+
+The Rust/Python boundary follows a strict rule: **Rust computes, Python orchestrates.**
+
+- Rust crates are pure computation — no I/O, no networking, no database access. They receive typed inputs and return typed outputs.
+- Python handles all I/O: HTTP requests, WebSocket connections, database persistence, device communication, file generation.
+- The PyO3 bridge (`fluctara-python` crate) exposes Rust functions as importable Python modules via `maturin develop`.
+
+This separation means the Rust core can be tested independently with `cargo test`, benchmarked with `criterion`, and used from non-Python contexts if needed.
+
+## Request Flow
+
+A typical API request flows through:
+
+1.  **FastAPI middleware stack** (security headers → input validation → rate limiting → CORS → access logging → request ID injection)
+2.  **Route handler** in `src/fluctara/api/v1/<domain>.py` — validates Pydantic request model, calls the appropriate engine
+3.  **Engine** — either in-memory (`<domain>/engine.py`) or ORM-backed (`<domain>/orm_engine.py`). May invoke Rust via the PyO3 bridge for computation-heavy operations.
+4.  **Response** — Pydantic response model serialised to JSON
+
+For real-time streaming, the WebSocket handlers in `src/fluctara/ws/` maintain persistent connections with JSON message frames.
+
+## Graceful Degradation
+
+All external dependencies degrade gracefully when absent:
+
+- **Rust extension not compiled:** Audio synthesis falls back to NumPy-based pure-Python generators (slower but functional).
+- **Database not configured:** Engines operate in-memory only (data is ephemeral, lost on restart).
+- **BrainFlow not installed:** EEG device integration is disabled; synthetic device adapter provides test data.
+- **scipy not installed:** Some signal processing falls back to simpler NumPy-only implementations.
+
+This design ensures the system can run in minimal environments (e.g., CI, Docker, development laptops) without the full dependency stack.
+
+## Package Layout
+
+The Python package follows domain-driven design. Each domain gets its own package under `src/fluctara/`:
+
+    src/fluctara/
+    ├── server.py              # FastAPI app factory
+    ├── config.py              # Runtime configuration
+    ├── cli.py                 # CLI entry point
+    ├── api/v1/                # API modules (174 Python files)
+    │   ├── registry.py        # LazyRouter registry (176 REST + 15 WS)
+    │   ├── auth.py
+    │   ├── audio.py
+    │   └── ...
+    ├── ws/                    # WebSocket handlers (15 files)
+    ├── db/                    # SQLAlchemy models + migrations
+    ├── middleware/             # Security, rate limiting, CORS
+    ├── devices/               # 30+ device adapters
+    ├── <domain>/              # One per domain (60+ packages)
+    │   ├── engine.py          # In-memory engine
+    │   ├── orm_engine.py      # ORM-backed persistent engine
+    │   └── ...
+    └── static/                # Landing page assets
+
+Each domain package typically contains:
+
+- `engine.py` — stateless or in-memory engine with domain logic
+- `orm_engine.py` — persistent variant using `PersistentEngineMixin` for transparent database storage via the `GenericStore` table
+- Additional modules as needed (e.g., `parameters.py`, `models.py`)
+
+## Server Assembly
+
+`create_app()` in `src/fluctara/server.py` builds the FastAPI application:
+
+1.  Instantiates `FastAPI` with project metadata
+2.  Adds the middleware stack (outermost first):
+    - `SecurityHeadersMiddleware` — HSTS, X-Frame-Options, CSP
+    - `InputValidatorMiddleware` — 1 MB body limit
+    - `RateLimiterMiddleware` — 30 req/60s on `/api/v1/audio/`
+    - `CORSMiddleware` — configurable origins
+    - `AccessLogMiddleware`
+    - `RequestIDMiddleware` — X-Request-ID injection
+3.  Loads all routers from the lazy registry (see [Lazy Router Registry](lazy-registry.md))
+4.  Adds `GET /health` endpoint
+5.  Mounts static files at `/static` if available

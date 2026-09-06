@@ -1,0 +1,120 @@
+# Authentication & User Management
+
+**Modules:** `src/fluctara/api/v1/auth.py` and `src/fluctara/api/v1/auth_passkeys.py` **Prefix:** `/api/v1/auth`
+
+## Endpoints
+
+| Method | Path                               | Request Model                         | Description                                                                                                                                                                                                                                                                            |
+|--------|------------------------------------|---------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/register`                        | `RegisterRequest`                     | Create a new user account. Accepts email, display name, and password. Queues account verification mail and returns `verification_required` without issuing an application session.                                                                                                     |
+| POST   | `/login`                           | `LoginRequest`                        | Authenticate a verified account with email and password. Returns JWT access token and refresh token, or `email_verification_required` when the password is correct but the account email is unverified. A successful session issuance queues a mandatory login-alert security notice.  |
+| POST   | `/email/verify`                    | `EmailVerificationRequest`            | Consume a registration verification token and mark the account email as verified.                                                                                                                                                                                                      |
+| POST   | `/email/resend-verification`       | `ResendEmailVerificationRequest`      | Request another verification email if the account exists and still needs verification. The response is intentionally non-enumerating.                                                                                                                                                  |
+| POST   | `/password-reset/request`          | `PasswordResetRequest`                | Request a password reset email if the account exists and is verified. The response is intentionally non-enumerating.                                                                                                                                                                   |
+| POST   | `/password-reset/confirm`          | `PasswordResetConfirmRequest`         | Consume a single-use password reset token, update the password, revoke stored refresh sessions, atomically rotate the passkey-registration security epoch and invalidate pending registration ceremonies, queue a password-changed security notice, and clear browser session cookies. |
+| GET    | `/me`                              | —                                     | Retrieve the authenticated user's profile. Requires `Authorization: Bearer <token>` header.                                                                                                                                                                                            |
+| PATCH  | `/preferences`                     | `PreferencesRequest`                  | Update user preferences (notification settings, default protocol, preferred carrier frequency, etc.).                                                                                                                                                                                  |
+| POST   | `/mfa/enroll`                      | —                                     | Begin TOTP enrollment for the authenticated account.                                                                                                                                                                                                                                   |
+| POST   | `/mfa/enable`                      | `MFACodeRequest`                      | Confirm TOTP enrollment, return one-time recovery codes, and queue a mandatory MFA-enabled security notice.                                                                                                                                                                            |
+| POST   | `/mfa/verify`                      | `MFACodeRequest`                      | Complete the second login step with a TOTP or recovery code and issue the normal browser/API session. The password-only MFA challenge does not queue a login alert; this final session issuance does.                                                                                  |
+| POST   | `/mfa/disable`                     | `MFACodeRequest`                      | Disable TOTP after proving current-code possession and queue a mandatory MFA-disabled security notice.                                                                                                                                                                                 |
+| GET    | `/passkeys`                        | —                                     | List the authenticated account's credential IDs, labels, authenticator properties, transports, and timestamps. Public keys are not returned.                                                                                                                                           |
+| POST   | `/passkeys/registration/options`   | `PasskeyRegistrationOptionsRequest`   | Begin registration after access-token authentication and fresh password reauthentication. The server requires a resident credential and authenticator user verification.                                                                                                               |
+| POST   | `/passkeys/registration/verify`    | `PasskeyRegistrationVerifyRequest`    | Consume the one-use ceremony and verify the browser attestation against the configured RP ID, exact origin, challenge, presence, and user verification before storing the public credential.                                                                                           |
+| POST   | `/passkeys/authentication/options` | `PasskeyAuthenticationOptionsRequest` | Begin passwordless authentication using an optional email hint, or continue the password-step challenge cookie. Options are intentionally non-enumerating and use discoverable resident credentials.                                                                                   |
+| POST   | `/passkeys/authentication/verify`  | `PasskeyAuthenticationVerifyRequest`  | Verify the authenticator signature, RP ID, exact origin, challenge, user verification, credential ownership, and signature counter before issuing the normal session.                                                                                                                  |
+| DELETE | `/passkeys/{credential_id}`        | —                                     | Delete one credential owned by the authenticated account.                                                                                                                                                                                                                              |
+| GET    | `/audit/events`                    | Query parameters                      | Query the newest verified authentication security events. The caller must hold the operator role configured by `FLUCTARA_OPERATOR_USERS`. Supports `user_id`, `event_type`, `before_sequence`, and bounded `limit` filters.                                                            |
+
+## Authentication Audit Trail
+
+Login outcomes, first-seen client fingerprints, MFA lifecycle events, and password-reset events are appended to `FLUCTARA_AUTH_DB_PATH`. Each record authenticates its positive contiguous SQLite sequence, event fields, and the preceding record with a domain-separated HMAC-SHA256 chain, so mutation, insertion, renumbering, reordering, and deletion within the chain are detected by the operator query. If the chain is invalid, the endpoint returns no events and identifies the first invalid sequence. Detecting truncation of the newest records requires the operator to checkpoint the latest `event_mac` outside the auth database; the query response exposes `head_sequence` and the non-secret `head_event_mac` for this purpose.
+
+Raw email addresses, client addresses, and user-agent values are never stored in the audit table. The store retains only keyed pseudonymous fingerprints for account and client-context correlation. A new fingerprint is a source-address plus user-agent heuristic, not hardware device attestation. Passwords, MFA codes, recovery codes, cookies, bearer tokens, and other credentials are rejected from event metadata.
+
+For password reset, session revocation and the mandatory password-change notice complete before the success event is appended, so a selective audit-write failure cannot leave an old refresh session usable. MFA enrollment, enablement, and disablement append their mandatory audit event before mutating MFA state; an audit outage therefore leaves the prior MFA state intact.
+
+## WebAuthn Passkeys
+
+The server uses the maintained `webauthn` package to verify FIDO2 browser ceremonies. Registration is restricted to verified accounts with a current session plus fresh password proof; requested credentials are resident and require authenticator user verification. Authentication works both without a password and after the existing password step, making a passkey a phishing-resistant alternative to TOTP for that challenge.
+
+Authentication options do not disclose whether the optional email exists or how many credentials it owns. Ceremony tokens are opaque, stored only as SHA-256 hashes, expire after five minutes, are purpose/account bound, and are consumed before verification. Stored state contains the credential ID, COSE public key, signature counter, transport and backup metadata, and operator label—never an authenticator private key. Signature-counter updates use a compare-and-swap write so racing non-zero-counter assertions cannot both advance the stored state. Passkey registration and authentication endpoints share the existing per-IP and process-aggregate authentication throttle.
+
+Registration ceremonies also capture the account's revocable security epoch. Fresh password verification observes that epoch before issuing options, and the final ceremony transaction requires it to remain current. Password changes advance the epoch and delete all outstanding registration challenges in the same immediate SQLite transaction as the password-hash update. Consequently, a ceremony started with a compromised pre-reset session cannot add a credential after account recovery; an epoch-store failure rolls the password update back.
+
+`FLUCTARA_WEBAUTHN_RP_ID` and `FLUCTARA_WEBAUTHN_ORIGIN` define the trust boundary and are mandatory in production. Outside local development the origin must use HTTPS, and its host must equal or be a subdomain of the RP ID. This server slice supplies the browser-ready JSON ceremony API; interactive portal controls still need a separate browser-UX lane.
+
+## Request Models
+
+**RegisterRequest:**
+
+``` json
+{
+  "email": "user@example.com",
+  "display_name": "Alice",
+  "password": "secure_password"
+}
+```
+
+**LoginRequest:**
+
+``` json
+{
+  "email": "user@example.com",
+  "password": "secure_password"
+}
+```
+
+**EmailVerificationRequest:**
+
+``` json
+{
+  "email": "user@example.com",
+  "token": "verification-token-from-email"
+}
+```
+
+**ResendEmailVerificationRequest:**
+
+``` json
+{
+  "email": "user@example.com"
+}
+```
+
+**PasswordResetRequest:**
+
+``` json
+{
+  "email": "user@example.com"
+}
+```
+
+**PasswordResetConfirmRequest:**
+
+``` json
+{
+  "email": "user@example.com",
+  "token": "password-reset-token-from-email",
+  "password": "new_secure_password"
+}
+```
+
+**PreferencesRequest:**
+
+``` json
+{
+  "default_protocol": "gamma",
+  "carrier_hz": 400,
+  "notification_email": true,
+  "notification_push": false
+}
+```
+
+**MFACodeRequest:**
+
+``` json
+{
+  "code": "123456"
+}
+```

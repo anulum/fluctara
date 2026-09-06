@@ -42,13 +42,15 @@ Delivered:
   The WebAssembly and Python binding crates are `cdylib` only, so a Criterion
   benchmark cannot link against them, and the work they marshal lives in crates
   that are benchmarked; the ONNX crate has no inference to measure until the
-  integration below lands. Coverage and results are published under
-  `docs/sphinx/benchmarks/`.
+  integration below lands. Coverage and results are recorded under
+  `docs/manual/benchmarks/`, which the documentation build renders.
 
 Remaining:
 
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring
-- MkDocs migration (ecosystem consistency)
+- MkDocs migration (ecosystem consistency) — the manual is converted, builds
+  under `mkdocs build --strict` and is gated in CI; the reStructuredText tree it
+  came from is retained until the conversion is accepted, and goes with that
 - Auth hardening: browser passkey portal controls and OpenBao key storage
   (server-side WebAuthn registration/passwordless/second-factor ceremonies implemented)
 

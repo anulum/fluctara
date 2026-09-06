@@ -1,0 +1,296 @@
+# Database Layer
+
+Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models are defined in `src/fluctara/db/models.py`. The database is optional — when not configured, engines operate in-memory only.
+
+## Models
+
+**User & Profile**
+
+| Model     | Fields                                                                                                                                                    |
+|-----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `User`    | `id` (UUID), `email`, `display_name`, `password_hash`, `is_active`, `created_at`                                                                          |
+| `Profile` | `id` (UUID), `user_id` (FK), `birth_date`, `birth_time`, `birth_lat`, `birth_lon`, `iaf` (Individual Alpha Frequency), `chronotype`, `preferences` (JSON) |
+| `Preset`  | `id` (UUID), `user_id` (FK), `name`, `carrier_hz`, `beat_hz`, `noise_type`, `noise_amp`, `params` (JSON)                                                  |
+
+**Session & Biometrics**
+
+| Model             | Fields                                                                                                                                                                |
+|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `EntSession`      | `id` (UUID), `user_id` (FK), `protocol_type`, `duration_s`, `evs_grade` (A–F), `evs_avg`, `state_json`, `started_at`, `ended_at`                                      |
+| `BiometricRecord` | `id` (UUID), `session_id` (FK), `timestamp`, `hr` (bpm), `hrv_rmssd` (ms), `eeg_delta`, `eeg_theta`, `eeg_alpha`, `eeg_beta`, `eeg_gamma`, `evs_score`, `device_type` |
+| `GroupSession`    | `id` (UUID), `host_id`, `title`, `max_participants`, `status`, `started_at`, `ended_at`                                                                               |
+
+**Clinical**
+
+| Model             | Fields                                                                                                    |
+|-------------------|-----------------------------------------------------------------------------------------------------------|
+| `ClinicalOutcome` | `id` (UUID), `user_id` (FK), `instrument` (PHQ-9, GAD-7, ISI), `score`, `severity`, `recorded_at`         |
+| `ResearchStudy`   | `id` (UUID), `title`, `pi` (principal investigator), `irb_number`, `phase`, `config` (JSON), `created_at` |
+
+**Privacy & Admin**
+
+| Model           | Fields                                                                                                 |
+|-----------------|--------------------------------------------------------------------------------------------------------|
+| `ConsentRecord` | `id` (UUID), `user_id` (FK), `purpose`, `granted`, `granted_at`, `withdrawn_at`                        |
+| `AuditEntry`    | `id` (UUID), `user_id`, `action`, `resource`, `details` (JSON), `ip_address`, `timestamp`              |
+| `Notification`  | `id` (UUID), `user_id` (FK), `channel` (in_app, email, push), `title`, `body`, `is_read`, `created_at` |
+
+**Multi-Tenant**
+
+| Model          | Fields                                                                             |
+|----------------|------------------------------------------------------------------------------------|
+| `Tenant`       | `id` (UUID), `slug`, `name`, `plan`, `branding` (JSON), `is_active`, `created_at`  |
+| `TenantMember` | `id` (UUID), `tenant_id` (FK), `user_id` (FK), `role` (member, admin), `joined_at` |
+
+**Analytics & Reporting**
+
+| Model            | Fields                                                                                                    |
+|------------------|-----------------------------------------------------------------------------------------------------------|
+| `AnalyticsEvent` | `id` (UUID), `user_id`, `event_type`, `value`, `metadata` (JSON), `timestamp`                             |
+| `Report`         | `id` (UUID), `user_id`, `report_type`, `title`, `content` (JSON), `format` (json, csv, pdf), `created_at` |
+
+## GenericStore — Flexible Entity Storage
+
+The `GenericStore` table is the backbone of all 37 ORM engines. It provides engine-agnostic key-value storage with JSON payloads:
+
+| Column        | Type               | Description                                                  |
+|---------------|--------------------|--------------------------------------------------------------|
+| `id`          | UUID (16-char hex) | Auto-generated primary key                                   |
+| `engine`      | String             | Engine name (e.g., `"community"`, `"gamification"`)          |
+| `entity_type` | String             | Entity category (e.g., `"profile"`, `"challenge"`)           |
+| `entity_id`   | String             | Unique identifier within the (engine, entity_type) namespace |
+| `user_id`     | String (nullable)  | Optional user association for filtered queries               |
+| `data_json`   | Text               | JSON-serialised entity payload                               |
+| `created_at`  | DateTime (UTC)     | Creation timestamp                                           |
+| `updated_at`  | DateTime (UTC)     | Last modification timestamp                                  |
+
+**Indices:**
+
+- `(engine, entity_type, entity_id)` — unique lookup
+- `(engine, entity_type, user_id)` — user-scoped listing
+- `(user_id, created_at)` — chronological user activity
+
+This design trades query flexibility for schema simplicity: any engine can persist arbitrary JSON documents without requiring table migrations. The `PersistentEngineMixin` (`src/fluctara/db/persistent.py`) provides the CRUD interface that all ORM engines inherit.
+
+## Dedicated Billing Store
+
+Billing state is isolated from the main application database through `FLUCTARA_BILLING_DB_PATH` and `src/fluctara/billing/sqlite_store.py`. The store creates its own schema-version row and persists:
+
+- checkout sessions
+- subscription records
+- invoice metadata
+- granted-access entitlements
+- provider webhook event ledger rows
+
+This separation keeps auth and billing records out of deploy/code paths when production points `FLUCTARA_BILLING_DB_PATH` at `/var/lib/fluctara/billing.db` or an equivalent protected data directory. Provider webhooks are recorded idempotently by provider, event type, and provider event ID when present. Local granted-access configuration is seeded into the billing database at startup so existing grants remain auditable even if the original environment allowlist is later removed.
+
+## Normalized One-Time Commerce
+
+The main ORM database owns the provider-independent one-time purchase state introduced by migration `d0e1f2a3b4c5`. It is separate from the legacy subscription billing store:
+
+- `commerce_orders` stores immutable local-SKU terms plus current order and gift state; only a claim-token digest is retained.
+- `commerce_payment_attempts` stores current provider-neutral attempt state and the highest applied provider sequence.
+- `commerce_entitlements` stores one one-time entitlement per order without reading or mutating subscription state.
+- `commerce_download_grants` stores exact asset allowlists, bounded use and expiry state, and a bearer-secret digest—never bytes or delivery URLs.
+- `commerce_events` is an append-only per-order predecessor-linked mutation history.
+- `commerce_replays` provides merchant-scoped durable idempotency without storing claim or grant bearer secrets.
+- `commerce_checkouts` binds one account, local order and payment attempt to a pre-existing Polar sandbox product and provider checkout. It stores no provider credential or checkout client secret.
+- `commerce_provider_events` journals the verified PII-minimised event projection, raw-body digest, bounded error, retry/dead-letter state, and processing timestamps. It stores no raw provider payload or receipt URL.
+- `commerce_deliveries` stores account, entitlement and immutable asset bindings, token digest, completed byte intervals, request count, expiry and terminal state. It never stores a bearer token, asset bytes, passphrase, or offline-vault plaintext.
+
+Account and recipient columns are indexed separately from merchant identity. Foreign and missing objects share the same `404` route result. The dedicated `FLUCTARA_COMMERCE_TOKEN_SECRET` derives replay-stable claim material and must remain independent of authentication signing keys. Migration `e1f2a3b4c5d6` adds the latter two tables after the provider-neutral commerce migration. Checkout status is informational; entitlement mutation still occurs through the existing transactional payment-event authority. Migration `f2a3b4c5d6e7` adds secure delivery-ticket custody. Purchase export is computed from provider-independent local history rather than stored as a second mutable authority.
+
+## Dedicated Rights Authority
+
+`FLUCTARA_RIGHTS_DB_PATH` isolates the CTX-RIGHTS authority from business records. Schema version 2 stores jobs and leases, per-component execution state, purpose decisions, restrictions and objections, coded legal holds, digest-only rectification evidence, and backup tombstones. Subject references exposed in receipts are derived with `FLUCTARA_PRIVACY_HMAC_KEY`; production requires an explicit key of at least 32 bytes.
+
+The component manifest is versioned with every job. A worker refuses manifest drift, uses leases for crash recovery, and finalizes only after every declared component has a terminal status. Receipts are value-free. Access and portability artifacts are rehydrated only if they reproduce the digest stored at first completion.
+
+## Dedicated Delivery Evidence Authority
+
+`FLUCTARA_DELIVERY_DB_PATH` isolates CTX-EVIDENCE delivery receipts from application, account, billing, mail and rights records. Each immutable receipt header starts an HMAC-SHA256 event chain. A separate authenticated checkpoint binds the current event count and head, making mutation, insertion, reordering, deletion and truncation detectable without storing waveform data.
+
+Events retain declared, observed and explicitly unavailable evidence separately. Unavailable device telemetry never advances reconciled delivery state. Production derives a domain-separated receipt key from `FLUCTARA_PRIVACY_HMAC_KEY` and requires an explicit database path.
+
+## Dedicated Intervention Evidence Graph Authority
+
+`FLUCTARA_EVIDENCE_GRAPH_DB_PATH` isolates immutable intervention evidence graphs from application, account, billing, mail, rights and delivery records. The graph links exact pseudonymous profile, context, programme, package, compiler, qualification, receipt, measure, outcome, adverse-event, consent and claim-state references. Explicit absence, withdrawal, support and contradiction remain visible; the relation vocabulary has no causal edge and every graph declares `causal_conclusion=not_inferred`.
+
+Raw subject identifiers exist only as keyed lookup material in a separate owner-scoped mapping table. Graph revisions contain random 128-bit subject pseudonyms. Pseudonymisation deletes the mapping but retains immutable evidence; later use of the same raw subject receives a new pseudonym. Whole-graph revisions bind the previous digest and an HMAC-authenticated chain head, making mutation, insertion, reordering, deletion and truncation detectable.
+
+## Normalized Programme Catalogue
+
+The programme catalogue uses dedicated normalized tables rather than `GenericStore`:
+
+| Table                            | Authority                                                                 |
+|----------------------------------|---------------------------------------------------------------------------|
+| `programmes`                     | Stable owner-scoped programme identity and optimistic aggregate revision. |
+| `programme_versions`             | Immutable canonical version content and SHA-256 digest.                   |
+| `programme_version_states`       | Append-only lifecycle, withdrawal, and supersession history.              |
+| `programme_assets`               | Immutable digest-addressed masters, variants, artwork, and documents.     |
+| `programme_skus`                 | Local-only currency, integer minor amount, and tax metadata.              |
+| `programme_collections`          | Stable collection identity and latest revision pointer.                   |
+| `programme_collection_revisions` | Append-only ordered exact-version membership snapshots.                   |
+| `programme_audit_events`         | Owner-scoped SHA-256 predecessor-linked operator history.                 |
+| `programme_idempotency`          | Durable request digest and original response for mutation replay.         |
+
+Alembic revision `c9d0e1f2a3b4` creates and reversibly removes these nine tables. Optimistic conditional updates prevent two expected-revision writers from both succeeding. Unique owner/identity, owner/digest, and owner/key indexes close duplicate races. Historical versions and collection revisions are never deleted by a lifecycle transition.
+
+## Migrations
+
+Alembic migrations live in `src/fluctara/db/migrations/`. To generate a new migration after modifying models:
+
+``` bash
+cd src/fluctara/db
+alembic revision --autogenerate -m "description"
+alembic upgrade head
+```
+
+## Connection
+
+By default, Fluctara uses SQLite for development:
+
+``` python
+# Default (in-memory or file-based SQLite)
+DATABASE_URL = "sqlite:///fluctara.db"
+
+# PostgreSQL for production
+DATABASE_URL = "postgresql://user:pass@host/fluctara"
+```
+
+The connection is managed via SQLAlchemy's `sessionmaker` with scoped sessions for request isolation.
+
+## Production SQLite Backup Gate
+
+Production SQLite databases must be backed up through the operator CLI before deployments and migrations. The CLI uses SQLite's online backup API, not raw file copying, so a running service can continue to hold read/write connections while the backup receives a consistent snapshot.
+
+Create a pre-deploy backup:
+
+``` bash
+fluctara ops sqlite-backup \
+  --reason predeploy \
+  --backup-root /var/backups/fluctara/predeploy/$(date -u +%Y%m%dT%H%M%SZ) \
+  --database auth=/var/lib/fluctara/auth.db \
+  --database billing=/var/lib/fluctara/billing.db \
+  --database mail=/var/lib/fluctara/mail.db \
+  --database rights=/var/lib/fluctara/rights.db \
+  --database delivery=/var/lib/fluctara/delivery.db \
+  --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
+  --database app=/var/lib/fluctara/app.db
+```
+
+Verify the manifest before continuing:
+
+``` bash
+fluctara ops sqlite-verify-backup \
+  --manifest /var/backups/fluctara/predeploy/<timestamp>/manifest.json
+```
+
+Each manifest records:
+
+- schema version
+- UTC creation time
+- host
+- operational reason
+- role name
+- source path
+- backup path
+- byte size
+- SHA-256 checksum
+- SQLite integrity-check result
+
+Restore drills must use explicit targets:
+
+``` bash
+fluctara ops sqlite-restore \
+  --manifest /var/backups/fluctara/predeploy/<timestamp>/manifest.json \
+  --target auth=/tmp/fluctara-restore/auth.db \
+  --target billing=/tmp/fluctara-restore/billing.db \
+  --target mail=/tmp/fluctara-restore/mail.db \
+  --target rights=/tmp/fluctara-restore/rights.db \
+  --target delivery=/tmp/fluctara-restore/delivery.db \
+  --target evidence-graph=/tmp/fluctara-restore/evidence-graph.db \
+  --target app=/tmp/fluctara-restore/app.db
+```
+
+The restore command refuses to overwrite an existing target unless `--replace` is supplied. Production recovery runbooks must treat `--replace` as a deliberate recovery action and must verify the target path before executing it.
+
+## Production Migration Safety Gate
+
+Live schema migrations must not run directly after a pull. Production deploys must run the safety gate first:
+
+``` bash
+fluctara ops sqlite-safety-gate \
+  --reason premigration \
+  --backup-root /var/backups/fluctara/premigration/<timestamp> \
+  --staging-root /var/backups/fluctara/staging/<timestamp> \
+  --database auth=/var/lib/fluctara/auth.db \
+  --database billing=/var/lib/fluctara/billing.db \
+  --database mail=/var/lib/fluctara/mail.db \
+  --database rights=/var/lib/fluctara/rights.db \
+  --database delivery=/var/lib/fluctara/delivery.db \
+  --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
+  --database app=/var/lib/fluctara/app.db \
+  --migration-command "alembic upgrade head" \
+  --smoke-command "python validation/scripts/smoke_test.py"
+```
+
+The gate restores the latest backup into staging files; maps the application, auth, billing, mail, rights, delivery, and evidence-graph environment variables to those restored files; and runs migration rehearsal there. A failed rehearsal blocks the live migration and leaves the source databases untouched.
+
+## Rollback and Restore Reconciliation
+
+The rights schema uses additive tables and nullable columns. A code rollback may leave newer schema objects in place; older code must ignore them rather than attempting a destructive down-migration. Restore a pre-deploy snapshot only as a deliberate recovery action after verifying its manifest and rehearsing the exact seven-database set through `sqlite-safety-gate`.
+
+Before restored application or auxiliary data becomes available to users, run backup-tombstone reconciliation from the restored rights authority. The reconciliation action records a controlled authority code. If tombstones cannot be applied completely, keep the restored service unavailable and escalate to an operator; do not silently resurrect erased subject data.
+
+## Production Path Separation
+
+Production deployments use separate code, data, backup, log, and secret paths:
+
+| Concern                | Path                         |
+|------------------------|------------------------------|
+| Code                   | `/opt/fluctara/app`          |
+| Persistent SQLite data | `/var/lib/fluctara`          |
+| Backups                | `/var/backups/fluctara`      |
+| Logs                   | `/var/log/fluctara`          |
+| Secrets                | `/etc/fluctara/fluctara.env` |
+
+The systemd service written by `deploy/setup.sh` mounts the application path read-only and grants write access only to data, log, and backup directories.
+
+## Runtime Database Path Contract
+
+The production environment file must define the separated SQLite paths:
+
+``` bash
+FLUCTARA_DB_PATH=/var/lib/fluctara/app.db
+FLUCTARA_DB_URL=sqlite:////var/lib/fluctara/app.db
+FLUCTARA_AUTH_DB_PATH=/var/lib/fluctara/auth.db
+FLUCTARA_BILLING_DB_PATH=/var/lib/fluctara/billing.db
+FLUCTARA_MAIL_DB_PATH=/var/lib/fluctara/mail.db
+FLUCTARA_RIGHTS_DB_PATH=/var/lib/fluctara/rights.db
+FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db
+FLUCTARA_EVIDENCE_GRAPH_DB_PATH=/var/lib/fluctara/evidence-graph.db
+FLUCTARA_PRIVACY_HMAC_KEY=<at-least-32-random-bytes>
+```
+
+The auth API and account-security stores use `FLUCTARA_AUTH_DB_PATH` when it is set. That file owns users, password hashes, MFA state, refresh-token rotation rows, login lockout rows, WebAuthn public credentials and one-use ceremony challenges, per-account passkey security epochs, and the chained authentication security-event stream. WebAuthn credential rows contain only verifier material and authenticator metadata; the private key remains inside the user's authenticator. Opaque ceremony tokens are stored as SHA-256 hashes, expire after five minutes, and are atomically consumed. Registration challenges capture the current account epoch. A password change updates its hash, advances that epoch, and deletes outstanding registration challenges in one immediate SQLite transaction, so partial recovery state is rolled back on storage failure. Audit records retain user IDs plus keyed subject/client fingerprints, never raw email, source-address, user-agent, token, cookie, code, or password values. The positive contiguous sequence is included in each event MAC, so negative, gapped, or renumbered sequences fail integrity verification. If the variable is unset, the code falls back to `auth.db` beside `FLUCTARA_DB_PATH` for backward compatibility.
+
+`FLUCTARA_BILLING_DB_PATH` is the configured billing store location reserved for durable billing records. Live billing remains blocked until the billing engine persists subscriptions, checkout sessions, invoices, grants, and webhook events there.
+
+`FLUCTARA_MAIL_DB_PATH` is the configured mail store location reserved for sender identities, approved templates, preferences, consents, suppressions, outbox rows, inbound metadata, and delivery events. Production mail delivery must keep `FLUCTARA_MAIL_TRANSPORT=sink` and `FLUCTARA_MAIL_ALLOW_REAL_SEND=false` until provider readiness, controlled seed-message evidence, and legal/compliance review are complete.
+
+`FLUCTARA_RIGHTS_DB_PATH` is the durable rights journal. Production refuses an implicit path, and rights initialization refuses a missing or weak privacy HMAC key. The store must participate in every production backup, restore drill, and migration safety gate; copying only the main application database loses consent, restriction, receipt, hold, and tombstone authority.
+
+`FLUCTARA_DELIVERY_DB_PATH` is the append-only delivery and synchronisation evidence authority. `FLUCTARA_EVIDENCE_GRAPH_DB_PATH` is the pseudonymous intervention lineage authority. Production refuses implicit paths for either, and both must participate in every backup, restore drill and migration safety gate. Copying only one evidence database breaks the exact provenance chain.
+
+## Measurement Frame Evidence Store
+
+Alembic revision `a3b4c5d6e7f8` adds the owner/tenant-scoped `evidence_frame_keys` idempotency authority, the `evidence_frames` canonical payload table and durable `evidence_migrations` receipts. The same model runs on SQLite and PostgreSQL. When an installed TimescaleDB extension is explicitly required by the operator, the frame table becomes a one-day-chunk hypertable on operational `received_at`. That column is not substituted for the frame's scientific clock-domain time.
+
+Non-public canonical payload JSON is AES-GCM sealed through `FLUCTARA_PHI_ENCRYPTION_KEY` and revalidated against its SHA-256 plus indexed provenance on read. All reads, retention, deletion and exports require an exact owner and tenant scope. See [Evidence-store migration](../operations/evidence-store-migration.md) for measured capacity evidence, the no-dual-write cutover and rollback boundary.
+
+## Operational control-plane store
+
+Alembic revision `b4c5d6e7f8a9` adds the privacy-minimised operational store. `operational_observations` is the owner-scoped idempotent signal ledger; `operational_alerts` and `operational_pages` hold deduplicated incident and local page-outbox lifecycle state; `operational_projections` holds the current digest-only reconciled view; and `operational_reconciliations` holds replay receipts for complete-domain repairs.
+
+The dashboard aggregates those durable tables directly. It does not reconstruct truth from Prometheus or raw logs. Retention removes bounded batches of expired observations, resolved alert/page pairs and old reconciliation receipts while preserving open incidents, pending pages and current projections. See [Operational observability and reconciliation](../operations/observability-reconciliation.md) for the privacy contract, SLO thresholds, producer rules and triage sequence.

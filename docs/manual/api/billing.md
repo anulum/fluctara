@@ -1,0 +1,131 @@
+# Billing & Subscriptions
+
+**Module:** `src/fluctara/api/v1/billing.py` **Module:** `src/fluctara/billing/subscriptions.py` **Prefix:** `/api/v1/billing`
+
+The billing API manages subscription checkout, lifecycle, invoices, durable granted-access entitlements, and provider webhook integration. Checkout sessions, local subscriptions, invoices, grants, and webhook event ledgers are stored in the SQLite database selected by `FLUCTARA_BILLING_DB_PATH`. For real account rows, checkout creation, local subscription activation, successful cancellation, and verified payment-failure webhooks also queue mandatory `billing.checkout_created`, `billing.subscription_active`, `billing.subscription_cancelled`, `billing.invoice_available`, and `billing.payment_failed` notices in the durable mail outbox selected by `FLUCTARA_MAIL_DB_PATH`. Delivery remains sink-safe unless the separate mail transport readiness gates enable real sending.
+
+It operates in three modes:
+
+- **Demo mode** (default): no Stripe SDK required. Checkout sessions return local URLs and can be completed via the `complete` endpoint. Suitable for development and testing.
+- **Polar mode**: activated when `POLAR_ACCESS_TOKEN` and product IDs are configured. Checkout sessions are created by Polar and subscription reads are reconciled from Polar customer state.
+- **Stripe mode**: legacy fallback when `STRIPE_SECRET_KEY` is configured without Polar product settings. Checkout sessions redirect to Stripe-hosted payment pages and webhooks require a verified `Stripe-Signature` header.
+
+## Tiers & Pricing
+
+Billing integrates with the membership tier system:
+
+| Tier         | Monthly | Yearly   | Features unlocked                                               |
+|--------------|---------|----------|-----------------------------------------------------------------|
+| `FREE`       | \$0     | \$0      | 3 sessions/week, basic protocols, 7-day history                 |
+| `PREMIUM`    | \$9.99  | \$99.99  | Unlimited sessions, all protocols, 3 devices, analytics         |
+| `PRO`        | \$19.99 | \$199.99 | Unlimited devices, clinical protocols, SCPN bridge, FHIR export |
+| `ENTERPRISE` | Custom  | Custom   | White-label SDK, HIPAA compliance, multi-tenant                 |
+
+## Checkout
+
+| Method | Path                              | Request Model     | Description                                                                                                                                                                                                                                                                                                                                                              |
+|--------|-----------------------------------|-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/checkout/session`               | `CheckoutRequest` | Create a checkout session. In demo mode, returns a local URL. In Polar or Stripe mode, returns a provider checkout URL for redirect. When the bearer token belongs to a stored user, queues the `billing.checkout_created` outbox notice without storing checkout URLs or provider secrets in mail metadata.                                                             |
+| POST   | `/checkout/complete/{session_id}` | ---               | Complete a local checkout session. Creates the subscription and first invoice. Returns 404 if the session is invalid or already completed. Provider live mode should complete through verified webhooks. When the subscription owner resolves to a stored user, queues `billing.subscription_active` without storing checkout URLs or provider secrets in mail metadata. |
+
+**CheckoutRequest:**
+
+``` json
+{
+  "user_id": "usr_abc123",
+  "tier": "PREMIUM",
+  "interval": "monthly",
+  "success_url": "https://fluctara.com/app/billing?success=true",
+  "cancel_url": "https://fluctara.com/app/billing?canceled=true"
+}
+```
+
+`tier` must be `PREMIUM`, `PRO`, or `ENTERPRISE`. `interval` must be `monthly` or `yearly`.
+
+**Response:**
+
+``` json
+{
+  "session_id": "abc123def456",
+  "url": "/billing/success?session_id=abc123def456&tier=PREMIUM&demo=true",
+  "amount_cents": 999,
+  "tier": "PREMIUM",
+  "interval": "monthly"
+}
+```
+
+In live mode, `url` is the provider checkout URL.
+
+## Subscriptions
+
+| Method | Path                   | Request Model | Description                                                                                                                                                                                                                                                                                   |
+|--------|------------------------|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| GET    | `/subscription`        | ---           | Retrieve the caller's active subscription from the bearer token. Returns `{"tier": "FREE", "status": "none"}` if no subscription.                                                                                                                                                             |
+| POST   | `/subscription/cancel` | ---           | Cancel an active subscription. Returns `{"ok": true}` on success, `{"ok": false}` if no active subscription found. When a stored account row exists, a successful cancellation queues `billing.subscription_cancelled` using only bounded subscription metadata captured before cancellation. |
+| GET    | `/tier`                | ---           | Quick tier check. Returns `{"tier": "PREMIUM"}` for the caller's effective tier (`FREE` if no active subscription).                                                                                                                                                                           |
+
+## Invoices
+
+| Method | Path        | Request Model | Description                                                                                                     |
+|--------|-------------|---------------|-----------------------------------------------------------------------------------------------------------------|
+| GET    | `/invoices` | ---           | List invoices for the caller. Accepts optional `limit` query parameter (default 20). Returns most recent first. |
+
+**Response:**
+
+``` json
+{
+  "invoices": [
+    {
+      "invoice_id": "inv_abc123",
+      "user_id": "usr_abc123",
+      "subscription_id": "sub_abc123",
+      "amount_cents": 999,
+      "currency": "usd",
+      "status": "paid",
+      "period_start": "2026-03-01T00:00:00+00:00",
+      "period_end": "2026-04-01T00:00:00+00:00",
+      "created_at": "2026-03-01T00:00:00+00:00"
+    }
+  ]
+}
+```
+
+## Webhooks
+
+| Method | Path       | Request Model     | Description                                                                                                                                         |
+|--------|------------|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/webhook` | Stripe event JSON | Handle Stripe webhook events. Supports `checkout.session.completed`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`. |
+
+Configure this URL in the Stripe Dashboard under Webhooks: `https://api.fluctara.com/api/v1/billing/webhook`
+
+Handled events:
+
+- `checkout.session.completed` — Creates subscription from checkout session metadata (`fluctara_session_id`).
+- `customer.subscription.deleted` — Cancels the matching subscription using user ID from metadata.
+- `invoice.paid` — Records the provider event and, when the signed invoice payload contains a stored `metadata.user_id` and usable invoice ID, queues `billing.invoice_available` without storing hosted invoice URLs, payment links, invoice PDFs, or provider customer email copies in mail metadata.
+- `invoice.payment_failed` — Records the provider event and, when the signed invoice payload contains a stored `metadata.user_id` and usable invoice ID, queues `billing.payment_failed` without storing hosted invoice URLs, payment links, invoice PDFs, or provider customer email copies in mail metadata.
+- All other events — Ignored with `{"action": "ignored"}`.
+
+Every processed provider webhook is recorded idempotently in the billing database. Duplicate provider event IDs are kept as one ledger row.
+
+## Mode Detection
+
+| Method | Path    | Request Model | Description                                                                                                                                    |
+|--------|---------|---------------|------------------------------------------------------------------------------------------------------------------------------------------------|
+| GET    | `/mode` | ---           | Returns live/demo status, provider name, and whether granted access is enabled. Live mode is true when Polar or Stripe credentials are active. |
+
+## Environment Variables
+
+| Variable                                                         | Description                                                                                                                          |
+|------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `STRIPE_SECRET_KEY`                                              | Stripe secret key (`sk_live_...` or `sk_test_...`). When set, enables Stripe checkout when Polar is not configured.                  |
+| `STRIPE_WEBHOOK_SECRET`                                          | Required for the unauthenticated Stripe webhook endpoint. Requests without a valid `Stripe-Signature` fail closed.                   |
+| `POLAR_ACCESS_TOKEN`                                             | Enables Polar checkout when matching product IDs are configured.                                                                     |
+| `POLAR_PRODUCT_PREMIUM_MONTHLY` / `POLAR_PRODUCT_PREMIUM_YEARLY` | Polar product IDs for Premium monthly and yearly checkout.                                                                           |
+| `POLAR_PRODUCT_PRO_MONTHLY` / `POLAR_PRODUCT_PRO_YEARLY`         | Polar product IDs for Pro monthly and yearly checkout.                                                                               |
+| `FLUCTARA_BILLING_DB_PATH`                                       | Dedicated SQLite path for checkout sessions, subscriptions, invoices, granted-access entitlements, and webhook ledgers.              |
+| `FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS`                         | Comma-, semicolon-, or newline-separated email grants. On startup these grants are persisted into the billing database.              |
+| `FLUCTARA_BILLING_GRANTED_ACCESS`                                | JSON grants with optional per-email tier, reason, and expiry metadata.                                                               |
+| `FLUCTARA_MAIL_DB_PATH`                                          | Dedicated SQLite path for billing notice outbox rows, sender identities, templates, delivery events, consent, and suppression state. |
+| `FLUCTARA_MAIL_BILLING`                                          | Billing sender and reply-to mailbox for mandatory billing notices. Defaults to `billing@fluctara.com`.                               |
+| `FLUCTARA_MAIL_BILLING_REPLY_TO`                                 | Optional reply-to override for billing notices.                                                                                      |

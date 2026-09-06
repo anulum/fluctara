@@ -43,3 +43,34 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo test --doc --workspace
+
+  manual:
+    name: product manual
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-docs-py3.12.txt
+      - name: Refuse a manual that could publish the internal lane
+        # docs/ also holds docs/internal/, which is never tracked and never
+        # publishable. The manual has its own directory so that it cannot contain
+        # the internal lane at all; this fails the build if that is ever widened
+        # to docs/ itself, where an exclusion pattern would be the only guard.
+        run: |
+          grep -qx 'docs_dir: docs/manual' mkdocs.yml || {
+            echo "::error::the manual must build from docs/manual, not from docs/"
+            exit 1
+          }
+      - name: Build the manual with every link resolved
+        # --strict: an unresolved cross-reference or a page missing from the
+        # navigation fails here rather than reaching a reader. The Sphinx tree it
+        # replaces was built by hand and validated by nothing.
+        run: mkdocs build --strict
+      - name: Prove no internal-lane content reached the build
+        run: |
+          if grep -rl "docs/internal" build/manual >/dev/null 2>&1; then
+            echo "::error::internal lane content present in the built manual"
+            exit 1
+          fi

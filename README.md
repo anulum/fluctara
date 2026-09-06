@@ -256,19 +256,25 @@ maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 ## Documentation
 
-56 Sphinx RST pages (55 topic pages below, plus the root index) organised by topic:
+99 pages (98 topic pages below, plus the root index) organised by topic:
 
 | Section | Pages | Covers |
 |---------|------:|--------|
 | Getting Started | 4 | Overview, installation, quickstart, first session |
 | Theory & Science | 7 | SCPN, clinical protocols, EVS, SSGF, consciousness gates, audio synthesis, feature reference |
-| Architecture | 6 | Overview, Rust crates, Python packages, database, middleware, lazy registry |
-| API Reference | 28 | 176 REST routers + 15 WebSocket routers |
+| Architecture | 7 | Overview, Rust crates, Python packages, database, middleware, lazy registry, native documentation |
+| API Reference | 57 | REST and WebSocket routers, with the contracts rendered from their own source |
 | User Guides | 4 | CLI, configuration, devices, protocols |
+| Operations | 8 | Fulfilment, delivery, storefront, evidence migration, observability, reliability ledger, disaster recovery, audio-routing calibration |
 | Tutorials | 4 | Binaural session, closed-loop, clinical protocol, SCPN exploration |
-| Benchmarks | 2 | Startup profiling, audio generation |
+| Performance | 7 | Coverage, startup, audio generation, protocol engine, consciousness gate, closed-loop, contract types |
 
-Build docs: `cd docs/sphinx && make html`
+Build the manual: `pip install -e ".[docs]" && mkdocs build --strict`, or `mkdocs serve` to
+read it locally. The build is gated in CI, so an unresolved cross-reference or a page missing
+from the navigation fails rather than reaching a reader.
+
+The `docs/sphinx/` reStructuredText tree these pages were converted from is retained until
+the conversion is accepted; it is built by hand and validated by nothing.
 
 ## API Overview
 

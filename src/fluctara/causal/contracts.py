@@ -66,7 +66,7 @@ class UpdateDisposition(StrEnum):
 class CausalProtocolDesign(FrozenModel):
     """Prespecified design sealed before any assignment is proposed.
 
-    Parameters
+    Attributes
     ----------
     protocol_id:
         Stable study-local identifier.

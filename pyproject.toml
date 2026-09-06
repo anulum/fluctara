@@ -93,6 +93,16 @@ dev = [
     "pyswisseph>=2.10.3",  # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
 docs = [
+    # The manual is MkDocs Material with mkdocstrings in place of Sphinx autodoc;
+    # griffe reads the source statically, so building the manual imports none of
+    # this package's own code.
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.27",
+    "pymdown-extensions>=10",
+    # Sphinx stays only until the owner accepts the converted tree, so that
+    # docs/sphinx/ can still be built and compared against docs/manual/. These
+    # four go with that directory.
     "sphinx>=8.0",
     "sphinx-rtd-theme>=3.0",
     "sphinxcontrib-httpdomain>=1.8",
