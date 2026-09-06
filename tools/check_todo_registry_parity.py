@@ -44,15 +44,21 @@ _ROW = re.compile(r"^\|\s*(?P<id>[A-Z]+-[A-Z0-9]+)\s*\|[^|]*\|\s*(?P<state>[A-Z_
 def parse_registry(text: str) -> dict[str, str]:
     """Return each card id mapped to the state the registry holds for it.
 
-    Args:
-        text: Contents of the execution registry JSON document.
+    Parameters
+    ----------
+    text : str
+        Contents of the execution registry JSON document.
 
-    Returns:
+    Returns
+    -------
+    dict[str, str]
         Card id to state, for every entry under ``tasks``.
 
-    Raises:
-        ValueError: If the document is not an object with a ``tasks`` list, or an
-            entry lacks an ``id`` or a ``state``.
+    Raises
+    ------
+    ValueError
+        If the document is not an object with a ``tasks`` list, or an entry
+        lacks an ``id`` or a ``state``.
     """
     document = json.loads(text)
     if not isinstance(document, dict) or not isinstance(document.get("tasks"), list):
@@ -73,14 +79,20 @@ def parse_projection(text: str) -> dict[str, str]:
     Only rows between the registry markers are read, so prose elsewhere in the
     lane that happens to mention a card id cannot be mistaken for a status row.
 
-    Args:
-        text: Contents of the TODO lane document.
+    Parameters
+    ----------
+    text : str
+        Contents of the TODO lane document.
 
-    Returns:
+    Returns
+    -------
+    dict[str, str]
         Card id to state, for every table row between the markers.
 
-    Raises:
-        ValueError: If the markers are missing or out of order.
+    Raises
+    ------
+    ValueError
+        If the markers are missing or out of order.
     """
     start = text.find(START_MARKER)
     end = text.find(END_MARKER)
@@ -100,11 +112,16 @@ def parity_violations(registry: dict[str, str], projection: dict[str, str]) -> l
     Violations are returned rather than raised so that the positive check and the
     tests' negative controls exercise one function instead of two.
 
-    Args:
-        registry: Card id to state, from the state owner.
-        projection: Card id to state, from the TODO table.
+    Parameters
+    ----------
+    registry : dict[str, str]
+        Card id to state, from the state owner.
+    projection : dict[str, str]
+        Card id to state, from the TODO table.
 
-    Returns:
+    Returns
+    -------
+    list[str]
         Human-readable violations, ordered by card id; empty when the two agree.
     """
     violations: list[str] = []
@@ -121,7 +138,14 @@ def parity_violations(registry: dict[str, str], projection: dict[str, str]) -> l
 
 
 def main() -> int:
-    """Compare the two documents; return 0 when they agree or are absent, else 1."""
+    """Compare the two documents and report every disagreement.
+
+    Returns
+    -------
+    int
+        ``0`` when the documents agree or either is absent from this checkout,
+        ``1`` when at least one card disagrees.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", type=Path, default=REGISTRY_PATH)
     parser.add_argument("--todo", type=Path, default=TODO_PATH)
