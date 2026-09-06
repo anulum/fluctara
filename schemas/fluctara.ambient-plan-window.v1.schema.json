@@ -166,7 +166,7 @@
     },
     "NoiseBody": {
       "additionalProperties": false,
-      "description": "Shaped noise, which carries no carrier or cycle to observe.",
+      "description": "Shaped noise, the one body with no carrier or cycle to observe.",
       "properties": {
         "type": {
           "const": "noise",
@@ -455,7 +455,7 @@
     },
     "SolfeggioBody": {
       "additionalProperties": false,
-      "description": "A single steady tone with no cycle of its own.",
+      "description": "A named frequency, rendered as a binaural pair at the fixed solfeggio beat.",
       "properties": {
         "type": {
           "const": "solfeggio",

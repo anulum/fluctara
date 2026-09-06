@@ -47,6 +47,14 @@ SUPPORTED_CAPTURE_SCHEMA = "fluctara.browser-plan-capture.v1"
 #: Rates the tonal engine and the ambient chunk route both support.
 SUPPORTED_RATES = (44_100, 48_000)
 
+#: The fixed beat a solfeggio scene is rendered with, mirroring
+#: `SOLFEGGIO_BEAT_HZ` in the application's `scene-render.ts`. A solfeggio scene
+#: is not a single tone in the engine: `ratesForBody` gives it a left carrier at
+#: its stated frequency and a right carrier that much above, so it has an
+#: observable cycle like any binaural scene. Treating it as cycle-free would
+#: under-declare a target the capture genuinely contains.
+SOLFEGGIO_BEAT_HZ = 0.1
+
 #: Crossfade curves the player can schedule at a scene boundary.
 TransitionCurve = Literal["linear", "equal-power", "raised-cosine"]
 
@@ -103,7 +111,7 @@ class IsochronicBody(BaseModel):
 
 
 class SolfeggioBody(BaseModel):
-    """A single steady tone with no cycle of its own."""
+    """A named frequency, rendered as a binaural pair at the fixed solfeggio beat."""
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     type: Literal["solfeggio"]
@@ -112,7 +120,7 @@ class SolfeggioBody(BaseModel):
 
 
 class NoiseBody(BaseModel):
-    """Shaped noise, which carries no carrier or cycle to observe."""
+    """Shaped noise, the one body with no carrier or cycle to observe."""
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     type: Literal["noise"]
@@ -321,9 +329,14 @@ class AmbientPlanWindow(BaseModel):
         """Derive the probes this window's own plan implies.
 
         A probe returned here is a consequence of a scene that the window says it
-        contains, at a span it says was active. Noise and solfeggio scenes yield
-        none: neither carries a cycle, and inventing one so every scene has a
-        probe would be a claim about the audio rather than a reading of the plan.
+        contains, at a span it says was active. Only noise yields none: it has no
+        carrier, and inventing a cycle so every scene has a probe would be a claim
+        about the audio rather than a reading of the plan.
+
+        Solfeggio yields one. The engine renders it as a binaural pair separated
+        by `SOLFEGGIO_BEAT_HZ`, so it carries a cycle exactly as a binaural scene
+        does; that beat is 0.1 Hz, which the observation contract accepts and
+        which needs a forty-second window to show four cycles.
 
         Returns
         -------
@@ -354,6 +367,15 @@ class AmbientPlanWindow(BaseModel):
                         kind="isochronic",
                         carrier_hz=body.carrier_hz,
                         modulation_hz=body.pulse_hz,
+                    )
+                )
+            elif isinstance(body, SolfeggioBody):
+                probes.append(
+                    AmbientWindowProbe(
+                        probe_id=probe_id,
+                        kind="binaural",
+                        carrier_hz=body.frequency_hz,
+                        secondary_carrier_hz=body.frequency_hz + SOLFEGGIO_BEAT_HZ,
                     )
                 )
         return tuple(probes)

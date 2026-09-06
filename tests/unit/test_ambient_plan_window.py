@@ -21,6 +21,7 @@ import pytest
 from pydantic import ValidationError
 
 from fluctara.contracts.ambient_plan_window import (
+    SOLFEGGIO_BEAT_HZ,
     SUPPORTED_CAPTURE_SCHEMA,
     AmbientPlanWindow,
     BinauralBody,
@@ -430,16 +431,31 @@ class TestDerivedProbes:
         assert probe.modulation_hz == 1.6
         assert probe.secondary_carrier_hz is None
 
-    @pytest.mark.parametrize(
-        "body",
-        [
-            SolfeggioBody(type="solfeggio", frequency_hz=528.0, amplitude=0.3),
-            NoiseBody(type="noise", color="pink", amplitude=0.3),
-        ],
-    )
-    def test_a_scene_without_a_cycle_implies_no_probe(self, body: Any) -> None:
-        """Inventing a cycle so every scene has a probe would be a claim, not a reading."""
+    def test_only_noise_implies_no_probe(self) -> None:
+        """Noise has no carrier, and inventing a cycle would be a claim, not a reading."""
+        body = NoiseBody(type="noise", color="pink", amplitude=0.3)
         assert window(scenes=(binaural_scene(body=body),)).observable_probes() == ()
+
+    def test_a_solfeggio_scene_implies_its_fixed_beat(self) -> None:
+        """The engine renders solfeggio as a binaural pair, so it carries a cycle.
+
+        `ratesForBody` in the application gives a solfeggio scene a left carrier
+        at its stated frequency and a right carrier `SOLFEGGIO_BEAT_HZ` above,
+        and `scene-render.ts` emits it as a binaural body outright. Deriving no
+        probe here — as this did until the two languages were compared — would
+        under-declare a target the capture genuinely contains.
+        """
+        (probe,) = window(
+            scenes=(
+                binaural_scene(
+                    body=SolfeggioBody(type="solfeggio", frequency_hz=528.0, amplitude=0.3)
+                ),
+            )
+        ).observable_probes()
+        assert probe.kind == "binaural"
+        assert probe.carrier_hz == 528.0
+        assert probe.secondary_carrier_hz == 528.0 + SOLFEGGIO_BEAT_HZ
+        assert probe.cycle_frequency() == Decimal("0.1")
 
     def test_a_scene_repeated_across_cycles_implies_one_probe(self) -> None:
         """The same scene twice is one observable target, not two."""
