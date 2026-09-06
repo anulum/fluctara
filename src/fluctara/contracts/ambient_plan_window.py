@@ -56,7 +56,16 @@ SUPPORTED_RATES = (44_100, 48_000)
 SOLFEGGIO_BEAT_HZ = 0.1
 
 #: Crossfade curves the player can schedule at a scene boundary.
-TransitionCurve = Literal["linear", "equal-power", "raised-cosine"]
+#:
+#: These are exactly the members of ``CrossfadeCurve`` in the application's
+#: ``crossfade.ts``, which is the only producer of the value this field carries.
+#: The set was previously written from the prose above those curves rather than
+#: from the union itself: "equal-power" is how that file *describes* the
+#: raised-cosine pair, not a curve anything can request, while "logarithmic" and
+#: "hold" — two curves a scene may genuinely be authored with — were missing. A
+#: window carrying either was refused as malformed, and a window carrying a
+#: curve no producer can emit was accepted.
+TransitionCurve = Literal["linear", "logarithmic", "raised-cosine", "hold"]
 
 Radians = Annotated[float, Field(ge=-math.tau, le=math.tau, allow_inf_nan=False)]
 Hertz = Annotated[float, Field(ge=0, le=20_000, allow_inf_nan=False)]

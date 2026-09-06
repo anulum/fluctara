@@ -166,6 +166,27 @@ class TestSceneAndRoute:
         with pytest.raises(ValidationError):
             binaural_scene(duration_ms=0)
 
+    @pytest.mark.parametrize("curve", ["linear", "logarithmic", "raised-cosine", "hold"])
+    def test_every_curve_the_player_can_schedule_is_accepted(self, curve: str) -> None:
+        """Each member of the application's `CrossfadeCurve` must round-trip.
+
+        Parametrised rather than asserted as a set so a failure names the curve
+        that drifted. "logarithmic" and "hold" were refused as malformed for
+        four commits, which would have rejected any window captured from a scene
+        authored with either.
+        """
+        assert binaural_scene(transition_curve=curve).transition_curve == curve
+
+    def test_a_curve_no_producer_can_emit_is_refused(self) -> None:
+        """The name equal-power describes the raised-cosine pair, not a curve.
+
+        It was accepted here over the same four commits, because the set was
+        written from the prose beside those curves rather than from the union
+        itself — so a window could name a shape the player has no branch for.
+        """
+        with pytest.raises(ValidationError):
+            binaural_scene(transition_curve="equal-power")
+
     def test_a_route_may_not_add_gain(self) -> None:
         """Routing attenuates; a coefficient above unity is amplification."""
         with pytest.raises(ValidationError, match="attenuation-only"):
