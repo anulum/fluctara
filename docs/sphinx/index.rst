@@ -167,6 +167,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    :maxdepth: 2
    :caption: Performance
 
+   benchmarks/coverage
    benchmarks/startup
    benchmarks/audio-generation
    benchmarks/protocol-engine
