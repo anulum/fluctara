@@ -38,11 +38,16 @@ Delivered:
 - Production PostgreSQL support for the ORM layer
 - Redis-backed cross-worker WebSocket fan-out
 - Embeddable biometric-regulation SDK with raw-EEG stream observation
+- Performance benchmarks for every Rust crate that can carry one — 13 of 16.
+  The WebAssembly and Python binding crates are `cdylib` only, so a Criterion
+  benchmark cannot link against them, and the work they marshal lives in crates
+  that are benchmarked; the ONNX crate has no inference to measure until the
+  integration below lands. Coverage and results are published under
+  `docs/sphinx/benchmarks/`.
 
 Remaining:
 
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring
-- Performance benchmarks for all Rust crates
 - MkDocs migration (ecosystem consistency)
 - Auth hardening: browser passkey portal controls and OpenBao key storage
   (server-side WebAuthn registration/passwordless/second-factor ceremonies implemented)
