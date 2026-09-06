@@ -422,6 +422,7 @@ dependencies = [
 name = "fluctara-consciousness"
 version = "0.1.0"
 dependencies = [
+ "criterion 0.8.2",
  "fluctara-types",
  "log",
  "serde",
