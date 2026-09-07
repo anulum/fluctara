@@ -5,28 +5,34 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Put this project's own commands on the operator's PATH
-"""Install this project's commands on PATH, as symlinks to the tracked scripts.
+"""Install this project's commands on PATH, as launchers for the tracked scripts.
 
 The project's quality tools are only used if they are reachable the way any other
 command is. Typing a path and remembering a flag set is how a check quietly stops
 being run.
 
-Symlinks rather than copies, and to the tracked scripts rather than to a build
-artefact: an installed command is then always the version in the working tree,
-so editing a tool and running it cannot disagree. The scripts keep their `.py`
-suffix in the repository because the linters and the type checker only see files
-they recognise, and an extensionless script silently escapes both; the installed
-name drops it.
+Each command is a launcher that names the project's own interpreter and the
+script it runs. Not a symlink: the scripts follow the repository convention of
+carrying the licence header first and no interpreter line, and an executable text
+file without one is handed to the shell, which then reads the module docstring as
+commands. That failed exactly once, silently enough to produce a suite run under
+the wrong interpreter and eighty-three import errors that looked like a code
+defect. A launcher also pins *which* interpreter runs the tool, where an
+interpreter line would have taken whichever came first on PATH.
 
-Nothing outside the destination directory is touched, an existing file that is
-not one of these symlinks is never replaced, and `--uninstall` removes exactly
-what was installed.
+Not a copy either: the launcher points at the working tree, so editing a tool and
+running it cannot disagree.
+
+Nothing outside the destination directory is touched, an existing file that is not
+one of these launchers is never replaced, every installed command is executed once
+to prove it runs, and `--uninstall` removes exactly what was installed.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Final
@@ -62,8 +68,54 @@ def on_path(destination: Path) -> bool:
     return any(entry and Path(entry).expanduser().resolve() == destination for entry in entries)
 
 
+#: First line of every launcher, used to recognise one this installer wrote.
+LAUNCHER_MARK: Final = "# fluctara project command launcher"
+
+
+def launcher_text(relative: str) -> str:
+    """Return the launcher that runs one script under the project interpreter.
+
+    Parameters
+    ----------
+    relative:
+        Repository-relative path of the script to run.
+
+    Returns
+    -------
+    str
+        A shell launcher naming the project environment, falling back to the
+        interpreter on PATH when the environment is absent.
+    """
+    interpreter = ROOT / ".venv" / "bin" / "python"
+    return (
+        f"#!/bin/sh\n{LAUNCHER_MARK}\n"
+        f'if [ -x "{interpreter}" ]; then\n'
+        f'  exec "{interpreter}" "{ROOT / relative}" "$@"\n'
+        "fi\n"
+        f'exec python3 "{ROOT / relative}" "$@"\n'
+    )
+
+
+def is_ours(path: Path) -> bool:
+    """Report whether a file is a launcher this installer wrote.
+
+    Parameters
+    ----------
+    path:
+        Candidate file.
+
+    Returns
+    -------
+    bool
+        True only for a regular file whose second line carries the mark.
+    """
+    if path.is_symlink() or not path.is_file():
+        return path.is_symlink() and path.resolve().is_relative_to(ROOT)
+    return LAUNCHER_MARK in path.read_text(errors="replace")[:200]
+
+
 def install(destination: Path) -> int:
-    """Create or refresh a symlink for every command.
+    """Write a launcher for every command and prove each one runs.
 
     Parameters
     ----------
@@ -73,31 +125,43 @@ def install(destination: Path) -> int:
     Returns
     -------
     int
-        Zero when every command is installed, one when any was refused.
+        Zero when every command is installed and runs, one otherwise.
     """
     destination.mkdir(parents=True, exist_ok=True)
     refused = 0
     for name, relative in COMMANDS.items():
         target = ROOT / relative
-        link = destination / name
+        command = destination / name
         if not target.is_file():
-            print(f"  skip     {name}: {relative} does not exist")
+            print(f"  skip      {name}: {relative} does not exist")
             refused += 1
             continue
-        if link.exists() and not link.is_symlink():
-            print(f"  refused  {name}: a file that is not a symlink is already there")
+        if command.exists() and not is_ours(command):
+            print(f"  refused   {name}: something else is already there")
             refused += 1
             continue
-        if link.is_symlink():
-            link.unlink()
-        link.symlink_to(target)
-        target.chmod(target.stat().st_mode | 0o111)
-        print(f"  linked   {name} -> {relative}")
+        if command.is_symlink():
+            command.unlink()
+        command.write_text(launcher_text(relative))
+        command.chmod(0o755)
+        # An exit status alone is too weak a probe: a file that ignores its
+        # arguments and does nothing also exits zero. Requiring argparse's own
+        # usage line means the command really parsed the arguments it was given.
+        probe = subprocess.run(  # noqa: S603 — fixed argv, no shell
+            [str(command), "--help"], capture_output=True, text=True, check=False
+        )
+        if probe.returncode != 0 or "usage:" not in probe.stdout:
+            detail = (probe.stderr or probe.stdout).strip()[:120] or "no usage line"
+            command.unlink()
+            print(f"  BROKEN    {name}: does not run, so it was not left behind: {detail}")
+            refused += 1
+            continue
+        print(f"  installed {name} -> {relative}")
     return 1 if refused else 0
 
 
 def uninstall(destination: Path) -> int:
-    """Remove exactly the symlinks this installer creates.
+    """Remove exactly the launchers this installer wrote.
 
     Parameters
     ----------
@@ -109,11 +173,11 @@ def uninstall(destination: Path) -> int:
     int
         Zero always; a command that is not installed is not an error.
     """
-    for name, relative in COMMANDS.items():
-        link = destination / name
-        if link.is_symlink() and link.resolve() == (ROOT / relative).resolve():
-            link.unlink()
-            print(f"  removed  {name}")
+    for name in COMMANDS:
+        command = destination / name
+        if command.exists() and is_ours(command):
+            command.unlink()
+            print(f"  removed   {name}")
     return 0
 
 
