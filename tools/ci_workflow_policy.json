@@ -17,7 +17,7 @@
       "taxonomy_category": 9,
       "workflow": ".github/workflows/ci-documentation.yml",
       "caller_needs": [],
-      "jobs": ["native-docs"]
+      "jobs": ["native-docs", "manual"]
     },
     {
       "id": "unit-quality",
@@ -80,6 +80,7 @@
   ],
   "job_order": [
     "native-docs",
+    "manual",
     "python",
     "storefront-coverage",
     "coverage",
