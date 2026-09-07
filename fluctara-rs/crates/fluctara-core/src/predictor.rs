@@ -11,9 +11,19 @@
 /// Observation for regression: features → target EVS.
 #[derive(Clone, Debug)]
 pub struct SessionFeatures {
+    /// Session length in minutes, divided by 60 before it reaches the model.
     pub duration_min: f64,
+    /// Binaural beat frequency in hertz, divided by 40 before it reaches the
+    /// model.
     pub beat_hz: f64,
+    /// Carrier frequency in hertz, divided by 1 000 before it reaches the model.
     pub carrier_hz: f64,
+    /// Amplitude scale, used as given because it is already around unity.
+    ///
+    /// The three divisors above are fixed constants, not statistics of the
+    /// training data. They put typical values near one so a single learning
+    /// rate suits every feature; a session outside those ranges is not rescaled
+    /// or rejected, it simply enters the model larger than the fit expected.
     pub intensity: f64,
 }
 
@@ -25,6 +35,12 @@ pub struct LinearPredictor {
 }
 
 impl LinearPredictor {
+    /// Build an untrained predictor with zero weights and a bias of 50.
+    ///
+    /// Before [`Self::train`] runs, [`Self::predict`] returns that bias for
+    /// every input — the midpoint of the 0-to-100 EVS range, chosen so an
+    /// untrained model is uninformative rather than confidently wrong. Check
+    /// [`Self::is_trained`] rather than reading a constant prediction as one.
     pub fn new() -> Self {
         Self {
             weights: vec![0.0; 4],
@@ -67,6 +83,11 @@ impl LinearPredictor {
         self.predict_raw(features).clamp(0.0, 100.0)
     }
 
+    /// Report whether [`Self::train`] has completed at least once.
+    ///
+    /// This says training ran, not that it converged or that it fitted
+    /// anything: `train` on an empty slice returns without setting this, but
+    /// any non-empty slice sets it however poor the fit.
     pub fn is_trained(&self) -> bool {
         self.trained
     }

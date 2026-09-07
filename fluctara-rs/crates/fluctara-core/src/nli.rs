@@ -6,6 +6,17 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — NLI Backend Interface
 
+//! The natural-language-inference boundary, and a model-free stand-in for it.
+//!
+//! [`NliBackend`] scores how far a hypothesis diverges from a premise. The
+//! implementations here do no inference: [`HeuristicNli`] matches three fixed
+//! phrases and otherwise counts word overlap, and [`ExternalNli`] forwards to a
+//! caller-supplied function, which is how the PyO3 layer reaches the model that
+//! lives on the Python side.
+//!
+//! A divergence from [`HeuristicNli`] is a lexical statistic. It is not a
+//! judgement about entailment and must not be reported as one.
+
 /// Trait for NLI backends.
 ///
 /// Returns logical divergence ∈ [0, 1]:
@@ -13,6 +24,11 @@
 /// - 0.5 = neutral
 /// - 1.0 = contradiction
 pub trait NliBackend: Send + Sync {
+    /// Score how far `hypothesis` diverges from `premise`, in `[0, 1]`.
+    ///
+    /// Implementations are expected to return 0 for entailment, 0.5 for
+    /// neutral and 1 for contradiction. Nothing clamps the result on the way
+    /// out, so a caller relying on the range is relying on the backend.
     fn score(&self, premise: &str, hypothesis: &str) -> f64;
 }
 
@@ -65,6 +81,12 @@ pub struct ExternalNli {
 }
 
 impl ExternalNli {
+    /// Wrap a scoring function as an [`NliBackend`].
+    ///
+    /// Called once per scored claim on whichever thread is scoring, which is
+    /// why the closure must be `Send + Sync`. When it delegates to Python it
+    /// must acquire the GIL itself, and its latency is paid inside the token
+    /// stream waiting on the score.
     pub fn new(score_fn: impl Fn(&str, &str) -> f64 + Send + Sync + 'static) -> Self {
         Self {
             score_fn: Box::new(score_fn),

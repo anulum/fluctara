@@ -18,6 +18,11 @@
 //! configuration is reported through `fluctara_types::FluctaraError`; callers
 //! must still validate external evidence and handle unavailable dependencies.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: a scope that reaches zero closes permanently rather than staying
+// a figure someone has to re-check.
+#![deny(missing_docs)]
+
 pub mod bayesian;
 pub mod kernel;
 pub mod knowledge;

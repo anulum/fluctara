@@ -12,14 +12,29 @@
 /// Single observation: parameter vector + observed score.
 #[derive(Clone, Debug)]
 pub struct Observation {
+    /// The parameter vector that was evaluated, ordered to match the optimiser's
+    /// bounds. A vector shorter than the bounds is silently truncated by the
+    /// distance metric rather than rejected.
     pub params: Vec<f64>,
+    /// What that vector scored. Higher is better — the optimiser maximises, and
+    /// a caller minimising a cost must negate it before recording.
     pub score: f64,
 }
 
 /// Parameter bounds: (min, max) per dimension.
 pub type Bounds = Vec<(f64, f64)>;
 
-/// UCB-based Bayesian optimizer.
+/// UCB-based optimiser over an inverse-distance surrogate.
+///
+/// "Bayesian" names the acquisition strategy, not the surrogate: there is no
+/// Gaussian process here. [`Self::suggest`] predicts from an inverse-distance
+/// weighting of the observations, and the "variance" its confidence bound uses
+/// is the weighted spread of nearby scores. That falls near recorded points and
+/// rises between them, which is the behaviour exploration needs, but it is
+/// bounded by the spread of the scores already seen rather than growing without
+/// limit away from them. A region nothing has visited is therefore not
+/// distinguished from one visited by points that happened to agree, and a
+/// single observation gives zero variance everywhere.
 pub struct BayesianOptimizer {
     bounds: Bounds,
     observations: Vec<Observation>,
@@ -28,6 +43,12 @@ pub struct BayesianOptimizer {
 }
 
 impl BayesianOptimizer {
+    /// Build an optimiser over the given per-dimension `(min, max)` bounds.
+    ///
+    /// The bounds define both the sampling range and the scale the distance
+    /// metric normalises by, so a dimension given an unrealistically wide bound
+    /// is treated as nearer to everything than it should be. They are not
+    /// validated: a reversed or zero-width bound normalises by one instead.
     pub fn new(bounds: Bounds) -> Self {
         Self {
             bounds,
@@ -37,6 +58,11 @@ impl BayesianOptimizer {
         }
     }
 
+    /// Record an evaluated parameter vector and update the running best.
+    ///
+    /// Every observation is kept. Both the surrogate and each `suggest` call
+    /// walk the whole set twice, so the cost of a suggestion grows linearly
+    /// with the number of observations recorded and nothing here bounds it.
     pub fn add_observation(&mut self, params: Vec<f64>, score: f64) {
         if score > self.best_score {
             self.best_score = score;
@@ -45,10 +71,18 @@ impl BayesianOptimizer {
         self.observations.push(Observation { params, score });
     }
 
+    /// How many observations have been recorded.
+    ///
+    /// Below five, [`Self::suggest`] ignores them and samples at random.
     pub fn observation_count(&self) -> usize {
         self.observations.len()
     }
 
+    /// Return the best parameters seen and their score.
+    ///
+    /// The parameters are `None` and the score `f64::NEG_INFINITY` until the
+    /// first observation arrives. This reports the best **observed** point, not
+    /// an optimum: it is whichever recorded evaluation scored highest.
     pub fn best(&self) -> (Option<&[f64]>, f64) {
         (self.best_params.as_deref(), self.best_score)
     }

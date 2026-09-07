@@ -6,6 +6,16 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Ground Truth Store (RAG Interface)
 
+//! The retrieval boundary the coherence scorer checks claims against.
+//!
+//! [`GroundTruthStore`] is the whole contract: a query in, optional context
+//! out. Two implementations ship here — an in-memory keyword match for tests
+//! and a delegating wrapper the PyO3 layer uses to call back into Python — and
+//! a real deployment is expected to supply its own.
+//!
+//! What "ground truth" names is whatever the backend returns. Nothing in this
+//! module verifies it, dates it, or records where it came from.
+
 use std::collections::HashMap;
 
 /// Trait for ground truth retrieval backends.
@@ -37,14 +47,28 @@ impl Default for InMemoryKnowledge {
 }
 
 impl InMemoryKnowledge {
+    /// Build the store with the built-in demonstration facts.
+    ///
+    /// Those facts describe Fluctara's own vocabulary and exist so the scorer
+    /// has something to retrieve in tests. They are not a knowledge base and a
+    /// deployment should use [`Self::with_facts`] or its own implementation of
+    /// [`GroundTruthStore`].
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Build the store from exactly the given facts, with none of the built-in
+    /// ones.
+    ///
+    /// Keys are matched by splitting on whitespace and testing whether the
+    /// lowercased query contains any one of the resulting words, so a key with
+    /// a common word in it matches far more queries than it looks like it will.
     pub fn with_facts(facts: HashMap<String, String>) -> Self {
         Self { facts }
     }
 
+    /// Insert or replace one fact, with the matching behaviour described on
+    /// [`Self::with_facts`].
     pub fn add_fact(&mut self, key: String, value: String) {
         self.facts.insert(key, value);
     }
@@ -79,6 +103,13 @@ pub struct ExternalKnowledge {
 }
 
 impl ExternalKnowledge {
+    /// Wrap a retrieval function as a [`GroundTruthStore`].
+    ///
+    /// The closure is called on whichever thread is scoring, so it must be
+    /// `Send + Sync`; when it reaches into Python through PyO3 it is the
+    /// caller's responsibility that it acquires the GIL itself. Nothing here
+    /// bounds how long it may take, and a slow retrieval stalls the token
+    /// stream that is waiting on the score.
     pub fn new(retrieve_fn: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
         Self {
             retrieve_fn: Box::new(retrieve_fn),
