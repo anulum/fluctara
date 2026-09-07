@@ -1,0 +1,29 @@
+{
+  "buckets": {
+    "python": {
+      "benchmarks": 13,
+      "src": 5250,
+      "tests": 13172,
+      "tools": 51
+    },
+    "rust": {
+      "fluctara-analytics": 14,
+      "fluctara-audio": 396,
+      "fluctara-closedloop": 59,
+      "fluctara-consciousness": 60,
+      "fluctara-core": 29,
+      "fluctara-entrainment": 92,
+      "fluctara-evs": 48,
+      "fluctara-llm": 1,
+      "fluctara-physics": 62,
+      "fluctara-protocols": 17,
+      "fluctara-python": 0,
+      "fluctara-sc": 13,
+      "fluctara-signal": 81,
+      "fluctara-ssgf": 87,
+      "fluctara-types": 1464,
+      "fluctara-wasm": 3
+    }
+  },
+  "note": "Measured counts of undocumented public items. Lowered by `fluctara-doc-audit --update`; raising one is a deliberate edit."
+}
