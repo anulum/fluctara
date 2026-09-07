@@ -105,6 +105,7 @@ nav:
     - "Database Layer": architecture/database.md
     - "Middleware Stack": architecture/middleware.md
     - "Lazy Router Registry": architecture/lazy-registry.md
+    - "Granular Ambience": architecture/granular-ambience.md
     - "Native documentation contract": architecture/native-documentation.md
   - "API Reference":
     - "Authentication & User Management": api/authentication.md
@@ -178,6 +179,7 @@ nav:
     - "Public reliability and correction ledger": operations/public-reliability-ledger.md
     - "Disaster recovery and provider exit": operations/disaster-recovery.md
     - "Physical Multichannel Audio Routing Calibration": operations/audio-routing-calibration.md
+    - "Building and Auditioning Ambient Grain Libraries": operations/ambient-grain-libraries.md
   - "Tutorials":
     - "Tutorial: Binaural Beat Session": tutorials/binaural-session.md
     - "Tutorial: Closed-Loop Feedback": tutorials/closed-loop.md
