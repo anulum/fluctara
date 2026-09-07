@@ -45,6 +45,7 @@ COMMANDS: Final = {
     "fluctara-doc-audit": "tools/documentation_audit.py",
     "fluctara-gate": "tools/scoped_gate.py",
     "fluctara-ci-suite": "tools/ci_suite.py",
+    "fluctara-env-report": "tools/environment_report.py",
 }
 
 #: Where commands are installed unless the operator names another directory.
