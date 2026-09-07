@@ -48,6 +48,8 @@ pub mod ebu;
 pub mod fingerprint;
 #[cfg(feature = "native")]
 pub mod generative;
+/// Stateless granular render of recorded ambient material.
+pub mod granular;
 pub mod isochronic;
 pub mod mixer;
 pub mod noise;
@@ -75,6 +77,10 @@ pub use fingerprint::{
 };
 #[cfg(feature = "native")]
 pub use generative::{GenerativeConfig, GenerativeEngine};
+pub use granular::{
+    GrainClipExtent, GrainSchedule, MAX_OVERLAP, MIN_OVERLAP, ROUGHNESS_BAND_HZ, active_grains,
+    admissible_offsets, grain_reads, grain_window, render_grains,
+};
 pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};

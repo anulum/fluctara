@@ -1121,7 +1121,7 @@ fn value_noise(seed: u64, frame: u64, period: u64, lane: u64) -> f64 {
     left + (right - left) * smooth
 }
 
-fn hash_unit(seed: u64, frame: u64, lane: u64) -> f64 {
+pub(crate) fn hash_unit(seed: u64, frame: u64, lane: u64) -> f64 {
     let mut value = seed
         .wrapping_add(frame.wrapping_mul(0x9E37_79B9_7F4A_7C15))
         .wrapping_add(lane.wrapping_mul(0xD1B5_4A32_D192_ED03));

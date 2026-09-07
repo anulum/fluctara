@@ -22,6 +22,9 @@ not an approximation that happens to be close.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import numpy.typing as npt
 import pytest
@@ -376,3 +379,63 @@ def test_a_grain_rate_needs_a_sample_rate() -> None:
     """A rate in hertz is meaningless without the rate the render runs at."""
     with pytest.raises(GranularError, match="sample rate must be positive"):
         schedule_for(RATE, 0.8, 8).grain_rate_hz(0)
+
+
+def extent(samples: npt.NDArray[np.float32], row: dict[str, int]) -> npt.NDArray[np.float32]:
+    """Return the slice of the material one clip row describes.
+
+    Parameters
+    ----------
+    samples:
+        The whole material.
+    row:
+        A clip row from the parity fixture.
+
+    Returns
+    -------
+    numpy.ndarray
+        That clip's frames.
+    """
+    return samples[row["start_frame"] : row["start_frame"] + row["frame_count"]]
+
+
+def test_the_parity_fixture_matches_this_implementation() -> None:
+    """One artefact pins Python and Rust to the same samples.
+
+    `fluctara-rs` renders the same three cases from the same fixture and asserts
+    the same bit patterns. Storing bit patterns rather than decimal text is
+    deliberate: parity is exact or it is not parity, and a decimal round trip
+    would hide the last bits where a differing accumulation order shows up.
+    """
+    fixture = Path(__file__).resolve().parents[1] / "fixtures/ambient_granular_parity_v1.json"
+    document = json.loads(fixture.read_text())
+    samples = np.array(document["samples_f32_bits"], dtype=np.uint32).view(np.float32)
+    clips = tuple(
+        GrainClip(
+            clip_id=f"{index:03d}",
+            source_name=f"clip {index}",
+            start_frame=row["start_frame"],
+            frame_count=row["frame_count"],
+            peak=float(np.max(np.abs(extent(samples, row)))),
+        )
+        for index, row in enumerate(document["clips"])
+    )
+    material = GrainLibrary(
+        library_id="parity",
+        library_version="1",
+        sample_rate_hz=document["sample_rate_hz"],
+        samples_sha256="0" * 64,
+        clips=clips,
+        samples=samples,
+    )
+
+    for case in document["cases"]:
+        rendered = render_grains(
+            material,
+            GrainSchedule(grain_frames=case["grain_frames"], overlap=case["overlap"]),
+            case["seed"],
+            case["start_frame"],
+            case["frame_count"],
+        )
+        expected = np.array(case["expected_f32_bits"], dtype=np.uint32).view(np.float32)
+        np.testing.assert_array_equal(rendered, expected)
