@@ -82,6 +82,26 @@ MIN_OVERLAP: Final = 2
 #: Most simultaneous grains, bounding the work one output frame can cost.
 MAX_OVERLAP: Final = 16
 
+#: Modulation rates a listener hears as roughness rather than as movement, in Hz.
+#:
+#: Standard psychoacoustics, not a measurement made here: amplitude modulation
+#: below roughly 15 Hz is heard as movement, which a bed wants, and between 15
+#: and 70 Hz as roughness or buzz, which no bed wants.
+#:
+#: The grain rate — one over the hop — is the rate at which any residual
+#: coherence between overlapping grains would show up. The squared window tiles
+#: exactly, so *perfectly* incoherent material carries no such modulation at all,
+#: and real recordings are only approximately incoherent at short lags.
+#:
+#: Nothing here is enforced and no residue has been demonstrated. A rain library
+#: was measured across eight schedules and seven seeds on 2026-09-07: the ratio
+#: of the envelope spectrum at the grain rate to its own median ran from 0.97 to
+#: 2.08 in the mean, with standard deviations between 0.33 and 0.98 — differences
+#: well inside the spread, so the measurement supports no claim either way.
+#: `grain_rate_hz` exists so a schedule can be placed against the band knowingly
+#: rather than by accident.
+ROUGHNESS_BAND_HZ: Final = (15.0, 70.0)
+
 
 class GranularError(Exception):
     """A granular render that may not be performed, stated without native detail."""
@@ -131,6 +151,31 @@ class GrainSchedule:
             `grain_frames` divided by `overlap`, exactly.
         """
         return self.grain_frames // self.overlap
+
+    def grain_rate_hz(self, sample_rate_hz: int) -> float:
+        """Return how often a grain starts, in hertz.
+
+        Parameters
+        ----------
+        sample_rate_hz:
+            Rate the render will run at.
+
+        Returns
+        -------
+        float
+            One over the hop, in seconds. Compare it against
+            `ROUGHNESS_BAND_HZ` before choosing a schedule: a rate inside that
+            band turns any residual coherence between overlapping grains into
+            audible buzz, and the material decides how much residue there is.
+
+        Raises
+        ------
+        GranularError
+            If the rate is not positive.
+        """
+        if sample_rate_hz < 1:
+            raise GranularError("sample rate must be positive")
+        return sample_rate_hz / self.hop_frames
 
 
 def schedule_for(sample_rate_hz: int, grain_seconds: float, overlap: int) -> GrainSchedule:

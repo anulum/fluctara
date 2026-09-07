@@ -28,6 +28,7 @@ import pytest
 
 from fluctara.audio.ambient_grains import GrainClip, GrainLibrary
 from fluctara.audio.ambient_granular import (
+    ROUGHNESS_BAND_HZ,
     GrainSchedule,
     GranularError,
     active_grains,
@@ -41,7 +42,7 @@ from fluctara.audio.ambient_granular import (
 RATE = 48_000
 
 
-def library(*lengths: int, seed: int = 5) -> GrainLibrary:
+def library(*lengths: int, seed: int = 5, correlated: bool = False) -> GrainLibrary:
     """Return a library of noise clips of the given lengths.
 
     Parameters
@@ -50,6 +51,12 @@ def library(*lengths: int, seed: int = 5) -> GrainLibrary:
         Frame count of each clip, in payload order.
     seed:
         Generator seed for the material.
+    correlated:
+        Low-pass the material so successive samples are related, as a field
+        recording's are. White noise is perfectly incoherent at every lag, which
+        is the assumption the overlap identity is built on, so a test using it
+        cannot fail for violating that assumption — and real recordings do
+        violate it. Any test about what a listener hears must pass this.
 
     Returns
     -------
@@ -58,7 +65,11 @@ def library(*lengths: int, seed: int = 5) -> GrainLibrary:
         would refuse — a clip too short to supply a grain, for instance.
     """
     rng = np.random.default_rng(seed)
-    samples = rng.uniform(-0.2, 0.2, int(sum(lengths))).astype(np.float32)
+    drawn = rng.uniform(-0.2, 0.2, int(sum(lengths)))
+    if correlated:
+        weights = np.hanning(129)
+        drawn = np.convolve(drawn, weights / weights.sum(), mode="same") * 8.0
+    samples = drawn.astype(np.float32)
     clips: list[GrainClip] = []
     start = 0
     for index, length in enumerate(lengths):
@@ -234,9 +245,16 @@ def test_the_bed_does_not_breathe_at_the_grain_rate() -> None:
     listener hears the grain rate is a statement about the output. This measures
     the second: the short-term level series of a long render is transformed, and
     the bin at the hop period is required to be ordinary rather than a spike.
+
+    The material is deliberately correlated. An earlier version of this test used
+    white noise, which is perfectly incoherent at every lag and therefore cannot
+    violate the assumption the overlap identity rests on; a guard whose fixture
+    satisfies the assumption by construction tests the fixture, not the code.
+    Correlated material is what a field recording is, and the schedule is outside
+    `ROUGHNESS_BAND_HZ`, which is where a bed should sit whatever the material.
     """
-    material = library(600_000, seed=33)
-    schedule = schedule_for(RATE, 0.25, 4)
+    material = library(600_000, seed=33, correlated=True)
+    schedule = schedule_for(RATE, 0.8, 8)
     step = schedule.hop_frames // 8
 
     rendered = render_grains(material, schedule, 5, 0, 120 * schedule.grain_frames)
@@ -342,3 +360,19 @@ def test_a_render_returns_single_precision_samples() -> None:
 
     assert rendered.dtype == np.float32
     assert rendered.shape == (4_800,)
+
+
+def test_the_grain_rate_is_reported_so_a_schedule_can_be_checked() -> None:
+    """A schedule's grain rate is a number, not a thing to be inferred afterwards."""
+    schedule = schedule_for(RATE, 0.8, 8)
+
+    rate = schedule.grain_rate_hz(RATE)
+
+    assert rate == pytest.approx(10.0)
+    assert rate < ROUGHNESS_BAND_HZ[0]
+
+
+def test_a_grain_rate_needs_a_sample_rate() -> None:
+    """A rate in hertz is meaningless without the rate the render runs at."""
+    with pytest.raises(GranularError, match="sample rate must be positive"):
+        schedule_for(RATE, 0.8, 8).grain_rate_hz(0)
