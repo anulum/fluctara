@@ -93,7 +93,7 @@ def build_replica(version: str) -> None:
         [str(destination / "bin" / "pip"), "install", "-e", ".", "--no-deps"],
     ]
     for step in steps:
-        print(f"  {Path(step[0]).name} {' '.join(step[1:])}")
+        print(f"  {Path(step[0]).name} {' '.join(step[1:])}", flush=True)
         result = subprocess.run(step, cwd=ROOT, check=False)  # noqa: S603 — fixed argv, no shell
         if result.returncode != 0:
             raise SystemExit(f"building the {version} replica failed at: {' '.join(step)}")
@@ -155,14 +155,15 @@ def main() -> int:
 
     destination = replica_path(args.python)
     if args.rebuild or not (destination / "bin" / "python").is_file():
-        print(f"building the Python {args.python} replica in {destination.name}")
+        print(f"building the Python {args.python} replica in {destination.name}", flush=True)
         build_replica(args.python)
     confirm_replica(args.python)
 
     print(
         f"\nrunning the unit suite on Python {args.python} without the compiled extension.\n"
         "This is evidence about the unit job only: the coverage shard needs PostgreSQL and the\n"
-        "browser smoke needs the end-to-end extra, and neither is in these lockfiles.\n"
+        "browser smoke needs the end-to-end extra, and neither is in these lockfiles.\n",
+        flush=True,
     )
     result = subprocess.run(  # noqa: S603 — fixed argv, no shell
         [str(destination / "bin" / "python"), *SUITE], cwd=ROOT, check=False
