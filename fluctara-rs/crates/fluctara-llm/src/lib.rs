@@ -17,9 +17,23 @@
 //! produces the fallback mode rather than an error. Inputs are interpolated into
 //! returned strings without semantic, factual, medical, or privacy validation.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: a scope that reaches zero closes permanently rather than staying
+// a figure someone has to re-check. The surface is small enough that keeping it
+// closed costs nothing, and the facade below is exactly the kind of code where
+// an undocumented item would be read as working inference.
+#![deny(missing_docs)]
+
 use ort::session::Session;
 use std::path::Path;
 
+/// Facade holding an optional ONNX session and the path it was asked to load.
+///
+/// The session is `None` whenever the path was absent or the model failed to
+/// commit, and both of those reach this state without an error being reported.
+/// A held session is not evidence that inference happens: nothing tokenizes
+/// input or runs the session today, so the two states differ only in which
+/// deterministic string [`ArcaneSapienceEngine::generate_response`] returns.
 pub struct ArcaneSapienceEngine {
     session: Option<Session>,
     _model_path: String,
