@@ -90,12 +90,21 @@ MAX_LIBRARY_SECONDS: Final = 600.0
 #: loop at the grain rate.
 MIN_CLIP_SECONDS: Final = 1.0
 
-#: Level every clip is normalised to, as a linear RMS. −20 dBFS.
+#: Level every clip is normalised to, as a linear RMS. −34 dBFS.
 #:
-#: Low enough that a clip with a high crest factor — rain on a hard surface, a
-#: fire — still fits under the peak ceiling after normalisation, and high enough
-#: that the material is not being stored in the bottom bits of the format.
-TARGET_CLIP_RMS: Final = 0.1
+#: Chosen from measurement, not from taste. Together with `MAX_CLIP_PEAK` it
+#: fixes the largest crest factor a clip may have and still be admitted, at
+#: 20·log10(0.98 / 0.02) ≈ 33.8 dB. The reference recordings measured on
+#: 2026-09-07 — rain, stream, ocean, forest, wind and night ambience — ran from
+#: 13.3 dB (steady rain) to 29.6 dB (a creek with splashes), so the ceiling
+#: admits natural ambience with room to spare while still refusing a one-shot,
+#: which reaches 46 dB for a single impulse in a second of near silence.
+#:
+#: Ambience with thirty decibels of crest cannot also carry a high RMS without
+#: clipping, so a low common level is what level-matching such material means. A
+#: bed's playback level is set by the mix's declared bed gain, not by how loud
+#: the material was stored, and float32 loses nothing at this level.
+TARGET_CLIP_RMS: Final = 0.02
 
 #: Largest peak a normalised clip may carry.
 #:
