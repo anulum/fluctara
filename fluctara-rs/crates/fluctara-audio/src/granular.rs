@@ -42,6 +42,13 @@
 //! or judge whether the result resembles the environment it is named after — the
 //! last of which is a listening judgement no measurement here substitutes for.
 
+// New surface is held to the documentation requirement at compile time. The
+// crate as a whole cannot be: `RUSTFLAGS="-W missing_docs"` reports 396 gaps in
+// the modules that predate the requirement, and clearing those is its own tracked
+// work rather than a change riding on this one. Denying here means this module
+// cannot add to that debt.
+#![deny(missing_docs)]
+
 use std::ops::Range;
 
 use crate::soundscape::hash_unit;
@@ -300,6 +307,7 @@ mod tests {
 
     const PARITY: &str = include_str!("../../../../tests/fixtures/ambient_granular_parity_v1.json");
 
+    /// Decode the fixture's raw bit patterns into samples.
     fn from_bits(values: &[Value]) -> Vec<f32> {
         values
             .iter()
@@ -307,6 +315,7 @@ mod tests {
             .collect()
     }
 
+    /// Overlapping grains carry constant power, so the bed cannot breathe.
     #[test]
     fn squared_window_tiles_exactly() {
         for overlap in [2usize, 3, 4, 8, 16] {
@@ -325,6 +334,10 @@ mod tests {
         }
     }
 
+    /// The fixture both implementations read pins them to the same samples.
+    ///
+    /// Bit patterns rather than decimal text: a differing accumulation order shows
+    /// up in the last bits, which a decimal round trip would hide.
     #[test]
     fn matches_the_python_implementation_bit_for_bit() {
         let document: Value = serde_json::from_str(PARITY).expect("fixture");
@@ -367,6 +380,7 @@ mod tests {
         }
     }
 
+    /// Bounded streaming and bit-exact seek both rest on this equality.
     #[test]
     fn a_span_renders_the_same_whole_or_in_ragged_pieces() {
         let samples: Vec<f32> = (0..40_000)
@@ -397,6 +411,7 @@ mod tests {
         assert_eq!(whole, pieces);
     }
 
+    /// Short material is skipped rather than read across its own end into the next recording.
     #[test]
     fn a_clip_shorter_than_a_grain_is_never_read() {
         let clips = [
@@ -418,6 +433,7 @@ mod tests {
         assert!(reads.iter().all(|&read| read < 5_000));
     }
 
+    /// A schedule is rejected where it is built, not where it renders wrongly.
     #[test]
     fn a_schedule_that_cannot_tile_is_refused() {
         assert!(GrainSchedule::new(1_000, 1).is_err());
@@ -426,6 +442,7 @@ mod tests {
         assert!(GrainSchedule::new(999, 4).is_err());
     }
 
+    /// A schedule's grain rate is a number to place against the roughness band, not a thing to infer.
     #[test]
     fn the_grain_rate_is_reported_and_needs_a_sample_rate() {
         let schedule = GrainSchedule::new(38_400, 8).expect("schedule");
@@ -434,6 +451,7 @@ mod tests {
         assert!(schedule.grain_rate_hz(0).is_err());
     }
 
+    /// A grain longer than every recording cannot be cut from any of them.
     #[test]
     fn material_that_cannot_supply_a_grain_is_refused() {
         let clips = [GrainClipExtent {
@@ -444,6 +462,7 @@ mod tests {
         assert!(render_grains(&[0.0; 100], &clips, &schedule, 1, 0, 400).is_err());
     }
 
+    /// A clip table describing frames the material does not have is refused before any read.
     #[test]
     fn a_clip_extent_outside_the_material_is_refused() {
         let clips = [GrainClipExtent {
@@ -454,12 +473,14 @@ mod tests {
         assert!(render_grains(&[0.0; 100], &clips, &schedule, 1, 0, 400).is_err());
     }
 
+    /// The span is checked before any grain is placed or any material read.
     #[test]
     fn an_empty_span_is_refused() {
         let schedule = GrainSchedule::new(1_200, 4).expect("schedule");
         assert!(active_grains(&schedule, 0, 0).is_err());
     }
 
+    /// Grain numbers start at zero, so the opening of a session is not padded.
     #[test]
     fn the_first_span_of_a_session_has_fewer_grains_covering_it() {
         let schedule = GrainSchedule::new(400, 4).expect("schedule");
