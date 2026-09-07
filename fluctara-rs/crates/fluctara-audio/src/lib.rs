@@ -51,6 +51,7 @@ pub mod generative;
 /// Stateless granular render of recorded ambient material.
 /// Pinned recorded material a granular ambient source reads.
 pub mod grain_library;
+/// Stateless granular render of recorded ambient material.
 pub mod granular;
 pub mod isochronic;
 pub mod mixer;
