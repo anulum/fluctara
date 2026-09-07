@@ -111,3 +111,25 @@ impl Bitstream {
         result
     }
 }
+
+/// Intended namespace for bipolar stochastic arithmetic. **Needs inspection.**
+///
+/// This type has never had an implementation. It was declared in the commit
+/// that created the crate, on 2026-04-01, and every revision of this file since
+/// has carried the same bare declaration and no `impl` block. It has no
+/// methods, no fields, and no caller anywhere in the workspace.
+///
+/// The commit that introduced it described three things — bipolar encoding,
+/// XNOR multiplication and MUX addition — and all three landed in that same
+/// commit as [`Bitstream::from_f64`], [`Bitstream::mul`] and
+/// [`Bitstream::add_scaled`]. So the capability this name was reserved for
+/// exists; it is reached through [`Bitstream`] instead.
+///
+/// It is retained rather than removed because a name placed deliberately may
+/// carry an intent the code does not record, and that intent is worth
+/// recovering before it is discarded. What is open is which of two things this
+/// should become: a stateless facade over [`Bitstream`], giving the operations
+/// named entry points, or nothing at all. Documenting it as it stands settles
+/// neither — it records that the question is open and that no caller is
+/// currently relying on the answer.
+pub struct BipolarStochastic;
