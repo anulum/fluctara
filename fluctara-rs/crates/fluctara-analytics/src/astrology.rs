@@ -74,10 +74,23 @@ fn sign_index(lon: f64) -> usize {
     ((lon / 30.0) as usize) % 12
 }
 
+/// Return the zodiac sign a given ecliptic longitude falls in.
+///
+/// The signs are the thirty-degree tropical divisions from the vernal point,
+/// lowercase and in order from `aries`. The longitude is taken as already
+/// normalised to `[0, 360)`: a negative one indexes from a negative division
+/// and panics rather than wrapping.
 pub fn sign_name(lon: f64) -> &'static str {
     SIGNS[sign_index(lon)]
 }
 
+/// Apparent ecliptic longitude of the Sun at a Julian Day, in degrees.
+///
+/// The low-precision series of the *Astronomical Almanac*: mean longitude and
+/// mean anomaly linear in time, with the first two terms of the equation of
+/// centre. Good to roughly a hundredth of a degree over the years around J2000
+/// and degrading away from it, which is accurate enough to name a sign and not
+/// to predict an occultation.
 pub fn sun_longitude(jd: f64) -> f64 {
     let d = days_j2000(jd);
     let l = (280.460 + 0.9856474 * d) % 360.0;
@@ -86,6 +99,12 @@ pub fn sun_longitude(jd: f64) -> f64 {
     ((l + 1.915 * g_rad.sin() + 0.020 * (2.0 * g_rad).sin()) % 360.0 + 360.0) % 360.0
 }
 
+/// Ecliptic longitude of the Moon at a Julian Day, in degrees.
+///
+/// Mean longitude plus the single largest periodic term, the equation of the
+/// centre. The lunar theory this truncates has hundreds of terms, and the ones
+/// dropped here — evection and variation foremost — reach on the order of a
+/// degree, so this places the Moon in a sign and is not an ephemeris.
 pub fn moon_longitude(jd: f64) -> f64 {
     let d = days_j2000(jd);
     let l = (218.316 + 13.176396 * d) % 360.0;
@@ -93,6 +112,12 @@ pub fn moon_longitude(jd: f64) -> f64 {
     ((l + 6.289 * m.sin()) % 360.0 + 360.0) % 360.0
 }
 
+/// Ecliptic longitude of the Moon's mean ascending node, in degrees.
+///
+/// Linear regression of the mean node, westward at about 0.053° per day, one
+/// full circuit in roughly 18.6 years. This is the *mean* node: the true node
+/// oscillates around it by up to about 1.5°, and that oscillation is not
+/// modelled here.
 pub fn north_node_longitude(jd: f64) -> f64 {
     let d = days_j2000(jd);
     ((125.044 - 0.0529539 * d) % 360.0 + 360.0) % 360.0

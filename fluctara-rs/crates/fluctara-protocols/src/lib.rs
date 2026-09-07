@@ -19,6 +19,11 @@
 //! contracts. Computed PLL, HRV, IAF, or PAC values are signal-processing
 //! outputs, not diagnoses or causal evidence of an intervention.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: a scope that reaches zero closes permanently rather than staying
+// a figure someone has to re-check.
+#![deny(missing_docs)]
+
 pub mod breath;
 pub mod iaf;
 pub mod pac;

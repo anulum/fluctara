@@ -8,16 +8,46 @@
 
 use crate::bipolar::Bitstream;
 
+/// A Kuramoto oscillator population integrated through stochastic bitstreams.
+///
+/// Every field is public and none is validated, here or in [`Self::step`]: the
+/// vectors are indexed by oscillator and a length that disagrees with
+/// `num_oscillators` panics on the step rather than at the point the field was
+/// set. The struct holds model parameters only — it acquires nothing, calibrates
+/// nothing, and its agreement with a deterministic Kuramoto integrator is a
+/// statement about arithmetic, not about a biological population.
 pub struct StochasticSCPN {
+    /// How many oscillators the vectors below are expected to describe.
     pub num_oscillators: usize,
+    /// Bitstream length used for every encoded value in a step. This is the
+    /// accuracy control: the coupling term is decoded from streams of this
+    /// length, so a short one integrates noise.
     pub bit_len: usize,
+    /// Phase per oscillator, in radians. [`Self::step`] wraps with a remainder
+    /// rather than a modulus, so a phase that integrates negative stays in
+    /// `(-2π, 0]` instead of folding into `[0, 2π)`.
     pub phases: Vec<f64>,
+    /// Natural angular frequency per oscillator, in radians per unit of `dt`.
     pub omegas: Vec<f64>,
+    /// Coupling weight from oscillator `j` to oscillator `i` at
+    /// `coupling_matrix[i][j]`. The diagonal is skipped during a step and its
+    /// contents are therefore never read.
     pub coupling_matrix: Vec<Vec<f64>>,
+    /// Integration step, in the time unit `omegas` is expressed against. The
+    /// integrator is explicit Euler, so this is the whole of the accuracy
+    /// budget the deterministic side of the calculation has.
     pub dt: f64,
 }
 
 impl StochasticSCPN {
+    /// Build a population of `num_oscillators` with placeholder dynamics.
+    ///
+    /// Phases start at zero, every natural frequency at `10.0`, and every
+    /// coupling weight at `0.5` including the diagonal that is never read. Those
+    /// are defaults chosen to make the struct constructible, not a calibrated
+    /// or physically motivated configuration: a caller integrating this without
+    /// first replacing `omegas` and `coupling_matrix` is integrating a
+    /// fully synchronised population by accident.
     pub fn new(num_oscillators: usize, bit_len: usize, dt: f64) -> Self {
         Self {
             num_oscillators,

@@ -19,6 +19,11 @@
 //! for data quality, missingness, provenance, privacy-budget accounting, and
 //! whether a statistic is appropriate for the population under study.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: a scope that reaches zero closes permanently rather than staying
+// a figure someone has to re-check.
+#![deny(missing_docs)]
+
 pub mod astrology;
 /// Bounded randomisation, deterministic draw, and WCLS numerical kernels.
 pub mod causal;

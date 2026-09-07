@@ -11,7 +11,17 @@ use rand::RngExt;
 /// Represents a stochastic bitstream using packed 64-bit blocks for efficiency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bitstream {
+    /// The bits, packed 64 to a block, least significant bit first within each
+    /// block. When `bit_len` is not a multiple of 64 the final block's high bits
+    /// are carriers of whatever the last operation left there rather than
+    /// meaningful stream: [`Bitstream::mul`] sets them, because `!(0 ^ 0)` is
+    /// all ones. Only [`Bitstream::to_f64`] masks them off, so a reader counting
+    /// these blocks directly will not get the value the stream encodes.
     pub blocks: Vec<u64>,
+    /// How many of the packed bits carry the value. The approximation error of
+    /// every operation in this module falls with this length and with nothing
+    /// else, so it is the one parameter that decides whether a result is worth
+    /// reading.
     pub bit_len: usize,
 }
 
@@ -101,5 +111,3 @@ impl Bitstream {
         result
     }
 }
-
-pub struct BipolarStochastic;

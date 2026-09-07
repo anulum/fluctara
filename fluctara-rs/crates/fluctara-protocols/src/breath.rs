@@ -14,8 +14,22 @@
 /// HRV coherence result from a set of RR intervals.
 #[derive(Debug, Clone, Copy)]
 pub struct HRVCoherence {
+    /// Root mean square of successive RR differences, in milliseconds. The
+    /// standard short-term vagal index: it responds to beat-to-beat change and
+    /// is largely blind to slow drift.
     pub rmssd: f64,
+    /// Standard deviation of the RR intervals themselves, in milliseconds.
+    /// Unlike `rmssd` this counts slow drift, so it grows with recording length
+    /// and the two are only comparable within one window.
     pub sdnn: f64,
+    /// `rmssd / sdnn` clamped to `[0, 1]`.
+    ///
+    /// This is a ratio of two time-domain dispersion measures — how much of the
+    /// total variability is beat-to-beat — and it is **not** the spectral
+    /// coherence ratio of the resonance-breathing literature, which is computed
+    /// from power around 0.1 Hz. The two do not agree and are not
+    /// interchangeable. A number here is a summary of one RR series, not a
+    /// physiological state and not evidence a breathing protocol worked.
     pub coherence: f64,
 }
 

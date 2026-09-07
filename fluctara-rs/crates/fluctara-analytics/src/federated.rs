@@ -29,10 +29,28 @@ use rand_distr::StandardNormal;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 
+/// One client's contribution to a federated round, before any clipping.
+///
+/// This is the untrusted side of the boundary: every field arrives from a
+/// participant and none is bounded on the way in. The aggregator's clipping is
+/// what makes the sensitivity finite, so a value read from here before that
+/// clipping has no bound the privacy calibration relies on.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProtocolWeights {
+    /// Names the protocol this update is for. The aggregator does **not** group
+    /// by it: a released result carries the first update's id and every other
+    /// update is averaged into it regardless of what its own id said. Ensuring
+    /// a batch is about one protocol is the caller's job, and getting it wrong
+    /// is silent.
     pub protocol_id: String,
+    /// The update itself, keyed by parameter name. Keys absent from one client
+    /// and present in another are treated as zero for the client that omitted
+    /// them, which is the same as that client voting for no change.
     pub parameters: HashMap<String, f64>,
+    /// The client's own quality score for this update, released as one extra
+    /// clamped coordinate of the same query. It deliberately does **not** weight
+    /// the mean: an unbounded client-supplied weight would destroy the
+    /// finite-sensitivity contract the noise calibration depends on.
     pub evs_score: f64,
 }
 
@@ -45,6 +63,17 @@ pub struct FederatedAggregator {
 }
 
 impl FederatedAggregator {
+    /// Build an aggregator for one privacy budget and clipping bound.
+    ///
+    /// `epsilon` and `delta` are the `(ε, δ)` of a **single** release. Nothing
+    /// here accounts across releases: calling the aggregator twice spends twice,
+    /// and tracking that total is the caller's, not this type's. `clip_norm` is
+    /// the per-client bound `C` that the sensitivity formulas in the module
+    /// documentation are written against, and `mechanism` selects which of
+    /// those two formulas applies.
+    ///
+    /// No argument is validated. A non-positive `epsilon` or a `delta` outside
+    /// `(0, 1)` is not a privacy guarantee, and it will not be refused here.
     pub fn new(epsilon: f64, delta: f64, clip_norm: f64, mechanism: DpMechanism) -> Self {
         Self {
             epsilon,
