@@ -126,7 +126,13 @@ class BayesianOptimizer:
     def _distance(self, a: dict[str, float], b: dict[str, float]) -> float:
         if _HAS_RUST:
             keys = list(a.keys())
-            spans = [max(self._bounds[k][1] - self._bounds[k][0], 1.0) for k in keys]
+            # Pass the real span. Clamping it to a minimum of one here — which
+            # the pure-Python branch below does not do — under-normalised every
+            # dimension narrower than 1.0, so `intensity` (0.8) and
+            # `noise_ratio` (0.5) measured shorter distances with the compiled
+            # extension than without it. The extension floors a degenerate span
+            # itself, so the clamp bought nothing and cost agreement.
+            spans = [self._bounds[k][1] - self._bounds[k][0] for k in keys]
             return float(_rust_dist([a[k] for k in keys], [b.get(k, 0.0) for k in keys], spans))
         total = 0.0
         for k in a:

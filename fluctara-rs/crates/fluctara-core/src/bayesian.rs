@@ -119,7 +119,11 @@ impl BayesianOptimizer {
                 state = state
                     .wrapping_mul(6364136223846793005)
                     .wrapping_add(1442695040888963407);
-                let t = ((state >> 33) as f64) / (u32::MAX as f64);
+                // Take the top 32 bits, not 33. Shifting by 33 leaves a
+                // 31-bit value that divides into `u32::MAX` to at most 0.5, so
+                // every candidate fell in the lower half of its bounds and the
+                // optimiser could not propose a parameter above the midpoint.
+                let t = ((state >> 32) as f64) / (u32::MAX as f64);
                 lo + t * (hi - lo)
             })
             .collect()
@@ -165,6 +169,23 @@ mod tests {
         }
         let params = opt.suggest(0.1, 100, 99);
         assert!(params[0] >= 0.0 && params[0] <= 10.0);
+    }
+
+    #[test]
+    fn sampling_reaches_the_upper_half_of_every_bound() {
+        // The range assertions above pass for any generator confined to a
+        // sub-interval of the bounds, which is how a candidate sampler that
+        // could only ever reach the midpoint went unnoticed. Coverage of the
+        // upper half is the property those assertions cannot express.
+        let opt = BayesianOptimizer::new(vec![(0.0, 1.0), (-4.0, 4.0)]);
+        let mut highest = vec![f64::NEG_INFINITY; 2];
+        for seed in 0..512u64 {
+            for (slot, value) in highest.iter_mut().zip(opt.suggest(0.2, 1, seed)) {
+                *slot = slot.max(value);
+            }
+        }
+        assert!(highest[0] > 0.9, "first bound reached only {}", highest[0]);
+        assert!(highest[1] > 3.2, "second bound reached only {}", highest[1]);
     }
 
     #[test]

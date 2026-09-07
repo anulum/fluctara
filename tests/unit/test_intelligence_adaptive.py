@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 from fluctara.intelligence.adaptive import (
     BayesianOptimizer,
     EntrainmentOptimizer,
@@ -224,3 +226,35 @@ class TestAdaptivePerformance:
             eng.suggest_next()
         elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(6.0), f"suggest too slow: {elapsed:.3f}s"
+
+
+class TestDistanceNormalisation:
+    """The distance metric must not depend on whether the extension is built.
+
+    `_distance` has two branches, one calling the compiled extension and one in
+    pure Python, and the optimiser's whole candidate ranking rests on which
+    distances come out smaller. A branch that normalises differently makes the
+    same optimiser recommend different parameters on two machines, silently.
+    """
+
+    def test_span_narrower_than_one_is_normalised_by_its_own_span(self) -> None:
+        """A sub-unit bound normalises by its span, not by a floor of one.
+
+        This is the case that diverged: the extension branch clamped every span
+        up to a minimum of 1.0, so `intensity` (span 0.8) and `noise_ratio`
+        (span 0.5) measured shorter distances with the extension installed than
+        without it. The expected value below is the pure-Python branch's, which
+        both branches must now produce.
+
+        Whichever branch is active is the one this exercises, so on a runner
+        with no compiled extension it constrains the Python path alone. That is
+        the weaker half of the claim, and it is stated rather than implied.
+        """
+        opt = BayesianOptimizer({"intensity": (0.1, 0.9)})
+        distance = opt._distance({"intensity": 0.2}, {"intensity": 0.8})
+        assert distance == pytest.approx(0.6 / 0.8)
+
+    def test_degenerate_span_falls_back_to_unit_normalisation(self) -> None:
+        """A bound of zero width divides by one rather than by zero."""
+        opt = BayesianOptimizer({"fixed": (5.0, 5.0)})
+        assert opt._distance({"fixed": 5.0}, {"fixed": 6.0}) == pytest.approx(1.0)
