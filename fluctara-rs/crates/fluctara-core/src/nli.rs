@@ -36,14 +36,13 @@ impl NliBackend for HeuristicNli {
             return 0.5;
         }
 
-        // Simple keyword overlap heuristic
-        let p_words: std::collections::HashSet<&str> =
-            _premise.to_lowercase().leak().split_whitespace().collect();
-        let h_words: std::collections::HashSet<&str> = hypothesis
-            .to_lowercase()
-            .leak()
-            .split_whitespace()
-            .collect();
+        // Simple keyword overlap heuristic. The lowercased strings are bound
+        // to locals and borrowed from; `String::leak` was used here to satisfy
+        // the borrow checker and it does what it says — every call permanently
+        // surrendered both allocations, about 156 bytes a call.
+        let p_lower = _premise.to_lowercase();
+        let p_words: std::collections::HashSet<&str> = p_lower.split_whitespace().collect();
+        let h_words: std::collections::HashSet<&str> = h_lower.split_whitespace().collect();
 
         if p_words.is_empty() {
             return 0.5;

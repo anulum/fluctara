@@ -178,7 +178,7 @@ mod tests {
         // could only ever reach the midpoint went unnoticed. Coverage of the
         // upper half is the property those assertions cannot express.
         let opt = BayesianOptimizer::new(vec![(0.0, 1.0), (-4.0, 4.0)]);
-        let mut highest = vec![f64::NEG_INFINITY; 2];
+        let mut highest = [f64::NEG_INFINITY; 2];
         for seed in 0..512u64 {
             for (slot, value) in highest.iter_mut().zip(opt.suggest(0.2, 1, seed)) {
                 *slot = slot.max(value);
