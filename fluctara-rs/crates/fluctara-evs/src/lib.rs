@@ -18,6 +18,11 @@
 //! separately qualified measurement chain, synchronized delivery receipts,
 //! controls, statistical analysis, and claim review.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: a scope that reaches zero closes permanently rather than staying
+// a figure someone has to re-check.
+#![deny(missing_docs)]
+
 mod config;
 mod scorer;
 mod snapshot;
