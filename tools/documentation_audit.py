@@ -216,6 +216,47 @@ def _environment() -> dict[str, str]:
     return dict(os.environ)
 
 
+def provenance() -> dict[str, str]:
+    """Return what a re-taking of these figures would have to match.
+
+    A figure that cannot be re-taken is an anecdote, so the ceiling records the
+    tool and language versions that produced it, the source it was measured at,
+    and the exact argv, per the cross-language documentation standard.
+
+    Returns
+    -------
+    dict
+        Versions, source revision and the argv of each language's measurement.
+    """
+
+    def first_line(argv: list[str]) -> str:
+        result = subprocess.run(  # noqa: S603 — fixed argv, no shell
+            argv, capture_output=True, text=True, cwd=ROOT, check=False
+        )
+        return (
+            (result.stdout or result.stderr).strip().splitlines()[0]
+            if result.stdout or result.stderr
+            else "unavailable"
+        )
+
+    tool = _python_tool()
+    revision = first_line(["git", "rev-parse", "HEAD"])
+    return {
+        "source_revision": revision,
+        "python": first_line([str(ROOT / ".venv" / "bin" / "python"), "--version"])
+        if (ROOT / ".venv" / "bin" / "python").is_file()
+        else "unavailable",
+        "ruff": first_line([*tool, "--version"]) if tool else "unavailable",
+        "python_argv": f"ruff check --select {PYTHON_RULE_SELECTOR} --statistics <bucket>",
+        "cargo": first_line(["cargo", "--version"]) if shutil.which("cargo") else "unavailable",
+        "rustc": first_line(["rustc", "--version"]) if shutil.which("rustc") else "unavailable",
+        "rust_argv": (
+            "cargo clean -p <member> for every member, then "
+            "RUSTFLAGS='-W missing_docs' cargo build --workspace --message-format short"
+        ),
+    }
+
+
 def read_ceiling() -> dict[str, dict[str, int]]:
     """Read the recorded ceilings.
 
@@ -270,6 +311,7 @@ def write_ceiling(measurements: list[Measurement], ceiling: dict[str, dict[str, 
                     "Measured counts of undocumented public items. Lowered by "
                     "`fluctara-doc-audit --update`; raising one is a deliberate edit."
                 ),
+                "measured_with": provenance(),
                 "buckets": {
                     language: dict(sorted(counts.items())) for language, counts in updated.items()
                 },

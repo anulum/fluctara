@@ -25,5 +25,14 @@
       "fluctara-wasm": 3
     }
   },
+  "measured_with": {
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "python": "Python 3.12.13",
+    "python_argv": "ruff check --select D1 --statistics <bucket>",
+    "ruff": "ruff 0.16.0",
+    "rust_argv": "cargo clean -p <member> for every member, then RUSTFLAGS='-W missing_docs' cargo build --workspace --message-format short",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "source_revision": "45035a19c63e2c4b94e88d56c90f227e3368ec72"
+  },
   "note": "Measured counts of undocumented public items. Lowered by `fluctara-doc-audit --update`; raising one is a deliberate edit."
 }
