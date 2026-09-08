@@ -27,6 +27,7 @@ from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import is_production, load_config
 from fluctara.middleware.auth import AuthMiddleware
+from fluctara.middleware.capability_policy import CapabilityPolicyMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMiddleware
@@ -261,7 +262,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     purchase_delivery_global_rate_limit_default = 10000 if dev_mode else 600
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
-    app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
+    app.add_middleware(CapabilityPolicyMiddleware)
+    app.add_middleware(FrontendCompatMiddleware)  # Rewrite before capability lookup.
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
     app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
     # QuotaManager must sit INSIDE AuthMiddleware so it runs *after* auth in the
