@@ -1,4 +1,5 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
 # © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
@@ -6,6 +7,9 @@
 # Fluctara — MkDocs configuration for the product manual.
 
 site_name: Fluctara
+copyright: >-
+  © 1996–2026 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available ·
+  ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
 site_description: >-
   Rust-first SCPN audio engine with biometric feedback and per-session
   verification — binaural and isochronic protocols from a 16-layer coupled
