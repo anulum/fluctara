@@ -240,6 +240,25 @@ def _wav_response(wav_bytes: bytes) -> Response:
     return Response(content=wav_bytes, media_type="audio/wav")
 
 
+@router.get("/generators")
+def list_generator_schemas(user_id: UserId) -> dict[str, Any]:
+    """Read Studio request schemas for the authenticated caller.
+
+    Parameters
+    ----------
+    user_id : str
+        Verified account supplied by the authentication dependency.
+
+    Returns
+    -------
+    dict of str to Any
+        Versioned request constraints; no rendering or allowance is consumed.
+    """
+    from fluctara.api.v1.audio_catalogue import generator_catalogue
+
+    return generator_catalogue()
+
+
 @router.post("/binaural", summary="Generate a binaural beat")
 async def generate_binaural(req: BinauralRequest) -> Response:
     """Render a binaural beat as a stereo WAV: each ear gets a pure carrier offset

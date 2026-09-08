@@ -8,6 +8,34 @@ For the underlying synthesis theory, see [Audio Synthesis](../theory/audio-synth
 
 ## Endpoints
 
+### Studio generator settings
+
+`GET /api/v1/audio/generators` requires authentication and returns
+`schema_version: "audio-generators.v1"` and a `generators` map keyed by
+`binaural`, `isochronic`, `noise`, `chaos`, `binaural/chaos`, and
+`isochronic/chaos`. Each entry is the JSON Schema generated from the same
+Pydantic request model used by its POST route. Numeric bounds, integer fields
+and enums therefore follow server validation. This read-only catalogue does
+not render audio or consume an audio generation allowance.
+
+Studio supports those six entries and rejects unavailable, incomplete or
+incompatible settings before submission. Its draft is separate from the
+submitted request: each result retains its original parameters, revision and
+configuration SHA-256. The client checks returned stereo PCM or IEEE float WAV structure,
+sample rate, bit depth and frame-derived duration before exposing Play or
+Download. This checks the digital file, not listening quality or biological
+effects. The existing POST routes retain their authentication, rate limits
+and generation accounting.
+
+Cancellation stops the client waiting and discards late responses; it does
+not guarantee that server computation stopped or reverse accounting. The
+endpoint is additive: deploy the backend before the new Studio frontend.
+An older backend leaves the new Studio unavailable with retry; restoring the
+previous frontend requires no data migration. Drafts and results are ephemeral
+and released when the account changes or the workspace unmounts.
+
+### Render routes
+
 | Method | Path                                                        | Request Model                                  | Description                                                                                                                                                                                             |
 |--------|-------------------------------------------------------------|------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/binaural`                                                 | `BinauralRequest`                              | Generate a binaural beat audio file. Returns WAV data (44.1 kHz stereo). Left channel at carrier frequency, right channel at carrier + beat frequency.                                                  |
