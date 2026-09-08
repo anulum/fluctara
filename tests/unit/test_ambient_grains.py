@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
@@ -486,3 +487,43 @@ def test_a_library_larger_than_the_maximum_is_refused_on_load(
 
     with pytest.raises(GrainLibraryError, match="more material than the maximum"):
         load_library(library)
+
+
+def test_oversized_disk_payload_is_rejected_without_reading_it_all(tmp_path: Path) -> None:
+    """A tiny declared library cannot make its loader allocate a large file."""
+    directory = build(tmp_path / "oversized", clips=1)
+    with (directory / SAMPLES_NAME).open("r+b") as payload:
+        payload.truncate(32 * 1024 * 1024)
+    tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        before = tracemalloc.get_traced_memory()[0]
+        with pytest.raises(GrainLibraryError, match="payload length"):
+            load_library(directory)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak - before < 2 * 1024 * 1024
+
+
+@pytest.mark.parametrize("kind", ["nan", "infinity", "excessive-crest"])
+def test_writer_rejects_unloadable_material_before_creating_files(
+    tmp_path: Path, kind: str
+) -> None:
+    """A caller bypassing normalisation cannot persist an unusable library."""
+    samples = material(RATE, 4)
+    if kind == "excessive-crest":
+        samples[:] = 0
+        samples[0] = TARGET_CLIP_RMS * np.sqrt(RATE)
+    else:
+        samples[0] = np.nan if kind == "nan" else np.inf
+    destination = tmp_path / "invalid"
+    with pytest.raises(GrainLibraryError):
+        write_library(
+            destination,
+            library_id="rain",
+            library_version="1",
+            sample_rate_hz=RATE,
+            clips=[("rain.wav", samples)],
+        )
+    assert not destination.exists()

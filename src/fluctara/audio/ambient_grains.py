@@ -321,12 +321,14 @@ def write_library(
     GrainLibraryError
         If the destination exists, the rate is unsupported, there are no clips,
         a clip is shorter than `MIN_CLIP_SECONDS`, the material exceeds
-        `MAX_LIBRARY_SECONDS`, or a clip is not at the library's level.
+        `MAX_LIBRARY_SECONDS`, or a clip has invalid samples or level.
     """
     if sample_rate_hz not in SUPPORTED_SAMPLE_RATES:
         raise GrainLibraryError("library sample rate is not one the transport serves")
     if not clips:
         raise GrainLibraryError("library holds no clips")
+    if not library_id or not library_version:
+        raise GrainLibraryError("library identity and version must not be empty")
     if directory.exists():
         raise GrainLibraryError("library directory already exists")
 
@@ -336,14 +338,20 @@ def write_library(
     payload: list[npt.NDArray[np.float32]] = []
     start_frame = 0
     for index, (source_name, samples) in enumerate(clips):
+        if not source_name:
+            raise GrainLibraryError("clip has no provenance")
         if samples.ndim != 1:
             raise GrainLibraryError("clip is not mono")
         if samples.dtype != np.float32:
             raise GrainLibraryError("clip is not float32")
         if samples.shape[0] < minimum_frames:
             raise GrainLibraryError("clip is shorter than the minimum")
+        if not np.all(np.isfinite(samples)):
+            raise GrainLibraryError("clip carries a non-finite sample")
         if abs(_clip_rms(samples) - TARGET_CLIP_RMS) > 1e-6:
             raise GrainLibraryError("clip is not at the library level")
+        if _clip_peak(samples) > MAX_CLIP_PEAK:
+            raise GrainLibraryError("clip peaks too high once level-matched")
         table.append(
             GrainClip(
                 clip_id=f"{index:03d}",
@@ -536,7 +544,10 @@ def load_library(directory: Path) -> GrainLibrary:
     payload_path = directory / SAMPLES_NAME
     if not payload_path.is_file():
         raise GrainLibraryError("library has no payload")
-    payload_bytes = payload_path.read_bytes()
+    # Bound the read itself: checking length after read_bytes would already
+    # have allocated an arbitrary file, regardless of the manifest's limit.
+    with payload_path.open("rb") as source:
+        payload_bytes = source.read(total_frames * 4 + 1)
     if len(payload_bytes) != total_frames * 4:
         raise GrainLibraryError("library payload length does not match the clip table")
     if hashlib.sha256(payload_bytes).hexdigest() != declared_digest:

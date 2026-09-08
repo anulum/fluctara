@@ -40,6 +40,7 @@
 #![deny(missing_docs)]
 
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use serde_json::Value;
@@ -297,11 +298,21 @@ pub fn verify_payload(manifest: &GrainLibraryManifest, payload: &[u8]) -> Result
 /// [`parse_manifest`] or [`verify_payload`] fails. Messages never carry a native
 /// path or a decoder's own text.
 pub fn load_library(directory: &Path) -> Result<GrainLibrary, String> {
-    let manifest_bytes = fs::read(directory.join(MANIFEST_NAME))
+    let mut manifest_bytes = Vec::new();
+    fs::File::open(directory.join(MANIFEST_NAME))
+        .and_then(|file| {
+            file.take((MAX_MANIFEST_BYTES + 1) as u64)
+                .read_to_end(&mut manifest_bytes)
+        })
         .map_err(|_| "library has no manifest".to_string())?;
     let manifest = parse_manifest(&manifest_bytes)?;
-    let payload =
-        fs::read(directory.join(SAMPLES_NAME)).map_err(|_| "library has no payload".to_string())?;
+    let mut payload = Vec::new();
+    fs::File::open(directory.join(SAMPLES_NAME))
+        .and_then(|file| {
+            file.take(manifest.total_frames as u64 * 4 + 1)
+                .read_to_end(&mut payload)
+        })
+        .map_err(|_| "library has no payload".to_string())?;
     let samples = verify_payload(&manifest, &payload)?;
     Ok(GrainLibrary { manifest, samples })
 }
