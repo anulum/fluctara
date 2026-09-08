@@ -71,6 +71,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install --require-hashes -r requirements-ci-typing-py3.12.txt
       - run: pip install -e . --no-deps
       - name: mypy (strict)
         # The WHOLE tree is strict-clean and gated: src plus every test

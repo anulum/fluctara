@@ -22,6 +22,7 @@ pinned as firmly as the shapes that are not.
 
 from __future__ import annotations
 
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -298,3 +299,16 @@ def test_the_gate_runs_as_a_script() -> None:
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "every job can run what it invokes" in result.stdout
+
+
+@pytest.mark.parametrize("arguments,expected", [([], 0), (["--unknown-option"], 2)])
+def test_script_entrypoint_enforces_cli_arguments(
+    monkeypatch: pytest.MonkeyPatch, arguments: list[str], expected: int
+) -> None:
+    """The actual script validates arguments before reporting repository contracts."""
+    script = Path(__file__).resolve().parents[2] / "tools/ci_environment_gate.py"
+    monkeypatch.setattr(sys, "argv", [str(script), *arguments])
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(script), run_name="__main__")
+    assert result.value.code == expected

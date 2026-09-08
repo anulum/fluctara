@@ -160,7 +160,9 @@ def measure_rust() -> Measurement:
         for path in sorted((RUST_WORKSPACE / "crates").iterdir())
         if (path / "Cargo.toml").is_file()
     ]
-    environment = {**_environment(), "RUSTFLAGS": "-W missing_docs"}
+    # Toolchain actions may force ANSI colours even with captured output. Native
+    # diagnostic/status parsing requires uncoloured records on every host.
+    environment = {**_environment(), "RUSTFLAGS": "-W missing_docs", "CARGO_TERM_COLOR": "never"}
 
     # A cached crate emits no warnings, so a warm build reports zero problems
     # whatever its documentation looks like. Discarding just the workspace's own

@@ -81,3 +81,32 @@ def test_missing_requested_toolchain_is_not_a_success(checkout: Path) -> None:
     )
     assert result.returncode != 0
     assert "not measured" in result.stdout
+
+
+def test_forced_cargo_colour_does_not_hide_compiled_crates(checkout: Path) -> None:
+    """Measure the real NLI module with the colour setting used by hosted CI."""
+    rust = checkout / "fluctara-rs"
+    source = rust / "crates/fluctara-core/src"
+    source.mkdir(parents=True)
+    (rust / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/fluctara-core"]\nresolver = "2"\n'
+    )
+    (source.parent / "Cargo.toml").write_text(
+        '[package]\nname = "fluctara-core"\nversion = "0.1.0"\nedition = "2024"\n'
+    )
+    shutil.copyfile(ROOT / "fluctara-rs/crates/fluctara-core/src/nli.rs", source / "lib.rs")
+    (checkout / "tools/documentation-ceiling.json").write_text(
+        json.dumps({"buckets": {"rust": {"fluctara-core": 0}}})
+    )
+    result = subprocess.run(
+        [sys.executable, str(checkout / "tools/documentation_audit.py"), "--languages", "rust"],
+        cwd=checkout,
+        env={**os.environ, "CARGO_TERM_COLOR": "always"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "fluctara-core" in result.stdout
+    assert "0 bucket(s) above ceiling" in result.stdout
