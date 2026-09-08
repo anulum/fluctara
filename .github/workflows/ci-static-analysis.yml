@@ -76,7 +76,7 @@ jobs:
         # The WHOLE tree is strict-clean and gated: src plus every test
         # directory (the post-py.typed legacy backlog was worked off in
         # directory slices). Keep it whole; never loosen the config.
-        run: mypy src/fluctara/ tests --ignore-missing-imports
+        run: mypy --strict src/fluctara/ tests
 
   rust-lint:
     runs-on: ubuntu-latest

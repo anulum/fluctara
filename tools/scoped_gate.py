@@ -40,10 +40,9 @@ RUST_WORKSPACE: Final = ROOT / "fluctara-rs"
 
 #: Type-check flags, matching what `ci-static-analysis.yml` invokes.
 #:
-#: Kept identical on purpose. A stricter local invocation would fail on code the
-#: remote gate accepts, and a looser one would pass code the remote gate refuses;
-#: either way the local result would stop predicting the remote one.
-MYPY_FLAGS: Final = ("--ignore-missing-imports",)
+#: Missing imports must fail. Only explicitly named dependency boundaries in
+#: pyproject.toml may lack typing metadata; an arbitrary new import is not exempt.
+MYPY_FLAGS: Final = ("--strict",)
 
 
 @dataclass(frozen=True)

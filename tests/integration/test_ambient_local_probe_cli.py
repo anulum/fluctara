@@ -338,8 +338,10 @@ def test_the_command_writes_nothing_when_the_engine_is_absent(
     """An absent engine must never be reported as an observation."""
     import tools.observe_transition_intervals as tool
 
+    from fluctara.audio.ambient_local_probe import NativeProbeUnavailableError
+
     def unavailable(*_: object, **__: object) -> None:
-        raise tool.NativeProbeUnavailableError("absent")
+        raise NativeProbeUnavailableError("absent")
 
     direct = tmp_path / "absent-evidence.json"
     arguments = [

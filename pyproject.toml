@@ -217,6 +217,14 @@ ignore_missing_imports = true
 module = ["brainflow.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# These exact installed dependencies lack typing metadata in the committed CI
+# environment. Existing adapters narrow their results at the application boundary.
+# This replaces the former global CLI exemption; all other missing imports fail.
+# Keep the debt explicit until version-matched upstream stubs are qualified.
+module = ["scipy", "scipy.signal", "scipy.special", "pylsl", "soundfile", "yaml"]
+ignore_missing_imports = true
+
 [tool.coverage.run]
 source = ["src/fluctara"]
 branch = true
