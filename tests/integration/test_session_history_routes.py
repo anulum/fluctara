@@ -570,3 +570,35 @@ def test_replay_refuses_withdrawn_programme_and_reports_current_reason(
     assert retained.status_code == 200
     assert retained.json()["replay"]["eligible"] is False
     assert retained.json()["data_label"] == "original"
+
+
+def test_original_render_reference_uses_history_owner_and_original_ir(
+    history_runtime: tuple[Any, Path, Path, datetime],
+    examples: dict[str, Any],
+) -> None:
+    """An original compile pointer is metadata only and remains owner scoped."""
+    app, _, _, compile_at = history_runtime
+    with _client(app) as owner:
+        _seed_owner(owner, examples, compile_at)
+        entry = _create_history(owner, compile_at, "workspace-reference")
+        path = f"/api/v1/workspace-references/session-history/{entry['history_id']}"
+        response = owner.get(path, params={"version": "1"})
+        assert response.status_code == 200, response.text
+        inspection = response.json()
+        assert inspection["artifact"] == "compiled_ir"
+        assert inspection["execution_authorised"] is False
+        assert inspection["reference"]["sha256"] == entry["ir_sha256"]
+        assert inspection["duration_ns"].isdecimal()
+        assert (
+            owner.post("/api/v1/workspace-references/resolve", json=inspection["reference"]).json()
+            == inspection
+        )
+        assert owner.get(path, params={"version": "2"}).status_code == 422
+        with _client(app, "other-owner") as other:
+            assert other.get(path, params={"version": "1"}).status_code == 404
+            assert (
+                other.post(
+                    "/api/v1/workspace-references/resolve", json=inspection["reference"]
+                ).status_code
+                == 404
+            )

@@ -156,6 +156,7 @@ nav:
     - "User Sovereignty": api/user-sovereignty.md
     - "Delivery Receipts": api/delivery.md
     - "Session History and Recovery": api/session-history.md
+    - "Workspace References": api/workspace-references.md
     - "Intervention Evidence Graph API": api/evidence_graph.md
     - "Evidence Findings": api/evidence_findings.md
     - "Accountable Claim Lifecycle": api/claim-lifecycle.md

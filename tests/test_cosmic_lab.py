@@ -418,3 +418,90 @@ def test_renderer_unavailability_maps_to_a_bounded_service_error(
     bundle = client.get(f"/api/v1/cosmic/lab/explorations/{exploration_id}/bundle")
     assert bundle.status_code == 503
     assert bundle.json()["detail"] == "renderer unavailable"
+
+
+def test_workspace_reference_reads_exact_revision_without_cross_owner_disclosure(
+    lab_runtime: tuple[TestClient, dict[str, str], sessionmaker[Session]],
+) -> None:
+    """Project pointers survive edits and refuse foreign, absent and deleted roots."""
+    from fluctara.api.v1.workspace_references import router as reference_router
+
+    client, owner, _ = lab_runtime
+    client.app.include_router(reference_router)
+    created = client.post("/api/v1/cosmic/lab/explorations", json=_create()).json()
+    identity = created["exploration_id"]
+    path = f"/api/v1/workspace-references/cosmic-lab/{identity}"
+    first = client.get(path, params={"version": "1"})
+    assert first.status_code == 200
+    reference = first.json()["reference"]
+    assert reference["sha256"] == created["content_sha256"]
+    changed = client.put(
+        f"/api/v1/cosmic/lab/explorations/{identity}",
+        params={"expected_revision": 1},
+        json={"idempotency_key": "revise-pointer", "content": _content(title="Revised")},
+    )
+    assert changed.status_code == 200
+    assert client.get(path, params={"version": "1"}).json() == first.json()
+    assert (
+        client.get(path, params={"version": "2"}).json()["reference"]["sha256"]
+        != reference["sha256"]
+    )
+    assert client.get(path, params={"version": "3"}).status_code == 404
+    assert client.get(path, params={"version": "01"}).status_code == 422
+    assert client.post("/api/v1/workspace-references/resolve", json=reference).status_code == 200
+    owner["id"] = "other-owner"
+    denied = client.post("/api/v1/workspace-references/resolve", json=reference)
+    missing = client.post(
+        "/api/v1/workspace-references/resolve", json={**reference, "id": "missing"}
+    )
+    assert denied.status_code == missing.status_code == 404
+    assert denied.json() == missing.json()
+    owner["id"] = "owner-alpha"
+    removed = client.request(
+        "DELETE",
+        f"/api/v1/cosmic/lab/explorations/{identity}",
+        json={"idempotency_key": "delete-pointer", "expected_revision": 2},
+    )
+    assert removed.status_code == 200
+    assert client.post("/api/v1/workspace-references/resolve", json=reference).status_code == 404
+
+
+def test_reference_rollout_rollback_reupgrade_preserves_legacy_project_custody(
+    lab_runtime: tuple[TestClient, dict[str, str], sessionmaker[Session]],
+) -> None:
+    """Old and new router compositions retain the same persisted project revisions."""
+    from fluctara.api.v1.workspace_references import router as reference_router
+
+    legacy, _, _ = lab_runtime
+    created = legacy.post(
+        "/api/v1/cosmic/lab/explorations", json=_create("legacy-reference")
+    ).json()
+    identity = created["exploration_id"]
+    source_path = f"/api/v1/cosmic/lab/explorations/{identity}"
+    reference_path = f"/api/v1/workspace-references/cosmic-lab/{identity}?version=1"
+    assert legacy.get(reference_path).status_code == 404
+
+    upgraded = FastAPI()
+    upgraded.include_router(router)
+    upgraded.include_router(reference_router)
+    upgraded.dependency_overrides.update(legacy.app.dependency_overrides)
+    with TestClient(upgraded) as current:
+        response = current.get(reference_path)
+        assert response.status_code == 200
+        pinned = response.json()["reference"]
+        assert pinned["sha256"] == created["content_sha256"]
+
+    # The previous application still reads and writes its existing format.
+    assert legacy.get(source_path).json()["content_sha256"] == created["content_sha256"]
+    revised = legacy.put(
+        source_path,
+        params={"expected_revision": 1},
+        json={"idempotency_key": "legacy-edit", "content": _content(title="Edited after rollback")},
+    )
+    assert revised.status_code == 200
+    assert legacy.post("/api/v1/workspace-references/resolve", json=pinned).status_code == 404
+    with TestClient(upgraded) as current:
+        restored = current.post("/api/v1/workspace-references/resolve", json=pinned)
+        assert restored.status_code == 200
+        assert restored.json()["reference"] == pinned
+        assert current.get(source_path).json()["revision"] == 2
