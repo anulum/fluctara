@@ -87,8 +87,8 @@ def _window_frames(source: dict[str, Any], sample_rate_hz: int) -> int:
 
 def plan_blocks(
     start_frame: int, frame_count: int, block_frames: int = DEFAULT_BLOCK_FRAMES
-) -> list[tuple[int, int]]:
-    """Split a span into bounded blocks, as (start, count) pairs.
+) -> Iterator[tuple[int, int]]:
+    """Iterate bounded blocks without allocating a schedule for the whole span.
 
     Written as its own function so the division can be checked without rendering
     anything: the blocks must tile the span exactly, leaving no gap and no
@@ -106,8 +106,9 @@ def plan_blocks(
 
     Returns
     -------
-    list of tuple of int
-        Consecutive (start, count) pairs covering exactly the requested span.
+    Iterator of tuple of int
+        Consecutive (start, count) pairs covering exactly the requested span,
+        produced on demand with constant planning memory.
 
     Raises
     ------
@@ -120,12 +121,10 @@ def plan_blocks(
         raise AmbientStreamError("frame_count must be at least one frame")
     if not 1 <= block_frames <= MAX_PACKAGE_SAMPLES:
         raise AmbientStreamError(f"block_frames must be in 1..={MAX_PACKAGE_SAMPLES}")
-    blocks: list[tuple[int, int]] = []
-    offset = 0
-    while offset < frame_count:
-        blocks.append((start_frame + offset, min(block_frames, frame_count - offset)))
-        offset += block_frames
-    return blocks
+    return (
+        (start_frame + offset, min(block_frames, frame_count - offset))
+        for offset in range(0, frame_count, block_frames)
+    )
 
 
 def stream_source(
@@ -163,11 +162,11 @@ def stream_source(
         raise AmbientStreamError("unknown ambient source or version") from None
     if source["lifecycle"] != "active":
         raise AmbientStreamError("ambient source version is not active")
-    blocks = plan_blocks(span.start_frame, span.frame_count, block_frames)
     if span.start_frame + span.frame_count > _window_frames(source, span.sample_rate_hz):
         # The same refusal the transport gives, for the same reason: a longer
         # span is a property of the source version, not of who is asking.
         raise AmbientStreamError("span exceeds the source's approved use window")
+    blocks = plan_blocks(span.start_frame, span.frame_count, block_frames)
     synthesizer = AudioSynthesizer(span.sample_rate_hz)
     for block_start, block_count in blocks:
         try:

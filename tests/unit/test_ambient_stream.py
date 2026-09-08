@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import tracemalloc
 from typing import Any
 
 import numpy as np
@@ -61,7 +62,7 @@ class TestBlockPlan:
 
     def test_blocks_tile_the_span_with_no_gap_and_no_overlap(self) -> None:
         """Consecutive blocks must abut, and together cover exactly the request."""
-        blocks = plan_blocks(1_000, 10_001, 97)
+        blocks = list(plan_blocks(1_000, 10_001, 97))
         assert blocks[0][0] == 1_000
         assert sum(count for _, count in blocks) == 10_001
         for (start, count), (next_start, _) in zip(blocks, blocks[1:], strict=False):
@@ -70,11 +71,11 @@ class TestBlockPlan:
 
     def test_a_span_shorter_than_one_block_is_one_block(self) -> None:
         """The division must not pad a short span up to the block size."""
-        assert plan_blocks(0, 5, 480_000) == [(0, 5)]
+        assert list(plan_blocks(0, 5, 480_000)) == [(0, 5)]
 
     def test_a_span_that_divides_exactly_has_no_empty_final_block(self) -> None:
         """An exact multiple must not produce a trailing zero-frame block."""
-        assert plan_blocks(0, 200, 100) == [(0, 100), (100, 100)]
+        assert list(plan_blocks(0, 200, 100)) == [(0, 100), (100, 100)]
 
     @pytest.mark.parametrize(
         ("start", "count", "block"),
@@ -87,7 +88,7 @@ class TestBlockPlan:
 
     def test_the_largest_block_is_the_build_seam_s_own_cap(self) -> None:
         """The streamer composes bounded calls; it never raises their bound."""
-        assert plan_blocks(0, 1, MAX_PACKAGE_SAMPLES) == [(0, 1)]
+        assert list(plan_blocks(0, 1, MAX_PACKAGE_SAMPLES)) == [(0, 1)]
         assert DEFAULT_BLOCK_FRAMES <= MAX_PACKAGE_SAMPLES
 
 
@@ -218,3 +219,29 @@ class TestRefusals:
         )
         with pytest.raises(AmbientStreamError, match="different interval"):
             list(stream_source(span(10, start=0)))
+
+
+def test_large_plan_yields_its_first_block_without_allocating_the_whole_schedule() -> None:
+    """A million one-frame blocks must consume constant planning memory."""
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        blocks = plan_blocks(0, 1_000_000, 1)
+        assert next(iter(blocks)) == (0, 1)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak - before < 1_000_000
+
+
+def test_rejected_stream_does_not_allocate_a_block_schedule() -> None:
+    """An out-of-window span is refused before planning or entering the renderer."""
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        with pytest.raises(AmbientStreamError, match="approved use window"):
+            next(stream_source(span(1_000_000, start=3 * 60 * 60 * RATE), 1))
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak - before < 1_000_000
