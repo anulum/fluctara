@@ -127,6 +127,10 @@ def measure_python() -> Measurement:
             cwd=ROOT,
             check=False,
         )
+        if result.returncode not in (0, 1):
+            raise SystemExit(
+                f"python documentation measurement failed for {bucket}: {result.stderr.strip()}"
+            )
         total = 0
         for line in result.stdout.splitlines():
             head = line.split(maxsplit=1)
@@ -162,7 +166,7 @@ def measure_rust() -> Measurement:
     # whatever its documentation looks like. Discarding just the workspace's own
     # artefacts forces them to compile again while their dependencies stay cached.
     for member in members:
-        subprocess.run(  # noqa: S603 — fixed argv, no shell
+        cleaned = subprocess.run(  # noqa: S603 — fixed argv, no shell
             ["cargo", "clean", "-p", member],
             capture_output=True,
             text=True,
@@ -170,6 +174,10 @@ def measure_rust() -> Measurement:
             env=environment,
             check=False,
         )
+        if cleaned.returncode != 0:
+            raise SystemExit(
+                f"rust documentation measurement could not clean {member}: {cleaned.stderr.strip()}"
+            )
     result = subprocess.run(  # noqa: S603 — fixed argv, no shell
         ["cargo", "build", "--workspace", "--message-format", "short"],
         capture_output=True,
@@ -178,6 +186,10 @@ def measure_rust() -> Measurement:
         env=environment,
         check=False,
     )
+    if result.returncode != 0:
+        raise SystemExit(
+            f"rust documentation measurement did not build successfully: {result.stderr.strip()}"
+        )
 
     compiled = {
         line.split()[1]
@@ -288,13 +300,14 @@ def write_ceiling(measurements: list[Measurement], ceiling: dict[str, dict[str, 
     Raises
     ------
     SystemExit
-        If any bucket measured above its ceiling. A ratchet that could be reset
+        If a language was not measured or any bucket measured above its ceiling.
+        A ratchet that could be reset
         by the flag that reads it would not be a ratchet.
     """
     updated = {language: dict(counts) for language, counts in ceiling.items()}
     for measurement in measurements:
         if not measurement.available:
-            continue
+            raise SystemExit(f"refusing to update: {measurement.language} was not measured")
         bucket_ceiling = updated.setdefault(measurement.language, {})
         for name, count in measurement.counts.items():
             recorded = bucket_ceiling.get(name)
@@ -324,7 +337,7 @@ def write_ceiling(measurements: list[Measurement], ceiling: dict[str, dict[str, 
 
 
 def report(measurements: list[Measurement], ceiling: dict[str, dict[str, int]]) -> int:
-    """Print the table and return the number of buckets that grew.
+    """Print the table and count breached buckets and unmeasured languages.
 
     Parameters
     ----------
@@ -336,12 +349,13 @@ def report(measurements: list[Measurement], ceiling: dict[str, dict[str, int]]) 
     Returns
     -------
     int
-        How many buckets exceed their ceiling, or are new and therefore unrecorded.
+        Buckets above their ceiling or unrecorded, plus unmeasured languages.
     """
     breaches = 0
     for measurement in measurements:
         if not measurement.available:
             print(f"{measurement.language}: not measured, its toolchain is unavailable")
+            breaches += 1
             continue
         recorded = ceiling.get(measurement.language, {})
         total = sum(measurement.counts.values())
@@ -368,7 +382,7 @@ def main() -> int:
     Returns
     -------
     int
-        Zero when no bucket grew, one otherwise.
+        Zero when every requested language was measured and no bucket grew.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -384,6 +398,8 @@ def main() -> int:
     args = parser.parse_args()
 
     wanted = {name.strip() for name in args.languages.split(",") if name.strip()}
+    if not wanted:
+        parser.error("at least one language must be measured")
     unknown = wanted - {"python", "rust"}
     if unknown:
         parser.error(f"unknown language: {', '.join(sorted(unknown))}")
