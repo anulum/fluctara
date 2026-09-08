@@ -13,10 +13,10 @@ tiers. Those two facts together are why this is a **report and not a gate**: a
 push must not be blocked because a machine lacks an optional extra, but a local
 result must not be trusted before someone has looked at what differed.
 
-Five axes are compared, and each is either closed, open with a named difference,
-or **unclosable** — a difference no amount of configuration removes. An
-unclosable axis is printed rather than passed over, because a run that quietly
-assumes it matched is the failure this exists to prevent.
+Python major/minor, pinned distributions and local toolchain presence are
+compared. Build provenance, compiled-extension presence and exact remote Rust
+versions are not measured here; they are reported as limitations, never as
+confirmed differences or proof of equivalence.
 
 The comparison is separated from the collection on purpose. Comparing two
 mappings is a pure function, so the calibration below can drift an interpreter,
@@ -44,16 +44,12 @@ BASE_LOCKFILE: Final = ROOT / "requirements-ci-py3.12.txt"
 #: Matches a pinned distribution and its version in a lockfile.
 PIN: Final = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)", re.M)
 
-#: Axes that no configuration closes, with the reason each stays open.
-UNCLOSABLE: Final = {
-    "interpreter build": (
-        "the setup-python action ships a different build of a CPython version "
-        "than a locally provisioned interpreter of the same version"
-    ),
-    "native extension": (
-        "the unit job installs no compiled extension while a workstation usually "
-        "has one built, so the two exercise different code by design"
-    ),
+#: Information this report does not collect or compare.
+UNMEASURED: Final = {
+    "interpreter build": "exact patch/build provenance is not compared",
+    "native extension": "compiled-extension presence is not measured by this report",
+    "Rust versions": "local presence is checked, but remote versions are not compared",
+    "extra packages": "packages absent from the lockfile are not compared",
 }
 
 
@@ -227,7 +223,9 @@ def report(interpreter: Path, lockfile: Path) -> list[Difference]:
 
     local_version = interpreter_version(interpreter)
     remote_version = re.search(r"py(\d+\.\d+)", lockfile.name)
-    if remote_version is not None and not local_version.startswith(remote_version.group(1)):
+    if remote_version is not None and ".".join(
+        local_version.split(".")[:2]
+    ) != remote_version.group(1):
         differences.append(
             Difference(
                 "interpreter",
@@ -246,7 +244,7 @@ def report(interpreter: Path, lockfile: Path) -> list[Difference]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Print the differences, and the axes that cannot be closed.
+    """Print measured differences and the explicitly unmeasured boundaries.
 
     Parameters
     ----------
@@ -272,8 +270,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {difference.axis:14s} {difference.detail}")
     else:
         print("  every compared axis agrees")
-    print("\n  axes that no configuration closes:")
-    for axis, reason in UNCLOSABLE.items():
+    print("\n  unmeasured boundaries (not evidence of agreement or difference):")
+    for axis, reason in UNMEASURED.items():
         print(f"  {axis:14s} {reason}")
     print(f"\n{len(differences)} difference(s). This is a report, not a gate.")
     return 0

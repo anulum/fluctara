@@ -65,7 +65,8 @@ def test_an_extra_local_distribution_is_not_named() -> None:
 
 def test_a_wrong_interpreter_is_named(tmp_path: Path) -> None:
     """The drift that produced a suite run under the wrong Python."""
-    lockfile = tmp_path / "requirements-ci-py3.13.txt"
+    wrong_version = "3.11" if sys.version_info[:2] != (3, 11) else "3.13"
+    lockfile = tmp_path / f"requirements-ci-py{wrong_version}.txt"
     lockfile.write_text("ruff==0.16.0\n")
 
     differences = report(Path(sys.executable), lockfile)
@@ -94,14 +95,15 @@ def test_the_toolchain_is_reported_for_every_tool() -> None:
     assert all(version for version in versions.values())
 
 
-def test_the_report_names_the_unclosable_axes_and_never_fails(
+def test_the_report_names_unmeasured_boundaries_and_never_fails(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A difference no configuration removes must be printed, not passed over."""
+    """Unmeasured axes must not be presented as confirmed differences."""
     assert main([]) == 0
 
     printed = capsys.readouterr().out
-    assert "axes that no configuration closes" in printed
+    assert "unmeasured boundaries (not evidence of agreement or difference)" in printed
+    assert "no configuration closes" not in printed
     assert "interpreter build" in printed
     assert "native extension" in printed
     assert "This is a report, not a gate." in printed
