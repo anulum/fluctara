@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,33 @@ import soundfile
 from fluctara.audio.ambient_grains import GrainLibraryError, load_library
 from fluctara.audio.ambient_granular import GranularError, render_grains, schedule_for
 from fluctara.audio.ambient_stream import DEFAULT_BLOCK_FRAMES, AmbientStreamError, plan_blocks
+
+
+def nonnegative_seconds(value: str) -> float:
+    """Parse a finite, non-negative time before opening any input or output.
+
+    Parameters
+    ----------
+    value:
+        Command-line time in seconds.
+
+    Returns
+    -------
+    float
+        A finite time greater than or equal to zero.
+
+    Raises
+    ------
+    argparse.ArgumentTypeError
+        If the text is not a finite, non-negative number.
+    """
+    try:
+        seconds = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("time must be a finite, non-negative number") from error
+    if not math.isfinite(seconds) or seconds < 0:
+        raise argparse.ArgumentTypeError("time must be a finite, non-negative number")
+    return seconds
 
 
 def main() -> int:
@@ -38,9 +66,9 @@ def main() -> int:
     parser.add_argument("--library", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--duration-seconds", type=float, required=True)
-    parser.add_argument("--start-seconds", type=float, default=0.0)
-    parser.add_argument("--grain-seconds", type=float, default=0.25)
+    parser.add_argument("--duration-seconds", type=nonnegative_seconds, required=True)
+    parser.add_argument("--start-seconds", type=nonnegative_seconds, default=0.0)
+    parser.add_argument("--grain-seconds", type=nonnegative_seconds, default=0.25)
     parser.add_argument("--overlap", type=int, default=4)
     args = parser.parse_args()
     if args.output.exists():
@@ -50,7 +78,11 @@ def main() -> int:
         schedule = schedule_for(library.sample_rate_hz, args.grain_seconds, args.overlap)
         start_frame = int(args.start_seconds * library.sample_rate_hz)
         frame_count = int(args.duration_seconds * library.sample_rate_hz)
+        if start_frame + frame_count > (1 << 64) - 1:
+            raise AmbientStreamError("span exceeds the unsigned 64-bit frame range")
         blocks = plan_blocks(start_frame, frame_count, DEFAULT_BLOCK_FRAMES)
+    except (ValueError, OverflowError):
+        parser.error("render refused: time cannot be represented as an audio frame")
     except (GrainLibraryError, GranularError, AmbientStreamError) as error:
         parser.error(f"render refused: {error}")
 

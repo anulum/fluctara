@@ -247,3 +247,72 @@ def test_the_command_runs_as_a_script(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "rms=" in result.stdout
     assert soundfile.info(str(output)).frames == RATE
+
+
+@pytest.mark.parametrize("option", ["--duration-seconds", "--start-seconds", "--grain-seconds"])
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "-0.000001", "not-a-time"])
+def test_invalid_time_is_refused_before_any_file_is_created(
+    tmp_path: Path, option: str, value: str
+) -> None:
+    """The real command reports invalid time as usage error, without a traceback."""
+    output = tmp_path / "invalid.wav"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools/render_ambient_grains.py"),
+            "--library",
+            str(tmp_path / "not-opened"),
+            "--output",
+            str(output),
+            "--seed",
+            "31",
+            "--duration-seconds",
+            "1",
+            f"{option}={value}",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 2
+    assert "finite, non-negative" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("option", ["--duration-seconds", "--start-seconds"])
+@pytest.mark.parametrize("value", ["1e200", "1e308"])
+def test_unaddressable_time_leaves_no_partial_render(
+    tmp_path: Path, option: str, value: str
+) -> None:
+    """Finite seconds must still fit the native unsigned frame address space."""
+    library = built_library(tmp_path / "rain")
+    # The absent parent makes even a regressed duration check fail to open its
+    # output instead of rendering an astronomical duration during calibration.
+    output = tmp_path / "not-created" / "unaddressable.wav"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools/render_ambient_grains.py"),
+            "--library",
+            str(library),
+            "--output",
+            str(output),
+            "--seed",
+            "31",
+            "--duration-seconds",
+            "1",
+            f"{option}={value}",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 2
+    assert "render refused" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not output.exists()
