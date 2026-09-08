@@ -11,7 +11,7 @@
 
 Runs the lint/type/security/test gates in CI order with fail-fast
 semantics, so a push never discovers locally-reproducible breakage in
-CI. Fast static gates always run; ``--no-tests`` skips the pytest gate
+CI. Fast static gates always run; ``--no-tests`` skips Python and Rust test gates
 (the full suite is long — run it before version or facade pushes);
 ``--coverage`` runs pytest with the CI coverage floor instead of the
 plain suite. Rust gates run whenever ``cargo`` is on PATH.
@@ -65,7 +65,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ),
     (
         "mypy (src)",
-        [_PY, "-m", "mypy", "src/fluctara/", "--ignore-missing-imports"],
+        [_PY, "-m", "mypy", "src/fluctara/", "--strict"],
         ROOT,
     ),
     (
@@ -159,7 +159,7 @@ def main() -> int:
     if not skip_tests:
         gates.append(COVERAGE_GATE if coverage else PYTEST_GATE)
     if has_cargo:
-        gates.extend(RUST_GATES)
+        gates.extend(gate for gate in RUST_GATES if not skip_tests or gate[0] != "cargo test")
 
     parts = [f"{len(gates)} gates"]
     if skip_tests:

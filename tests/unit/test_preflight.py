@@ -214,5 +214,5 @@ class TestMain:
         joined = [call["cmd"] for call in record]
         assert any("cargo fmt" in cmd for cmd in joined)
         assert any("cargo clippy" in cmd for cmd in joined)
-        assert any("cargo test" in cmd for cmd in joined)
+        assert not any("cargo test" in cmd for cmd in joined)
         assert "no cargo" not in capsys.readouterr().out
