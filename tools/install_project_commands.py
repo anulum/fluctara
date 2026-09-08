@@ -32,8 +32,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Final
 
@@ -69,7 +71,7 @@ def on_path(destination: Path) -> bool:
     return any(entry and Path(entry).expanduser().resolve() == destination for entry in entries)
 
 
-#: First line of every launcher, used to recognise one this installer wrote.
+#: Second line of every launcher, used to recognise one this installer wrote.
 LAUNCHER_MARK: Final = "# fluctara project command launcher"
 
 
@@ -87,13 +89,14 @@ def launcher_text(relative: str) -> str:
         A shell launcher naming the project environment, falling back to the
         interpreter on PATH when the environment is absent.
     """
-    interpreter = ROOT / ".venv" / "bin" / "python"
+    interpreter = shlex.quote(str(ROOT / ".venv" / "bin" / "python"))
+    script = shlex.quote(str(ROOT / relative))
     return (
         f"#!/bin/sh\n{LAUNCHER_MARK}\n"
-        f'if [ -x "{interpreter}" ]; then\n'
-        f'  exec "{interpreter}" "{ROOT / relative}" "$@"\n'
+        f"if [ -x {interpreter} ]; then\n"
+        f'  exec {interpreter} {script} "$@"\n'
         "fi\n"
-        f'exec python3 "{ROOT / relative}" "$@"\n'
+        f'exec python3 {script} "$@"\n'
     )
 
 
@@ -111,8 +114,9 @@ def is_ours(path: Path) -> bool:
         True only for a regular file whose second line carries the mark.
     """
     if path.is_symlink() or not path.is_file():
-        return path.is_symlink() and path.resolve().is_relative_to(ROOT)
-    return LAUNCHER_MARK in path.read_text(errors="replace")[:200]
+        return False
+    with path.open(errors="replace") as stream:
+        return stream.readline() == "#!/bin/sh\n" and stream.readline() == LAUNCHER_MARK + "\n"
 
 
 def install(destination: Path) -> int:
@@ -137,26 +141,36 @@ def install(destination: Path) -> int:
             print(f"  skip      {name}: {relative} does not exist")
             refused += 1
             continue
-        if command.exists() and not is_ours(command):
+        if (command.exists() or command.is_symlink()) and not is_ours(command):
             print(f"  refused   {name}: something else is already there")
             refused += 1
             continue
-        if command.is_symlink():
-            command.unlink()
-        command.write_text(launcher_text(relative))
-        command.chmod(0o755)
-        # An exit status alone is too weak a probe: a file that ignores its
-        # arguments and does nothing also exits zero. Requiring argparse's own
-        # usage line means the command really parsed the arguments it was given.
-        probe = subprocess.run(  # noqa: S603 — fixed argv, no shell
-            [str(command), "--help"], capture_output=True, text=True, check=False
-        )
-        if probe.returncode != 0 or "usage:" not in probe.stdout:
-            detail = (probe.stderr or probe.stdout).strip()[:120] or "no usage line"
-            command.unlink()
-            print(f"  BROKEN    {name}: does not run, so it was not left behind: {detail}")
+        # Probe a sibling candidate before atomically replacing an owned launcher.
+        # A broken target must leave the previous working command intact.
+        with tempfile.NamedTemporaryFile(mode="w", dir=destination, delete=False) as stream:
+            candidate = Path(stream.name)
+            stream.write(launcher_text(relative))
+        try:
+            candidate.chmod(0o755)
+            probe = subprocess.run(  # noqa: S603 — fixed argv, no shell
+                [str(candidate), "--help"], capture_output=True, text=True, check=False, timeout=10
+            )
+            if probe.returncode != 0 or "usage:" not in probe.stdout:
+                detail = (probe.stderr or probe.stdout).strip()[:120] or "no usage line"
+                print(f"  BROKEN    {name}: previous command preserved: {detail}")
+                refused += 1
+                continue
+            if (command.exists() or command.is_symlink()) and not is_ours(command):
+                print(f"  refused   {name}: destination changed during validation")
+                refused += 1
+                continue
+            candidate.replace(command)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(f"  BROKEN    {name}: previous command preserved: {error}")
             refused += 1
             continue
+        finally:
+            candidate.unlink(missing_ok=True)
         print(f"  installed {name} -> {relative}")
     return 1 if refused else 0
 
