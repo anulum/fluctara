@@ -28,7 +28,7 @@
 //! This is the compiled counterpart of `fluctara.audio.ambient_granular`, and the
 //! two must agree bit for bit or a Python-side render and a native render of the
 //! same source stop being the same audio. Every operation is ordered to make that
-//! achievable rather than approximate: the draw is [`crate::soundscape::hash_unit`]
+//! achievable rather than approximate: the draw is `crate::soundscape::hash_unit`
 //! itself rather than a reimplementation, accumulation is `f64` and narrows to
 //! `f32` once at the end, and grains are summed in ascending order so each output
 //! sample sees the same addition sequence on both sides. The fixture

@@ -10,9 +10,9 @@
 //!
 //! The two divergences the name "dual-entropy" refers to are both computed from
 //! the current pair: a logical one, asking an
-//! [`NliBackend`](crate::nli::NliBackend) how far the action diverges from the
+//! [`NliBackend`] how far the action diverges from the
 //! prompt, and a factual one against context from a
-//! [`GroundTruthStore`](crate::knowledge::GroundTruthStore). Their configured
+//! [`GroundTruthStore`]. Their configured
 //! weighted sum, subtracted from one, is the coherence.
 //!
 //! The action history the scorer keeps does **not** enter that calculation.
