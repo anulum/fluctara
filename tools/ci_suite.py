@@ -5,13 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Run the unit suite in a local replica of the remote environment
-"""Run the whole unit suite in a faithful local replica of the remote job.
+"""Run an explicitly requested local suite using the remote job's dependency locks.
 
 The project does not run its full suite locally by default: the remote job owns
 it. That trade only holds while the remote job is the one being run, and it stops
-holding when work is deliberately kept unpublished. This rebuilds the remote
-environment locally so the suite can be run before anything is published, rather
-than instead of publishing it.
+holding when work is deliberately kept unpublished. This tool provisions a local
+environment for separately authorised full-suite work. The default invocation
+does not build environments or start the suite.
 
 **What is replicated.** The unit job installs a hash-locked environment per
 Python version, installs the package without dependencies, and runs
@@ -100,7 +100,10 @@ def build_replica(version: str) -> None:
 
 
 def confirm_replica(version: str) -> None:
-    """Check the replica differs from the remote job in no way that matters.
+    """Check Python major/minor and reject a discoverable compiled extension.
+
+    This does not compare installed dependencies, OS packages, interpreter build
+    provenance or runner resources. An existing environment can be stale.
 
     Parameters
     ----------
@@ -111,14 +114,13 @@ def confirm_replica(version: str) -> None:
     ------
     SystemExit
         If the interpreter is the wrong version, or the compiled extension is
-        importable — the remote unit job has neither, so a replica that has one
+        present (even if broken) — the remote unit job has neither, so a replica that has one
         is measuring something else.
     """
     interpreter = replica_path(version) / "bin" / "python"
     probe = (
-        "import sys;"
-        "engine=True\n"
-        "try:\n import fluctara_engine\nexcept ImportError:\n engine=False\n"
+        "import importlib.util, sys;"
+        "engine = importlib.util.find_spec('fluctara_engine') is not None;"
         "print(f'{sys.version_info.major}.{sys.version_info.minor}', engine)"
     )
     result = subprocess.run(  # noqa: S603 — fixed argv, no shell
@@ -151,7 +153,14 @@ def main() -> int:
         action="store_true",
         help="build the environment even when one is already present",
     )
+    parser.add_argument(
+        "--run-full-suite",
+        action="store_true",
+        help="explicitly request the separately authorised full local suite",
+    )
     args = parser.parse_args()
+    if not args.run_full_suite:
+        parser.error("full local suite requires an explicit --run-full-suite request")
 
     destination = replica_path(args.python)
     if args.rebuild or not (destination / "bin" / "python").is_file():
@@ -161,7 +170,8 @@ def main() -> int:
 
     print(
         f"\nrunning the unit suite on Python {args.python} without the compiled extension.\n"
-        "This is evidence about the unit job only: the coverage shard needs PostgreSQL and the\n"
+        "Local dependencies, OS packages and runner resources are not compared with CI.\n"
+        "This is local suite evidence only: the coverage shard needs PostgreSQL and the\n"
         "browser smoke needs the end-to-end extra, and neither is in these lockfiles.\n",
         flush=True,
     )
