@@ -76,6 +76,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
 
    api/authentication
    api/audio
+   api/studio-projects
    api/biometrics
    api/clinical
    api/protocols
@@ -138,6 +139,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
 
    userguide/cli
    userguide/configuration
+   userguide/studio
    userguide/devices
    userguide/protocols
 

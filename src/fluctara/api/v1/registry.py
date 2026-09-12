@@ -34,6 +34,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.auth_passkeys"),
     LazyRouter("fluctara.api.v1.audio"),
     LazyRouter("fluctara.api.v1.workspace_references"),
+    LazyRouter("fluctara.api.v1.studio_projects"),
     LazyRouter("fluctara.api.v1.ambient"),
     LazyRouter("fluctara.api.v1.arsis"),
     LazyRouter("fluctara.api.v1.predictor"),

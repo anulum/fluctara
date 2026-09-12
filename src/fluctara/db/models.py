@@ -121,6 +121,7 @@ from fluctara.db.orm.evidence_findings import (
     EvidenceFindingHeadRecord,
     EvidenceFindingRevisionRecord,
 )
+from fluctara.db.orm.studio import StudioProjectRecord, StudioRevisionRecord
 
 __all__ = [
     "Base",
@@ -193,4 +194,6 @@ __all__ = [
     "MeasureQualificationRevisionRecord",
     "EvidenceFindingHeadRecord",
     "EvidenceFindingRevisionRecord",
+    "StudioProjectRecord",
+    "StudioRevisionRecord",
 ]
