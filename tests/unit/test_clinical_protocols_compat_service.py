@@ -90,6 +90,14 @@ def test_renders_use_the_service_sample_rate() -> None:
     assert [stream.frame_count for stream in streams] == [4800] * 4
 
 
+def test_vagus_render_passes_the_carrier_and_delivery_through() -> None:
+    """A binaural request renders two channels; the default renders one."""
+    service = _service()
+    assert service.generate_vagus_wav(0.01, "digestive", "gentle").channels == 1
+    binaural = service.generate_vagus_wav(0.01, "digestive", "gentle", 300, "binaural")
+    assert binaural.channels == 2
+
+
 def test_session_without_a_date_is_dated_by_the_service_clock() -> None:
     """An undated session belongs to the clock's day and carries its timestamp."""
     tracker = GenusConsistencyTracker("genus-user", _clock)

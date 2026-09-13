@@ -21,6 +21,9 @@ import pytest
 
 from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.protocols.clinical_protocol_audio import (
+    VAGUS_DEFAULT_CARRIERS_HZ,
+    VAGUS_PROTOCOLS,
+    VAGUS_RHYTHMS,
     frame_count,
     render_gamma,
     render_hrv,
@@ -50,6 +53,18 @@ def _dominant_hz(signal: npt.NDArray[np.float64], rate: int) -> float:
     bins = np.fft.rfftfreq(signal.size, d=1.0 / rate)
     spectrum[bins < 1.0] = 0.0
     return float(bins[int(np.argmax(spectrum))])
+
+
+def _analytic(signal: npt.NDArray[np.float64]) -> npt.NDArray[np.complex128]:
+    """Return the analytic signal of ``signal`` (its positive-frequency half, doubled)."""
+    spectrum = np.fft.fft(signal)
+    weights = np.zeros(signal.size)
+    weights[0] = 1.0
+    weights[1 : (signal.size + 1) // 2] = 2.0
+    if signal.size % 2 == 0:
+        weights[signal.size // 2] = 1.0
+    analytic: npt.NDArray[np.complex128] = np.fft.ifft(spectrum * weights)
+    return analytic
 
 
 def _peak_code(stream: PcmWavStream) -> int:
@@ -92,7 +107,10 @@ def test_renders_start_and_end_in_silence() -> None:
 def test_two_frame_render_fades_over_a_single_sample() -> None:
     """With one fade sample per end, the first and last frames are both silent."""
     stream = render_vagus(
-        duration_minutes=2.0 / (40 * 60), protocol="anti_stress", intensity="gentle", sample_rate=40
+        duration_minutes=2.0 / (_RATE * 60),
+        protocol="anti_stress",
+        intensity="gentle",
+        sample_rate=_RATE,
     )
     assert stream.frame_count == 2
     assert np.all(_samples(stream) == 0.0)
@@ -219,7 +237,7 @@ def test_vagus_anti_inflammatory_pulses_a_10_hz_tone_every_other_second() -> Non
 
 
 def test_vagus_anti_inflammatory_rhythm_modulates_an_audible_carrier() -> None:
-    """The 10 Hz rhythm is carried by 500 Hz sound, not played as an inaudible 10 Hz tone."""
+    """The 10 Hz rhythm is carried by the 432 Hz default carrier, not an inaudible 10 Hz tone."""
     samples = _samples(
         render_vagus(
             duration_minutes=0.1,
@@ -228,8 +246,8 @@ def test_vagus_anti_inflammatory_rhythm_modulates_an_audible_carrier() -> None:
             sample_rate=_RATE,
         )
     )[:, 0]
-    assert _dominant_hz(samples, _RATE) == pytest.approx(500.0, abs=15.0)
-    assert _band_power(samples, _RATE, 0.0, 20.0) < 1e-3 * _band_power(samples, _RATE, 480.0, 520.0)
+    assert _dominant_hz(samples, _RATE) == pytest.approx(432.0, abs=15.0)
+    assert _band_power(samples, _RATE, 0.0, 20.0) < 1e-3 * _band_power(samples, _RATE, 412.0, 452.0)
 
 
 def test_vagus_digestive_and_sleep_preparation_use_their_carriers() -> None:
@@ -246,6 +264,76 @@ def test_vagus_digestive_and_sleep_preparation_use_their_carriers() -> None:
     )
     assert _dominant_hz(digestive[:, 0], _RATE) == pytest.approx(240.0, abs=0.5)
     assert _dominant_hz(sleep[:, 0], _RATE) == pytest.approx(180.0, abs=0.5)
+
+
+def test_vagus_protocol_defaults_keep_the_original_carriers_except_anti_inflammatory() -> None:
+    """Only anti-inflammatory, inaudible in the original engine, moves to the 432 Hz default."""
+    assert VAGUS_DEFAULT_CARRIERS_HZ == {
+        "anti_stress": 500.0,
+        "anti_inflammatory": 432.0,
+        "digestive": 240.0,
+        "sleep_prep": 180.0,
+    }
+
+
+@pytest.mark.parametrize("protocol", VAGUS_PROTOCOLS)
+def test_vagus_named_carrier_replaces_the_protocol_carrier(protocol: str) -> None:
+    """Any protocol sounds on a requested carrier, here 317 Hz."""
+    samples = _samples(
+        render_vagus(
+            duration_minutes=0.1,
+            protocol=protocol,
+            intensity="moderate",
+            sample_rate=_RATE,
+            carrier_hz=317,
+        )
+    )[:, 0]
+    assert _dominant_hz(samples, _RATE) == pytest.approx(317.0, abs=0.3)
+
+
+@pytest.mark.parametrize("protocol", VAGUS_PROTOCOLS)
+def test_binaural_vagus_makes_the_rhythm_the_difference_between_the_ears(protocol: str) -> None:
+    """Right minus left phase is the protocol rhythm; the stream is stereo at the intensity peak."""
+    stream = render_vagus(
+        duration_minutes=0.5,
+        protocol=protocol,
+        intensity="strong",
+        sample_rate=_RATE,
+        carrier_hz=250,
+        delivery="binaural",
+    )
+    samples = _samples(stream)
+    t = np.arange(samples.shape[0], dtype=np.float64) / _RATE
+    offset = -np.pi / 2 if protocol == "sleep_prep" else 0.0
+    phase = 2 * np.pi * VAGUS_RHYTHMS[protocol] * t + offset
+    steady = (t > 5.0) & (t < 25.0)
+    if protocol == "anti_inflammatory":
+        steady &= np.sin(2 * np.pi * 0.5 * t) > np.sin(np.pi * 0.15)
+    left, right = _analytic(samples[:, 0]), _analytic(samples[:, 1])
+    error = np.angle(right[steady] * np.conj(left[steady]) * np.exp(-1j * phase[steady]))
+    assert stream.channels == 2
+    assert np.max(np.abs(error)) < 0.02
+    assert _peak_code(stream) == int(np.float32(0.75) * 32767)
+
+
+def test_vagus_rejects_carriers_and_deliveries_it_cannot_render() -> None:
+    """The carrier range and the delivery vocabulary are enforced."""
+    with pytest.raises(ValueError, match="carrier_hz must be between"):
+        render_vagus(
+            duration_minutes=1,
+            protocol="digestive",
+            intensity="gentle",
+            sample_rate=_RATE,
+            carrier_hz=601,
+        )
+    with pytest.raises(ValueError, match="delivery must be one of"):
+        render_vagus(
+            duration_minutes=1,
+            protocol="digestive",
+            intensity="gentle",
+            sample_rate=_RATE,
+            delivery="monaural",
+        )
 
 
 def test_vagus_rejects_an_unknown_protocol_or_intensity() -> None:

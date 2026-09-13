@@ -17,6 +17,13 @@ minutes — and smears every tone of a long render.
 Every signal is shaped by a 0.5 s linear fade at both ends and then peak-normalised per
 channel. Gamma renders peak at 0.85, tinnitus renders at 0.6, HRV renders at 0.85, and
 vagus renders at the level their intensity names (gentle 0.35, moderate 0.55, strong 0.75).
+
+Each vagus protocol is a rhythm on an audible carrier (:data:`VAGUS_RHYTHMS`). A request
+may name the carrier (100–600 Hz) and deliver the rhythm as amplitude modulation or
+binaurally (:mod:`fluctara.audio.rhythm_delivery`); without them each protocol keeps the
+amplitude-modulated sound of the original engine on its own carrier, except
+anti-inflammatory, whose 10 Hz rhythm was an inaudible tone there and now sounds on the
+432 Hz default carrier.
 """
 
 from __future__ import annotations
@@ -39,6 +46,7 @@ from fluctara.audio.block_render import (
 )
 from fluctara.audio.block_render import frame_count as _frames_for_seconds
 from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.audio.rhythm_delivery import DEFAULT_CARRIER_HZ, deliver, delivery_channels
 
 GAMMA_MODULATIONS = ("continuous", "pulsed", "alternating")
 VAGUS_PROTOCOLS = ("anti_stress", "anti_inflammatory", "digestive", "sleep_prep")
@@ -48,8 +56,22 @@ TINNITUS_PROTOCOLS = ("notched", "masking", "residual_inhibition", "neuromodulat
 #: Half-width of the band removed around the tinnitus frequency in notched noise.
 NOTCH_HALF_WIDTH_HZ = 250.0
 
+#: Carrier each vagus protocol sounds on when a request does not name one.
+VAGUS_DEFAULT_CARRIERS_HZ: dict[str, float] = {
+    "anti_stress": 500.0,
+    "anti_inflammatory": float(DEFAULT_CARRIER_HZ),
+    "digestive": 240.0,
+    "sleep_prep": 180.0,
+}
+#: Rhythm of each vagus protocol in hertz; sleep preparation starts at its trough.
+VAGUS_RHYTHMS: dict[str, float] = {
+    "anti_stress": 0.1,
+    "anti_inflammatory": 10.0,
+    "digestive": 30.0,
+    "sleep_prep": 0.08,
+}
+
 _GAMMA_CARRIER_HZ = 250.0
-_VAGAL_CARRIER_HZ = 500.0
 _FADE_SECONDS = 0.5
 _BURST_SECONDS = 10
 _CYCLE_SECONDS = 30
@@ -114,39 +136,53 @@ def render_gamma(
 
 
 def render_vagus(
-    *, duration_minutes: float, protocol: str, intensity: str, sample_rate: int
+    *,
+    duration_minutes: float,
+    protocol: str,
+    intensity: str,
+    sample_rate: int,
+    carrier_hz: float | None = None,
+    delivery: str = "amplitude_modulation",
 ) -> PcmWavStream:
-    """Render a mono vagal stimulation pattern at the peak level its intensity names."""
+    """Render a vagal stimulation pattern at the peak level its intensity names.
+
+    The protocol's rhythm (:data:`VAGUS_RHYTHMS`) rides on ``carrier_hz``, or on the
+    protocol's own carrier when it is ``None``, as amplitude modulation (mono) or
+    binaurally (stereo, both ears scaled together). Anti-inflammatory sounds only while
+    ``sin 2π·0.5t ≥ 0``, one second in two.
+    """
     if protocol not in VAGUS_PROTOCOLS:
         raise ValueError(f"protocol must be one of {VAGUS_PROTOCOLS}")
     if intensity not in VAGUS_INTENSITY_PEAKS:
         raise ValueError(f"intensity must be one of {tuple(VAGUS_INTENSITY_PEAKS)}")
+    carrier = VAGUS_DEFAULT_CARRIERS_HZ[protocol] if carrier_hz is None else carrier_hz
+    rhythm_hz = VAGUS_RHYTHMS[protocol]
+    channels = delivery_channels(
+        carrier_hz=carrier,
+        delivery=delivery,
+        highest_rhythm_hz=rhythm_hz,
+        sample_rate=sample_rate,
+    )
     frames = frame_count(duration_minutes, sample_rate)
+    # Sleep preparation's breath starts at its quietest point, as in the original engine.
+    offset = -np.pi / 2 if protocol == "sleep_prep" else 0.0
 
     def render(start: int, stop: int) -> npt.NDArray[np.float64]:
         """Return the vagal pattern for one sample range."""
         t = sample_times(start, stop, sample_rate)
-        if protocol == "anti_stress":
-            signal = np.sin(2 * np.pi * 500.0 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.1 * t))
-        elif protocol == "anti_inflammatory":
-            # A 10 Hz rhythm is inaudible as a tone, so it modulates an audible carrier.
-            pulse = np.sin(2 * np.pi * 0.5 * t) >= 0
-            rhythm = 0.5 + 0.5 * np.sin(2 * np.pi * 10.0 * t)
-            signal = np.sin(2 * np.pi * _VAGAL_CARRIER_HZ * t) * rhythm * pulse
-        elif protocol == "digestive":
-            tremor = np.sin(2 * np.pi * 30.0 * t)
-            signal = np.sin(2 * np.pi * 240.0 * t) * (0.5 + 0.5 * tremor)
-        else:
-            breath = 0.5 + 0.5 * np.sin(2 * np.pi * 0.08 * t - np.pi / 2)
-            signal = np.sin(2 * np.pi * 180.0 * t) * breath
-        return signal[np.newaxis, :]
+        phase = 2 * np.pi * rhythm_hz * t + offset
+        signal = deliver(t, carrier_hz=carrier, rhythm_phase=phase, delivery=delivery)
+        if protocol == "anti_inflammatory":
+            return signal * (np.sin(2 * np.pi * 0.5 * t) >= 0)
+        return signal
 
     return PcmWavStream.measure(
         sample_rate=sample_rate,
         frame_count=frames,
-        channels=1,
+        channels=channels,
         peak=VAGUS_INTENSITY_PEAKS[intensity],
         blocks=faded_closed_form(render, frames, _fade_samples(sample_rate)),
+        linked=True,
     )
 
 
@@ -254,8 +290,10 @@ __all__ = [
     "GAMMA_MODULATIONS",
     "NOTCH_HALF_WIDTH_HZ",
     "TINNITUS_PROTOCOLS",
+    "VAGUS_DEFAULT_CARRIERS_HZ",
     "VAGUS_INTENSITY_PEAKS",
     "VAGUS_PROTOCOLS",
+    "VAGUS_RHYTHMS",
     "frame_count",
     "render_gamma",
     "render_hrv",

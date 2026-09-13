@@ -16,6 +16,7 @@ from __future__ import annotations
 import struct
 from typing import Any
 
+import numpy as np
 from fastapi.testclient import TestClient
 
 _BASE = "/api/v1/protocols"
@@ -46,14 +47,44 @@ def test_gamma_generate_returns_a_binaural_wav(render_client: TestClient) -> Non
     assert max(abs(value) for value in samples[: 44_100 * 2]) > 0
 
 
+def _ear_peaks_hz(body: bytes, start_s: float, stop_s: float) -> list[float]:
+    """Return the strongest frequency of each ear between ``start_s`` and ``stop_s``."""
+    samples = np.frombuffer(body[44:], dtype="<i2").reshape(-1, 2).astype(np.float64)
+    window = samples[int(start_s * _RATE) : int(stop_s * _RATE)]
+    bins = np.fft.rfftfreq(window.shape[0], d=1.0 / _RATE)
+    return [float(bins[np.argmax(np.abs(np.fft.rfft(window[:, ear])))]) for ear in (0, 1)]
+
+
 def test_vagus_generate_returns_the_requested_mode(render_client: TestClient) -> None:
-    """A vagus request names its mode in the file and is rendered in full."""
+    """A vagus request names its mode, carrier and delivery in the file and renders in full."""
     response = render_client.post(
         f"{_BASE}/vagus/generate",
         json={"duration_s": 5.0, "mode": "anti_inflammatory", "intensity": 0.5},
         headers={"Idempotency-Key": "generate-vagus"},
     )
-    _assert_wav(response, "protocol_vagus_anti_inflammatory_5.0s.wav", 5.0)
+    body = _assert_wav(
+        response, "protocol_vagus_anti_inflammatory_432hz_amplitude_modulation_5.0s.wav", 5.0
+    )
+    samples = np.frombuffer(body[44:], dtype="<i2").reshape(-1, 2)
+    assert np.array_equal(samples[:, 0], samples[:, 1])
+
+
+def test_vagus_generate_delivers_the_rhythm_binaurally_on_the_named_carrier(
+    render_client: TestClient,
+) -> None:
+    """Binaural low-frequency vagus at 150 Hz puts 150 Hz in the left ear and 151 Hz right."""
+    response = render_client.post(
+        f"{_BASE}/vagus/generate",
+        json={
+            "duration_s": 70.0,
+            "mode": "low_frequency",
+            "carrier_hz": 150,
+            "delivery": "binaural",
+        },
+        headers={"Idempotency-Key": "generate-vagus-binaural"},
+    )
+    body = _assert_wav(response, "protocol_vagus_low_frequency_150hz_binaural_70.0s.wav", 70.0)
+    assert _ear_peaks_hz(body, 30.0, 40.0) == [150.0, 151.0]
 
 
 def test_hrv_generate_returns_a_pacer_wav(render_client: TestClient) -> None:
@@ -108,6 +139,10 @@ def test_generate_refuses_durations_and_parameters_outside_their_bounds(
         ("/gamma/generate", {"carrier_frequency": 10.0}),
         ("/vagus/generate", {"mode": "cardiac"}),
         ("/vagus/generate", {"intensity": 1.5}),
+        ("/vagus/generate", {"carrier_hz": 99}),
+        ("/vagus/generate", {"carrier_hz": 601}),
+        ("/vagus/generate", {"carrier_hz": 432.5}),
+        ("/vagus/generate", {"delivery": "isochronic"}),
         ("/hrv/generate", {"breathing_rate": 30.0}),
         ("/tinnitus/generate", {"protocol": "silence"}),
         ("/tinnitus/generate", {"notch_width": 10.0}),

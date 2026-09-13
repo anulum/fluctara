@@ -391,13 +391,21 @@ class ClinicalProtocolsCompatService:
         duration_minutes: float,
         protocol: str,
         intensity: str,
+        carrier_hz: float | None = None,
+        delivery: str = "amplitude_modulation",
     ) -> PcmWavStream:
-        """Return a measured vagal-stimulation WAV stream."""
+        """Return a measured vagal-stimulation WAV stream.
+
+        ``carrier_hz`` replaces the protocol's own carrier when given; ``delivery`` is
+        ``amplitude_modulation`` or ``binaural``.
+        """
         return render_vagus(
             duration_minutes=duration_minutes,
             protocol=protocol,
             intensity=intensity,
             sample_rate=self._sample_rate,
+            carrier_hz=carrier_hz,
+            delivery=delivery,
         )
 
     def generate_hrv_wav(

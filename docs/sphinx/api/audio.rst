@@ -105,8 +105,18 @@ without a key and 429 at capacity, and their operations appear in
 its exact size, 44 bytes plus four bytes per frame, is checked against the
 storage budget before rendering. The worker renders and seals the file one
 block at a time, so its memory does not grow with the requested duration (at
-most 60 minutes). The catalogue and GENUS routes of the same family remain
-plain JSON routes.
+most 60 minutes). The ``/vagus`` body also accepts ``carrier_hz`` (whole
+hertz, 100–600) and ``delivery`` (``amplitude_modulation``, the default, or
+``binaural``), defined as for ``/api/v1/protocols/vagus/generate``
+(:doc:`protocols`). The protocol rhythms are anti-stress 0.1 Hz,
+anti-inflammatory 10 Hz (sounding one second in two), digestive 30 Hz and sleep
+preparation 0.08 Hz starting at its quietest point. Without ``carrier_hz`` each
+protocol keeps the carrier of the original engine — anti-stress 500 Hz,
+digestive 240 Hz, sleep preparation 180 Hz — and amplitude-modulated renders are
+sample-identical to the previous release; anti-inflammatory, whose 10 Hz rhythm
+was an inaudible tone in the original engine, sounds on the 432 Hz default
+carrier. The catalogue and GENUS routes of the same family remain plain JSON
+routes.
 
 Queued VIBRANA render
 ~~~~~~~~~~~~~~~~~~~~~

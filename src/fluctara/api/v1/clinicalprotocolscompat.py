@@ -26,6 +26,7 @@ from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.audio.rhythm_delivery import CARRIER_MAX_HZ, CARRIER_MIN_HZ
 from fluctara.protocols.clinical_protocol_audio import frame_count
 from fluctara.protocols.clinical_protocols_compat import (
     ClinicalProtocolsCompatService,
@@ -59,6 +60,17 @@ class VagusStimulationRequest(_TimedRender):
         pattern="^(anti_stress|anti_inflammatory|digestive|sleep_prep)$",
     )
     intensity: str = Field("moderate", pattern="^(gentle|moderate|strong)$")
+    carrier_hz: int | None = Field(
+        None,
+        ge=CARRIER_MIN_HZ,
+        le=CARRIER_MAX_HZ,
+        description="Carrier in whole hertz; omitted, each protocol keeps its own carrier.",
+    )
+    delivery: str = Field(
+        "amplitude_modulation",
+        pattern="^(amplitude_modulation|binaural)$",
+        description="Rhythm as loudness modulation (mono) or as the L/R difference (stereo).",
+    )
 
 
 class HRVCoherenceRequest(_TimedRender):
@@ -155,6 +167,8 @@ def generate_vagus_stimulation(req: VagusStimulationRequest) -> RenderedStreamRe
         duration_minutes=req.duration_minutes,
         protocol=req.protocol,
         intensity=req.intensity,
+        carrier_hz=req.carrier_hz,
+        delivery=req.delivery,
     )
     filename = f"vagus_{req.protocol}_{req.duration_minutes}min.wav"
     return _wav_response(stream, filename)

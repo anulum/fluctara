@@ -19,12 +19,14 @@ import pytest
 
 from fluctara.audio.block_render import SHAPING_FRAME, shaped_noise
 from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.audio.rhythm_delivery import DEFAULT_CARRIER_HZ
 from fluctara.protocols.protocol_generator_audio import (
-    VAGAL_CARRIER_HZ,
+    VAGUS_MODES,
     render_gamma,
     render_hrv_guide,
     render_tinnitus,
     render_vagus,
+    vagal_rhythm,
 )
 
 _RATE = 8000
@@ -51,15 +53,21 @@ def _dominant_hz(signal: npt.NDArray[np.float64]) -> float:
     return float(bins[int(np.argmax(spectrum))])
 
 
-def _envelope_rate(signal: npt.NDArray[np.float64]) -> float:
-    """Return the strongest modulation frequency of ``signal``'s analytic-signal envelope."""
+def _analytic(signal: npt.NDArray[np.float64]) -> npt.NDArray[np.complex128]:
+    """Return the analytic signal of ``signal`` (its positive-frequency half, doubled)."""
     spectrum = np.fft.fft(signal)
     weights = np.zeros(signal.size)
     weights[0] = 1.0
     weights[1 : (signal.size + 1) // 2] = 2.0
     if signal.size % 2 == 0:
         weights[signal.size // 2] = 1.0
-    envelope = np.abs(np.fft.ifft(spectrum * weights))
+    analytic: npt.NDArray[np.complex128] = np.fft.ifft(spectrum * weights)
+    return analytic
+
+
+def _envelope_rate(signal: npt.NDArray[np.float64]) -> float:
+    """Return the strongest modulation frequency of ``signal``'s analytic-signal envelope."""
+    envelope = np.abs(_analytic(signal))
     return _dominant_hz(envelope - np.mean(envelope))
 
 
@@ -144,28 +152,89 @@ def test_long_render_reaches_full_level_only_after_the_30_second_ramp() -> None:
 
 
 def _assert_rhythm_on_audible_carrier(mode: str, rhythm_hz: float) -> None:
-    """Check that ``mode`` is 500 Hz sound whose envelope pulses at ``rhythm_hz``."""
-    samples = _samples(
-        render_vagus(duration_seconds=70.0, mode=mode, intensity=0.7, sample_rate=_RATE)
-    )[30 * _RATE : 40 * _RATE, 0]
-    assert _dominant_hz(samples) == pytest.approx(VAGAL_CARRIER_HZ, abs=30.0)
-    assert _band_power(samples, 0.0, 20.0) < 1e-3 * _band_power(samples, 470.0, 530.0)
+    """Check that ``mode`` is 432 Hz sound whose envelope pulses at ``rhythm_hz``."""
+    stream = render_vagus(duration_seconds=70.0, mode=mode, intensity=0.7, sample_rate=_RATE)
+    samples = _samples(stream)[30 * _RATE : 40 * _RATE, 0]
+    assert stream.channels == 1
+    assert _dominant_hz(samples) == pytest.approx(DEFAULT_CARRIER_HZ, abs=30.0)
+    assert _band_power(samples, 0.0, 20.0) < 1e-3 * _band_power(samples, 402.0, 462.0)
     assert _envelope_rate(samples) == pytest.approx(rhythm_hz, abs=1.6)
 
 
 def test_low_frequency_mode_pulses_an_audible_carrier_at_1_hz() -> None:
-    """The 1 Hz rhythm is heard as a 500 Hz tone swelling once a second."""
+    """The 1 Hz rhythm is heard as the default 432 Hz carrier swelling once a second."""
     _assert_rhythm_on_audible_carrier("low_frequency", 1.0)
 
 
 def test_anti_inflammatory_mode_pulses_an_audible_carrier_at_10_hz() -> None:
-    """The 10 Hz rhythm is heard as a 500 Hz tone pulsing ten times a second."""
+    """The 10 Hz rhythm is heard as the 432 Hz carrier pulsing ten times a second."""
     _assert_rhythm_on_audible_carrier("anti_inflammatory", 10.0)
 
 
 def test_anti_stress_mode_pulses_an_audible_carrier_near_25_hz() -> None:
-    """The 25 ± 1.5 Hz rhythm is heard as a 500 Hz tone pulsing about 25 times a second."""
+    """The 25 ± 1.5 Hz rhythm is heard as the 432 Hz carrier pulsing about 25 times a second."""
     _assert_rhythm_on_audible_carrier("anti_stress", 25.0)
+
+
+@pytest.mark.parametrize("carrier_hz", [100, 257, 600])
+def test_vagus_carrier_is_adjustable_across_its_range(carrier_hz: int) -> None:
+    """The requested carrier is the sound's strongest frequency, at either end of the range."""
+    samples = _samples(
+        render_vagus(
+            duration_seconds=4.0,
+            mode="low_frequency",
+            intensity=0.7,
+            carrier_hz=carrier_hz,
+            sample_rate=_RATE,
+        )
+    )[:, 0]
+    assert _dominant_hz(samples) == pytest.approx(carrier_hz, abs=0.3)
+
+
+@pytest.mark.parametrize("mode", VAGUS_MODES)
+def test_binaural_vagus_makes_the_rhythm_the_difference_between_the_ears(mode: str) -> None:
+    """Right minus left phase follows the mode's rhythm; each ear alone holds a steady level."""
+    stream = render_vagus(
+        duration_seconds=70.0,
+        mode=mode,
+        intensity=0.6,
+        carrier_hz=300,
+        delivery="binaural",
+        sample_rate=_RATE,
+    )
+    samples = _samples(stream)
+    left, right = _analytic(samples[:, 0]), _analytic(samples[:, 1])
+    t = np.arange(samples.shape[0], dtype=np.float64) / _RATE
+    phase, gate = vagal_rhythm(mode, t)
+    steady = (t > 31.0) & (t < 39.0)
+    if gate is not None:
+        # Judge phase only well inside each sounding second, away from the gate edges.
+        steady &= np.abs(np.sin(2 * np.pi * 0.5 * t)) > np.sin(np.pi * 0.15)
+        steady &= gate > 0
+    error = np.angle(right[steady] * np.conj(left[steady]) * np.exp(-1j * phase[steady]))
+    assert stream.channels == 2
+    assert np.max(np.abs(error)) < 0.02
+    level = np.abs(left[steady])
+    assert np.max(level) - np.min(level) < 0.02 * np.max(level)
+    assert _dominant_hz(samples[30 * _RATE : 40 * _RATE, 0]) == pytest.approx(300.0, abs=0.1)
+    codes = np.rint(np.abs(samples) * 32767.0)
+    assert int(np.max(codes)) == int(np.float32(0.6) * 32767)
+
+
+def test_binaural_ears_are_scaled_together() -> None:
+    """Both ears reach the same peak, so neither is louder than the other."""
+    samples = _samples(
+        render_vagus(
+            duration_seconds=40.0,
+            mode="low_frequency",
+            intensity=0.9,
+            carrier_hz=432,
+            delivery="binaural",
+            sample_rate=_RATE,
+        )
+    )
+    left_peak, right_peak = np.max(np.abs(samples[30 * _RATE :]), axis=0)
+    assert left_peak == pytest.approx(right_peak, abs=2.0 / 32767)
 
 
 def test_anti_inflammatory_sounds_one_second_in_two() -> None:
@@ -179,8 +248,8 @@ def test_anti_inflammatory_sounds_one_second_in_two() -> None:
     assert np.max(np.abs(samples[int(33.1 * _RATE) : int(33.9 * _RATE)])) == 0.0
 
 
-def test_ssp_inspired_swells_a_500_hz_tone_every_ten_seconds() -> None:
-    """The prosody-band tone rises and falls once every 10 s at the requested intensity."""
+def test_ssp_inspired_swells_the_carrier_every_ten_seconds() -> None:
+    """The carrier rises and falls once every 10 s at the requested intensity."""
     samples = _samples(
         render_vagus(duration_seconds=70.0, mode="ssp_inspired", intensity=0.5, sample_rate=_RATE)
     )[:, 0]
@@ -196,6 +265,24 @@ def test_vagus_refuses_unknown_modes_and_intensities_outside_the_unit_interval()
         render_vagus(duration_seconds=1.0, mode="cardiac", intensity=0.5, sample_rate=_RATE)
     with pytest.raises(ValueError, match="intensity"):
         render_vagus(duration_seconds=1.0, mode="ssp_inspired", intensity=0.0, sample_rate=_RATE)
+
+
+def test_vagus_refuses_carriers_deliveries_and_rates_it_cannot_render() -> None:
+    """The carrier range, the delivery vocabulary and the Nyquist limit are enforced."""
+    with pytest.raises(ValueError, match="carrier_hz must be between"):
+        render_vagus(duration_seconds=1.0, mode="low_frequency", intensity=0.5, carrier_hz=99.0)
+    with pytest.raises(ValueError, match="delivery must be one of"):
+        render_vagus(
+            duration_seconds=1.0, mode="low_frequency", intensity=0.5, delivery="isochronic"
+        )
+    with pytest.raises(ValueError, match="Nyquist"):
+        render_vagus(
+            duration_seconds=1.0,
+            mode="anti_stress",
+            intensity=0.5,
+            carrier_hz=600.0,
+            sample_rate=1250,
+        )
 
 
 def test_hrv_pacer_glides_from_300_to_400_hz_within_each_breath() -> None:

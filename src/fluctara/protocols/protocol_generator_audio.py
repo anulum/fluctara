@@ -12,9 +12,12 @@ from (``CCW_STANDALONE/ccw_application/phase36_clinical_protocols.py``); the mig
 kept only peak statistics and never produced audio. Two deliberate departures, both
 recorded with the owner on 2026-09-13:
 
-* Vagal rhythms below the audible band (1 Hz, 10 Hz and 25 Hz) are delivered as
-  amplitude modulation of an audible 500 Hz carrier. The original pure sine tones at
-  those frequencies are inaudible and not reproduced by ordinary headphones.
+* Vagal rhythms below the audible band (0.1 Hz, 1 Hz, 10 Hz and 25 Hz) are carried by
+  an audible tone. The original pure sine tones at those frequencies are inaudible and
+  not reproduced by ordinary headphones. The carrier is adjustable from 100 Hz to
+  600 Hz (432 Hz by default) and the rhythm is delivered either as amplitude modulation
+  of that carrier or binaurally, as the frequency difference between the ears
+  (:mod:`fluctara.audio.rhythm_delivery`).
 * Coloured noise is shaped spectrally one short frame at a time instead of filtering
   the whole signal, so memory does not grow with duration. Brown noise follows a 1/f
   amplitude slope down to 20 Hz and is flat below, where the original random walk put
@@ -44,13 +47,14 @@ from fluctara.audio.block_render import (
     shaping_bins,
 )
 from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.audio.rhythm_delivery import DEFAULT_CARRIER_HZ, deliver, delivery_channels
 
 GAMMA_HZ = 40.0
 VAGUS_MODES = ("ssp_inspired", "low_frequency", "anti_stress", "anti_inflammatory")
 TINNITUS_PROTOCOLS = ("notched_music", "residual_inhibition", "masking", "neuromodulation")
 
-#: Carrier that makes sub-audio vagal rhythms audible (centre of the voice-prosody band).
-VAGAL_CARRIER_HZ = 500.0
+#: Fastest instantaneous vagal rhythm: the anti-stress glide reaches 25 + 1.5 Hz.
+HIGHEST_VAGAL_RHYTHM_HZ = 26.5
 #: Masking level of the original engine, used as the output peak of masking sounds.
 MASKING_LEVEL = 0.3
 
@@ -115,45 +119,65 @@ def render_gamma(
     )
 
 
+def vagal_rhythm(mode: str, t: Signal) -> tuple[Signal, Signal | None]:
+    """Return the rhythm phase of ``mode`` at times ``t`` and its on/off gate, if any.
+
+    ``ssp_inspired``: 0.1 Hz. ``low_frequency``: 1 Hz. ``anti_stress``: a rhythm gliding
+    25 ± 1.5 Hz once every 10 s, phase ``2π·25t + 15(1 − cos 2π·0.1t)``.
+    ``anti_inflammatory``: 10 Hz, gated on while ``sin 2π·0.5t > 0`` (one second in two).
+    """
+    if mode == "ssp_inspired":
+        return 2 * np.pi * 0.1 * t, None
+    if mode == "low_frequency":
+        return 2 * np.pi * 1.0 * t, None
+    if mode == "anti_stress":
+        # Instantaneous rhythm 25 + 1.5·sin(2π·0.1t) Hz, integrated in closed form.
+        return 2 * np.pi * 25.0 * t + (1.5 / 0.1) * (1.0 - np.cos(2 * np.pi * 0.1 * t)), None
+    gate = (np.sin(2 * np.pi * 0.5 * t) > 0).astype(np.float64)
+    return 2 * np.pi * 10.0 * t, gate
+
+
 def render_vagus(
-    *, duration_seconds: float, mode: str, intensity: float, sample_rate: int = 44_100
+    *,
+    duration_seconds: float,
+    mode: str,
+    intensity: float,
+    carrier_hz: float = DEFAULT_CARRIER_HZ,
+    delivery: str = "amplitude_modulation",
+    sample_rate: int = 44_100,
 ) -> PcmWavStream:
     """Render a vagal stimulation pattern whose output peak is ``intensity``.
 
-    ``ssp_inspired``: 500 Hz swelling at 0.1 Hz. ``low_frequency``: 500 Hz modulated at 1 Hz.
-    ``anti_stress``: 500 Hz modulated by a rhythm gliding 25 ± 1.5 Hz every 10 s.
-    ``anti_inflammatory``: 500 Hz modulated at 10 Hz, sounding one second in two.
+    The rhythm of ``mode`` (:func:`vagal_rhythm`) rides on a ``carrier_hz`` tone, as
+    amplitude modulation (mono) or binaurally (stereo, right ear ``carrier_hz`` plus the
+    rhythm). Stereo channels share one level scale, so the ears stay balanced.
     """
     if mode not in VAGUS_MODES:
         raise ValueError(f"mode must be one of {VAGUS_MODES}")
     if not (math.isfinite(intensity) and 0.0 < intensity <= 1.0):
         raise ValueError("intensity must be greater than 0 and at most 1")
+    channels = delivery_channels(
+        carrier_hz=carrier_hz,
+        delivery=delivery,
+        highest_rhythm_hz=HIGHEST_VAGAL_RHYTHM_HZ,
+        sample_rate=sample_rate,
+    )
     frames = frame_count(duration_seconds, sample_rate)
 
     def render(start: int, stop: int) -> Signal:
         """Return the vagal pattern for one sample range."""
         t = sample_times(start, stop, sample_rate)
-        carrier = np.sin(2 * np.pi * VAGAL_CARRIER_HZ * t)
-        if mode == "ssp_inspired":
-            envelope = 0.5 * (1.0 + np.sin(2 * np.pi * 0.1 * t))
-        elif mode == "low_frequency":
-            envelope = 0.5 * (1.0 + np.sin(2 * np.pi * 1.0 * t))
-        elif mode == "anti_stress":
-            # Instantaneous rhythm 25 + 1.5·sin(2π·0.1t) Hz, integrated in closed form.
-            phase = 2 * np.pi * 25.0 * t + (1.5 / 0.1) * (1.0 - np.cos(2 * np.pi * 0.1 * t))
-            envelope = 0.5 * (1.0 + np.sin(phase))
-        else:
-            gate = (np.sin(2 * np.pi * 0.5 * t) > 0).astype(np.float64)
-            envelope = 0.5 * (1.0 + np.sin(2 * np.pi * 10.0 * t)) * gate
-        result: Signal = (carrier * envelope)[np.newaxis, :]
-        return result
+        phase, gate = vagal_rhythm(mode, t)
+        signal = deliver(t, carrier_hz=carrier_hz, rhythm_phase=phase, delivery=delivery)
+        return signal if gate is None else signal * gate
 
     return PcmWavStream.measure(
         sample_rate=sample_rate,
         frame_count=frames,
-        channels=1,
+        channels=channels,
         peak=intensity,
         blocks=faded_closed_form(render, frames, _ramp(sample_rate)),
+        linked=True,
     )
 
 
@@ -258,12 +282,13 @@ def _bursts(noise: Iterator[Signal], frames: int, sample_rate: int) -> Iterator[
 
 __all__ = [
     "GAMMA_HZ",
+    "HIGHEST_VAGAL_RHYTHM_HZ",
     "MASKING_LEVEL",
     "TINNITUS_PROTOCOLS",
-    "VAGAL_CARRIER_HZ",
     "VAGUS_MODES",
     "render_gamma",
     "render_hrv_guide",
     "render_tinnitus",
     "render_vagus",
+    "vagal_rhythm",
 ]

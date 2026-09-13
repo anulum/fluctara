@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Adjustable carrier and binaural delivery for vagal rhythms (2026-09-14)
+
+- `POST /api/v1/protocols/vagus/generate` accepts `carrier_hz`, a whole number of hertz
+  from 100 to 600 (default 432), and `delivery`: `amplitude_modulation` (default, mono,
+  the rhythm is the loudness envelope of the carrier) or `binaural` (stereo, left ear the
+  carrier, right ear the carrier plus the rhythm, so the 0.1, 1, 10 or 25 ± 1.5 Hz rhythm
+  is the frequency difference between the ears; headphones required). The right ear's
+  phase is the carrier phase plus the rhythm phase, so the gliding anti-stress rhythm is
+  exact at every sample. Both deliveries peak at `intensity`; the binaural tone is
+  4.26 dB louder in RMS at equal peak.
+- `POST /api/v3/clinical-protocols/vagus` accepts the same `carrier_hz` and `delivery`.
+  Without `carrier_hz` anti-stress, digestive and sleep-preparation renders are
+  sample-identical to before (measured: no 16-bit code differs).
+- **Sound change:** the default carrier of every `/api/v1/protocols/vagus/generate` mode
+  and of v3 anti-inflammatory moves from 500 Hz to 432 Hz; at `carrier_hz` 500 the
+  amplitude-modulated output is sample-identical to before. The v1 download name now
+  carries carrier and delivery, e.g. `protocol_vagus_low_frequency_432hz_binaural_30.0s.wav`.
+- The rhythm definitions live in `fluctara.audio.rhythm_delivery` and
+  `protocol_generator_audio.vagal_rhythm`; renders refuse a carrier plus rhythm at or above
+  Nyquist.
+
 ### Fixed — Equal-loudness compensation in the multi-carrier mixer (2026-09-13)
 
 - The compiled mixer used `40 − SPL₄₀(f)` as carrier gain: low carriers were attenuated

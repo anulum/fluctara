@@ -13,6 +13,7 @@ import struct
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import numpy as np
 from fastapi.testclient import TestClient
 
 _SAMPLE_RATE = 44_100
@@ -111,6 +112,47 @@ def test_render_replay_returns_the_same_result_and_charges_once(
         "/api/v3/clinical-protocols/vagus", json={**body, "intensity": "gentle"}, headers=headers
     )
     assert changed.status_code == 409
+
+
+def test_vagus_route_renders_a_binaural_request_on_the_named_carrier(
+    render_client: TestClient,
+) -> None:
+    """A binaural anti-inflammatory render puts 250 Hz left and 260 Hz right."""
+    response = render_client.post(
+        "/api/v3/clinical-protocols/vagus",
+        json={
+            "duration_minutes": 5,
+            "protocol": "anti_inflammatory",
+            "carrier_hz": 250,
+            "delivery": "binaural",
+        },
+        headers={"Idempotency-Key": "clinical-vagus-binaural"},
+    )
+    _assert_queued_wav(response, "vagus_anti_inflammatory_5.0min.wav", 5)
+    samples = np.frombuffer(response.content[44:], dtype="<i2").reshape(-1, 2)
+    window = samples[60 * _SAMPLE_RATE : 70 * _SAMPLE_RATE].astype(np.float64)
+    bins = np.fft.rfftfreq(window.shape[0], d=1.0 / _SAMPLE_RATE)
+    peaks = [float(bins[np.argmax(np.abs(np.fft.rfft(window[:, ear])))]) for ear in (0, 1)]
+    assert peaks == [250.0, 260.0]
+
+
+def test_vagus_route_refuses_carriers_and_deliveries_outside_the_contract(
+    render_client: TestClient,
+) -> None:
+    """Carriers outside 100–600 Hz or between whole hertz and unknown deliveries are refused."""
+    base = {"duration_minutes": 5, "protocol": "anti_inflammatory"}
+    for payload in (
+        {"carrier_hz": 99},
+        {"carrier_hz": 601},
+        {"carrier_hz": 432.5},
+        {"delivery": "isochronic"},
+    ):
+        response = render_client.post(
+            "/api/v3/clinical-protocols/vagus",
+            json={**base, **payload},
+            headers={"Idempotency-Key": "clinical-vagus-bounds"},
+        )
+        assert response.status_code == 422, (payload, response.text)
 
 
 def test_render_route_refuses_a_duration_beyond_its_limit(render_client: TestClient) -> None:

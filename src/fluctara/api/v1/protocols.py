@@ -26,6 +26,7 @@ from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.audio.rhythm_delivery import CARRIER_MAX_HZ, CARRIER_MIN_HZ, DEFAULT_CARRIER_HZ
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -76,6 +77,16 @@ class VagusRequest(_GenerateRequest):
         "ssp_inspired"
     )
     intensity: float = Field(0.7, gt=0.0, le=1.0)
+    carrier_hz: int = Field(
+        DEFAULT_CARRIER_HZ,
+        ge=CARRIER_MIN_HZ,
+        le=CARRIER_MAX_HZ,
+        description="Audible carrier of the rhythm in whole hertz.",
+    )
+    delivery: Literal["amplitude_modulation", "binaural"] = Field(
+        "amplitude_modulation",
+        description="Rhythm as loudness modulation (mono) or as the L/R difference (stereo).",
+    )
 
 
 class HRVRequest(_GenerateRequest):
@@ -111,7 +122,10 @@ class TemplateAudioRequest(BaseModel):
 
 
 def _generated_wav_bytes(req: _GenerateRequest) -> int:
-    """Return the exact WAV size of a generated render: 44 bytes plus 4 per frame."""
+    """Return the exact WAV size of a generated render: 44 bytes plus 4 per frame.
+
+    Every render is written as 16-bit stereo; mono sound fills both channels.
+    """
     return 44 + frame_count(req.duration_s, GENERATOR_SAMPLE_RATE) * 4
 
 
@@ -149,9 +163,12 @@ def generate_vagus(req: VagusRequest) -> RenderedStreamResponse:
         duration_seconds=req.duration_s,
         mode=req.mode,
         intensity=req.intensity,
+        carrier_hz=req.carrier_hz,
+        delivery=req.delivery,
         sample_rate=GENERATOR_SAMPLE_RATE,
     )
-    return _generated_wav(stream, f"vagus_{req.mode}", req.duration_s)
+    name = f"vagus_{req.mode}_{req.carrier_hz}hz_{req.delivery}"
+    return _generated_wav(stream, name, req.duration_s)
 
 
 @estimated_output_bytes(_generated_wav_bytes)

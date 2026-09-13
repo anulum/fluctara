@@ -38,8 +38,8 @@ Endpoints
    * - POST
      - ``/vagus/generate``
      - ``VagusRequest``
-     - Queued. Mono WAV of a 500 Hz carrier modulated by the mode's rhythm,
-       peaking at ``intensity``.
+     - Queued. WAV of the mode's rhythm on a ``carrier_hz`` tone (default
+       432 Hz), amplitude-modulated or binaural, peaking at ``intensity``.
    * - POST
      - ``/hrv/generate``
      - ``HRVRequest``
@@ -141,7 +141,9 @@ Request Models
    {
      "duration_s": 30.0,
      "mode": "ssp_inspired",
-     "intensity": 0.7
+     "intensity": 0.7,
+     "carrier_hz": 432,
+     "delivery": "amplitude_modulation"
    }
 
 **HRVRequest:**
@@ -193,12 +195,12 @@ greater than 0 and at most 3600.
        and a tone 40 Hz higher right at 0.3 each. Both ears share one scale,
        peak 0.8.
    * - ``vagus``
-     - ``mode``, ``intensity`` above 0 and at most 1 (output peak)
-     - 500 Hz carrier modulated by: ``ssp_inspired`` 0.1 Hz swell,
-       ``low_frequency`` 1 Hz, ``anti_stress`` a rhythm gliding 25 ± 1.5 Hz
-       every 10 s, ``anti_inflammatory`` 10 Hz sounding one second in two.
-       Sub-audio rhythms modulate an audible carrier because tones at those
-       frequencies are inaudible.
+     - ``mode``, ``intensity`` above 0 and at most 1 (output peak),
+       ``carrier_hz`` whole hertz 100–600 (default 432), ``delivery``
+       ``amplitude_modulation`` (default) or ``binaural``
+     - The mode's rhythm on the carrier, see `Vagal rhythm delivery`_.
+       Amplitude modulation is mono; binaural is stereo with both ears on one
+       scale.
    * - ``hrv``
      - ``breathing_rate`` 3–12 breaths/min
      - Tone gliding from 300 Hz up to 400 Hz and back once per breath, peak 0.3.
@@ -209,6 +211,59 @@ greater than 0 and at most 3600.
        removed, peak 0.6. ``masking``: pink noise, ``residual_inhibition``:
        pink noise for the first 10 s of every 30 s, ``neuromodulation``: brown
        noise (1/f amplitude above 20 Hz); these peak at 0.3.
+
+Vagal rhythm delivery
+^^^^^^^^^^^^^^^^^^^^^
+
+The vagal rhythms lie below the audible band, so a tone at the rhythm
+frequency would not be heard. Each rhythm is carried by an audible tone of
+``carrier_hz`` (c), and is described by its phase φ(t):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 25 35 20
+
+   * - ``mode``
+     - Rhythm
+     - φ(t)
+     - Gate
+   * - ``ssp_inspired``
+     - 0.1 Hz
+     - 2π·0.1t
+     - —
+   * - ``low_frequency``
+     - 1 Hz
+     - 2π·1t
+     - —
+   * - ``anti_stress``
+     - 25 ± 1.5 Hz, one glide every 10 s
+     - 2π·25t + 15(1 − cos 2π·0.1t)
+     - —
+   * - ``anti_inflammatory``
+     - 10 Hz
+     - 2π·10t
+     - sounds while sin 2π·0.5t > 0, one second in two
+
+- **amplitude_modulation** (mono): ``sin(2π·c·t) · ½(1 + sin φ(t))``. The
+  rhythm is the loudness envelope of the sound, audible from loudspeakers and
+  headphones; the spectrum holds the carrier and sidebands at c ± rhythm.
+- **binaural** (stereo): left ``sin(2π·c·t)``, right ``sin(2π·c·t + φ(t))``.
+  Each ear hears a steady tone; the right ear's instantaneous frequency is
+  c + φ′(t)/2π, so the rhythm is the frequency difference between the ears —
+  for example 432 Hz left and 442 Hz right for 10 Hz. The rhythm is in neither
+  channel alone and forms only when each ear receives its own channel, so
+  binaural delivery requires headphones. A difference below about 1 Hz
+  (``ssp_inspired``) is heard as a slow drift of the tone between the ears
+  rather than as a beat.
+
+Both deliveries start with the ears in phase and are normalised to the same
+output peak, ``intensity``; at equal peak the binaural tone is 4.26 dB louder
+in RMS than the amplitude-modulated one, because the envelope ½(1 + sin φ) has
+a mean square of 3/8 (RMS 0.303 against 0.495 at ``intensity`` 0.7,
+measured). The file name carries the choice, for example
+``protocol_vagus_anti_inflammatory_432hz_binaural_30.0s.wav``. The same
+definitions drive the in-browser vagal player, so a live preview and a rendered
+file sound alike.
 
 These routes produce sound; they make no clinical-outcome claim. Their
 signals follow the CCW Phase 36 engine the routes were migrated from, which
