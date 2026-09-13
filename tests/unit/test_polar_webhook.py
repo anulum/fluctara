@@ -64,7 +64,7 @@ def _user(user_id: str = "user-1") -> User:
 
 def _processor(user_id: str = "user-1") -> tuple[PolarWebhookProcessor, RecordingFlow]:
     flow = RecordingFlow()
-    proc = PolarWebhookProcessor(flow, FakeUsers({user_id: _user(user_id)}))  # type: ignore[arg-type]
+    proc = PolarWebhookProcessor(flow, FakeUsers({user_id: _user(user_id)}))
     return proc, flow
 
 

@@ -26,7 +26,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.billing.subscriptions import Subscription
 from fluctara.platform.models import User
 
@@ -39,6 +38,44 @@ ORDER_PAID_EVENTS = frozenset({"order.paid"})
 
 class PolarWebhookError(RuntimeError):
     """Raised when a Polar webhook signature cannot be verified."""
+
+
+class PolarNotificationFlow(Protocol):
+    """Durable notice boundary the processor drives; ``BillingNotificationFlow`` satisfies it."""
+
+    def queue_subscription_active(
+        self, *, user: User, subscription: Subscription, session_id: str
+    ) -> dict[str, Any]:
+        """Queue the notice for an activated subscription."""
+
+    def queue_subscription_cancelled(
+        self, *, user: User, subscription: Subscription
+    ) -> dict[str, Any]:
+        """Queue the notice for a cancelled or revoked subscription."""
+
+    def queue_payment_failed(
+        self,
+        *,
+        user: User,
+        provider: str,
+        invoice_id: str,
+        subscription_id: str,
+        amount_due_cents: int,
+        currency: str,
+    ) -> dict[str, Any]:
+        """Queue the notice for a past-due subscription."""
+
+    def queue_invoice_available(
+        self,
+        *,
+        user: User,
+        provider: str,
+        invoice_id: str,
+        subscription_id: str,
+        amount_paid_cents: int,
+        currency: str,
+    ) -> dict[str, Any]:
+        """Queue the notice for a paid order."""
 
 
 class UserLookup(Protocol):
@@ -133,7 +170,7 @@ def _subscription_from(data: Any, user_id: str) -> Subscription:
 class PolarWebhookProcessor:
     """Map verified Polar events onto the durable billing notification flow."""
 
-    def __init__(self, notification_flow: BillingNotificationFlow, users: UserLookup) -> None:
+    def __init__(self, notification_flow: PolarNotificationFlow, users: UserLookup) -> None:
         self._flow = notification_flow
         self._users = users
 
