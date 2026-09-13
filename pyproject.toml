@@ -235,3 +235,7 @@ relative_files = true
 
 [tool.coverage.report]
 fail_under = 97.00
+# Compare the total at two decimals, as the combined CI gate does. With the
+# default precision of 0, coverage.py rounds the total before comparing, so
+# 96.97 % rounds to 97 and passes a 97.00 floor locally while CI rejects it.
+precision = 2

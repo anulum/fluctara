@@ -16,22 +16,28 @@ subprocess results; environment sanitisation crosses a real subprocess boundary.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from coverage.results import should_fail_under
 
 # The maintenance tools live at the repository root, outside the installed
-# ``fluctara`` package, so make the repo root importable before importing them.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
+# ``fluctara`` package; ``[tool.pytest.ini_options] pythonpath`` makes it importable.
+from tools import preflight
 
-from tools import preflight  # noqa: E402
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_COMBINED_GATE = re.compile(
+    r"^\s*coverage report --show-missing --precision=(?P<precision>\d+) "
+    r"--fail-under=(?P<floor>\d+\.\d+)\s*$",
+    re.MULTILINE,
+)
 
 
 def _fake_run(record: list[dict[str, Any]], returncodes: dict[str, int] | None = None) -> Any:
@@ -86,7 +92,51 @@ class TestGateRoster:
 
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
         _, cmd, _ = preflight.COVERAGE_GATE
-        assert "--cov-fail-under=97.00" in " ".join(cmd)
+        assert "--cov-fail-under=97.00" in cmd
+        assert "--cov-precision=2" in cmd
+
+
+class TestCoverageFloorAgreement:
+    """Local and hosted coverage floors must compare the same number the same way."""
+
+    @staticmethod
+    def _combined_ci_gate() -> tuple[int, float]:
+        """Return the precision and floor of the whole-package CI coverage report."""
+        workflow = (_REPO_ROOT / ".github" / "workflows" / "ci-coverage-evidence.yml").read_text()
+        matches = list(_COMBINED_GATE.finditer(workflow))
+        assert len(matches) == 1, "expected exactly one whole-package coverage report"
+        return int(matches[0]["precision"]), float(matches[0]["floor"])
+
+    @staticmethod
+    def _project_report_config() -> dict[str, Any]:
+        """Return ``[tool.coverage.report]`` from ``pyproject.toml``."""
+        with (_REPO_ROOT / "pyproject.toml").open("rb") as handle:
+            report: dict[str, Any] = tomllib.load(handle)["tool"]["coverage"]["report"]
+        return report
+
+    def test_project_config_matches_the_combined_ci_gate(self) -> None:
+        precision, floor = self._combined_ci_gate()
+        report = self._project_report_config()
+        assert report["precision"] == precision
+        assert report["fail_under"] == floor
+
+    def test_preflight_flags_match_the_combined_ci_gate(self) -> None:
+        precision, floor = self._combined_ci_gate()
+        _, cmd, _ = preflight.COVERAGE_GATE
+        assert f"--cov-precision={precision}" in cmd
+        assert f"--cov-fail-under={floor:.2f}" in cmd
+
+    def test_configured_precision_rejects_a_total_just_under_the_floor(self) -> None:
+        """A total that rounds up to the floor at precision 0 must still fail.
+
+        This is the defect the precision setting closes: 96.97 % passed a 97.00
+        floor locally because coverage.py rounded it to 97 before comparing.
+        """
+        report = self._project_report_config()
+        floor = report["fail_under"]
+        assert not should_fail_under(floor - 0.03, floor, 0)
+        assert should_fail_under(floor - 0.03, floor, report["precision"])
+        assert not should_fail_under(floor, floor, report["precision"])
 
     def test_rust_gates_run_in_the_workspace(self) -> None:
         for _, _, cwd in preflight.RUST_GATES:
