@@ -9,9 +9,11 @@
 
 Queued requests are rendered by the original validated generator endpoints,
 looked up by route path, so a queued render and a direct one share one code
-path. The application lifespan resumes queued work at startup and stops new
-claims at shutdown; without a lifespan (for example an unmanaged test client)
-the stores open on first use and idle workers exit on their own.
+path. A generator may return its complete body, or a :class:`RenderedStreamResponse`
+whose chunks are sealed into custody as they are produced. The application lifespan
+resumes queued work at startup and stops new claims at shutdown; without a lifespan
+(for example an unmanaged test client) the stores open on first use and idle workers
+exit on their own.
 """
 
 from __future__ import annotations
@@ -20,18 +22,18 @@ import asyncio
 import importlib
 import inspect
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
-from typing import Any
+from typing import Any, TypeVar
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from fluctara.billing.resource_dispatcher import RenderFactory, ResourceDispatcher
-from fluctara.billing.resource_execution import Render
+from fluctara.billing.resource_execution import Render, RenderedContent
 from fluctara.billing.resource_ledger import ResourceLedger, ResourceOperation
 from fluctara.billing.resource_queue import RenderFailure, ResourceQueue
 from fluctara.billing.resource_results import ResourceResults, ResourceStorageFull
@@ -42,6 +44,9 @@ from fluctara.logging import get_logger
 logger = get_logger(__name__)
 
 RENDER_REQUEST_SCHEMA = "audio-render.v1"
+#: Modules whose import registers queued generator routes; a worker process resolves
+#: stored requests only against generators these modules define.
+RENDER_ROUTE_MODULES = ("fluctara.api.v1.audio",)
 _IDLE_EXIT_SECONDS = 5.0
 _open_lock = Lock()
 _routes_lock = Lock()
@@ -49,6 +54,50 @@ _routes_lock = Lock()
 
 class RenderRequestRefused(ValueError):
     """A stored request no longer names a supported route or valid parameters."""
+
+
+OutputEstimate = Callable[[BaseModel], int]
+"""Conservative lower bound in bytes of one generator's output for validated parameters."""
+
+_Model = TypeVar("_Model", bound=BaseModel)
+
+
+class RenderedStreamResponse(StreamingResponse):
+    """A generator response whose body is a synchronous chunk iterator of known length.
+
+    Served directly it streams like any :class:`StreamingResponse`; rendered by a queue
+    worker, its chunks are consumed synchronously and sealed into result custody
+    without holding the whole body.
+    """
+
+    def __init__(
+        self,
+        chunks: Iterator[bytes],
+        *,
+        media_type: str,
+        content_length: int,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        """Wrap ``chunks`` whose total size is exactly ``content_length`` bytes."""
+        super().__init__(
+            chunks,
+            media_type=media_type,
+            headers={**(headers or {}), "Content-Length": str(content_length)},
+        )
+        self.chunks = chunks
+
+
+def estimated_output_bytes(
+    estimate: Callable[[_Model], int],
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Declare a generator's minimum output size for the pre-render storage check."""
+
+    def mark(endpoint: Callable[..., Any]) -> Callable[..., Any]:
+        """Attach ``estimate`` to ``endpoint`` for :func:`register_render_route`."""
+        endpoint.__dict__["__render_output_estimate__"] = estimate
+        return endpoint
+
+    return mark
 
 
 @dataclass(frozen=True)
@@ -59,6 +108,7 @@ class AudioRenderRoute:
     endpoint: Callable[..., Any]
     model: type[BaseModel]
     owner_parameter: str | None
+    output_estimate: OutputEstimate | None = None
 
 
 @dataclass(frozen=True)
@@ -101,7 +151,13 @@ def register_render_route(path: str, endpoint: Callable[..., Any], model: type[B
     unsupported = names - {"req", "user_id"}
     if "req" not in names or unsupported:
         raise RuntimeError(f"Queued audio route {path} has unsupported parameters")
-    route = AudioRenderRoute(path, endpoint, model, "user_id" if "user_id" in names else None)
+    route = AudioRenderRoute(
+        path,
+        endpoint,
+        model,
+        "user_id" if "user_id" in names else None,
+        endpoint.__dict__.get("__render_output_estimate__"),
+    )
     with _routes_lock:
         existing = _routes.get(path)
         if existing is not None and existing.endpoint is not endpoint:
@@ -130,7 +186,8 @@ def minimum_pcm_bytes(path: str, body: BaseModel) -> int:
 
 def _route(request: dict[str, Any]) -> tuple[AudioRenderRoute, BaseModel]:
     """Resolve and revalidate a stored request against its current generator contract."""
-    importlib.import_module("fluctara.api.v1.audio")  # Registers the generator routes.
+    for module in RENDER_ROUTE_MODULES:
+        importlib.import_module(module)  # Registers the generator routes.
     if set(request) != {"schema", "path", "body"} or request["schema"] != RENDER_REQUEST_SCHEMA:
         raise RenderRequestRefused("Queued audio request has an unsupported format")
     with _routes_lock:
@@ -150,10 +207,13 @@ def render_factory(results: ResourceResults) -> RenderFactory:
     def build(operation: ResourceOperation, request: dict[str, Any]) -> Render:
         """Return the original generator call for a verified queued request."""
 
-        def render() -> tuple[bytes, str, dict[str, str]]:
-            """Refuse impossible PCM custody, then call the admitted native generator."""
+        def render() -> tuple[RenderedContent, str, dict[str, str]]:
+            """Refuse impossible output custody, then call the admitted generator."""
             route, body = _route(request)
-            results.ensure_capacity(minimum_pcm_bytes(route.path, body))
+            estimate = route.output_estimate
+            results.ensure_capacity(
+                estimate(body) if estimate is not None else minimum_pcm_bytes(route.path, body)
+            )
             arguments: dict[str, Any] = {"req": body}
             if route.owner_parameter is not None:
                 arguments[route.owner_parameter] = operation.owner
@@ -167,6 +227,8 @@ def render_factory(results: ResourceResults) -> RenderFactory:
                 for key, header in value.headers.items()
                 if key not in {"content-type", "content-length"}
             }
+            if isinstance(value, RenderedStreamResponse):
+                return value.chunks, value.media_type, headers
             return bytes(value.body), value.media_type, headers
 
         return render

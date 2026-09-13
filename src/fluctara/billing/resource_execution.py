@@ -5,9 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Resource dispatch and result reconciliation
-"""Coordinate pure in-memory render work with persistent admission and result custody."""
+"""Coordinate render work with persistent admission and result custody."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
 from fluctara.billing.resource_ledger import (
@@ -26,8 +26,15 @@ from fluctara.logging import get_logger
 
 logger = get_logger(__name__)
 
-Render = Callable[[], tuple[bytes, str] | tuple[bytes, str, dict[str, str]]]
-"""Pure in-memory renderer returning bytes, media type and optional retained headers."""
+RenderedContent = bytes | Iterable[bytes]
+"""A complete result as one byte string, or as ordered chunks produced while it is published."""
+
+Render = Callable[[], tuple[RenderedContent, str] | tuple[RenderedContent, str, dict[str, str]]]
+"""Renderer returning content, media type and optional retained headers.
+
+Chunked content is consumed while it is sealed; an exception raised while producing a
+chunk is a confirmed render failure and publishes nothing.
+"""
 
 
 class ResourcePending(RuntimeError):
@@ -165,9 +172,9 @@ def execute_resource(
     now : int
         Server UTC epoch seconds for new admission.
     render : callable
-        Pure in-memory generator returning bytes and media type. It must not
-        persist external assets or perform irreversible side effects itself.
-        Failure before returning confirms this callback produced no retained asset.
+        Generator returning content and media type. It must not persist external
+        assets or perform irreversible side effects itself. Failure before its
+        content is exhausted confirms this callback produced no retained asset.
 
     Returns
     -------
@@ -209,7 +216,7 @@ def _execute_guarded(
     worker = ledger.start(intent.owner, operation.operation_id, guard_identity=guard_identity)
     if worker is None:
         return _retained(ledger, results, ledger.get(intent.owner, operation.operation_id))
-    return render_started(ledger, results, operation, worker, render)
+    return _retained(ledger, results, render_started(ledger, results, operation, worker, render))
 
 
 def render_started(
@@ -220,8 +227,12 @@ def render_started(
     render: Render,
     *,
     before_release: Callable[[Exception], None] | None = None,
-) -> ResourceOutput:
-    """Render claimed work, publish its bytes before settlement and return verified output.
+) -> ResourceOperation:
+    """Render claimed work, publish it before settlement and return the settled operation.
+
+    The result is sealed while the renderer produces it and is never read back: the
+    publication receipt carries the digest that settles the ledger. Delivery verifies
+    custody again when it opens the result.
 
     Parameters
     ----------
@@ -232,7 +243,7 @@ def render_started(
     worker : str
         Private settlement token; the caller must still hold its shared kernel guard.
     render : callable
-        Pure in-memory generator; failure before returning confirms no retained asset.
+        Generator; failure before its content is exhausted confirms no retained asset.
     before_release : callable or None
         Receives a confirmed failure immediately before its reservation is
         released, so an observer never sees the release without its reason.
@@ -240,8 +251,8 @@ def render_started(
 
     Returns
     -------
-    ResourceOutput
-        Verified retained output of the settled operation.
+    ResourceOperation
+        The operation settled with the published result's digest.
 
     Raises
     ------
@@ -254,14 +265,17 @@ def render_started(
     try:
         results.ensure_capacity()
         rendered = render()
-        data, media_type = rendered[0], rendered[1]
+        content, media_type = rendered[0], rendered[1]
         headers = rendered[2] if len(rendered) == 3 else {}
     except Exception as exc:
         _confirmed_failure(before_release, exc)
         ledger.release(owner, operation_id, worker=worker)
         raise
+    chunks = (content,) if isinstance(content, bytes) else content
     try:
-        results.publish(owner, operation_id, worker, data, media_type, headers=headers)
+        receipt = results.publish_stream(
+            owner, operation_id, worker, chunks, media_type, headers=headers
+        )
     except Exception as exc:
         # A failed commit response can conceal successful publication. Only a
         # confirmed absent result permits releasing this completed callback.
@@ -271,7 +285,7 @@ def render_started(
             _confirmed_failure(before_release, exc)
             ledger.release(owner, operation_id, worker=worker)
         raise
-    return _retained(ledger, results, ledger.get(owner, operation_id))
+    return _settle_retained(ledger, ledger.get(owner, operation_id), receipt)
 
 
 def _confirmed_failure(observer: Callable[[Exception], None] | None, exc: Exception) -> None:

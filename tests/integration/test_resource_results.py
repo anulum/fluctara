@@ -364,7 +364,6 @@ def test_verified_stream_refuses_incomplete_encrypted_spool_writes(
             return super().write(data)
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-resource-result-key")
-    monkeypatch.setattr(tempfile, "TemporaryFile", ShortWriteSpool)
     results = ResourceResults(str(tmp_path / "results.db"))
     try:
         results.publish(
@@ -375,6 +374,8 @@ def test_verified_stream_refuses_incomplete_encrypted_spool_writes(
             "application/octet-stream",
             require_admission=False,
         )
+        # Publication spools too; the fault targets only the delivery spool.
+        monkeypatch.setattr(tempfile, "TemporaryFile", ShortWriteSpool)
         with pytest.raises(ResourceResultUnavailable):
             results.open_verified("owner", "a" * 32)
     finally:
@@ -399,7 +400,6 @@ def test_verified_stream_detects_truncated_spool_before_iteration_completes(
             return position
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-resource-result-key")
-    monkeypatch.setattr(tempfile, "TemporaryFile", TruncatedSpool)
     results = ResourceResults(str(tmp_path / "results.db"))
     try:
         results.publish(
@@ -410,6 +410,8 @@ def test_verified_stream_detects_truncated_spool_before_iteration_completes(
             "application/octet-stream",
             require_admission=False,
         )
+        # Publication spools too; the fault targets only the delivery spool.
+        monkeypatch.setattr(tempfile, "TemporaryFile", TruncatedSpool)
         stream = results.open_verified("owner", "a" * 32)
         with pytest.raises(PHISealCorruption):
             next(stream)
@@ -450,7 +452,6 @@ def test_verified_stream_auths_local_spool_before_each_chunk(
             return super().seek(0)
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-resource-result-key")
-    monkeypatch.setattr(tempfile, "TemporaryFile", DamagedSpool)
     results = ResourceResults(str(tmp_path / "results.db"))
     try:
         results.publish(
@@ -461,6 +462,8 @@ def test_verified_stream_auths_local_spool_before_each_chunk(
             "application/octet-stream",
             require_admission=False,
         )
+        # Publication spools too; the fault targets only the delivery spool.
+        monkeypatch.setattr(tempfile, "TemporaryFile", DamagedSpool)
         stream = results.open_verified("owner", "a" * 32)
         with pytest.raises(PHISealCorruption):
             next(stream)

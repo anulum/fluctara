@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Queued render results are sealed as they are produced (2026-09-13)
+
+- A render worker no longer reads its result back after publishing it. Settlement uses
+  the publication receipt; delivery still verifies every chunk before streaming.
+  Previously each queued render held its result a second time in memory after
+  publication.
+- Result publication seals 256 KiB chunks into an unlinked spool beside the billing
+  database while hashing, stops as soon as the spool exceeds the remaining storage
+  budget, and holds the database write lock only while copying sealed chunks in.
+- Generators may stream their output (`RenderedStreamResponse`) and declare an output
+  size estimate for the pre-render storage check.
+
 ### Fixed — Clinical-protocol audio renders stream with bounded memory (2026-09-13)
 
 - `POST /api/v3/clinical-protocols/{gamma,vagus,hrv-coherence,tinnitus}` rendered the

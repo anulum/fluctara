@@ -30,8 +30,8 @@ Configure every process that uses the same database with the same values, and re
 
 Size from measurements on the actual host, not from the defaults:
 
-1. Measure peak memory and duration of the longest and largest renders you allow, for each generator you expose, with the worker count you intend to run. One render's memory is not bounded by the worker count.
-2. Give the filesystem that holds the billing database room for the retained ciphertext budget, the SQLite journal, and one transient encrypted spool per concurrent result download. Each spool is about the size of the retained ciphertext of the result being downloaded and is created beside the database.
+1. Measure peak memory and duration of the longest and largest renders you allow, for each generator you expose, with the worker count you intend to run. One render's memory is not bounded by the worker count. A generator that streams its output holds one block of samples; a generator that returns its complete body holds that body while it is sealed. Publication never reads a result back.
+2. Give the filesystem that holds the billing database room for the retained ciphertext budget, the SQLite journal, one transient sealing spool per running render and one transient encrypted spool per concurrent result download. Each spool is about the size of the retained ciphertext of its result and is created beside the database; a sealing spool is removed when publication commits or fails, and sealing stops as soon as the spool alone exceeds the remaining budget.
 3. Keep monitoring filesystem capacity independently; the storage budget counts encrypted receipts and chunks, not the total database file.
 
 Local measurements recorded during development are engineering evidence for one workstation and are not a production capacity qualification.

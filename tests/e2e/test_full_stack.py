@@ -77,14 +77,18 @@ def test_session_lifecycle(client: TestClient) -> None:
     assert client.get(f"/api/v1/sessions/{sid}").status_code == 404
 
 
-def test_audio_binaural_endpoint(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_audio_binaural_endpoint(
+    render_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A queued binaural render on the Python backend returns its WAV."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
-    resp = client.post(
+    resp = render_client.post(
         "/api/v1/audio/binaural",
         json={"carrier_hz": 400, "beat_hz": 10, "duration_s": 0.25, "sample_rate": 8000},
+        headers={"Idempotency-Key": "e2e-binaural"},
     )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
@@ -93,13 +97,14 @@ def test_audio_binaural_endpoint(client: TestClient, monkeypatch: pytest.MonkeyP
 
 
 def test_audio_multichannel_endpoint_python_backend_returns_wav_zip(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    render_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A queued multichannel render on the Python backend returns one WAV per channel."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
-    resp = client.post(
+    resp = render_client.post(
         "/api/v1/audio/multichannel",
         json={
             "carriers": [
@@ -112,6 +117,7 @@ def test_audio_multichannel_endpoint_python_backend_returns_wav_zip(
             "master_amplitude": 0.8,
             "ramp_seconds": 0.0,
         },
+        headers={"Idempotency-Key": "e2e-multichannel"},
     )
 
     assert resp.status_code == 200

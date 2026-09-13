@@ -41,7 +41,11 @@ from numpy.typing import NDArray
 from fluctara.api.v1 import billing
 from fluctara.api.v1.audio import NoiseRequest
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
-from fluctara.api.v1.audio_render_queue import register_render_route
+from fluctara.api.v1.audio_render_queue import (
+    RenderedStreamResponse,
+    estimated_output_bytes,
+    register_render_route,
+)
 from fluctara.audio.synthesizer import AudioSynthesizer, NoiseParams
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
 from fluctara.billing.resource_queue import ResourceQueue, request_digest
@@ -125,6 +129,25 @@ def _queue_stored_request(database: Path, intent: str, document: dict[str, Any])
         queue.close()
         ledger.close()
     return operation.operation_id
+
+
+_STREAM_BLOCK = bytes(range(256)) * 1024  # 256 KiB
+
+
+def _streamed_size(req: NoiseRequest) -> int:
+    """Return the exact size of the streamed test generator's output."""
+    return int(req.duration_s * 10) * len(_STREAM_BLOCK)
+
+
+def _streams_blocks(req: NoiseRequest) -> RenderedStreamResponse:
+    """Stream whole 256 KiB blocks, one per tenth of a requested second."""
+    blocks = int(req.duration_s * 10)
+    return RenderedStreamResponse(
+        iter([_STREAM_BLOCK] * blocks),
+        media_type="application/octet-stream",
+        content_length=blocks * len(_STREAM_BLOCK),
+        headers={"Content-Disposition": "attachment; filename=streamed.bin"},
+    )
 
 
 def _answers_without_content(req: NoiseRequest) -> Response:
@@ -587,7 +610,8 @@ def test_every_generator_route_renders_from_its_template_and_bad_routes_refuse(
             "body": NoiseRequest.model_validate(BODY).model_dump(mode="json"),
         }
         rendered = render_factory(results)(operation, document)()
-        assert rendered[1] == "audio/wav" and rendered[0].startswith(b"RIFF")
+        assert rendered[1] == "audio/wav"
+        assert isinstance(rendered[0], bytes) and rendered[0].startswith(b"RIFF")
         for path in posts:
             with pytest.raises(Exception) as refused:
                 render_factory(results)(
@@ -798,3 +822,73 @@ def test_admission_without_encryption_and_unreadable_receipt_are_unavailable(
     assert refused.json() == {"detail": "Audio result custody is unavailable"}
     with sqlite3.connect(env) as db:
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (1,)
+
+
+def test_streamed_generator_result_is_sealed_and_delivered_byte_exact(
+    client: TestClient, env: Path
+) -> None:
+    """A queued generator that streams its body is published chunk by chunk and replayed exactly."""
+    path = "/api/v1/audio/contract-streamed"
+    register_render_route(
+        path, estimated_output_bytes(_streamed_size)(_streams_blocks), NoiseRequest
+    )
+    document = {
+        "schema": "audio-render.v1",
+        "path": path,
+        "body": NoiseRequest.model_validate(BODY).model_dump(mode="json"),
+    }
+    operation_id = _queue_stored_request(env, "streamed", document)
+    client.get("/api/v1/audio/usage")  # Any request wakes idle workers for stored work.
+    _until(lambda: _status(env, operation_id) == "succeeded")
+    result = client.get(f"/api/v1/audio/operations/{operation_id}/result")
+    assert result.status_code == 200
+    assert result.content == _STREAM_BLOCK * 2
+    assert result.headers["content-disposition"] == "attachment; filename=streamed.bin"
+    with sqlite3.connect(env) as db:
+        assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone() == (2,)
+
+
+def test_generator_output_estimate_refuses_work_the_storage_budget_cannot_hold(
+    client: TestClient, env: Path
+) -> None:
+    """An estimate above the remaining budget releases the work before the generator runs."""
+    calls = 0
+
+    def oversized(req: NoiseRequest) -> RenderedStreamResponse:
+        """Count calls; the storage check must prevent every one."""
+        nonlocal calls
+        calls += 1
+        return _streams_blocks(req)
+
+    path = "/api/v1/audio/contract-oversized"
+    register_render_route(path, estimated_output_bytes(lambda _req: 2**40)(oversized), NoiseRequest)
+    document = {
+        "schema": "audio-render.v1",
+        "path": path,
+        "body": NoiseRequest.model_validate(BODY).model_dump(mode="json"),
+    }
+    operation_id = _queue_stored_request(env, "oversized", document)
+    client.get("/api/v1/audio/usage")
+    _until(lambda: _status(env, operation_id) == "released")
+    status = client.get(f"/api/v1/audio/operations/{operation_id}").json()
+    assert status["failure"] == {
+        "status": 503,
+        "detail": "Audio result storage capacity is exhausted",
+    }
+    assert calls == 0
+
+
+def test_rendered_stream_response_serves_its_chunks_with_the_declared_length() -> None:
+    """Outside the queue the response streams like any streaming response."""
+    app = FastAPI()
+
+    @app.get("/stream")
+    def stream() -> RenderedStreamResponse:
+        """Serve two blocks directly."""
+        return _streams_blocks(NoiseRequest.model_validate(BODY))
+
+    with TestClient(app) as direct:
+        response = direct.get("/stream")
+    assert response.status_code == 200
+    assert response.headers["content-length"] == str(2 * len(_STREAM_BLOCK))
+    assert response.content == _STREAM_BLOCK * 2

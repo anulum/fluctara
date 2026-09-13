@@ -7,8 +7,11 @@
 # Fluctara — Retained resource operation results
 """Retain encrypted result chunks and dispatch provenance in the billing database.
 
-Publication is one SQLite transaction. A complete retained result can reconcile a
-worker that committed output but lost its response before quota settlement.
+Publication seals the result chunk by chunk into an unlinked spool beside the database,
+hashing as it goes, then commits the receipt and every sealed chunk in one SQLite
+transaction. Neither step holds more than one chunk of plaintext, and the write lock is
+held only while already sealed chunks are copied in. A complete retained result can
+reconcile a worker that committed output but lost its response before quota settlement.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ import os
 import sqlite3
 import tempfile
 import threading
+from collections.abc import Iterable
 from contextlib import ExitStack, nullcontext
 from io import BytesIO
 from pathlib import Path
@@ -167,6 +171,31 @@ class ResourceResults:
     ) -> ResultReceipt:
         """Atomically publish encrypted bytes, or replay identical existing custody.
 
+        Equivalent to :meth:`publish_stream` with ``data`` as its only chunk.
+        """
+        return self.publish_stream(
+            owner,
+            operation_id,
+            worker,
+            (data,),
+            media_type,
+            headers=headers,
+            require_admission=require_admission,
+        )
+
+    def publish_stream(
+        self,
+        owner: str,
+        operation_id: str,
+        worker: str,
+        chunks: Iterable[bytes],
+        media_type: str,
+        *,
+        headers: dict[str, str] | None = None,
+        require_admission: bool = True,
+    ) -> ResultReceipt:
+        """Seal a result as it is produced, then publish it atomically or replay identical custody.
+
         Parameters
         ----------
         owner : str
@@ -175,8 +204,9 @@ class ResourceResults:
             Server-generated ledger operation identifier.
         worker : str
             Private token returned by the ledger's successful dispatch claim.
-        data : bytes
-            Completed result from the actual renderer or exporter.
+        chunks : iterable of bytes
+            Completed result from the actual renderer or exporter, in order. Chunk
+            boundaries are irrelevant: stored chunks are always 256 KiB.
         media_type : str
             Validated response media type without untrusted header parameters.
         headers : dict of str to str or None
@@ -194,21 +224,112 @@ class ResourceResults:
         ------
         ResourceResultConflict
             The operation already owns different result custody.
+        ResourceStorageFull
+            Retained ciphertext would exceed the storage budget; sealing stops as soon
+            as the spool alone proves it.
+        ResourceResultUnavailable
+            The sealing spool cannot be created or written.
         PHISealError
             Existing encryption configuration cannot protect the result.
+        Exception
+            Whatever ``chunks`` raises while producing the result; nothing is published.
         """
-        receipt = ResultReceipt(
-            owner=owner,
-            operation_id=operation_id,
-            worker=worker,
-            media_type=media_type,
-            sha256=hashlib.sha256(data).hexdigest(),
-            size=len(data),
-            chunks=(len(data) + _CHUNK_BYTES - 1) // _CHUNK_BYTES,
-            headers=headers or {},
-        )
-        encrypted_receipt = seal(receipt.model_dump_json())
         identity = result_identity(owner, operation_id)
+        with self._lock:
+            replay = (
+                self._db.execute(
+                    "SELECT 1 FROM resource_results WHERE identity=?", (identity,)
+                ).fetchone()
+                is not None
+            )
+            # An identical replay stores nothing, so only new custody is bounded early.
+            available = None if replay else self._max_stored_bytes - self._stored_bytes()
+        directory = None if self._path == ":memory:" else Path(self._path).parent
+        with ExitStack() as cleanup:
+            try:
+                spool = cleanup.enter_context(tempfile.TemporaryFile(mode="w+b", dir=directory))
+            except OSError as exc:
+                raise ResourceResultUnavailable("Result sealing spool is unavailable") from exc
+            digest, size, count, sealed_bytes = self._seal_to_spool(
+                identity, chunks, spool, available
+            )
+            receipt = ResultReceipt(
+                owner=owner,
+                operation_id=operation_id,
+                worker=worker,
+                media_type=media_type,
+                sha256=digest,
+                size=size,
+                chunks=count,
+                headers=headers or {},
+            )
+            encrypted_receipt = seal(receipt.model_dump_json())
+            spool.seek(0)
+            return self._commit_spooled(
+                identity, receipt, encrypted_receipt, spool, sealed_bytes, require_admission
+            )
+
+    @staticmethod
+    def _seal_to_spool(
+        identity: str, chunks: Iterable[bytes], spool: BinaryIO, available: int | None
+    ) -> tuple[str, int, int, int]:
+        """Re-chunk, hash and seal ``chunks`` into length-prefixed envelopes on ``spool``.
+
+        Returns the plaintext digest, plaintext size, chunk count and sealed byte count.
+        Raises ``ResourceStorageFull`` once the sealed bytes alone exceed ``available``
+        (``None`` for a replay, which stores nothing new).
+        """
+        digest = hashlib.sha256()
+        size = 0
+        count = 0
+        sealed_bytes = 0
+        pending = bytearray()
+
+        def write(block: bytes) -> None:
+            """Seal one stored chunk and append its envelope to the spool."""
+            nonlocal count, sealed_bytes
+            envelope = seal(
+                json.dumps(
+                    {
+                        "identity": identity,
+                        "position": count,
+                        "data": base64.b64encode(block).decode("ascii"),
+                    }
+                )
+            ).encode("utf-8")
+            sealed_bytes += len(envelope)
+            if available is not None and sealed_bytes > available:
+                raise ResourceStorageFull("Audio result storage capacity is exhausted")
+            try:
+                if spool.write(len(envelope).to_bytes(8, "big")) != 8:
+                    raise OSError("Incomplete result sealing spool write")
+                if spool.write(envelope) != len(envelope):
+                    raise OSError("Incomplete result sealing spool write")
+            except OSError as exc:
+                raise ResourceResultUnavailable("Result sealing spool is unavailable") from exc
+            count += 1
+
+        for chunk in chunks:
+            digest.update(chunk)
+            size += len(chunk)
+            pending += chunk
+            while len(pending) >= _CHUNK_BYTES:
+                write(bytes(pending[:_CHUNK_BYTES]))
+                del pending[:_CHUNK_BYTES]
+        if pending:
+            write(bytes(pending))
+        return digest.hexdigest(), size, count, sealed_bytes
+
+    def _commit_spooled(
+        self,
+        identity: str,
+        receipt: ResultReceipt,
+        encrypted_receipt: str,
+        spool: BinaryIO,
+        sealed_bytes: int,
+        require_admission: bool,
+    ) -> ResultReceipt:
+        """Insert a sealed receipt and its spooled envelopes in one write transaction."""
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
@@ -217,7 +338,7 @@ class ResourceResults:
                     (identity,),
                 ).fetchone()
                 if previous is not None:
-                    existing = self.receipt(owner, operation_id)
+                    existing = self.receipt(receipt.owner, receipt.operation_id)
                     if existing != receipt:
                         raise ResourceResultConflict("Operation result cannot be replaced")
                     self._db.commit()
@@ -232,41 +353,41 @@ class ResourceResults:
                     admitted = self._db.execute(
                         "SELECT status,worker FROM resource_operations "
                         "WHERE owner=? AND operation_id=?",
-                        (owner, operation_id),
+                        (receipt.owner, receipt.operation_id),
                     ).fetchone()
-                    if admitted != ("started", worker):
+                    if admitted != ("started", receipt.worker):
                         raise ResourceResultConflict(
                             "Result publisher no longer owns admitted work"
                         )
-                stored_bytes = self._stored_bytes() + len(encrypted_receipt.encode())
+                stored_bytes = self._stored_bytes() + len(encrypted_receipt.encode()) + sealed_bytes
                 if stored_bytes > self._max_stored_bytes:
                     raise ResourceStorageFull("Audio result storage capacity is exhausted")
                 self._db.execute(
                     "INSERT INTO resource_results VALUES (?,?)", (identity, encrypted_receipt)
                 )
-                for position, offset in enumerate(range(0, len(data), _CHUNK_BYTES)):
-                    payload = json.dumps(
-                        {
-                            "identity": identity,
-                            "position": position,
-                            "data": base64.b64encode(data[offset : offset + _CHUNK_BYTES]).decode(
-                                "ascii"
-                            ),
-                        }
-                    )
-                    encrypted_payload = seal(payload)
-                    stored_bytes += len(encrypted_payload.encode())
-                    if stored_bytes > self._max_stored_bytes:
-                        raise ResourceStorageFull("Audio result storage capacity is exhausted")
+                for position in range(receipt.chunks):
                     self._db.execute(
                         "INSERT INTO resource_result_chunks VALUES (?,?,?)",
-                        (identity, position, encrypted_payload),
+                        (identity, position, self._read_spooled_envelope(spool)),
                     )
                 self._db.commit()
                 return receipt
             except BaseException:
                 self._db.rollback()
                 raise
+
+    @staticmethod
+    def _read_spooled_envelope(spool: BinaryIO) -> str:
+        """Read one length-prefixed sealed envelope back from the publication spool."""
+        try:
+            header = spool.read(8)
+            length = int.from_bytes(header, "big")
+            envelope = spool.read(length)
+            if len(header) != 8 or length < 1 or len(envelope) != length:
+                raise OSError("Incomplete result sealing spool read")
+            return envelope.decode("utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ResourceResultUnavailable("Result sealing spool is unavailable") from exc
 
     def receipt(self, owner: str, operation_id: str) -> ResultReceipt:
         """Read internal custody; missing/foreign identity raises KeyError.

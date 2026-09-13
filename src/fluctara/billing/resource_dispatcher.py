@@ -27,7 +27,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from fluctara.billing.resource_execution import Render, render_started
+from fluctara.billing.resource_execution import Render, RenderedContent, render_started
 from fluctara.billing.resource_ledger import ResourceLedger, ResourceOperation
 from fluctara.billing.resource_queue import QueuedWork, RenderFailure, ResourceQueue
 from fluctara.billing.resource_results import ResourceResults
@@ -298,7 +298,9 @@ class ResourceDispatcher:
                     return
                 self.queue.detach(operation.operation_id)
 
-                def render() -> tuple[bytes, str] | tuple[bytes, str, dict[str, str]]:
+                def render() -> (
+                    tuple[RenderedContent, str] | tuple[RenderedContent, str, dict[str, str]]
+                ):
                     """Validate the stored request, then run its original generator."""
                     return self._renderer(operation, request)()
 

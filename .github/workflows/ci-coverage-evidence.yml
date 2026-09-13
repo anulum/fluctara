@@ -307,6 +307,9 @@ jobs:
           coverage report --include='src/fluctara/privacy/rights.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \
+            --include='src/fluctara/api/v1/audio_accounting.py,src/fluctara/api/v1/audio_render_queue.py,src/fluctara/billing/resource_dispatcher.py,src/fluctara/billing/resource_execution.py,src/fluctara/billing/resource_results.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
             --include='src/fluctara/audio/pcm_stream.py,src/fluctara/protocols/clinical_protocol_audio.py,src/fluctara/protocols/clinical_protocols_compat.py,src/fluctara/api/v1/clinicalprotocolscompat.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \

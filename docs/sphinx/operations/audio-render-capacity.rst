@@ -79,11 +79,17 @@ Size from measurements on the actual host, not from the defaults:
 
 #. Measure peak memory and duration of the longest and largest renders you
    allow, for each generator you expose, with the worker count you intend to
-   run. One render's memory is not bounded by the worker count.
+   run. One render's memory is not bounded by the worker count. A generator
+   that streams its output holds one block of samples; a generator that
+   returns its complete body holds that body while it is sealed. Publication
+   never reads a result back.
 #. Give the filesystem that holds the billing database room for the retained
-   ciphertext budget, the SQLite journal, and one transient encrypted spool per
-   concurrent result download. Each spool is about the size of the retained
-   ciphertext of the result being downloaded and is created beside the database.
+   ciphertext budget, the SQLite journal, one transient sealing spool per
+   running render and one transient encrypted spool per concurrent result
+   download. Each spool is about the size of the retained ciphertext of its
+   result and is created beside the database; a sealing spool is removed when
+   publication commits or fails, and sealing stops as soon as the spool alone
+   exceeds the remaining budget.
 #. Keep monitoring filesystem capacity independently; the storage budget counts
    encrypted receipts and chunks, not the total database file.
 
