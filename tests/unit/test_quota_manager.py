@@ -83,23 +83,17 @@ class TestQuotaWiredAfterAuth:
     def test_resource_quota_is_metered_per_authenticated_user(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # A path under a RESOURCE_PATHS prefix consumes a per-resource quota on top
-        # of the global one. Cap audio generations at 2 for the free tier; the third
-        # audio request trips the resource quota (routing 404s, but the resource is
-        # metered first). This also depends on the auth-before-quota order.
-        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "audio_generations", 2)
+        """Retained export protection remains account-scoped after audio ownership moves."""
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "exports", 2)
         client = TestClient(create_app())
-
-        audio_path = "/api/v1/audio/zzz-nonexistent"  # matches the "/api/v1/audio/" prefix
+        path = "/api/v1/reporting/zzz-nonexistent"
         alice = _bearer("alice")
-        assert client.get(audio_path, headers=alice).status_code == 404
-        assert client.get(audio_path, headers=alice).status_code == 404
-        trip = client.get(audio_path, headers=alice)
+        assert client.get(path, headers=alice).status_code == 404
+        assert client.get(path, headers=alice).status_code == 404
+        trip = client.get(path, headers=alice)
         assert trip.status_code == 429
-        assert trip.json()["resource"] == "audio_generations"
-
-        # Bob's resource counter is independent.
-        assert client.get(audio_path, headers=_bearer("bob")).status_code == 404
+        assert trip.json()["resource"] == "exports"
+        assert client.get(path, headers=_bearer("bob")).status_code == 404
 
     def test_enterprise_tier_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Free tier is capped at 1, but the enterprise user must not be limited —

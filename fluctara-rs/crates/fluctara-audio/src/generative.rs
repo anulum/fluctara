@@ -6,29 +6,46 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Generative AI Soundscapes
 
+//! ONNX model adapter for generative soundscape blocks.
+//!
+//! The engine runs a server-selected ONNX model whose graph takes one float
+//! tensor named `input` with shape `[1, latent_dim]` and returns one float
+//! tensor named `output`. It never substitutes audio: a missing or unloadable
+//! model, an invalid latent, an inference failure, or output that is empty or
+//! non-finite is returned as an error. Output length and sample rate are not
+//! checked here; callers compare them with the duration they requested.
+
 use ort::session::Session;
 use ort::value::Value;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Model location and tensor contract of one generative engine.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GenerativeConfig {
+    /// Filesystem path of the ONNX model, chosen by the server, never a client.
     pub model_path: String,
+    /// Width of the `[1, latent_dim]` float input tensor.
     pub latent_dim: usize,
+    /// Sample rate in hertz that callers expect the model output to use.
     pub sample_rate: u32,
 }
 
+/// One loaded ONNX session, or the record that no usable model was found.
 pub struct GenerativeEngine {
     session: Option<Session>,
     config: GenerativeConfig,
 }
 
 impl GenerativeEngine {
+    /// Load the configured model once; a missing or invalid file leaves no session.
+    ///
+    /// Construction never fails. Without a session every [`generate`](Self::generate)
+    /// call returns `Err("Generative model is unavailable")`.
     pub fn new(config: GenerativeConfig) -> Self {
         let session = if Path::new(&config.model_path).exists() {
             Session::builder()
-                .unwrap()
-                .commit_from_file(&config.model_path)
+                .and_then(|mut builder| builder.commit_from_file(&config.model_path))
                 .ok()
         } else {
             None
@@ -37,17 +54,38 @@ impl GenerativeEngine {
         Self { session, config }
     }
 
-    /// Generate audio block conditioned by a latent vector.
-    pub fn generate(&mut self, latent: Vec<f32>) -> Vec<f32> {
+    /// Run the model once on a latent vector and return its samples.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when no model is loaded, the latent contains non-finite
+    /// values or does not have `latent_dim` elements, inference fails, the graph
+    /// has no float `output` tensor, or that tensor is empty or non-finite.
+    pub fn generate(&mut self, latent: Vec<f32>) -> Result<Vec<f32>, String> {
         let Some(ref mut session) = self.session else {
-            return vec![0.0; 1024];
+            return Err("Generative model is unavailable".to_string());
         };
 
-        let input_value = Value::from_array((vec![1, self.config.latent_dim], latent)).unwrap();
-        let outputs = session.run(vec![("input", input_value)]).unwrap();
-        let output_tensor = outputs["output"].try_extract_tensor::<f32>().unwrap();
-
-        output_tensor.1.to_vec()
+        if latent.iter().any(|value| !value.is_finite()) {
+            return Err("Generative input values must be finite".to_string());
+        }
+        // Tensor construction refuses a latent whose length differs from latent_dim.
+        let input_value = Value::from_array((vec![1, self.config.latent_dim], latent))
+            .map_err(|error| format!("Generative input shape is invalid: {error}"))?;
+        let outputs = session
+            .run(vec![("input", input_value)])
+            .map_err(|error| error.to_string())?;
+        let output = outputs
+            .get("output")
+            .ok_or("Generative output is missing")?;
+        let output_tensor = output
+            .try_extract_tensor::<f32>()
+            .map_err(|error| error.to_string())?;
+        let samples = output_tensor.1.to_vec();
+        if samples.is_empty() || samples.iter().any(|value| !value.is_finite()) {
+            return Err("Generative output contains no valid audio".to_string());
+        }
+        Ok(samples)
     }
 
     /// Condition latent space based on entrainment frequencies.
@@ -80,16 +118,102 @@ mod tests {
         assert_eq!(latent, latent2);
     }
 
+    /// Absolute path of a committed contract fixture built by
+    /// `tests/fixtures/generative_onnx_models.py`.
+    fn fixture(name: &str) -> String {
+        format!(
+            "{}/../../../tests/fixtures/generative/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    }
+
+    /// Engine over one fixture graph with the fixtures' 16-element latent.
+    fn engine(name: &str) -> GenerativeEngine {
+        GenerativeEngine::new(GenerativeConfig {
+            model_path: fixture(name),
+            latent_dim: 16,
+            sample_rate: 8_000,
+        })
+    }
+
     #[test]
-    fn test_fallback_without_model() {
+    fn valid_model_returns_its_exact_bounded_output() {
+        let mut engine = engine("tile_tanh.onnx");
+        let latent = engine.create_latent(400.0, 10.0, 0.25);
+        let expected: Vec<f32> = (0..50)
+            .flat_map(|_| latent.iter().map(|value| value.tanh()))
+            .collect();
+        let samples = engine
+            .generate(latent.clone())
+            .expect("valid fixture renders");
+        assert_eq!(samples.len(), 800);
+        for (actual, wanted) in samples.iter().zip(&expected) {
+            assert!((actual - wanted).abs() <= 1e-6, "{actual} != {wanted}");
+        }
+        assert!(samples.iter().any(|value| *value != 0.0));
+        assert_eq!(engine.generate(latent), Ok(samples));
+    }
+
+    #[test]
+    fn invalid_latent_is_refused_before_inference() {
+        let mut engine = engine("tile_tanh.onnx");
+        let mut non_finite = vec![0.0; 16];
+        non_finite[3] = f32::NAN;
+        assert_eq!(
+            engine.generate(non_finite),
+            Err("Generative input values must be finite".to_string())
+        );
+        let short = engine.generate(vec![0.0; 15]).unwrap_err();
+        assert!(
+            short.starts_with("Generative input shape is invalid: "),
+            "{short}"
+        );
+    }
+
+    #[test]
+    fn model_outputs_that_are_not_audio_are_refused() {
+        let latent = vec![0.5; 16];
+        for name in ["log_zero.onnx", "empty_output.onnx"] {
+            assert_eq!(
+                engine(name).generate(latent.clone()),
+                Err("Generative output contains no valid audio".to_string()),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            engine("renamed_output.onnx").generate(latent.clone()),
+            Err("Generative output is missing".to_string())
+        );
+        for name in ["renamed_input.onnx", "double_output.onnx"] {
+            let failure = engine(name).generate(latent.clone()).unwrap_err();
+            assert!(
+                !failure.is_empty() && !failure.starts_with("Generative"),
+                "{name}: {failure}"
+            );
+        }
+    }
+
+    #[test]
+    fn unreadable_model_file_leaves_no_session() {
+        let path = fixture("not_a_model.onnx");
+        assert!(Path::new(&path).exists());
+        assert_eq!(
+            engine("not_a_model.onnx").generate(vec![0.0; 16]),
+            Err("Generative model is unavailable".to_string())
+        );
+    }
+
+    #[test]
+    fn test_missing_model_does_not_fabricate_audio() {
         let cfg = GenerativeConfig {
             model_path: "non_existent.onnx".to_string(),
             latent_dim: 128,
             sample_rate: 44100,
         };
         let mut engine = GenerativeEngine::new(cfg);
-        let samples = engine.generate(vec![0.0; 128]);
-        assert_eq!(samples.len(), 1024);
-        assert!(samples.iter().all(|&s| s == 0.0));
+        assert_eq!(
+            engine.generate(vec![0.0; 128]),
+            Err("Generative model is unavailable".to_string())
+        );
     }
 }

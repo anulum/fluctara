@@ -499,14 +499,36 @@ class AudioSynthesizer:
     def ai_soundscape(
         self, params: GenerativeParams, carrier_hz: float, beat_hz: float, duration_s: float
     ) -> npt.NDArray[np.float32]:
+        """Render model output only when it matches the requested audio contract.
+
+        Parameters
+        ----------
+        params : GenerativeParams
+            Server-selected model path and latent dimension.
+        carrier_hz, beat_hz : float
+            Conditioning inputs forwarded to the native model adapter.
+        duration_s : float
+            Required duration in seconds at this synthesizer's sample rate.
+
+        Returns
+        -------
+        numpy.ndarray
+            Finite mono float32 samples of exactly the requested duration.
+
+        Raises
+        ------
+        RuntimeError
+            Model or native engine is unavailable, inference fails, or output is
+            empty, non-finite (both refused by the native engine) or of another length.
+        """
         if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         engine = RustGenerativeEngine(params.model_path, params.latent_dim, self.sample_rate)
         latent = engine.create_latent(carrier_hz, beat_hz, 0.0)
-        # Block-based generation for AI soundscapes
-        # In a real 10x scenario, we would loop this or use a streaming generator
-        samples = engine.generate(latent)
-        return np.array(samples, dtype=np.float32)
+        rendered = np.array(engine.generate(latent), dtype=np.float32)
+        if rendered.size != self._num_samples(duration_s):
+            raise RuntimeError("Generative model output does not match the requested duration")
+        return rendered
 
     def mix_multichannel(
         self, params: MixerParams, duration_s: float

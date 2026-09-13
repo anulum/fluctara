@@ -37,6 +37,7 @@ from fluctara.audio.synthesizer import (
     mono_to_wav_bytes,
     stereo_to_wav_bytes,
 )
+from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY as GENERATIVE_FIXTURES
 from tests.unit._perf_budget import perf_budget
 
 
@@ -554,12 +555,50 @@ class TestAudioSynthesizerRustPath:
         )
         assert mono.dtype == np.float32
 
-    def test_ai_soundscape_rust(self) -> None:
-        out = self.engine.ai_soundscape(
-            GenerativeParams(model_path="procedural"), 400.0, 10.0, 0.05
+    def test_ai_soundscape_returns_the_valid_model_output_for_the_requested_duration(
+        self,
+    ) -> None:
+        """A valid ONNX graph yields finite, bounded float32 samples of the exact length.
+
+        The contract fixture returns ``tanh`` of its 16-element latent repeated 50
+        times, so 0.1 s at 8 kHz is exactly its 800-sample output.
+        """
+        params = GenerativeParams(
+            model_path=str(GENERATIVE_FIXTURES / "tile_tanh.onnx"), latent_dim=16
         )
-        assert out.dtype == np.float32
-        assert len(out) > 0
+        out = self.engine.ai_soundscape(params, 400.0, 10.0, 0.1)
+        assert out.dtype == np.float32 and out.shape == (800,)
+        assert np.isfinite(out).all() and np.abs(out).max() <= 1.0
+
+    def test_ai_soundscape_refuses_model_output_of_another_duration(self) -> None:
+        """Output that cannot fill the requested duration exactly is never padded or cut."""
+        params = GenerativeParams(
+            model_path=str(GENERATIVE_FIXTURES / "tile_tanh.onnx"), latent_dim=16
+        )
+        with pytest.raises(RuntimeError, match="does not match the requested duration"):
+            self.engine.ai_soundscape(params, 400.0, 10.0, 0.2)
+
+    @pytest.mark.parametrize(
+        ("fixture", "message"),
+        [
+            ("log_zero.onnx", "Generative output contains no valid audio"),
+            ("empty_output.onnx", "Generative output contains no valid audio"),
+            ("renamed_output.onnx", "Generative output is missing"),
+            ("not_a_model.onnx", "Generative model is unavailable"),
+        ],
+    )
+    def test_ai_soundscape_raises_the_native_refusal_of_unusable_models(
+        self, fixture: str, message: str
+    ) -> None:
+        """Native refusals of non-audio output or unreadable models surface as RuntimeError."""
+        params = GenerativeParams(model_path=str(GENERATIVE_FIXTURES / fixture), latent_dim=16)
+        with pytest.raises(RuntimeError, match=message):
+            self.engine.ai_soundscape(params, 400.0, 10.0, 0.1)
+
+    def test_ai_soundscape_without_model_file_refuses_instead_of_silence(self) -> None:
+        """A model path that names no file raises from the native engine; no audio is invented."""
+        with pytest.raises(RuntimeError, match="Generative model is unavailable"):
+            self.engine.ai_soundscape(GenerativeParams(model_path="procedural"), 400.0, 10.0, 0.05)
 
     def test_mix_rust(self) -> None:
         # The Rust mixer requires fully specified carriers (type + amplitude).

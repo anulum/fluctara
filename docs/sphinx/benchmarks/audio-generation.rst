@@ -1,104 +1,50 @@
-Audio Generation Performance
-=============================
+Audio generation performance
+============================
 
-Audio synthesis is the most compute-intensive operation in the Python
-API layer. Performance depends on whether the Rust extension is
-available.
+Measure the compiled native engine and the complete resource pipeline separately. Synthesis timings alone exclude WAV encoding, encryption, database writes and retained-result verification. Compare runs only when hardware, native build, sample format, duration and concurrency match.
 
-Rust vs. NumPy Performance
----------------------------
+Native timing
+-------------
 
-.. list-table::
-   :header-rows: 1
-   :widths: 30 25 25 20
-
-   * - Operation
-     - Rust (release)
-     - NumPy fallback
-     - Speedup
-   * - Binaural beat (60 s)
-     - ~5 ms
-     - ~50 ms
-     - ~10×
-   * - Isochronic tone (60 s)
-     - ~8 ms
-     - ~80 ms
-     - ~10×
-   * - Pink noise (60 s)
-     - ~3 ms
-     - ~40 ms
-     - ~13×
-   * - Full mix (60 s)
-     - ~15 ms
-     - ~150 ms
-     - ~10×
-
-All measurements at 44.1 kHz stereo. The Rust extension uses
-pre-allocated buffers and SIMD-friendly memory layouts.
-
-API Rate Limiting
-------------------
-
-Audio generation endpoints (``/api/v1/audio/*``) are rate-limited to
-**30 requests per 60 seconds** by the ``RateLimiterMiddleware``. This
-prevents compute exhaustion from burst traffic while allowing normal
-interactive use.
-
-Running Audio Benchmarks
---------------------------
-
-With the Rust extension compiled:
+With the compiled extension and benchmark dependencies installed, run from the backend checkout:
 
 .. code-block:: bash
 
-   # Rust-side benchmarks (criterion)
-   cd fluctara-rs && cargo bench
+   .venv/bin/python -m pytest benchmarks/python/bench_audio.py --benchmark-only
+   cargo bench --manifest-path fluctara-rs/Cargo.toml -p fluctara-audio --bench audio_bench
 
-   # Python-side benchmarks (pytest-benchmark)
-   python -m pytest tests/ -k "benchmark" --benchmark-only
+Keep the actual benchmark output and build identity. A skipped native benchmark is not a performance result. This page does not claim a Rust-versus-NumPy speedup without paired measurements.
 
-The ``criterion`` benchmarks measure raw synthesis throughput in
-samples/second. The ``pytest-benchmark`` tests measure end-to-end
-latency including Python↔Rust FFI overhead.
+Resource pipeline memory
+------------------------
 
-WAV File Sizes
----------------
+.. code-block:: bash
 
-.. list-table::
-   :header-rows: 1
+   .venv/bin/python benchmarks/python/profile_audio_resources.py --output /secure/evidence/audio-memory.json
 
-   * - Duration
-     - Sample Rate
-     - Channels
-     - Bit Depth
-     - File Size
-   * - 60 s
-     - 44100 Hz
-     - 2 (stereo)
-     - 16-bit
-     - ~10 MB
-   * - 300 s
-     - 44100 Hz
-     - 2 (stereo)
-     - 16-bit
-     - ~50 MB
-   * - 3600 s
-     - 44100 Hz
-     - 2 (stereo)
-     - 16-bit
-     - ~605 MB
+Create the private output directory first and use a new report path for each run.
 
-For long sessions (>30 min), consider streaming via WebSocket rather
-than generating a complete WAV file.
+The profile runs six fresh Linux processes: 1- and 10-second stereo binaural renders at 48 kHz/24 bit with 1, 2 and 4 concurrent workers. Each case uses a temporary SQLite database and synthetic encryption key, then verifies actual WAV shape, identical output hashes and completed admission counts. It records elapsed time, baseline process high-water RSS, peak RSS in bytes, response size and retained ciphertext size. The baseline is already a high-water mark, so subtracting it is not an exact live-allocation measurement. A separate retrieval_python_peak_bytes field measures Python allocations traced during one verified retained-result read. It is not RSS and does not include all native allocations; compare it only with the same output format, runtime and profiling setup. The command refuses an existing report path and writes mode 0600.
 
-Test Suite Performance
------------------------
+These measurements exclude HTTP/server baseline, ZIP generation, model inference and production traffic. They do not establish a safe worker count, long-duration bound or whole-server memory guarantee. Encryption expands retained bytes, and concurrent responses remain in memory during the measurement. Collect production-equivalent measurements before choosing capacity and concurrency settings.
 
-The full test suite (1488 tests) runs in approximately 5–7 minutes,
-dominated by:
+Candidate ASGI memory
+---------------------
 
-- ORM engine tests (database I/O)
-- Startup benchmark tests (subprocess spawn overhead)
-- Signal processing tests (FFT computation)
+.. code-block:: bash
 
-Individual unit tests typically complete in < 100 ms.
+   .venv/bin/python benchmarks/python/profile_audio_http.py --seconds 10 --workers 4 --output /secure/evidence/audio-http-memory.json
+
+This second profile starts the actual application with disposable databases and signed synthetic authentication, submits independent requests through the ASGI middleware/routes, and retrieves each original result without consuming another unit. Run each case in a fresh Linux process; supported worker counts are 1, 2 and 4 and durations are 1 or 10 seconds. Reports distinguish baseline high-water RSS, the render peak and the peak after retained-result retrieval. The in-process HTTP client contributes to these numbers. They exclude a separate TCP/Uvicorn server, external load balancer and production traffic, and are not directly comparable to systemd cgroup memory accounting.
+
+Retained-result HTTP recovery validates the complete encrypted result before a successful response starts. For file-backed custody it copies encrypted envelopes to an anonymous temporary file beside the billing database, closes the validation transaction, and decrypts one bounded chunk at a time through a streaming response. It does not create a plaintext temporary file or a response-sized byte buffer. Concurrent downloads still require one encrypted spool per response plus server, encryption and transport overhead. The browser currently collects the response in one Blob. Measure the Uvicorn process with external clients and production-equivalent storage before selecting a download-concurrency or filesystem-capacity limit.
+
+Rate and capacity controls
+--------------------------
+
+The current audio HTTP rate limit is 30 requests per 60 seconds per client IP. A request-rate limit does not bound concurrent memory use. Resource admission and ciphertext storage capacity are separate controls; neither a successful short benchmark nor spare disk space proves a large render will fit process memory.
+
+PCM size calculations
+---------------------
+
+Uncompressed PCM payload bytes equal frame count × channels × bytes per sample; WAV headers add further bytes. At 44.1 kHz, stereo, 16 bit, 60 seconds is 10,584,000 payload bytes, 300 seconds is 52,920,000 bytes and 3,600 seconds is 635,040,000 bytes. These are format calculations, not measured memory peaks or guaranteed supported durations.

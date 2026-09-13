@@ -18,8 +18,9 @@
 //!
 //! The default `native` feature enables ONNX and parallel native components.
 //! WebAssembly consumers disable it and retain deterministic DSP generators.
-//! Some native generative-model constructors and inference paths currently
-//! panic when ONNX setup, tensor construction, or output extraction fails.
+//! The native generative-model adapter returns errors instead of audio when a
+//! model is missing or invalid, inference fails, or output is empty or
+//! non-finite; it never substitutes silence.
 //!
 //! Procedural comfort sound is an independent mix layer. Its presence does not
 //! establish carrier preservation, audibility, safe exposure, entrainment, or

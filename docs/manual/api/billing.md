@@ -10,16 +10,11 @@ It operates in three modes:
 - **Polar mode**: activated when `POLAR_ACCESS_TOKEN` and product IDs are configured. Checkout sessions are created by Polar and subscription reads are reconciled from Polar customer state.
 - **Stripe mode**: legacy fallback when `STRIPE_SECRET_KEY` is configured without Polar product settings. Checkout sessions redirect to Stripe-hosted payment pages and webhooks require a verified `Stripe-Signature` header.
 
-## Tiers & Pricing
+In Polar mode, a successful customer-state read with no recognised active subscription (including an absent customer) does not reactivate a retained local subscription. Only an independent valid access grant may provide rights in that case. Local billing records remain historical evidence and are not deleted. Provider failures remain unavailable rather than being interpreted as Free; effective policy can still honour an independent valid grant.
 
-Billing integrates with the membership tier system:
+## Tiers and pricing
 
-| Tier         | Monthly | Yearly   | Features unlocked                                               |
-|--------------|---------|----------|-----------------------------------------------------------------|
-| `FREE`       | \$0     | \$0      | 3 sessions/week, basic protocols, 7-day history                 |
-| `PREMIUM`    | \$9.99  | \$99.99  | Unlimited sessions, all protocols, 3 devices, analytics         |
-| `PRO`        | \$19.99 | \$199.99 | Unlimited devices, clinical protocols, SCPN bridge, FHIR export |
-| `ENTERPRISE` | Custom  | Custom   | White-label SDK, HIPAA compliance, multi-tenant                 |
+The supported tier identifiers are FREE, PREMIUM, PRO and ENTERPRISE. Effective access comes from current subscription/grant policy and the availability gate for each feature; a tier name alone is not evidence of clinical qualification, regulatory compliance or an integration being available. Use the checkout response and the provider checkout to verify the amount, currency and interval before payment. This API reference does not define a separate price catalogue.
 
 ## Checkout
 

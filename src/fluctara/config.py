@@ -524,6 +524,63 @@ def log_level() -> str:
     return os.environ.get("FLUCTARA_LOG_LEVEL", "INFO")
 
 
+def _bounded_int_env(name: str, default: int, minimum: int, maximum: int) -> int:
+    """Read an integer setting, refusing malformed or out-of-range operator values."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be between {minimum} and {maximum}")
+    return value
+
+
+def audio_render_workers() -> int:
+    """Return the maximum simultaneous queued audio renders per server process.
+
+    ``FLUCTARA_AUDIO_RENDER_WORKERS`` accepts 1..8 and defaults to 1. The value
+    bounds concurrent native work; it is not a measured memory or CPU ceiling.
+
+    Raises
+    ------
+    ValueError
+        The configured value is malformed or outside 1..8.
+    """
+    return _bounded_int_env("FLUCTARA_AUDIO_RENDER_WORKERS", 1, 1, 8)
+
+
+def audio_render_wait_seconds() -> int:
+    """Return how long a render request waits for completion before answering 202.
+
+    ``FLUCTARA_AUDIO_RENDER_WAIT_SECONDS`` accepts 0..25 and defaults to 20, which
+    stays below common 60-second reverse-proxy read timeouts.
+
+    Raises
+    ------
+    ValueError
+        The configured value is malformed or outside 0..25.
+    """
+    return _bounded_int_env("FLUCTARA_AUDIO_RENDER_WAIT_SECONDS", 20, 0, 25)
+
+
+def audio_render_shutdown_seconds() -> int:
+    """Return how long application shutdown waits for running renders.
+
+    ``FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS`` accepts 0..3600 and defaults to 30.
+    Renders still running afterwards keep their stores open; queued work stays
+    queued for the next start.
+
+    Raises
+    ------
+    ValueError
+        The configured value is malformed or outside 0..3600.
+    """
+    return _bounded_int_env("FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS", 30, 0, 3600)
+
+
 def log_format_json() -> bool:
     """Return whether structured JSON logging is requested (``FLUCTARA_LOG_FORMAT=json``).
 

@@ -82,7 +82,7 @@ fn bench_mixer_3_carriers_1s(c: &mut Criterion) {
 }
 
 #[cfg(feature = "native")]
-fn bench_generative_inference(c: &mut Criterion) {
+fn bench_generative_unavailable(c: &mut Criterion) {
     let cfg = GenerativeConfig {
         model_path: "non_existent.onnx".to_string(),
         latent_dim: 128,
@@ -91,7 +91,7 @@ fn bench_generative_inference(c: &mut Criterion) {
     let mut engine = GenerativeEngine::new(cfg);
     let latent = engine.create_latent(400.0, 10.0, 0.5);
 
-    c.bench_function("generative_fallback_1024", |b| {
+    c.bench_function("generative_unavailable", |b| {
         b.iter(|| engine.generate(latent.clone()))
     });
 }
@@ -237,7 +237,7 @@ criterion_group!(
 #[cfg(feature = "native")]
 criterion_group!(
     native_benches,
-    bench_generative_inference,
+    bench_generative_unavailable,
     bench_cymatics_chladni_256,
 );
 

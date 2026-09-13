@@ -19,14 +19,16 @@ import os
 import zipfile
 from typing import Annotated, Any, Literal
 
-import numpy as np
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fluctara.api.v1.audio_accounting import AudioResourceRoute
+from fluctara.api.v1.audio_resources import router as resource_router
 from fluctara.api.v1.deps import get_current_user_id
 
-router = APIRouter(prefix="/api/v1/audio", tags=["audio"])
+router = APIRouter(prefix="/api/v1/audio", tags=["audio"], route_class=AudioResourceRoute)
+router.include_router(resource_router)
 UserId = Annotated[str, Depends(get_current_user_id)]
 
 
@@ -649,18 +651,19 @@ async def generate_multichannel(req: MixRequest) -> Response:
 
 @router.post("/generative", summary="Generate an AI soundscape")
 async def generate_ai_soundscape(req: GenerativeRequest) -> Response:
-    """Render an ONNX-model-driven generative soundscape conditioned on a carrier
-    and beat. The model file is resolved server-side from
-    ``FLUCTARA_GENERATIVE_MODEL_PATH`` (never from the request); when it is unset
-    the endpoint returns silence rather than loading any file, and when the Rust
-    extension is missing it reports 503."""
+    """Render one block from the server-configured ONNX model.
+
+    The model file is resolved server-side from ``FLUCTARA_GENERATIVE_MODEL_PATH``,
+    never from the request. The latent passed to the model is currently zero for
+    every request, so ``carrier_hz`` and ``beat_hz`` do not condition the output.
+    Missing models, unavailable engines, invalid model output and output of another
+    duration report 503 without fabricated audio.
+    """
     from fluctara.audio.synthesizer import GenerativeParams, mono_to_wav_bytes
 
     model_path = os.environ.get("FLUCTARA_GENERATIVE_MODEL_PATH", "").strip()
     if not model_path:
-        n_samples = max(1, int(req.duration_s * req.sample_rate))
-        silence = np.zeros(n_samples, dtype=np.float32)
-        return _wav_response(mono_to_wav_bytes(silence, req.sample_rate, req.bit_depth))
+        raise HTTPException(503, "Generative model is not configured")
 
     engine = _lazy_engine(req.sample_rate)
     params = GenerativeParams(model_path=model_path, latent_dim=req.latent_dim)

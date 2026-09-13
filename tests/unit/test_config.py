@@ -16,6 +16,9 @@ import pytest
 from fluctara.config import (
     DEFAULT_CORS_ORIGINS,
     FluctaraConfig,
+    audio_render_shutdown_seconds,
+    audio_render_wait_seconds,
+    audio_render_workers,
     auth_db_path,
     auth_secret,
     billing_db_path,
@@ -734,3 +737,38 @@ def test_load_config_threads_field_helpers(monkeypatch: pytest.MonkeyPatch) -> N
     assert cfg.auth_secret == auth_secret() == "cfg-secret"
     assert cfg.privacy_hmac_key == privacy_hmac_key() == "cfg-hmac"
     assert cfg.log_level == log_level() == "WARNING"
+
+
+@pytest.mark.parametrize(
+    "accessor,name,default,maximum",
+    [
+        (audio_render_workers, "FLUCTARA_AUDIO_RENDER_WORKERS", 1, 8),
+        (audio_render_wait_seconds, "FLUCTARA_AUDIO_RENDER_WAIT_SECONDS", 20, 25),
+        (audio_render_shutdown_seconds, "FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS", 30, 3600),
+    ],
+)
+def test_audio_render_queue_settings_are_bounded(
+    monkeypatch: pytest.MonkeyPatch,
+    accessor: Callable[[], int],
+    name: str,
+    default: int,
+    maximum: int,
+) -> None:
+    """Queue settings default conservatively, accept their bounds and refuse anything else."""
+    monkeypatch.delenv(name, raising=False)
+    assert accessor() == default
+    monkeypatch.setenv(name, "  ")
+    assert accessor() == default
+    monkeypatch.setenv(name, str(maximum))
+    assert accessor() == maximum
+    for invalid in (str(maximum + 1), "-1", "1.5", "many"):
+        monkeypatch.setenv(name, invalid)
+        with pytest.raises(ValueError, match=name):
+            accessor()
+    minimum = 1 if name.endswith("WORKERS") else 0
+    monkeypatch.setenv(name, str(minimum))
+    assert accessor() == minimum
+    if minimum:
+        monkeypatch.setenv(name, "0")
+        with pytest.raises(ValueError, match="between 1 and 8"):
+            accessor()

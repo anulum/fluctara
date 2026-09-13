@@ -379,10 +379,16 @@ class SubscriptionBilling:
         return sub
 
     def get_subscription(self, user_id: str) -> dict[str, Any] | None:
+        """Resolve current provider rights without reviving historical local subscriptions.
+
+        A confirmed Polar absence permits only an independent access grant.
+        Retained local records remain available as history, not entitlement.
+        """
         if self.provider == "polar":
             polar_subscription = self._polar().customer_subscription(user_id)
             if polar_subscription is not None:
                 return polar_subscription
+            return self.get_access_grant(user_id)
         sub = self._store.get_latest_subscription_for_user(user_id)
         if sub is None:
             return self.get_access_grant(user_id)

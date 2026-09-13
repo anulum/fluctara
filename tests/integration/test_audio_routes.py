@@ -13,13 +13,37 @@ through the NumPy fallback otherwise.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import io
+import wave
+from collections.abc import Iterable, Iterator
+from pathlib import Path
 from typing import Any, NoReturn, cast
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Run unchanged audio oracles with real authenticated, isolated result custody."""
+    from fluctara.api.v1 import billing
+    from fluctara.billing.subscriptions import SubscriptionBilling
+    from fluctara.platform.auth import create_token
+    from fluctara.server import _AUTH_SECRET, create_app
+
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-audio-regression-key")
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+    monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+    with TestClient(create_app()) as value:
+        value.headers["Authorization"] = (
+            f"Bearer {create_token('audio-regression-owner', _AUTH_SECRET)}"
+        )
+        value.headers["Idempotency-Key"] = "regression-operation"
+        yield value
 
 
 def _registered_paths(app: FastAPI) -> set[str]:
@@ -96,38 +120,18 @@ def test_mix_returns_wav_without_rust(client: TestClient) -> None:
     _assert_wav(resp)
 
 
-def test_environmental_mix_returns_separable_package(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_environmental_mix_returns_separable_package(client: TestClient) -> None:
+    """Retain an actual native environmental package and its computed quality receipt."""
     import io
     import json
     import zipfile
 
-    import numpy as np
+    from fluctara.audio.quality import decode_wav
 
-    from fluctara.audio.synthesizer import AudioSynthesizer
-
-    def fake_environmental_mix(
-        self: AudioSynthesizer, carrier_channels: list[np.ndarray[Any, Any]], params: object
-    ) -> tuple[list[np.ndarray[Any, Any]], list[np.ndarray[Any, Any]], dict[str, Any]]:
-        environment = [np.zeros_like(channel) for channel in carrier_channels]
-        return (
-            carrier_channels,
-            environment,
-            {
-                "schema_version": "fluctara.environmental_mix_receipt.v1",
-                "passed": True,
-                "receipt_sha256": "b" * 64,
-                "boundary": "not_audibility_efficacy_unchanged_impact_or_hardware_evidence",
-            },
-        )
-
-    monkeypatch.setattr(AudioSynthesizer, "environmental_mix", fake_environmental_mix)
-    request = {"duration_s": 0.1, "sample_rate": 8000, "bit_depth": 16}
+    request = {"duration_s": 1.0, "sample_rate": 48000, "bit_depth": 24}
     first = client.post("/api/v1/audio/environmental-mix", json=request)
-    assert first.status_code == 200
+    assert first.status_code == 200, first.text
     assert first.headers["content-type"] == "application/zip"
-    assert first.headers["x-fluctara-environmental-receipt-sha256"] == "b" * 64
     with zipfile.ZipFile(io.BytesIO(first.content)) as archive:
         assert set(archive.namelist()) == {
             "carrier.wav",
@@ -135,32 +139,31 @@ def test_environmental_mix_returns_separable_package(
             "composite.wav",
             "environmental_mix_receipt.json",
         }
-        assert archive.read("carrier.wav")[:4] == b"RIFF"
-        assert archive.read("environmental.wav")[:4] == b"RIFF"
+        for name in ["carrier.wav", "environmental.wav", "composite.wav"]:
+            samples, fmt = decode_wav(archive.read(name))
+            assert fmt["channels"] == 2 and samples.shape[0] == 48000
+            assert float(abs(samples).max()) > 0
         receipt = json.loads(archive.read("environmental_mix_receipt.json"))
         assert receipt["passed"] is True
+        assert first.headers["x-fluctara-environmental-receipt-sha256"] == receipt["receipt_sha256"]
+        assert len(receipt["receipt_sha256"]) == 64
 
 
-def test_environmental_mix_gate_failure_returns_receipt_without_audio(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import numpy as np
-
-    from fluctara.audio.synthesizer import AudioSynthesizer
-
-    def reject(
-        self: AudioSynthesizer, carrier_channels: list[np.ndarray[Any, Any]], params: object
-    ) -> tuple[list[np.ndarray[Any, Any]], list[np.ndarray[Any, Any]], dict[str, Any]]:
-        return [], [], {"passed": False, "violations": ["probe_failed:api-binaural-carrier"]}
-
-    monkeypatch.setattr(AudioSynthesizer, "environmental_mix", reject)
+def test_environmental_mix_gate_failure_returns_receipt_without_audio(client: TestClient) -> None:
+    """An actual impossible margin requirement refuses delivery and releases capacity."""
     response = client.post(
-        "/api/v1/audio/environmental-mix", json={"duration_s": 0.1, "sample_rate": 8000}
+        "/api/v1/audio/environmental-mix",
+        json={
+            "duration_s": 1.0,
+            "sample_rate": 48000,
+            "min_spectral_margin_db": 120.0,
+            "min_temporal_margin_db": 120.0,
+        },
     )
-    assert response.status_code == 422
+    assert response.status_code == 422, response.text
     receipt = response.json()["detail"]["environmental_mix_receipt"]
-    assert receipt["passed"] is False
-    assert receipt["violations"] == ["probe_failed:api-binaural-carrier"]
+    assert receipt["passed"] is False and receipt["violations"]
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
 def test_environmental_mix_rejects_unapproved_or_unknown_fields() -> None:
@@ -213,22 +216,23 @@ def test_binaural_rejects_invalid_bit_depth(client: TestClient) -> None:
     assert resp.status_code == 422
 
 
-def test_generative_returns_silence_when_no_model_configured(
+def test_generative_refuses_missing_model_without_audio(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # With no server-configured model the endpoint returns a silent WAV rather
-    # than loading any file — works even without the Rust extension.
+    """Missing configuration cannot fabricate a successful paid resource result."""
     monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
     resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
-    _assert_wav(resp)
+    assert resp.status_code == 503
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
-def test_generative_blank_model_env_is_treated_as_unset(
+def test_generative_refuses_blank_model_configuration(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "   ")
     resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
-    _assert_wav(resp)
+    assert resp.status_code == 503
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
 def test_generative_rejects_client_supplied_model_path(
@@ -270,20 +274,65 @@ def test_generative_reports_503_when_engine_cannot_load_model(
     assert resp.status_code == 503
 
 
-def test_generative_renders_wav_when_model_available(
+def test_generative_missing_model_artifact_never_returns_audio(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A configured but absent real model cannot become a silent successful render."""
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", str(tmp_path / "missing.onnx"))
+    response = client.post(
+        "/api/v1/audio/generative", json={"duration_s": 0.128, "sample_rate": 8000}
+    )
+    assert response.status_code == 503
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
+def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # With a configured model and a working engine, the route returns a WAV.
-    import numpy as np
+    """A server-configured valid ONNX graph renders a charged WAV of the requested length.
 
-    from fluctara.audio.synthesizer import AudioSynthesizer
+    The contract fixture is not a trained model; this proves admission, native
+    inference, the duration check and WAV delivery, not soundscape quality.
+    """
+    from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY
 
-    monkeypatch.setattr(
-        AudioSynthesizer, "ai_soundscape", lambda self, *a, **k: np.zeros(64, dtype=np.float32)
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", str(FIXTURE_DIRECTORY / "tile_tanh.onnx"))
+    response = client.post(
+        "/api/v1/audio/generative",
+        json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000},
     )
-    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "/srv/models/soundscape.onnx")
-    resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
-    _assert_wav(resp)
+    assert response.status_code == 200, response.text
+    with wave.open(io.BytesIO(response.content)) as rendered:
+        assert (rendered.getframerate(), rendered.getnframes()) == (8000, 800)
+    assert client.get("/api/v1/audio/usage").json()["completed"] == 1
+
+
+@pytest.mark.parametrize(
+    ("fixture", "duration_s", "detail"),
+    [
+        ("tile_tanh.onnx", 0.2, "Generative model output does not match the requested duration"),
+        ("log_zero.onnx", 0.1, "Generative output contains no valid audio"),
+    ],
+)
+def test_generative_unusable_model_output_is_refused_and_released(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    fixture: str,
+    duration_s: float,
+    detail: str,
+) -> None:
+    """Model output of the wrong length or without finite audio is a released 503, never audio."""
+    from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY
+
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", str(FIXTURE_DIRECTORY / fixture))
+    response = client.post(
+        "/api/v1/audio/generative",
+        json={"latent_dim": 16, "duration_s": duration_s, "sample_rate": 8000},
+    )
+    assert response.status_code == 503, response.text
+    assert response.json() == {"detail": detail}
+    assert response.headers["x-fluctara-operation-state"] == "released"
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
 def test_chaos_returns_wav(client: TestClient) -> None:

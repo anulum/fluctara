@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
 from dataclasses import asdict
 from pathlib import Path
 
@@ -31,6 +32,27 @@ from fluctara.protocols.stream_cache import render_to_cache
 from fluctara.protocols.templates import render_protocol_template_wav
 
 CONTRACT = Path(__file__).parents[1] / "fixtures" / "audio_quality_contract_v1.json"
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Run unchanged audio oracles with real authenticated, isolated result custody."""
+    from fluctara.api.v1 import billing
+    from fluctara.billing.subscriptions import SubscriptionBilling
+    from fluctara.platform.auth import create_token
+    from fluctara.server import _AUTH_SECRET, create_app
+
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-audio-regression-key")
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+    monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+    with TestClient(create_app()) as value:
+        value.headers["Authorization"] = (
+            f"Bearer {create_token('audio-regression-owner', _AUTH_SECRET)}"
+        )
+        value.headers["Idempotency-Key"] = "regression-operation"
+        yield value
 
 
 def test_direct_api_and_stream_cache_are_the_exact_same_render(

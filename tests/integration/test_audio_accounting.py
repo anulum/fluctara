@@ -1,0 +1,484 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Audio HTTP accounting integration
+"""Exercise authenticated production routes, native bytes and persistent replay."""
+
+import hashlib
+import io
+import json
+import sqlite3
+import time
+import wave
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1 import billing
+from fluctara.api.v1.audio import NoiseRequest
+from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
+from fluctara.billing.subscriptions import SubscriptionBilling
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_independent_http_workers_contend_for_last_unit(
+    client: TestClient, tmp_path: Path, duplicate: bool
+) -> None:
+    """Two application lifetimes share final-slot admission and exact replay at full capacity."""
+    ledger = ResourceLedger(str(tmp_path / "billing.db"))
+    now = int(time.time())
+    try:
+        start, end = ledger.technical_window("audio-owner", now=now)
+        for index in range(99):
+            ledger.reserve(
+                ResourceIntent(
+                    "audio-owner",
+                    f"pending-{index}",
+                    "audio_generations",
+                    f"{index:064x}",
+                    "technical-capacity.v1",
+                    "FREE",
+                    start,
+                    end,
+                    100,
+                ),
+                now=now,
+            )
+    finally:
+        ledger.close()
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    barrier = Barrier(2)
+    with TestClient(create_app()) as other:
+        other.headers.update(client.headers)
+
+        def render(job: tuple[TestClient, str, str]) -> tuple[str, str, httpx.Response]:
+            """Synchronise independent HTTP requests before entering their real native routes."""
+            transport, key, endpoint = job
+            barrier.wait(timeout=10)
+            return (
+                key,
+                endpoint,
+                transport.post(endpoint, json=body, headers={"Idempotency-Key": key}),
+            )
+
+        jobs = [
+            (client, "last-one", "/api/v1/audio/binaural"),
+            (
+                other,
+                "last-one" if duplicate else "last-two",
+                "/api/v1/audio/binaural" if duplicate else "/api/v1/audio/noise",
+            ),
+        ]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(render, jobs))
+    statuses = [response.status_code for _, _, response in responses]
+    if duplicate:
+        # The second request finds the queued operation and waits for the same render.
+        assert statuses == [200, 200], statuses
+        assert responses[0][2].content == responses[1][2].content
+        assert (
+            responses[0][2].headers["x-fluctara-operation-id"]
+            == responses[1][2].headers["x-fluctara-operation-id"]
+        )
+    else:
+        assert sorted(statuses) == [200, 429], statuses
+        refused = next(response for _, _, response in responses if response.status_code == 429)
+        assert refused.json()["detail"] == "Resource operation capacity exhausted"
+        assert 0 < int(refused.headers["retry-after"]) <= 86400
+    key, endpoint, winner = next(row for row in responses if row[2].status_code == 200)
+    replay = client.post(endpoint, json=body, headers={"Idempotency-Key": key})
+    assert replay.status_code == 200, replay.text
+    assert replay.content == winner.content and replay.content.startswith(b"RIFF")
+    assert replay.headers["x-fluctara-operation-id"] == winner.headers["x-fluctara-operation-id"]
+    usage = client.get("/api/v1/audio/usage").json()
+    assert (usage["remaining"], usage["reserved"], usage["running"], usage["completed"]) == (
+        0,
+        99,
+        0,
+        1,
+    )
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (100,)
+        assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (1,)
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Serve the real application with isolated billing storage and actual signed auth."""
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-audio-accounting-key")
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+    with TestClient(create_app(cors_origins=["https://app.fluctara.com"])) as value:
+        value.headers["Authorization"] = f"Bearer {create_token('audio-owner', _AUTH_SECRET)}"
+        value.headers["Idempotency-Key"] = "audio-request-one"
+        yield value
+
+
+def test_real_audio_replays_and_rejects_changed_intent(client: TestClient, tmp_path: Path) -> None:
+    """Defaults normalise identically; an intent cannot change payload or generator."""
+    preflight = client.options(
+        "/api/v1/audio/binaural",
+        headers={
+            "Origin": "https://app.fluctara.com",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,idempotency-key,x-csrf-token",
+        },
+    )
+    assert preflight.status_code == 200
+    assert "idempotency-key" in preflight.headers["access-control-allow-headers"].lower()
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    first = client.post("/api/v1/audio/binaural", json=body)
+    assert first.status_code == 200, first.text
+    with wave.open(io.BytesIO(first.content)) as wav:
+        assert (wav.getnchannels(), wav.getframerate(), wav.getnframes()) == (2, 8000, 800)
+    replay = client.post("/api/v1/audio/binaural", json={**body, "carrier_hz": 400.0})
+    assert replay.status_code == 200
+    assert replay.content == first.content
+    assert replay.headers["x-fluctara-operation-id"] == first.headers["x-fluctara-operation-id"]
+    assert client.post("/api/v1/audio/binaural", json={**body, "beat_hz": 15}).status_code == 409
+    assert client.post("/api/v1/audio/noise", json=body).status_code == 409
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert db.execute("SELECT resource,status,units FROM resource_operations").fetchall() == [
+            ("audio_generations", "succeeded", 1)
+        ]
+    assert client.get("/api/v1/membership/listening").json()["usage"]["used"] == 0
+
+
+def test_validation_identity_and_catalogue_do_not_consume_units(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """Reject malformed bodies or missing intent before admission; reads remain available."""
+    assert client.post("/api/v1/audio/binaural", json={"duration_s": -1}).status_code == 422
+    del client.headers["Idempotency-Key"]
+    assert client.post("/api/v1/audio/binaural", json={"duration_s": 0.1}).status_code == 428
+    assert client.get("/api/v1/audio/generators").status_code == 200
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert (
+            db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()
+            is None
+        )
+
+
+def test_restart_and_foreign_account_keep_separate_results(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """A second app lifetime replays durable output; another owner cannot reuse its receipt."""
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    first = client.post("/api/v1/audio/noise", json=body)
+    assert first.status_code == 200, first.text
+    with TestClient(create_app()) as restarted:
+        restarted.headers.update(client.headers)
+        replay = restarted.post("/api/v1/audio/noise", json=body)
+        assert replay.status_code == 200
+        assert replay.content == first.content
+        assert replay.headers["x-fluctara-operation-id"] == first.headers["x-fluctara-operation-id"]
+        restarted.headers["Authorization"] = (
+            f"Bearer {create_token('other-audio-owner', _AUTH_SECRET)}"
+        )
+        other = restarted.post("/api/v1/audio/noise", json=body)
+        assert other.status_code == 200
+        assert other.headers["x-fluctara-operation-id"] != first.headers["x-fluctara-operation-id"]
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (2,)
+
+
+def test_generators_share_capacity_but_replay_and_reads_are_free(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real different generators fill one pool; replay survives full capacity."""
+    from fluctara.middleware.quota_manager import RESOURCE_QUOTAS
+
+    monkeypatch.setitem(RESOURCE_QUOTAS["free"], "audio_generations", 2)
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    first = client.post("/api/v1/audio/binaural", json=body)
+    assert first.status_code == 200, first.text
+    assert (
+        client.post(
+            "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "second"}
+        ).status_code
+        == 200
+    )
+    denied = client.post("/api/v1/audio/monaural", json=body, headers={"Idempotency-Key": "third"})
+    assert denied.status_code == 429
+    assert int(denied.headers["retry-after"]) > 0
+    replay = client.post("/api/v1/audio/binaural", json=body)
+    assert replay.status_code == 200 and replay.content == first.content
+    for _ in range(3):
+        assert client.get("/api/v1/audio/generators").status_code == 200
+        assert client.get("/api/v1/audio/unknown").status_code == 404
+
+
+def test_stale_account_guard_prevents_admission(client: TestClient, tmp_path: Path) -> None:
+    """A request prepared under another account cannot charge the currently signed-in user."""
+    response = client.post(
+        "/api/v1/audio/noise",
+        json={"duration_s": 0.1},
+        headers={"X-Fluctara-Account-ID": "previous-owner"},
+    )
+    assert response.status_code == 409, response.text
+    assert response.json() == {
+        "detail": "Account changed; reopen the render in the current account"
+    }
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert (
+            db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()
+            is None
+        )
+
+
+def test_running_intent_replay_waits_for_original_worker(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HTTP replay cannot steal an admitted worker or manufacture a replacement WAV.
+
+    After the bounded wait the request is accepted with the running state, so the
+    client keeps its identity and follows the operation instead of rendering again.
+    """
+    monkeypatch.setenv("FLUCTARA_AUDIO_RENDER_WAIT_SECONDS", "1")
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    canonical = json.dumps(
+        {
+            "schema": "audio-render.v1",
+            "path": "/api/v1/audio/noise",
+            "body": NoiseRequest.model_validate(body).model_dump(mode="json"),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode()
+    ledger = ResourceLedger(str(tmp_path / "billing.db"))
+    try:
+        now = int(time.time())
+        start, end = ledger.technical_window("audio-owner", now=now)
+        row = ledger.reserve(
+            ResourceIntent(
+                "audio-owner",
+                "audio-request-one",
+                "audio_generations",
+                hashlib.sha256(canonical).hexdigest(),
+                "technical-capacity.v1",
+                "FREE",
+                start,
+                end,
+                100,
+            ),
+            now=now,
+        )
+        worker = ledger.start("audio-owner", row.operation_id)
+        assert worker is not None
+        response = client.post("/api/v1/audio/noise", json=body)
+        assert response.status_code == 202, response.text
+        assert response.json() == {
+            "operation_id": row.operation_id,
+            "status": "started",
+            "state": "running",
+            "queued_ahead": None,
+        }
+        assert response.headers["retry-after"] == "2"
+        assert response.headers["x-fluctara-operation-state"] == "running"
+        assert response.headers["location"] == f"/api/v1/audio/operations/{row.operation_id}"
+        assert ledger.get("audio-owner", row.operation_id).status == "started"
+        assert ledger.used("audio-owner", "audio_generations", start, end) == 1
+        with sqlite3.connect(tmp_path / "billing.db") as db:
+            assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
+        ledger.release("audio-owner", row.operation_id, worker=worker)
+    finally:
+        ledger.close()
+
+
+def test_confirmed_generator_failure_requires_new_intent(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A missing configured model refunds once and replay cannot silently dispatch again."""
+    monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    first = client.post("/api/v1/audio/generative", json=body)
+    assert first.status_code == 503, first.text
+    assert first.json() == {"detail": "Generative model is not configured"}
+    replay = client.post("/api/v1/audio/generative", json=body)
+    assert replay.status_code == 409, replay.text
+    assert replay.headers["x-fluctara-operation-state"] == "released"
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert db.execute("SELECT status FROM resource_operations").fetchall() == [("released",)]
+        assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_nonfinite_attractor_state_is_refused_before_admission(
+    client: TestClient, tmp_path: Path, number: str
+) -> None:
+    """Nonfinite nested state cannot reach native generation or establish a quota window."""
+    response = client.post(
+        "/api/v1/audio/chaos",
+        content='{"duration_s":0.1,"initial_state":[' + number + ",0.1,0.1]}",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json() == {"detail": "Audio parameters must be finite JSON values"}
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert (
+            db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()
+            is None
+        )
+
+
+def test_result_storage_overflow_releases_without_audio(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real native render that cannot fit rolls back all custody and refunds once."""
+    monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "2000")
+    response = client.post("/api/v1/audio/noise", json={"duration_s": 0.1, "sample_rate": 8000})
+    assert response.status_code == 503, response.text
+    assert response.headers["x-fluctara-operation-state"] == "released"
+    assert response.json() == {"detail": "Audio result storage capacity is exhausted"}
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+    with sqlite3.connect(tmp_path / "billing.db") as db:
+        assert db.execute("SELECT status FROM resource_operations").fetchall() == [("released",)]
+        assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
+        assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone() == (0,)
+
+
+def test_lowered_storage_budget_preserves_http_replay_and_refuses_new_work(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restarted worker can recover completed output above the new operator limit."""
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    rendered = client.post("/api/v1/audio/noise", json=body)
+    assert rendered.status_code == 200, rendered.text
+    monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1")
+    monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
+    with TestClient(create_app()) as restarted:
+        restarted.headers.update(client.headers)
+        replay = restarted.post("/api/v1/audio/noise", json=body)
+        assert replay.status_code == 200 and replay.content == rendered.content
+        assert (
+            replay.headers["x-fluctara-operation-id"] == rendered.headers["x-fluctara-operation-id"]
+        )
+        refused = restarted.post(
+            "/api/v1/audio/generative", json=body, headers={"Idempotency-Key": "new-render"}
+        )
+        assert refused.status_code == 503
+        # Storage refusal must precede entering the generator's missing-model failure.
+        assert refused.json() == {"detail": "Audio result storage capacity is exhausted"}
+        assert refused.headers["x-fluctara-operation-state"] == "released"
+        usage = restarted.get("/api/v1/audio/usage").json()
+        assert (usage["completed"], usage["running"], usage["remaining"]) == (1, 0, 99)
+
+
+def test_impossible_pcm_storage_is_refused_before_native_computation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Skip impossible native work but preserve deliberate retry after operator capacity changes."""
+    import numpy as np
+    from numpy.typing import NDArray
+
+    from fluctara.audio.synthesizer import AudioSynthesizer, NoiseParams
+
+    calls = 0
+    original = AudioSynthesizer.noise
+
+    def observed_noise(
+        engine: AudioSynthesizer, params: NoiseParams, duration_s: float
+    ) -> NDArray[np.float32]:
+        """Observe dispatch while retaining the actual native noise implementation."""
+        nonlocal calls
+        calls += 1
+        return original(engine, params, duration_s)
+
+    monkeypatch.setattr(AudioSynthesizer, "noise", observed_noise)
+    monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1000")
+    body = {"duration_s": 0.1, "sample_rate": 8000}
+    failed = client.post("/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "too-large"})
+    assert failed.status_code == 503
+    assert failed.headers["x-fluctara-operation-state"] == "released"
+    assert calls == 0
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+    monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "100000")
+    with TestClient(create_app()) as restarted:
+        restarted.headers.update(client.headers)
+        old = restarted.post(
+            "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "too-large"}
+        )
+        assert old.status_code == 409 and calls == 0
+        fresh = restarted.post(
+            "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "explicit-new-render"}
+        )
+        assert fresh.status_code == 200 and calls == 1
+        assert fresh.content.startswith(b"RIFF")
+        assert restarted.get("/api/v1/audio/usage").json()["remaining"] == 99
+
+
+@pytest.mark.parametrize(
+    "endpoint,body",
+    [
+        (
+            "multichannel",
+            {
+                "duration_s": 0.1,
+                "sample_rate": 8000,
+                "carriers": [
+                    {"type": "binaural", "carrier_hz": 200, "beat_hz": 8, "amplitude": 0.5}
+                ],
+            },
+        ),
+        ("environmental-mix", {"duration_s": 1, "sample_rate": 48000}),
+        ("soundscape-library/build", {"duration_seconds": 1, "sample_rate_hz": 48000}),
+    ],
+)
+def test_zip_pcm_cannot_exceed_storage_before_dispatch(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    endpoint: str,
+    body: dict[str, object],
+) -> None:
+    """Reject impossible ZIPs before synthesis, then exercise actual output after restart."""
+    import zipfile
+
+    from fluctara.audio.synthesizer import AudioSynthesizer
+
+    calls = 0
+    original_init = AudioSynthesizer.__init__
+
+    def observed_init(engine: AudioSynthesizer, sample_rate: int = 44100) -> None:
+        """Count real engine construction without substituting its native implementation."""
+        nonlocal calls
+        calls += 1
+        original_init(engine, sample_rate)
+
+    monkeypatch.setattr(AudioSynthesizer, "__init__", observed_init)
+    monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1")
+    response = client.post(
+        "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-too-large"}
+    )
+    assert response.status_code == 503
+    assert response.headers["x-fluctara-operation-state"] == "released"
+    assert response.json()["detail"] == "Audio result storage capacity is exhausted"
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+    assert calls == 0
+    monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "100000000")
+    with TestClient(create_app()) as restarted:
+        restarted.headers.update(client.headers)
+        generated = restarted.post(
+            "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-explicit-new"}
+        )
+        assert generated.status_code == 200, generated.text
+        assert calls > 0
+        with zipfile.ZipFile(io.BytesIO(generated.content)) as archive:
+            wavs = [entry for entry in archive.infolist() if entry.filename.endswith(".wav")]
+            assert len(wavs) == (2 if endpoint == "multichannel" else 3)
+            assert all(entry.compress_type == zipfile.ZIP_STORED for entry in wavs)
+        assert restarted.get("/api/v1/audio/usage").json()["remaining"] == 99

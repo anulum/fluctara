@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 
+import anyio
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -133,7 +134,11 @@ def _compose_lifespan(redis_url: str | None) -> Any:
 
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
+
         materialise_included_routers(app_.routes)
+        # Queued renders admitted before a restart continue once workers start.
+        resume_render_queue(app_)
         try:
             if redis_url:
                 from fluctara.ws.backplane import make_lifespan
@@ -143,6 +148,7 @@ def _compose_lifespan(redis_url: str | None) -> Any:
             else:
                 yield
         finally:
+            await anyio.to_thread.run_sync(stop_render_queue, app_)
             listening_store = getattr(app_.state, "listening_store", None)
             if listening_store is not None:
                 listening_store.close()
@@ -345,6 +351,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         allow_headers=[
             "Authorization",
             "Content-Type",
+            "Idempotency-Key",
+            "X-Fluctara-Account-ID",
             "Range",
             "X-CSRF-Token",
             "X-Fluctara-Delivery-Token",
@@ -355,6 +363,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "Content-Disposition",
             "Content-Range",
             "ETag",
+            "Retry-After",
+            "X-Fluctara-Operation-ID",
+            "X-Fluctara-Operation-State",
+            "X-Fluctara-Failure-Recorded",
         ],
     )
     app.add_middleware(AccessLogMiddleware)

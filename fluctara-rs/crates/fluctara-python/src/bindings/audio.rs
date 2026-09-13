@@ -112,8 +112,10 @@ impl PyGenerativeEngine {
         }
     }
 
-    fn generate(&mut self, latent: Vec<f32>) -> Vec<f32> {
-        self.inner.generate(latent)
+    fn generate(&mut self, latent: Vec<f32>) -> PyResult<Vec<f32>> {
+        self.inner
+            .generate(latent)
+            .map_err(pyo3::exceptions::PyRuntimeError::new_err)
     }
 
     fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {

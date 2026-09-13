@@ -36,7 +36,6 @@ RESOURCE_QUOTAS: dict[str, dict[str, int]] = {
 
 # Paths that consume resource quotas
 RESOURCE_PATHS: dict[str, str] = {
-    "/api/v1/audio/": "audio_generations",
     "/api/v1/reporting/": "exports",
     "/api/v1/data/export/": "exports",
     "/api/v1/sessions": "sessions",
