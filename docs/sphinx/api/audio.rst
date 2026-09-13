@@ -121,8 +121,8 @@ only on this body, not on the shared engine state that
 20 Hz (theurgic 7.83 Hz, meditation 4 Hz, focus 14 Hz, creativity 10 Hz) is a
 binaural beat at that frequency on a carrier twenty times higher, both ears at
 0.8. Healing and cosmic mix their base and harmonic tones in both ears with the
-compiled multi-carrier mixer's rules: field strength over √2, a per-carrier
-gain derived from the ISO 226 40-phon table, golden-angle phases and a 2 s
+compiled multi-carrier mixer's rules: field strength over √2, relative ISO 226
+equal-loudness gains, golden-angle phases and a 2 s
 raised-cosine fade. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 

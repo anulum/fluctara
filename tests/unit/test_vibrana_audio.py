@@ -23,6 +23,7 @@ from fluctara.audio.carrier_mix import (
     golden_phase,
     iso226_compensation_db,
     mixer_ramp_gain,
+    relative_loudness_gains,
 )
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 from fluctara.sacredgeometry.vibrana_audio import binaural_frequencies, render_vibrana
@@ -94,21 +95,33 @@ def test_mix_level_follows_field_strength() -> None:
     assert np.max(np.abs(full - 2 * half)) <= 2
 
 
-def test_iso226_compensation_reproduces_the_compiled_mixer_table() -> None:
-    """1 kHz is the 0 dB reference and 100 Hz is attenuated by 16.4 dB, as compiled."""
+def test_iso226_compensation_boosts_low_carriers_against_1_khz() -> None:
+    """1 kHz is the 0 dB reference, 100 Hz needs 16.4 dB more and 4 kHz 13 dB less."""
     assert iso226_compensation_db(1000.0) == 0.0
-    assert iso226_compensation_db(100.0) == pytest.approx(-16.4)
-    assert iso226_compensation_db(150.0) == pytest.approx(40.0 - 51.45)
+    assert iso226_compensation_db(100.0) == pytest.approx(16.4)
+    assert iso226_compensation_db(4000.0) == pytest.approx(-13.0)
+    assert iso226_compensation_db(150.0) == pytest.approx(51.45 - 40.0)
     assert iso226_compensation_db(5.0) == iso226_compensation_db(20.0)
     assert iso226_compensation_db(20_000.0) == iso226_compensation_db(12_500.0)
 
 
 def test_carrier_gain_is_clamped_to_its_range() -> None:
-    """Low carriers stop at 0.1, 4 kHz stops at 3 and unclamped gains follow the table."""
-    assert carrier_gain(20.0) == 0.1
-    assert carrier_gain(4000.0) == 3.0
+    """20 Hz stops at 3, 4 kHz at 0.224 and unclamped gains follow the table."""
+    assert carrier_gain(20.0) == 3.0
+    assert carrier_gain(4000.0) == pytest.approx(10 ** (-13.0 / 20.0))
     assert carrier_gain(1000.0) == 1.0
-    assert carrier_gain(2000.0) == pytest.approx(10 ** (4.5 / 20.0))
+    assert carrier_gain(12_500.0) == 3.0
+    assert carrier_gain(2000.0) == pytest.approx(10 ** (-4.5 / 20.0))
+
+
+def test_relative_gains_balance_carriers_without_raising_any_above_unity() -> None:
+    """The carrier needing most boost keeps unity; a lone carrier is unchanged."""
+    gains = relative_loudness_gains([100.0, 1000.0, 4000.0])
+    assert gains[0] == 1.0
+    assert gains[1] == pytest.approx(1.0 / 3.0)
+    assert gains[2] == pytest.approx(10 ** (-13.0 / 20.0) / 3.0)
+    assert relative_loudness_gains([250.0]) == [1.0]
+    assert relative_loudness_gains([]) == []
 
 
 def test_golden_phases_advance_by_the_golden_angle() -> None:

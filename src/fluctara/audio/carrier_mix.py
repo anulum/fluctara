@@ -11,20 +11,22 @@
 renders a whole buffer at once. Block renderers that must produce the same sound use these
 rules instead:
 
-* each carrier's amplitude is multiplied by ``master_amplitude / √n`` and by the linear
-  form of :func:`iso226_compensation_db`, clamped to ``0.1 … 3``;
+* each carrier's amplitude is multiplied by ``master_amplitude / √n`` and by its
+  :func:`relative_loudness_gains` entry;
 * carrier ``i`` starts at the golden-angle phase ``i · 2π(1 − 1/φ)``;
 * a raised-cosine ramp ``½(1 − cos(π·k / ramp))`` fades each end.
 
-The compensation is reproduced exactly as the compiled mixer applies it: it *attenuates*
-carriers whose 40-phon equal-loudness level lies above that of 1 kHz, although equal
-loudness needs the opposite. That sign is an open finding recorded in the internal TODO;
-changing it here alone would make two renderers of the same request sound different.
+Equal-loudness compensation boosts carriers the ear hears less well and attenuates those it
+hears better, relative to the carrier needing the most boost, so no carrier is louder than
+without compensation. Before 2026-09-13 the compiled mixer applied the opposite sign as an
+absolute gain, attenuating low carriers by up to 20 dB and boosting 3–5 kHz carriers into
+clipping.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -52,18 +54,29 @@ GOLDEN_ANGLE = 2.0 * math.pi * (1.0 - 2.0 / (1.0 + math.sqrt(5.0)))
 
 
 def iso226_compensation_db(frequency_hz: float) -> float:
-    """Return the compiled mixer's per-carrier gain in dB: ``40 − SPL₄₀(f)``, interpolated."""
+    """Return the boost in dB that ``frequency_hz`` needs to match 1 kHz: ``SPL₄₀(f) − 40``."""
     table = ISO226_40_PHON
     frequency = min(max(frequency_hz, table[0][0]), table[-1][0])
     lower = max(index for index, (edge, _) in enumerate(table[:-1]) if edge <= frequency)
     (f0, spl0), (f1, spl1) = table[lower], table[lower + 1]
-    return 40.0 - (spl0 + (frequency - f0) / (f1 - f0) * (spl1 - spl0))
+    return (spl0 + (frequency - f0) / (f1 - f0) * (spl1 - spl0)) - 40.0
 
 
 def carrier_gain(frequency_hz: float) -> float:
-    """Return the linear loudness gain of one carrier, clamped to ``0.1 … 3``."""
+    """Return the absolute linear loudness gain of one carrier, clamped to ``0.1 … 3``."""
     linear = float(10.0 ** (iso226_compensation_db(frequency_hz) / 20.0))
     return min(max(linear, 0.1), 3.0)
+
+
+def relative_loudness_gains(frequencies_hz: Sequence[float]) -> list[float]:
+    """Return each carrier's gain divided by the largest gain in the mix.
+
+    A single carrier keeps unity gain; the carrier needing most boost keeps unity and every
+    other carrier is balanced below it.
+    """
+    gains = [carrier_gain(frequency) for frequency in frequencies_hz]
+    loudest = max(gains, default=1.0)
+    return [gain / loudest for gain in gains]
 
 
 def golden_phase(index: int) -> float:
@@ -95,4 +108,5 @@ __all__ = [
     "golden_phase",
     "iso226_compensation_db",
     "mixer_ramp_gain",
+    "relative_loudness_gains",
 ]

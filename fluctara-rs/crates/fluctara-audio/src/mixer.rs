@@ -120,7 +120,7 @@ impl Default for MixerConfig {
 
 /// ISO 226:2003 equal-loudness contour at 40 phon (reference listening level).
 /// Returns dB compensation to apply at a given frequency so that perceived
-/// loudness is constant across the spectrum. Negative = boost needed.
+/// loudness is constant across the spectrum. Positive = boost needed.
 ///
 /// Interpolates linearly between tabulated points. Frequencies outside
 /// 20–12500 Hz clamp to nearest endpoint.
@@ -165,10 +165,29 @@ pub fn iso226_compensation_db(freq_hz: f64) -> f64 {
     let spl = spl0 + t * (spl1 - spl0);
 
     // Compensation: reference is 40 dB at 1 kHz.
-    // A carrier at `freq_hz` needs (spl - 40) dB more to sound equally loud.
-    // We return the *gain adjustment* in dB: negative means attenuate, positive means boost.
-    // Since we want equal loudness: gain = -(spl - 40) = 40 - spl
-    40.0 - spl
+    // A carrier at `freq_hz` needs (spl - 40) dB more to sound equally loud, so that is the
+    // gain adjustment in dB: positive boosts carriers the ear hears less well (low and very
+    // high frequencies), negative attenuates carriers it hears better (around 3-4 kHz).
+    spl - 40.0
+}
+
+/// Linear equal-loudness gains for carriers at `frequencies_hz`, relative to the carrier that
+/// needs the most boost.
+///
+/// Each gain is `10^(iso226_compensation_db / 20)` clamped to 0.1..=3, then divided by the
+/// largest gain in the mix. The carriers are balanced against each other while no carrier is
+/// louder than it would be without compensation, so compensation cannot push a mix into
+/// clipping. A single carrier keeps unity gain.
+pub fn relative_loudness_gains(frequencies_hz: &[f64]) -> Vec<f64> {
+    let gains: Vec<f64> = frequencies_hz
+        .iter()
+        .map(|&freq| db_to_linear(iso226_compensation_db(freq)).clamp(0.1, 3.0))
+        .collect();
+    let loudest = gains.iter().copied().fold(0.0_f64, f64::max);
+    if loudest <= 0.0 {
+        return gains;
+    }
+    gains.iter().map(|gain| gain / loudest).collect()
 }
 
 /// Convert dB gain to linear amplitude multiplier.
@@ -264,6 +283,17 @@ impl MultiCarrierMixer {
         let n = self.config.carriers.len();
         let phase_offsets = &self.phase_offsets;
         let weight = self.config.master_amplitude / (n as f32).sqrt();
+        let loudness_gains = if self.config.loudness_normalise {
+            let frequencies: Vec<f64> = self
+                .config
+                .carriers
+                .iter()
+                .map(|cfg| cfg.carrier_hz)
+                .collect();
+            relative_loudness_gains(&frequencies)
+        } else {
+            vec![1.0; n]
+        };
         let sr = self.config.sample_rate as f64;
         let scale = 4294967296.0;
 
@@ -292,12 +322,7 @@ impl MultiCarrierMixer {
             .iter()
             .enumerate()
             .map(|(i, cfg)| {
-                let loudness_gain = if self.config.loudness_normalise {
-                    db_to_linear(iso226_compensation_db(cfg.carrier_hz)) as f32
-                } else {
-                    1.0
-                };
-                let amp = cfg.amplitude * weight * loudness_gain.clamp(0.1, 3.0);
+                let amp = cfg.amplitude * weight * loudness_gains[i] as f32;
                 let offset = phase_offsets[i];
 
                 match cfg.carrier_type {
@@ -623,21 +648,65 @@ mod tests {
 
     #[test]
     fn iso226_compensation_boosts_low_freq() {
-        // 100 Hz needs ~16 dB boost vs 1 kHz
+        // 100 Hz needs 16.4 dB more than 1 kHz to sound equally loud at 40 phon.
         let comp_100 = iso226_compensation_db(100.0);
         let comp_1k = iso226_compensation_db(1000.0);
         assert!(
-            comp_100 < comp_1k,
+            comp_100 > comp_1k,
             "100 Hz should need more boost than 1 kHz"
         );
         assert!(
-            comp_100 < -10.0,
-            "100 Hz compensation should be < -10 dB, got {comp_100}"
+            (comp_100 - 16.4).abs() < 1e-9,
+            "100 Hz compensation should be +16.4 dB, got {comp_100}"
         );
+        assert!(comp_1k.abs() < 1e-9, "1 kHz should be 0 dB, got {comp_1k}");
+    }
+
+    #[test]
+    fn iso226_compensation_attenuates_the_most_sensitive_band() {
+        // 4 kHz sounds as loud as 1 kHz at 13 dB less.
+        let comp_4k = iso226_compensation_db(4000.0);
         assert!(
-            (comp_1k).abs() < 1.0,
-            "1 kHz should be near 0 dB, got {comp_1k}"
+            (comp_4k + 13.0).abs() < 1e-9,
+            "4 kHz should be -13 dB, got {comp_4k}"
         );
+    }
+
+    #[test]
+    fn relative_loudness_gains_never_exceed_unity() {
+        let gains = relative_loudness_gains(&[100.0, 1000.0, 4000.0]);
+        assert_eq!(
+            gains[0], 1.0,
+            "the carrier needing most boost keeps unity gain"
+        );
+        assert!(gains.iter().all(|&gain| gain > 0.0 && gain <= 1.0));
+        assert!(gains[1] > gains[2], "4 kHz is attenuated more than 1 kHz");
+        assert_eq!(relative_loudness_gains(&[250.0]), vec![1.0]);
+        assert!(relative_loudness_gains(&[]).is_empty());
+    }
+
+    #[test]
+    fn loudness_compensation_cannot_push_a_mix_past_its_uncompensated_peak() {
+        let carriers = vec![
+            CarrierConfig::binaural(200.0, 10.0, 0.8),
+            CarrierConfig::binaural(4000.0, 10.0, 0.8),
+        ];
+        let compensated = MultiCarrierMixer::new(MixerConfig {
+            carriers: carriers.clone(),
+            ramp_seconds: 0.0,
+            loudness_normalise: true,
+            ..MixerConfig::default()
+        });
+        let plain = MultiCarrierMixer::new(MixerConfig {
+            carriers,
+            ramp_seconds: 0.0,
+            loudness_normalise: false,
+            ..MixerConfig::default()
+        });
+        let peak = |(l, r): (Vec<f32>, Vec<f32>)| {
+            l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()))
+        };
+        assert!(peak(compensated.generate(44_100)) <= peak(plain.generate(44_100)) + 1e-3);
     }
 
     #[test]
@@ -679,7 +748,10 @@ mod tests {
 
     #[test]
     fn loudness_normalise_changes_output() {
-        let carriers = vec![CarrierConfig::binaural(100.0, 10.0, 0.8)];
+        let carriers = vec![
+            CarrierConfig::binaural(100.0, 10.0, 0.8),
+            CarrierConfig::binaural(1000.0, 10.0, 0.8),
+        ];
         let mixer_off = MultiCarrierMixer::new(MixerConfig {
             carriers: carriers.clone(),
             ramp_seconds: 0.0,
@@ -697,10 +769,10 @@ mod tests {
         let rms_off: f64 =
             l_off.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_off.len() as f64;
         let rms_on: f64 = l_on.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_on.len() as f64;
-        // 100 Hz carrier with loudness normalisation should be boosted
+        // The 1 kHz carrier is balanced down against the 100 Hz carrier, which keeps unity.
         assert!(
-            rms_on != rms_off,
-            "loudness normalisation should change output"
+            rms_on < rms_off,
+            "loudness normalisation should lower the better-heard carrier"
         );
     }
 }

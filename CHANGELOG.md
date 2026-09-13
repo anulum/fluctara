@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Equal-loudness compensation in the multi-carrier mixer (2026-09-13)
+
+- The compiled mixer used `40 − SPL₄₀(f)` as carrier gain: low carriers were attenuated
+  (a lone 100 Hz carrier peaked at 0.10 where 1 kHz peaked at 0.68) and 3–5 kHz carriers
+  were boosted to ×3, clipping mixes (200 Hz + 4 kHz peaked at 1.67; 400 + 440 + 4000 Hz
+  at 2.38). Gains are now `SPL₄₀(f) − 40 dB`, clamped to 0.1–3 and divided by the largest
+  gain in the mix: carriers are balanced without becoming louder than uncompensated.
+  Measured after the fix: a lone carrier peaks at 0.68 at any frequency, 200 Hz + 4 kHz at
+  0.53, 400 + 440 + 4000 Hz at 1.06 (three full-amplitude carriers exceed full scale
+  without compensation too).
+- **Sound change:** every compiled stereo mix with more than one carrier
+  (`/api/v1/audio/mix`, Studio mixes, VIBRANA healing and cosmic) changes level balance.
+  Multichannel stems are unchanged. The Rust test that asserted the attenuation under the
+  name `iso226_compensation_boosts_low_freq` now asserts the boost.
+
 ### Changed — VIBRANA audio is queued and rendered from its request (2026-09-13)
 
 - `POST /api/v1/vibrana/audio` requires an `Idempotency-Key`, reserves one

@@ -17,7 +17,7 @@ the shared engine state that ``/configure`` changes for every caller. Signals fo
   18 Hz as inaudible tones; the focus mode now follows the same rule.
 * Other modes mix their base (0.5) and harmonic (0.3) tones in both ears with the rules
   of the compiled multi-carrier mixer the visualizer used (:mod:`fluctara.audio.carrier_mix`):
-  field strength over √2, per-carrier loudness gain, golden-angle phases and a 2 s
+  field strength over √2, relative equal-loudness gains, golden-angle phases and a 2 s
   raised-cosine fade at each end.
 
 Samples keep their rendered level; nothing is normalised.
@@ -30,7 +30,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from fluctara.audio.block_render import Signal, block_ranges, frame_count, sample_times
-from fluctara.audio.carrier_mix import carrier_gain, golden_phase, mixer_ramp_gain
+from fluctara.audio.carrier_mix import golden_phase, mixer_ramp_gain, relative_loudness_gains
 from fluctara.audio.pcm_stream import BitDepth, BlockFactory, PcmWavStream
 from fluctara.sacredgeometry.visualizer import MODE_FREQUENCIES, SacredGeometryMode
 
@@ -68,9 +68,10 @@ def _mixed_blocks(
     """Build the block factory of the faded base-and-harmonic mix in both ears."""
     ramp = int(MIX_RAMP_SECONDS * sample_rate)
     weight = field_strength / np.sqrt(2.0)
+    base_gain, harmonic_gain = relative_loudness_gains((base, harmonic))
     carriers = [
-        (0.5 * weight * carrier_gain(base), base, golden_phase(0)),
-        (0.3 * weight * carrier_gain(harmonic), harmonic, golden_phase(1)),
+        (0.5 * weight * base_gain, base, golden_phase(0)),
+        (0.3 * weight * harmonic_gain, harmonic, golden_phase(1)),
     ]
 
     def blocks() -> Iterator[Signal]:
