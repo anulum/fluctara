@@ -21,9 +21,10 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    """Keep billing and listening admissions in an isolated real database."""
+    """Keep billing, listening admissions and sealed render custody in isolated real databases."""
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_STREAM_CACHE_DIR", str(tmp_path / "stream-cache"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-capability-render-key")
     monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.setenv("FLUCTARA_CAPABILITY_POLICY_MODE", "current")
@@ -49,7 +50,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
 )
 def test_real_studio_generators_share_operation_policy(client: TestClient, generator: str) -> None:
     """All six native Studio endpoints retain raw rendering without a new paywall."""
-    response = client.post("/api/v1/audio/" + generator, json={"duration_s": 0.1})
+    response = client.post(
+        "/api/v1/audio/" + generator,
+        json={"duration_s": 0.1},
+        headers={"Idempotency-Key": "policy-" + generator.replace("/", "-")},
+    )
     assert response.status_code == 200, response.text[:100]
     assert response.headers["x-capability-policy"] == "current-rights.v1"
     assert response.headers["x-capability-id"] == "studio.generator.render"
@@ -99,13 +104,14 @@ def test_bad_rollout_blocks_mapped_operations_and_rollback_restores_them(
 ) -> None:
     """A bad setting does not affect independent account/catalogue access."""
     monkeypatch.setenv("FLUCTARA_CAPABILITY_POLICY_MODE", "invalid")
-    response = client.post("/api/v1/audio/binaural", json={"duration_s": 0.1})
+    render = {"Idempotency-Key": "rollout-binaural"}
+    response = client.post("/api/v1/audio/binaural", json={"duration_s": 0.1}, headers=render)
     assert response.status_code == 503
     assert response.headers["cache-control"] == "no-store"
     assert client.get("/api/v1/membership/access").status_code == 200
     assert client.post("/api/v1/audio/binaural-other", json={}).status_code == 404
     monkeypatch.setenv("FLUCTARA_CAPABILITY_POLICY_MODE", "baseline")
-    restored = client.post("/api/v1/audio/binaural", json={"duration_s": 0.1})
+    restored = client.post("/api/v1/audio/binaural", json={"duration_s": 0.1}, headers=render)
     assert restored.status_code == 200
     assert restored.headers["x-capability-policy"] == "legacy-rights.v1"
 

@@ -30,11 +30,19 @@ with TestClient(create_app()) as client:
     eligible = client.get("/api/v1/membership/capabilities/studio.generator.render")
     assert eligible.status_code == 200
     assert eligible.json()["effect"] == "allow"
-    fallback = client.post("/api/v1/audio/chaos", json={"duration_s": 0.1})
+    fallback = client.post(
+        "/api/v1/audio/chaos",
+        json={"duration_s": 0.1},
+        headers={"Idempotency-Key": "fallback-chaos"},
+    )
     assert fallback.status_code == 200
     assert fallback.headers["x-capability-id"] == "studio.generator.render"
     assert fallback.content.startswith(b"RIFF")
-    response = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
+    response = client.post(
+        "/api/v1/audio/generative",
+        json={"duration_s": 0.1},
+        headers={"Idempotency-Key": "unavailable-generative"},
+    )
     assert response.status_code == 503, response.status_code
     assert response.headers["content-type"].startswith("application/json")
     assert not response.content.startswith(b"RIFF")
@@ -47,6 +55,7 @@ with TestClient(create_app()) as client:
         "FLUCTARA_CAPABILITY_POLICY_EFFECTIVE_AT": "2026-01-01T00:00:00Z",
         "FLUCTARA_AUTH_DB_PATH": str(tmp_path / "auth.db"),
         "FLUCTARA_BILLING_DB_PATH": str(tmp_path / "billing.db"),
+        "FLUCTARA_PHI_ENCRYPTION_KEY": "synthetic-renderer-availability-key",
     }
     result = subprocess.run(
         [sys.executable, "-c", script], env=environment, capture_output=True, text=True, timeout=30

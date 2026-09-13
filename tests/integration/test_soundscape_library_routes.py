@@ -47,7 +47,7 @@ def test_catalogue_and_exact_version_routes_are_authenticated(
     )
 
 
-def test_build_route_exports_deterministic_hash_bound_package(client: TestClient) -> None:
+def test_build_route_exports_deterministic_hash_bound_package(render_client: TestClient) -> None:
     pytest.importorskip("fluctara_engine")
     request = {
         "source_id": "procedural-gentle-rain",
@@ -55,8 +55,10 @@ def test_build_route_exports_deterministic_hash_bound_package(client: TestClient
         "sample_rate_hz": 8_000,
         "duration_seconds": 0.1,
     }
-    first = client.post("/api/v1/audio/soundscape-library/build", json=request)
-    second = client.post("/api/v1/audio/soundscape-library/build", json=request)
+    # Two independent renders, not a replay of one key, must export identical bytes.
+    build = "/api/v1/audio/soundscape-library/build"
+    first = render_client.post(build, json=request, headers={"Idempotency-Key": "build-first"})
+    second = render_client.post(build, json=request, headers={"Idempotency-Key": "build-second"})
     assert first.status_code == 200
     assert first.content == second.content
     assert first.headers["content-type"] == "application/zip"
@@ -73,10 +75,10 @@ def test_build_route_exports_deterministic_hash_bound_package(client: TestClient
 
 
 def test_environmental_receipt_qualifies_exact_library_package(
-    client: TestClient,
+    render_client: TestClient,
 ) -> None:
     pytest.importorskip("fluctara_engine")
-    mix = client.post(
+    mix = render_client.post(
         "/api/v1/audio/environmental-mix",
         json={
             "soundscape_source_id": "procedural-gentle-rain",
@@ -87,11 +89,12 @@ def test_environmental_receipt_qualifies_exact_library_package(
             "modulation_hz": 10.0,
             "bed_gain_db": -36.0,
         },
+        headers={"Idempotency-Key": "receipt-mix"},
     )
     assert mix.status_code == 200
     with zipfile.ZipFile(io.BytesIO(mix.content)) as archive:
         receipt = json.loads(archive.read("environmental_mix_receipt.json"))
-    package = client.post(
+    package = render_client.post(
         "/api/v1/audio/soundscape-library/build",
         json={
             "source_id": "procedural-gentle-rain",
@@ -101,6 +104,7 @@ def test_environmental_receipt_qualifies_exact_library_package(
             "purpose": "programme_mix",
             "environmental_mix_receipt": receipt,
         },
+        headers={"Idempotency-Key": "receipt-package"},
     )
     assert package.status_code == 200
     with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
@@ -111,8 +115,9 @@ def test_environmental_receipt_qualifies_exact_library_package(
 
 
 def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
-    client: TestClient,
+    render_client: TestClient,
 ) -> None:
+    client = render_client
     unknown = client.get(
         "/api/v1/audio/soundscape-library/procedural-gentle-thunder/versions/1.0.0"
     )
@@ -125,6 +130,7 @@ def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
             "sample_rate_hz": 8_000,
             "duration_seconds": 0.1,
         },
+        headers={"Idempotency-Key": "unknown-build"},
     )
     assert unknown_build.status_code == 404
     withdrawn = client.post(
@@ -135,6 +141,7 @@ def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
             "sample_rate_hz": 8_000,
             "duration_seconds": 0.1,
         },
+        headers={"Idempotency-Key": "withdrawn-build"},
     )
     assert withdrawn.status_code == 422
     assert "withdrawn" in withdrawn.json()["detail"]
@@ -146,15 +153,17 @@ def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
                 "duration_seconds": 30.0,
                 "sample_rate_hz": 192_000,
             },
+            headers={"Idempotency-Key": "oversized-build"},
         ).status_code
         == 422
     )
 
 
 def test_build_route_maps_native_unavailability_to_503(
-    client: TestClient,
+    render_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    client = render_client
     import fluctara.audio.soundscape_library as library
 
     def unavailable(*args: Any, **kwargs: Any) -> Any:
@@ -168,6 +177,7 @@ def test_build_route_maps_native_unavailability_to_503(
             "sample_rate_hz": 8_000,
             "duration_seconds": 0.1,
         },
+        headers={"Idempotency-Key": "unavailable-build"},
     )
     assert response.status_code == 503
     assert response.json()["detail"] == "native unavailable"
@@ -180,6 +190,7 @@ def test_build_route_maps_native_unavailability_to_503(
                 "sample_rate_hz": 8_000,
                 "asset_path": "/tmp/untrusted.wav",
             },
+            headers={"Idempotency-Key": "untrusted-asset-build"},
         ).status_code
         == 422
     )
@@ -192,6 +203,7 @@ def test_build_route_maps_native_unavailability_to_503(
                 "sample_rate_hz": 8_000,
                 "purpose": "programme_mix",
             },
+            headers={"Idempotency-Key": "receiptless-mix-build"},
         ).status_code
         == 422
     )

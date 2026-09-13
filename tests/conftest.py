@@ -91,3 +91,22 @@ def client(app: FastAPI) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {_test_token()}"
     return c
+
+
+@pytest.fixture
+def render_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Serve generator routes through real queued admission and sealed, isolated result custody.
+
+    Every POST generator requires an ``Idempotency-Key``; callers pass one per distinct render.
+    """
+    from fluctara.api.v1 import billing
+    from fluctara.billing.subscriptions import SubscriptionBilling
+
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-render-custody-key")
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+    monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+    with TestClient(create_app()) as value:
+        value.headers["Authorization"] = f"Bearer {_test_token()}"
+        yield value

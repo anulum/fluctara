@@ -20,7 +20,6 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 fluctara_engine = pytest.importorskip("fluctara_engine")
@@ -115,13 +114,12 @@ def test_native_environmental_mix_replays_exactly() -> None:
     assert first == second
 
 
-def test_native_production_route_emits_separable_receipted_audio() -> None:
-    from fluctara.api.v1.audio import router
-
-    app = FastAPI()
-    app.include_router(router)
-    response = TestClient(app).post(
+def test_native_production_route_emits_separable_receipted_audio(
+    render_client: TestClient,
+) -> None:
+    response = render_client.post(
         "/api/v1/audio/environmental-mix",
+        headers={"Idempotency-Key": "native-environmental-mix"},
         json={
             "protocol_type": "binaural",
             "duration_s": 0.25,

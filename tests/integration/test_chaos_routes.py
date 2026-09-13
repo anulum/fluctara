@@ -46,7 +46,7 @@ def test_chaos_route_registered(client: TestClient) -> None:
 
 
 def test_chaos_returns_wav_on_numpy_floor(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    render_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The chaos modulator now has a NumPy floor, so without the Rust extension
     # the route returns real audio instead of 503. Force the no-Rust path so this
@@ -54,13 +54,17 @@ def test_chaos_returns_wav_on_numpy_floor(
     import fluctara.audio.synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-    resp = client.post("/api/v1/audio/chaos", json={"attractor_type": "lorenz", "duration_s": 0.1})
+    resp = render_client.post(
+        "/api/v1/audio/chaos",
+        json={"attractor_type": "lorenz", "duration_s": 0.1},
+        headers={"Idempotency-Key": "chaos-numpy-floor"},
+    )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
     assert resp.content[:4] == b"RIFF"
 
 
-def test_chaos_returns_wav_with_rust(client: TestClient) -> None:
+def test_chaos_returns_wav_with_rust(render_client: TestClient) -> None:
     try:
         from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
@@ -68,37 +72,43 @@ def test_chaos_returns_wav_with_rust(client: TestClient) -> None:
 
         pytest.skip("Rust engine not available")
 
-    resp = client.post("/api/v1/audio/chaos", json={"attractor_type": "lorenz", "duration_s": 0.1})
+    resp = render_client.post(
+        "/api/v1/audio/chaos",
+        json={"attractor_type": "lorenz", "duration_s": 0.1},
+        headers={"Idempotency-Key": "chaos-rust"},
+    )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
     assert len(resp.content) > 44  # WAV header size
 
 
-def test_binaural_chaos_route(client: TestClient) -> None:
+def test_binaural_chaos_route(render_client: TestClient) -> None:
     try:
         from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
         import pytest
 
         pytest.skip("Rust engine not available")
-    resp = client.post(
+    resp = render_client.post(
         "/api/v1/audio/binaural/chaos",
         json={"carrier_hz": 400, "beat_hz": 10, "chaos_type": "lorenz", "duration_s": 0.1},
+        headers={"Idempotency-Key": "binaural-chaos"},
     )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
 
 
-def test_isochronic_chaos_route(client: TestClient) -> None:
+def test_isochronic_chaos_route(render_client: TestClient) -> None:
     try:
         from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
         import pytest
 
         pytest.skip("Rust engine not available")
-    resp = client.post(
+    resp = render_client.post(
         "/api/v1/audio/isochronic/chaos",
         json={"carrier_hz": 340, "pulse_hz": 40, "chaos_type": "rossler", "duration_s": 0.1},
+        headers={"Idempotency-Key": "isochronic-chaos"},
     )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
