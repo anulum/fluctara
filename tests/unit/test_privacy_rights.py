@@ -21,7 +21,6 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-import fluctara.privacy.rights as rights_module
 from fluctara.db import field_seal
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.sessions import RecordingSample, SessionStore
@@ -56,12 +55,16 @@ from fluctara.privacy.rights import (
     RightsOperation,
     validate_receipt,
 )
+from tests.unit.privacy_rights_support import ManualClock, open_store
 
 
 class StubAdapter:
+    """A ``RightsAdapter`` that always returns one configured result."""
+
     manifest_version = MANIFEST_VERSION
 
     def __init__(self, component_id: str, result: AdapterResult | None = None) -> None:
+        """Serve ``component_id`` with ``result`` (a completed result by default)."""
         self.component_id = component_id
         self.result = result or AdapterResult(ComponentStatus.COMPLETED, "stub.completed")
         self.calls = 0
@@ -72,18 +75,22 @@ class StubAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Count the call and return the configured result."""
         del operation, subject_id, job_id
         self.calls += 1
         return self.result
 
 
 class FailOnceAdapter(StubAdapter):
+    """A ``RightsAdapter`` whose first call raises and later calls succeed."""
+
     def process(
         self,
         operation: RightsOperation,
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
+        """Raise a connection error on the first call, then report recovery."""
         del operation, subject_id, job_id
         self.calls += 1
         if self.calls == 1:
@@ -92,10 +99,12 @@ class FailOnceAdapter(StubAdapter):
 
 
 def _store(path: Path) -> RightsJobStore:
+    """Open a rights journal at ``path`` with the test HMAC key."""
     return RightsJobStore(str(path), hmac_key=b"rights-test-key")
 
 
 def _adapters(replacement: StubAdapter | None = None) -> list[StubAdapter]:
+    """Return one stub adapter per manifest component, substituting ``replacement``."""
     return [
         replacement
         if replacement and component.id == replacement.component_id
@@ -105,6 +114,7 @@ def _adapters(replacement: StubAdapter | None = None) -> list[StubAdapter]:
 
 
 def test_registry_is_closed_and_privacy_copy_is_generated_from_it() -> None:
+    """The registry projection is closed and the privacy copy is derived from it."""
     projection = registry_projection()
     assert len(projection["components"]) == 10
     assert {row["id"] for row in projection["purposes"]} == set(PURPOSES)
@@ -118,6 +128,7 @@ def test_production_rights_authority_requires_explicit_hmac_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Production refuses a missing or short HMAC key and accepts an explicit 32-byte key."""
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
     with pytest.raises(RuntimeError, match="FLUCTARA_PRIVACY_HMAC_KEY"):
@@ -130,12 +141,14 @@ def test_production_rights_authority_requires_explicit_hmac_key(
 
 
 def test_idempotency_keys_are_opaque_controlled_identifiers(tmp_path: Path) -> None:
+    """Idempotency keys cannot carry personal values such as an email address."""
     store = _store(tmp_path / "rights.db")
     with pytest.raises(ValueError, match="opaque controlled identifier"):
         store.create_job("subject-a", RightsOperation.ACCESS, "subject@example.test / export")
 
 
 def test_schema_upgrade_adds_rights_and_consent_authority_columns(tmp_path: Path) -> None:
+    """Opening a legacy journal adds every later column and records schema version 3."""
     path = tmp_path / "rights.db"
     conn = sqlite3.connect(path)
     conn.executescript(
@@ -170,6 +183,7 @@ def test_schema_upgrade_adds_rights_and_consent_authority_columns(tmp_path: Path
 def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restriction(
     tmp_path: Path,
 ) -> None:
+    """The gate denies by default, then follows grants, notices, withdrawal and restriction."""
     store = _store(tmp_path / "rights.db")
     gate = ProcessingGate(store)
     missing = gate.check(
@@ -248,6 +262,7 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
 
 
 def test_processing_gate_rejects_expired_contextual_grant(tmp_path: Path) -> None:
+    """An expired contextual grant is reported as expired and denies processing."""
     store = _store(tmp_path / "rights.db")
     store.record_grant(
         "subject-a",
@@ -282,6 +297,7 @@ def test_processing_gate_covers_every_personal_data_action(
     tmp_path: Path,
     action: ProcessingAction,
 ) -> None:
+    """A granted optional purpose allows each personal-data action it declares."""
     store = _store(tmp_path / f"rights-{action.value}.db")
     store.record_grant(
         "subject-a",
@@ -303,6 +319,7 @@ def test_processing_gate_covers_every_personal_data_action(
 
 
 def test_unapproved_optional_retention_profile_fails_closed(tmp_path: Path) -> None:
+    """An optional purpose without an approved retention profile is denied despite a grant."""
     store = _store(tmp_path / "rights.db")
     store.record_grant(
         "subject-a",
@@ -321,6 +338,7 @@ def test_unapproved_optional_retention_profile_fails_closed(tmp_path: Path) -> N
 
 
 def test_job_lookup_is_owner_scoped_and_receipt_is_value_free(tmp_path: Path) -> None:
+    """Jobs are invisible to other subjects and receipts carry no subject identifier."""
     store = _store(tmp_path / "rights.db")
     coordinator = RightsCoordinator(store, _adapters())
     job = coordinator.create_job("subject-a", RightsOperation.ACCESS, "access-1")
@@ -337,6 +355,7 @@ def test_job_lookup_is_owner_scoped_and_receipt_is_value_free(tmp_path: Path) ->
 
 
 def test_completed_export_rehydrates_only_the_digest_bound_artifact(tmp_path: Path) -> None:
+    """Replaying a completed export returns the same artifact and refuses a changed one."""
     store = _store(tmp_path / "rights.db")
     exported = StubAdapter(
         "CMP-ORM",
@@ -367,6 +386,7 @@ def test_completed_export_rehydrates_only_the_digest_bound_artifact(tmp_path: Pa
 
 
 def test_job_creation_and_lease_are_atomic_under_concurrency(tmp_path: Path) -> None:
+    """Concurrent creation yields one job and concurrent leasing yields one holder."""
     store = _store(tmp_path / "rights.db")
 
     def create() -> str:
@@ -388,6 +408,7 @@ def test_job_creation_and_lease_are_atomic_under_concurrency(tmp_path: Path) -> 
 
 
 def test_failed_component_retries_without_rerunning_completed_components(tmp_path: Path) -> None:
+    """A retry reruns only the failed component and completes the job."""
     store = _store(tmp_path / "rights.db")
     flaky = FailOnceAdapter("CMP-TELEMETRY")
     adapters = _adapters(flaky)
@@ -404,19 +425,17 @@ def test_failed_component_retries_without_rerunning_completed_components(tmp_pat
     assert next(adapter for adapter in adapters if adapter.component_id == "CMP-ORM").calls == 1
 
 
-def test_expired_running_component_resumes_after_a_crash(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    store = _store(tmp_path / "rights.db")
+def test_expired_running_component_resumes_after_a_crash(tmp_path: Path) -> None:
+    """A component left running by a crashed worker resumes once the lease expires."""
+    clock = ManualClock()
+    store = open_store(tmp_path / "rights.db", clock)
     adapters = _adapters()
     coordinator = RightsCoordinator(store, adapters)
     job = coordinator.create_job("subject-a", RightsOperation.ACCESS, "crash-1")
     token = store.acquire_lease("subject-a", job["job_id"], lease_seconds=30)
     assert token is not None
     store.mark_component_running("subject-a", job["job_id"], "CMP-ORM", token)
-    now = rights_module._now_epoch()
-    monkeypatch.setattr(rights_module, "_now_epoch", lambda: now + 31)
+    clock.advance(31)
 
     recovered = coordinator.run_job("subject-a", job["job_id"])
     assert recovered is not None
@@ -425,6 +444,7 @@ def test_expired_running_component_resumes_after_a_crash(
 
 
 def test_manifest_drift_and_missing_adapters_fail_before_execution(tmp_path: Path) -> None:
+    """Missing or stale adapters stop the coordinator before any work runs."""
     store = _store(tmp_path / "rights.db")
     with pytest.raises(RuntimeError, match="manifest mismatch"):
         RightsCoordinator(store, _adapters()[:-1])
@@ -437,6 +457,7 @@ def test_manifest_drift_and_missing_adapters_fail_before_execution(tmp_path: Pat
 def test_provider_failure_is_explicit_and_backup_erasure_creates_tombstone(
     tmp_path: Path,
 ) -> None:
+    """Processor failures are coded and backup erasure leaves one reconcilable tombstone."""
     store = _store(tmp_path / "rights.db")
     processor = ProcessorRightsAdapter(lambda: ["sentry"])
     failed = processor.process(RightsOperation.ERASURE, "subject-a", "job-a")
@@ -470,6 +491,7 @@ def test_provider_failure_is_explicit_and_backup_erasure_creates_tombstone(
 def test_billing_adapter_correlates_grants_and_provider_events_without_secrets(
     tmp_path: Path,
 ) -> None:
+    """The billing export follows the subject's records and drops provider secrets."""
     path = tmp_path / "billing.db"
     conn = sqlite3.connect(path)
     conn.executescript(
@@ -526,6 +548,7 @@ def test_billing_adapter_correlates_grants_and_provider_events_without_secrets(
 def test_auth_adapter_exports_without_credentials_and_retains_security_audit(
     tmp_path: Path,
 ) -> None:
+    """The auth export omits credentials; erasure keeps the security audit trail."""
     path = tmp_path / "auth.db"
     conn = sqlite3.connect(path)
     conn.executescript(
@@ -559,6 +582,7 @@ def test_auth_adapter_exports_without_credentials_and_retains_security_audit(
 
 
 def test_mail_adapter_erases_messages_but_retains_minimal_suppression(tmp_path: Path) -> None:
+    """Mail erasure removes messages and events but keeps the suppression entry."""
     path = tmp_path / "mail.db"
     conn = sqlite3.connect(path)
     conn.executescript(
@@ -589,6 +613,7 @@ def test_mail_adapter_erases_messages_but_retains_minimal_suppression(tmp_path: 
 
 
 def test_generic_store_adapter_never_crosses_owner_boundary(tmp_path: Path) -> None:
+    """Generic-store export and erasure touch only the subject's own rows."""
     engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
@@ -625,6 +650,7 @@ def test_generic_store_access_unseals_payload_and_redacts_credentials(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Sealed generic-store payloads are exported unsealed with credential fields removed."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "test-phi-key")
     engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
     Base.metadata.create_all(engine)
@@ -663,6 +689,7 @@ def test_generic_store_access_unseals_payload_and_redacts_credentials(
 def test_auxiliary_session_adapter_exports_and_erases_only_owned_recordings(
     tmp_path: Path,
 ) -> None:
+    """Session recordings are exported and erased for the owner only."""
     store = SessionStore(tmp_path / "sessions.db")
     owned = store.create(protocol_id="calm", user_id="subject-a")
     foreign = store.create(protocol_id="focus", user_id="subject-b")
@@ -684,6 +711,7 @@ def test_auxiliary_session_adapter_exports_and_erases_only_owned_recordings(
 def test_active_legal_hold_prevents_component_erasure_until_authorized_release(
     tmp_path: Path,
 ) -> None:
+    """A legal hold retains the component and only its authority can release it."""
     store = _store(tmp_path / "rights.db")
     adapters = _adapters()
     coordinator = RightsCoordinator(store, adapters)
@@ -720,6 +748,7 @@ def test_active_legal_hold_prevents_component_erasure_until_authorized_release(
 def test_central_erasure_purges_choices_but_retains_coded_request_evidence(
     tmp_path: Path,
 ) -> None:
+    """Central erasure purges grants and restrictions and keeps coded request evidence."""
     store = _store(tmp_path / "rights.db")
     store.record_grant(
         "subject-a",
@@ -747,6 +776,7 @@ def test_central_erasure_purges_choices_but_retains_coded_request_evidence(
 
 
 def test_receipt_validator_rejects_personal_value_fields() -> None:
+    """A receipt containing a personal-value key is rejected."""
     components = [
         {
             "component_id": component.id,
@@ -770,6 +800,7 @@ def test_receipt_validator_rejects_personal_value_fields() -> None:
 
 
 def test_component_registry_definitions_are_immutable() -> None:
+    """Component definitions cannot be mutated at runtime."""
     field_name = "id"
     with pytest.raises(FrozenInstanceError):
         setattr(COMPONENTS[0], field_name, "CMP-CHANGED")

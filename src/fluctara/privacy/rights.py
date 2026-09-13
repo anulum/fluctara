@@ -17,7 +17,7 @@ import secrets
 import sqlite3
 import threading
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -63,20 +63,25 @@ _PROHIBITED_RECEIPT_KEYS = frozenset(
 )
 
 
-def _now() -> str:
-    return datetime.now(UTC).isoformat()
-
-
-def _now_epoch() -> float:
-    return datetime.now(UTC).timestamp()
+def _utc_now() -> datetime:
+    """Return the current wall-clock time in UTC; the store's default clock."""
+    return datetime.now(UTC)
 
 
 def _canonical_digest(value: object) -> str:
+    """Return the SHA-256 of the key-sorted compact JSON encoding of ``value``."""
     encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _require_component(component_id: str) -> None:
+    """Reject a component identifier that the manifest does not declare."""
+    if component_id not in COMPONENT_BY_ID:
+        raise ValueError("unknown manifest component")
+
+
 def _safe_code(value: str, field_name: str) -> str:
+    """Normalise a controlled code or raise ``ValueError`` naming ``field_name``."""
     normalized = value.strip().lower()
     if not _SAFE_CODE.fullmatch(normalized):
         raise ValueError(f"{field_name} is not a controlled code")
@@ -159,6 +164,7 @@ class AdapterResult:
     next_review_at: str | None = None
 
     def __post_init__(self) -> None:
+        """Reject results whose status, retry flag and codes contradict each other."""
         if self.record_count < 0:
             raise ValueError("record_count must be non-negative")
         _safe_code(self.action_code, "action_code")
@@ -202,8 +208,20 @@ class RightsJobStore:
     artifacts and personal values are never persisted in this store.
     """
 
-    def __init__(self, path: str, *, hmac_key: bytes | None = None) -> None:
+    def __init__(
+        self,
+        path: str,
+        *,
+        hmac_key: bytes | None = None,
+        clock: Callable[[], datetime] = _utc_now,
+    ) -> None:
+        """Open or create the rights journal at ``path``.
+
+        ``clock`` supplies every timestamp the store writes and every expiry it
+        evaluates (leases, grants, holds). It must return timezone-aware time.
+        """
         self.path = path
+        self._clock = clock
         if hmac_key is None and is_production() and not privacy_hmac_key():
             raise RuntimeError(
                 "FLUCTARA_PRIVACY_HMAC_KEY must be explicit when FLUCTARA_PRODUCTION=true"
@@ -228,7 +246,19 @@ class RightsJobStore:
         with self._lock:
             self._conn.close()
 
+    def _current_time(self) -> datetime:
+        """Read the injected clock and refuse a naive result."""
+        current = self._clock()
+        if current.tzinfo is None:
+            raise ValueError("rights store clock must return timezone-aware time")
+        return current
+
+    def _timestamp(self) -> str:
+        """Return the injected clock's current time as an ISO 8601 string."""
+        return self._current_time().isoformat()
+
     def _ensure_schema(self) -> None:
+        """Create the journal tables and add columns missing from older schemas."""
         with self._lock:
             self._conn.executescript(
                 """
@@ -370,7 +400,7 @@ class RightsJobStore:
                     version=excluded.version,
                     applied_at=excluded.applied_at
                 """,
-                (RIGHTS_SCHEMA_VERSION, _now()),
+                (RIGHTS_SCHEMA_VERSION, self._timestamp()),
             )
             self._conn.commit()
 
@@ -385,7 +415,6 @@ class RightsJobStore:
         idempotency_key: str,
     ) -> dict[str, Any]:
         """Create exactly one job per subject/operation/idempotency key."""
-
         key = idempotency_key.strip()
         if not _IDEMPOTENCY_KEY.fullmatch(key):
             raise ValueError("idempotency_key must be an opaque controlled identifier")
@@ -405,7 +434,7 @@ class RightsJobStore:
                     result["created_now"] = False
                     return result
                 job_id = f"rights-{uuid.uuid4().hex}"
-                now = _now()
+                now = self._timestamp()
                 self._conn.execute(
                     """
                     INSERT INTO rights_jobs(
@@ -452,7 +481,6 @@ class RightsJobStore:
 
     def get_job(self, subject_id: str, job_id: str) -> dict[str, Any] | None:
         """Owner-scoped lookup; foreign and absent jobs are indistinguishable."""
-
         with self._lock:
             row = self._conn.execute(
                 "SELECT * FROM rights_jobs WHERE job_id=? AND subject_id=?",
@@ -461,6 +489,7 @@ class RightsJobStore:
         return self._public_job(row) if row is not None else None
 
     def _public_job(self, row: sqlite3.Row) -> dict[str, Any]:
+        """Project a job row without its subject identifier or lease fields."""
         return {
             "job_id": row["job_id"],
             "subject_ref": row["subject_ref"],
@@ -483,10 +512,9 @@ class RightsJobStore:
         lease_seconds: float = 30.0,
     ) -> str | None:
         """Atomically acquire a job lease or return ``None`` to the loser."""
-
         if lease_seconds <= 0:
             raise ValueError("lease_seconds must be positive")
-        now_epoch = _now_epoch()
+        now_epoch = self._current_time().timestamp()
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
@@ -509,7 +537,7 @@ class RightsJobStore:
                     self._conn.commit()
                     return None
                 token = secrets.token_urlsafe(24)
-                now = _now()
+                now = self._timestamp()
                 self._conn.execute(
                     """
                     UPDATE rights_jobs
@@ -556,13 +584,27 @@ class RightsJobStore:
         lease_token: str,
     ) -> None:
         """Mark one job component as actively executing."""
-        self._update_component(
-            subject_id,
-            job_id,
-            component_id,
-            lease_token,
-            status=ComponentStatus.RUNNING.value,
-            action_code="adapter.running",
+        _require_component(component_id)
+        self._write_leased_component(
+            """
+            UPDATE rights_components
+            SET status=?, action_code=?, updated_at=?
+            WHERE job_id=? AND component_id=?
+              AND EXISTS(
+                SELECT 1 FROM rights_jobs
+                WHERE job_id=? AND subject_id=? AND lease_token=? AND status='running'
+              )
+            """,
+            (
+                ComponentStatus.RUNNING.value,
+                "adapter.running",
+                self._timestamp(),
+                job_id,
+                component_id,
+                job_id,
+                subject_id,
+                lease_token,
+            ),
         )
 
     def record_component(
@@ -574,100 +616,46 @@ class RightsJobStore:
         result: AdapterResult,
     ) -> None:
         """Persist one component result in a privacy-rights job."""
+        _require_component(component_id)
         digest = result.artifact_digest
         if digest is None and result.artifact is not None:
             digest = _canonical_digest(result.artifact)
-        self._update_component(
-            subject_id,
-            job_id,
-            component_id,
-            lease_token,
-            status=result.status.value,
-            action_code=_safe_code(result.action_code, "action_code"),
-            record_count=result.record_count,
-            artifact_digest=digest,
-            prior_artifact_digest=result.prior_artifact_digest,
-            exception_code=(
-                _safe_code(result.exception_code, "exception_code")
-                if result.exception_code is not None
-                else None
+        self._write_leased_component(
+            """
+            UPDATE rights_components
+            SET status=?, action_code=?, record_count=?, artifact_digest=?,
+                prior_artifact_digest=?, exception_code=?, retryable=?,
+                next_review_at=?, updated_at=?
+            WHERE job_id=? AND component_id=?
+              AND EXISTS(
+                SELECT 1 FROM rights_jobs
+                WHERE job_id=? AND subject_id=? AND lease_token=? AND status='running'
+              )
+            """,
+            (
+                result.status.value,
+                _safe_code(result.action_code, "action_code"),
+                result.record_count,
+                digest,
+                result.prior_artifact_digest,
+                (
+                    _safe_code(result.exception_code, "exception_code")
+                    if result.exception_code is not None
+                    else None
+                ),
+                1 if result.retryable else 0,
+                result.next_review_at,
+                self._timestamp(),
+                job_id,
+                component_id,
+                job_id,
+                subject_id,
+                lease_token,
             ),
-            retryable=1 if result.retryable else 0,
-            next_review_at=result.next_review_at,
         )
 
-    def _update_component(
-        self,
-        subject_id: str,
-        job_id: str,
-        component_id: str,
-        lease_token: str,
-        **values: Any,
-    ) -> None:
-        if component_id not in COMPONENT_BY_ID:
-            raise ValueError("unknown manifest component")
-        terminal_fields = {
-            "status",
-            "action_code",
-            "record_count",
-            "artifact_digest",
-            "prior_artifact_digest",
-            "exception_code",
-            "retryable",
-            "next_review_at",
-        }
-        sql: str
-        params: tuple[Any, ...]
-        if set(values) == {"status", "action_code"}:
-            sql = """
-                UPDATE rights_components
-                SET status=?, action_code=?, updated_at=?
-                WHERE job_id=? AND component_id=?
-                  AND EXISTS(
-                    SELECT 1 FROM rights_jobs
-                    WHERE job_id=? AND subject_id=? AND lease_token=? AND status='running'
-                  )
-            """
-            params = (
-                values["status"],
-                values["action_code"],
-                _now(),
-                job_id,
-                component_id,
-                job_id,
-                subject_id,
-                lease_token,
-            )
-        elif set(values) == terminal_fields:
-            sql = """
-                UPDATE rights_components
-                SET status=?, action_code=?, record_count=?, artifact_digest=?,
-                    prior_artifact_digest=?, exception_code=?, retryable=?,
-                    next_review_at=?, updated_at=?
-                WHERE job_id=? AND component_id=?
-                  AND EXISTS(
-                    SELECT 1 FROM rights_jobs
-                    WHERE job_id=? AND subject_id=? AND lease_token=? AND status='running'
-                  )
-            """
-            params = (
-                values["status"],
-                values["action_code"],
-                values["record_count"],
-                values["artifact_digest"],
-                values["prior_artifact_digest"],
-                values["exception_code"],
-                values["retryable"],
-                values["next_review_at"],
-                _now(),
-                job_id,
-                component_id,
-                job_id,
-                subject_id,
-                lease_token,
-            )
-        else:
-            raise ValueError("unknown component journal field set")
+    def _write_leased_component(self, sql: str, params: tuple[object, ...]) -> None:
+        """Apply one component update that only the current lease holder may make."""
         with self._lock:
             cursor = self._conn.execute(sql, params)
             if cursor.rowcount != 1:
@@ -677,7 +665,6 @@ class RightsJobStore:
 
     def finalize(self, subject_id: str, job_id: str, lease_token: str) -> dict[str, Any]:
         """Derive aggregate state and persist a canonical value-free receipt."""
-
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
@@ -702,14 +689,14 @@ class RightsJobStore:
                     status = JobStatus.PARTIAL
                 else:
                     status = JobStatus.FAILED
-                completed_at = _now() if status == JobStatus.COMPLETED else None
+                completed_at = self._timestamp() if status == JobStatus.COMPLETED else None
                 receipt = self._receipt(job, components, status, completed_at)
                 digest = _canonical_digest(
                     {k: v for k, v in receipt.items() if k != "receipt_digest"}
                 )
                 receipt["receipt_digest"] = digest
                 validate_receipt(receipt)
-                now = _now()
+                now = self._timestamp()
                 self._conn.execute(
                     """
                     UPDATE rights_jobs
@@ -754,6 +741,7 @@ class RightsJobStore:
         status: JobStatus,
         completed_at: str | None,
     ) -> dict[str, Any]:
+        """Build the value-free receipt body for one job and its components."""
         return {
             "schema_version": RECEIPT_SCHEMA_VERSION,
             "job_id": job["job_id"],
@@ -820,7 +808,7 @@ class RightsJobStore:
                     region,
                     source,
                     expires_at,
-                    _now(),
+                    self._timestamp(),
                 ),
             )
             self._conn.commit()
@@ -836,7 +824,6 @@ class RightsJobStore:
         notice_version: str,
     ) -> bool | None:
         """Return true, withdrawn false, or absent/stale ``None``."""
-
         status = self.grant_status(subject_id, purpose_id, notice_version)
         if status == GrantStatus.GRANTED:
             return True
@@ -851,7 +838,6 @@ class RightsJobStore:
         notice_version: str,
     ) -> GrantStatus:
         """Return the fail-closed current status of a purpose decision."""
-
         with self._lock:
             row = self._conn.execute(
                 """
@@ -869,13 +855,12 @@ class RightsJobStore:
                 expiry = datetime.fromisoformat(str(expires_at))
             except ValueError:
                 return GrantStatus.EXPIRED
-            if expiry.tzinfo is None or expiry <= datetime.now(UTC):
+            if expiry.tzinfo is None or expiry <= self._current_time():
                 return GrantStatus.EXPIRED
         return GrantStatus.GRANTED if bool(row["granted"]) else GrantStatus.WITHDRAWN
 
     def latest_grants(self, subject_id: str) -> list[dict[str, Any]]:
         """Return one value-free current decision per declared purpose."""
-
         with self._lock:
             rows = self._conn.execute(
                 """
@@ -937,7 +922,7 @@ class RightsJobStore:
                     normalized_kind,
                     1 if active else 0,
                     _safe_code(decision_code, "decision_code"),
-                    _now(),
+                    self._timestamp(),
                 ),
             )
             self._conn.commit()
@@ -967,7 +952,6 @@ class RightsJobStore:
 
     def latest_restrictions(self, subject_id: str) -> list[dict[str, Any]]:
         """Return current coded restriction decisions without subject values."""
-
         with self._lock:
             rows = self._conn.execute(
                 """
@@ -995,7 +979,6 @@ class RightsJobStore:
 
     def purge_subject_choices(self, subject_id: str) -> int:
         """Erase grants and restrictions while retaining bounded request evidence."""
-
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
@@ -1019,7 +1002,6 @@ class RightsJobStore:
         after: Mapping[str, Any],
     ) -> dict[str, Any]:
         """Bind an allowlisted mutation to value-free before/after digests."""
-
         if not before or set(before) != set(after):
             raise ValueError("rectification evidence fields must be non-empty and identical")
         fields = sorted(_safe_code(str(field), "rectification_field") for field in before)
@@ -1046,7 +1028,7 @@ class RightsJobStore:
                     fields_json,
                     prior_digest,
                     artifact_digest,
-                    _now(),
+                    self._timestamp(),
                 ),
             )
             row = self._conn.execute(
@@ -1093,8 +1075,7 @@ class RightsJobStore:
 
     def add_tombstone(self, subject_id: str, component_id: str, source_job_id: str) -> str:
         """Record an erasure tombstone for a deleted subject record."""
-        if component_id not in COMPONENT_BY_ID:
-            raise ValueError("unknown manifest component")
+        _require_component(component_id)
         subject_ref = self.subject_ref(subject_id)
         tombstone_id = f"tombstone-{uuid.uuid4().hex}"
         with self._lock:
@@ -1111,7 +1092,7 @@ class RightsJobStore:
                     component_id,
                     source_job_id,
                     "pending_restore_reconciliation",
-                    _now(),
+                    self._timestamp(),
                 ),
             )
             row = self._conn.execute(
@@ -1139,7 +1120,6 @@ class RightsJobStore:
 
     def reconcile_tombstones(self, subject_id: str, *, authority_code: str) -> int:
         """Mark restored copies reconciled after an authorized restore process."""
-
         authority = _safe_code(authority_code, "authority_code")
         with self._lock:
             cursor = self._conn.execute(
@@ -1148,7 +1128,7 @@ class RightsJobStore:
                 SET status='reconciled', reconciled_at=?, reconciled_by=?
                 WHERE subject_ref=? AND status='pending_restore_reconciliation'
                 """,
-                (_now(), authority, self.subject_ref(subject_id)),
+                (self._timestamp(), authority, self.subject_ref(subject_id)),
             )
             self._conn.commit()
         return int(cursor.rowcount or 0)
@@ -1165,18 +1145,17 @@ class RightsJobStore:
         expires_at: str | None = None,
     ) -> str:
         """Record a coded, reviewable hold; no free text or subject value is exposed."""
-
-        if component_id not in COMPONENT_BY_ID:
-            raise ValueError("unknown manifest component")
+        _require_component(component_id)
         if component_id == "CMP-BACKUP":
             raise ValueError("backup retention is governed by restore tombstones, not holds")
         review = datetime.fromisoformat(review_at)
         expiry = datetime.fromisoformat(expires_at) if expires_at is not None else None
         if review.tzinfo is None or (expiry is not None and expiry.tzinfo is None):
             raise ValueError("hold review and expiry must include a timezone")
-        if expiry is not None and expiry <= datetime.now(UTC):
+        now = self._current_time()
+        if expiry is not None and expiry <= now:
             raise ValueError("hold expiry must be in the future")
-        if review <= datetime.now(UTC):
+        if review <= now:
             raise ValueError("hold review must be in the future")
         if expiry is not None and review > expiry:
             raise ValueError("hold review cannot be after expiry")
@@ -1198,10 +1177,10 @@ class RightsJobStore:
                     _safe_code(authority_code, "authority_code"),
                     _safe_code(authority_version, "authority_version"),
                     1,
-                    _now(),
+                    now.isoformat(),
                     review.isoformat(),
                     expiry.isoformat() if expiry is not None else None,
-                    _now(),
+                    now.isoformat(),
                 ),
             )
             self._conn.commit()
@@ -1209,7 +1188,6 @@ class RightsJobStore:
 
     def release_hold(self, hold_id: str, *, authority_code: str) -> bool:
         """Release one hold through a controlled authority action."""
-
         with self._lock:
             cursor = self._conn.execute(
                 """
@@ -1217,14 +1195,13 @@ class RightsJobStore:
                 SET active=0, released_at=?
                 WHERE hold_id=? AND active=1 AND authority_code=?
                 """,
-                (_now(), hold_id, _safe_code(authority_code, "authority_code")),
+                (self._timestamp(), hold_id, _safe_code(authority_code, "authority_code")),
             )
             self._conn.commit()
         return cursor.rowcount == 1
 
     def active_hold(self, subject_id: str, component_id: str) -> dict[str, Any] | None:
         """Return value-free hold instructions for one component, if active."""
-
         with self._lock:
             rows = self._conn.execute(
                 """
@@ -1236,7 +1213,7 @@ class RightsJobStore:
                 """,
                 (self.subject_ref(subject_id), component_id),
             ).fetchall()
-        now = datetime.now(UTC)
+        now = self._current_time()
         for row in rows:
             expiry = datetime.fromisoformat(str(row["expires_at"])) if row["expires_at"] else None
             if expiry is None or expiry > now:
@@ -1248,6 +1225,7 @@ class ProcessingGate:
     """One fail-closed decision point for personal-data actions."""
 
     def __init__(self, store: RightsJobStore) -> None:
+        """Decide against the grants and restrictions held by ``store``."""
         self._store = store
 
     def check(
@@ -1291,6 +1269,7 @@ class ProcessingGate:
         action: ProcessingAction,
         reason: str,
     ) -> ProcessingDecision:
+        """Return a denial carrying only the coded reason."""
         return ProcessingDecision(False, reason, purpose_id, action.value)
 
 
@@ -1298,6 +1277,7 @@ class RightsCoordinator:
     """Validate the manifest and run rights work one component at a time."""
 
     def __init__(self, store: RightsJobStore, adapters: Sequence[RightsAdapter]) -> None:
+        """Bind one adapter per manifest component, failing on any drift."""
         self.store = store
         self._adapters = {adapter.component_id: adapter for adapter in adapters}
         if len(self._adapters) != len(adapters):
@@ -1422,6 +1402,7 @@ class RightsCoordinator:
         job_id: str,
         operation: RightsOperation,
     ) -> dict[str, Any]:
+        """Reproduce every digest-bound export artifact of a completed job."""
         rows = self.store.component_rows(subject_id, job_id)
         artifacts: dict[str, Any] = {}
         for row in rows:
@@ -1444,6 +1425,7 @@ class RightsCoordinator:
         job_id: str,
         expected_digest: str | None,
     ) -> Any | None:
+        """Re-run one export component and require its artifact to match the journal."""
         if expected_digest is None or operation not in {
             RightsOperation.ACCESS,
             RightsOperation.PORTABILITY,
@@ -1465,11 +1447,11 @@ class RightsCoordinator:
 
 def validate_receipt(receipt: Mapping[str, Any]) -> None:
     """Reject personal-value keys and malformed component status receipts."""
-
     if receipt.get("schema_version") != RECEIPT_SCHEMA_VERSION:
         raise ValueError("unknown rights receipt schema")
 
     def walk(value: Any) -> None:
+        """Raise on any prohibited key at any nesting depth."""
         if isinstance(value, Mapping):
             for key, nested in value.items():
                 if str(key).lower() in _PROHIBITED_RECEIPT_KEYS:
