@@ -5,11 +5,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Voice AI Compatibility
-"""Standalone-compatible Phase 37 AI voice service."""
+"""Standalone-compatible Phase 37 AI voice service.
+
+The service analyses voice recordings for mood and stress markers and keeps an
+owner-scoped digital twin per caller for protocol recommendations. Generative
+soundscapes are rendered by :mod:`fluctara.voiceai.soundscape_audio`.
+"""
 
 from __future__ import annotations
 
-import hashlib
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -19,18 +23,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.synthesizer import mono_to_wav_bytes
 from fluctara.voiceai.suite import VoiceAI
-
-try:
-    from fluctara_engine import RustBiquadFilter, RustNoiseGenerator
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
 
 
 class AnalysisType(StrEnum):
+    """Biomarker a voice analysis is asked to focus on."""
+
     MOOD = "mood"
     STRESS = "stress"
     FATIGUE = "fatigue"
@@ -38,25 +36,10 @@ class AnalysisType(StrEnum):
     ANXIETY_INDICATORS = "anxiety_indicators"
 
 
-class SoundscapeStyle(StrEnum):
-    AMBIENT = "ambient"
-    NATURE = "nature"
-    COSMIC = "cosmic"
-    MINIMAL = "minimal"
-    DRONE = "drone"
-    GENERATIVE = "generative"
-
-
-class SoundscapeMood(StrEnum):
-    CALM = "calm"
-    FOCUS = "focus"
-    ENERGIZE = "energize"
-    MEDITATIVE = "meditative"
-    DREAMY = "dreamy"
-
-
 @dataclass
 class TwinProfile:
+    """Stored preferences and learned protocol effectiveness of one digital twin."""
+
     twin_id: str
     created_at: str
     updated_at: str
@@ -67,79 +50,16 @@ class TwinProfile:
     owner: str | None = None
 
 
-_MOOD_TEMPLATES: dict[SoundscapeMood, dict[str, float]] = {
-    SoundscapeMood.CALM: {"carrier": 136.1, "beat": 6.0, "tempo": 0.04},
-    SoundscapeMood.FOCUS: {"carrier": 180.0, "beat": 14.0, "tempo": 0.07},
-    SoundscapeMood.ENERGIZE: {"carrier": 220.0, "beat": 18.0, "tempo": 0.09},
-    SoundscapeMood.MEDITATIVE: {"carrier": 110.0, "beat": 7.5, "tempo": 0.03},
-    SoundscapeMood.DREAMY: {"carrier": 96.0, "beat": 4.5, "tempo": 0.02},
-}
-
-_STYLE_PROTOCOLS: dict[SoundscapeStyle, dict[str, float]] = {
-    SoundscapeStyle.AMBIENT: {"texture_cutoff": 280.0, "harmonic_mix": 0.28},
-    SoundscapeStyle.NATURE: {"texture_cutoff": 220.0, "harmonic_mix": 0.20},
-    SoundscapeStyle.COSMIC: {"texture_cutoff": 420.0, "harmonic_mix": 0.36},
-    SoundscapeStyle.MINIMAL: {"texture_cutoff": 180.0, "harmonic_mix": 0.14},
-    SoundscapeStyle.DRONE: {"texture_cutoff": 260.0, "harmonic_mix": 0.32},
-    SoundscapeStyle.GENERATIVE: {"texture_cutoff": 340.0, "harmonic_mix": 0.30},
-}
-
-
-def _seed(*parts: object) -> int:
-    digest = hashlib.sha256("::".join(str(part) for part in parts).encode("utf-8")).digest()
-    return int.from_bytes(digest[:8], "big")
-
-
-def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> npt.NDArray[np.float32]:
-    envelope = np.ones(n_samples, dtype=np.float32)
-    ramp = min(n_samples // 2, max(1, int(sample_rate * ramp_seconds)))
-    curve = np.linspace(0.0, 1.0, ramp, dtype=np.float32)
-    envelope[:ramp] = curve
-    envelope[-ramp:] = curve[::-1]
-    return envelope
-
-
-def _normalise(audio: npt.NDArray[np.floating[Any]], peak: float = 0.85) -> npt.NDArray[np.float32]:
-    scale = peak / max(float(np.max(np.abs(audio))), 1e-6)
-    return (audio * scale).astype(np.float32)
-
-
-def _lowpass(
-    signal: npt.NDArray[np.floating[Any]], cutoff_hz: float, sample_rate: int
-) -> npt.NDArray[np.float32]:
-    nyquist = sample_rate / 2.0
-    if cutoff_hz >= nyquist:
-        return signal.astype(np.float32)
-    if _HAS_RUST:
-        biquad = RustBiquadFilter("lowpass", float(sample_rate), float(cutoff_hz), 0.707)
-        return np.asarray(biquad.filter(signal.astype(np.float64).tolist()), dtype=np.float32)
-    spectrum = np.fft.rfft(signal)
-    freqs = np.fft.rfftfreq(len(signal), d=1.0 / sample_rate)
-    spectrum[freqs > cutoff_hz] = 0
-    return np.fft.irfft(spectrum, len(signal)).astype(np.float32)
-
-
-def _pink_noise(n_samples: int, seed: int) -> npt.NDArray[np.float32]:
-    if _HAS_RUST:
-        ng = RustNoiseGenerator(seed=seed)
-        return np.asarray(ng.generate("pink", 1.0, n_samples), dtype=np.float32)
-    rng = np.random.default_rng(seed)
-    white = rng.normal(0.0, 1.0, n_samples).astype(np.float32)
-    spectrum = np.fft.rfft(white)
-    freqs = np.fft.rfftfreq(n_samples, d=1.0)
-    freqs[0] = 1.0
-    spectrum /= np.sqrt(freqs)
-    pink = np.fft.irfft(spectrum, n_samples).astype(np.float32)
-    return pink / max(float(np.max(np.abs(pink))), 1e-6)
-
-
 class AIVoiceCompatService:
-    def __init__(self, sample_rate: int = 2_000) -> None:
-        self._sample_rate = sample_rate
+    """Voice biomarker analysis and digital-twin recommendations."""
+
+    def __init__(self) -> None:
+        """Create the voice analysis engine and an empty twin store."""
         self._engine = VoiceAI(sample_rate=16_000)
         self._profiles: dict[str, TwinProfile] = {}
 
     def get_status(self) -> dict[str, Any]:
+        """Return the service's phase, name, version and features."""
         return {
             "phase": 37,
             "name": "AI & Voice",
@@ -160,6 +80,7 @@ class AIVoiceCompatService:
         }
 
     def analyze_voice(self, audio_data: bytes, analysis_type: str) -> dict[str, Any]:
+        """Return mood, indicators, features and recommendations for a raw recording."""
         samples = self._decode_audio(audio_data)
         result = self._engine.analyze_voice(
             samples.tolist() if samples.size else None,
@@ -223,31 +144,18 @@ class AIVoiceCompatService:
             ),
         }
 
-    def generate_soundscape_wav(
-        self,
-        duration_minutes: float,
-        style: str,
-        mood: str,
-        evolution_rate: float,
-    ) -> bytes:
-        audio = self._render_soundscape(
-            duration_minutes,
-            SoundscapeStyle(style),
-            SoundscapeMood(mood),
-            evolution_rate,
-        )
-        return mono_to_wav_bytes(audio, self._sample_rate, 16)
-
     @staticmethod
     def _scoped(twin_id: str, owner: str | None) -> str:
-        """Owner-scope the internal twin key so one caller can never address
-        another's twin. ``owner=None`` keeps the legacy plain key for direct
+        """Owner-scope the internal twin key so one caller can never address another's twin.
+
+        ``owner=None`` keeps the legacy plain key for direct
         callers; a route always supplies the authenticated owner, so a
         client-chosen ``twin_id`` is resolved only within the caller's namespace.
         """
         return twin_id if owner is None else f"{owner}\x1f{twin_id}"
 
     def create_twin(self, user_profile: dict[str, Any], owner: str | None = None) -> str:
+        """Store a twin for ``user_profile`` within ``owner``'s namespace and return its id."""
         twin_id = str(user_profile.get("user_id") or f"twin_{uuid.uuid4().hex[:12]}")
         key = self._scoped(twin_id, owner)
         now = datetime.now(UTC).isoformat()
@@ -274,6 +182,7 @@ class AIVoiceCompatService:
     def recommend(
         self, twin_id: str, context: dict[str, Any], owner: str | None = None
     ) -> dict[str, Any]:
+        """Recommend the best-scoring protocol for a twin, creating the twin if it is new."""
         key = self._scoped(twin_id, owner)
         profile = self._profiles.get(key)
         if profile is None:
@@ -324,6 +233,7 @@ class AIVoiceCompatService:
         }
 
     def _decode_audio(self, audio_data: bytes) -> npt.NDArray[np.float32]:
+        """Decode float32 samples, or 16-bit PCM when the length is not a multiple of four."""
         if not audio_data:
             return np.array([], dtype=np.float32)
         if len(audio_data) % 4 == 0:
@@ -342,6 +252,7 @@ class AIVoiceCompatService:
         anxiety: float,
         depression: float,
     ) -> str:
+        """Classify mood from the indicators, falling back to the engine's estimate."""
         if depression > 0.7 and energy < 0.35:
             return "depressed"
         if anxiety > 0.7:
@@ -365,6 +276,7 @@ class AIVoiceCompatService:
         anxiety: float,
         depression: float,
     ) -> float:
+        """Return a confidence in [0.52, 0.97] from the indicator the analysis focuses on."""
         focus_value = {
             AnalysisType.MOOD.value: max(stress, anxiety, depression, abs(energy - 0.5) * 1.6),
             AnalysisType.STRESS.value: stress,
@@ -383,6 +295,7 @@ class AIVoiceCompatService:
         depression: float,
         anxiety: float,
     ) -> list[str]:
+        """Return up to three recommendations for the mood and indicators."""
         recs: list[str] = []
         if mood in {"stressed", "anxious"} or analysis_type == AnalysisType.STRESS.value:
             recs.append("Shift toward alpha-theta relaxation soundscapes.")
@@ -400,119 +313,8 @@ class AIVoiceCompatService:
             recs.append("Current biomarkers are balanced; maintain a neutral adaptive profile.")
         return recs[:3]
 
-    def _render_soundscape(
-        self,
-        duration_minutes: float,
-        style: SoundscapeStyle,
-        mood: SoundscapeMood,
-        evolution_rate: float,
-    ) -> npt.NDArray[np.float32]:
-        duration_seconds = duration_minutes * 60.0
-        n_samples = max(1, int(duration_seconds * self._sample_rate))
-        t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        mood_cfg = _MOOD_TEMPLATES[mood]
-        style_cfg = _STYLE_PROTOCOLS[style]
-        seed = _seed(style.value, mood.value, duration_minutes, evolution_rate)
-        rng = np.random.default_rng(seed)
-
-        carrier = mood_cfg["carrier"]
-        beat = mood_cfg["beat"]
-        tempo = mood_cfg["tempo"] * (0.8 + evolution_rate * 1.2)
-
-        harmonic_bed = np.sin(2 * np.pi * carrier * t) * 0.20
-        harmonic_bed += np.sin(2 * np.pi * carrier * 1.5 * t) * style_cfg["harmonic_mix"] * 0.22
-        harmonic_bed += np.sin(2 * np.pi * carrier * 2.0 * t) * style_cfg["harmonic_mix"] * 0.12
-
-        entrainment = ((np.sin(2 * np.pi * beat * t) + 1.0) / 2.0) * 0.16
-        harmonic_bed *= 0.75 + entrainment
-
-        texture = self._style_texture(style, t, rng, evolution_rate, style_cfg["texture_cutoff"])
-        motion = np.sin(2 * np.pi * tempo * t) * 0.08
-        audio: npt.NDArray[np.floating[Any]] = harmonic_bed + texture + motion
-
-        if style in {SoundscapeStyle.MINIMAL, SoundscapeStyle.GENERATIVE}:
-            audio += self._bell_motifs(t, rng, carrier, evolution_rate)
-        if style in {SoundscapeStyle.COSMIC, SoundscapeStyle.GENERATIVE}:
-            audio += self._cosmic_sweeps(t, carrier, evolution_rate)
-        if style == SoundscapeStyle.NATURE:
-            audio += self._nature_accents(t, rng)
-
-        fade = _fade(n_samples, self._sample_rate, min(4.0, duration_seconds / 10.0))
-        audio = _lowpass(audio, style_cfg["texture_cutoff"], self._sample_rate)
-        return _normalise(audio * fade, peak=0.72)
-
-    def _style_texture(
-        self,
-        style: SoundscapeStyle,
-        t: npt.NDArray[np.floating[Any]],
-        rng: np.random.Generator,
-        evolution_rate: float,
-        cutoff_hz: float,
-    ) -> npt.NDArray[np.floating[Any]]:
-        noise = _pink_noise(len(t), int(rng.integers(0, 2**32 - 1)))
-        mod = 0.65 + 0.35 * np.sin(2 * np.pi * (0.01 + evolution_rate * 0.05) * t)
-        texture: npt.NDArray[np.floating[Any]] = (
-            _lowpass(noise * mod.astype(np.float32), cutoff_hz, self._sample_rate) * 0.12
-        )
-
-        if style == SoundscapeStyle.DRONE:
-            drone: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 64.0 * t) * 0.18
-            drone += np.sin(2 * np.pi * 96.0 * t) * 0.10
-            return texture * 0.5 + drone
-        if style == SoundscapeStyle.MINIMAL:
-            return texture * 0.35
-        if style == SoundscapeStyle.COSMIC:
-            shimmer: npt.NDArray[np.floating[Any]] = (
-                np.sin(2 * np.pi * 0.03 * t) * np.sin(2 * np.pi * 240.0 * t) * 0.08
-            )
-            return texture * 0.7 + shimmer
-        if style == SoundscapeStyle.NATURE:
-            return texture * 0.9
-        return texture
-
-    def _bell_motifs(
-        self,
-        t: npt.NDArray[np.floating[Any]],
-        rng: np.random.Generator,
-        carrier: float,
-        evolution_rate: float,
-    ) -> npt.NDArray[np.floating[Any]]:
-        motif = np.zeros_like(t)
-        step_seconds = max(2.5, 9.0 - evolution_rate * 5.0)
-        step = max(1, int(step_seconds * self._sample_rate))
-        burst_n = max(1, int(0.3 * self._sample_rate))
-        burst_t = np.arange(burst_n, dtype=np.float32) / self._sample_rate
-        for start in range(0, max(1, len(t) - burst_n), step):
-            freq = carrier * float(rng.choice([0.75, 1.0, 1.25, 1.5]))
-            burst = np.sin(2 * np.pi * freq * burst_t) * np.exp(-np.linspace(0.0, 4.0, burst_n))
-            stop = min(start + burst_n, len(t))
-            motif[start:stop] += burst[: stop - start] * 0.10
-        return motif
-
-    def _cosmic_sweeps(
-        self, t: npt.NDArray[np.floating[Any]], carrier: float, evolution_rate: float
-    ) -> npt.NDArray[np.float32]:
-        sweep: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * (carrier * 0.5) * t) * 0.04
-        sweep += np.sin(2 * np.pi * (carrier * (1.8 + 0.1 * evolution_rate)) * t) * (
-            0.04 * (1.0 + np.sin(2 * np.pi * 0.02 * t))
-        )
-        return sweep.astype(np.float32)
-
-    def _nature_accents(
-        self, t: npt.NDArray[np.floating[Any]], rng: np.random.Generator
-    ) -> npt.NDArray[np.floating[Any]]:
-        accents = np.zeros_like(t)
-        chirp_n = max(1, int(0.18 * self._sample_rate))
-        chirp_t = np.arange(chirp_n, dtype=np.float32) / self._sample_rate
-        for start in range(0, max(1, len(t) - chirp_n), max(1, int(11 * self._sample_rate))):
-            if rng.random() < 0.5:
-                continue
-            chirp = np.sin(2 * np.pi * (420.0 + 80.0 * chirp_t) * chirp_t) * np.hanning(chirp_n)
-            stop = min(start + chirp_n, len(t))
-            accents[start:stop] += chirp[: stop - start] * 0.05
-        return accents
-
     def _coerce_level(self, value: Any, default: float) -> float:
+        """Clamp ``value`` to [0, 1], or return ``default`` when it is missing or not numeric."""
         if value is None:
             return default
         try:
@@ -521,6 +323,7 @@ class AIVoiceCompatService:
             return default
 
     def _normalise_current_state(self, context: dict[str, Any]) -> dict[str, Any]:
+        """Return the context's current state as a dictionary with a lower-case mood."""
         current_state = context.get("current_state", {})
         if isinstance(current_state, str):
             return {"mood": current_state.lower(), "goal": context.get("goal", "")}
@@ -538,6 +341,7 @@ class AIVoiceCompatService:
         current_state: dict[str, Any],
         state: dict[str, Any],
     ) -> float:
+        """Score how well ``protocol`` suits the goal, mood and twin state."""
         protocol_l = protocol.lower()
         mood = str(current_state.get("mood", "")).lower()
         stress = float(state.get("stress_level", 0.5))
@@ -584,6 +388,7 @@ class AIVoiceCompatService:
         return score
 
     def _carrier_for_protocol(self, protocol: str, current_state: dict[str, Any]) -> float:
+        """Return the carrier in hertz recommended with ``protocol``."""
         protocol_l = protocol.lower()
         if "gamma" in protocol_l:
             return 220.0
@@ -599,6 +404,7 @@ class AIVoiceCompatService:
         }.get(mood, 160.0)
 
     def _beat_for_protocol(self, protocol: str, goal: str, state: dict[str, Any]) -> float:
+        """Return the beat in hertz recommended with ``protocol``."""
         protocol_l = protocol.lower()
         if "gamma" in protocol_l:
             return 40.0
@@ -621,6 +427,7 @@ class AIVoiceCompatService:
         current_state: dict[str, Any],
         state: dict[str, Any],
     ) -> str:
+        """Explain in one sentence why ``protocol`` was chosen."""
         mood = str(current_state.get("mood", "neutral"))
         stress = float(state.get("stress_level", 0.5))
         if any(term in goal for term in ("relax", "calm")):
@@ -642,6 +449,7 @@ _service: AIVoiceCompatService | None = None
 
 
 def get_ai_voice_compat_service() -> AIVoiceCompatService:
+    """Return the process-wide AI voice service, creating it on first use."""
     global _service
     if _service is None:
         _service = AIVoiceCompatService()

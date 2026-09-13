@@ -5,21 +5,30 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — AI Voice Compatibility Tests
-"""Focused coverage for standalone-compatible AI voice routes."""
+"""Focused coverage for standalone-compatible AI voice routes.
+
+The generative soundscape passes real admission, the render queue and sealed custody
+(``render_client``).
+"""
 
 from __future__ import annotations
+
+import struct
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.voiceai.compat as voice_module
-from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
+from fluctara.voiceai.compat import AIVoiceCompatService
+
+_SOUNDSCAPE = "/api/v3/ai-voice/generative-soundscape"
 
 
 def test_service_owner_none_uses_the_plain_key() -> None:
-    """The R61 opt-in: a direct caller with owner=None keeps the legacy plain
-    twin key, so existing non-route callers are byte-unchanged."""
+    """A direct caller with ``owner=None`` keeps the legacy plain twin key.
+
+    Existing non-route callers are therefore byte-unchanged.
+    """
     svc = AIVoiceCompatService()
     twin_id = svc.create_twin({"user_id": "legacy", "stress": 0.8})
     assert twin_id == "legacy"
@@ -30,8 +39,10 @@ def test_service_owner_none_uses_the_plain_key() -> None:
 
 
 def test_service_owner_scoping_isolates_the_same_twin_id() -> None:
-    """Two owners can hold the same client twin_id without colliding, and one
-    owner's recommend auto-creates only within their own namespace."""
+    """Two owners can hold the same client twin id without colliding.
+
+    One owner's recommendation auto-creates a twin only within their own namespace.
+    """
     svc = AIVoiceCompatService()
     svc.create_twin({"user_id": "dup", "stress": 0.9}, owner="alice")
     # bob recommends the same id cold — auto-creates his own, leaves alice's.
@@ -43,6 +54,7 @@ def test_service_owner_scoping_isolates_the_same_twin_id() -> None:
 
 
 def test_ai_voice_status_and_analysis_routes(client: TestClient) -> None:
+    """Status reports phase 37 and a float32 recording is analysed into bounded indicators."""
     status = client.get("/api/v3/ai-voice/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -74,27 +86,43 @@ def test_ai_voice_status_and_analysis_routes(client: TestClient) -> None:
     assert len(data["recommendations"]) >= 1
 
 
-def test_ai_voice_soundscape_route_returns_wav(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(get_ai_voice_compat_service(), "_sample_rate", 200)
-
-    response = client.post(
-        "/api/v3/ai-voice/generative-soundscape",
-        json={
-            "duration_minutes": 5,
-            "style": "ambient",
-            "mood": "calm",
-            "evolution_rate": 0.4,
-        },
+def test_soundscape_is_rendered_through_the_queue(render_client: TestClient) -> None:
+    """A five-minute render returns a 2 kHz stereo WAV of the declared length."""
+    response = render_client.post(
+        _SOUNDSCAPE,
+        json={"duration_minutes": 5, "style": "generative", "mood": "focus"},
+        headers={"Idempotency-Key": "soundscape-generative"},
     )
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "audio/wav"
-    assert "filename=generative_ambient_calm_5.0min.wav" in response.headers["content-disposition"]
-    assert len(response.content) > 44
+    assert response.headers["x-fluctara-operation-id"]
+    disposition = response.headers["content-disposition"]
+    assert "filename=generative_generative_focus_5.0min.wav" in disposition
+    body = response.content
+    assert len(body) == 44 + 600_000 * 4 == int(response.headers["content-length"])
+    assert struct.unpack("<HHIIHH", body[20:36]) == (1, 2, 2_000, 8_000, 4, 16)
+    samples = np.frombuffer(body[44:], dtype="<i2").reshape(-1, 2)
+    assert np.array_equal(samples[:, 0], samples[:, 1])
+
+
+def test_soundscape_requires_an_idempotency_key_and_valid_parameters(
+    render_client: TestClient,
+) -> None:
+    """A missing key is 428; durations outside 5-60 minutes or unknown styles are 422."""
+    assert render_client.post(_SOUNDSCAPE, json={"duration_minutes": 5}).status_code == 428
+    headers = {"Idempotency-Key": "soundscape-invalid"}
+    for body in (
+        {"duration_minutes": 4.9},
+        {"duration_minutes": 60.1},
+        {"style": "urban"},
+        {"mood": "angry"},
+        {"evolution_rate": 0.0},
+    ):
+        assert render_client.post(_SOUNDSCAPE, json=body, headers=headers).status_code == 422
 
 
 def test_ai_voice_digital_twin_routes_create_and_recommend(client: TestClient) -> None:
+    """A created twin is recommended the relaxation protocol for a stressed relaxation goal."""
     created = client.post(
         "/api/v3/ai-voice/digital-twin/create",
         json={
@@ -121,38 +149,8 @@ def test_ai_voice_digital_twin_routes_create_and_recommend(client: TestClient) -
     assert "calm induction" in data["reasoning"] or "stabilisation" in data["reasoning"]
 
 
-@pytest.mark.parametrize(
-    ("style", "mood"),
-    [
-        ("nature", "focus"),
-        ("cosmic", "energize"),
-        ("minimal", "meditative"),
-        ("drone", "dreamy"),
-        ("generative", "calm"),
-    ],
-)
-def test_soundscape_styles_render_distinct_supported_textures(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    style: str,
-    mood: str,
-) -> None:
-    monkeypatch.setattr(get_ai_voice_compat_service(), "_sample_rate", 200)
-    response = client.post(
-        "/api/v3/ai-voice/generative-soundscape",
-        json={
-            "duration_minutes": 5,
-            "style": style,
-            "mood": mood,
-            "evolution_rate": 0.8,
-        },
-    )
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "audio/wav"
-    assert len(response.content) > 44
-
-
 def test_voice_service_handles_pcm_edge_cases_and_biomarker_modes() -> None:
+    """Empty and one-byte bodies decode to nothing; PCM is analysed for every focus."""
     service = AIVoiceCompatService()
     assert service._decode_audio(b"").size == 0
     assert service._decode_audio(b"x").size == 0
@@ -202,19 +200,12 @@ def test_twin_recommendation_covers_goal_and_state_scoring(
     context: dict[str, object],
     expected: set[str],
 ) -> None:
+    """Goals, moods and twin state steer the recommended protocol."""
     service = AIVoiceCompatService()
     twin_id = service.create_twin(profile)
     result = service.recommend(twin_id, context)
     assert result["protocol"] in expected
     assert result["reasoning"]
-
-
-def test_voice_python_lowpass_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(voice_module, "_HAS_RUST", False)
-    signal = np.sin(np.linspace(0.0, 20.0, 128, dtype=np.float32))
-    filtered = voice_module._lowpass(signal, cutoff_hz=20.0, sample_rate=200)
-    assert filtered.shape == signal.shape
-    assert filtered.dtype == np.float32
 
 
 @pytest.mark.parametrize(
@@ -237,11 +228,13 @@ def test_mood_detection_prioritizes_biomarker_thresholds(
     depression: float,
     expected: str,
 ) -> None:
+    """Depression, anxiety, stress, fatigue and energy thresholds win in that order."""
     service = AIVoiceCompatService()
     assert service._detect_mood(raw, stress, energy, anxiety, depression) == expected
 
 
 def test_recommendation_helpers_cover_protocol_parameter_fallbacks() -> None:
+    """Balanced biomarkers get the neutral advice; carriers and beats follow the protocol."""
     service = AIVoiceCompatService()
     recommendations = service._recommendations(
         "mood", "neutral", stress=0.1, energy=0.5, depression=0.1, anxiety=0.1
@@ -249,6 +242,15 @@ def test_recommendation_helpers_cover_protocol_parameter_fallbacks() -> None:
     assert recommendations == [
         "Current biomarkers are balanced; maintain a neutral adaptive profile."
     ]
+
+    assert service._recommendations(
+        "mood", "calm", stress=0.8, energy=0.5, depression=0.1, anxiety=0.7
+    ) == [
+        "Reduce stimulation complexity and favour slow-evolving textures.",
+        "Prefer predictable cadence over highly chaotic generative motion.",
+    ]
+    energising_beta = service._score_protocol("beta_boost", "energy activation", {}, {})
+    assert energising_beta == pytest.approx(0.24)
 
     assert service._carrier_for_protocol("gamma_40hz", {}) == 220.0
     assert service._carrier_for_protocol("neutral", {"mood": "fatigued"}) == 196.0

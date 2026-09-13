@@ -136,6 +136,29 @@ equal-loudness gains, golden-angle phases and a 2 s
 raised-cosine fade. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
+Queued generative soundscape render
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``POST /api/v3/ai-voice/generative-soundscape`` is a queued generator under the
+same contract. Its body is ``duration_minutes`` (5–60, default 10), ``style``
+(``ambient``, ``nature``, ``cosmic``, ``minimal``, ``drone`` or
+``generative``), ``mood`` (``calm``, ``focus``, ``energize``, ``meditative`` or
+``dreamy``) and ``evolution_rate`` (0.1–1, default 0.5). The soundscape is mono
+at 2 kHz, written as 16-bit stereo with equal channels; every partial lies below
+450 Hz. It sums a harmonic bed on the mood's carrier (calm 136.1 Hz, focus
+180 Hz, energize 220 Hz, meditative 110 Hz, dreamy 96 Hz) pulsing at the mood's
+beat, the compiled engine's pink noise lowpassed at the style's cutoff, a slow
+motion tone and the style's ornaments (bells for minimal and generative, sweeps
+for cosmic and generative, chirps for nature), lowpasses the sum again, fades
+4 s at each end and normalises it to a peak of 0.72. Random choices are seeded
+by the request, so a request always renders the same file, and the Python floor
+used without the compiled engine renders identical samples. The output size is
+``44 + duration_minutes × 60 × 2000 × 4`` bytes (28.8 MB at 60 minutes). Time
+is float64: the previous in-memory renderer used float32 time, whose phase error
+grew with the hour and moved samples by up to 6 121 of 32 767 codes at
+60 minutes; the streamed render matches that renderer with float64 time within
+one code.
+
 Request Models
 --------------
 

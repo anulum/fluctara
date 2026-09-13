@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Generative soundscapes render through the queue with bounded memory (2026-09-14)
+
+- `POST /api/v3/ai-voice/generative-soundscape` built the whole hour in memory inside the
+  request (measured peak 936 MB at 60 minutes) outside the render queue. It is now a queued
+  generator: it requires an `Idempotency-Key`, reserves one `audio_generations` unit and
+  answers 200, 202, 409, 428 or 429 like the other queued generators. The worker renders and
+  seals the WAV block by block (measured peak 114 MB for the whole process at 60 minutes).
+- **Sound change:** the previous renderer computed time in float32, so phase drifted as the
+  render went on; at 60 minutes samples differed by up to 6 121 of 32 767 codes from the
+  intended signal. Time is now float64, and the streamed render matches the previous
+  renderer with float64 time within one code for every style.
+- Without the compiled engine the renderer no longer falls back to FFT noise and brick-wall
+  filtering with a different level: `fluctara.audio.stateful_dsp` reproduces the engine's
+  pink noise sample for sample and its biquad lowpass to within 1e-15.
+
 ### Fixed — Tinnitus notch below 0 Hz is refused before admission (2026-09-14)
 
 - `POST /api/v1/protocols/tinnitus/generate` with `notched_music` accepted a notch reaching
