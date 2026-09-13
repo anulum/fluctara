@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — VIBRANA audio is queued and rendered from its request (2026-09-13)
+
+- `POST /api/v1/vibrana/audio` requires an `Idempotency-Key`, reserves one
+  `audio_generations` unit and renders block by block at 16, 24 or 32 bits. Previously a
+  3600 s render at 192 kHz was built in memory inside the request handler.
+- The request now carries `mode` and `field_strength`. Before, the sound depended on the
+  shared engine state that any caller could change through `/configure`.
+- The focus mode is a 14 Hz binaural beat on a 280 Hz carrier like the other modes below
+  20 Hz; it previously played 14 Hz and 18 Hz tones that were inaudible. Other modes
+  match the previous compiled-engine output within 8 of 32 767 sample codes.
+- `PcmWavStream` writes 24-bit PCM and 32-bit float and can keep rendered levels.
+
 ### Fixed — Protocol generate routes return audio (2026-09-13)
 
 - `POST /api/v1/protocols/{gamma,vagus,hrv,tinnitus}/generate` never returned audio:

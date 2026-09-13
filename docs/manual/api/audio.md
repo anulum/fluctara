@@ -76,6 +76,10 @@ recoverable through the authenticated operation API.
 
 The compatibility routes `POST /api/v3/clinical-protocols/gamma`, `/vagus`, `/hrv-coherence` and `/tinnitus` are queued generators under the same admission and recovery contract as the routes above: they require an Idempotency-Key, reserve one `audio_generations` unit, answer 200 with the WAV, 202 while rendering, 409 for a reused key with changed parameters, 428 without a key and 429 at capacity, and their operations appear in `GET /api/v1/audio/operations`. Every render is 44.1 kHz stereo 16-bit PCM; its exact size, 44 bytes plus four bytes per frame, is checked against the storage budget before rendering. The worker renders and seals the file one block at a time, so its memory does not grow with the requested duration (at most 60 minutes). The catalogue and GENUS routes of the same family remain plain JSON routes.
 
+### Queued VIBRANA render
+
+`POST /api/v1/vibrana/audio` is a queued generator under the same contract. Its body is `duration_s` (0.1–3600), `sample_rate` (8000–192000), `bit_depth` (16, 24 or 32), `mode` (`theurgic`, `healing`, `meditation`, `cosmic`, `focus` or `creativity`, default `meditation`) and `field_strength` (0–1, default 0.5). The render depends only on this body, not on the shared engine state that `/api/v1/vibrana/configure` changes. A mode whose base frequency is below 20 Hz (theurgic 7.83 Hz, meditation 4 Hz, focus 14 Hz, creativity 10 Hz) is a binaural beat at that frequency on a carrier twenty times higher, both ears at 0.8. Healing and cosmic mix their base and harmonic tones in both ears with the compiled multi-carrier mixer's rules: field strength over √2, a per-carrier gain derived from the ISO 226 40-phon table, golden-angle phases and a 2 s raised-cosine fade. The output size is `44 + frames × 2 × bit_depth / 8` bytes and is checked against the storage budget before rendering.
+
 ## Request Models
 
 ### Ambient binary chunks

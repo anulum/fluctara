@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import struct
 from collections.abc import Iterator
+from typing import Literal, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -220,3 +221,59 @@ def test_renderer_that_changes_between_passes_fails_while_encoding() -> None:
     )
     with pytest.raises(RendererContractError, match="produced 4 frames, declared 8"):
         _encode(stream)
+
+
+def _unnormalised(signal: npt.NDArray[np.float64], bit_depth: Literal[16, 24, 32]) -> PcmWavStream:
+    """Measure ``signal`` in two blocks at its rendered level and ``bit_depth``."""
+    return PcmWavStream.measure(
+        sample_rate=8000,
+        frame_count=signal.shape[1],
+        channels=2,
+        peak=None,
+        blocks=_factory([signal[:, :700], signal[:, 700:]]),
+        bit_depth=bit_depth,
+    )
+
+
+def test_unnormalised_sixteen_bit_matches_the_in_memory_encoder() -> None:
+    """Without a peak, samples keep their level and over-range samples are clipped."""
+    signal = np.random.default_rng(3).uniform(-1.2, 1.2, (2, 1500))
+    expected = stereo_to_wav_bytes(
+        signal[0].astype(np.float32), signal[1].astype(np.float32), 8000, 16
+    )
+    assert _encode(_unnormalised(signal, 16)) == expected
+
+
+def test_twenty_four_bit_stream_matches_the_in_memory_encoder() -> None:
+    """24-bit PCM is packed exactly as the in-memory encoder packs it."""
+    signal = np.random.default_rng(4).uniform(-1.2, 1.2, (2, 1500))
+    expected = stereo_to_wav_bytes(
+        signal[0].astype(np.float32), signal[1].astype(np.float32), 8000, 24
+    )
+    stream = _unnormalised(signal, 24)
+    assert stream.content_length == 44 + 1500 * 6
+    assert _encode(stream) == expected
+
+
+def test_thirty_two_bit_float_stream_matches_the_in_memory_encoder() -> None:
+    """32-bit output is IEEE float (format tag 3), clipped to full scale."""
+    signal = np.random.default_rng(5).uniform(-1.2, 1.2, (2, 1500))
+    expected = stereo_to_wav_bytes(
+        signal[0].astype(np.float32), signal[1].astype(np.float32), 8000, 32
+    )
+    encoded = _encode(_unnormalised(signal, 32))
+    assert struct.unpack("<H", encoded[20:22]) == (3,)
+    assert encoded == expected
+
+
+def test_measure_rejects_an_unsupported_bit_depth() -> None:
+    """Only 16-, 24- and 32-bit output exists."""
+    with pytest.raises(ValueError, match="bit_depth must be 16, 24 or 32"):
+        PcmWavStream.measure(
+            sample_rate=8000,
+            frame_count=4,
+            channels=1,
+            peak=0.5,
+            blocks=_factory([np.ones((1, 4))]),
+            bit_depth=cast(Literal[16, 24, 32], 8),
+        )

@@ -11,6 +11,11 @@ VIBRANA is the public brand: the `/api/v1/vibrana` URL prefix, tags and
 payload shapes are a frozen external contract. The implementation lives
 in the content-named `fluctara.sacredgeometry` package
 (`SacredGeometryVisualizer`) — P2 rename 2026-07-13.
+
+``POST /audio`` is a queued audio generator: it requires an ``Idempotency-Key``,
+reserves one ``audio_generations`` unit and renders block by block from its own
+request (:mod:`fluctara.sacredgeometry.vibrana_audio`), independent of the shared
+engine state.
 """
 
 from __future__ import annotations
@@ -19,9 +24,12 @@ import math
 from dataclasses import asdict
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.v1.audio_accounting import AudioResourceRoute
+from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
+from fluctara.audio.block_render import frame_count
 from fluctara.sacredgeometry.visualizer import (
     MODE_COLORS,
     MODE_FREQUENCIES,
@@ -50,9 +58,16 @@ class ConfigureRequest(BaseModel):
 
 
 class VibranaAudioRequest(BaseModel):
+    """Parameters of a VIBRANA render; the render depends on nothing else."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
+    mode: Literal["theurgic", "healing", "meditation", "cosmic", "focus", "creativity"] = (
+        "meditation"
+    )
+    field_strength: float = Field(0.5, ge=0.0, le=1.0)
 
 
 class SyncRequest(BaseModel):
@@ -120,14 +135,39 @@ def get_state() -> Any:
     return asdict(engine.state)
 
 
-@router.post("/audio")
-def generate_vibrana_audio(req: VibranaAudioRequest) -> Response:
-    from fluctara.audio.synthesizer import stereo_to_wav_bytes
+def _vibrana_wav_bytes(req: VibranaAudioRequest) -> int:
+    """Return the exact WAV size of a VIBRANA render."""
+    return 44 + frame_count(req.duration_s, req.sample_rate) * 2 * (req.bit_depth // 8)
 
-    engine = _get_engine()
-    left, right = engine.generate_audio(req.duration_s, req.sample_rate)
-    wav = stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth)
-    return Response(content=wav, media_type="audio/wav")
+
+@estimated_output_bytes(_vibrana_wav_bytes)
+def generate_vibrana_audio(req: VibranaAudioRequest) -> RenderedStreamResponse:
+    """Render the stereo sound of the requested VIBRANA mode."""
+    from fluctara.sacredgeometry.vibrana_audio import render_vibrana
+
+    stream = render_vibrana(
+        mode=SacredGeometryMode(req.mode),
+        field_strength=req.field_strength,
+        duration_seconds=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+    )
+    return RenderedStreamResponse(
+        stream.iter_bytes(),
+        media_type="audio/wav",
+        content_length=stream.content_length,
+        headers={
+            "Content-Disposition": f"attachment; filename=vibrana_{req.mode}_{req.duration_s}s.wav"
+        },
+    )
+
+
+router.add_api_route(
+    "/audio",
+    generate_vibrana_audio,
+    methods=["POST"],
+    route_class_override=AudioResourceRoute,
+)
 
 
 @router.get("/status")

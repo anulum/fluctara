@@ -50,6 +50,7 @@ RENDER_ROUTE_MODULES = (
     "fluctara.api.v1.audio",
     "fluctara.api.v1.clinicalprotocolscompat",
     "fluctara.api.v1.protocols",
+    "fluctara.api.v1.vibrana",
 )
 _IDLE_EXIT_SECONDS = 5.0
 _open_lock = Lock()

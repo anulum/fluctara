@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — VIBRANA renderer and carrier-mix rule tests
+"""Signal tests for the VIBRANA block renderer and the multi-carrier mix rules.
+
+Where the compiled engine is installed, renders are compared with the visualizer's own
+engine output, which is what the route produced before it rendered in blocks.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import numpy.typing as npt
+import pytest
+
+from fluctara.audio.carrier_mix import (
+    GOLDEN_ANGLE,
+    carrier_gain,
+    golden_phase,
+    iso226_compensation_db,
+    mixer_ramp_gain,
+)
+from fluctara.audio.synthesizer import stereo_to_wav_bytes
+from fluctara.sacredgeometry.vibrana_audio import binaural_frequencies, render_vibrana
+from fluctara.sacredgeometry.visualizer import (
+    _HAS_RUST,
+    SacredGeometryMode,
+    SacredGeometryVisualizer,
+)
+
+
+def _codes(data: bytes) -> npt.NDArray[np.int64]:
+    """Decode 16-bit stereo WAV bytes to integer sample codes."""
+    return np.frombuffer(data[44:], dtype="<i2").astype(np.int64)
+
+
+def _render(mode: SacredGeometryMode, **options: float) -> bytes:
+    """Render five seconds of ``mode`` at 44.1 kHz, 16-bit."""
+    stream = render_vibrana(
+        mode=mode,
+        field_strength=float(options.get("field_strength", 0.5)),
+        duration_seconds=float(options.get("duration", 5.0)),
+        sample_rate=44_100,
+        bit_depth=16,
+    )
+    return b"".join(stream.iter_bytes())
+
+
+def _visualizer_render(mode: SacredGeometryMode) -> bytes:
+    """Render five seconds of ``mode`` with the visualizer's whole-buffer engine."""
+    visualizer = SacredGeometryVisualizer()
+    visualizer.configure(mode=mode.value)
+    left, right = visualizer.generate_audio(5.0, 44_100)
+    return stereo_to_wav_bytes(left, right, 44_100, 16)
+
+
+def test_binaural_modes_are_beats_on_a_carrier_twenty_times_higher() -> None:
+    """Modes below 20 Hz become binaural beats; audible modes are tone mixes."""
+    assert binaural_frequencies(SacredGeometryMode.MEDITATION) == (80.0, 4.0)
+    assert binaural_frequencies(SacredGeometryMode.FOCUS) == (280.0, 14.0)
+    assert binaural_frequencies(SacredGeometryMode.HEALING) is None
+
+
+def test_render_refuses_a_field_strength_outside_the_unit_interval() -> None:
+    """Field strength scales the mix and cannot exceed full scale."""
+    with pytest.raises(ValueError, match="field_strength"):
+        render_vibrana(
+            mode=SacredGeometryMode.HEALING,
+            field_strength=1.5,
+            duration_seconds=1.0,
+            sample_rate=8000,
+            bit_depth=16,
+        )
+
+
+@pytest.mark.skipif(not _HAS_RUST, reason="parity is measured against the compiled engine")
+def test_every_audible_and_unchanged_mode_matches_the_compiled_engine() -> None:
+    """Block renders stay within 16 LSB of the compiled engine's whole-buffer output."""
+    for mode in SacredGeometryMode:
+        if mode is SacredGeometryMode.FOCUS:
+            continue
+        difference = np.abs(_codes(_render(mode)) - _codes(_visualizer_render(mode)))
+        assert int(np.max(difference)) <= 16, mode
+
+
+def test_mix_level_follows_field_strength() -> None:
+    """Halving the field strength halves every sample of a tone mix."""
+    full = _codes(_render(SacredGeometryMode.HEALING, field_strength=1.0, duration=1.0))
+    half = _codes(_render(SacredGeometryMode.HEALING, field_strength=0.5, duration=1.0))
+    assert np.max(np.abs(full - 2 * half)) <= 2
+
+
+def test_iso226_compensation_reproduces_the_compiled_mixer_table() -> None:
+    """1 kHz is the 0 dB reference and 100 Hz is attenuated by 16.4 dB, as compiled."""
+    assert iso226_compensation_db(1000.0) == 0.0
+    assert iso226_compensation_db(100.0) == pytest.approx(-16.4)
+    assert iso226_compensation_db(150.0) == pytest.approx(40.0 - 51.45)
+    assert iso226_compensation_db(5.0) == iso226_compensation_db(20.0)
+    assert iso226_compensation_db(20_000.0) == iso226_compensation_db(12_500.0)
+
+
+def test_carrier_gain_is_clamped_to_its_range() -> None:
+    """Low carriers stop at 0.1, 4 kHz stops at 3 and unclamped gains follow the table."""
+    assert carrier_gain(20.0) == 0.1
+    assert carrier_gain(4000.0) == 3.0
+    assert carrier_gain(1000.0) == 1.0
+    assert carrier_gain(2000.0) == pytest.approx(10 ** (4.5 / 20.0))
+
+
+def test_golden_phases_advance_by_the_golden_angle() -> None:
+    """Carrier zero starts at zero and each next carrier one golden angle later."""
+    assert golden_phase(0) == 0.0
+    assert golden_phase(1) == pytest.approx(GOLDEN_ANGLE)
+    assert 0.0 <= golden_phase(7) < 2 * np.pi
+
+
+def test_mixer_ramp_rises_from_silence_and_is_clamped_to_half_the_render() -> None:
+    """The ramp starts at zero, reaches one after ``ramp`` samples and fits short renders."""
+    gain = mixer_ramp_gain(0, 10, 10, 100)
+    assert gain[0] == 0.0 and gain[-1] == 0.0
+    assert gain[4] == pytest.approx(0.5 * (1 - np.cos(np.pi * 4 / 5)))
+    assert np.all(mixer_ramp_gain(0, 1, 1, 100) == 1.0)
+    middle = mixer_ramp_gain(40, 60, 100, 10)
+    assert np.all(middle == 1.0)
