@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Bounded-memory PCM WAV stream tests
+"""Format, normalisation and renderer-contract tests for :mod:`fluctara.audio.pcm_stream`."""
+
+from __future__ import annotations
+
+import struct
+from collections.abc import Iterator
+
+import numpy as np
+import numpy.typing as npt
+import pytest
+
+from fluctara.audio.pcm_stream import (
+    BLOCK_FRAMES,
+    BlockFactory,
+    PcmWavStream,
+    RendererContractError,
+)
+from fluctara.audio.synthesizer import stereo_to_wav_bytes
+
+Blocks = list[npt.NDArray[np.float64]]
+
+
+def _factory(blocks: Blocks) -> BlockFactory:
+    """Return a factory that replays ``blocks`` on every call."""
+
+    def replay() -> Iterator[npt.NDArray[np.float64]]:
+        """Yield the fixed blocks."""
+        yield from blocks
+
+    return replay
+
+
+def _encode(stream: PcmWavStream) -> bytes:
+    """Collect the whole encoded file."""
+    return b"".join(stream.iter_bytes())
+
+
+def _measure(blocks: Blocks, *, channels: int, frames: int, peak: float = 0.85) -> PcmWavStream:
+    """Measure a stream at 8 kHz over fixed blocks."""
+    return PcmWavStream.measure(
+        sample_rate=8000,
+        frame_count=frames,
+        channels=channels,
+        peak=peak,
+        blocks=_factory(blocks),
+    )
+
+
+def test_stereo_stream_is_byte_identical_to_the_in_memory_encoder() -> None:
+    """Streaming two blocks yields exactly what the in-memory encoder writes for the same data."""
+    rng = np.random.default_rng(7)
+    signal = rng.normal(0.0, 1.0, (2, 1500))
+    stream = _measure([signal[:, :1000], signal[:, 1000:]], channels=2, frames=1500)
+
+    left = (signal[0] / np.max(np.abs(signal[0])) * 0.85).astype(np.float32)
+    right = (signal[1] / np.max(np.abs(signal[1])) * 0.85).astype(np.float32)
+
+    assert _encode(stream) == stereo_to_wav_bytes(left, right, 8000, 16)
+
+
+def test_mono_stream_writes_two_identical_channels() -> None:
+    """A mono renderer produces a stereo file whose channels match sample for sample."""
+    stream = _measure([np.sin(np.arange(400.0))[np.newaxis, :]], channels=1, frames=400)
+    samples = np.frombuffer(_encode(stream)[44:], dtype="<i2").reshape(-1, 2)
+    assert samples.shape == (400, 2)
+    assert np.array_equal(samples[:, 0], samples[:, 1])
+
+
+def test_each_channel_is_normalised_to_the_peak_independently() -> None:
+    """A quiet channel is raised to the same peak as a loud one."""
+    loud = np.linspace(-4.0, 4.0, 200)
+    quiet = np.linspace(-0.01, 0.01, 200)
+    stream = _measure([np.stack((loud, quiet))], channels=2, frames=200, peak=0.5)
+    samples = np.frombuffer(_encode(stream)[44:], dtype="<i2").reshape(-1, 2)
+    expected = int(np.float32(0.5) * 32767)
+    assert int(np.max(np.abs(samples[:, 0]))) == expected
+    assert int(np.max(np.abs(samples[:, 1]))) == expected
+
+
+def test_silent_channel_stays_silent() -> None:
+    """A channel without signal is not divided by zero and is written as silence."""
+    stream = _measure([np.zeros((1, 64))], channels=1, frames=64)
+    assert stream.scales == (1.0,)
+    assert set(np.frombuffer(_encode(stream)[44:], dtype="<i2").tolist()) == {0}
+
+
+def test_header_declares_stereo_sixteen_bit_pcm_and_the_exact_length() -> None:
+    """The RIFF header matches the encoded size before any sample is rendered."""
+    stream = _measure([np.ones((1, 300))], channels=1, frames=300)
+    encoded = _encode(stream)
+    assert len(encoded) == stream.content_length == 44 + 300 * 4
+    riff, riff_size, wave, fmt, fmt_size = struct.unpack("<4sI4s4sI", encoded[:20])
+    audio_format, channels, rate, byte_rate, align, bits = struct.unpack("<HHIIHH", encoded[20:36])
+    data, data_size = struct.unpack("<4sI", encoded[36:44])
+    assert (riff, wave, fmt, data) == (b"RIFF", b"WAVE", b"fmt ", b"data")
+    assert (riff_size, fmt_size, data_size) == (len(encoded) - 8, 16, 1200)
+    assert (audio_format, channels, rate, byte_rate, align, bits) == (1, 2, 8000, 32000, 4, 16)
+
+
+def test_encoding_twice_yields_the_same_bytes() -> None:
+    """A measured stream can be encoded again, for example for a retried download."""
+    stream = _measure([np.cos(np.arange(128.0))[np.newaxis, :]], channels=1, frames=128)
+    assert _encode(stream) == _encode(stream)
+
+
+def test_measure_rejects_a_non_positive_sample_rate() -> None:
+    """A WAV needs a positive sample rate."""
+    with pytest.raises(ValueError, match="sample_rate must be positive"):
+        PcmWavStream.measure(
+            sample_rate=0, frame_count=1, channels=1, peak=0.5, blocks=_factory([])
+        )
+
+
+def test_measure_rejects_an_empty_declaration() -> None:
+    """A stream declares at least one frame."""
+    with pytest.raises(ValueError, match="frame_count must be at least 1"):
+        _measure([], channels=1, frames=0)
+
+
+def test_measure_rejects_a_channel_count_other_than_mono_or_stereo() -> None:
+    """Only mono and stereo renderers are supported."""
+    with pytest.raises(ValueError, match="channels must be 1 or 2"):
+        _measure([np.ones((3, 4))], channels=3, frames=4)
+
+
+def test_measure_rejects_a_peak_outside_the_unit_interval() -> None:
+    """The target peak is a fraction of full scale."""
+    for peak in (0.0, 1.5, float("nan")):
+        with pytest.raises(ValueError, match="peak must be in"):
+            _measure([np.ones((1, 4))], channels=1, frames=4, peak=peak)
+
+
+def test_measure_rejects_a_duration_beyond_the_riff_size_limit() -> None:
+    """A RIFF data chunk cannot describe more than 4 GiB."""
+    with pytest.raises(ValueError, match="4 GiB RIFF size limit"):
+        _measure([], channels=1, frames=2**30)
+
+
+def test_block_with_the_wrong_channel_count_is_a_contract_error() -> None:
+    """A stereo block from a renderer declared mono is refused."""
+    with pytest.raises(RendererContractError, match="does not fit"):
+        _measure([np.ones((2, 4))], channels=1, frames=4)
+
+
+def test_one_dimensional_block_is_a_contract_error() -> None:
+    """Blocks are two-dimensional ``(channels, frames)`` arrays."""
+    with pytest.raises(RendererContractError, match="does not fit"):
+        _measure([np.ones(4)], channels=1, frames=4)
+
+
+def test_empty_block_is_a_contract_error() -> None:
+    """A renderer never yields a block without frames."""
+    with pytest.raises(RendererContractError, match="does not fit"):
+        _measure([np.ones((1, 0)), np.ones((1, 4))], channels=1, frames=4)
+
+
+def test_block_larger_than_the_block_limit_is_a_contract_error() -> None:
+    """Blocks are bounded so memory stays bounded."""
+    with pytest.raises(RendererContractError, match="does not fit"):
+        _measure([np.ones((1, BLOCK_FRAMES + 1))], channels=1, frames=BLOCK_FRAMES + 1)
+
+
+def test_renderer_that_overruns_its_declaration_is_stopped() -> None:
+    """Rendering stops at the first block that passes the declared frame count."""
+    with pytest.raises(RendererContractError, match="more than the declared 6 frames"):
+        _measure([np.ones((1, 4)), np.ones((1, 4))], channels=1, frames=6)
+
+
+def test_renderer_that_falls_short_of_its_declaration_is_refused() -> None:
+    """A short render would contradict the header, so measuring fails."""
+    with pytest.raises(RendererContractError, match="produced 4 frames, declared 6"):
+        _measure([np.ones((1, 4))], channels=1, frames=6)
+
+
+def test_non_finite_sample_is_refused_before_encoding() -> None:
+    """NaN or infinity cannot be normalised, so the stream is never produced."""
+    with pytest.raises(RendererContractError, match="non-finite sample"):
+        _measure([np.array([[0.0, np.inf, 1.0]])], channels=1, frames=3)
+
+
+def test_renderer_that_changes_between_passes_fails_while_encoding() -> None:
+    """A renderer that yields fewer frames the second time is caught, not silently truncated."""
+    calls = 0
+
+    def unstable() -> Iterator[npt.NDArray[np.float64]]:
+        """Yield two blocks on the first call and one afterwards."""
+        nonlocal calls
+        calls += 1
+        yield np.ones((1, 4))
+        if calls == 1:
+            yield np.ones((1, 4))
+
+    stream = PcmWavStream.measure(
+        sample_rate=8000, frame_count=8, channels=1, peak=0.5, blocks=unstable
+    )
+    with pytest.raises(RendererContractError, match="produced 4 frames, declared 8"):
+        _encode(stream)

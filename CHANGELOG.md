@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Clinical-protocol audio renders stream with bounded memory (2026-09-13)
+
+- `POST /api/v3/clinical-protocols/{gamma,vagus,hrv-coherence,tinnitus}` rendered the
+  whole file in memory: a 10-minute gamma render peaked at 1.49 GB and a 10-minute
+  tinnitus render at 1.19 GB of resident memory, so one request at the admitted
+  maximum could exhaust a small API host. Renders now stream in blocks with a
+  declared `Content-Length`; a 60-minute render peaks at about 50 MB.
+- Sample time is now computed in float64. The former float32 time base was coarser
+  than the sample period after about four minutes at 44.1 kHz and smeared every tone
+  in longer renders.
+- Vagus `intensity` now sets the output peak (gentle 0.35, moderate 0.55, strong
+  0.75); peak normalisation had previously cancelled it, so all three were identical.
+- Notched tinnitus noise now removes the ±250 Hz band with short-time spectral masking
+  (8 192-sample square-root Hann frames at 50 % overlap) instead of one whole-file
+  transform; outside the notch the noise is reconstructed exactly.
+- Parameters the renderers cannot represent (frequencies at or above Nyquist, unknown
+  modes, non-positive durations) are refused instead of silently falling back.
+
 ### Removed — Retired standalone compatibility services (2026-09-05)
 
 - Removed the standalone auth v3, developer portal, integration-partner,

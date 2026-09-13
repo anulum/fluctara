@@ -9,21 +9,31 @@
 
 from __future__ import annotations
 
+import struct
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.protocols.clinical_protocols_compat import (
-    get_clinical_protocols_compat_service,
-)
+_SAMPLE_RATE = 44_100
 
 
-def test_clinical_protocol_routes_return_status_and_wav_payloads(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(get_clinical_protocols_compat_service(), "_sample_rate", 20)
+def _assert_streamed_wav(response: Any, filename: str, minutes: int) -> None:
+    """Check headers, declared length and RIFF format of a streamed WAV response."""
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    assert f"filename={filename}" in response.headers["content-disposition"]
+    expected = 44 + minutes * 60 * _SAMPLE_RATE * 4
+    assert int(response.headers["content-length"]) == expected
+    body = response.content
+    assert len(body) == expected
+    assert body[:4] == b"RIFF" and body[8:16] == b"WAVEfmt "
+    channels, rate = struct.unpack("<HI", body[22:28])
+    assert (channels, rate) == (2, _SAMPLE_RATE)
 
+
+def test_clinical_protocol_status_lists_the_catalogue(client: TestClient) -> None:
+    """The status route reports phase 36 and its protocol identifiers."""
     status = client.get("/api/v3/clinical-protocols/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -31,6 +41,9 @@ def test_clinical_protocol_routes_return_status_and_wav_payloads(
     assert status_data["status"]["phase"] == 36
     assert "gamma_40hz" in status_data["status"]["protocols"]
 
+
+def test_gamma_route_streams_a_full_length_stereo_wav(client: TestClient) -> None:
+    """The shortest admitted gamma request streams five minutes at 44.1 kHz."""
     gamma = client.post(
         "/api/v3/clinical-protocols/gamma",
         json={
@@ -40,26 +53,47 @@ def test_clinical_protocol_routes_return_status_and_wav_payloads(
             "include_visual_cue": False,
         },
     )
-    assert gamma.status_code == 200
-    assert gamma.headers["content-type"] == "audio/wav"
-    assert "filename=gamma_40.0hz_5.0min.wav" in gamma.headers["content-disposition"]
-    assert len(gamma.content) > 44
+    _assert_streamed_wav(gamma, "gamma_40.0hz_5.0min.wav", 5)
 
+
+def test_vagus_route_streams_a_full_length_wav(client: TestClient) -> None:
+    """The shortest admitted vagus request streams five minutes at 44.1 kHz."""
     vagus = client.post(
         "/api/v3/clinical-protocols/vagus",
-        json={
-            "duration_minutes": 5,
-            "protocol": "anti_stress",
-            "intensity": "moderate",
-        },
+        json={"duration_minutes": 5, "protocol": "anti_stress", "intensity": "moderate"},
     )
-    assert vagus.status_code == 200
-    assert vagus.headers["content-type"] == "audio/wav"
-    assert "filename=vagus_anti_stress_5.0min.wav" in vagus.headers["content-disposition"]
-    assert len(vagus.content) > 44
+    _assert_streamed_wav(vagus, "vagus_anti_stress_5.0min.wav", 5)
+
+
+def test_hrv_coherence_route_streams_a_full_length_wav(client: TestClient) -> None:
+    """The shortest admitted HRV request streams five minutes at 44.1 kHz."""
+    hrv = client.post(
+        "/api/v3/clinical-protocols/hrv-coherence",
+        json={"duration_minutes": 5, "breathing_rate": 6.0, "target_coherence": 0.8},
+    )
+    _assert_streamed_wav(hrv, "hrv_coherence_6.0bpm_5.0min.wav", 5)
+
+
+def test_tinnitus_route_streams_a_full_length_wav(client: TestClient) -> None:
+    """The shortest admitted tinnitus request streams ten minutes at 44.1 kHz."""
+    tinnitus = client.post(
+        "/api/v3/clinical-protocols/tinnitus",
+        json={"duration_minutes": 10, "tinnitus_frequency": 6000, "protocol_type": "masking"},
+    )
+    _assert_streamed_wav(tinnitus, "tinnitus_masking_10.0min.wav", 10)
+
+
+def test_render_route_refuses_a_duration_beyond_its_limit(client: TestClient) -> None:
+    """Request validation stops an over-long render before any audio is produced."""
+    response = client.post(
+        "/api/v3/clinical-protocols/gamma",
+        json={"duration_minutes": 61, "frequency": 40.0, "modulation_type": "pulsed"},
+    )
+    assert response.status_code == 422
 
 
 def test_genus_prevention_routes_assess_reject_and_start(client: TestClient) -> None:
+    """Prevention info, assessment, refusal of an ineligible start and an eligible start."""
     info = client.get("/api/v3/clinical-protocols/genus/prevention/info")
     assert info.status_code == 200
     info_data = info.json()
@@ -100,6 +134,7 @@ def test_genus_prevention_routes_assess_reject_and_start(client: TestClient) -> 
 def test_genus_consistency_routes_track_streaks_metrics_and_recommendations(
     client: TestClient,
 ) -> None:
+    """Recorded sessions drive the streak, metrics and recommendations routes."""
     user_id = "clinical-protocols-user"
     today = datetime.now(UTC).date()
     yesterday = today - timedelta(days=1)
@@ -153,6 +188,7 @@ def test_genus_consistency_routes_track_streaks_metrics_and_recommendations(
 
 
 def test_record_session_rejects_bad_date_without_poisoning(client: TestClient) -> None:
+    """A malformed session date is refused and never breaks later metrics reads."""
     # A non-ISO date must be rejected at record time (400) and must NOT be stored;
     # otherwise it would poison every later metrics read (which parses the stored
     # date with date.fromisoformat) into a permanent 500.
