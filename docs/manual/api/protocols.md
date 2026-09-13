@@ -86,7 +86,7 @@ The four generate routes are queued generators under the admission and recovery 
 | `gamma` | `carrier_frequency` 20–16 000 Hz, `modulation_depth` 0–1, `include_binaural` | `carrier · ½(1 + depth · sin 2π·40t)`; binaural adds the carrier left and a tone 40 Hz higher right at 0.3 each. Both ears share one scale, peak 0.8. |
 | `vagus` | `mode`, `intensity` above 0 and at most 1 (output peak), `carrier_hz` whole hertz 100–600 (default 432), `delivery` `amplitude_modulation` (default) or `binaural` | The mode's rhythm on the carrier, see [Vagal rhythm delivery](#vagal-rhythm-delivery). Amplitude modulation is mono; binaural is stereo with both ears on one scale. |
 | `hrv` | `breathing_rate` 3–12 breaths/min | Tone gliding from 300 Hz up to 400 Hz and back once per breath, peak 0.3. |
-| `tinnitus` | `protocol`, `tinnitus_frequency` 250–16 000 Hz, `notch_width` 50–2000 Hz | `notched_music`: pink noise with `tinnitus_frequency ± notch_width/2` removed, peak 0.6. `masking`: pink noise, `residual_inhibition`: pink noise for the first 10 s of every 30 s, `neuromodulation`: brown noise (1/f amplitude above 20 Hz); these peak at 0.3. |
+| `tinnitus` | `protocol`, `tinnitus_frequency` 250–16 000 Hz, `notch_width` 50–2000 Hz; for `notched_music` the notch must stay above 0 Hz (`tinnitus_frequency − notch_width/2 > 0`), else 422 | `notched_music`: pink noise with `tinnitus_frequency ± notch_width/2` removed, peak 0.6. `masking`: pink noise, `residual_inhibition`: pink noise for the first 10 s of every 30 s, `neuromodulation`: brown noise (1/f amplitude above 20 Hz); these peak at 0.3. |
 
 #### Vagal rhythm delivery
 

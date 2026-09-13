@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
@@ -103,6 +103,13 @@ class TinnitusRequest(_GenerateRequest):
     )
     tinnitus_frequency: float = Field(4000.0, ge=250.0, le=16000.0)
     notch_width: float = Field(500.0, ge=50.0, le=2000.0)
+
+    @model_validator(mode="after")
+    def _notch_above_zero(self) -> TinnitusRequest:
+        """Refuse a notch that would reach down to 0 Hz; only notched noise has a notch."""
+        if self.protocol == "notched_music" and self.tinnitus_frequency - self.notch_width / 2 <= 0:
+            raise ValueError("the notch tinnitus_frequency ± notch_width / 2 must stay above 0 Hz")
+        return self
 
 
 class SessionStartRequest(BaseModel):

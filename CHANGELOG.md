@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Tinnitus notch below 0 Hz is refused before admission (2026-09-14)
+
+- `POST /api/v1/protocols/tinnitus/generate` with `notched_music` accepted a notch reaching
+  0 Hz (for example `tinnitus_frequency` 250 Hz with `notch_width` 2000 Hz); the request was
+  admitted to the render queue and failed in the worker with 500. The request model now
+  refuses it with 422 before admission. Other tinnitus protocols ignore `notch_width`.
+
 ### Added — Adjustable carrier and binaural delivery for vagal rhythms (2026-09-14)
 
 - `POST /api/v1/protocols/vagus/generate` accepts `carrier_hz`, a whole number of hertz

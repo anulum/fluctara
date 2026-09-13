@@ -107,6 +107,31 @@ def test_tinnitus_generate_returns_the_requested_protocol(render_client: TestCli
     _assert_wav(response, "protocol_tinnitus_masking_5.0s.wav", 5.0)
 
 
+def test_tinnitus_notch_is_checked_only_for_notched_noise(render_client: TestClient) -> None:
+    """A notch reaching 0 Hz is refused before admission; other protocols ignore the width."""
+    refused = render_client.post(
+        f"{_BASE}/tinnitus/generate",
+        json={"duration_s": 1.0, "tinnitus_frequency": 250.0, "notch_width": 2000.0},
+        headers={"Idempotency-Key": "generate-notch-refused"},
+    )
+    assert refused.status_code == 422
+    assert "must stay above 0 Hz" in refused.text
+    usage = render_client.get("/api/v1/audio/usage").json()
+    assert usage["remaining"] == usage["limit"]
+    for protocol, width in (("masking", 2000.0), ("notched_music", 498.0)):
+        response = render_client.post(
+            f"{_BASE}/tinnitus/generate",
+            json={
+                "duration_s": 1.0,
+                "protocol": protocol,
+                "tinnitus_frequency": 250.0,
+                "notch_width": width,
+            },
+            headers={"Idempotency-Key": f"generate-notch-{protocol}"},
+        )
+        _assert_wav(response, f"protocol_tinnitus_{protocol}_1.0s.wav", 1.0)
+
+
 def test_generate_requires_an_idempotency_key(render_client: TestClient) -> None:
     """Without a stable key nothing is admitted or charged."""
     response = render_client.post(f"{_BASE}/hrv/generate", json={"duration_s": 1.0})
@@ -146,6 +171,7 @@ def test_generate_refuses_durations_and_parameters_outside_their_bounds(
         ("/hrv/generate", {"breathing_rate": 30.0}),
         ("/tinnitus/generate", {"protocol": "silence"}),
         ("/tinnitus/generate", {"notch_width": 10.0}),
+        ("/tinnitus/generate", {"tinnitus_frequency": 250.0, "notch_width": 500.0}),
     ]
     for path, payload in refused:
         response = render_client.post(f"{_BASE}{path}", json=payload, headers=headers)
