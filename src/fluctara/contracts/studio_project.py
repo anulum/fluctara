@@ -75,8 +75,7 @@ class StudioSettings(BaseModel):
                     if len(scalar) > 256:
                         raise ValueError("generator parameter string is too long")
                 elif (
-                    isinstance(scalar, int)
-                    or (isinstance(scalar, float) and scalar.is_integer())
+                    isinstance(scalar, int) or (isinstance(scalar, float) and scalar.is_integer())
                 ) and abs(scalar) > 9_007_199_254_740_991:
                     raise ValueError(
                         "generator integer must be exactly representable in the browser"

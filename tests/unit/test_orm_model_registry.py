@@ -124,6 +124,7 @@ EXPECTED_MODELS = {
         "EvidenceFindingHeadRecord",
         "EvidenceFindingRevisionRecord",
     ),
+    "studio": ("StudioProjectRecord", "StudioRevisionRecord"),
 }
 
 EXPECTED_TABLE_ORDER = (
@@ -196,9 +197,11 @@ EXPECTED_TABLE_ORDER = (
     "measure_qualification_revisions",
     "evidence_finding_heads",
     "evidence_finding_revisions",
+    "studio_projects",
+    "studio_revisions",
 )
 
-EXPECTED_METADATA_SHA256 = "8ad8dff417dd1a1efb37cd38f1044760e3133f39488206d5cc68962ee0033d11"
+EXPECTED_METADATA_SHA256 = "7df5742ac42639696434d3069245ea74805b2e15830f4f2693b290ea3a16c6d0"
 
 
 def _default_fingerprint(value: Any) -> str | None:

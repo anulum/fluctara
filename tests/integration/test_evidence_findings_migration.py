@@ -17,6 +17,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from tests.migration_support import REVERSIBLE_HEAD
+
 
 def _config(database_url: str) -> Config:
     root = Path(__file__).resolve().parents[2]
@@ -35,7 +37,7 @@ def test_exact_schema_empty_downgrade_and_reupgrade(tmp_path: Path) -> None:
     assert "evidence_finding_heads" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(database_url)
     inspector = inspect(engine)
     assert [column["name"] for column in inspector.get_columns("evidence_finding_heads")] == [
@@ -91,7 +93,7 @@ def test_populated_downgrade_refuses_data_loss(tmp_path: Path) -> None:
     """A populated head or revision prevents destructive migration rollback."""
     database_url = f"sqlite:///{tmp_path / 'populated.db'}"
     config = _config(database_url)
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(database_url)
     now = datetime(2026, 8, 27, 18, tzinfo=UTC)
     with engine.begin() as connection:

@@ -36,6 +36,7 @@ from fluctara.ops.evidence_store_migration import (
     upgrade_database,
 )
 from fluctara.ops.sqlite_backup import verify_backup_manifest
+from tests.migration_support import REVERSIBLE_HEAD
 
 
 def _examples() -> list[FrameEnvelope]:
@@ -564,15 +565,15 @@ def test_alembic_evidence_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -
 
     database = tmp_path / "round-trip.db"
     url = _url(database)
-    upgrade_database(url)
-    engine = create_engine(url)
-    assert "evidence_frames" in inspect(engine).get_table_names()
-    engine.dispose()
-
     repo_root = Path(__file__).resolve().parents[2]
     config = Config(str(repo_root / "alembic.ini"))
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
     config.set_main_option("sqlalchemy.url", url)
+    command.upgrade(config, REVERSIBLE_HEAD)
+    engine = create_engine(url)
+    assert "evidence_frames" in inspect(engine).get_table_names()
+    engine.dispose()
+
     command.downgrade(config, "f2a3b4c5d6e7")
     engine = create_engine(url)
     assert "evidence_frames" not in inspect(engine).get_table_names()

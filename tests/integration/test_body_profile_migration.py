@@ -15,6 +15,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
+from tests.migration_support import REVERSIBLE_HEAD
+
 
 def test_body_profile_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -> None:
     """The profile revision adds and cleanly removes only its owned tables."""
@@ -31,7 +33,7 @@ def test_body_profile_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -> No
     assert "body_profiles" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(url)
     inspector = inspect(engine)
     assert {"body_profiles", "body_profile_revisions"} <= set(inspector.get_table_names())
