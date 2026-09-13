@@ -108,6 +108,7 @@ def main() -> None:
             "transition-first",
             "transition-second",
             "queue",
+            "protocols",
         ):
             user = get_user_store().create_user(
                 f"audio-{name}@example.test", f"Audio {name}", password
