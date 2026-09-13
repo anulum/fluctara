@@ -35,6 +35,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.export_accounting import charges_export_unit
 
 cgm_report_router = APIRouter(prefix="/api/v2/cgm-report", tags=["cgm-report"])
 
@@ -237,11 +238,13 @@ def generate_cgm_report(
 
 
 @cgm_report_router.post("/generate-from-data")
+@charges_export_unit("/api/v2/cgm-report/generate-from-data")
 def generate_report_from_data(
     readings: list[dict[str, Any]],
     user_id: str = Depends(get_current_user_id),
     format: str = Query("html"),
 ) -> Response:
+    """Render a CGM report from caller-supplied readings; charges one export unit on success."""
     if not readings:
         raise HTTPException(400, "No readings provided")
     payload = _build_report_payload(readings, user_id, include_recommendations=True)

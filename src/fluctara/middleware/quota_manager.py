@@ -34,10 +34,10 @@ RESOURCE_QUOTAS: dict[str, dict[str, int]] = {
     "enterprise": {"audio_generations": 10000, "exports": 1000, "sessions": 5000},
 }
 
-# Paths that consume resource quotas
+# Paths that consume per-process request quotas. Export units are not counted here:
+# deliverable exports reserve durable units in fluctara.api.v1.export_accounting, and
+# personal-data exports and reads never consume one.
 RESOURCE_PATHS: dict[str, str] = {
-    "/api/v1/reporting/": "exports",
-    "/api/v1/data/export/": "exports",
     "/api/v1/sessions": "sessions",
     "/api/v1/entrainment/start": "sessions",
 }

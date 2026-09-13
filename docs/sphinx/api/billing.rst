@@ -260,6 +260,31 @@ the metadata of both the session and the subscription it creates.
 Every processed Stripe webhook is recorded idempotently in the billing
 database. Duplicate provider event IDs are kept as one ledger row.
 
+Export units
+------------
+
+A deliverable export consumes one ``exports`` unit from the account's daily
+technical allowance (``FREE`` 50, ``PREMIUM`` 100, ``PRO`` 500, ``ENTERPRISE``
+1 000), in the same durable 86 400-second window as audio renders. The unit is
+reserved in the resource ledger before the export runs, settled with the digest
+of the delivered body when it succeeds, and released when the handler refuses or
+fails, so a failed export costs nothing. An exhausted allowance answers ``429``
+with ``Retry-After`` until the window resets; unverifiable rights or storage
+answer ``503`` and the export does not run.
+
+Charged exports: ``POST /api/v1/reporting/reports``,
+``POST /api/v3/reporting/reports``,
+``POST /api/v3/reporting/schedules/{schedule_id}/run``,
+``POST /api/v2/research-export/export``,
+``POST /api/v2/cgm-report/generate-from-data`` and
+``POST /api/v1/cgm/export/csv``.
+
+Never charged: a data subject's own personal-data exports
+(``GET /api/v1/data/export``, ``GET /api/v3/data/export``,
+``/api/v1/profiles/export``) and every read, listing, schedule or submission
+route. Exports carry no idempotency key, so an uncertain retry of a successful
+export is a second export.
+
 Mode Detection
 --------------
 

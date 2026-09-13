@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.export_accounting import charges_export_unit
 from fluctara.db.deps import Session, get_db
 from fluctara.reporting.orm_reports import ORMReportStore
 
@@ -66,11 +67,16 @@ def list_types(eng: ORMReportStore = Depends(_engine)) -> Any:
 
 
 @router.post("/reports")
+@charges_export_unit("/api/v1/reporting/reports")
 def generate_report(
     req: ReportRequest,
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Generate and store a compliance report owned by the caller.
+
+    Charges one export unit when the report is produced.
+    """
     return eng.generate_report(
         req.report_type, req.title, req.tenant_id, req.metadata, owner=user_id
     )

@@ -30,6 +30,8 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from fluctara.api.v1.export_accounting import charges_export_unit
+
 if TYPE_CHECKING:
     from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
@@ -125,7 +127,9 @@ async def cgm_hourly(req: CGMReadingsRequest) -> Any:
 
 
 @cgm_router.post("/export/csv")
+@charges_export_unit("/api/v1/cgm/export/csv")
 async def cgm_export_csv(req: CGMReadingsRequest) -> Any:
+    """Export caller-supplied CGM readings as CSV; charges one export unit on success."""
     from fastapi.responses import PlainTextResponse
 
     from fluctara.devices.metabolic.cgm_reports import GlucoseReading

@@ -45,6 +45,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.export_accounting import charges_export_unit
 
 router = APIRouter(prefix="/api/v3/reporting", tags=["reporting-v3"])
 
@@ -242,9 +243,11 @@ def reporting_status(user_id: str = Depends(get_current_user_id)) -> dict[str, A
 
 
 @router.post("/reports")
+@charges_export_unit("/api/v3/reporting/reports")
 def generate_report(
     request: GenerateReportRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Generate a compliance report for the caller; charges one export unit on success."""
     rt = _parse_report_type(request.report_type)
     report_id = f"rpt_{uuid.uuid4().hex[:12]}"
     checks = _run_checks(request.template_key) if request.template_key else []
@@ -405,7 +408,12 @@ def toggle_schedule(
 
 
 @router.post("/schedules/{schedule_id}/run")
+@charges_export_unit("/api/v3/reporting/schedules/{schedule_id}/run")
 def run_schedule(schedule_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Run one of the caller's enabled schedules now.
+
+    Charges one export unit when a report is produced.
+    """
     with _LOCK:
         schedule = _owned_schedule(schedule_id, user_id)
         if schedule is None or not schedule["enabled"]:

@@ -83,17 +83,32 @@ class TestQuotaWiredAfterAuth:
     def test_resource_quota_is_metered_per_authenticated_user(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Retained export protection remains account-scoped after audio ownership moves."""
-        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "exports", 2)
+        """Request-counted resource protection stays account-scoped.
+
+        Sessions are the remaining request-counted resource; exports moved to durable units
+        charged only on successful deliverable exports.
+        """
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "sessions", 2)
         client = TestClient(create_app())
-        path = "/api/v1/reporting/zzz-nonexistent"
+        path = "/api/v1/sessions/zzz-nonexistent"
         alice = _bearer("alice")
         assert client.get(path, headers=alice).status_code == 404
         assert client.get(path, headers=alice).status_code == 404
         trip = client.get(path, headers=alice)
         assert trip.status_code == 429
-        assert trip.json()["resource"] == "exports"
+        assert trip.json()["resource"] == "sessions"
         assert client.get(path, headers=_bearer("bob")).status_code == 404
+
+    def test_reporting_and_personal_data_exports_are_not_request_counted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Reporting reads and the personal-data export path never trip a request counter."""
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "exports", 1)
+        client = TestClient(create_app())
+        alice = _bearer("alice")
+        for path in ("/api/v1/reporting/zzz-nonexistent", "/api/v1/data/export/zzz"):
+            statuses = {client.get(path, headers=alice).status_code for _ in range(4)}
+            assert 429 not in statuses
 
     def test_enterprise_tier_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Free tier is capped at 1, but the enterprise user must not be limited —
