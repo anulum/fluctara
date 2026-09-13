@@ -72,6 +72,10 @@ recoverable through the authenticated operation API.
 | GET    | `/soundscape-library/{source_id}/versions/{source_version}` | authenticated                                  | Resolve one exact version without silently following supersession.                                                                                                                                      |
 | POST   | `/soundscape-library/build`                                 | `SoundscapeLibraryBuildRequest`; authenticated | Export deterministic mono PCM16, PCM24, and float32 WAV files plus a hash-bound source passport. Structural, provenance, quality, lifecycle, allocation, or carrier-receipt failure returns no package. |
 
+### Queued compatibility renders
+
+The compatibility routes `POST /api/v3/clinical-protocols/gamma`, `/vagus`, `/hrv-coherence` and `/tinnitus` are queued generators under the same admission and recovery contract as the routes above: they require an Idempotency-Key, reserve one `audio_generations` unit, answer 200 with the WAV, 202 while rendering, 409 for a reused key with changed parameters, 428 without a key and 429 at capacity, and their operations appear in `GET /api/v1/audio/operations`. Every render is 44.1 kHz stereo 16-bit PCM; its exact size, 44 bytes plus four bytes per frame, is checked against the storage budget before rendering. The worker renders and seals the file one block at a time, so its memory does not grow with the requested duration (at most 60 minutes). The catalogue and GENUS routes of the same family remain plain JSON routes.
+
 ## Request Models
 
 ### Ambient binary chunks

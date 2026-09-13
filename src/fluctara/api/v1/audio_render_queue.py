@@ -46,7 +46,7 @@ logger = get_logger(__name__)
 RENDER_REQUEST_SCHEMA = "audio-render.v1"
 #: Modules whose import registers queued generator routes; a worker process resolves
 #: stored requests only against generators these modules define.
-RENDER_ROUTE_MODULES = ("fluctara.api.v1.audio",)
+RENDER_ROUTE_MODULES = ("fluctara.api.v1.audio", "fluctara.api.v1.clinicalprotocolscompat")
 _IDLE_EXIT_SECONDS = 5.0
 _open_lock = Lock()
 _routes_lock = Lock()

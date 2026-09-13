@@ -18,10 +18,11 @@ from fastapi.testclient import TestClient
 _SAMPLE_RATE = 44_100
 
 
-def _assert_streamed_wav(response: Any, filename: str, minutes: int) -> None:
-    """Check headers, declared length and RIFF format of a streamed WAV response."""
-    assert response.status_code == 200
+def _assert_queued_wav(response: Any, filename: str, minutes: int) -> None:
+    """Check headers, declared length and RIFF format of a queued WAV response."""
+    assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "audio/wav"
+    assert response.headers["x-fluctara-operation-id"]
     assert f"filename={filename}" in response.headers["content-disposition"]
     expected = 44 + minutes * 60 * _SAMPLE_RATE * 4
     assert int(response.headers["content-length"]) == expected
@@ -42,52 +43,82 @@ def test_clinical_protocol_status_lists_the_catalogue(client: TestClient) -> Non
     assert "gamma_40hz" in status_data["status"]["protocols"]
 
 
-def test_gamma_route_streams_a_full_length_stereo_wav(client: TestClient) -> None:
-    """The shortest admitted gamma request streams five minutes at 44.1 kHz."""
-    gamma = client.post(
+def test_gamma_route_renders_through_the_queue(render_client: TestClient) -> None:
+    """The shortest admitted gamma request is queued, rendered and returned in full."""
+    gamma = render_client.post(
         "/api/v3/clinical-protocols/gamma",
-        json={
-            "duration_minutes": 5,
-            "frequency": 40.0,
-            "modulation_type": "continuous",
-            "include_visual_cue": False,
-        },
+        json={"duration_minutes": 5, "frequency": 40.0, "modulation_type": "continuous"},
+        headers={"Idempotency-Key": "clinical-gamma"},
     )
-    _assert_streamed_wav(gamma, "gamma_40.0hz_5.0min.wav", 5)
+    _assert_queued_wav(gamma, "gamma_40.0hz_5.0min.wav", 5)
 
 
-def test_vagus_route_streams_a_full_length_wav(client: TestClient) -> None:
-    """The shortest admitted vagus request streams five minutes at 44.1 kHz."""
-    vagus = client.post(
+def test_vagus_route_renders_through_the_queue(render_client: TestClient) -> None:
+    """The shortest admitted vagus request is queued, rendered and returned in full."""
+    vagus = render_client.post(
         "/api/v3/clinical-protocols/vagus",
         json={"duration_minutes": 5, "protocol": "anti_stress", "intensity": "moderate"},
+        headers={"Idempotency-Key": "clinical-vagus"},
     )
-    _assert_streamed_wav(vagus, "vagus_anti_stress_5.0min.wav", 5)
+    _assert_queued_wav(vagus, "vagus_anti_stress_5.0min.wav", 5)
 
 
-def test_hrv_coherence_route_streams_a_full_length_wav(client: TestClient) -> None:
-    """The shortest admitted HRV request streams five minutes at 44.1 kHz."""
-    hrv = client.post(
+def test_hrv_coherence_route_renders_through_the_queue(render_client: TestClient) -> None:
+    """The shortest admitted HRV request is queued, rendered and returned in full."""
+    hrv = render_client.post(
         "/api/v3/clinical-protocols/hrv-coherence",
         json={"duration_minutes": 5, "breathing_rate": 6.0, "target_coherence": 0.8},
+        headers={"Idempotency-Key": "clinical-hrv"},
     )
-    _assert_streamed_wav(hrv, "hrv_coherence_6.0bpm_5.0min.wav", 5)
+    _assert_queued_wav(hrv, "hrv_coherence_6.0bpm_5.0min.wav", 5)
 
 
-def test_tinnitus_route_streams_a_full_length_wav(client: TestClient) -> None:
-    """The shortest admitted tinnitus request streams ten minutes at 44.1 kHz."""
-    tinnitus = client.post(
+def test_tinnitus_route_renders_through_the_queue(render_client: TestClient) -> None:
+    """The shortest admitted tinnitus request is queued, rendered and returned in full."""
+    tinnitus = render_client.post(
         "/api/v3/clinical-protocols/tinnitus",
         json={"duration_minutes": 10, "tinnitus_frequency": 6000, "protocol_type": "masking"},
+        headers={"Idempotency-Key": "clinical-tinnitus"},
     )
-    _assert_streamed_wav(tinnitus, "tinnitus_masking_10.0min.wav", 10)
+    _assert_queued_wav(tinnitus, "tinnitus_masking_10.0min.wav", 10)
 
 
-def test_render_route_refuses_a_duration_beyond_its_limit(client: TestClient) -> None:
-    """Request validation stops an over-long render before any audio is produced."""
-    response = client.post(
+def test_render_route_requires_an_idempotency_key(render_client: TestClient) -> None:
+    """Without a stable key nothing is admitted, rendered or charged."""
+    response = render_client.post(
+        "/api/v3/clinical-protocols/vagus",
+        json={"duration_minutes": 5, "protocol": "digestive", "intensity": "gentle"},
+    )
+    assert response.status_code == 428
+    usage = render_client.get("/api/v1/audio/usage").json()
+    assert usage["remaining"] == usage["limit"]
+
+
+def test_render_replay_returns_the_same_result_and_charges_once(
+    render_client: TestClient,
+) -> None:
+    """Repeating a request with its key returns the retained WAV without a second unit."""
+    body = {"duration_minutes": 5, "protocol": "digestive", "intensity": "strong"}
+    headers = {"Idempotency-Key": "clinical-replay"}
+    first = render_client.post("/api/v3/clinical-protocols/vagus", json=body, headers=headers)
+    again = render_client.post("/api/v3/clinical-protocols/vagus", json=body, headers=headers)
+    assert first.status_code == again.status_code == 200
+    assert again.headers["x-fluctara-operation-id"] == first.headers["x-fluctara-operation-id"]
+    assert again.content == first.content
+    usage = render_client.get("/api/v1/audio/usage").json()
+    assert usage["remaining"] == usage["limit"] - 1
+    changed = render_client.post(
+        "/api/v3/clinical-protocols/vagus", json={**body, "intensity": "gentle"}, headers=headers
+    )
+    assert changed.status_code == 409
+
+
+def test_render_route_refuses_a_duration_beyond_its_limit(render_client: TestClient) -> None:
+    """Request validation stops an over-long render before admission."""
+    response = render_client.post(
         "/api/v3/clinical-protocols/gamma",
         json={"duration_minutes": 61, "frequency": 40.0, "modulation_type": "pulsed"},
+        headers={"Idempotency-Key": "clinical-too-long"},
     )
     assert response.status_code == 422
 

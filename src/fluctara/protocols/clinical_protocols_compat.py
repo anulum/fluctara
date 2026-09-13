@@ -323,6 +323,11 @@ class ClinicalProtocolsCompatService:
         self._lock = RLock()
         self._trackers: dict[str, GenusConsistencyTracker] = {}
 
+    @property
+    def sample_rate(self) -> int:
+        """Return the sample rate every audio render of this service uses."""
+        return self._sample_rate
+
     def get_status(self) -> dict[str, Any]:
         """Return the service identity, its components and protocol identifiers."""
         return {

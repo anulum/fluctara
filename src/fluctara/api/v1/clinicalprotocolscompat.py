@@ -5,18 +5,28 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical Protocols Compatibility
-"""Standalone-compatible Phase 36 clinical protocols routes."""
+"""Standalone-compatible Phase 36 clinical protocols routes.
+
+The four audio routes are queued generators: they require an ``Idempotency-Key``, reserve
+one ``audio_generations`` unit through the durable render queue and answer like
+``/api/v1/audio`` generators (200 with the WAV, 202 while rendering, 429 at capacity).
+The worker seals each WAV block by block. The catalogue and GENUS routes are plain JSON.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.audio_accounting import AudioResourceRoute
+from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.protocols.clinical_protocol_audio import frame_count
 from fluctara.protocols.clinical_protocols_compat import (
     ClinicalProtocolsCompatService,
     get_clinical_protocols_compat_service,
@@ -25,7 +35,13 @@ from fluctara.protocols.clinical_protocols_compat import (
 router = APIRouter(prefix="/api/v3/clinical-protocols", tags=["clinical-protocols"])
 
 
-class GammaProtocolRequest(BaseModel):
+class _TimedRender(BaseModel):
+    """Common shape of a render request: every render has a duration in minutes."""
+
+    duration_minutes: float
+
+
+class GammaProtocolRequest(_TimedRender):
     """Parameters of a gamma-stimulation render."""
 
     duration_minutes: float = Field(20, ge=5, le=60)
@@ -34,7 +50,7 @@ class GammaProtocolRequest(BaseModel):
     include_visual_cue: bool = False
 
 
-class VagusStimulationRequest(BaseModel):
+class VagusStimulationRequest(_TimedRender):
     """Parameters of a vagal-stimulation render."""
 
     duration_minutes: float = Field(15, ge=5, le=45)
@@ -45,7 +61,7 @@ class VagusStimulationRequest(BaseModel):
     intensity: str = Field("moderate", pattern="^(gentle|moderate|strong)$")
 
 
-class HRVCoherenceRequest(BaseModel):
+class HRVCoherenceRequest(_TimedRender):
     """Parameters of an HRV-coherence breathing-guide render."""
 
     duration_minutes: float = Field(10, ge=5, le=30)
@@ -53,7 +69,7 @@ class HRVCoherenceRequest(BaseModel):
     target_coherence: float = Field(0.8, ge=0.5, le=1.0)
 
 
-class TinnitusProtocolRequest(BaseModel):
+class TinnitusProtocolRequest(_TimedRender):
     """Parameters of a tinnitus-management render."""
 
     duration_minutes: float = Field(20, ge=10, le=60)
@@ -86,16 +102,24 @@ def _service() -> ClinicalProtocolsCompatService:
     return get_clinical_protocols_compat_service()
 
 
-def _wav_response(stream: PcmWavStream, filename: str) -> StreamingResponse:
-    """Stream a measured WAV block by block with its exact length declared."""
-    return StreamingResponse(
+def _wav_response(stream: PcmWavStream, filename: str) -> RenderedStreamResponse:
+    """Return a measured WAV that a render worker seals block by block."""
+    return RenderedStreamResponse(
         stream.iter_bytes(),
         media_type="audio/wav",
-        headers={
-            "Content-Disposition": f"attachment; filename={filename}",
-            "Content-Length": str(stream.content_length),
-        },
+        content_length=stream.content_length,
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+def _wav_bytes(req: _TimedRender) -> int:
+    """Return the exact WAV size of the requested render at the service sample rate."""
+    return 44 + frame_count(req.duration_minutes, _service().sample_rate) * 4
+
+
+def _queued(path: str, endpoint: Callable[..., RenderedStreamResponse]) -> None:
+    """Register ``endpoint`` as a queued, accounted POST generator at ``path``."""
+    router.add_api_route(path, endpoint, methods=["POST"], route_class_override=AudioResourceRoute)
 
 
 def _bad_request(exc: Exception) -> HTTPException:
@@ -109,64 +133,64 @@ def clinical_protocols_status(user_id: str = Depends(get_current_user_id)) -> di
     return {"available": True, "status": _service().get_status()}
 
 
-@router.post("/gamma")
-def generate_gamma_protocol(
-    request: GammaProtocolRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> StreamingResponse:
+@estimated_output_bytes(_wav_bytes)
+def generate_gamma_protocol(req: GammaProtocolRequest) -> RenderedStreamResponse:
     """Stream a gamma-stimulation WAV."""
     stream = _service().generate_gamma_wav(
-        duration_minutes=request.duration_minutes,
-        frequency=request.frequency,
-        modulation_type=request.modulation_type,
+        duration_minutes=req.duration_minutes,
+        frequency=req.frequency,
+        modulation_type=req.modulation_type,
     )
-    filename = f"gamma_{request.frequency}hz_{request.duration_minutes}min.wav"
+    filename = f"gamma_{req.frequency}hz_{req.duration_minutes}min.wav"
     return _wav_response(stream, filename)
 
 
-@router.post("/vagus")
-def generate_vagus_stimulation(
-    request: VagusStimulationRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> StreamingResponse:
+_queued("/gamma", generate_gamma_protocol)
+
+
+@estimated_output_bytes(_wav_bytes)
+def generate_vagus_stimulation(req: VagusStimulationRequest) -> RenderedStreamResponse:
     """Stream a vagal-stimulation WAV."""
     stream = _service().generate_vagus_wav(
-        duration_minutes=request.duration_minutes,
-        protocol=request.protocol,
-        intensity=request.intensity,
+        duration_minutes=req.duration_minutes,
+        protocol=req.protocol,
+        intensity=req.intensity,
     )
-    filename = f"vagus_{request.protocol}_{request.duration_minutes}min.wav"
+    filename = f"vagus_{req.protocol}_{req.duration_minutes}min.wav"
     return _wav_response(stream, filename)
 
 
-@router.post("/hrv-coherence")
-def generate_hrv_coherence(
-    request: HRVCoherenceRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> StreamingResponse:
+_queued("/vagus", generate_vagus_stimulation)
+
+
+@estimated_output_bytes(_wav_bytes)
+def generate_hrv_coherence(req: HRVCoherenceRequest) -> RenderedStreamResponse:
     """Stream an HRV-coherence breathing-guide WAV."""
     stream = _service().generate_hrv_wav(
-        duration_minutes=request.duration_minutes,
-        breathing_rate=request.breathing_rate,
-        target_coherence=request.target_coherence,
+        duration_minutes=req.duration_minutes,
+        breathing_rate=req.breathing_rate,
+        target_coherence=req.target_coherence,
     )
-    filename = f"hrv_coherence_{request.breathing_rate}bpm_{request.duration_minutes}min.wav"
+    filename = f"hrv_coherence_{req.breathing_rate}bpm_{req.duration_minutes}min.wav"
     return _wav_response(stream, filename)
 
 
-@router.post("/tinnitus")
-def generate_tinnitus_protocol(
-    request: TinnitusProtocolRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> StreamingResponse:
+_queued("/hrv-coherence", generate_hrv_coherence)
+
+
+@estimated_output_bytes(_wav_bytes)
+def generate_tinnitus_protocol(req: TinnitusProtocolRequest) -> RenderedStreamResponse:
     """Stream a tinnitus-management WAV."""
     stream = _service().generate_tinnitus_wav(
-        duration_minutes=request.duration_minutes,
-        tinnitus_frequency=request.tinnitus_frequency,
-        protocol_type=request.protocol_type,
+        duration_minutes=req.duration_minutes,
+        tinnitus_frequency=req.tinnitus_frequency,
+        protocol_type=req.protocol_type,
     )
-    filename = f"tinnitus_{request.protocol_type}_{request.duration_minutes}min.wav"
+    filename = f"tinnitus_{req.protocol_type}_{req.duration_minutes}min.wav"
     return _wav_response(stream, filename)
+
+
+_queued("/tinnitus", generate_tinnitus_protocol)
 
 
 @router.get("/genus/prevention/info")

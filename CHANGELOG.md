@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Clinical-protocol renders use the render queue and audio capacity (2026-09-13)
+
+- `POST /api/v3/clinical-protocols/{gamma,vagus,hrv-coherence,tinnitus}` now require an
+  `Idempotency-Key`, reserve one `audio_generations` unit and answer like the
+  `/api/v1/audio` generators (200, 202, 409, 428, 429). Previously they rendered inside
+  the request handler without any capacity accounting.
+- The render worker seals each WAV block by block; the exact output size is checked
+  against the result storage budget before rendering.
+
 ### Changed — Queued render results are sealed as they are produced (2026-09-13)
 
 - A render worker no longer reads its result back after publishing it. Settlement uses
