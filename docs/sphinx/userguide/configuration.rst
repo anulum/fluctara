@@ -28,7 +28,23 @@ Environment Variables
    * - ``FLUCTARA_BILLING_DB_PATH``
      - ``billing.db`` beside ``FLUCTARA_DB_PATH``
      - Dedicated billing SQLite database path for subscriptions, checkout
-       sessions, invoices, granted-access entitlements, and webhook ledgers.
+       sessions, invoices, granted-access entitlements, webhook ledgers, and
+       audio render operations, queued requests and retained results.
+   * - ``FLUCTARA_AUDIO_RENDER_WORKERS``
+     - ``1``
+     - Simultaneous native audio renders per server process, 1–8. Not a memory
+       or CPU limit; see the audio render capacity runbook.
+   * - ``FLUCTARA_AUDIO_RENDER_WAIT_SECONDS``
+     - ``20``
+     - Seconds a render request waits for completion before answering 202 with
+       its queue state, 0–25.
+   * - ``FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS``
+     - ``30``
+     - Seconds shutdown waits for running renders, 0–3600.
+   * - ``FLUCTARA_RESOURCE_STORAGE_BYTES``
+     - ``1073741824``
+     - Shared budget for retained encrypted audio results in the billing
+       database. Results are never deleted automatically.
    * - ``FLUCTARA_RIGHTS_DB_PATH``
      - ``rights.db`` beside ``FLUCTARA_DB_PATH``
      - CTX-RIGHTS jobs, component state, consent decisions, restrictions,

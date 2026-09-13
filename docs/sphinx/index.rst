@@ -154,6 +154,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    operations/observability-reconciliation
    operations/public-reliability-ledger
    operations/disaster-recovery
+   operations/audio-render-capacity
    operations/audio-routing-calibration
 
 .. toctree::
