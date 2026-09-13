@@ -121,8 +121,12 @@ Subscriptions
        using only bounded subscription metadata captured before cancellation:
        in Polar mode the subscription is revoked at once, so the notice is
        ``billing.subscription_ended`` and shares its idempotency key with the
-       provider's own cancellation events; the Stripe and demo stores keep
-       access until the period end and queue ``billing.subscription_cancelled``.
+       provider's own cancellation events; in Stripe mode the route asks Stripe
+       to cancel at the period end, and the provider's
+       ``customer.subscription.updated`` event announces it; demo and legacy rows
+       without a Stripe id keep access until the period end and queue
+       ``billing.subscription_cancelled`` here. A refused Stripe request returns
+       503 and changes nothing.
    * - GET
      - ``/tier``
      - ---
@@ -220,10 +224,29 @@ subscription keeps its own.
 Stripe events
 ~~~~~~~~~~~~~
 
-- ``checkout.session.completed`` — Creates subscription from checkout
-  session metadata (``fluctara_session_id``).
-- ``customer.subscription.deleted`` — Cancels the matching subscription
-  using user ID from metadata.
+Stripe delivers events at least once and in no guaranteed order, and rights in
+Stripe mode come from the local subscription row, so that row follows the
+provider's own sequence. Checkouts are created with ``client_reference_id`` set
+to the local checkout id and with the account, tier, interval and checkout id in
+the metadata of both the session and the subscription it creates.
+
+- ``checkout.session.completed`` — Completes the checkout named by
+  ``client_reference_id`` (or ``metadata.fluctara_session_id``) and binds the
+  Stripe subscription and customer ids. A subscription state recorded before
+  completion applies at once: a subscription Stripe already ended is stored as
+  ended, grants nothing and is announced with ``billing.subscription_ended``;
+  otherwise ``billing.subscription_active`` is queued.
+- ``customer.subscription.created``, ``customer.subscription.updated``,
+  ``customer.subscription.deleted`` — Record the subscription object keyed by its
+  Stripe id and ordered by the event's ``created`` time; an older event, or any
+  non-ended event after the subscription ended, is acknowledged as
+  ``ignored_stale`` and changes nothing. The billing period is read from
+  ``items.data[].current_period_end``. ``active``, ``trialing`` and ``past_due``
+  keep access; ``cancel_at_period_end`` keeps access until the period end and
+  queues ``billing.subscription_cancelled`` (keyed by ``canceled_at``);
+  withdrawing it queues ``billing.subscription_resumed``; deletion or a terminal
+  status (``canceled``, ``incomplete_expired``, ``unpaid``) ends access at
+  ``ended_at`` at once and queues ``billing.subscription_ended``.
 - ``invoice.paid`` — Records the provider event and, when the signed invoice
   payload contains a stored ``metadata.user_id`` and usable invoice ID, queues
   ``billing.invoice_available`` without storing hosted invoice URLs, payment

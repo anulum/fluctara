@@ -25,6 +25,7 @@ from fluctara.billing.polar_webhook import (
     PolarWebhookProcessor,
     verify_polar_event,
 )
+from fluctara.billing.stripe_lifecycle import stripe_id
 from fluctara.billing.subscriptions import BillingProviderError, Subscription, SubscriptionBilling
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
@@ -284,8 +285,11 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
     """Cancel the caller's active subscription.
 
     Polar revokes the subscription at once, so the notice says paid access has ended and
-    shares its idempotency key with the provider's own cancellation events. The local
-    Stripe and demo stores keep access until the period end, so their notice says so.
+    shares its idempotency key with the provider's own cancellation events. A Stripe
+    subscription is scheduled to end at the provider, whose ``customer.subscription.updated``
+    event announces it with the provider's cancellation time, so the route adds no second
+    notice. Demo and legacy rows without a Stripe id keep access until the period end and
+    are announced here.
     """
     engine = _get_engine()
     try:
@@ -301,7 +305,7 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
                 _billing_notification_flow().queue_subscription_ended(
                     user=user, subscription=snapshot, ended_at=datetime.now(UTC).isoformat()
                 )
-            else:
+            elif engine.provider != "stripe" or not snapshot.stripe_subscription_id:
                 _billing_notification_flow().queue_subscription_cancelled(
                     user=user,
                     subscription=snapshot,
@@ -396,12 +400,62 @@ def _handle_stripe_webhook(engine: SubscriptionBilling, raw: bytes, request: Req
     event_type = _string_field(body, "type")
     event_data = _mapping_field(body, "data")
     data = _mapping_field(event_data, "object")
-    result = engine.handle_webhook(event_type, data)
+    created = body.get("created")
+    result = engine.handle_webhook(
+        event_type,
+        data,
+        event_id=_string_field(body, "id"),
+        event_created=created if isinstance(created, int) and not isinstance(created, bool) else 0,
+    )
     if event_type == "invoice.payment_failed" and result.get("ok") is True:
         _queue_payment_failed_notice(data)
     if event_type == "invoice.paid" and result.get("ok") is True:
         _queue_invoice_available_notice(data)
+    if event_type == "checkout.session.completed" and result.get("status") in {"active", "ended"}:
+        # A subscription Stripe ended before its checkout completed is announced as ended.
+        subscription_id = stripe_id(data.get("subscription"))
+        _queue_stripe_lifecycle_notice(engine, subscription_id, str(result["status"]), result)
+    transition = result.get("transition")
+    if isinstance(transition, str):
+        _queue_stripe_lifecycle_notice(
+            engine, str(result["stripe_subscription_id"]), transition, result
+        )
     return result
+
+
+def _queue_stripe_lifecycle_notice(
+    engine: SubscriptionBilling,
+    stripe_subscription_id: str,
+    transition: str,
+    result: dict[str, Any],
+) -> None:
+    """Queue the notice for one Stripe subscription transition once its account is known.
+
+    A state that arrives before its checkout completes has no local subscription or
+    account yet and queues nothing; the completion then stores the provider's state and
+    announces it.
+    """
+    subscription = engine.stripe_subscription(stripe_subscription_id)
+    user = None if subscription is None else get_user_store().get_user(subscription.user_id)
+    if subscription is None or user is None:
+        return
+    flow = _billing_notification_flow()
+    if transition == "active":
+        flow.queue_subscription_active(
+            user=user, subscription=subscription, session_id=stripe_subscription_id
+        )
+    elif transition == "ended":
+        flow.queue_subscription_ended(
+            user=user, subscription=subscription, ended_at=str(result["ended_at"])
+        )
+    elif transition == "scheduled":
+        flow.queue_subscription_cancelled(
+            user=user, subscription=subscription, cancellation_id=str(result["canceled_at"])
+        )
+    else:
+        flow.queue_subscription_resumed(
+            user=user, subscription=subscription, resumed_at=str(result["observed_at"])
+        )
 
 
 # --- Mode ---

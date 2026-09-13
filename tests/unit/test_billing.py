@@ -383,16 +383,30 @@ def test_handle_webhook_checkout_completed() -> None:
     assert result["ok"] is True
 
 
-def test_handle_webhook_subscription_deleted() -> None:
+def test_handle_webhook_subscription_deleted_ends_the_bound_subscription_at_once() -> None:
+    """Deletion is matched by Stripe subscription id and ends access, not at the period end."""
+    from tests.unit.stripe_event_support import subscription_object
+
     engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PRO")
-    engine.complete_checkout(session.session_id)
+    completed = engine.handle_webhook(
+        "checkout.session.completed",
+        {"client_reference_id": session.session_id, "subscription": "sub_ordered"},
+    )
+    assert completed["status"] == "active"
+    assert engine.user_tier("u1") == "PRO"
     result = engine.handle_webhook(
         "customer.subscription.deleted",
-        {"metadata": {"user_id": "u1"}},
+        subscription_object(user_id="u1", status="canceled"),
+        event_id="evt_deleted",
+        event_created=200,
     )
-    assert result["action"] == "subscription_canceled"
-    assert result["ok"] is True
+    assert (result["action"], result["ok"], result["transition"]) == (
+        "subscription_state_applied",
+        True,
+        "ended",
+    )
+    assert engine.user_tier("u1") == "FREE"
 
 
 def test_handle_webhook_unknown_event() -> None:

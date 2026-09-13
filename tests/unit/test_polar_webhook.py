@@ -108,6 +108,7 @@ def _subscription_event(event_type: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize("event_type", ["subscription.active", "subscription.created"])
 def test_active_events_queue_subscription_active_notice(event_type: str) -> None:
+    """Created and active events queue one active notice with the checkout metadata."""
     proc, flow = _processor()
     outcome = proc.process(_subscription_event(event_type))
     assert outcome.action == "subscription_active_notified"
@@ -142,6 +143,7 @@ def test_scheduled_cancellation_keeps_access_until_ends_at_and_names_the_cancell
 
 
 def test_scheduled_cancellation_without_ends_at_falls_back_to_the_period_end() -> None:
+    """Without ``ends_at`` the notice uses the period end and the per-subscription key."""
     proc, flow = _processor()
     outcome = proc.process(_subscription_event("subscription.canceled"))
     assert outcome.action == "subscription_cancelled_notified"
@@ -215,6 +217,7 @@ def test_late_events_after_the_announced_end_report_ignored_after_end(event_type
 
 
 def test_uncanceled_queues_the_resumed_notice_keyed_by_modification() -> None:
+    """A withdrawn cancellation queues the resumed notice keyed by its modification time."""
     proc, flow = _processor()
     event = _subscription_event("subscription.uncanceled")
     event["data"]["modified_at"] = "2026-07-06T09:30:00+00:00"
@@ -227,6 +230,7 @@ def test_uncanceled_queues_the_resumed_notice_keyed_by_modification() -> None:
 
 
 def test_order_paid_queues_invoice_available_notice() -> None:
+    """A paid order queues the invoice notice with the provider amount and currency."""
     proc, flow = _processor()
     event = {
         "type": "order.paid",
@@ -250,6 +254,7 @@ def test_order_paid_queues_invoice_available_notice() -> None:
 
 
 def test_past_due_queues_payment_failed_notice() -> None:
+    """A past-due subscription queues the payment-failure notice keyed by ``past_due_at``."""
     proc, flow = _processor()
     event = {
         "type": "subscription.past_due",
@@ -273,6 +278,7 @@ def test_past_due_queues_payment_failed_notice() -> None:
 
 
 def test_datetime_period_fields_are_normalised_to_iso_strings() -> None:
+    """SDK datetime fields become ISO strings and absent periods become empty."""
     from datetime import UTC, datetime
 
     proc, flow = _processor()
@@ -292,6 +298,7 @@ def test_datetime_period_fields_are_normalised_to_iso_strings() -> None:
 
 
 def test_unknown_event_is_ignored_without_notice() -> None:
+    """Events the processor does not handle queue nothing."""
     proc, flow = _processor()
     outcome = proc.process({"type": "benefit.granted", "data": {"metadata": {"user_id": "user-1"}}})
     assert outcome.action == "ignored"
@@ -299,6 +306,7 @@ def test_unknown_event_is_ignored_without_notice() -> None:
 
 
 def test_user_resolved_from_customer_external_id_fallback() -> None:
+    """Without metadata the account comes from the customer's external id."""
     proc, flow = _processor()
     event = {
         "type": "subscription.active",
@@ -310,6 +318,7 @@ def test_user_resolved_from_customer_external_id_fallback() -> None:
 
 
 def test_event_without_user_reference_is_ignored() -> None:
+    """An event naming no account is acknowledged without a notice."""
     proc, flow = _processor()
     outcome = proc.process({"type": "subscription.active", "data": {"id": "s1", "metadata": {}}})
     assert outcome.action == "ignored_no_user_reference"
@@ -317,6 +326,7 @@ def test_event_without_user_reference_is_ignored() -> None:
 
 
 def test_unknown_user_is_ignored() -> None:
+    """An account that does not exist receives no notice."""
     proc, flow = _processor()
     event = _subscription_event("subscription.active")
     event["data"]["metadata"]["user_id"] = "ghost"
@@ -370,6 +380,7 @@ _TEST_SECRET = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").
 
 
 def test_verify_polar_event_accepts_correctly_signed_payload() -> None:
+    """A body signed with the specification-native secret verifies and parses."""
     payload = b'{"type":"subscription.active","data":{"id":"s1"}}'
     result = verify_polar_event(payload, _sign(_TEST_SECRET, payload), _TEST_SECRET)
     assert result["type"] == "subscription.active"
@@ -377,6 +388,7 @@ def test_verify_polar_event_accepts_correctly_signed_payload() -> None:
 
 
 def test_verify_polar_event_rejects_tampered_payload() -> None:
+    """Changing the body after signing fails verification."""
     headers = _sign(_TEST_SECRET, b'{"type":"subscription.active","data":{"id":"s1"}}')
     tampered = b'{"type":"subscription.active","data":{"id":"HACKED"}}'
     with pytest.raises(PolarWebhookError, match="invalid polar webhook signature"):
@@ -392,17 +404,20 @@ def test_verify_polar_event_accepts_the_legacy_literal_secret_derivation() -> No
 
 
 def test_verify_polar_event_rejects_a_signed_body_that_is_not_json() -> None:
+    """A correctly signed body that is not JSON is refused, not treated as empty."""
     payload = b"not json"
     with pytest.raises(PolarWebhookError):
         verify_polar_event(payload, _sign(_TEST_SECRET, payload), _TEST_SECRET)
 
 
 def test_verify_polar_event_returns_empty_mapping_for_a_signed_non_object() -> None:
+    """A signed JSON value that is not an object yields no event fields."""
     payload = b"[1,2]"
     assert verify_polar_event(payload, _sign(_TEST_SECRET, payload), _TEST_SECRET) == {}
 
 
 def test_verify_polar_event_rejects_wrong_secret() -> None:
+    """A signature from another endpoint's secret fails under both derivations."""
     payload = b'{"type":"order.paid","data":{"id":"o1"}}'
     headers = _sign(_TEST_SECRET, payload)
     other = "whsec_" + base64.b64encode(b"ffffffffffffffffffffffffffffffff").decode()

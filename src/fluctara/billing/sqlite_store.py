@@ -18,7 +18,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-BILLING_SCHEMA_VERSION = 1
+from fluctara.billing.stripe_lifecycle import StripeSubscriptionState
+
+#: 2 adds provider-ordered Stripe subscription state (additive; version 1 files upgrade in place).
+BILLING_SCHEMA_VERSION = 2
 
 
 class SQLiteBillingStore:
@@ -115,11 +118,132 @@ class SQLiteBillingStore:
                     """,
                     invoice,
                 )
+                stripe_subscription_id = subscription.get("stripe_subscription_id")
+                if isinstance(stripe_subscription_id, str) and stripe_subscription_id:
+                    # A provider state that arrived before the checkout completed wins:
+                    # a subscription Stripe already ended must not start active here.
+                    self._apply_stripe_state_to_subscription_locked(stripe_subscription_id)
                 self._conn.commit()
             except sqlite3.Error:
                 self._conn.rollback()
                 raise
         return True
+
+    def get_stripe_subscription_state(
+        self, stripe_subscription_id: str
+    ) -> StripeSubscriptionState | None:
+        """Return the provider state last applied for a Stripe subscription."""
+        row = self._fetch_one(
+            "SELECT * FROM stripe_subscription_state WHERE stripe_subscription_id = ?",
+            (stripe_subscription_id,),
+        )
+        return None if row is None else _stripe_state(row)
+
+    def apply_stripe_subscription_state(
+        self, state: StripeSubscriptionState
+    ) -> tuple[StripeSubscriptionState | None, bool]:
+        """Record a provider observation in order and mirror it onto the local subscription.
+
+        Parameters
+        ----------
+        state : StripeSubscriptionState
+            Observation read from one ``customer.subscription.*`` event.
+
+        Returns
+        -------
+        tuple
+            The state applied before this call (or None) and whether this observation was
+            applied. An older or reviving observation is recorded nowhere and changes nothing.
+        """
+        with self._lock:
+            try:
+                row = self._conn.execute(
+                    "SELECT * FROM stripe_subscription_state WHERE stripe_subscription_id = ?",
+                    (state.stripe_subscription_id,),
+                ).fetchone()
+                previous = None if row is None else _stripe_state(_row_to_dict(row))
+                if not state.supersedes(previous):
+                    self._conn.rollback()
+                    return previous, False
+                user_id = state.user_id or (previous.user_id if previous is not None else "")
+                self._conn.execute(
+                    """
+                    INSERT INTO stripe_subscription_state (
+                        stripe_subscription_id, user_id, status, ended, cancel_at_period_end,
+                        current_period_end, ended_at, canceled_at, event_created, event_id,
+                        updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(stripe_subscription_id) DO UPDATE SET
+                        user_id = excluded.user_id,
+                        status = excluded.status,
+                        ended = excluded.ended,
+                        cancel_at_period_end = excluded.cancel_at_period_end,
+                        current_period_end = CASE
+                            WHEN excluded.current_period_end = ''
+                            THEN stripe_subscription_state.current_period_end
+                            ELSE excluded.current_period_end
+                        END,
+                        ended_at = excluded.ended_at,
+                        canceled_at = excluded.canceled_at,
+                        event_created = excluded.event_created,
+                        event_id = excluded.event_id,
+                        updated_at = excluded.updated_at
+                    """,
+                    (
+                        state.stripe_subscription_id,
+                        user_id,
+                        state.status,
+                        1 if state.ended else 0,
+                        1 if state.cancel_at_period_end else 0,
+                        state.current_period_end,
+                        state.ended_at,
+                        state.canceled_at,
+                        state.event_created,
+                        state.event_id,
+                        datetime.now(UTC).isoformat(),
+                    ),
+                )
+                self._apply_stripe_state_to_subscription_locked(state.stripe_subscription_id)
+                self._conn.commit()
+            except sqlite3.Error:
+                self._conn.rollback()
+                raise
+        return previous, True
+
+    def get_subscription_by_stripe_id(self, stripe_subscription_id: str) -> dict[str, Any] | None:
+        """Return the local subscription bound to a Stripe subscription."""
+        return self._fetch_one(
+            "SELECT * FROM subscriptions WHERE stripe_subscription_id = ?",
+            (stripe_subscription_id,),
+        )
+
+    def _apply_stripe_state_to_subscription_locked(self, stripe_subscription_id: str) -> None:
+        """Mirror the applied provider state onto the bound local subscription row, if any."""
+        row = self._conn.execute(
+            "SELECT * FROM stripe_subscription_state WHERE stripe_subscription_id = ?",
+            (stripe_subscription_id,),
+        ).fetchone()
+        if row is None:
+            return
+        state = _stripe_state(_row_to_dict(row))
+        self._conn.execute(
+            """
+            UPDATE subscriptions
+            SET status = ?,
+                current_period_end = CASE WHEN ? = '' THEN current_period_end ELSE ? END,
+                canceled_at = CASE WHEN ? = '' THEN canceled_at ELSE ? END
+            WHERE stripe_subscription_id = ?
+            """,
+            (
+                state.local_status,
+                state.access_until,
+                state.access_until,
+                state.canceled_at,
+                state.canceled_at,
+                stripe_subscription_id,
+            ),
+        )
 
     def get_checkout_session(self, session_id: str) -> dict[str, Any] | None:
         """Return a checkout session by ID."""
@@ -141,7 +265,11 @@ class SQLiteBillingStore:
         )
 
     def cancel_latest_subscription_for_user(self, user_id: str, canceled_at: str) -> bool:
-        """Cancel the newest non-canceled subscription for a user."""
+        """Schedule cancellation of the newest active subscription for a user.
+
+        Only an ``active`` row is scheduled: an ended or inactive subscription must never
+        become ``canceled``, which would grant access again until its period end.
+        """
         with self._lock:
             cursor = self._conn.execute(
                 """
@@ -150,7 +278,7 @@ class SQLiteBillingStore:
                 WHERE subscription_id = (
                     SELECT subscription_id
                     FROM subscriptions
-                    WHERE user_id = ? AND status != 'canceled'
+                    WHERE user_id = ? AND status = 'active'
                     ORDER BY created_at DESC, subscription_id DESC
                     LIMIT 1
                 )
@@ -292,6 +420,23 @@ class SQLiteBillingStore:
                     created_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS stripe_subscription_state (
+                    stripe_subscription_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    ended INTEGER NOT NULL CHECK (ended IN (0, 1)),
+                    cancel_at_period_end INTEGER NOT NULL CHECK (cancel_at_period_end IN (0, 1)),
+                    current_period_end TEXT NOT NULL,
+                    ended_at TEXT NOT NULL,
+                    canceled_at TEXT NOT NULL,
+                    event_created INTEGER NOT NULL,
+                    event_id TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_subscriptions_stripe_subscription
+                    ON subscriptions(stripe_subscription_id);
+
                 CREATE TABLE IF NOT EXISTS webhook_events (
                     event_key TEXT PRIMARY KEY,
                     provider TEXT NOT NULL,
@@ -350,3 +495,19 @@ def _webhook_event_key(provider: str, event_type: str, payload: Mapping[str, obj
     body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(body.encode()).hexdigest()
     return f"{provider}:{event_type}:{digest}"
+
+
+def _stripe_state(row: Mapping[str, Any]) -> StripeSubscriptionState:
+    """Rebuild an applied provider state from its row."""
+    return StripeSubscriptionState(
+        stripe_subscription_id=str(row["stripe_subscription_id"]),
+        user_id=str(row["user_id"]),
+        status=str(row["status"]),
+        ended=bool(row["ended"]),
+        cancel_at_period_end=bool(row["cancel_at_period_end"]),
+        current_period_end=str(row["current_period_end"]),
+        ended_at=str(row["ended_at"]),
+        canceled_at=str(row["canceled_at"]),
+        event_created=int(row["event_created"]),
+        event_id=str(row["event_id"]),
+    )

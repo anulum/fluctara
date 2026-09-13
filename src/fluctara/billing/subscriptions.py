@@ -47,6 +47,12 @@ from fluctara.billing.provider_contracts import (
     SubscriptionStatus,
 )
 from fluctara.billing.sqlite_store import SQLiteBillingStore
+from fluctara.billing.stripe_lifecycle import (
+    SUBSCRIPTION_EVENTS,
+    iso_timestamp,
+    state_from_event,
+    stripe_id,
+)
 from fluctara.billing.stripe_provider import StripeProvider
 from fluctara.config import billing_db_path, is_production
 from fluctara.platform.membership import PRICING, PRICING_CURRENCY, Tier
@@ -291,6 +297,7 @@ class SubscriptionBilling:
                 tier=parsed,
                 interval=interval,
                 amount_minor=amount,
+                local_session_id=sid,
                 success_url=success_url,
                 cancel_url=cancel_url,
             )
@@ -311,7 +318,14 @@ class SubscriptionBilling:
         self._store.upsert_checkout_session(asdict(session))
         return session
 
-    def complete_checkout(self, session_id: str, owner: str | None = None) -> Subscription | None:
+    def complete_checkout(
+        self,
+        session_id: str,
+        owner: str | None = None,
+        *,
+        stripe_subscription_id: str | None = None,
+        stripe_customer_id: str | None = None,
+    ) -> Subscription | None:
         """Complete a pending checkout once, preserving its quoted currency.
 
         Parameters
@@ -320,12 +334,16 @@ class SubscriptionBilling:
             Persisted checkout identifier.
         owner : str or None
             Required account owner for customer calls; None for internal calls.
+        stripe_subscription_id, stripe_customer_id : str or None
+            Provider ids from a verified Stripe ``checkout.session.completed`` event. When a
+            provider state for the subscription was recorded earlier, it applies at once, so
+            a subscription Stripe already ended does not start active.
 
         Returns
         -------
         Subscription or None
-            Activated subscription, or None when missing, already completed or
-            not owned by the requested account. Invoice creation is atomic.
+            Subscription as stored after completion, or None when missing, already
+            completed or not owned by the requested account. Invoice creation is atomic.
 
         Raises
         ------
@@ -360,6 +378,8 @@ class SubscriptionBilling:
             interval=cs.interval,
             current_period_start=now.isoformat(),
             current_period_end=(now + delta).isoformat(),
+            stripe_subscription_id=stripe_subscription_id or None,
+            stripe_customer_id=stripe_customer_id or None,
             created_at=now.isoformat(),
         )
 
@@ -375,7 +395,12 @@ class SubscriptionBilling:
         )
         if not self._store.complete_checkout(session_id, asdict(sub), asdict(inv)):
             return None
-
+        if sub.stripe_subscription_id:
+            stored = self._store.get_subscription_by_stripe_id(sub.stripe_subscription_id)
+            # Invariant: complete_checkout has just committed this row, and no billing code
+            # deletes subscription rows, so the bound row is always found.
+            if stored is not None:  # pragma: no branch - the committed row cannot be absent
+                return _subscription_from_record(stored)
         return sub
 
     def get_subscription(self, user_id: str) -> dict[str, Any] | None:
@@ -394,12 +419,29 @@ class SubscriptionBilling:
             return self.get_access_grant(user_id)
         return sub
 
+    def stripe_subscription(self, stripe_subscription_id: str) -> Subscription | None:
+        """Return the local subscription bound to a Stripe subscription, if any."""
+        record = self._store.get_subscription_by_stripe_id(stripe_subscription_id)
+        return None if record is None else _subscription_from_record(record)
+
     def cancel_subscription(self, user_id: str) -> bool:
+        """Cancel the account's subscription at the active provider.
+
+        Polar revokes at once. Stripe schedules the end at the period end before the local
+        row is marked, so a refused provider call leaves both unchanged. Demo and legacy
+        rows without a Stripe id are scheduled locally.
+        """
         if self.provider == "polar":
             sub = self._polar().customer_subscription(user_id)
             if not sub or not sub.get("subscription_id"):
                 return False
             return self._polar().revoke_subscription(cast(str, sub["subscription_id"]))
+        latest = self._store.get_latest_subscription_for_user(user_id)
+        if latest is None or latest.get("status") != "active":
+            return False
+        stripe_subscription_id = latest.get("stripe_subscription_id")
+        if self.provider == "stripe" and isinstance(stripe_subscription_id, str):
+            self._stripe().schedule_cancellation(stripe_subscription_id)
         return self._store.cancel_latest_subscription_for_user(
             user_id,
             datetime.now(UTC).isoformat(),
@@ -461,19 +503,69 @@ class SubscriptionBilling:
             "metadata": {"email": email, "reason": grant.reason},
         }
 
-    def handle_webhook(self, event_type: str, data: dict[str, Any]) -> dict[str, Any]:
-        """Process Stripe webhook events. Returns action taken."""
+    def handle_webhook(
+        self,
+        event_type: str,
+        data: dict[str, Any],
+        *,
+        event_id: str = "",
+        event_created: int = 0,
+    ) -> dict[str, Any]:
+        """Process a verified Stripe event in provider order and return the action taken.
+
+        Parameters
+        ----------
+        event_type : str
+            Stripe event type.
+        data : dict
+            The event's ``data.object``.
+        event_id : str
+            Stripe event id (``evt_…``), kept with the applied state.
+        event_created : int
+            The event's ``created`` Unix time; subscription states older than the one
+            already applied are ignored.
+
+        Returns
+        -------
+        dict
+            ``action`` and ``ok``; subscription events also report ``transition`` —
+            ``ended``, ``scheduled``, ``resumed`` or None — the Stripe subscription id, and the
+            cancellation, end and observation times that key their notices.
+        """
         if event_type == "checkout.session.completed":
-            session_id = data.get("metadata", {}).get("fluctara_session_id", "")
-            sub = self.complete_checkout(session_id)
-            result = {"action": "subscription_created", "ok": sub is not None}
+            metadata = data.get("metadata")
+            fallback = metadata.get("fluctara_session_id", "") if isinstance(metadata, dict) else ""
+            session_id = data.get("client_reference_id") or fallback
+            sub = self.complete_checkout(
+                str(session_id),
+                stripe_subscription_id=stripe_id(data.get("subscription")) or None,
+                stripe_customer_id=stripe_id(data.get("customer")) or None,
+            )
+            result: dict[str, Any] = {"action": "subscription_created", "ok": sub is not None}
+            if sub is not None:
+                result["status"] = sub.status
+                if sub.status == "ended":
+                    result["ended_at"] = sub.current_period_end
             self._record_webhook(event_type, data, result)
             return result
 
-        if event_type == "customer.subscription.deleted":
-            user_id = data.get("metadata", {}).get("user_id", "")
-            ok = self.cancel_subscription(user_id)
-            result = {"action": "subscription_canceled", "ok": ok}
+        if event_type in SUBSCRIPTION_EVENTS:
+            state = state_from_event(
+                event_type, data, event_id=event_id, event_created=event_created
+            )
+            if state is None:
+                result = {"action": "ignored_no_subscription", "ok": False}
+            else:
+                previous, applied = self._store.apply_stripe_subscription_state(state)
+                result = {
+                    "action": "subscription_state_applied" if applied else "ignored_stale",
+                    "ok": True,
+                    "stripe_subscription_id": state.stripe_subscription_id,
+                    "transition": state.transition_from(previous) if applied else None,
+                    "canceled_at": state.canceled_at,
+                    "ended_at": state.ended_at,
+                    "observed_at": iso_timestamp(event_created),
+                }
             self._record_webhook(event_type, data, result)
             return result
 
@@ -504,6 +596,23 @@ class SubscriptionBilling:
             action=str(result["action"]),
             ok=bool(result.get("ok", True)),
         )
+
+
+def _subscription_from_record(record: dict[str, Any]) -> Subscription:
+    """Rebuild a subscription from its stored row."""
+    return Subscription(
+        subscription_id=str(record["subscription_id"]),
+        user_id=str(record["user_id"]),
+        tier=str(record["tier"]),
+        status=str(record["status"]),
+        interval=str(record["interval"]),
+        current_period_start=str(record["current_period_start"]),
+        current_period_end=str(record["current_period_end"]),
+        stripe_subscription_id=record.get("stripe_subscription_id"),
+        stripe_customer_id=record.get("stripe_customer_id"),
+        created_at=str(record["created_at"]),
+        canceled_at=record.get("canceled_at"),
+    )
 
 
 def _checkout_session_from_record(record: dict[str, Any]) -> CheckoutSession:
