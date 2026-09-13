@@ -524,7 +524,7 @@ def test_protocols_route_import_defers_protocol_engine() -> None:
     script = (
         "import sys, json; "
         "targets = ["
-        "'fluctara.protocols.generator', "
+        "'fluctara.protocols.protocol_generator_audio', "
         "'fluctara.protocols.orm_sessions'"
         "]; "
         "import fluctara.api.v1.protocols as mod; "
@@ -542,10 +542,10 @@ def test_protocols_route_import_defers_protocol_engine() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
     assert loaded["before"] == {
-        "fluctara.protocols.generator": False,
+        "fluctara.protocols.protocol_generator_audio": False,
         "fluctara.protocols.orm_sessions": False,
     }
-    assert loaded["after"]["fluctara.protocols.generator"] is True
+    assert loaded["after"]["fluctara.protocols.protocol_generator_audio"] is True
 
 
 def test_chakra_route_import_defers_atlas_engine() -> None:

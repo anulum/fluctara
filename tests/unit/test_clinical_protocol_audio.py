@@ -218,6 +218,20 @@ def test_vagus_anti_inflammatory_pulses_a_10_hz_tone_every_other_second() -> Non
     assert np.max(np.abs(samples[int(3.1 * _RATE) : int(3.9 * _RATE), 0])) == 0.0
 
 
+def test_vagus_anti_inflammatory_rhythm_modulates_an_audible_carrier() -> None:
+    """The 10 Hz rhythm is carried by 500 Hz sound, not played as an inaudible 10 Hz tone."""
+    samples = _samples(
+        render_vagus(
+            duration_minutes=0.1,
+            protocol="anti_inflammatory",
+            intensity="moderate",
+            sample_rate=_RATE,
+        )
+    )[:, 0]
+    assert _dominant_hz(samples, _RATE) == pytest.approx(500.0, abs=15.0)
+    assert _band_power(samples, _RATE, 0.0, 20.0) < 1e-3 * _band_power(samples, _RATE, 480.0, 520.0)
+
+
 def test_vagus_digestive_and_sleep_preparation_use_their_carriers() -> None:
     """Digestive centres on 240 Hz and sleep preparation on 180 Hz."""
     digestive = _samples(

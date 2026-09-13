@@ -12,9 +12,9 @@ inhibition), individual alpha frequency (IAF) personalisation,
 theta-gamma coupling, autonomic nervous system (ANS) protocol selection,
 and breath pacing.
 
-Audio generation delegates to the NumPy-based ``ClinicalProtocolGenerator``;
-session lifecycle management uses the ORM-backed
-``ORMProtocolSessionStore``.
+The four ``/…/generate`` routes return WAV audio through the durable render
+queue (see `Generated audio`_); session lifecycle management uses the
+ORM-backed ``ORMProtocolSessionStore``.
 
 For the underlying clinical evidence and protocol design rationale, see
 :doc:`../theory/clinical-protocols`.
@@ -33,25 +33,23 @@ Endpoints
    * - POST
      - ``/gamma/generate``
      - ``GammaRequest``
-     - Generate a gamma-band (40 Hz) entrainment audio stimulus with
-       configurable carrier frequency, modulation depth, and optional
-       binaural beat component.
+     - Queued. WAV of a carrier amplitude-modulated at 40 Hz, stereo with a
+       40 Hz binaural beat unless ``include_binaural`` is false.
    * - POST
      - ``/vagus/generate``
      - ``VagusRequest``
-     - Generate a vagus nerve stimulation audio using SSP-inspired
-       filtering and configurable intensity.
+     - Queued. Mono WAV of a 500 Hz carrier modulated by the mode's rhythm,
+       peaking at ``intensity``.
    * - POST
      - ``/hrv/generate``
      - ``HRVRequest``
-     - Generate an HRV biofeedback breathing guide at the specified
-       breathing rate (default 6.0 breaths/min for cardiac coherence).
+     - Queued. Mono WAV breathing pacer gliding 300–400 Hz once per breath at
+       ``breathing_rate`` breaths/min.
    * - POST
      - ``/tinnitus/generate``
      - ``TinnitusRequest``
-     - Generate tinnitus therapy audio. Supports ``notched_music``,
-       ``residual_inhibition``, and ``neuromodulation`` protocols with
-       configurable tinnitus frequency and notch width.
+     - Queued. Mono WAV of notched pink noise, pink masking noise,
+       residual-inhibition bursts or brown noise.
    * - GET
      - ``/info/{protocol_type}``
      - —
@@ -167,7 +165,54 @@ Request Models
    }
 
 Supported ``protocol`` values: ``notched_music``,
-``residual_inhibition``, ``neuromodulation``.
+``residual_inhibition``, ``masking``, ``neuromodulation``.
+
+Generated audio
+~~~~~~~~~~~~~~~
+
+The four generate routes are queued generators under the admission and
+recovery contract of the audio API (:doc:`audio`): an Idempotency-Key is
+required, each new render reserves one ``audio_generations`` unit, and the
+answer is 200 with the WAV, 202 while rendering, 409 for a reused key with
+changed parameters, 428 without a key or 429 at capacity. Every render is
+44.1 kHz 16-bit PCM, faded linearly over up to 30 s at each end (half the
+render when it is shorter) and rendered block by block. ``duration_s`` is
+greater than 0 and at most 3600.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 34 54
+
+   * - Route
+     - Parameters and bounds
+     - Signal
+   * - ``gamma``
+     - ``carrier_frequency`` 20–16 000 Hz, ``modulation_depth`` 0–1,
+       ``include_binaural``
+     - ``carrier · ½(1 + depth · sin 2π·40t)``; binaural adds the carrier left
+       and a tone 40 Hz higher right at 0.3 each. Both ears share one scale,
+       peak 0.8.
+   * - ``vagus``
+     - ``mode``, ``intensity`` above 0 and at most 1 (output peak)
+     - 500 Hz carrier modulated by: ``ssp_inspired`` 0.1 Hz swell,
+       ``low_frequency`` 1 Hz, ``anti_stress`` a rhythm gliding 25 ± 1.5 Hz
+       every 10 s, ``anti_inflammatory`` 10 Hz sounding one second in two.
+       Sub-audio rhythms modulate an audible carrier because tones at those
+       frequencies are inaudible.
+   * - ``hrv``
+     - ``breathing_rate`` 3–12 breaths/min
+     - Tone gliding from 300 Hz up to 400 Hz and back once per breath, peak 0.3.
+   * - ``tinnitus``
+     - ``protocol``, ``tinnitus_frequency`` 250–16 000 Hz, ``notch_width``
+       50–2000 Hz
+     - ``notched_music``: pink noise with ``tinnitus_frequency ± notch_width/2``
+       removed, peak 0.6. ``masking``: pink noise, ``residual_inhibition``:
+       pink noise for the first 10 s of every 30 s, ``neuromodulation``: brown
+       noise (1/f amplitude above 20 Hz); these peak at 0.3.
+
+These routes produce sound; they make no clinical-outcome claim. Their
+signals follow the CCW Phase 36 engine the routes were migrated from, which
+the migration had reduced to returning peak statistics without audio.
 
 **IAFEstimateRequest:**
 

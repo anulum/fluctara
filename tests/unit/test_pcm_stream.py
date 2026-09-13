@@ -84,6 +84,24 @@ def test_each_channel_is_normalised_to_the_peak_independently() -> None:
     assert int(np.max(np.abs(samples[:, 1]))) == expected
 
 
+def test_linked_normalisation_keeps_the_level_difference_between_channels() -> None:
+    """With ``linked`` the loudest channel reaches the peak and the other keeps its ratio."""
+    loud = np.linspace(-4.0, 4.0, 200)
+    quiet = np.linspace(-1.0, 1.0, 200)
+    stream = PcmWavStream.measure(
+        sample_rate=8000,
+        frame_count=200,
+        channels=2,
+        peak=0.8,
+        blocks=_factory([np.stack((loud, quiet))]),
+        linked=True,
+    )
+    assert stream.scales == (0.2, 0.2)
+    samples = np.frombuffer(_encode(stream)[44:], dtype="<i2").reshape(-1, 2)
+    assert int(np.max(np.abs(samples[:, 0]))) == int(np.float32(0.8) * 32767)
+    assert int(np.max(np.abs(samples[:, 1]))) == int(np.float32(0.2) * 32767)
+
+
 def test_silent_channel_stays_silent() -> None:
     """A channel without signal is not divided by zero and is written as silence."""
     stream = _measure([np.zeros((1, 64))], channels=1, frames=64)

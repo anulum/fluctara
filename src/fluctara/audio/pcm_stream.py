@@ -16,8 +16,10 @@ reported as an error instead of a truncated file.
 
 The sample format matches :func:`fluctara.audio.synthesizer.stereo_to_wav_bytes`: each
 channel is scaled so its largest absolute sample equals ``peak`` (a silent channel is
-left silent), converted to 32-bit float, multiplied by 32 767, clipped and truncated to
-signed 16-bit. Mono input is written as two identical channels.
+left silent), or with ``linked=True`` every channel shares the scale of the loudest one
+so interaural level differences survive. Samples are converted to 32-bit float,
+multiplied by 32 767, clipped and truncated to signed 16-bit. Mono input is written as
+two identical channels.
 """
 
 from __future__ import annotations
@@ -65,6 +67,7 @@ class PcmWavStream:
         channels: int,
         peak: float,
         blocks: BlockFactory,
+        linked: bool = False,
     ) -> PcmWavStream:
         """Validate the declaration, read the signal once and return the encodable stream.
 
@@ -87,6 +90,9 @@ class PcmWavStream:
             np.maximum(maxima, np.max(np.abs(block), axis=1), out=maxima)
         if not np.all(np.isfinite(maxima)):
             raise RendererContractError("renderer produced a non-finite sample")
+        if linked:
+            loudest = float(np.max(maxima))
+            maxima = np.full(channels, loudest, dtype=np.float64)
         scales = tuple(peak / value if value > 0.0 else 1.0 for value in maxima.tolist())
         return cls(sample_rate, frame_count, channels, peak, scales, blocks)
 

@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Protocol generate routes return audio (2026-09-13)
+
+- `POST /api/v1/protocols/{gamma,vagus,hrv,tinnitus}/generate` never returned audio:
+  since the migration from the CCW Phase 36 engine they synthesised a whole signal only
+  to return peak statistics as JSON, the tinnitus route discarded its render, and
+  `duration_s` had no upper bound. They now return 44.1 kHz WAV renders through the
+  render queue with `audio_generations` accounting and an `Idempotency-Key`, rendered
+  block by block. **Breaking:** the JSON statistics response is gone.
+- Every parameter has explicit bounds (`duration_s` ≤ 3600 s, carrier 20–16 000 Hz,
+  intensity ≤ 1, breathing 3–12/min, tinnitus 250–16 000 Hz, notch 50–2000 Hz) and the
+  vagus `mode` and tinnitus `protocol` are closed lists (`masking` is now documented).
+- Vagal rhythms below the audible band (1, 10 and 25 Hz) modulate a 500 Hz carrier
+  instead of being played as inaudible tones; the clinical-protocol `anti_inflammatory`
+  render is corrected the same way.
+- Stereo renders may share one normalisation scale across channels
+  (`PcmWavStream.measure(linked=True)`), used by binaural gamma so both ears keep their
+  balance.
+
 ### Changed — Clinical-protocol renders use the render queue and audio capacity (2026-09-13)
 
 - `POST /api/v3/clinical-protocols/{gamma,vagus,hrv-coherence,tinnitus}` now require an

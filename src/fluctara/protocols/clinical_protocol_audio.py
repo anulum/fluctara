@@ -23,12 +23,22 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.pcm_stream import BLOCK_FRAMES, BlockFactory, PcmWavStream
+from fluctara.audio.block_render import (
+    block_ranges,
+    fade_gain,
+    faded,
+    faded_closed_form,
+    sample_times,
+    shaped_noise,
+    shaping_bins,
+)
+from fluctara.audio.block_render import frame_count as _frames_for_seconds
+from fluctara.audio.pcm_stream import PcmWavStream
 
 GAMMA_MODULATIONS = ("continuous", "pulsed", "alternating")
 VAGUS_PROTOCOLS = ("anti_stress", "anti_inflammatory", "digestive", "sleep_prep")
@@ -39,21 +49,17 @@ TINNITUS_PROTOCOLS = ("notched", "masking", "residual_inhibition", "neuromodulat
 NOTCH_HALF_WIDTH_HZ = 250.0
 
 _GAMMA_CARRIER_HZ = 250.0
+_VAGAL_CARRIER_HZ = 500.0
 _FADE_SECONDS = 0.5
-_NOTCH_FRAME = 8192
 _BURST_SECONDS = 10
 _CYCLE_SECONDS = 30
-
-_BlockRenderer = Callable[[int, int], npt.NDArray[np.float64]]
 
 
 def frame_count(duration_minutes: float, sample_rate: int) -> int:
     """Return the number of frames rendered for ``duration_minutes`` (at least one)."""
     if not (math.isfinite(duration_minutes) and duration_minutes > 0.0):
         raise ValueError("duration_minutes must be a positive finite number")
-    if sample_rate <= 0:
-        raise ValueError("sample_rate must be positive")
-    return max(1, int(sample_rate * (duration_minutes * 60.0)))
+    return _frames_for_seconds(duration_minutes * 60.0, sample_rate)
 
 
 def _seed(*parts: object) -> int:
@@ -62,41 +68,9 @@ def _seed(*parts: object) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
-def _time(start: int, stop: int, sample_rate: int) -> npt.NDArray[np.float64]:
-    """Return the float64 times in seconds of samples ``start`` to ``stop``."""
-    return np.arange(start, stop, dtype=np.float64) / sample_rate
-
-
-def _fade_gain(start: int, stop: int, frames: int, sample_rate: int) -> npt.NDArray[np.float64]:
-    """Return the linear fade-in and fade-out gain for samples ``start`` to ``stop``."""
-    gain = np.ones(stop - start, dtype=np.float64)
-    ramp = min(frames // 2, int(sample_rate * _FADE_SECONDS))
-    if ramp <= 0:
-        return gain
-    denominator = float(ramp - 1) if ramp > 1 else 1.0
-    index = np.arange(start, stop, dtype=np.float64)
-    head = index < ramp
-    gain[head] = index[head] / denominator
-    tail = index >= frames - ramp
-    gain[tail] = (frames - 1 - index[tail]) / denominator
-    return gain
-
-
-def _block_ranges(frames: int, size: int = BLOCK_FRAMES) -> Iterator[tuple[int, int]]:
-    """Yield consecutive ``(start, stop)`` sample ranges of at most ``size`` frames."""
-    for start in range(0, frames, size):
-        yield start, min(start + size, frames)
-
-
-def _closed_form(render: _BlockRenderer, frames: int, sample_rate: int) -> BlockFactory:
-    """Build a block factory from a stateless renderer of sample ranges, with fades."""
-
-    def blocks() -> Iterator[npt.NDArray[np.float64]]:
-        """Yield faded blocks rendered independently from their sample ranges."""
-        for start, stop in _block_ranges(frames):
-            yield render(start, stop) * _fade_gain(start, stop, frames, sample_rate)
-
-    return blocks
+def _fade_samples(sample_rate: int) -> int:
+    """Return the length in samples of the 0.5 s fade at each end of a render."""
+    return int(sample_rate * _FADE_SECONDS)
 
 
 def render_gamma(
@@ -112,7 +86,7 @@ def render_gamma(
 
     def render(start: int, stop: int) -> npt.NDArray[np.float64]:
         """Return the left and right gamma channels for one sample range."""
-        t = _time(start, stop, sample_rate)
+        t = sample_times(start, stop, sample_rate)
         carrier = np.sin(2 * np.pi * carrier_hz * t)
         beat = np.sin(2 * np.pi * (carrier_hz + frequency) * t)
         gamma = np.sin(2 * np.pi * frequency * t)
@@ -135,7 +109,7 @@ def render_gamma(
         frame_count=frames,
         channels=2,
         peak=0.85,
-        blocks=_closed_form(render, frames, sample_rate),
+        blocks=faded_closed_form(render, frames, _fade_samples(sample_rate)),
     )
 
 
@@ -151,12 +125,14 @@ def render_vagus(
 
     def render(start: int, stop: int) -> npt.NDArray[np.float64]:
         """Return the vagal pattern for one sample range."""
-        t = _time(start, stop, sample_rate)
+        t = sample_times(start, stop, sample_rate)
         if protocol == "anti_stress":
             signal = np.sin(2 * np.pi * 500.0 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.1 * t))
         elif protocol == "anti_inflammatory":
+            # A 10 Hz rhythm is inaudible as a tone, so it modulates an audible carrier.
             pulse = np.sin(2 * np.pi * 0.5 * t) >= 0
-            signal = np.sin(2 * np.pi * 10.0 * t) * pulse
+            rhythm = 0.5 + 0.5 * np.sin(2 * np.pi * 10.0 * t)
+            signal = np.sin(2 * np.pi * _VAGAL_CARRIER_HZ * t) * rhythm * pulse
         elif protocol == "digestive":
             tremor = np.sin(2 * np.pi * 30.0 * t)
             signal = np.sin(2 * np.pi * 240.0 * t) * (0.5 + 0.5 * tremor)
@@ -170,7 +146,7 @@ def render_vagus(
         frame_count=frames,
         channels=1,
         peak=VAGUS_INTENSITY_PEAKS[intensity],
-        blocks=_closed_form(render, frames, sample_rate),
+        blocks=faded_closed_form(render, frames, _fade_samples(sample_rate)),
     )
 
 
@@ -193,14 +169,15 @@ def render_hrv(
     def blocks() -> Iterator[npt.NDArray[np.float64]]:
         """Yield faded blocks, carrying the accumulated oscillator phase across blocks."""
         accumulated = 0.0
-        for start, stop in _block_ranges(frames):
-            t = _time(start, stop, sample_rate)
+        for start, stop in block_ranges(frames):
+            t = sample_times(start, stop, sample_rate)
             breath_wave = 0.5 * (1.0 + np.cos(2 * np.pi * breath_hz * t + np.pi))
             running = accumulated + np.cumsum(base_freq + 90.0 * breath_wave)
             accumulated = float(running[-1])
             tone = 0.32 * np.sin(2 * np.pi * running / sample_rate)
             drone = 0.08 * np.sin(2 * np.pi * (base_freq / 2.0) * t)
-            yield ((tone + drone) * _fade_gain(start, stop, frames, sample_rate))[np.newaxis, :]
+            fade = fade_gain(start, stop, frames, _fade_samples(sample_rate))
+            yield ((tone + drone) * fade)[np.newaxis, :]
 
     return PcmWavStream.measure(
         sample_rate=sample_rate, frame_count=frames, channels=1, peak=0.85, blocks=blocks
@@ -225,30 +202,24 @@ def render_tinnitus(
     frames = frame_count(duration_minutes, sample_rate)
     seed = _seed(duration_minutes, tinnitus_frequency, protocol_type, sample_rate)
 
-    def faded(raw: Iterator[npt.NDArray[np.float64]]) -> Iterator[npt.NDArray[np.float64]]:
-        """Apply the fade to consecutive raw mono blocks."""
-        start = 0
-        for block in raw:
-            stop = start + block.size
-            yield (block * _fade_gain(start, stop, frames, sample_rate))[np.newaxis, :]
-            start = stop
-
     def blocks() -> Iterator[npt.NDArray[np.float64]]:
         """Yield the faded blocks of the selected tinnitus sound from a fresh generator."""
         rng = np.random.default_rng(seed)
         raw: Iterator[npt.NDArray[np.float64]]
         if protocol_type == "masking":
-            raw = (rng.normal(0.0, 1.0, stop - start) for start, stop in _block_ranges(frames))
+            raw = (rng.normal(0.0, 1.0, stop - start) for start, stop in block_ranges(frames))
         elif protocol_type == "residual_inhibition":
             raw = _residual_inhibition(frames, sample_rate, rng)
         elif protocol_type == "neuromodulation":
             raw = (
                 _neuromodulation(start, stop, sample_rate, tinnitus_frequency)
-                for start, stop in _block_ranges(frames)
+                for start, stop in block_ranges(frames)
             )
         else:
-            raw = _notched_noise(frames, sample_rate, tinnitus_frequency, rng)
-        yield from faded(raw)
+            bins = shaping_bins(sample_rate)
+            outside = np.abs(bins - tinnitus_frequency) > NOTCH_HALF_WIDTH_HZ
+            raw = shaped_noise(frames, rng, outside.astype(np.float64))
+        yield from faded(raw, frames, _fade_samples(sample_rate))
 
     return PcmWavStream.measure(
         sample_rate=sample_rate, frame_count=frames, channels=1, peak=0.6, blocks=blocks
@@ -259,7 +230,7 @@ def _neuromodulation(
     start: int, stop: int, sample_rate: int, frequency: float
 ) -> npt.NDArray[np.float64]:
     """Return the tone pair at and below the tinnitus frequency, modulated at 8 Hz."""
-    t = _time(start, stop, sample_rate)
+    t = sample_times(start, stop, sample_rate)
     tones = 0.45 * np.sin(2 * np.pi * frequency * t) + 0.2 * np.sin(np.pi * frequency * t)
     result: npt.NDArray[np.float64] = tones * (0.5 + 0.5 * np.sin(2 * np.pi * 8.0 * t))
     return result
@@ -271,48 +242,12 @@ def _residual_inhibition(
     """Yield one fixed 10 s noise burst at the start of every 30 s cycle, silence between."""
     burst = rng.normal(0.0, 1.0, int(_BURST_SECONDS * sample_rate))
     cycle = int(_CYCLE_SECONDS * sample_rate)
-    for start, stop in _block_ranges(frames):
+    for start, stop in block_ranges(frames):
         position = np.arange(start, stop) % cycle
         block = np.zeros(stop - start, dtype=np.float64)
         sounding = position < burst.size
         block[sounding] = burst[position[sounding]]
         yield block
-
-
-def _notched_noise(
-    frames: int, sample_rate: int, frequency: float, rng: np.random.Generator
-) -> Iterator[npt.NDArray[np.float64]]:
-    """Yield Gaussian noise with the band ``frequency ± 250 Hz`` removed.
-
-    The noise is filtered by short-time spectral masking: square-root periodic Hann
-    frames of 8 192 samples at 50 % overlap, each transformed, stripped of every bin
-    inside the notch, transformed back and windowed again. Squared square-root Hann
-    windows at this overlap sum to one, so every bin outside the notch is reconstructed
-    exactly while memory stays at one frame.
-    """
-    size = _NOTCH_FRAME
-    hop = size // 2
-    window = np.sqrt(0.5 - 0.5 * np.cos(2 * np.pi * np.arange(size) / size))
-    bins = np.fft.rfftfreq(size, d=1.0 / sample_rate)
-    keep = (bins < frequency - NOTCH_HALF_WIDTH_HZ) | (bins > frequency + NOTCH_HALF_WIDTH_HZ)
-    previous = np.zeros(hop, dtype=np.float64)
-    overlap = np.zeros(hop, dtype=np.float64)
-    drawn = 0
-    emitted = -hop
-    while emitted < frames:
-        fresh = np.zeros(hop, dtype=np.float64)
-        take = min(hop, frames - drawn)
-        if take > 0:
-            fresh[:take] = rng.normal(0.0, 1.0, take)
-            drawn += take
-        spectrum = np.fft.rfft(window * np.concatenate((previous, fresh))) * keep
-        synthesis = window * np.fft.irfft(spectrum, size)
-        completed = overlap + synthesis[:hop]
-        overlap = synthesis[hop:]
-        previous = fresh
-        if emitted >= 0:
-            yield completed[: min(hop, frames - emitted)]
-        emitted += hop
 
 
 __all__ = [
