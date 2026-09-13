@@ -316,10 +316,12 @@ def test_server_import_does_not_load_route_modules() -> None:
     assert not any(name.startswith("fluctara.contracts") for name in loaded), loaded
 
     # Lazy registry: core platform/middleware imports only, not the 60+ route
-    # modules. Cap = 24 platform/middleware modules + platform.route_warmup
-    # (cold-start warm-up, not a route module) + the two fluctara_engine
-    # modules when the Rust extension is built (the with-rust CI lane).
-    assert len(loaded) <= 27, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
+    # modules. Cap = 23 platform/middleware modules + platform.route_warmup
+    # (cold-start warm-up, not a route module) + the capability policy middleware
+    # and its three platform tables (policy, rollout, route bindings; a route-to-
+    # capability map, not routers) + the two fluctara_engine modules when the Rust
+    # extension is built (the with-rust CI lane).
+    assert len(loaded) <= 30, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
     # No route modules should be imported at module level
     route_mods = [m for m in loaded if ".routes." in m or ".v1.routes" in m]
     assert route_mods == [], f"route modules imported eagerly: {route_mods}"
