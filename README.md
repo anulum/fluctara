@@ -273,8 +273,9 @@ Build the manual: `pip install -e ".[docs]" && mkdocs build --strict`, or `mkdoc
 read it locally. The build is gated in CI, so an unresolved cross-reference or a page missing
 from the navigation fails rather than reaching a reader.
 
-The `docs/sphinx/` reStructuredText tree these pages were converted from is retained until
-the conversion is accepted; it is built by hand and validated by nothing.
+The `docs/sphinx/` reStructuredText tree these pages were converted from is retained and
+built in CI with every warning as an error (`python -m sphinx -W --keep-going -b html
+docs/sphinx build/sphinx`, pinned by `requirements-ci-sphinx-py3.12.txt`).
 
 ## API Overview
 

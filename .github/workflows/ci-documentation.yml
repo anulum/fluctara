@@ -68,8 +68,8 @@ jobs:
           }
       - name: Build the manual with every link resolved
         # --strict: an unresolved cross-reference or a page missing from the
-        # navigation fails here rather than reaching a reader. The Sphinx tree it
-        # replaces was built by hand and validated by nothing.
+        # navigation fails here rather than reaching a reader. The retained Sphinx tree
+        # is built by the sphinx job below.
         run: mkdocs build --strict
       - name: Prove no internal-lane content reached the build
         run: |
@@ -77,3 +77,18 @@ jobs:
             echo "::error::internal lane content present in the built manual"
             exit 1
           fi
+
+  sphinx:
+    name: sphinx reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      # Autodoc imports the package, so the runtime and documentation tiers are pinned
+      # together; the native extension is optional at import and is not built here.
+      - run: pip install --require-hashes -r requirements-ci-sphinx-py3.12.txt
+      - run: pip install -e . --no-deps
+      - name: Build the Sphinx reference with every warning as an error
+        run: python -m sphinx -W --keep-going -b html docs/sphinx build/sphinx
