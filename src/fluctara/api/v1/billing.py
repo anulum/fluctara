@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -280,7 +281,12 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.post("/subscription/cancel", summary="Cancel the subscription")
 async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Cancel the caller's active subscription."""
+    """Cancel the caller's active subscription.
+
+    Polar revokes the subscription at once, so the notice says paid access has ended and
+    shares its idempotency key with the provider's own cancellation events. The local
+    Stripe and demo stores keep access until the period end, so their notice says so.
+    """
     engine = _get_engine()
     try:
         existing_subscription = await run_in_threadpool(engine.get_subscription, user_id)
@@ -291,10 +297,15 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
         user = get_user_store().get_user(user_id)
         snapshot = _subscription_snapshot(existing_subscription)
         if user is not None and snapshot is not None:
-            _billing_notification_flow().queue_subscription_cancelled(
-                user=user,
-                subscription=snapshot,
-            )
+            if engine.provider == "polar":
+                _billing_notification_flow().queue_subscription_ended(
+                    user=user, subscription=snapshot, ended_at=datetime.now(UTC).isoformat()
+                )
+            else:
+                _billing_notification_flow().queue_subscription_cancelled(
+                    user=user,
+                    subscription=snapshot,
+                )
     return {"ok": ok}
 
 
@@ -352,11 +363,18 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
     except PolarWebhookError as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
     outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(event)
-    # Record each event under its own audit key. The event's Polar object id is
-    # the bounded payload the webhook-audit key derives from; passing an empty
-    # payload would collapse every event of a type onto one row (all but the
-    # first dropped by INSERT OR IGNORE). No customer PII is persisted here.
-    audit_payload = {"id": outcome.entity_id} if outcome.entity_id else {}
+    # Record each provider event under its own audit key: the Standard Webhooks
+    # message id identifies one event, so a redelivery keeps one row while repeated
+    # updates of the same object each keep theirs. The Polar object id is kept for
+    # tracing. No customer PII is persisted here.
+    audit_payload = {
+        key: value
+        for key, value in (
+            ("id", request.headers.get("webhook-id", "")),
+            ("object_id", outcome.entity_id),
+        )
+        if value
+    }
     engine.record_webhook(
         outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
     )

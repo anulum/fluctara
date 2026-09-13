@@ -19,6 +19,8 @@ from fluctara.mail.bootstrap import (
     ensure_billing_payment_failed_mail_contract,
     ensure_billing_subscription_active_mail_contract,
     ensure_billing_subscription_cancelled_mail_contract,
+    ensure_billing_subscription_ended_mail_contract,
+    ensure_billing_subscription_resumed_mail_contract,
     ensure_purchase_access_mail_contract,
     ensure_security_login_alert_mail_contract,
     ensure_security_mfa_mail_contracts,
@@ -39,6 +41,8 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
     ensure_billing_checkout_created_mail_contract(store)
     ensure_billing_subscription_active_mail_contract(store)
     ensure_billing_subscription_cancelled_mail_contract(store)
+    ensure_billing_subscription_ended_mail_contract(store)
+    ensure_billing_subscription_resumed_mail_contract(store)
     ensure_billing_payment_failed_mail_contract(store)
     ensure_billing_invoice_available_mail_contract(store)
     ensure_purchase_access_mail_contract(store)
@@ -61,6 +65,8 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
         "billing.checkout_created": "billing",
         "billing.subscription_active": "billing",
         "billing.subscription_cancelled": "billing",
+        "billing.subscription_ended": "billing",
+        "billing.subscription_resumed": "billing",
         "billing.payment_failed": "billing",
         "billing.invoice_available": "billing",
         "purchase.passwordless_access": "product_notice",

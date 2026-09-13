@@ -2,7 +2,7 @@
 
 **Module:** `src/fluctara/api/v1/billing.py` **Module:** `src/fluctara/billing/subscriptions.py` **Prefix:** `/api/v1/billing`
 
-The billing API manages subscription checkout, lifecycle, invoices, durable granted-access entitlements, and provider webhook integration. Checkout sessions, local subscriptions, invoices, grants, and webhook event ledgers are stored in the SQLite database selected by `FLUCTARA_BILLING_DB_PATH`. For real account rows, checkout creation, local subscription activation, successful cancellation, and verified payment-failure webhooks also queue mandatory `billing.checkout_created`, `billing.subscription_active`, `billing.subscription_cancelled`, `billing.invoice_available`, and `billing.payment_failed` notices in the durable mail outbox selected by `FLUCTARA_MAIL_DB_PATH`. Delivery remains sink-safe unless the separate mail transport readiness gates enable real sending.
+The billing API manages subscription checkout, lifecycle, invoices, durable granted-access entitlements, and provider webhook integration. Checkout sessions, local subscriptions, invoices, grants, and webhook event ledgers are stored in the SQLite database selected by `FLUCTARA_BILLING_DB_PATH`. For real account rows, checkout creation, local subscription activation, successful cancellation, and verified payment-failure webhooks also queue mandatory `billing.checkout_created`, `billing.subscription_active`, `billing.subscription_cancelled` (access continues to the period end), `billing.subscription_resumed` (a cancellation was withdrawn), `billing.subscription_ended` (paid access has ended), `billing.invoice_available`, and `billing.payment_failed` notices in the durable mail outbox selected by `FLUCTARA_MAIL_DB_PATH`. Delivery remains sink-safe unless the separate mail transport readiness gates enable real sending.
 
 It operates in three modes:
 
@@ -56,7 +56,7 @@ In live mode, `url` is the provider checkout URL.
 | Method | Path                   | Request Model | Description                                                                                                                                                                                                                                                                                   |
 |--------|------------------------|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | GET    | `/subscription`        | ---           | Retrieve the caller's active subscription from the bearer token. Returns `{"tier": "FREE", "status": "none"}` if no subscription.                                                                                                                                                             |
-| POST   | `/subscription/cancel` | ---           | Cancel an active subscription. Returns `{"ok": true}` on success, `{"ok": false}` if no active subscription found. When a stored account row exists, a successful cancellation queues `billing.subscription_cancelled` using only bounded subscription metadata captured before cancellation. |
+| POST   | `/subscription/cancel` | ---           | Cancel an active subscription. Returns `{"ok": true}` on success, `{"ok": false}` if no active subscription found. When a stored account row exists, a successful cancellation queues a notice using only bounded subscription metadata captured before cancellation: in Polar mode the subscription is revoked at once, so the notice is `billing.subscription_ended` and shares its idempotency key with the provider's own cancellation events; the Stripe and demo stores keep access until the period end and queue `billing.subscription_cancelled`. |
 | GET    | `/tier`                | ---           | Quick tier check. Returns `{"tier": "PREMIUM"}` for the caller's effective tier (`FREE` if no active subscription).                                                                                                                                                                           |
 
 ## Invoices
@@ -89,11 +89,25 @@ In live mode, `url` is the provider checkout URL.
 
 | Method | Path       | Request Model     | Description                                                                                                                                         |
 |--------|------------|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/webhook` | Stripe event JSON | Handle Stripe webhook events. Supports `checkout.session.completed`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`. |
+| POST   | `/webhook` | Provider event JSON | Handle webhook events from the active provider: Polar events signed with Standard Webhooks, or Stripe events signed with `Stripe-Signature`. |
 
-Configure this URL in the Stripe Dashboard under Webhooks: `https://api.fluctara.com/api/v1/billing/webhook`
+Configure this URL at the provider: `https://api.fluctara.com/api/v1/billing/webhook`
 
-Handled events:
+### Polar events
+
+The signature is verified before any field is read. Both Polar secret derivations are accepted: the specification-native `whsec_` secret of current endpoints and the literal secret of endpoints created before Polar's migration. Membership rights are never taken from the event; they are read from the live Polar customer state on each request, so a duplicated, late or out-of-order event cannot grant or remove access. Events only drive notices:
+
+- `subscription.created`, `subscription.active` — `billing.subscription_active`, once per subscription.
+- `subscription.canceled` while the subscription is still active with a future `ends_at` — `billing.subscription_cancelled`, stating access until `ends_at`; keyed by the cancellation time, so a cancellation made again after a withdrawal is announced again.
+- `subscription.uncanceled` — `billing.subscription_resumed`, keyed by the modification time.
+- `subscription.revoked`, or `subscription.canceled` with status `canceled` or an `ended_at` — `billing.subscription_ended`, once per subscription whatever reports the end.
+- `subscription.past_due` — `billing.payment_failed`, keyed by `past_due_at` so failures in different periods each notify.
+- `order.paid` — `billing.invoice_available`, once per order.
+- All other events — acknowledged with `{"action": "ignored"}`.
+
+Each Polar event is audited under its Standard Webhooks message id with the Polar object id beside it, so a redelivery keeps one row and every update of one subscription keeps its own.
+
+### Stripe events
 
 - `checkout.session.completed` — Creates subscription from checkout session metadata (`fluctara_session_id`).
 - `customer.subscription.deleted` — Cancels the matching subscription using user ID from metadata.
@@ -101,7 +115,7 @@ Handled events:
 - `invoice.payment_failed` — Records the provider event and, when the signed invoice payload contains a stored `metadata.user_id` and usable invoice ID, queues `billing.payment_failed` without storing hosted invoice URLs, payment links, invoice PDFs, or provider customer email copies in mail metadata.
 - All other events — Ignored with `{"action": "ignored"}`.
 
-Every processed provider webhook is recorded idempotently in the billing database. Duplicate provider event IDs are kept as one ledger row.
+Every processed Stripe webhook is recorded idempotently in the billing database. Duplicate provider event IDs are kept as one ledger row.
 
 ## Mode Detection
 

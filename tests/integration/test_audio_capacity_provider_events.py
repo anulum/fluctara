@@ -215,7 +215,7 @@ def test_duplicate_and_stale_events_never_override_provider_state_or_queued_work
     A paid render is queued while the account is premium. The provider then reports
     no subscription, a cancellation event arrives twice and an older activation
     arrives afterwards. New work above the Free limit is refused, the queued render
-    still completes and stays retrievable, the cancellation notice is queued once,
+    still completes and stays retrievable, the ended notice is queued once,
     and a later renewal at the provider restores admission without any event.
     """
     provider.state.subscriptions = [_active_premium("polar-sub-1")]
@@ -234,9 +234,7 @@ def test_duplicate_and_stale_events_never_override_provider_state_or_queued_work
 
         provider.state.subscriptions = []
         cancelled = _event(provider, "subscription.canceled", "polar-sub-1", "canceled")
-        assert (
-            _deliver(client, cancelled, "msg-cancel")["action"] == "subscription_cancelled_notified"
-        )
+        assert _deliver(client, cancelled, "msg-cancel")["action"] == "subscription_ended_notified"
         assert _deliver(client, cancelled, "msg-cancel")["ok"] is True
         stale = _event(provider, "subscription.active", "polar-sub-1", "active")
         _deliver(client, stale, "msg-stale-active")
@@ -262,6 +260,6 @@ def test_duplicate_and_stale_events_never_override_provider_state_or_queued_work
             "SELECT template_key, COUNT(*) FROM mail_outbox "
             "GROUP BY template_key ORDER BY template_key"
         ).fetchall()
-    assert ("billing.subscription_cancelled", 1) in notices
+    assert ("billing.subscription_ended", 1) in notices
     with sqlite3.connect(provider.billing_db) as db:
         assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
