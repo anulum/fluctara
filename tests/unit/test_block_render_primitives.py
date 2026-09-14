@@ -5,13 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Scheduled waveform tests
-"""Short waveforms placed into block-rendered signals, mono and stereo."""
+"""Block rendering primitives: placed waveforms (mono and stereo) and linear running sums."""
 
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
-from fluctara.audio.block_render import ScheduledWaveforms
+from fluctara.audio.block_render import ScheduledWaveforms, linear_running_sum
 
 _CUTS = ((0, 3), (3, 9), (9, 17), (17, 20))
 
@@ -55,3 +56,11 @@ def test_an_empty_schedule_leaves_the_block_unchanged() -> None:
     block = np.zeros(10)
     schedule.add_to(block, 0, 10)
     assert not block.any()
+
+
+@pytest.mark.parametrize("count", [1, 2, 7, 1_000])
+def test_linear_running_sum_is_the_running_sum_of_linspace(count: int) -> None:
+    """The closed form equals ``cumsum(linspace)`` at every index."""
+    index = np.arange(count, dtype=np.int64)
+    expected = np.cumsum(np.linspace(200.0, 150.0, count))
+    assert np.allclose(linear_running_sum(index, 200.0, 150.0, count), expected, rtol=1e-13)

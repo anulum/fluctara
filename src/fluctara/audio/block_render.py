@@ -46,6 +46,28 @@ def sample_times(start: int, stop: int, sample_rate: int) -> Signal:
     return np.arange(start, stop, dtype=np.float64) / sample_rate
 
 
+SampleIndex = npt.NDArray[np.int64]
+
+
+def sample_indices(start: int, stop: int) -> SampleIndex:
+    """Return the int64 indices of samples ``start`` to ``stop``."""
+    return np.arange(start, stop, dtype=np.int64)
+
+
+def linear_running_sum(index: SampleIndex, first: float, last: float, count: int) -> Signal:
+    """Return the running sum through each index of ``count`` values from ``first`` to ``last``.
+
+    The values are those of ``numpy.linspace(first, last, count)``; the running sum
+    through index ``k`` is ``(k + 1) first + (last − first) k (k + 1) / (2 (count − 1))``,
+    computed in int64 before conversion so it stays exact for billions of samples.
+    """
+    taken = (index + 1).astype(np.float64)
+    if count == 1:
+        return taken * first
+    pairs = (index * (index + 1)).astype(np.float64)
+    return taken * first + (last - first) * pairs / (2.0 * (count - 1))
+
+
 def block_ranges(frames: int, size: int = BLOCK_FRAMES) -> Iterator[tuple[int, int]]:
     """Yield consecutive ``(start, stop)`` sample ranges of at most ``size`` frames."""
     for start in range(0, frames, size):
@@ -164,6 +186,7 @@ def shaping_bins(sample_rate: int) -> Signal:
 __all__ = [
     "SHAPING_FRAME",
     "BlockRenderer",
+    "SampleIndex",
     "ScheduledWaveforms",
     "Signal",
     "block_ranges",
@@ -171,6 +194,8 @@ __all__ = [
     "faded",
     "faded_closed_form",
     "frame_count",
+    "linear_running_sum",
+    "sample_indices",
     "sample_times",
     "shaped_noise",
     "shaping_bins",

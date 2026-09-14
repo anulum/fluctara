@@ -52,14 +52,16 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 import numpy as np
-import numpy.typing as npt
 
 from fluctara.audio.block_render import (
+    SampleIndex,
     ScheduledWaveforms,
     Signal,
     block_ranges,
     fade_gain,
     frame_count,
+    linear_running_sum,
+    sample_indices,
     sample_times,
 )
 from fluctara.audio.pcm_stream import PcmWavStream
@@ -106,8 +108,6 @@ STAGE_SOUNDS: dict[SleepStage, StageSound] = {
     SleepStage.REM: StageSound(carrier=160.0, beat=8.0, volume=0.15, noise=PinkNoiseStream),
 }
 
-SampleIndex = npt.NDArray[np.int64]
-
 
 def sleep_seed(*parts: object) -> int:
     """Return the noise seed of a render named by ``parts``."""
@@ -129,24 +129,6 @@ def _check_rate(sample_rate: int) -> None:
 def _ramp(sample_rate: int, seconds: float) -> int:
     """Return a fade length in samples, at least one."""
     return max(1, int(sample_rate * seconds))
-
-
-def _indices(start: int, stop: int) -> SampleIndex:
-    """Return the sample indices ``start`` to ``stop``."""
-    return np.arange(start, stop, dtype=np.int64)
-
-
-def _linear_sum(index: SampleIndex, first: float, last: float, count: int) -> Signal:
-    """Return the running sum up to each index of ``count`` values from ``first`` to ``last``.
-
-    The values are those of ``numpy.linspace(first, last, count)``; the running sum
-    through index ``k`` is ``(k + 1) first + (last − first) k (k + 1) / (2 (count − 1))``.
-    """
-    taken = (index + 1).astype(np.float64)
-    if count == 1:
-        return taken * first
-    pairs = (index * (index + 1)).astype(np.float64)
-    return taken * first + (last - first) * pairs / (2.0 * (count - 1))
 
 
 def _stereo(
@@ -198,9 +180,9 @@ def render_sleep_induction(
         """Yield both ears of the induction."""
         noise = last.noise(seed)
         for start, stop in block_ranges(frames):
-            index = _indices(start, stop)
-            left_phase = _TAU * _linear_sum(index, first.carrier, last.carrier, frames)
-            beat_phase = _TAU * _linear_sum(index, first.beat, last.beat, frames)
+            index = sample_indices(start, stop)
+            left_phase = _TAU * linear_running_sum(index, first.carrier, last.carrier, frames)
+            beat_phase = _TAU * linear_running_sum(index, first.beat, last.beat, frames)
             left_phase /= sample_rate
             right_phase = left_phase + beat_phase / sample_rate
             progress = index / span
@@ -301,7 +283,7 @@ def render_wake_back_to_bed(
     def blocks() -> Iterator[Signal]:
         """Yield the carrier, its rhythm and its ripple."""
         for start, stop in block_ranges(frames):
-            index = _indices(start, stop)
+            index = sample_indices(start, stop)
             t = index / sample_rate
             progress = np.clip((index - first_overlap) / steps, 0.0, 1.0)
             rhythm = _gliding_phase(t, first_overlap / sample_rate, steps / sample_rate, 10.0, 6.0)
@@ -342,10 +324,10 @@ class PowerNapTimeline:
 
     def beat_sum(self, index: SampleIndex) -> Signal:
         """Return the running sum of the beat in hertz through each sample index."""
-        descent = _linear_sum(np.minimum(index, self.descent - 1), 10.0, 4.0, self.descent)
+        descent = linear_running_sum(np.minimum(index, self.descent - 1), 10.0, 4.0, self.descent)
         plateau = 4.0 * np.clip(index - self.descent + 1, 0, self.plateau)
         into_arousal = index - self.descent - self.plateau
-        arousal = _linear_sum(np.maximum(into_arousal, 0), 4.0, 12.0, self.arousal)
+        arousal = linear_running_sum(np.maximum(into_arousal, 0), 4.0, 12.0, self.arousal)
         return descent + plateau + np.where(into_arousal >= 0, arousal, 0.0)
 
     def volume(self, index: SampleIndex) -> Signal:
@@ -370,7 +352,7 @@ def render_power_nap(*, duration_minutes: int, sample_rate: int = SAMPLE_RATE) -
     def blocks() -> Iterator[Signal]:
         """Yield both ears of the nap."""
         for start, stop in block_ranges(frames):
-            index = _indices(start, stop)
+            index = sample_indices(start, stop)
             carrier = _TAU * 200.0 * index / sample_rate
             beat = _TAU * timeline.beat_sum(index) / sample_rate
             volume = timeline.volume(index) * fade_gain(start, stop, frames, ramp)
@@ -404,7 +386,7 @@ def render_core_sleep(*, duration_hours: float, sample_rate: int = SAMPLE_RATE) 
     def blocks() -> Iterator[Signal]:
         """Yield both ears of the cycles."""
         for start, stop in block_ranges(frames):
-            index = _indices(start, stop)
+            index = sample_indices(start, stop)
             carrier = _TAU * 150.0 * index / sample_rate
             beat = _TAU * _core_sleep_beat_sum(index, sample_rate) / sample_rate
             level = 0.25 * fade_gain(start, stop, frames, ramp)

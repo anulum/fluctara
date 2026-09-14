@@ -136,6 +136,66 @@ equal-loudness gains, golden-angle phases and a 2 s
 raised-cosine fade. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
+Queued clinical expansion renders
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``POST /api/v3/clinical-expansion/pain-management``, ``/endorphin-release``,
+``/psychedelic-session``, ``/psychedelic-integration``, ``/addiction-support``,
+``/ptsd-support``, ``/autism-sensory``, ``/parkinson-gait`` and ``/session``
+are queued generators under the same contract. Every render is 44.1 kHz stereo
+16-bit PCM (the previous compatibility renderer used 2 kHz) whose exact size is
+checked against the storage budget before rendering; both channels share one
+normalisation scale. Every parameter is validated before admission and refused
+with 422:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Route
+     - Parameters
+   * - ``/pain-management`` (JSON)
+     - ``duration_minutes`` 10–60, ``pain_type`` (``chronic_general``,
+       ``neuropathic``, ``inflammatory``, ``fibromyalgia``, ``migraine``,
+       ``acute``, ``phantom``, ``cancer``), ``intensity`` 1–10, ``location``
+   * - ``/endorphin-release`` (query)
+     - ``duration_minutes`` 10–45
+   * - ``/psychedelic-session`` (JSON)
+     - ``substance``, ``dose_level``, ``duration_hours`` 1–6.75, ``setting``,
+       ``delivery``
+   * - ``/psychedelic-integration`` (query)
+     - ``duration_minutes`` 15–60, ``delivery``
+   * - ``/addiction-support`` (JSON)
+     - ``duration_minutes`` 5–30, ``addiction_type``, ``protocol``
+       ``craving_reduction`` or ``neuroplasticity``
+   * - ``/ptsd-support`` (JSON)
+     - ``duration_minutes`` 10–60, ``protocol`` ``vagal_toning``, ``grounding``
+       or ``bilateral`` (rendered as grounding), ``intensity``
+       ``gentle``/``moderate``, ``delivery`` (grounding)
+   * - ``/autism-sensory`` (query)
+     - ``state`` (1–40 letters, digits, ``_`` or ``-``; ``overstimulated``,
+       ``understimulated``, anything else a steady tone), ``duration_minutes``
+       5–30
+   * - ``/parkinson-gait`` (JSON)
+     - ``duration_minutes`` 5–45, ``target_cadence`` 40–150, ``cue_type``
+       ``metronome``/``drum``/``tone``, ``adaptive``, ``starting_cadence`` 40–120
+   * - ``/session`` (JSON)
+     - ``clinical_type`` and ``params`` bounded as the dedicated route of that
+       type; ``social_anxiety_support`` 5–30 minutes; ``gait_entrainment`` reads
+       ``cadence`` before ``target_cadence``. Keys a type does not read are
+       dropped.
+
+A psychedelic session is limited to 6.75 hours because a longer 44.1 kHz stereo
+16-bit file exceeds the 4 GiB size a WAV header can describe. ``delivery`` is
+``amplitude_modulation`` (default) or ``binaural`` and sets how the 7.83 Hz
+Schumann rhythm of grounding, psychedelic integration and a session's
+integration phase is heard: as the loudness of its carrier (100 Hz, 136.1 Hz)
+or as the frequency difference between the ears (headphones). For the
+integration route, binaural delivery replaces its 10 Hz binaural beat with the
+7.83 Hz one. A heartbeat is a loudness envelope beating once a second
+(grounding and the session's onset). The pain management binaural's right ear
+is ``528 Hz + beat``, with the beat alternating, pulsing or waving between the
+pain type's two frequencies as an integrated phase.
+
 Queued advanced sleep renders
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

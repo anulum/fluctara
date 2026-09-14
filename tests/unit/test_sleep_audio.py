@@ -65,14 +65,6 @@ def _assert_linked_peak(samples: npt.NDArray[np.float64], peak: float) -> None:
     assert np.all(samples[0] == 0) and np.all(samples[-1] == 0)
 
 
-@pytest.mark.parametrize("count", [1, 2, 7, 1_000])
-def test_linear_sum_is_the_running_sum_of_linspace(count: int) -> None:
-    """The closed form equals ``cumsum(linspace)`` at every index."""
-    index = np.arange(count, dtype=np.int64)
-    expected = np.cumsum(np.linspace(200.0, 150.0, count))
-    assert np.allclose(sleep_audio._linear_sum(index, 200.0, 150.0, count), expected, rtol=1e-13)
-
-
 def test_induction_glides_carrier_and_beat_from_start_to_end_stage() -> None:
     """Left starts near the wake carrier and ends near N3's; right stays a beat above."""
     rate = 1_000

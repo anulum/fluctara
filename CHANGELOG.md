@@ -5,6 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Clinical expansion audio renders through the queue at 44.1 kHz (2026-09-14)
+
+- The nine `POST /api/v3/clinical-expansion/*` audio routes built their audio in memory
+  inside the request at 2 kHz (measured peak 3.12 GB for a 12-hour psychedelic session). They
+  are now queued generators (`Idempotency-Key`, one `audio_generations` unit, exact size
+  estimate, 200, 202, 409, 428 or 429) that render block by block at 44.1 kHz, the rate of the
+  original engine; a 6.75-hour session peaks at 117 MB for the whole process.
+- **API change:** `duration_hours` of a psychedelic session is at most 6.75 (was 12): a longer
+  44.1 kHz stereo 16-bit file exceeds the 4 GiB WAV size limit. `/session` `params` are
+  validated before admission with the bounds of the dedicated routes (422 instead of 400 or an
+  unbounded render), unknown clinical types and enum values are 422, and `/autism-sensory`
+  `state` accepts 1–40 letters, digits, `_` or `-` (it is written into the download name).
+- **Sound change — sample rate:** every render is 44.1 kHz instead of 2 kHz.
+- **Sound change — pain management:** the right ear was `sin 2π(528 + beat(t)) t`, so for
+  alternating, pulsed and wave pain types its frequency jumped at each switch and swept far
+  outside the intended beat (up to 12 894 codes from the fixed render in one minute). The right
+  ear's phase is now the integral of `528 Hz + beat`.
+- **Sound change — Schumann and heartbeat tones:** grounding, psychedelic integration and the
+  session's onset and integration phases added 7.83 Hz and 1–2 Hz as bare, inaudible tones.
+  The 7.83 Hz rhythm now rides its carrier with `delivery` `amplitude_modulation` (default) or
+  `binaural` (new field on `/ptsd-support`, `/psychedelic-session`, `/psychedelic-integration`
+  and in session params), and the heartbeat is a loudness envelope beating once a second.
+- Unchanged sounds match the previous renderers at 44.1 kHz with float64 time within one code;
+  the Python noise floor renders identical samples.
+
 ### Changed — Advanced sleep audio renders through the queue with bounded memory (2026-09-14)
 
 - `POST /api/v3/advanced-sleep/induction`, `/dream/rem-enhancement`, `/dream/lucid`,

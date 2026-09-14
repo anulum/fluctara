@@ -5,262 +5,215 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical Expansion Compatibility Tests
-"""Focused coverage for standalone-compatible clinical expansion routes."""
+"""HTTP contract of the standalone-compatible clinical expansion routes.
+
+Audio routes pass real admission, the render queue and sealed custody (``render_client``)
+with the service rendering at 2 kHz, so the shortest admitted renders stay small.
+"""
 
 from __future__ import annotations
+
+import struct
+from collections.abc import Iterator
+from typing import Any
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.expansion.clinical_expansion_compat as clinical_module
+from fluctara.api.v1.clinicalexpansioncompat import ClinicalSessionRequest
 from fluctara.expansion.clinical_expansion_compat import (
+    CLINICAL_TYPES,
     ClinicalExpansionCompatService,
     get_clinical_expansion_compat_service,
 )
 
-
-def test_clinical_expansion_routes_return_status_and_wav_payloads(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
-
-    status = client.get("/api/v3/clinical-expansion/status")
-    assert status.status_code == 200
-    status_data = status.json()
-    assert status_data["available"] is True
-    assert status_data["status"]["phase"] == 40
-    assert "pain_management" in status_data["status"]["clinical_types"]
-    assert "psilocybin" in status_data["status"]["psychedelic_substances"]
-
-    pain = client.post(
-        "/api/v3/clinical-expansion/pain-management",
-        json={
-            "duration_minutes": 10,
-            "pain_type": "chronic_general",
-            "intensity": 5,
-            "location": "lower_back",
-        },
-    )
-    assert pain.status_code == 200
-    assert pain.headers["content-type"] == "audio/wav"
-    assert "filename=pain_chronic_general_10.0min.wav" in pain.headers["content-disposition"]
-    assert len(pain.content) > 44
-
-    ptsd = client.post(
-        "/api/v3/clinical-expansion/ptsd-support",
-        json={"duration_minutes": 10, "protocol": "vagal_toning", "intensity": "gentle"},
-    )
-    assert ptsd.status_code == 200
-    assert ptsd.headers["content-type"] == "audio/wav"
-    assert "filename=ptsd_vagal_toning_10.0min.wav" in ptsd.headers["content-disposition"]
-    assert len(ptsd.content) > 44
+_BASE = "/api/v3/clinical-expansion"
+_RATE = 2_000
 
 
-def test_clinical_expansion_routes_support_psychedelic_and_gait_paths(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
-
-    psychedelic = client.post(
-        "/api/v3/clinical-expansion/psychedelic-session",
-        json={
-            "substance": "psilocybin",
-            "dose_level": "moderate",
-            "duration_hours": 1,
-            "setting": "clinic",
-        },
-    )
-    assert psychedelic.status_code == 200
-    assert psychedelic.headers["content-type"] == "audio/wav"
-    assert "filename=psychedelic_psilocybin_1.0h.wav" in psychedelic.headers["content-disposition"]
-    assert len(psychedelic.content) > 44
-
-    gait = client.post(
-        "/api/v3/clinical-expansion/parkinson-gait",
-        json={
-            "duration_minutes": 5,
-            "target_cadence": 100,
-            "cue_type": "metronome",
-            "adaptive": True,
-            "starting_cadence": 80,
-        },
-    )
-    assert gait.status_code == 200
-    assert gait.headers["content-type"] == "audio/wav"
-    assert "filename=gait_100bpm_5.0min.wav" in gait.headers["content-disposition"]
-    assert len(gait.content) > 44
+@pytest.fixture
+def slow_rate(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Render clinical expansion audio at 2 kHz for the duration of a test."""
+    monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", _RATE)
+    yield
 
 
-def test_clinical_expansion_routes_support_addiction_and_generic_session(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
-
-    addiction = client.post(
-        "/api/v3/clinical-expansion/addiction-support",
-        json={
-            "duration_minutes": 10,
-            "addiction_type": "alcohol",
-            "protocol": "craving_reduction",
-        },
-    )
-    assert addiction.status_code == 200
-    assert addiction.headers["content-type"] == "audio/wav"
-    assert (
-        "filename=addiction_craving_reduction_10.0min.wav"
-        in addiction.headers["content-disposition"]
-    )
-
-    generic = client.post(
-        "/api/v3/clinical-expansion/session",
-        json={
-            "clinical_type": "sensory_regulation",
-            "params": {"state": "balanced", "duration_minutes": 5},
-        },
-    )
-    assert generic.status_code == 200
-    assert generic.headers["content-type"] == "audio/wav"
-    assert "filename=sensory_regulation.wav" in generic.headers["content-disposition"]
-    assert len(generic.content) > 44
-
-
-@pytest.mark.parametrize(
-    ("clinical_type", "params"),
-    [
-        ("endorphin_release", {"duration_minutes": 0.02}),
-        (
-            "psychedelic_session",
-            {
-                "substance": "mdma",
-                "dose_level": "low",
-                "duration_hours": 0.001,
-                "setting": "home",
-            },
-        ),
-        ("psychedelic_integration", {"duration_minutes": 0.02}),
-        (
-            "neuroplasticity",
-            {"duration_minutes": 0.02, "addiction_type": "nicotine"},
-        ),
-        ("grounding", {"duration_minutes": 0.02}),
-        ("social_anxiety_support", {"duration_minutes": 0.02}),
-        (
-            "gait_entrainment",
-            {"duration_minutes": 0.02, "target_cadence": 90, "cue_type": "drum"},
-        ),
-        (
-            "adaptive_gait",
-            {"duration_minutes": 0.02, "starting_cadence": 70, "target_cadence": 100},
-        ),
-    ],
-)
-def test_generic_clinical_session_dispatches_supported_protocols(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    clinical_type: str,
-    params: dict[str, object],
-) -> None:
-    monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
-    response = client.post(
-        "/api/v3/clinical-expansion/session",
-        json={"clinical_type": clinical_type, "params": params},
-    )
-    assert response.status_code == 200
+def _wav(response: Any, filename: str, frames: int) -> np.ndarray[Any, np.dtype[np.int16]]:
+    """Check a queued WAV response's headers and format and return its stereo samples."""
+    assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "audio/wav"
-    assert len(response.content) > 44
+    assert response.headers["x-fluctara-operation-id"]
+    assert f"filename={filename}" in response.headers["content-disposition"]
+    body = response.content
+    assert len(body) == 44 + frames * 4 == int(response.headers["content-length"])
+    assert struct.unpack("<HHI", body[20:28]) == (1, 2, _RATE)
+    return np.frombuffer(body[44:], dtype="<i2").reshape(-1, 2)
 
 
-def test_clinical_specialist_routes_cover_integration_and_sensory_states(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_status_lists_the_clinical_catalogue(client: TestClient) -> None:
+    """Status reports phase 40 with its clinical types, substances and addictions."""
+    status = client.get(f"{_BASE}/status")
+    assert status.status_code == 200
+    data = status.json()
+    assert data["available"] is True
+    assert data["status"]["phase"] == 40
+    assert data["status"]["clinical_types"] == list(CLINICAL_TYPES)
+    assert "psilocybin" in data["status"]["psychedelic_substances"]
+    assert "nicotine" in data["status"]["addiction_types"]
+
+
+_MINUTE_ROUTES: list[tuple[str, dict[str, Any] | None, str, str, int]] = [
+    (
+        "/pain-management",
+        {"duration_minutes": 10, "pain_type": "neuropathic", "intensity": 5},
+        "",
+        "pain_neuropathic_10.0min.wav",
+        10,
+    ),
+    ("/endorphin-release", None, "?duration_minutes=10", "endorphin_release_10.0min.wav", 10),
+    (
+        "/psychedelic-integration",
+        None,
+        "?duration_minutes=15&delivery=binaural",
+        "integration_15.0min.wav",
+        15,
+    ),
+    (
+        "/addiction-support",
+        {"duration_minutes": 5, "addiction_type": "nicotine", "protocol": "neuroplasticity"},
+        "",
+        "addiction_neuroplasticity_5.0min.wav",
+        5,
+    ),
+    (
+        "/ptsd-support",
+        {"duration_minutes": 10, "protocol": "bilateral", "delivery": "binaural"},
+        "",
+        "ptsd_bilateral_10.0min.wav",
+        10,
+    ),
+    (
+        "/autism-sensory",
+        None,
+        "?state=understimulated&duration_minutes=5",
+        "sensory_understimulated_5.0min.wav",
+        5,
+    ),
+    (
+        "/parkinson-gait",
+        {"duration_minutes": 5, "target_cadence": 100, "adaptive": True, "starting_cadence": 80},
+        "",
+        "gait_100bpm_5.0min.wav",
+        5,
+    ),
+]
+
+
+@pytest.mark.usefixtures("slow_rate")
+@pytest.mark.parametrize(("path", "body", "query", "filename", "minutes"), _MINUTE_ROUTES)
+def test_audio_routes_render_through_the_queue(
+    render_client: TestClient,
+    path: str,
+    body: dict[str, Any] | None,
+    query: str,
+    filename: str,
+    minutes: int,
 ) -> None:
-    monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
-
-    for path in (
-        "/api/v3/clinical-expansion/endorphin-release?duration_minutes=10",
-        "/api/v3/clinical-expansion/psychedelic-integration?duration_minutes=15",
-        "/api/v3/clinical-expansion/autism-sensory?state=understimulated&duration_minutes=5",
-        "/api/v3/clinical-expansion/autism-sensory?state=balanced&duration_minutes=5",
-    ):
-        response = client.post(path)
-        assert response.status_code == 200
-        assert response.headers["content-type"] == "audio/wav"
-        assert len(response.content) > 44
+    """Each audio route is queued, rendered and returned with its exact declared size."""
+    response = render_client.post(
+        f"{_BASE}{path}{query}",
+        json=body,
+        headers={"Idempotency-Key": f"expansion-{path.strip('/')}"},
+    )
+    _wav(response, filename, minutes * 60 * _RATE)
 
 
-@pytest.mark.parametrize("cue_type", ["drum", "tone"])
-def test_nonadaptive_gait_supports_each_cue_shape(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    cue_type: str,
+@pytest.mark.usefixtures("slow_rate")
+def test_psychedelic_session_renders_through_the_queue(render_client: TestClient) -> None:
+    """The shortest session is a queued stereo render of one hour."""
+    response = render_client.post(
+        f"{_BASE}/psychedelic-session",
+        json={"substance": "dmt", "duration_hours": 1, "delivery": "binaural"},
+        headers={"Idempotency-Key": "expansion-psychedelic"},
+    )
+    samples = _wav(response, "psychedelic_dmt_1.0h.wav", 3_600 * _RATE)
+    assert not np.array_equal(samples[:, 0], samples[:, 1])
+
+
+_SESSIONS: list[tuple[str, dict[str, Any], int]] = [
+    ("pain_management", {"pain_type": "fibromyalgia"}, 30 * 60),
+    ("endorphin_release", {}, 20 * 60),
+    ("psychedelic_session", {"substance": "ketamine", "duration_hours": 1}, 3_600),
+    ("psychedelic_integration", {}, 30 * 60),
+    ("craving_reduction", {"addiction_type": "cannabis"}, 15 * 60),
+    ("neuroplasticity", {}, 20 * 60),
+    ("vagal_toning", {"intensity": "moderate"}, 30 * 60),
+    ("grounding", {"delivery": "binaural"}, 10 * 60),
+    ("sensory_regulation", {"state": "overstimulated"}, 15 * 60),
+    ("social_anxiety_support", {}, 10 * 60),
+    ("gait_entrainment", {"cadence": 90, "cue_type": "drum"}, 20 * 60),
+    ("adaptive_gait", {"starting_cadence": 60, "target_cadence": 120}, 15 * 60),
+]
+
+
+@pytest.mark.usefixtures("slow_rate")
+@pytest.mark.parametrize(("clinical_type", "params", "seconds"), _SESSIONS)
+def test_clinical_session_renders_every_type_through_the_queue(
+    render_client: TestClient, clinical_type: str, params: dict[str, Any], seconds: int
 ) -> None:
-    monkeypatch.setattr(get_clinical_expansion_compat_service(), "_sample_rate", 200)
-    response = client.post(
-        "/api/v3/clinical-expansion/parkinson-gait",
-        json={
-            "duration_minutes": 5,
-            "target_cadence": 90,
-            "cue_type": cue_type,
-            "adaptive": False,
-            "starting_cadence": 80,
-        },
+    """Every clinical type renders from its validated params with their defaults."""
+    response = render_client.post(
+        f"{_BASE}/session",
+        json={"clinical_type": clinical_type, "params": params},
+        headers={"Idempotency-Key": f"expansion-session-{clinical_type}"},
     )
-    assert response.status_code == 200
-    assert len(response.content) > 44
+    _wav(response, f"{clinical_type}.wav", seconds * _RATE)
 
 
-def test_clinical_session_rejects_unknown_protocol(client: TestClient) -> None:
-    response = client.post(
-        "/api/v3/clinical-expansion/session",
-        json={"clinical_type": "unknown", "params": {}},
+def test_audio_routes_require_a_key_and_bounded_parameters(render_client: TestClient) -> None:
+    """A missing key is 428; every out-of-range or unknown parameter is 422 before admission."""
+    assert render_client.post(f"{_BASE}/pain-management", json={}).status_code == 428
+    headers = {"Idempotency-Key": "expansion-invalid"}
+    invalid: list[tuple[str, dict[str, Any] | None]] = [
+        ("/pain-management", {"duration_minutes": 9}),
+        ("/pain-management", {"pain_type": "dental"}),
+        ("/endorphin-release?duration_minutes=46", None),
+        ("/psychedelic-session", {"duration_hours": 6.76}),
+        ("/psychedelic-session", {"delivery": "mono"}),
+        ("/psychedelic-integration?duration_minutes=14", None),
+        ("/addiction-support", {"addiction_type": "sugar"}),
+        ("/ptsd-support", {"protocol": "exposure"}),
+        ("/autism-sensory?state=bad%0D%0Aheader", None),
+        ("/parkinson-gait", {"target_cadence": 151}),
+        ("/session", {"clinical_type": "unknown", "params": {}}),
+        ("/session", {"clinical_type": "pain_management", "params": {"duration_minutes": None}}),
+        ("/session", {"clinical_type": "grounding", "params": {"duration_minutes": 61}}),
+        ("/session", {"clinical_type": "gait_entrainment", "params": {"cadence": 39}}),
+        ("/session", {"clinical_type": "psychedelic_session", "params": {"duration_hours": 7}}),
+    ]
+    for path, body in invalid:
+        response = render_client.post(f"{_BASE}{path}", json=body, headers=headers)
+        assert response.status_code == 422, (path, body, response.text)
+
+
+def test_session_params_are_completed_and_stripped_of_unused_keys() -> None:
+    """Session params keep the fields their type reads, with defaults filled in."""
+    gait = ClinicalSessionRequest(
+        clinical_type="gait_entrainment", params={"cadence": "90", "x": 1}
     )
-    assert response.status_code == 400
+    assert gait.params == {
+        "duration_minutes": 20.0,
+        "cadence": 90,
+        "target_cadence": 100,
+        "cue_type": "metronome",
+    }
+    grounding = ClinicalSessionRequest(clinical_type="grounding", params={})
+    assert grounding.params == {"duration_minutes": 10.0, "delivery": "amplitude_modulation"}
 
 
-def test_clinical_python_lowpass_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(clinical_module, "_HAS_RUST", False)
-    signal = np.sin(np.linspace(0.0, 20.0, 128, dtype=np.float32))
-    filtered = clinical_module._lowpass(signal, cutoff_hz=20.0, sample_rate=200)
-    assert filtered.shape == signal.shape
-    assert filtered.dtype == np.float32
-
-
-@pytest.mark.parametrize(
-    "pain_type",
-    ["neuropathic", "inflammatory", "fibromyalgia", "migraine", "phantom"],
-)
-def test_pain_protocols_cover_each_modulation_shape(pain_type: str) -> None:
-    service = ClinicalExpansionCompatService(sample_rate=100)
-    wav = service.generate_pain_management_wav(0.02, pain_type, 6, "test")
-    assert len(wav) > 44
-
-
-@pytest.mark.parametrize("substance", ["ayahuasca", "dmt"])
-def test_psychedelic_profiles_render_specialized_music_styles(substance: str) -> None:
-    service = ClinicalExpansionCompatService(sample_rate=100)
-    wav = service.generate_psychedelic_session_wav(substance, "low", 0.001, "clinic")
-    assert len(wav) > 44
-
-
-def test_remaining_clinical_dispatch_paths() -> None:
-    service = ClinicalExpansionCompatService(sample_rate=100)
-    for clinical_type, params in (
-        ("craving_reduction", {"duration_minutes": 0.02}),
-        ("vagal_toning", {"duration_minutes": 0.02, "intensity": "moderate"}),
-        ("sensory_regulation", {"duration_minutes": 0.02, "state": "overstimulated"}),
-        (
-            "gait_entrainment",
-            {"duration_minutes": 0.02, "target_cadence": 90, "cue_type": "metronome"},
-        ),
-    ):
-        assert len(service.generate_clinical_session_wav(clinical_type, params)) > 44
-
-
-def test_clinical_session_rejects_null_param(client: TestClient) -> None:
-    # params is free-form; a null value fed to float() inside the service raises
-    # TypeError, which must surface as a 400 rather than an unhandled 500.
-    r = client.post(
-        "/api/v3/clinical-expansion/session",
-        json={"clinical_type": "pain_management", "params": {"duration_minutes": None}},
-    )
-    assert r.status_code == 400
+def test_service_refuses_a_sample_rate_that_cannot_carry_clinical_audio() -> None:
+    """Clinical expansion audio needs a sample rate above 1.8 kHz."""
+    with pytest.raises(ValueError, match="1800"):
+        ClinicalExpansionCompatService(sample_rate=1_800)
+    assert ClinicalExpansionCompatService().sample_rate == 44_100
