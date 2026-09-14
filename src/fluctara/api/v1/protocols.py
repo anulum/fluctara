@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
@@ -117,12 +116,39 @@ class SessionStartRequest(BaseModel):
     config: dict[str, Any] | None = None
 
 
-class TemplateAudioRequest(BaseModel):
+class TemplateAudioBody(BaseModel):
+    """Render options of a protocol template; the template itself is named in the path."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    duration_s: float | None = Field(default=None, gt=0)
+    duration_s: float | None = Field(
+        default=None, gt=0, le=3600, description="Seconds; omitted, the template's own length."
+    )
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
     amplitude_scale: float = Field(1.0, ge=0.0, le=1.0)
+
+
+class TemplateAudioRequest(TemplateAudioBody):
+    """A template render as queued: the path's template id with its render options."""
+
+    protocol_id: str
+
+    @model_validator(mode="after")
+    def _renderable(self) -> TemplateAudioRequest:
+        """Refuse a render with an empty phase or beyond the 4 GiB WAV size limit."""
+        from fluctara.protocols.templates import protocol_template_wav_bytes
+
+        try:
+            protocol_template_wav_bytes(
+                self.protocol_id,
+                duration_s=self.duration_s,
+                sample_rate=self.sample_rate,
+                bit_depth=self.bit_depth,
+            )
+        except KeyError:
+            # An unknown id is answered with 404 before validation reaches here.
+            raise ValueError("unknown protocol template") from None
+        return self
 
 
 # --- Audio generation (queued; rendered block by block) ---
@@ -396,24 +422,58 @@ def stop_template_session(
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
-@router.post("/templates/{protocol_id}/audio", summary="Generate template audio")
-def generate_template_audio(protocol_id: str, req: TemplateAudioRequest) -> Response:
-    """Render the audio for a protocol template."""
-    from fluctara.protocols.templates import render_protocol_template_wav
+def _template_audio_request(protocol_id: str, body: TemplateAudioBody) -> TemplateAudioRequest:
+    """Bind the path's template id to the render options, answering 404 for an unknown id."""
+    from pydantic import ValidationError
 
-    if req.bit_depth not in (16, 24, 32):
-        raise HTTPException(422, "bit_depth must be 16, 24, or 32")
+    from fluctara.protocols.templates import PROTOCOL_TEMPLATES
+
+    if protocol_id not in PROTOCOL_TEMPLATES:
+        raise HTTPException(404, "Protocol template not found")
     try:
-        wav = render_protocol_template_wav(
-            protocol_id,
-            duration_s=req.duration_s,
-            sample_rate=req.sample_rate,
-            bit_depth=req.bit_depth,
-            amplitude_scale=req.amplitude_scale,
-        )
-    except KeyError as exc:
-        raise HTTPException(404, "Protocol template not found") from exc
-    return Response(content=wav, media_type="audio/wav")
+        return TemplateAudioRequest(protocol_id=protocol_id, **body.model_dump())
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors(include_url=False, include_context=False)) from exc
+
+
+def _template_wav_bytes(req: TemplateAudioRequest) -> int:
+    """Return the exact WAV size of a template render."""
+    from fluctara.protocols.templates import protocol_template_wav_bytes
+
+    return protocol_template_wav_bytes(
+        req.protocol_id,
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+    )
+
+
+@estimated_output_bytes(_template_wav_bytes)
+def generate_template_audio(
+    req: TemplateAudioRequest = Depends(_template_audio_request),
+) -> RenderedStreamResponse:
+    """Stream the phase-scheduled audio of a protocol template."""
+    from fluctara.protocols.templates import protocol_template_stream
+
+    stream = protocol_template_stream(
+        req.protocol_id,
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+        amplitude_scale=req.amplitude_scale,
+    )
+    return RenderedStreamResponse(
+        stream.iter_bytes(), media_type="audio/wav", content_length=stream.content_length
+    )
+
+
+router.add_api_route(
+    "/templates/{protocol_id}/audio",
+    generate_template_audio,
+    methods=["POST"],
+    summary="Generate template audio",
+    route_class_override=AudioResourceRoute,
+)
 
 
 # --- IAF ---

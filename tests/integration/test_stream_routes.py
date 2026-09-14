@@ -82,6 +82,15 @@ class TestIssueToken:
         assert body["expires_in"] > 60
         assert body["content_type"] == "audio/wav"
 
+    def test_a_render_beyond_the_wav_size_limit_is_422(self, authed: TestClient) -> None:
+        """A prepared stream must be encodable as one WAV file."""
+        resp = authed.post(
+            "/api/v1/stream/tokens",
+            json={"protocol_id": "deep_focus", "sample_rate": 192000, "bit_depth": 32},
+        )
+        assert resp.status_code == 422
+        assert "4 GiB" in resp.text
+
     def test_unknown_protocol_is_404(self, authed: TestClient) -> None:
         resp = authed.post("/api/v1/stream/tokens", json={"protocol_id": "nope"})
         assert resp.status_code == 404
@@ -175,3 +184,35 @@ def test_activation_is_owner_bound_and_duration_limited(authed: TestClient) -> N
     assert authed.post("/api/v1/stream/activate", json=body).status_code == 409
     authed.headers["Authorization"] = f"Bearer {create_token('other', _AUTH_SECRET)}"
     assert authed.post("/api/v1/stream/activate", json=body).status_code == 403
+
+
+def test_render_failures_after_admission_are_answered_without_serving(
+    app: FastAPI, authed: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A template the cache cannot find is 404; an admission cancelled mid-render is 403."""
+    from fluctara.api.v1 import stream as stream_module
+
+    prepared = authed.post(
+        "/api/v1/stream/tokens", json={"protocol_id": "power_nap", "duration_s": 1}
+    ).json()
+    activated = authed.post(
+        "/api/v1/stream/activate", json={"token": prepared["token"], "intent_id": "render"}
+    ).json()
+    real_render = vars(stream_module)["render_to_cache"]
+
+    def missing(*_args: object, **_kwargs: object) -> Path:
+        """Fail as the cache does for an unknown template."""
+        raise KeyError("power_nap")
+
+    monkeypatch.setattr(stream_module, "render_to_cache", missing)
+    assert authed.get(activated["url"]).status_code == 404
+
+    def cancelled_while_rendering(*args: object, **kwargs: object) -> Path:
+        """Cancel the admission, then finish the render."""
+        app.state.listening_store.cancel(activated["admission_id"], "test_user")
+        return cast("Path", real_render(*args, **kwargs))
+
+    monkeypatch.setattr(stream_module, "render_to_cache", cancelled_while_rendering)
+    response = authed.get(activated["url"])
+    assert response.status_code == 403
+    assert "cancelled" in response.text

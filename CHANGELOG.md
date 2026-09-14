@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Protocol template audio renders through the queue; streams render to cache block by block (2026-09-14)
+
+- `POST /api/v1/protocols/templates/{protocol_id}/audio` built the whole file in memory inside
+  the request, outside the render queue, with `duration_s` unbounded. It is now a queued
+  generator (`Idempotency-Key`, one `audio_generations` unit, exact size estimate); an unknown id
+  is 404 before admission, `duration_s` is at most 3600, and a file beyond the 4 GiB WAV size
+  limit or with an empty phase is 422.
+- `GET /api/v1/stream/audio` rendered a cache miss in memory and concurrent Range requests could
+  each render it. The cache file is now written block by block, one render per file at a time,
+  and a failed render leaves no partial file; `POST /api/v1/stream/tokens` refuses streams that
+  cannot be one WAV file (422).
+- The template renderer is byte-identical to the previous renderer with the compiled engine
+  (measured over every template, rates from 8 to 192 kHz, all bit depths and with an info
+  chunk), so files already sold keep their digests. Without the compiled engine the renderer now
+  produces the same bytes instead of a different floating-point sine
+  (`fluctara.audio.lut_oscillator`); the audio quality contract's NumPy digest is updated to the
+  engine digest accordingly. `PcmWavStream` gains an optional RIFF info chunk.
+
 ### Changed — Immersive audio restores the original sounds and renders through the queue (2026-09-14)
 
 - `POST /api/v3/immersive/spatial-audio`, `/colored-noise`, `/asmr` and `/journey` built whole

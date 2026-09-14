@@ -32,12 +32,14 @@ from fluctara.billing.listening_store import ListeningDenied
 from fluctara.platform.membership import Tier
 from fluctara.platform.stream_tokens import create_stream_token, verify_stream_token
 from fluctara.protocols.stream_cache import prune_cache, render_to_cache
-from fluctara.protocols.templates import PROTOCOL_TEMPLATES
+from fluctara.protocols.templates import PROTOCOL_TEMPLATES, protocol_template_wav_bytes
 
 router = APIRouter(prefix="/api/v1/stream", tags=["stream"])
 
 
 class StreamTokenRequest(BaseModel):
+    """Render parameters of a stream to prepare."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     protocol_id: str
     duration_s: float | None = Field(default=None, gt=0)
@@ -47,6 +49,8 @@ class StreamTokenRequest(BaseModel):
 
 
 class StreamTokenResponse(BaseModel):
+    """A signed stream token and the URL that serves it."""
+
     token: str
     url: str
     expires_in: int
@@ -63,6 +67,7 @@ class StreamActivationRequest(BaseModel):
 
 
 def _source_key(claims: dict[str, Any]) -> str:
+    """Return the listening source key of a token's render parameters."""
     render = {
         key: claims[key]
         for key in (
@@ -81,13 +86,22 @@ def issue_stream_token(req: StreamTokenRequest, request: Request) -> StreamToken
     """Prepare an owner-bound render; no listening slot or playable URL yet."""
     if req.protocol_id not in PROTOCOL_TEMPLATES:
         raise HTTPException(404, "Protocol template not found")
+    duration_s = req.duration_s or PROTOCOL_TEMPLATES[req.protocol_id].total_duration_minutes * 60
+    try:
+        protocol_template_wav_bytes(
+            req.protocol_id,
+            duration_s=duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     secret: str = request.app.state.stream_secret
     ttl: int = request.app.state.stream_token_ttl
     token = create_stream_token(
         secret,
         protocol_id=req.protocol_id,
-        duration_s=req.duration_s
-        or PROTOCOL_TEMPLATES[req.protocol_id].total_duration_minutes * 60,
+        duration_s=duration_s,
         sample_rate=req.sample_rate,
         bit_depth=req.bit_depth,
         amplitude_scale=req.amplitude_scale,
@@ -143,6 +157,7 @@ def activate_stream(body: StreamActivationRequest, request: Request) -> StreamTo
 
 @router.get("/audio")
 def stream_audio(token: str, request: Request) -> FileResponse:
+    """Serve an admitted stream's WAV from the render cache with Range support."""
     secret: str = request.app.state.stream_secret
     claims = verify_stream_token(token, secret)
     if claims is None:

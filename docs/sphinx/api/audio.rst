@@ -136,6 +136,29 @@ equal-loudness gains, golden-angle phases and a 2 s
 raised-cosine fade. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
+Queued protocol template render and stream cache
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``POST /api/v1/protocols/templates/{protocol_id}/audio`` is a queued generator
+under the same contract. An unknown template id is answered with 404 before
+admission. The body is ``duration_s`` (seconds, at most 3600; omitted, the
+template's own length), ``sample_rate`` (8000–192000), ``bit_depth`` (16, 24
+or 32) and ``amplitude_scale`` (0–1); a render whose phase would be empty or
+whose file would exceed the 4 GiB a WAV header can describe is refused with
+422. Each phase is the compiled engine's wavetable binaural beat (a 32-bit phase
+accumulator reading an 8 192-entry sine table) at
+``volume × modulation depth × amplitude_scale``, starting from phase zero with
+a 5 ms raised-cosine fade at each end. The render is written block by block and
+is byte-identical to the file the catalogue build sells, with or without the
+compiled engine; each phase keeps ``int(samples / rate × rate)`` samples, the
+length rule of the delivered files.
+
+``GET /api/v1/stream/audio`` serves an admitted stream from an on-disk cache. A
+cache miss renders the same template stream block by block into a temporary
+file, published atomically; concurrent Range requests for the same file wait for
+one render. ``POST /api/v1/stream/tokens`` refuses with 422 a stream that could
+not be written as one WAV file.
+
 Queued immersive renders
 ~~~~~~~~~~~~~~~~~~~~~~~~
 

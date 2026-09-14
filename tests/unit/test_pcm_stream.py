@@ -66,6 +66,41 @@ def test_stereo_stream_is_byte_identical_to_the_in_memory_encoder() -> None:
     assert _encode(stream) == stereo_to_wav_bytes(left, right, 8000, 16)
 
 
+@pytest.mark.parametrize("bit_depth", [16, 24, 32])
+def test_info_chunk_is_written_like_the_in_memory_encoder(bit_depth: Literal[16, 24, 32]) -> None:
+    """An info chunk sits between fmt and data, counts in the sizes and matches byte for byte."""
+    chunk = b"LIST" + struct.pack("<I", 12) + b"INFOINAM" + struct.pack("<I", 0)
+    signal = np.random.default_rng(3).uniform(-0.9, 0.9, (2, 900))
+    stream = PcmWavStream.measure(
+        sample_rate=8000,
+        frame_count=900,
+        channels=2,
+        peak=None,
+        blocks=_factory([signal]),
+        bit_depth=bit_depth,
+        info_chunk=chunk,
+    )
+    expected = stereo_to_wav_bytes(
+        signal[0].astype(np.float32), signal[1].astype(np.float32), 8000, bit_depth, chunk
+    )
+    assert _encode(stream) == expected
+    assert stream.content_length == len(expected)
+
+
+def test_info_chunk_counts_towards_the_riff_size_limit() -> None:
+    """A declaration that fits alone but not with its info chunk is refused."""
+    frames = (0xFFFF_FFFF - 36) // 4
+    with pytest.raises(ValueError, match="4 GiB"):
+        PcmWavStream.measure(
+            sample_rate=8000,
+            frame_count=frames,
+            channels=2,
+            peak=None,
+            blocks=_factory([]),
+            info_chunk=b"LIST" + bytes(12),
+        )
+
+
 def test_mono_stream_writes_two_identical_channels() -> None:
     """A mono renderer produces a stereo file whose channels match sample for sample."""
     stream = _measure([np.sin(np.arange(400.0))[np.newaxis, :]], channels=1, frames=400)

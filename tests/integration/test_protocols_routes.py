@@ -20,10 +20,9 @@ branches (unknown category / template / template-session / template-audio → 40
 and the auth contract (non-exempt prefix -> 401 anonymous). The four queued audio
 generators are pinned in ``tests/integration/test_protocol_generator_audio_routes.py``.
 
-Honest ceiling (finding): ``POST /templates/{id}/audio`` line 288 — the manual
-``bit_depth not in (16, 24, 32)`` 422 guard — is unreachable through the API, because
-``TemplateAudioRequest.bit_depth`` is a ``Literal[16, 24, 32]`` and Pydantic rejects
-any other value with a 422 before the handler runs. Pinned to the reachable maximum.
+The template audio route is a queued generator pinned in
+``tests/integration/test_protocol_template_audio_routes.py``; its former manual
+``bit_depth`` guard, unreachable behind the ``Literal[16, 24, 32]`` field, is gone.
 """
 
 from __future__ import annotations

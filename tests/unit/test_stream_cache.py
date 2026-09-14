@@ -10,9 +10,10 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -47,17 +48,52 @@ class TestRender:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         calls = {"n": 0}
-        real = vars(stream_cache)["render_protocol_template_wav"]
+        real = vars(stream_cache)["protocol_template_stream"]
 
-        def counting(*args: object, **kwargs: object) -> bytes:
+        def counting(*args: object, **kwargs: object) -> object:
             calls["n"] += 1
-            return cast("bytes", real(*args, **kwargs))
+            return real(*args, **kwargs)
 
-        monkeypatch.setattr(stream_cache, "render_protocol_template_wav", counting)
+        monkeypatch.setattr(stream_cache, "protocol_template_stream", counting)
         first = _render()
         second = _render()
         assert first == second
         assert calls["n"] == 1  # second call served from cache
+
+    def test_cached_file_equals_the_one_shot_render(self) -> None:
+        """The file written block by block equals the template's WAV bytes."""
+        from fluctara.protocols.templates import render_protocol_template_wav
+
+        path = _render(duration_s=2.0, bit_depth=24)
+        expected = render_protocol_template_wav(
+            "power_nap", duration_s=2.0, sample_rate=44100, bit_depth=24, amplitude_scale=1.0
+        )
+        assert path.read_bytes() == expected
+
+    def test_concurrent_requests_render_one_file_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Requests for the same key that arrive together wait for one render."""
+        calls = {"n": 0}
+        real = vars(stream_cache)["protocol_template_stream"]
+        release = threading.Event()
+
+        def slow(*args: object, **kwargs: object) -> object:
+            calls["n"] += 1
+            release.wait(5)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(stream_cache, "protocol_template_stream", slow)
+        paths: list[Path] = []
+        threads = [threading.Thread(target=lambda: paths.append(_render())) for _ in range(3)]
+        for thread in threads:
+            thread.start()
+        time.sleep(0.2)
+        release.set()
+        for thread in threads:
+            thread.join()
+        assert calls["n"] == 1
+        assert len(set(paths)) == 1
 
     def test_distinct_params_render_distinct_files(self) -> None:
         assert _render(duration_s=1.0) != _render(duration_s=2.0)
@@ -71,6 +107,24 @@ class TestRender:
                 bit_depth=16,
                 amplitude_scale=1.0,
             )
+
+    def test_cleans_up_temp_file_when_rendering_fails(
+        self, _isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A failure while the render is being written leaves no partial file."""
+
+        class Broken:
+            """A stream whose bytes fail after the header."""
+
+            def iter_bytes(self) -> object:
+                """Yield a header, then fail."""
+                yield b"RIFF"
+                raise RuntimeError("renderer failed")
+
+        monkeypatch.setattr(stream_cache, "protocol_template_stream", lambda *a, **k: Broken())
+        with pytest.raises(RuntimeError, match="renderer failed"):
+            _render()
+        assert list(_isolated_cache.iterdir()) == []
 
     def test_cleans_up_temp_file_on_publish_failure(
         self, _isolated_cache: Path, monkeypatch: pytest.MonkeyPatch

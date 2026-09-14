@@ -20,7 +20,10 @@ channel is left silent), or with ``linked=True`` every channel shares the scale 
 loudest one so interaural level differences survive; without a ``peak`` samples are
 written at their rendered level. Samples are converted to 32-bit float, then written as
 16-bit PCM (× 32 767, clipped, truncated), 24-bit PCM (× 8 388 607, clipped, truncated)
-or 32-bit IEEE float (clipped to ±1). Mono input is written as two identical channels.
+or 32-bit IEEE float (clipped to ±1). Mono input is written as two identical channels. An
+optional RIFF ``info_chunk`` (see :func:`fluctara.audio.tagging.riff_info_chunk`) is written
+between ``fmt `` and ``data``, as :func:`~fluctara.audio.synthesizer.stereo_to_wav_bytes`
+writes it.
 """
 
 from __future__ import annotations
@@ -61,6 +64,7 @@ class PcmWavStream:
     scales: tuple[float, ...]
     blocks: BlockFactory
     bit_depth: BitDepth = 16
+    info_chunk: bytes = b""
 
     @classmethod
     def measure(
@@ -73,6 +77,7 @@ class PcmWavStream:
         blocks: BlockFactory,
         linked: bool = False,
         bit_depth: BitDepth = 16,
+        info_chunk: bytes = b"",
     ) -> PcmWavStream:
         """Validate the declaration, read the signal once and return the encodable stream.
 
@@ -90,7 +95,7 @@ class PcmWavStream:
             raise ValueError("peak must be in (0, 1]")
         if bit_depth not in (16, 24, 32):
             raise ValueError("bit_depth must be 16, 24 or 32")
-        if frame_count * _OUTPUT_CHANNELS * (bit_depth // 8) > _MAX_DATA_BYTES:
+        if frame_count * _OUTPUT_CHANNELS * (bit_depth // 8) + len(info_chunk) > _MAX_DATA_BYTES:
             raise ValueError("frame_count exceeds the 4 GiB RIFF size limit")
         maxima = np.zeros(channels, dtype=np.float64)
         for block in _checked_blocks(blocks, channels, frame_count):
@@ -103,12 +108,12 @@ class PcmWavStream:
             if linked:
                 maxima = np.full(channels, float(np.max(maxima)), dtype=np.float64)
             scales = tuple(peak / value if value > 0.0 else 1.0 for value in maxima.tolist())
-        return cls(sample_rate, frame_count, channels, peak, scales, blocks, bit_depth)
+        return cls(sample_rate, frame_count, channels, peak, scales, blocks, bit_depth, info_chunk)
 
     @property
     def content_length(self) -> int:
         """Return the exact size of the encoded file in bytes."""
-        return _HEADER_BYTES + self.frame_count * self._block_align
+        return _HEADER_BYTES + len(self.info_chunk) + self.frame_count * self._block_align
 
     @property
     def _block_align(self) -> int:
@@ -116,12 +121,12 @@ class PcmWavStream:
         return _OUTPUT_CHANNELS * (self.bit_depth // 8)
 
     def header(self) -> bytes:
-        """Return the 44-byte RIFF/WAVE header for this stream."""
+        """Return the RIFF/WAVE header: 44 bytes plus the optional info chunk."""
         data_size = self.frame_count * self._block_align
         block_align = self._block_align
         return (
             b"RIFF"
-            + struct.pack("<I", 36 + data_size)
+            + struct.pack("<I", 36 + len(self.info_chunk) + data_size)
             + b"WAVE"
             + b"fmt "
             + struct.pack(
@@ -134,6 +139,7 @@ class PcmWavStream:
                 block_align,
                 self.bit_depth,
             )
+            + self.info_chunk
             + b"data"
             + struct.pack("<I", data_size)
         )
