@@ -15,12 +15,14 @@ the shared engine state that ``/configure`` changes for every caller. Signals fo
   carrier twenty times higher, both ears at 0.8. The visualizer applied this only to the
   theurgic, meditation and creativity modes and played the focus mode's 14 Hz and
   18 Hz as inaudible tones; the focus mode now follows the same rule.
-* Other modes mix their base (0.5) and harmonic (0.3) tones in both ears with the rules
-  of the compiled multi-carrier mixer the visualizer used (:mod:`fluctara.audio.carrier_mix`):
-  field strength over √2, relative equal-loudness gains, golden-angle phases and a 2 s
-  raised-cosine fade at each end.
+* Other modes mix their base (0.5) and harmonic (0.3) tones in both ears with the compiled
+  multi-carrier mixer the visualizer used (:mod:`fluctara.audio.lut_mixer`): field strength
+  over √2, relative equal-loudness gains, golden-angle phases and a 2 s raised-cosine fade
+  at each end.
 
-Samples keep their rendered level; nothing is normalised.
+Both signals are exact ports of the compiled engine's wavetable generators, so every
+sample equals the visualizer's whole-buffer render. Samples keep their rendered level;
+nothing is normalised.
 """
 
 from __future__ import annotations
@@ -29,8 +31,9 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from fluctara.audio.block_render import Signal, block_ranges, frame_count, sample_times
-from fluctara.audio.carrier_mix import golden_phase, mixer_ramp_gain, relative_loudness_gains
+from fluctara.audio.block_render import Signal, block_ranges, frame_count
+from fluctara.audio.lut_mixer import MixerCarrier, mixer_stereo
+from fluctara.audio.lut_oscillator import lut_binaural
 from fluctara.audio.pcm_stream import BitDepth, BlockFactory, PcmWavStream
 from fluctara.sacredgeometry.visualizer import MODE_FREQUENCIES, SacredGeometryMode
 
@@ -54,10 +57,16 @@ def _binaural_blocks(carrier: float, beat: float, frames: int, sample_rate: int)
     def blocks() -> Iterator[Signal]:
         """Yield both ears of the beat."""
         for start, stop in block_ranges(frames):
-            t = sample_times(start, stop, sample_rate)
-            yield BINAURAL_AMPLITUDE * np.stack(
-                (np.sin(2 * np.pi * carrier * t), np.sin(2 * np.pi * (carrier + beat) * t))
+            left, right = lut_binaural(
+                carrier_hz=carrier,
+                beat_hz=beat,
+                amplitude=BINAURAL_AMPLITUDE,
+                phase_offset=0.0,
+                sample_rate=sample_rate,
+                start=start,
+                stop=stop,
             )
+            yield np.stack((left, right)).astype(np.float64)
 
     return blocks
 
@@ -66,24 +75,24 @@ def _mixed_blocks(
     base: float, harmonic: float, field_strength: float, frames: int, sample_rate: int
 ) -> BlockFactory:
     """Build the block factory of the faded base-and-harmonic mix in both ears."""
-    ramp = int(MIX_RAMP_SECONDS * sample_rate)
-    weight = field_strength / np.sqrt(2.0)
-    base_gain, harmonic_gain = relative_loudness_gains((base, harmonic))
-    carriers = [
-        (0.5 * weight * base_gain, base, golden_phase(0)),
-        (0.3 * weight * harmonic_gain, harmonic, golden_phase(1)),
-    ]
+    carriers = (
+        MixerCarrier("binaural", base, 0.0, np.float32(0.5)),
+        MixerCarrier("binaural", harmonic, 0.0, np.float32(0.3)),
+    )
 
     def blocks() -> Iterator[Signal]:
         """Yield the mix, identical in both ears."""
         for start, stop in block_ranges(frames):
-            t = sample_times(start, stop, sample_rate)
-            tones = sum(
-                amplitude * np.sin(2 * np.pi * frequency * t + phase)
-                for amplitude, frequency, phase in carriers
+            left, right = mixer_stereo(
+                carriers,
+                sample_rate=sample_rate,
+                master_amplitude=field_strength,
+                ramp_seconds=MIX_RAMP_SECONDS,
+                frames=frames,
+                start=start,
+                stop=stop,
             )
-            mono = tones * mixer_ramp_gain(start, stop, frames, ramp)
-            yield np.stack((mono, mono))
+            yield np.stack((left, right)).astype(np.float64)
 
     return blocks
 

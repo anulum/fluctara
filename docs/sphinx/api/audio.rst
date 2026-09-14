@@ -68,8 +68,15 @@ Endpoints
    * - POST
      - ``/mix``
      - ``MixRequest``
-     - Generate mixed audio combining carrier tone + noise + spatial
-       positioning. Returns a single WAV file.
+     - Sum binaural and isochronic carriers into one stereo WAV with
+       equal-loudness balance, golden-angle phases and a raised-cosine fade
+       (see MixRequest below).
+   * - POST
+     - ``/multichannel``
+     - ``MixRequest``
+     - Return a ZIP with one WAV per carrier channel: ``ch_i_L.wav`` and
+       ``ch_i_R.wav`` for a binaural carrier, ``ch_i.wav`` for an isochronic
+       carrier, in carrier order.
    * - POST
      - ``/environmental-mix``
      - ``EnvironmentalMixRequest``
@@ -136,7 +143,8 @@ binaural beat at that frequency on a carrier twenty times higher, both ears at
 0.8. Healing and cosmic mix their base and harmonic tones in both ears with the
 compiled multi-carrier mixer's rules: field strength over √2, relative ISO 226
 equal-loudness gains, golden-angle phases and a 2 s
-raised-cosine fade. The output size is ``44 + frames × 2 × bit_depth / 8``
+raised-cosine fade. Except for the focus mode, the render equals the compiled
+engine's whole-buffer output byte for byte. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
 Queued protocol template render and stream cache
@@ -514,6 +522,20 @@ Supported ``color`` values: ``white``, ``pink``, ``brown``,
      "sample_rate": 48000,
      "bit_depth": 24
    }
+
+Every carrier needs ``type`` (``binaural`` or ``isochronic``), ``carrier_hz``,
+``beat_hz`` and ``amplitude``; an isochronic carrier may add ``duty_cycle``
+(default 0.5) and ``edge_samples`` (default 220), and ``beat_hz`` is its pulse
+rate. ``/mix`` scales carrier ``i`` of ``n`` by
+``amplitude × master_amplitude / √n`` and by its ISO 226 equal-loudness gain
+relative to the carrier that needs the most boost, starts it at the
+golden-angle phase ``i × 2π(1 − 1/φ)`` (so ``phase_offset`` is not used), and
+fades both ends over ``ramp_seconds``. An isochronic carrier in ``/mix`` is
+gated with raised-cosine edges of ``edge_samples``. ``/multichannel`` renders
+each carrier at ``amplitude × master_amplitude`` from phase zero, without
+loudness balance or fade. A mix without carriers is silence. Deployments
+without the compiled engine render the same samples: the NumPy implementation
+is an exact port of the engine's wavetable generators and mixer.
 
 Soundscape Source Library
 -------------------------

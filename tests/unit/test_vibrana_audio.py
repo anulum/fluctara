@@ -13,6 +13,8 @@ engine output, which is what the route produced before it rendered in blocks.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import numpy.typing as npt
 import pytest
@@ -23,8 +25,10 @@ from fluctara.audio.carrier_mix import (
     golden_phase,
     iso226_compensation_db,
     mixer_ramp_gain,
+    ramp_samples,
     relative_loudness_gains,
 )
+from fluctara.audio.lut_oscillator import lut_binaural
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 from fluctara.sacredgeometry.vibrana_audio import binaural_frequencies, render_vibrana
 from fluctara.sacredgeometry.visualizer import (
@@ -66,6 +70,21 @@ def test_binaural_modes_are_beats_on_a_carrier_twenty_times_higher() -> None:
     assert binaural_frequencies(SacredGeometryMode.HEALING) is None
 
 
+def test_binaural_modes_render_the_engine_generator_beat_in_both_ears() -> None:
+    """A binaural mode is the wavetable beat at 0.8 in its own ear, sample for sample."""
+    left, right = lut_binaural(
+        carrier_hz=80.0,
+        beat_hz=4.0,
+        amplitude=0.8,
+        phase_offset=0.0,
+        sample_rate=44_100,
+        start=0,
+        stop=44_100,
+    )
+    expected = stereo_to_wav_bytes(left, right, 44_100, 16)
+    assert _render(SacredGeometryMode.MEDITATION, duration=1.0) == expected
+
+
 def test_render_refuses_a_field_strength_outside_the_unit_interval() -> None:
     """Field strength scales the mix and cannot exceed full scale."""
     with pytest.raises(ValueError, match="field_strength"):
@@ -80,12 +99,11 @@ def test_render_refuses_a_field_strength_outside_the_unit_interval() -> None:
 
 @pytest.mark.skipif(not _HAS_RUST, reason="parity is measured against the compiled engine")
 def test_every_audible_and_unchanged_mode_matches_the_compiled_engine() -> None:
-    """Block renders stay within 16 LSB of the compiled engine's whole-buffer output."""
+    """Block renders equal the compiled engine's whole-buffer output byte for byte."""
     for mode in SacredGeometryMode:
         if mode is SacredGeometryMode.FOCUS:
             continue
-        difference = np.abs(_codes(_render(mode)) - _codes(_visualizer_render(mode)))
-        assert int(np.max(difference)) <= 16, mode
+        assert _render(mode) == _visualizer_render(mode), mode
 
 
 def test_mix_level_follows_field_strength() -> None:
@@ -124,6 +142,15 @@ def test_relative_gains_balance_carriers_without_raising_any_above_unity() -> No
     assert relative_loudness_gains([]) == []
 
 
+def test_nan_frequencies_carry_through_like_the_engine() -> None:
+    """A NaN frequency has a NaN gain that is skipped when the loudest gain is found."""
+    assert math.isnan(iso226_compensation_db(math.nan))
+    assert math.isnan(carrier_gain(math.nan))
+    gains = relative_loudness_gains([math.nan, 4000.0])
+    assert math.isnan(gains[0]) and gains[1] == 1.0
+    assert all(math.isnan(gain) for gain in relative_loudness_gains([math.nan, math.nan]))
+
+
 def test_golden_phases_advance_by_the_golden_angle() -> None:
     """Carrier zero starts at zero and each next carrier one golden angle later."""
     assert golden_phase(0) == 0.0
@@ -134,8 +161,19 @@ def test_golden_phases_advance_by_the_golden_angle() -> None:
 def test_mixer_ramp_rises_from_silence_and_is_clamped_to_half_the_render() -> None:
     """The ramp starts at zero, reaches one after ``ramp`` samples and fits short renders."""
     gain = mixer_ramp_gain(0, 10, 10, 100)
+    assert gain.dtype == np.float32
     assert gain[0] == 0.0 and gain[-1] == 0.0
-    assert gain[4] == pytest.approx(0.5 * (1 - np.cos(np.pi * 4 / 5)))
+    assert gain[4] == pytest.approx(0.5 * (1 - np.cos(np.pi * 4 / 5)), abs=1e-6)
     assert np.all(mixer_ramp_gain(0, 1, 1, 100) == 1.0)
     middle = mixer_ramp_gain(40, 60, 100, 10)
     assert np.all(middle == 1.0)
+
+
+def test_ramp_length_truncates_like_the_engine_cast_and_fits_half_the_render() -> None:
+    """Seconds times rate truncate; NaN and negatives give no ramp; infinity fills half."""
+    assert ramp_samples(0.25, 8_000, 10_000) == 2_000
+    assert ramp_samples(0.00001, 8_000, 10_000) == 0
+    assert ramp_samples(-1.0, 8_000, 10_000) == 0
+    assert ramp_samples(math.nan, 8_000, 10_000) == 0
+    assert ramp_samples(math.inf, 8_000, 10_001) == 5_000
+    assert ramp_samples(3.0, 8_000, 10_000) == 5_000

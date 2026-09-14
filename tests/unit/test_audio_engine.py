@@ -27,12 +27,10 @@ from fluctara.audio.synthesizer import (
     MonauralParams,
     NoiseParams,
     SpatialParams,
-    _carrier_value,
     _normalize_to_amplitude,
     _python_isochronic,
     _python_noise,
     _python_spatialize,
-    _raised_cosine_session_envelope,
     _require_rust,
     mono_to_wav_bytes,
     stereo_to_wav_bytes,
@@ -49,6 +47,7 @@ def _dominant_frequency(samples: np.ndarray, sample_rate: int) -> float:
 
 
 def test_binaural_params_defaults() -> None:
+    """Binaural defaults are a 400 Hz carrier, 10 Hz beat, 0.8 level and no offset."""
     p = BinauralParams()
     assert p.carrier_hz == 400.0
     assert p.beat_hz == 10.0
@@ -57,6 +56,7 @@ def test_binaural_params_defaults() -> None:
 
 
 def test_isochronic_params_defaults() -> None:
+    """Isochronic defaults match the documented request defaults."""
     p = IsochronicParams()
     assert p.carrier_hz == 340.0
     assert p.pulse_hz == 40.0
@@ -65,6 +65,7 @@ def test_isochronic_params_defaults() -> None:
 
 
 def test_noise_params_defaults() -> None:
+    """Noise defaults are pink noise at 0.3 with seed 42."""
     p = NoiseParams()
     assert p.color == "pink"
     assert p.amplitude == 0.3
@@ -72,12 +73,14 @@ def test_noise_params_defaults() -> None:
 
 
 def test_spatial_params_defaults() -> None:
+    """A default source is straight ahead at unit distance."""
     p = SpatialParams()
     assert p.azimuth == 0.0
     assert p.distance == 1.0
 
 
 def test_mixer_params_defaults() -> None:
+    """A default mix has no carriers, 0.85 master level and a 2 s fade."""
     p = MixerParams()
     assert p.carriers == []
     assert p.master_amplitude == 0.85
@@ -85,6 +88,7 @@ def test_mixer_params_defaults() -> None:
 
 
 def test_stereo_to_wav_bytes_valid_header() -> None:
+    """The 16-bit encoder writes a valid RIFF/WAVE PCM header."""
     sr = 44100
     n = 4410
     left = np.zeros(n, dtype=np.float32)
@@ -106,6 +110,7 @@ def test_stereo_to_wav_bytes_valid_header() -> None:
 
 
 def test_stereo_to_wav_bytes_correct_length() -> None:
+    """The data chunk holds two 16-bit samples per frame."""
     n = 1000
     left = np.random.default_rng(0).standard_normal(n).astype(np.float32) * 0.5
     right = np.random.default_rng(1).standard_normal(n).astype(np.float32) * 0.5
@@ -115,6 +120,7 @@ def test_stereo_to_wav_bytes_correct_length() -> None:
 
 
 def test_stereo_to_wav_bytes_clipping() -> None:
+    """Samples beyond full scale clip to the 16-bit limits."""
     n = 100
     left = np.full(n, 2.0, dtype=np.float32)  # exceeds [-1, 1]
     right = np.full(n, -2.0, dtype=np.float32)
@@ -126,6 +132,7 @@ def test_stereo_to_wav_bytes_clipping() -> None:
 
 
 def test_stereo_to_wav_bytes_192khz() -> None:
+    """A 192 kHz render records its rate and byte rate in the header."""
     sr = 192000
     n = 19200  # 0.1s at 192kHz
     left = np.zeros(n, dtype=np.float32)
@@ -141,6 +148,7 @@ def test_stereo_to_wav_bytes_192khz() -> None:
 
 
 def test_stereo_to_wav_bytes_24bit() -> None:
+    """The 24-bit encoder writes a PCM header with three-byte samples."""
     sr = 44100
     n = 100
     left = np.full(n, 0.5, dtype=np.float32)
@@ -167,6 +175,7 @@ def _decode_pcm24_le(raw: bytes) -> np.ndarray:
 
 
 def test_stereo_to_wav_bytes_24bit_sample_values_and_clipping() -> None:
+    """24-bit samples are scaled, truncated and clipped as little-endian integers."""
     # Value-level check of the vectorised 24-bit packing: positive and negative
     # magnitudes, exact rails, and out-of-range clipping must all decode to the
     # same two's-complement little-endian integers the scalar quantiser produces.
@@ -188,6 +197,7 @@ def test_stereo_to_wav_bytes_24bit_sample_values_and_clipping() -> None:
 
 
 def test_stereo_to_wav_bytes_32bit_float() -> None:
+    """The 32-bit encoder writes IEEE float samples with format code 3."""
     sr = 96000
     n = 200
     left = np.full(n, 0.75, dtype=np.float32)
@@ -211,6 +221,7 @@ def test_stereo_to_wav_bytes_32bit_float() -> None:
 
 
 def test_stereo_to_wav_bytes_192khz_32bit() -> None:
+    """A 192 kHz float render records its rate and four-byte samples."""
     sr = 192000
     n = 19200
     left = np.random.default_rng(42).standard_normal(n).astype(np.float32) * 0.5
@@ -227,6 +238,7 @@ def test_stereo_to_wav_bytes_192khz_32bit() -> None:
 
 
 def test_stereo_to_wav_bytes_24bit_clipping() -> None:
+    """24-bit samples beyond full scale clip to the 24-bit limits."""
     n = 50
     left = np.full(n, 2.0, dtype=np.float32)  # exceeds [-1, 1]
     right = np.full(n, -2.0, dtype=np.float32)
@@ -238,6 +250,7 @@ def test_stereo_to_wav_bytes_24bit_clipping() -> None:
 
 
 def test_stereo_to_wav_bytes_32bit_clipping() -> None:
+    """Float samples beyond full scale clip to ±1."""
     n = 50
     left = np.full(n, 2.0, dtype=np.float32)
     right = np.full(n, -2.0, dtype=np.float32)
@@ -248,6 +261,7 @@ def test_stereo_to_wav_bytes_32bit_clipping() -> None:
 
 
 def test_stereo_to_wav_bytes_invalid_bit_depth() -> None:
+    """Bit depths other than 16, 24 and 32 are refused."""
     import pytest
 
     n = 100
@@ -260,6 +274,7 @@ def test_stereo_to_wav_bytes_invalid_bit_depth() -> None:
 def test_audio_engine_python_binaural_backend_generates_true_beat(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Without the engine each ear carries its own tone at the requested level."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -293,6 +308,7 @@ def _envelope_beat_frequency(samples: np.ndarray, sample_rate: int) -> float:
 
 
 def test_audio_engine_monaural_is_physical_beat() -> None:
+    """A monaural beat carries its envelope in the summed signal."""
     # A monaural beat sums both carriers into one channel, so the beat envelope
     # is physically present: carrier ≈ carrier_hz + beat/2, envelope ≈ beat_hz.
     sample_rate = 8000
@@ -310,6 +326,7 @@ def test_audio_engine_monaural_is_physical_beat() -> None:
 
 
 def test_audio_engine_python_monaural_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the engine a monaural beat keeps its level and envelope rate."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -326,6 +343,7 @@ def test_audio_engine_python_monaural_backend(monkeypatch: pytest.MonkeyPatch) -
 def test_audio_engine_python_isochronic_backend_has_duty_gaps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Without the engine an isochronic tone is silent outside its duty cycle."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -351,6 +369,7 @@ def test_audio_engine_python_isochronic_backend_has_duty_gaps(
 def test_audio_engine_python_noise_backend_is_seed_reproducible(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Without the engine the same seed gives the same noise."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -369,6 +388,7 @@ def test_audio_engine_python_noise_backend_is_seed_reproducible(
 def test_audio_engine_python_multichannel_backend_returns_discrete_channels(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Without the engine each carrier renders to its own channels."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -411,6 +431,7 @@ def test_audio_engine_python_multichannel_backend_returns_discrete_channels(
 def test_audio_engine_generate_chaos_has_numpy_floor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Chaos modulation renders without the engine."""
     from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -426,34 +447,29 @@ class TestPythonHelpers:
     """Pure NumPy helper functions, exercised directly."""
 
     def test_normalize_to_amplitude_scales_peak(self) -> None:
+        """Normalisation scales the peak to the requested level."""
         out = _normalize_to_amplitude(np.array([0.0, 2.0, -4.0], dtype=np.float32), 0.5)
         assert np.max(np.abs(out)) == pytest.approx(0.5, abs=1e-6)
         assert out.dtype == np.float32
 
     def test_normalize_to_amplitude_silent_input(self) -> None:
+        """Silence stays silence instead of dividing by zero."""
         out = _normalize_to_amplitude(np.zeros(8, dtype=np.float32), 0.9)
         assert np.all(out == 0.0)
         assert out.dtype == np.float32
 
-    def test_raised_cosine_envelope_ramps(self) -> None:
-        env = _raised_cosine_session_envelope(1000, 8000, ramp_seconds=0.05)
-        assert env[0] == pytest.approx(0.0, abs=1e-9)
-        assert env[-1] == pytest.approx(0.0, abs=1e-9)
-        assert env[500] == pytest.approx(1.0, abs=1e-9)
-
-    def test_raised_cosine_envelope_no_ramp(self) -> None:
-        env = _raised_cosine_session_envelope(1000, 8000, ramp_seconds=0.0)
-        assert np.all(env == 1.0)
-
     def test_python_isochronic_rejects_nonpositive_pulse(self) -> None:
+        """The chaos floor's isochronic tone needs a positive pulse rate."""
         with pytest.raises(ValueError, match="pulse_hz must be positive"):
             _python_isochronic(IsochronicParams(pulse_hz=0.0), 800, 8000)
 
     def test_python_isochronic_zero_duty_is_silent(self) -> None:
+        """A zero duty cycle gives silence."""
         out = _python_isochronic(IsochronicParams(pulse_hz=10.0, duty_cycle=0.0), 800, 8000)
         assert np.all(out == 0.0)
 
     def test_python_isochronic_edge_smoothing(self) -> None:
+        """Smoothed pulse edges never exceed the requested level."""
         out = _python_isochronic(
             IsochronicParams(carrier_hz=400.0, pulse_hz=10.0, amplitude=0.6, edge_samples=40),
             8000,
@@ -464,16 +480,19 @@ class TestPythonHelpers:
 
     @pytest.mark.parametrize("color", ["white", "pink", "brown", "blue", "violet"])
     def test_python_noise_colours(self, color: Any) -> None:
+        """Every colour renders at the requested length and level."""
         out = _python_noise(NoiseParams(color=color, amplitude=0.3, seed=7), 4000)
         assert out.dtype == np.float32
         assert len(out) == 4000
         assert np.max(np.abs(out)) <= 0.3 + 1e-6
 
     def test_python_noise_unsupported_colour(self) -> None:
+        """An unknown colour is refused."""
         with pytest.raises(ValueError, match="unsupported noise color"):
             _python_noise(NoiseParams(color=cast("Any", "green")), 100)
 
     def test_python_spatialize_positive_azimuth_delays_right(self) -> None:
+        """A source on the left reaches the right ear later."""
         left, right = _python_spatialize(
             np.ones(400, dtype=np.float32), SpatialParams(azimuth=45.0, distance=1.0), 8000
         )
@@ -482,12 +501,14 @@ class TestPythonHelpers:
         assert right[0] == pytest.approx(0.0)  # leading ITD pad on the lagging ear
 
     def test_python_spatialize_negative_azimuth_delays_left(self) -> None:
+        """A source on the right reaches the left ear later."""
         left, _right = _python_spatialize(
             np.ones(400, dtype=np.float32), SpatialParams(azimuth=-60.0), 8000
         )
         assert left[0] == pytest.approx(0.0)
 
     def test_python_spatialize_centred_has_no_delay(self) -> None:
+        """A centred source reaches both ears at once."""
         # Zero azimuth → zero interaural delay; neither channel is padded.
         left, right = _python_spatialize(
             np.ones(400, dtype=np.float32), SpatialParams(azimuth=0.0), 8000
@@ -495,50 +516,55 @@ class TestPythonHelpers:
         assert left[0] != pytest.approx(0.0)
         assert right[0] != pytest.approx(0.0)
 
-    def test_carrier_value_prefers_first_present(self) -> None:
-        assert _carrier_value({"gain": 0.7}, "amplitude", "gain", default=1.0) == 0.7
-        assert _carrier_value({}, "amplitude", default=0.4) == 0.4
-
 
 class TestAudioSynthesizerRustPath:
     """Rust-backed generators (the extension is loaded in this environment)."""
 
     def setup_method(self) -> Any:
+        """Skip unless the compiled engine is installed, then build an 8 kHz synthesizer."""
         if not audio_engine_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         self.engine = AudioSynthesizer(sample_rate=8000)
 
     def test_binaural_rust(self) -> None:
+        """The compiled binaural generator returns float32 ears of the requested length."""
         left, right = self.engine.binaural(BinauralParams(carrier_hz=300.0, beat_hz=8.0), 0.1)
         assert left.shape == right.shape == (800,)
         assert left.dtype == np.float32
 
     def test_isochronic_rust(self) -> None:
+        """The compiled isochronic generator returns the requested length."""
         assert self.engine.isochronic(IsochronicParams(), 0.1).shape == (800,)
 
     def test_noise_rust(self) -> None:
+        """The compiled noise generator returns the requested length."""
         assert self.engine.noise(NoiseParams(color="pink"), 0.1).shape == (800,)
 
     def test_spatialize_rust(self) -> None:
+        """The compiled spatial processor returns float32 ears."""
         left, right = self.engine.spatialize(np.zeros(800, np.float32), SpatialParams(azimuth=30.0))
         assert left.dtype == np.float32
         assert right.dtype == np.float32
 
     def test_generate_chaos_with_initial_state(self) -> None:
+        """Chaos modulation starts from a given attractor state."""
         out = self.engine.generate_chaos(ChaosParams(initial_state=(0.1, 0.1, 0.1)), 0.05)
         assert out.dtype == np.float32
         assert len(out) == 400
 
     def test_generate_chaos_default_state(self) -> None:
+        """Chaos modulation starts from the attractor's default state."""
         out = self.engine.generate_chaos(ChaosParams(), 0.05)
         assert len(out) == 400
 
     def test_binaural_chaos_rust(self) -> None:
+        """The compiled chaos-modulated binaural beat returns float32 ears."""
         left, right = self.engine.binaural_chaos(BinauralParams(), ChaosParams(), 0.5, 0.05)
         assert left.dtype == np.float32
         assert right.dtype == np.float32
 
     def test_binaural_chaos_with_initial_state(self) -> None:
+        """A chaos-modulated binaural beat accepts a starting attractor state."""
         left, right = self.engine.binaural_chaos(
             BinauralParams(), ChaosParams(initial_state=(0.1, 0.2, 0.3)), 0.5, 0.05
         )
@@ -546,10 +572,12 @@ class TestAudioSynthesizerRustPath:
         assert right.dtype == np.float32
 
     def test_isochronic_chaos_rust(self) -> None:
+        """The compiled chaos-modulated isochronic tone returns float32 samples."""
         mono = self.engine.isochronic_chaos(IsochronicParams(), ChaosParams(), 0.5, 0.05)
         assert mono.dtype == np.float32
 
     def test_isochronic_chaos_with_initial_state(self) -> None:
+        """A chaos-modulated isochronic tone accepts a starting attractor state."""
         mono = self.engine.isochronic_chaos(
             IsochronicParams(), ChaosParams(initial_state=(0.1, 0.2, 0.3)), 0.5, 0.05
         )
@@ -601,6 +629,7 @@ class TestAudioSynthesizerRustPath:
             self.engine.ai_soundscape(GenerativeParams(model_path="procedural"), 400.0, 10.0, 0.05)
 
     def test_mix_rust(self) -> None:
+        """The compiled mixer returns float32 ears for fully specified carriers."""
         # The Rust mixer requires fully specified carriers (type + amplitude).
         left, right = self.engine.mix(
             MixerParams(
@@ -614,6 +643,7 @@ class TestAudioSynthesizerRustPath:
         assert right.dtype == np.float32
 
     def test_mix_multichannel_rust(self) -> None:
+        """The compiled mixer returns named per-carrier channels."""
         out = self.engine.mix_multichannel(
             MixerParams(
                 carriers=[
@@ -630,6 +660,7 @@ class TestAudioSynthesizerPythonFallbackExtra:
     """NumPy fallback paths not reached by the existing fallback tests."""
 
     def test_spatialize_python_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Without the engine a mono source is placed in both ears."""
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
         engine = AudioSynthesizer(sample_rate=8000)
         left, right = engine.spatialize(np.ones(400, np.float32), SpatialParams(azimuth=30.0))
@@ -638,16 +669,20 @@ class TestAudioSynthesizerPythonFallbackExtra:
         assert len(right) == 400
 
     def test_noise_python_brown(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Without the engine brown noise renders at the requested length."""
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
         engine = AudioSynthesizer(sample_rate=8000)
         assert engine.noise(NoiseParams(color="brown", amplitude=0.2), 0.1).shape == (800,)
 
     def test_mix_python_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Without the engine a typed carrier mixes into float32 ears."""
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
         engine = AudioSynthesizer(sample_rate=8000)
         left, right = engine.mix(
             MixerParams(
-                carriers=[{"carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}],
+                carriers=[
+                    {"type": "binaural", "carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}
+                ],
                 ramp_seconds=0.0,
             ),
             0.1,
@@ -656,36 +691,110 @@ class TestAudioSynthesizerPythonFallbackExtra:
         assert len(left) == 800
         assert len(right) == 800
 
-    def test_mix_python_fallback_default_carrier(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_mix_python_fallback_without_carriers_is_silent(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Like the compiled mixer, an empty mix is silence rather than an invented carrier."""
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
         engine = AudioSynthesizer(sample_rate=8000)
-        # Empty carriers fall through to the built-in 400/10 carrier.
         left, right = engine.mix(MixerParams(carriers=[], ramp_seconds=0.0), 0.1)
-        assert len(left) == 800
-        assert len(right) == 800
+        assert left.shape == right.shape == (800,)
+        assert not left.any() and not right.any()
+
+    def test_mix_python_fallback_refuses_carriers_the_engine_refuses(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A carrier without a type is refused on both backends instead of defaulted."""
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        engine = AudioSynthesizer(sample_rate=8000)
+        carriers = [{"carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}]
+        with pytest.raises(ValueError, match="carrier missing 'type'"):
+            engine.mix(MixerParams(carriers=carriers), 0.1)
+        with pytest.raises(ValueError, match="carrier missing 'type'"):
+            engine.mix_multichannel(MixerParams(carriers=carriers), 0.1)
+
+
+_PARITY_CARRIERS: list[dict[str, Any]] = [
+    {"type": "binaural", "carrier_hz": 180.0, "beat_hz": 6.0, "amplitude": 0.7},
+    {"type": "isochronic", "carrier_hz": 900.0, "beat_hz": 12.0, "amplitude": 0.4},
+    {"type": "binaural", "carrier_hz": 2500.0, "beat_hz": 40.0, "amplitude": 0.2},
+]
+
+
+class TestBackendParity:
+    """Both backends render the same samples for binaural, isochronic and mixed audio."""
+
+    def setup_method(self) -> None:
+        """Skip unless the compiled engine is installed to compare against."""
+        if not audio_engine_module._HAS_RUST:
+            pytest.skip("parity is measured against the compiled engine")
+
+    def _both(self, monkeypatch: pytest.MonkeyPatch, render: Any) -> tuple[Any, Any]:
+        """Return ``render(synthesizer)`` with the compiled engine, then with NumPy."""
+        compiled = render(AudioSynthesizer(sample_rate=22_050))
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        return compiled, render(AudioSynthesizer(sample_rate=22_050))
+
+    def test_binaural_and_isochronic_generators_match(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Binaural and isochronic renders are identical on both backends."""
+        compiled, numpy_floor = self._both(
+            monkeypatch,
+            lambda synth: (
+                synth.binaural(
+                    BinauralParams(carrier_hz=333.0, beat_hz=7.0, phase_offset=2.0), 1.3
+                ),
+                synth.isochronic(IsochronicParams(duty_cycle=0.3, edge_samples=500), 1.3),
+            ),
+        )
+        assert np.array_equal(compiled[0][0], numpy_floor[0][0])
+        assert np.array_equal(compiled[0][1], numpy_floor[0][1])
+        assert np.array_equal(compiled[1], numpy_floor[1])
+
+    def test_stereo_mix_and_channels_match_in_carrier_order(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Stereo mixes and per-carrier channels are identical and ordered by carrier."""
+        params = MixerParams(carriers=_PARITY_CARRIERS, master_amplitude=0.9, ramp_seconds=0.2)
+        compiled, numpy_floor = self._both(
+            monkeypatch,
+            lambda synth: (synth.mix(params, 1.1), synth.mix_multichannel(params, 1.1)),
+        )
+        assert np.array_equal(compiled[0][0], numpy_floor[0][0])
+        assert np.array_equal(compiled[0][1], numpy_floor[0][1])
+        expected_names = ["ch_0_L", "ch_0_R", "ch_1", "ch_2_L", "ch_2_R"]
+        assert list(compiled[1]) == list(numpy_floor[1]) == expected_names
+        for name in expected_names:
+            assert np.array_equal(compiled[1][name], numpy_floor[1][name])
 
 
 class TestAudioSynthesizerGuards:
     """Constructor and duration validation, plus the Rust-exclusive guard."""
 
     def test_sample_rate_must_be_positive(self) -> None:
+        """A synthesizer needs a positive sample rate."""
         with pytest.raises(ValueError, match="sample_rate must be positive"):
             AudioSynthesizer(sample_rate=0)
 
     def test_num_samples_rejects_zero_duration(self) -> None:
+        """A render needs a positive duration."""
         with pytest.raises(ValueError, match="positive finite"):
             AudioSynthesizer(sample_rate=8000).binaural(BinauralParams(), 0.0)
 
     def test_num_samples_rejects_infinite_duration(self) -> None:
+        """A render needs a finite duration."""
         with pytest.raises(ValueError, match="positive finite"):
             AudioSynthesizer(sample_rate=8000).binaural(BinauralParams(), float("inf"))
 
     def test_require_rust_noop_when_available(self) -> None:
+        """The engine guard passes when the extension is installed."""
         if not audio_engine_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         _require_rust()  # must not raise when the extension is present
 
     def test_require_rust_raises_when_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The engine guard explains how to build the missing extension."""
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
         with pytest.raises(RuntimeError, match="maturin"):
             _require_rust()
@@ -693,6 +802,7 @@ class TestAudioSynthesizerGuards:
     def test_chaos_generators_have_numpy_floor_without_rust(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Chaos-modulated binaural and isochronic audio render without the engine."""
         # binaural/isochronic chaos now run on the NumPy floor; only the ONNX
         # generative soundscape remains Rust-exclusive.
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
@@ -703,6 +813,7 @@ class TestAudioSynthesizerGuards:
         assert len(mono) == 800
 
     def test_ai_soundscape_still_requires_rust(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The generative soundscape refuses to run without the engine."""
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
         engine = AudioSynthesizer()
         with pytest.raises(RuntimeError, match="fluctara_engine not available"):
@@ -710,13 +821,17 @@ class TestAudioSynthesizerGuards:
 
 
 class TestWavMonoAndPerformance:
+    """Mono WAV encoding and the compiled generators' time budget."""
+
     def test_mono_to_wav_bytes_duplicates_to_stereo(self) -> None:
+        """Mono input is written as a two-channel file."""
         wav = mono_to_wav_bytes(np.zeros(500, dtype=np.float32), 44100)
         assert wav[:4] == b"RIFF"
         channels = struct.unpack_from("<H", wav, 22)[0]
         assert channels == 2
 
     def test_generation_budget(self) -> None:
+        """Fifty short compiled renders stay within the time budget."""
         if not audio_engine_module._HAS_RUST:
             pytest.skip("Rust engine not built")
         engine = AudioSynthesizer(sample_rate=44100)

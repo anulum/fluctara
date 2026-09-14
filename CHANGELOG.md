@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Audio renders without the compiled engine equal the engine's (2026-09-14)
+
+- Without `fluctara_engine`, `/api/v1/audio/binaural` and `/isochronic` used float64 sines,
+  clipped amplitudes and, for isochronic audio, a different pulse edge; `/mix` rendered every
+  carrier as binaural, normalised the peak, skipped equal-loudness balance and golden-angle
+  phases, filled in missing carrier fields and invented a 400 Hz carrier for an empty mix; and
+  `/multichannel` added a fade and phase offsets the engine does not. These paths now use exact
+  ports of the engine's wavetable generators and multi-carrier mixer
+  (`fluctara.audio.lut_oscillator`, `fluctara.audio.lut_mixer`): every sample is equal, a carrier
+  the engine refuses is refused with the same exception, and an empty mix is silence.
+- `/multichannel` archives list stems in carrier order with either backend; the engine returned
+  them in hash order, which changed between processes.
+- The `/api/v1/vibrana/audio` block renderer now equals the compiled engine byte for byte
+  (previously within 16 codes); the equal-loudness rules follow the engine for NaN frequencies.
+
 ### Security — VIBRANA state belongs to each account (2026-09-14)
 
 - `/api/v1/vibrana/configure`, `/session/start`, `/session/stop`, `/sync`, `/geometry`,
