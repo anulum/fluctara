@@ -5,6 +5,36 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — COSMIC positions are real apparent geocentric longitudes (2026-09-14)
+
+- Charts, transits, returns, lunation scans, the CGP score and the realtime routes took
+  heliocentric mean longitudes for geocentric positions, in Python and in the compiled engine.
+  Mercury appeared up to 179.8° from the Sun and Venus up to 179.9° (real limits about 28° and
+  47°), no planet was ever retrograde, and the module described this as valid astronomy. Positions
+  are now apparent geocentric longitudes of the true equinox of date with real daily motion. The
+  new `fluctara.cosmic.ephemeris` module serves them from a JPL SPK file through Skyfield when one
+  is configured (DE421 agrees with JPL Horizons within 1.8″), and otherwise from JPL approximate
+  planetary elements, the Meeus ELP-2000/82 lunar series and JPL Horizons osculating elements for
+  Pluto and Chiron (worst residual 0.37°, Saturn). The engine implements the same model and matches
+  it bit for bit; an engine that does not is refused at first use.
+- Chart, return and realtime payloads carry an `ephemeris` record with the source, SPK file and
+  any bodies served outside their validated span. `GET /api/v1/cgp/realtime/status` reported
+  `skyfield` whenever the package was installed, although no ephemeris file was loaded; it now
+  reports the source actually serving positions.
+- The realtime Skyfield path read geometric positions of the J2000 equinox, 0.36° behind the
+  equinox of date in 2026, and downloaded the file into the working directory rather than the
+  cache; it now reads apparent places of date through the shared loader.
+- Aware datetimes with a non-UTC offset were read as UTC wall-clock time in chart positions and
+  houses; the offset is now applied.
+- `applying` compared the two bodies' speeds only, so a faster body that had already passed the
+  exact aspect was still applying; it now follows the orb's actual rate of change, in charts and in
+  the realtime aspect calculator.
+- Fixed-star longitudes were of the J2000 equinox while positions were of date, and several were
+  wrong (Aldebaran by 0.16°, Rigel by 1.6°). Stars are now recomputed from SIMBAD and precessed to
+  the chart's moment.
+- Returns always reported the birth moment itself with orb 0, and significant dates never reported
+  a full moon; both scans are corrected and read the whole scan as one ephemeris series.
+
 ### Security — IMAP intake verifies the server certificate (2026-09-14)
 
 - IMAP polling opened `imaplib.IMAP4_SSL` without an SSL context, which in Python uses an

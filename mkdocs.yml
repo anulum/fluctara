@@ -164,6 +164,7 @@ nav:
     - "Billing & Subscriptions": api/billing.md
     - "Membership Access and Navigation": api/membership-access.md
     - "Space Weather & HRV Correlation": api/spaceweather.md
+    - "COSMIC Ephemeris": api/cosmic-ephemeris.md
     - "COSMIC Sonification Compiler": api/cosmic-sonification.md
     - "COSMIC Experimental Lab": api/cosmic-lab.md
     - "White-Label SDK & Developer Portal": api/sdk.md

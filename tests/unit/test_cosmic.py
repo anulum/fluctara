@@ -76,6 +76,7 @@ def test_astrology_fixed_star_conjunctions() -> None:
     from fluctara.cosmic.astrology import all_positions
 
     astro = AstrologyCalculator()
-    positions = all_positions(datetime(2000, 1, 1))
-    conj = astro.fixed_star_conjunctions(positions, orb=5.0)
+    moment = datetime(2000, 1, 1)
+    positions = all_positions(moment)
+    conj = astro.fixed_star_conjunctions(positions, moment, orb=5.0)
     assert isinstance(conj, list)

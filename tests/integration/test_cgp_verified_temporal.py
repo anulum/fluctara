@@ -28,6 +28,19 @@ START = datetime(2026, 4, 1, 12, 0, tzinfo=UTC)
 TARGET = datetime(2026, 5, 21, 12, 0, tzinfo=UTC)
 
 
+class TestTemporalScore:
+    def test_scores_one_per_step(self, client: TestClient) -> None:
+        r = client.get("/api/v1/cgp/temporal", params={"hours": 6, "step": 2})
+        assert r.status_code == 200
+        assert len(r.json()) == 3
+
+    @pytest.mark.parametrize(("hours", "step"), [(0, 1), (169, 1), (24, 0), (24, 25)])
+    def test_bounds_the_scan(self, client: TestClient, hours: int, step: int) -> None:
+        # An unbounded scan, or a zero step that raised inside range(), used to reach the service.
+        r = client.get("/api/v1/cgp/temporal", params={"hours": hours, "step": step})
+        assert r.status_code == 422
+
+
 class TestNatalChart:
     @pytest.mark.parametrize("house_system", ["whole_sign", "equal"])
     def test_returns_chart_payload(self, client: TestClient, house_system: str) -> None:
@@ -48,6 +61,7 @@ class TestNatalChart:
         assert isinstance(body["aspects"], list)
         assert isinstance(body["patterns"], list)
         assert isinstance(body["fixed_stars"], list)
+        assert body["ephemeris"]["source"] in {"jpl_spk", "approximate"}
 
     def test_equal_and_whole_sign_diverge(self, client: TestClient) -> None:
         whole = client.post(
@@ -198,6 +212,22 @@ class TestReturns:
         assert body["solar_return"]["orb"] >= 0
         assert body["lunar_return"]["orb"] >= 0
 
+    def test_solar_return_is_a_year_after_birth(self, client: TestClient) -> None:
+        # DE421 through Skyfield puts the 1995 solar return of this birth at 17:46:38 UT on
+        # 1995-06-15. The scan used to include the birth moment itself, which matched with orb 0.
+        body = client.post(
+            "/api/v1/cgp/temporal/returns",
+            json={"natal_datetime": _iso(BIRTH), "scan_days": 366, "step_hours": 6},
+        ).json()
+        solar = body["solar_return"]
+        found = datetime.fromisoformat(solar["best_datetime"])
+        assert abs(found - datetime(1995, 6, 15, 17, 46, 38, tzinfo=UTC)) <= timedelta(hours=3)
+        assert 0.0 < solar["orb"] < 0.2
+        assert solar["ephemeris"]["source"] in {"jpl_spk", "approximate"}
+        lunar = body["lunar_return"]
+        assert datetime.fromisoformat(lunar["best_datetime"]) > BIRTH
+        assert lunar["orb"] < 2.0
+
     def test_step_hours_zero_returns_422(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/cgp/temporal/returns",
@@ -273,6 +303,25 @@ class TestSignificantDates:
             for event in body["events"]:
                 assert event["event"] in {"new_moon", "full_moon"}
                 assert event["orb"] >= 0
+
+    def test_finds_every_lunation_at_its_nearest_sample(self, client: TestClient) -> None:
+        # Moon phases from DE421 through skyfield.almanac.moon_phases. Full moons were never
+        # reported before: a full moon is a maximum of the Sun–Moon separation.
+        expected = [
+            ("full_moon", datetime(2026, 4, 2, 2, 11, 58, tzinfo=UTC)),
+            ("new_moon", datetime(2026, 4, 17, 11, 51, 48, tzinfo=UTC)),
+            ("full_moon", datetime(2026, 5, 1, 17, 23, 11, tzinfo=UTC)),
+            ("new_moon", datetime(2026, 5, 16, 20, 1, 3, tzinfo=UTC)),
+            ("full_moon", datetime(2026, 5, 31, 8, 45, 12, tzinfo=UTC)),
+        ]
+        events = client.get(
+            "/api/v1/cgp/temporal/significant-dates",
+            params={"start_datetime": _iso(START), "horizon_days": 60, "step_hours": 6},
+        ).json()["events"]
+        assert [event["event"] for event in events] == [kind for kind, _ in expected]
+        for event, (_, moment) in zip(events, expected, strict=True):
+            assert abs(datetime.fromisoformat(event["datetime"]) - moment) <= timedelta(hours=3)
+            assert event["orb"] <= 2.0
 
     def test_invalid_step_returns_422(self, client: TestClient) -> None:
         r = client.get(

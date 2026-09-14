@@ -57,6 +57,20 @@ Environment Variables
      - ``evidence-graph.db`` beside ``FLUCTARA_DB_PATH``
      - Pseudonymous immutable intervention graph revisions, corrections,
        exports, subject mappings and authenticated chain heads.
+   * - ``FLUCTARA_SKYFIELD_EPHEMERIS``
+     - unset
+     - Path to a JPL SPK planetary ephemeris (for example DE421). When the file
+       exists, chart and realtime positions come from it through Skyfield; see
+       :doc:`../api/cosmic-ephemeris`.
+   * - ``FLUCTARA_SKYFIELD_CACHE``
+     - ``~/.cgp_ephemeris``
+     - Directory searched for ``de421.bsp`` when ``FLUCTARA_SKYFIELD_EPHEMERIS``
+       is unset.
+   * - ``FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD``
+     - unset
+     - ``1`` lets the first position request download ``de421.bsp`` (16.8 MB)
+       from JPL into the configured location. Leave unset in production and
+       provision the file at deploy time.
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
      - Comma-separated list of allowed CORS origins.

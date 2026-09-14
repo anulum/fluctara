@@ -8,9 +8,9 @@
 """Tests for the realtime CGP provider.
 
 Covers the lunar phase-name bands, angular separation, datetime normalisation,
-every dataclass to_dict, the Skyfield ephemeris in both its deterministic
-Fluctara fallback and a mocked Skyfield-active path with the unmapped-body and
-exception fallbacks, the NOAA space-weather collector (geomagnetic levels,
+every dataclass to_dict, the ephemeris in both its approximate fallback and a
+real JPL DE421 excerpt checked against Swiss Ephemeris (with the unmapped-body and
+out-of-coverage fallbacks), the NOAA space-weather collector (geomagnetic levels,
 float parsing, caching, fetch success and the transport-error fallback),
 aspect and fixed-star conjunction calculation, and the provider's realtime
 assembly with caching, modulation parameters, space-weather and intensity maths
@@ -21,13 +21,18 @@ Network is fully mocked; no real HTTP is performed.
 from __future__ import annotations
 
 import asyncio
+import importlib
+import math
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
 import fluctara.cosmic.realtime as rt
+from fluctara.cosmic.astrology import Planet, all_positions
+from fluctara.cosmic.ephemeris import SpkEphemeris
 from fluctara.cosmic.realtime import (
     CelestialBody,
     CelestialPosition,
@@ -47,6 +52,8 @@ from fluctara.cosmic.realtime import (
     get_current_cgp_data,
 )
 
+# Swiss Ephemeris ships no type information; the oracle is used through ``Any``.
+swe: Any = importlib.import_module("swisseph")
 _DT = datetime(2026, 3, 21, 12, 0, 0, tzinfo=UTC)
 
 
@@ -110,125 +117,104 @@ class TestDataclasses:
         assert "sun" in d["positions"]
 
 
-# --- Skyfield fallback (no BSP file available) ---
+# --- Ephemeris: approximate fallback (no JPL file) ---
+
+
+def _fallback_calc(monkeypatch: pytest.MonkeyPatch) -> SkyfieldCalculator:
+    monkeypatch.setattr(rt, "spk_ephemeris", lambda: None)
+    return SkyfieldCalculator()
 
 
 class TestSkyfieldFallback:
-    def _fallback_calc(self) -> SkyfieldCalculator:
-        calc = SkyfieldCalculator()
-        calc._initialized = True
-        calc._skyfield_available = False
-        return calc
+    def test_skyfield_active_false_without_bsp(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calc = _fallback_calc(monkeypatch)
+        calc.initialize()
+        calc.initialize()  # second call keeps the first answer
+        assert calc.skyfield_active is False
 
-    def test_skyfield_active_false_without_bsp(self) -> None:
-        assert self._fallback_calc().skyfield_active is False
-
-    def test_get_position_uses_fallback(self) -> None:
-        pos = self._fallback_calc().get_position(CelestialBody.SUN, _DT)
+    def test_get_position_uses_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        pos = _fallback_calc(monkeypatch).get_position(CelestialBody.SUN, _DT)
         assert pos.body == "sun"
+        assert pos.longitude == all_positions(_DT)[Planet.SUN].longitude
         assert pos.zodiac_sign != ""
 
-    def test_get_lunar_data_uses_fallback(self) -> None:
-        lunar = self._fallback_calc().get_lunar_data(_DT)
+    def test_get_lunar_data_uses_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        lunar = _fallback_calc(monkeypatch).get_lunar_data(_DT)
         assert 0.0 <= lunar.illumination <= 100.0
         assert lunar.phase_name
 
-    def test_fallback_position_all_main_bodies(self) -> None:
-        calc = self._fallback_calc()
+    def test_fallback_position_all_main_bodies(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calc = _fallback_calc(monkeypatch)
         for body in CGPRealtimeProvider.MAIN_BODIES:
             pos = calc.get_position(body, _DT)
             assert pos.body == body.value
 
 
-# --- Skyfield active (mocked ephemeris) ---
+# --- Ephemeris: JPL file (a DE421 excerpt, 2025-12-15 to 2026-04-15) ---
+
+_KERNEL = Path(__file__).resolve().parents[1] / "fixtures" / "ephemeris"
+_KERNEL_FILE = _KERNEL / "de421_2025-12-15_2026-04-15.bsp"
 
 
-class _Angle:
-    def __init__(
-        self, degrees: float = 0.0, hours: float = 0.0, au: float = 1.0, km: float = 384400.0
-    ) -> None:
-        self.degrees = degrees
-        self.hours = hours
-        self.au = au
-        self.km = km
+def _spk_calc() -> SkyfieldCalculator:
+    return SkyfieldCalculator(SpkEphemeris(_KERNEL_FILE))
 
 
-class _Astrometric:
-    def ecliptic_latlon(self) -> Any:
-        return (_Angle(degrees=5.0), _Angle(degrees=123.0), _Angle(au=1.5, km=405000.0))
-
-    def radec(self) -> Any:
-        return (_Angle(hours=8.0), _Angle(degrees=20.0), None)
-
-
-class _EarthAt:
-    def observe(self, _planet: Any) -> Any:
-        return _Astrometric()
-
-
-class _Earth:
-    def at(self, _t: Any) -> Any:
-        return _EarthAt()
-
-
-class _Timescale:
-    def from_datetime(self, _dt: Any) -> Any:
-        return "t"
-
-
-class _Ephemeris:
-    def __getitem__(self, _key: Any) -> Any:
-        return "planet"
-
-
-def _skyfield_active_calc() -> SkyfieldCalculator:
-    calc = SkyfieldCalculator()
-    calc._initialized = True
-    calc._skyfield_available = True
-    calc._timescale = _Timescale()
-    calc._ephemeris = _Ephemeris()
-    calc._earth = _Earth()
-    return calc
+def _swiss(body: int, moment: datetime) -> tuple[float, ...]:
+    hours = moment.hour + moment.minute / 60.0
+    jd = swe.julday(moment.year, moment.month, moment.day, hours)
+    values, _ = swe.calc_ut(jd, body, swe.FLG_MOSEPH | swe.FLG_SPEED)
+    equatorial, _ = swe.calc_ut(jd, body, swe.FLG_MOSEPH | swe.FLG_EQUATORIAL)
+    return (*values, equatorial[0], equatorial[1])
 
 
 class TestSkyfieldActive:
-    def test_get_position_skyfield_path(self) -> None:
-        pos = _skyfield_active_calc().get_position(CelestialBody.MARS, _DT)
+    def test_configured_file_opens_on_first_use(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(rt, "spk_ephemeris", lambda: SpkEphemeris(_KERNEL_FILE))
+        calc = SkyfieldCalculator()
+        assert calc.skyfield_active is False
+        calc.initialize()
+        assert calc.skyfield_active is True
+
+    def test_get_position_is_apparent_of_date(self) -> None:
+        # Swiss Ephemeris (Moshier) gives apparent places of the true equinox of date.
+        pos = _spk_calc().get_position(CelestialBody.MARS, _DT)
+        lon, lat, dist, speed, _, _, ra_deg, dec = _swiss(swe.MARS, _DT)
         assert pos.body == "mars"
-        assert pos.longitude == 123.0
-        assert pos.zodiac_sign != ""
+        assert abs(math.remainder(pos.longitude - lon, 360.0)) < 5.0 / 3600.0
+        assert pos.latitude == pytest.approx(lat, abs=5.0 / 3600.0)
+        assert pos.distance_au == pytest.approx(dist, rel=1e-5)
+        assert pos.longitude_speed == pytest.approx(speed, abs=1e-4)
+        assert pos.is_retrograde is (speed < 0.0)
+        assert pos.ra * 15.0 == pytest.approx(ra_deg, abs=10.0 / 3600.0)
+        assert pos.dec == pytest.approx(dec, abs=10.0 / 3600.0)
+        assert pos.zodiac_sign == rt._ZODIAC_SIGNS[int(lon / 30.0)]
 
     def test_unmapped_body_falls_back(self) -> None:
-        # CHIRON is not in the Skyfield body map → fallback even when active.
-        pos = _skyfield_active_calc().get_position(CelestialBody.CHIRON, _DT)
+        # Chiron is not in a JPL planetary file → approximate model even when active.
+        pos = _spk_calc().get_position(CelestialBody.CHIRON, _DT)
         assert pos.body == "chiron"
+        assert pos.longitude == all_positions(_DT)[Planet.CHIRON].longitude
+        assert pos.distance_au == 1.0  # the fallback carries longitude and speed only
 
-    def test_get_position_exception_falls_back(self) -> None:
-        calc = _skyfield_active_calc()
-
-        class _BoomEphemeris:
-            def __getitem__(self, _key: Any) -> Any:
-                raise RuntimeError("boom")
-
-        calc._ephemeris = _BoomEphemeris()
-        pos = calc.get_position(CelestialBody.SUN, _DT)
-        assert pos.body == "sun"  # fallback succeeded
+    def test_moment_outside_file_falls_back(self) -> None:
+        outside = datetime(2027, 1, 1, tzinfo=UTC)
+        pos = _spk_calc().get_position(CelestialBody.SUN, outside)
+        assert pos.longitude == all_positions(outside)[Planet.SUN].longitude
 
     def test_get_lunar_data_skyfield_path(self) -> None:
-        lunar = _skyfield_active_calc().get_lunar_data(_DT)
-        assert lunar.distance_km == 405000.0
-        assert lunar.phase_name
+        lunar = _spk_calc().get_lunar_data(_DT)
+        moon = _swiss(swe.MOON, _DT)
+        sun = _swiss(swe.SUN, _DT)
+        expected_phase = (moon[0] - sun[0]) % 360.0
+        assert lunar.phase_angle == pytest.approx(expected_phase, abs=10.0 / 3600.0)
+        assert lunar.distance_km == pytest.approx(moon[2] * 149597870.7, abs=20.0)
+        assert lunar.phase_name == _phase_name(lunar.phase_angle)
 
-    def test_get_lunar_data_exception_falls_back(self) -> None:
-        calc = _skyfield_active_calc()
-
-        class _BoomEphemeris:
-            def __getitem__(self, _key: Any) -> Any:
-                raise RuntimeError("boom")
-
-        calc._ephemeris = _BoomEphemeris()
-        lunar = calc.get_lunar_data(_DT)
-        assert lunar.phase_name  # fallback path
+    def test_get_lunar_data_outside_file_falls_back(self) -> None:
+        outside = datetime(2027, 1, 1, tzinfo=UTC)
+        lunar = _spk_calc().get_lunar_data(outside)
+        assert lunar.distance_km == 384400.0  # fallback default
 
 
 # --- Space weather collector ---
@@ -524,13 +510,17 @@ class TestAspects:
         assert any(a["nature"] == "minor" for a in aspects)
 
     def test_star_conjunction(self) -> None:
-        positions = {"venus": CelestialPosition(body="venus", longitude=104.0)}  # Sirius 104.0
-        conj = RealtimeAspectCalculator().check_star_conjunctions(positions)
-        assert any(c["star"] == "sirius" for c in conj)
+        # Sirius sits at 104.082° of the J2000 equinox and 104.45° of the 2026 equinox.
+        positions = {"venus": CelestialPosition(body="venus", longitude=104.45)}
+        conj = RealtimeAspectCalculator().check_star_conjunctions(positions, _DT, orb=0.05)
+        sirius = next(c for c in conj if c["star"] == "sirius")
+        assert sirius["star_longitude"] == pytest.approx(104.45, abs=0.01)
+        at_j2000 = datetime(2000, 1, 1, 12, tzinfo=UTC)
+        assert RealtimeAspectCalculator().check_star_conjunctions(positions, at_j2000, 0.05) == []
 
     def test_no_star_conjunction_when_far(self) -> None:
         positions = {"venus": CelestialPosition(body="venus", longitude=10.0)}
-        assert RealtimeAspectCalculator().check_star_conjunctions(positions) == []
+        assert RealtimeAspectCalculator().check_star_conjunctions(positions, _DT) == []
 
 
 # --- Provider ---
@@ -686,9 +676,6 @@ class TestFetchEdges:
         aspects = [{"aspect_type": "quincunx", "strength": 0.5}]
         assert CGPRealtimeProvider._harmony_score(aspects) == 0.5
 
-    def test_fallback_position_north_node(self) -> None:
-        calc = SkyfieldCalculator()
-        calc._initialized = True
-        calc._skyfield_available = False
-        pos = calc.get_position(CelestialBody.NORTH_NODE, _DT)
+    def test_fallback_position_north_node(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        pos = _fallback_calc(monkeypatch).get_position(CelestialBody.NORTH_NODE, _DT)
         assert pos.body == "north_node"

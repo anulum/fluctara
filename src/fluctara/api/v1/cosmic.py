@@ -102,6 +102,8 @@ def _birth_moment(year: int, month: int, day: int, hour: float) -> datetime:
 
 
 class ChartRequest(BaseModel):
+    """Birth date, decimal UT hour and place for a chart."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     year: int
     month: int = Field(ge=1, le=12)
@@ -113,6 +115,8 @@ class ChartRequest(BaseModel):
 
 
 class TransitRequest(BaseModel):
+    """Birth data plus the moment whose transiting positions aspect the chart."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     # Natal (birth) moment and place.
     year: int
@@ -268,12 +272,12 @@ def current_positions() -> Any:
 @router.get("/fixed-stars")
 def fixed_star_conjunctions(orb: float = 1.5) -> Any:
     """Planets currently conjunct a fixed star within ``orb`` degrees."""
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     from fluctara.cosmic.astrology import all_positions
 
-    positions = all_positions(datetime.utcnow())
-    return {"conjunctions": _lazy_astro().fixed_star_conjunctions(positions, orb)}
+    now = datetime.now(UTC)
+    return {"conjunctions": _lazy_astro().fixed_star_conjunctions(all_positions(now), now, orb)}
 
 
 @router.get("/catalogue/bodies")

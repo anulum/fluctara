@@ -125,6 +125,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/mail
    api/billing
    api/spaceweather
+   api/cosmic-ephemeris
    api/cosmic-sonification
    api/cosmic-lab
    api/sdk

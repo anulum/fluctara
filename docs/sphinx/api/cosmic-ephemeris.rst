@@ -1,0 +1,160 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — COSMIC Ephemeris
+
+COSMIC Ephemeris
+================
+
+Every chart, transit, return, lunation scan and realtime position in the COSMIC
+surfaces reads body positions from ``fluctara.cosmic.ephemeris``. The positions
+are astronomy. What the product derives from them — signs, aspects, houses,
+dignities, entrainment or audio profiles — is cultural tradition or openly
+speculative, unvalidated exploration. It is never presented as evidence-based
+science and must not inform clinical decisions.
+
+What a position is
+------------------
+
+A longitude is the apparent geocentric ecliptic longitude referred to the true
+equinox of date: the tropical zodiac, as a chart reader expects it. Speed is
+that longitude's rate in degrees per day, and a negative speed is retrograde
+motion. A naive datetime is read as UTC; an aware datetime is converted by its
+offset.
+
+Until 2026-09-14 the module took heliocentric mean longitudes for geocentric
+positions. Mercury appeared up to 179.8° from the Sun (the real limit is about
+28°), Venus up to 179.9° (about 47°), and no planet was ever retrograde.
+Charts, aspects and scans computed before that date carry those errors.
+
+Sources
+-------
+
+**JPL development ephemeris.** When an SPK file is present, Skyfield observes
+the Sun, Moon and planets from the Earth with light time, aberration,
+gravitational deflection, precession and nutation. The file is found at
+``FLUCTARA_SKYFIELD_EPHEMERIS``, or as ``de421.bsp`` inside
+``FLUCTARA_SKYFIELD_CACHE`` (default ``~/.cgp_ephemeris``). Against JPL
+Horizons apparent longitudes sampled every 37 days over 1900–2052, DE421
+through this path is within 1.2″ for the Sun and planets and 1.8″ for the Moon.
+DE421 covers 1899-07-29 to 2053-10-09. A request whose moments fall outside the
+file is answered entirely by the approximate model, so one response never mixes
+sources. The server downloads nothing while serving requests unless
+``FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD=1``.
+
+**Approximate model.** Used without the file, or outside its coverage:
+
+- planets from the JPL approximate Keplerian elements of E. M. Standish
+  (Table 1 for 1800–2050, Tables 2a and 2b otherwise), with the Earth taken as
+  the Earth–Moon barycentre less the lunar offset;
+- the Moon from the ELP-2000/82 longitude and distance series in Meeus,
+  *Astronomical Algorithms*, chapter 47;
+- Pluto and Chiron from JPL Horizons osculating elements every four years,
+  1800–2200, propagated as two-body orbits from the nearest epoch;
+- light time, annual aberration, IAU 1976 precession, the four largest IAU 1980
+  nutation terms, and ΔT from the Espenak–Meeus polynomials.
+
+Chiron is absent from the JPL planetary files, and the lunar node is a defined
+point rather than a body, so both always come from the approximate model. The
+node is the mean ascending node with nutation added.
+
+Worst residuals of the approximate model against JPL Horizons, sampled every 37
+days over 1800–2200:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Body
+     - Worst residual
+     - Body
+     - Worst residual
+   * - Sun
+     - 53″
+     - Jupiter
+     - 694″
+   * - Moon
+     - 19″ to 2050, 237″ by 2200
+     - Saturn
+     - 1343″
+   * - Mercury
+     - 55″
+     - Uranus
+     - 944″
+   * - Venus
+     - 155″
+     - Neptune
+     - 343″
+   * - Mars
+     - 480″
+     - Pluto
+     - 18″
+   * - Chiron
+     - 104″
+     -
+     -
+
+The largest, Saturn's 1343″, is 0.37°. Outside 1800–2200 the Pluto and Chiron
+orbits are extrapolated from the end epochs and degrade quickly: Pluto is 8.7°
+off around AD 600. The planetary tables are published as valid for
+3000 BC–AD 3000.
+
+The compiled engine (``fluctara_engine.py_all_positions``) implements the same
+approximate model and returns identical numbers. On first use in each process
+the Python side compares one engine result with its own computation. An engine
+built from older sources fails that check, is logged, and is not used.
+
+Provenance in responses
+-----------------------
+
+Chart payloads (``POST /api/v1/cosmic/chart``,
+``POST /api/v1/cgp/temporal/natal-chart`` and the charts inside progressions),
+returns and the realtime position, lunar, aspect and bundle routes carry an
+``ephemeris`` object:
+
+.. code-block:: json
+
+   {"source": "approximate", "kernel": "", "extrapolated_bodies": []}
+
+``source`` is ``jpl_spk`` or ``approximate``. ``kernel`` names the SPK file when
+one served the request. ``extrapolated_bodies`` lists every body served outside
+the span its model is validated for: Pluto and Chiron outside 1800–2200 (only
+Chiron when a JPL file is in use), and every body after AD 3000.
+``GET /api/v1/cgp/realtime/status`` reports the source currently configured
+(``method``) and the kernel.
+
+Derived results
+---------------
+
+- **Aspects** are computed from the positions the chart shows. ``applying``
+  means the orb is shrinking at that moment, judged from both bodies' real
+  daily motion, including across 0°/360° and near 180°.
+- **Fixed stars** are tabulated at the J2000 equinox from SIMBAD positions with
+  proper motion and precessed to the chart's moment, so they share the chart's
+  equinox. Stellar proper motion after J2000 is ignored; for Arcturus, the
+  fastest of them, that is 0.064° per century.
+- **Returns** scan from one step after the birth moment. Earlier, the birth
+  moment itself matched with orb 0 and was reported as the return.
+- **Significant dates** report new moons as minima of the Sun–Moon separation
+  and full moons as minima of its distance from 180°. Earlier, full moons were
+  never reported.
+
+Operating the JPL file
+----------------------
+
+Production runs on the approximate model until an operator provisions the file.
+To provision it, download
+``https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de421.bsp`` (16 788 480 bytes,
+SHA-256 ``a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc`` as
+fetched on 2026-09-14). Place it on the server and set
+``FLUCTARA_SKYFIELD_EPHEMERIS`` to its path. A file that exists but cannot be
+opened is logged once per process, and the approximate model serves in its
+place.
+
+Python API
+----------
+
+.. automodule:: fluctara.cosmic.ephemeris
+   :members:
