@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Inbound bounce handling (2026-09-15)
+
+- A delivery-status recipient field built from a long run of repeated `@` made the address
+  pattern backtrack quadratically: 16 000 characters took 2.7 s, so one message sent to a role
+  mailbox could stall IMAP polling for hours. The field is now read in linear time.
+- A message that looks like a bounce suppressed optional mail for every address it named, and a
+  single report could name any number of addresses. Optional mail is now suppressed only for
+  failed recipients that FLUCTARA has sent mail to, and at most 100 recipients of one bounce are
+  considered; events record how many were verified.
+- IMAP polling downloaded every message whole. A message over 10 MiB, or whose size the server
+  does not report, is now read from its header only and recorded as a blocked review event with
+  its size.
+
 ### Added — Backend timings for the cosmic kernels and the direct audio generators (2026-09-14)
 
 - `benchmarks/python/bench_cosmic_backends.py` times the galactic conversion, planetary frequency,

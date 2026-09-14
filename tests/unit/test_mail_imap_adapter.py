@@ -29,6 +29,7 @@ from fluctara.mail.inbound import (
 )
 from fluctara.mail.inbound_store import SQLiteInboundMailStore
 from fluctara.mail.sqlite_store import SQLiteMailStore
+from tests.unit._mail_outbox import record_sent_mail
 
 _DSN = b"""From: MAILER-DAEMON@mx.example
 To: bounces@fluctara.com
@@ -94,6 +95,11 @@ class ScriptedMailbox:
         self.select_status = "OK"
         self.uidvalidity: list[Any] = [b"42"]
         self.search: tuple[str, list[Any]] = ("OK", [b"3 7 9 11"])
+        self.sizes: dict[str, tuple[str, list[Any]]] = {
+            uid: ("OK", [f"{uid} (UID {uid} RFC822.SIZE 900)".encode()])
+            for uid in ("3", "7", "9", "11")
+        }
+        self.headers: dict[str, tuple[str, list[Any]]] = {}
         self.messages: dict[str, tuple[str, list[Any]]] = {
             "3": ("OK", [(b"3 (UID 3 BODY[] {1}", _DSN), b")"]),
             "7": ("OK", [(b"7 (UID 7 BODY[] {1}", _PLAIN), b")"]),
@@ -129,6 +135,10 @@ class ScriptedMailbox:
         self.calls.append(("uid", command, *args))
         if command == "SEARCH":
             return self.search
+        if args[1] == "(RFC822.SIZE)":
+            return self.sizes[args[0]]
+        if args[1] == "(BODY.PEEK[HEADER])":
+            return self.headers[args[0]]
         return self.messages[args[0]]
 
 
@@ -170,7 +180,8 @@ def test_mailbox_is_read_only_and_bodies_are_peeked(mailbox: Callable[[], Script
     assert calls[0] == ("login", "support@fluctara.com", True)
     assert calls[1] == ("select", "INBOX", True)
     assert calls[2] == ("uid", "SEARCH", "ALL")
-    assert all(call[3] == "(BODY.PEEK[])" for call in calls if call[:2] == ("uid", "FETCH"))
+    fetches = {call[3] for call in calls if call[:2] == ("uid", "FETCH")}
+    assert fetches == {"(RFC822.SIZE)", "(BODY.PEEK[])"}
 
 
 def test_messages_are_identified_by_uidvalidity_and_uid_and_parsed(
@@ -202,8 +213,8 @@ def test_ingested_messages_are_skipped_and_the_limit_counts_new_ones(
     """Already-ingested UIDs are not fetched; the limit stops after enough new messages."""
     messages = _fetch(limit=1, ingested=frozenset({"imap:42:3"}))
     assert [message.provider_message_id for message in messages] == ["imap:42:7"]
-    fetched = [call[2] for call in mailbox().calls if call[:2] == ("uid", "FETCH")]
-    assert fetched == ["7"]
+    fetched = [call[2:] for call in mailbox().calls if call[:2] == ("uid", "FETCH")]
+    assert fetched == [("7", "(RFC822.SIZE)"), ("7", "(BODY.PEEK[])")]
 
 
 @pytest.mark.parametrize("search", [("NO", [None]), ("OK", []), ("OK", [b""])])
@@ -252,6 +263,47 @@ def test_a_mailbox_without_a_stable_identity_is_refused(
         _fetch()
 
 
+@pytest.mark.parametrize(
+    "size",
+    [
+        ("OK", [b"7 (UID 7 RFC822.SIZE 10485761)"]),
+        ("OK", [(b"7 (UID 7 RFC822.SIZE 99999999 BODY[] {1}", b"x"), b")"]),
+        ("OK", [b"7 (UID 7)"]),
+        ("NO", [None]),
+    ],
+    ids=["over-10-MiB", "over-10-MiB-in-a-tuple", "size-not-reported", "size-refused"],
+)
+def test_large_or_unmeasured_messages_are_read_from_their_header_only(
+    monkeypatch: pytest.MonkeyPatch, size: tuple[str, list[Any]], tmp_path: Path
+) -> None:
+    """A message over 10 MiB, or of unknown size, is not downloaded whole and is held back."""
+
+    class Large(ScriptedMailbox):
+        """A session whose only message is large or of unreported size."""
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            """Script one message with a header-only response."""
+            super().__init__(*args, **kwargs)
+            self.search = ("OK", [b"7"])
+            self.sizes = {"7": size}
+            header = _PLAIN.split(b"\n\n", 1)[0] + b"\n\n"
+            self.headers = {"7": ("OK", [(b"7 (UID 7 BODY[HEADER] {1}", header), b")"])}
+
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", Large)
+    (message,) = _fetch()
+    session = ScriptedMailbox.instances[-1]
+    assert ("uid", "FETCH", "7", "(BODY.PEEK[])") not in session.calls
+    assert message.body_withheld and message.text_body == "" and message.subject == "Help"
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
+    event = InboundMailIntakeService(inbound_store, mail_store).ingest(message).event
+    assert event["classification"] == "blocked_attachment"
+    assert event["metadata"]["body_withheld"] is True
+    assert event["metadata"].get("size_bytes") == message.size_bytes
+    inbound_store.close()
+    mail_store.close()
+
+
 def test_real_polling_requires_tls() -> None:
     """The adapter refuses a configuration without TLS before connecting."""
     with pytest.raises(RuntimeError, match="TLS verification is required for real polling"):
@@ -271,6 +323,8 @@ def test_polling_a_bounce_mailbox_suppresses_only_permanent_failures(
     mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
     inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
     service = InboundMailIntakeService(inbound_store, mail_store)
+    for number, address in enumerate(("one@example.test", "two@example.test")):
+        record_sent_mail(mail_store, address, key=f"sent-{number}")
     config = IMAPIntakeConfig(mailbox_role="bounces")
     adapter = RealIMAPMailboxAdapter()
     messages = adapter.fetch_messages(

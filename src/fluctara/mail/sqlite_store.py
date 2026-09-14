@@ -332,6 +332,14 @@ class SQLiteMailStore:
         )
         return str(row["id"]) if row is not None else suppression_id
 
+    def has_sent_to(self, email: str) -> bool:
+        """Return whether an outbox message to ``email`` has been sent."""
+        row = self._fetch_one(
+            "SELECT 1 FROM mail_outbox WHERE to_email = ? AND sent_at IS NOT NULL LIMIT 1",
+            (_normalise_email(email),),
+        )
+        return row is not None
+
     def is_suppressed(self, *, email: str, scope: str) -> bool:
         """Return whether an email is currently suppressed for a scope."""
         now = _now()

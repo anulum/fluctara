@@ -15,12 +15,17 @@ IMAP polling
     it carries a ``Message-ID``, and each poll takes the oldest messages not yet ingested,
     at most ``max_messages``. Mail read by people in a role mailbox is left as they left it.
 
+    A message larger than ``IMAP_MAX_MESSAGE_BYTES`` is not downloaded whole: only its header
+    is fetched, its body is withheld, and the event records its size for review.
+
 Bounces
-    A bounce suppresses optional mail for every permanently failed recipient: each address
-    in ``X-Failed-Recipients``, or each delivery-status block whose ``Action`` is
-    ``failed`` or whose ``Status`` is a 5.x.x code. Delayed-delivery notices suppress
-    nothing. The event keeps the hash of the first failed recipient and the count and
-    domains of all of them.
+    A bounce names permanently failed recipients: each address in ``X-Failed-Recipients``,
+    or each delivery-status block whose ``Action`` is ``failed`` or whose ``Status`` is a
+    5.x.x code; delayed-delivery notices name none. Anyone can send a message that looks
+    like a bounce, so optional mail is suppressed only for failed recipients FLUCTARA has
+    sent mail to, and at most ``MAX_BOUNCE_RECIPIENTS`` recipients of one bounce are
+    considered. The event keeps the hash of the first failed recipient, the count and domains
+    of the recipients considered, and how many of them were verified and suppressed.
 """
 
 from __future__ import annotations
@@ -59,8 +64,15 @@ ALLOWED_IMAP_ROLES: tuple[str, ...] = ("bounces", "support", "security", "privac
 OPTIONAL_SUPPRESSION_SCOPES: tuple[str, ...] = ("digest", "research", "marketing")
 #: Socket timeout for IMAP connections, in seconds.
 IMAP_TIMEOUT_SECONDS = 30.0
+#: Largest message downloaded whole; larger messages are read from their header only.
+IMAP_MAX_MESSAGE_BYTES = 10 * 1024 * 1024
+#: Most failed recipients of one bounce that are checked and suppressed.
+MAX_BOUNCE_RECIPIENTS = 100
 _DSN_FIELD_RE = re.compile(r"^([A-Za-z-]+):\s*(.*)$")
-_DSN_ADDRESS_RE = re.compile(r"^rfc822;\s*(\S+@\S+)$", re.IGNORECASE)
+# One run of non-space characters: a pattern with ``@`` between two such runs backtracks
+# quadratically on a long line of repeated ``@``, which any sender can put in a report.
+_DSN_ADDRESS_RE = re.compile(r"^rfc822;\s*(\S+)$", re.IGNORECASE)
+_RFC822_SIZE_RE = re.compile(rb"RFC822\.SIZE (\d+)")
 
 
 @dataclass(frozen=True)
@@ -80,6 +92,8 @@ class InboundMailMessage:
     text_body: str
     received_at: datetime | None = None
     attachment_count: int = 0
+    size_bytes: int | None = None
+    body_withheld: bool = False
 
 
 @dataclass(frozen=True)
@@ -201,13 +215,21 @@ class RealIMAPMailboxAdapter:
                 provider_id = f"imap:{uidvalidity}:{uid.decode('ascii')}"
                 if is_ingested(provider_id):
                     continue
+                size = _message_size(mailbox, uid.decode("ascii"))
+                whole = size is not None and size <= IMAP_MAX_MESSAGE_BYTES
                 fetch_status, fetch_data = mailbox.uid(
-                    "FETCH", uid.decode("ascii"), "(BODY.PEEK[])"
+                    "FETCH",
+                    uid.decode("ascii"),
+                    "(BODY.PEEK[])" if whole else "(BODY.PEEK[HEADER])",
                 )
                 raw = _first_message_payload(fetch_data) if fetch_status == "OK" else None
                 if raw is None:
                     continue
-                messages.append(_parse_imap_message(raw, config.mailbox_role, provider_id))
+                messages.append(
+                    _parse_imap_message(
+                        raw, config.mailbox_role, provider_id, size_bytes=size, withheld=not whole
+                    )
+                )
                 if len(messages) >= limit:
                     break
         return messages
@@ -225,15 +247,20 @@ class InboundMailIntakeService:
         """Classify and persist one inbound message without auto-executing actions."""
         classification = _classify_message(message)
         failed_recipients = (
-            _extract_failed_recipients(message) if classification == "bounce" else []
+            _extract_failed_recipients(message)[:MAX_BOUNCE_RECIPIENTS]
+            if classification == "bounce"
+            else []
         )
+        verified = [
+            recipient for recipient in failed_recipients if self._mail_store.has_sent_to(recipient)
+        ]
         suppression_id = None
         suppression_scope = None
         suppression_reason = None
-        if failed_recipients:
+        if verified:
             suppression_scope = "optional"
             suppression_reason = "hard_bounce"
-            for recipient in failed_recipients:
+            for recipient in verified:
                 for scope in OPTIONAL_SUPPRESSION_SCOPES:
                     suppression_id = self._mail_store.add_suppression(
                         email=recipient,
@@ -257,7 +284,7 @@ class InboundMailIntakeService:
                 "attachment_count": max(message.attachment_count, 0),
                 "action_required": True,
                 "auto_executed": False,
-                "metadata": _event_metadata(message, classification, failed_recipients),
+                "metadata": _event_metadata(message, classification, failed_recipients, verified),
             }
         )
         return InboundMailIntakeResult(event=event, suppression_id=suppression_id)
@@ -315,8 +342,8 @@ def _validate_imap_gate(config: IMAPIntakeConfig) -> None:
 
 
 def _classify_message(message: InboundMailMessage) -> InboundClassification:
-    """Classify a message: attachments first, then bounces, then its role mailbox."""
-    if message.attachment_count > 0:
+    """Classify a message: attachments or a withheld body first, then bounces, then its role."""
+    if message.attachment_count > 0 or message.body_withheld:
         return "blocked_attachment"
     if _is_bounce(message):
         return "bounce"
@@ -376,6 +403,7 @@ def _event_metadata(
     message: InboundMailMessage,
     classification: InboundClassification,
     failed_recipients: Sequence[str],
+    verified_recipients: Sequence[str],
 ) -> dict[str, object]:
     """Return the bounded, body-free metadata stored with an event."""
     metadata: dict[str, object] = {
@@ -391,6 +419,11 @@ def _event_metadata(
         metadata["failed_recipient_domains"] = sorted(
             {domain for domain in map(_email_domain, failed_recipients) if domain is not None}
         )
+        metadata["verified_failed_recipient_count"] = len(verified_recipients)
+    if message.size_bytes is not None:
+        metadata["size_bytes"] = message.size_bytes
+    if message.body_withheld:
+        metadata["body_withheld"] = True
     return metadata
 
 
@@ -429,6 +462,18 @@ def _uidvalidity(mailbox: imaplib.IMAP4) -> str:
     return value.strip().decode("ascii")
 
 
+def _message_size(mailbox: imaplib.IMAP4, uid: str) -> int | None:
+    """Return a message's ``RFC822.SIZE``, or ``None`` when the server does not report it."""
+    status, data = mailbox.uid("FETCH", uid, "(RFC822.SIZE)")
+    if status != "OK":
+        return None
+    for item in data:
+        line = item[0] if isinstance(item, tuple) else item
+        if isinstance(line, bytes) and (match := _RFC822_SIZE_RE.search(line)) is not None:
+            return int(match.group(1))
+    return None
+
+
 def _first_message_payload(fetch_data: Sequence[object]) -> bytes | None:
     """Return the message bytes from an IMAP FETCH response."""
     for item in fetch_data:
@@ -438,9 +483,18 @@ def _first_message_payload(fetch_data: Sequence[object]) -> bytes | None:
 
 
 def _parse_imap_message(
-    raw: bytes, mailbox_role: str, provider_message_id: str
+    raw: bytes,
+    mailbox_role: str,
+    provider_message_id: str,
+    *,
+    size_bytes: int | None = None,
+    withheld: bool = False,
 ) -> InboundMailMessage:
-    """Parse raw RFC 5322 bytes into an inbound message with its IMAP identity."""
+    """Parse raw RFC 5322 bytes into an inbound message with its IMAP identity.
+
+    ``withheld`` marks a message of which only the header was fetched; its body and
+    attachments are unknown and reported as empty.
+    """
     parsed = BytesParser(EmailMessage, policy=policy.default).parsebytes(raw)
     return InboundMailMessage(
         mailbox_role=mailbox_role,
@@ -452,6 +506,8 @@ def _parse_imap_message(
         text_body=_message_text(parsed),
         received_at=datetime.now(UTC),
         attachment_count=_attachment_count(parsed),
+        size_bytes=size_bytes,
+        body_withheld=withheld,
     )
 
 

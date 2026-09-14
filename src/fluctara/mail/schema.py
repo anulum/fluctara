@@ -157,6 +157,9 @@ CREATE TABLE IF NOT EXISTS mail_outbox (
 CREATE INDEX IF NOT EXISTS idx_mail_outbox_status_schedule
     ON mail_outbox(status, scheduled_at, priority);
 
+CREATE INDEX IF NOT EXISTS idx_mail_outbox_to_email_sent
+    ON mail_outbox(to_email, sent_at);
+
 CREATE TABLE IF NOT EXISTS mail_events (
     id TEXT PRIMARY KEY,
     outbox_id TEXT NOT NULL,

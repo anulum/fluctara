@@ -158,14 +158,14 @@ paths:
    * - ``bounce``
      - Delivery-status reports or provider bounce notices
      - Stores hashed metadata, records review-required event, and suppresses
-       optional ``digest``, ``research``, and ``marketing`` sends when a failed
-       recipient is present.
+       optional ``digest``, ``research``, and ``marketing`` sends for permanently
+       failed recipients FLUCTARA has sent mail to.
    * - ``support`` / ``security`` / ``privacy`` / ``billing``
      - Role mailbox messages
      - Stores review-required metadata only. No account, billing, privacy, or
        support action is executed from inbound mail.
    * - ``blocked_attachment``
-     - Any inbound message with attachments
+     - Any inbound message with attachments, or over 10 MiB
      - Stores a blocked review event. Attachments remain disabled until malware
        scanning, size limits, and retention rules are implemented.
    * - ``unknown``
@@ -189,14 +189,20 @@ Polling connects over TLS with certificate and host-name verification and a
 30-second socket timeout, examines ``INBOX`` read-only and fetches with
 ``BODY.PEEK[]``, so role-mailbox flags stay as people left them. Each message
 is identified by the mailbox's ``UIDVALIDITY`` and its UID
-(``imap:<uidvalidity>:<uid>``) and ingested once, with or without a
-``Message-ID``; each poll takes the oldest messages not yet ingested, up to the
-message cap. A bounce suppresses optional mail for every permanently failed
-recipient — each ``X-Failed-Recipients`` address, or each delivery-status block
-whose ``Action`` is ``failed`` or whose ``Status`` is 5.x.x, including the
-fields of a ``message/delivery-status`` part — and delayed-delivery notices
-suppress nothing. The event keeps the first failed recipient's hash and the
-count and domains of all failed recipients.
+(``imap:<uidvalidity>:<uid>``) and ingested once, with or without a ``Message-
+ID``; each poll takes the oldest messages not yet ingested, up to the message
+cap. A message the server reports as larger than 10 MiB, or whose size it does
+not report, is read from its header only; its event is classified
+``blocked_attachment`` and records the size and that the body was withheld. A
+bounce names permanently failed recipients — each ``X-Failed-Recipients``
+address, or each delivery-status block whose ``Action`` is ``failed`` or whose
+``Status`` is 5.x.x, including the fields of a ``message/delivery-status``
+part — and delayed-delivery notices name none. Anyone can send a message that
+looks like a bounce, so optional mail is suppressed only for failed recipients
+that FLUCTARA has sent mail to, and at most 100 recipients of one bounce are
+considered. The event keeps the first failed recipient's hash, the count and
+domains of the recipients considered, and how many were verified and
+suppressed.
 
 Response
 --------

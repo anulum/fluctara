@@ -31,6 +31,7 @@ from fluctara.mail.provider import (
     reset_mail_provider,
 )
 from fluctara.mail.sqlite_store import SQLiteMailStore
+from tests.unit._mail_outbox import record_sent_mail
 
 
 class FakeMailboxAdapter:
@@ -89,6 +90,7 @@ def test_delivery_status_bounce_records_hash_metadata_and_suppresses_optional_ma
     mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
     inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
     service = InboundMailIntakeService(inbound_store, mail_store)
+    record_sent_mail(mail_store, "user@example.test", key="sent-user")
 
     result = service.ingest(
         InboundMailMessage(
@@ -263,6 +265,7 @@ def test_body_only_bounces_record_review_events_and_optional_suppression(
     mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
     inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
     service = InboundMailIntakeService(inbound_store, mail_store)
+    record_sent_mail(mail_store, "body@example.test", key="sent-body")
 
     without_recipient = service.ingest(
         InboundMailMessage(
@@ -515,6 +518,8 @@ def test_every_permanently_failed_recipient_is_suppressed(tmp_path: Path) -> Non
     mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
     inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
     service = InboundMailIntakeService(inbound_store, mail_store)
+    for number, address in enumerate(("one@example.test", "three@third.test", "b@two.test")):
+        record_sent_mail(mail_store, address, key=f"sent-{number}")
     report = "\n\n".join(
         [
             "Reporting-MTA: dns; mx.example",
@@ -536,6 +541,7 @@ def test_every_permanently_failed_recipient_is_suppressed(tmp_path: Path) -> Non
     assert metadata["failed_recipient_count"] == 2
     assert metadata["failed_recipient_domains"] == ["example.test", "third.test"]
     assert metadata["failed_recipient_domain"] == "example.test"
+    assert metadata["verified_failed_recipient_count"] == 2
     header = service.ingest(
         _bounce("", {"X-Failed-Recipients": "a@one.test, B <b@two.test>, , a@one.test"})
     )
@@ -543,6 +549,95 @@ def test_every_permanently_failed_recipient_is_suppressed(tmp_path: Path) -> Non
     assert mail_store.is_suppressed(email="b@two.test", scope="digest")
     delayed = service.ingest(_bounce("Final-Recipient: rfc822; late@x.test\nAction: delayed"))
     assert delayed.suppression_id is None and delayed.event["recipient_hash"] is None
+    inbound_store.close()
+    mail_store.close()
+
+
+def test_a_forged_bounce_suppresses_only_recipients_mail_was_sent_to(tmp_path: Path) -> None:
+    """A report naming addresses FLUCTARA never wrote to suppresses nothing for them.
+
+    Anyone can send a message that looks like a bounce; without this check one report could
+    silence optional mail for any list of addresses.
+    """
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
+    service = InboundMailIntakeService(inbound_store, mail_store)
+    record_sent_mail(mail_store, "customer@example.test", key="sent-customer")
+    mail_store.enqueue_message(
+        {
+            "id": "outbox-queued",
+            "user_id": None,
+            "to_email": "queued@example.test",
+            "sender_role": "no-reply",
+            "from_email": "no-reply@fluctara.com",
+            "reply_to_email": None,
+            "template_key": "account.notice",
+            "template_version": 1,
+            "class": "account",
+            "locale": "en",
+            "subject": "Notice",
+            "body_hash": "hash",
+            "metadata": {},
+            "idempotency_key": "queued-only",
+        }
+    )
+    forged = service.ingest(
+        _bounce(
+            "",
+            {
+                "X-Failed-Recipients": (
+                    "victim@example.test, queued@example.test, customer@example.test"
+                )
+            },
+        )
+    )
+    assert not mail_store.is_suppressed(email="victim@example.test", scope="marketing")
+    assert not mail_store.is_suppressed(email="queued@example.test", scope="marketing")
+    assert mail_store.is_suppressed(email="customer@example.test", scope="marketing")
+    metadata = forged.event["metadata"]
+    assert (metadata["failed_recipient_count"], metadata["verified_failed_recipient_count"]) == (
+        3,
+        1,
+    )
+    unverified = service.ingest(_bounce("Final-Recipient: rfc822; stranger@x.test\nAction: failed"))
+    assert unverified.suppression_id is None
+    assert unverified.event["suppression_scope"] is None
+    assert unverified.event["recipient_hash"] is not None
+    inbound_store.close()
+    mail_store.close()
+
+
+def test_one_bounce_considers_at_most_the_recipient_limit(tmp_path: Path) -> None:
+    """A report listing more recipients than the limit checks only the first of them."""
+    from fluctara.mail.inbound import MAX_BOUNCE_RECIPIENTS
+
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
+    service = InboundMailIntakeService(inbound_store, mail_store)
+    addresses = [f"user{number}@example.test" for number in range(MAX_BOUNCE_RECIPIENTS + 5)]
+    record_sent_mail(mail_store, addresses[-1], key="sent-last")
+    record_sent_mail(mail_store, addresses[0], key="sent-first")
+    result = service.ingest(_bounce("", {"X-Failed-Recipients": ", ".join(addresses)}))
+    assert result.event["metadata"]["failed_recipient_count"] == MAX_BOUNCE_RECIPIENTS
+    assert mail_store.is_suppressed(email=addresses[0], scope="digest")
+    assert not mail_store.is_suppressed(email=addresses[-1], scope="digest")
+    inbound_store.close()
+    mail_store.close()
+
+
+def test_a_report_line_built_to_backtrack_is_parsed_in_linear_time(tmp_path: Path) -> None:
+    """A megabyte of repeated ``@`` in a recipient field is read at once and names nobody."""
+    import time
+
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
+    service = InboundMailIntakeService(inbound_store, mail_store)
+    hostile = "Final-Recipient: rfc822; " + "a@" * 500_000 + " x\nAction: failed"
+    started = time.perf_counter()
+    result = service.ingest(_bounce(hostile))
+    # The earlier pattern took 2.7 s for 16 000 characters and grows with their square.
+    assert time.perf_counter() - started < 5.0
+    assert result.event["recipient_hash"] is None
     inbound_store.close()
     mail_store.close()
 
