@@ -15,11 +15,17 @@ CI. Fast static gates always run; ``--no-tests`` skips Python and Rust test gate
 (the full suite is long — run it before version or facade pushes);
 ``--coverage`` runs pytest with the CI coverage floor instead of the
 plain suite. Rust gates run whenever ``cargo`` is on PATH.
+
+The pytest gates run ``tests/`` like the CI unit and coverage jobs, including the
+TestClient files in ``tests/e2e``. The real-browser files, which CI runs in its own
+browser-smoke job, are left out of those gates and run afterwards with that job's
+command; as in CI, a skipped browser test fails the gate.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -75,6 +81,16 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ),
 ]
 
+#: Real-browser tests; CI runs them only in the browser-smoke job of ci-product-validation.yml.
+BROWSER_TEST_FILES: tuple[str, ...] = (
+    "tests/e2e/test_panel_smoke.py",
+    "tests/e2e/test_public_site_layout.py",
+    "tests/e2e/test_public_share.py",
+    "tests/e2e/test_purchase_recovery.py",
+    "tests/e2e/test_public_journey_gate.py",
+)
+_WITHOUT_BROWSER_TESTS = [f"--ignore={path}" for path in BROWSER_TEST_FILES]
+
 PYTEST_GATE: tuple[str, list[str], Path] = (
     "pytest",
     [
@@ -86,7 +102,7 @@ PYTEST_GATE: tuple[str, list[str], Path] = (
         "--tb=short",
         "-q",
         "--timeout=30",
-        "--ignore=tests/e2e/",
+        *_WITHOUT_BROWSER_TESTS,
     ],
     ROOT,
 )
@@ -105,8 +121,14 @@ COVERAGE_GATE: tuple[str, list[str], Path] = (
         "--cov-report=term-missing",
         "--cov-fail-under=97.00",
         "--cov-precision=2",
-        "--ignore=tests/e2e/",
+        *_WITHOUT_BROWSER_TESTS,
     ],
+    ROOT,
+)
+
+BROWSER_GATE: tuple[str, list[str], Path] = (
+    "pytest (browser smoke)",
+    [_PY, "-m", "pytest", *BROWSER_TEST_FILES, "-q", "-rs", "--timeout=300"],
     ROOT,
 )
 
@@ -121,8 +143,17 @@ RUST_GATES: list[tuple[str, list[str], Path]] = [
 ]
 
 
-def run_gate(name: str, cmd: list[str], cwd: Path) -> bool:
-    """Run one gate command, print PASS/FAIL with timing, return success."""
+def _skipped(output: str) -> bool:
+    """Return whether a pytest run's output reports skipped tests."""
+    return re.search(r"\bskipped\b", output) is not None
+
+
+def run_gate(name: str, cmd: list[str], cwd: Path, *, forbid_skips: bool = False) -> bool:
+    """Run one gate command, print PASS/FAIL with timing, return success.
+
+    With ``forbid_skips`` a run that passes but reports skipped tests fails, as the CI
+    browser-smoke job does.
+    """
     env = os.environ.copy()
     for var in _SESSION_VARS:
         env.pop(var, None)
@@ -137,10 +168,12 @@ def run_gate(name: str, cmd: list[str], cwd: Path) -> bool:
         check=False,
     )
     elapsed = time.monotonic() - t0
-    if result.returncode == 0:
+    skipped = forbid_skips and _skipped(result.stdout)
+    if result.returncode == 0 and not skipped:
         print(f"  PASS  {name} ({elapsed:.1f}s)")
         return True
-    print(f"  FAIL  {name} ({elapsed:.1f}s)")
+    reason = " — tests were skipped" if result.returncode == 0 else ""
+    print(f"  FAIL  {name} ({elapsed:.1f}s){reason}")
     if result.stdout.strip():
         for line in result.stdout.strip().splitlines()[-15:]:
             print(f"        {line}")
@@ -159,6 +192,7 @@ def main() -> int:
     gates: list[tuple[str, list[str], Path]] = list(STATIC_GATES)
     if not skip_tests:
         gates.append(COVERAGE_GATE if coverage else PYTEST_GATE)
+        gates.append(BROWSER_GATE)
     if has_cargo:
         gates.extend(gate for gate in RUST_GATES if not skip_tests or gate[0] != "cargo test")
 
@@ -175,7 +209,7 @@ def main() -> int:
     t_start = time.monotonic()
     failed: list[str] = []
     for name, cmd, cwd in gates:
-        if not run_gate(name, cmd, cwd):
+        if not run_gate(name, cmd, cwd, forbid_skips=name == BROWSER_GATE[0]):
             failed.append(name)
             break  # fail fast
 

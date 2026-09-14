@@ -85,7 +85,8 @@ live mail). Residual: single-host deployment — availability is best-effort
 
 ### A7 — Malicious or careless contributor
 Controls: trunk-based with local gate chain (`tools/preflight.py` mirrors
-CI: pre-commit, ruff, mypy src-strict, bandit, pytest, cargo
+CI: pre-commit, ruff, mypy src-strict, bandit, pytest including the TestClient
+end-to-end files, the real-browser smoke with skips treated as failures, cargo
 fmt/clippy/test), pre-commit-audit rules (SPDX headers, no unreasoned
 suppressions, no credentials in diffs), commit-time fabrication gate for
 digests/CVEs/pins.

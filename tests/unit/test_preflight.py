@@ -55,6 +55,7 @@ def _fake_run(record: list[dict[str, Any]], returncodes: dict[str, int] | None =
         env: Any = None,
         check: Any = None,
     ) -> Any:
+        """Record the command and return the configured exit code."""
         joined = " ".join(str(part) for part in cmd)
         rc = 0
         for needle, code in (returncodes or {}).items():
@@ -71,6 +72,7 @@ class TestGateRoster:
     """The static gate list must mirror the ci.yml gate chain."""
 
     def test_static_gates_cover_the_ci_chain(self) -> None:
+        """Every static CI gate has a local counterpart; actionlint runs without shellcheck."""
         names = {name for name, _, _ in preflight.STATIC_GATES}
         assert {
             "CI workflow modularity",
@@ -85,12 +87,38 @@ class TestGateRoster:
         assert actionlint == ["actionlint", "-shellcheck="]
 
     def test_pytest_gate_matches_ci_flags(self) -> None:
+        """The suite gate runs every test file, TestClient e2e included, except browser files."""
         _, cmd, _ = preflight.PYTEST_GATE
         joined = " ".join(cmd)
-        assert "--ignore=tests/e2e/" in joined
+        assert "tests/" in cmd
+        assert "--ignore=tests/e2e/" not in cmd
         assert "--timeout=30" in joined
+        for gate in (preflight.PYTEST_GATE, preflight.COVERAGE_GATE):
+            ignored = [
+                part.removeprefix("--ignore=") for part in gate[1] if part.startswith("--ignore=")
+            ]
+            assert ignored == list(preflight.BROWSER_TEST_FILES)
+
+    def test_browser_files_are_the_files_the_ci_browser_job_runs(self) -> None:
+        """The browser gate runs exactly the CI browser-smoke command's files and flags."""
+        workflow = (_REPO_ROOT / ".github" / "workflows" / "ci-product-validation.yml").read_text()
+        command = next(line for line in workflow.splitlines() if "pytest tests/e2e/" in line)
+        assert re.findall(r"tests/e2e/test_\w+\.py", command) == list(preflight.BROWSER_TEST_FILES)
+        _, cmd, _ = preflight.BROWSER_GATE
+        assert cmd[3:] == [*preflight.BROWSER_TEST_FILES, "-q", "-rs", "--timeout=300"]
+        assert "--timeout=300" in command and "-rs" in command
+
+    def test_browser_files_are_the_e2e_files_that_drive_a_browser(self) -> None:
+        """A new browser test must join the list; a TestClient e2e file must not."""
+        driving = sorted(
+            f"tests/e2e/{path.name}"
+            for path in (_REPO_ROOT / "tests" / "e2e").glob("test_*.py")
+            if "playwright" in path.read_text()
+        )
+        assert driving == sorted(preflight.BROWSER_TEST_FILES)
 
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
+        """The coverage gate enforces the CI floor at two decimals."""
         _, cmd, _ = preflight.COVERAGE_GATE
         assert "--cov-fail-under=97.00" in cmd
         assert "--cov-precision=2" in cmd
@@ -115,12 +143,14 @@ class TestCoverageFloorAgreement:
         return report
 
     def test_project_config_matches_the_combined_ci_gate(self) -> None:
+        """The coverage precision and floor in pyproject equal the combined CI report's."""
         precision, floor = self._combined_ci_gate()
         report = self._project_report_config()
         assert report["precision"] == precision
         assert report["fail_under"] == floor
 
     def test_preflight_flags_match_the_combined_ci_gate(self) -> None:
+        """The preflight coverage flags equal the combined CI report's precision and floor."""
         precision, floor = self._combined_ci_gate()
         _, cmd, _ = preflight.COVERAGE_GATE
         assert f"--cov-precision={precision}" in cmd
@@ -139,14 +169,18 @@ class TestCoverageFloorAgreement:
         assert not should_fail_under(floor, floor, report["precision"])
 
     def test_rust_gates_run_in_the_workspace(self) -> None:
+        """Cargo gates run inside the Rust workspace."""
         for _, _, cwd in preflight.RUST_GATES:
             assert cwd == preflight._RUST_WORKSPACE
 
 
 class TestRunGate:
+    """One gate command: its result, printed output and environment."""
+
     def test_pass_returns_true_and_prints_pass(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """A zero exit is a pass."""
         record: list[dict[str, Any]] = []
         monkeypatch.setattr(subprocess, "run", _fake_run(record))
         assert preflight.run_gate("demo", ["true"], preflight.ROOT) is True
@@ -155,6 +189,7 @@ class TestRunGate:
     def test_fail_returns_false_and_prints_output_tail(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """A non-zero exit fails and prints the tail of both streams."""
         record: list[dict[str, Any]] = []
         monkeypatch.setattr(subprocess, "run", _fake_run(record, {"false": 1}))
         assert preflight.run_gate("demo", ["false"], preflight.ROOT) is False
@@ -163,9 +198,39 @@ class TestRunGate:
         assert "tail line" in out
         assert "err line" in out
 
+    def test_forbidden_skips_fail_a_passing_run(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A browser run that passes with skipped tests fails, as in CI."""
+
+        def skipping_run(cmd: Any, **_: Any) -> Any:
+            """Return a passing pytest result that reports a skip."""
+            return SimpleNamespace(returncode=0, stdout="84 passed, 1 skipped in 70s\n", stderr="")
+
+        monkeypatch.setattr(subprocess, "run", skipping_run)
+        assert preflight.run_gate("browser", ["pytest"], preflight.ROOT, forbid_skips=True) is False
+        assert "FAIL  browser" in capsys.readouterr().out
+        assert preflight.run_gate("plain", ["pytest"], preflight.ROOT) is True
+        assert "tests were skipped" not in capsys.readouterr().out
+
+    def test_forbidden_skips_pass_a_run_without_skips(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Only the word skipped in the pytest output counts."""
+
+        def clean_run(cmd: Any, **_: Any) -> Any:
+            """Return a passing pytest result without skips."""
+            return SimpleNamespace(returncode=0, stdout="85 passed in 71s\n", stderr="")
+
+        monkeypatch.setattr(subprocess, "run", clean_run)
+        assert preflight.run_gate("browser", ["pytest"], preflight.ROOT, forbid_skips=True) is True
+        assert "PASS  browser" in capsys.readouterr().out
+
     def test_fail_with_silent_command_prints_no_tail(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """A failing command without output prints only the verdict."""
+
         def silent_run(
             cmd: Any,
             cwd: Any = None,
@@ -174,6 +239,7 @@ class TestRunGate:
             env: Any = None,
             check: Any = None,
         ) -> Any:
+            """Return a failing result with no output."""
             return SimpleNamespace(returncode=1, stdout="  \n", stderr="")
 
         monkeypatch.setattr(subprocess, "run", silent_run)
@@ -187,6 +253,7 @@ class TestRunGate:
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
+        """Host database and signing variables never reach a gate subprocess."""
         for var in preflight._SESSION_VARS:
             monkeypatch.setenv(var, "/tmp/leaked.db")
         monkeypatch.setenv("UNRELATED_VAR", "kept")
@@ -209,6 +276,8 @@ class TestRunGate:
 
 
 class TestMain:
+    """The gate chain: order, fail-fast, flags and optional Rust gates."""
+
     @pytest.fixture(autouse=True)
     def _no_cargo(self, monkeypatch: Any) -> Any:
         """Default each test to a cargo-less host; tests opt back in."""
@@ -225,15 +294,18 @@ class TestMain:
     def test_all_pass_returns_zero_and_reports_all_clear(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """With every gate passing the chain exits zero and ends with the browser gate."""
         rc, record = self._run(monkeypatch, [])
         assert rc == 0
         assert "ALL CLEAR" in capsys.readouterr().out
-        # static gates + the plain pytest gate, no Rust gates without cargo
-        assert len(record) == len(preflight.STATIC_GATES) + 1
+        # static gates + the plain pytest and browser gates, no Rust gates without cargo
+        assert len(record) == len(preflight.STATIC_GATES) + 2
+        assert record[-1]["cmd"].endswith("--timeout=300")
 
     def test_first_failure_blocks_and_stops_the_chain(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """The first failing gate stops the chain."""
         # Nothing after the selected failing gate may run.
         rc, record = self._run(monkeypatch, [], {"ruff check": 1})
         assert rc == 1
@@ -242,6 +314,7 @@ class TestMain:
         assert len(record) == expected.index("ruff check") + 1
 
     def test_no_tests_flag_skips_the_pytest_gate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """--no-tests runs no pytest gate."""
         rc, record = self._run(monkeypatch, ["--no-tests"])
         assert rc == 0
         assert not any("pytest" in call["cmd"] for call in record)
@@ -249,15 +322,18 @@ class TestMain:
     def test_coverage_flag_swaps_in_the_coverage_gate(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """--coverage replaces the suite gate and keeps the browser gate."""
         rc, record = self._run(monkeypatch, ["--coverage"])
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
-        assert len(pytest_calls) == 1
+        assert len(pytest_calls) == 2
         assert "--cov-fail-under=97.00" in pytest_calls[0]
+        assert pytest_calls[1].endswith("--timeout=300")
 
     def test_cargo_present_appends_the_rust_gates(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """With cargo on PATH the fmt and clippy gates run; tests stay skipped with --no-tests."""
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         rc, record = self._run(monkeypatch, ["--no-tests"])
         assert rc == 0
