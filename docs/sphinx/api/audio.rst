@@ -73,8 +73,11 @@ Endpoints
      - ``/chaos``
      - ``ChaosRequest``
      - WAV of an attractor's modulation, normalised to ±1 over the whole
-       render, in both channels. An unknown attractor, or a ``dt`` at which
-       it diverges, is refused with 422.
+       render, in both channels. ``attractor_type`` (and ``chaos_type`` of the
+       chaos beats) is ``lorenz``, ``rossler``, ``chen``, ``sprott``, ``chua``,
+       ``halvorsen``, ``thomas`` or ``aizawa``; another name is refused with 422
+       before admission, a ``dt`` at which the attractor diverges with 422 after
+       it.
    * - POST
      - ``/binaural/chaos``
      - ``BinauralChaosRequest``
@@ -138,10 +141,13 @@ Each render reads its signal once to check it before any byte is written —
 every sample finite and exactly the declared number of frames — and once to
 encode it; ``/chaos`` first reads its attractor once more to normalise the
 whole trajectory. A render therefore takes about twice the computation of a
-single pass. An unknown attractor, and a ``dt`` at which the attractor leaves
-the finite numbers (for example ``chen`` at 0.1 or ``lorenz`` at 1.0), is
-refused with 422 and releases the unit; before, the first was an unhandled 500
-and the second wrote a file of undefined samples. A render whose data would
+single pass. An attractor name other than the eight both backends integrate is
+refused with 422 before admission; before, it was an unhandled 500 with the
+engine, and a capitalised name rendered only without it. A ``dt`` at which the
+attractor leaves the finite numbers (for example ``chen`` at 0.1 or ``lorenz``
+at 1.0) is refused with 422 and releases the unit; before, it wrote a file of
+undefined samples. A noise ``seed`` above 2^64 − 1, which the engine cannot
+hold, is refused with 422 before admission. A render whose data would
 not fit the 4 GiB size field of a WAV file — for example an hour at 192 kHz in
 32-bit float; the longest at that format is 2 796 s — is refused with 422
 before admission, where it previously failed only after rendering.

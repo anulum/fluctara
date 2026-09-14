@@ -545,27 +545,59 @@ def test_lazy_engine_reports_503_when_engine_construction_fails(
 
 
 @pytest.mark.parametrize(
-    ("route", "body", "detail"),
+    ("route", "field", "name"),
     [
-        ("chaos", {"attractor_type": "duffing"}, "duffing"),
-        ("binaural/chaos", {"chaos_type": "duffing"}, "duffing"),
-        ("isochronic/chaos", {"chaos_type": "duffing"}, "duffing"),
-        ("chaos", {"attractor_type": "chen", "dt": 0.1}, "the chen attractor diverges at dt=0.1"),
+        ("chaos", "attractor_type", "duffing"),
+        ("binaural/chaos", "chaos_type", "duffing"),
+        ("isochronic/chaos", "chaos_type", "Lorenz"),
     ],
 )
-def test_chaos_routes_refuse_what_they_cannot_render_and_release(
-    client: TestClient, route: str, body: dict[str, Any], detail: str
+def test_chaos_routes_refuse_an_attractor_both_backends_do_not_name_before_admission(
+    client: TestClient, route: str, field: str, name: str
 ) -> None:
-    """An unknown attractor, or a step at which the attractor diverges, is a released 422.
+    """Only the eight exact attractor names are accepted; anything else is 422 before admission.
 
-    Before these refusals an unknown attractor was an unhandled 500, and a diverging one
-    wrote a WAV of undefined samples.
+    The compiled engine matches names exactly and the NumPy floor ignored case, so ``Lorenz``
+    rendered on one backend and failed on the other; an unknown name was an unhandled 500.
     """
-    response = client.post(f"/api/v1/audio/{route}", json={**body, "duration_s": 0.1})
+    response = client.post(f"/api/v1/audio/{route}", json={field: name, "duration_s": 0.1})
     assert response.status_code == 422, response.text
-    assert detail in response.json()["detail"]
+    assert "x-fluctara-operation-state" not in response.headers
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
+def test_a_diverging_attractor_is_a_released_422(client: TestClient) -> None:
+    """A step at which the attractor leaves the finite numbers is refused and releases the unit.
+
+    Before this refusal the route wrote a WAV of undefined samples.
+    """
+    response = client.post(
+        "/api/v1/audio/chaos", json={"attractor_type": "chen", "dt": 0.1, "duration_s": 0.1}
+    )
+    assert response.status_code == 422, response.text
+    assert "the chen attractor diverges at dt=0.1" in response.json()["detail"]
     assert response.headers["x-fluctara-operation-state"] == "released"
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
+def test_noise_seeds_are_limited_to_64_bits(client: TestClient) -> None:
+    """The largest 64-bit seed renders; a larger one is 422 before admission.
+
+    The compiled generator keeps its seed in 64 bits, so a larger seed was a 500 with the
+    engine and rendered without it.
+    """
+    from fluctara.api.v1.audio import MAX_NOISE_SEED
+
+    too_large = client.post(
+        "/api/v1/audio/noise", json={"seed": MAX_NOISE_SEED + 1, "duration_s": 0.1}
+    )
+    assert too_large.status_code == 422, too_large.text
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+    largest = client.post(
+        "/api/v1/audio/noise",
+        json={"seed": MAX_NOISE_SEED, "duration_s": 0.1, "sample_rate": 8000},
+    )
+    _assert_wav(largest)
 
 
 @pytest.mark.parametrize(

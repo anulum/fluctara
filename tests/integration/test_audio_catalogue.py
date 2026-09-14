@@ -39,3 +39,17 @@ def test_studio_schema_requires_authentication_and_matches_render_validation() -
             assert rejected.status_code == 422
         assert data["generators"]["isochronic"]["properties"]["edge_samples"]["type"] == "integer"
         assert data["generators"]["noise"]["properties"]["seed"]["minimum"] == 0
+        assert data["generators"]["noise"]["properties"]["seed"]["maximum"] == 2**64 - 1
+        attractors = [
+            "lorenz",
+            "rossler",
+            "chen",
+            "sprott",
+            "chua",
+            "halvorsen",
+            "thomas",
+            "aizawa",
+        ]
+        assert data["generators"]["chaos"]["properties"]["attractor_type"]["enum"] == attractors
+        for endpoint in ("binaural/chaos", "isochronic/chaos"):
+            assert data["generators"][endpoint]["properties"]["chaos_type"]["enum"] == attractors

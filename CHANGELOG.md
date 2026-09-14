@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Chaos attractor names and noise seeds agree on both backends (2026-09-15)
+
+- The chaos routes accept exactly `lorenz`, `rossler`, `chen`, `sprott`, `chua`, `halvorsen`,
+  `thomas` and `aizawa`, and refuse another name with 422 before admission. The compiled engine
+  matched names exactly while the NumPy floor ignored case, so `Lorenz` rendered only without the
+  engine. The generator catalogue lists the names.
+- A noise `seed` above 2^64 − 1 is refused with 422 before admission; the compiled generator,
+  which keeps its seed in 64 bits, answered it with an unhandled 500.
+
 ### Security — Inbound bounce handling (2026-09-15)
 
 - A delivery-status recipient field built from a long run of repeated `@` made the address
@@ -46,8 +55,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `generate_range`, the chaos integrator's `raw_modulation` and the chaos-modulated generators'
   `generate_chaos_modulated_from`.
 - `/chaos` wrote a file of undefined samples when the attractor diverged at the requested step
-  (`chen` at `dt` 0.1, `lorenz` at 1.0); it now refuses with 422, as do all three chaos routes for
-  an unknown attractor, which was an unhandled 500. The unit is released.
+  (`chen` at `dt` 0.1, `lorenz` at 1.0); it now refuses with 422 and releases the unit.
 - A render whose data exceeds the 4 GiB size field of a WAV file (an hour at 192 kHz in 32-bit
   float) is refused with 422 before admission instead of failing after rendering.
 - The `/multichannel` archive has fixed timestamps, so the same request gives the same file.

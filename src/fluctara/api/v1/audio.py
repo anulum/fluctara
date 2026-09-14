@@ -34,6 +34,12 @@ from fluctara.audio.pcm_stream import PcmWavStream, fits_wav, wav_content_length
 router = APIRouter(prefix="/api/v1/audio", tags=["audio"], route_class=AudioResourceRoute)
 router.include_router(resource_router)
 UserId = Annotated[str, Depends(get_current_user_id)]
+#: The attractors both the compiled engine and the NumPy floor integrate, by their exact names.
+AttractorName = Literal[
+    "lorenz", "rossler", "chen", "sprott", "chua", "halvorsen", "thomas", "aizawa"
+]
+#: Largest seed of the noise generators, whose compiled form keeps it in 64 bits.
+MAX_NOISE_SEED = 18446744073709551615
 
 
 def _refuse_oversized_wav(duration_s: float, sample_rate: int, bit_depth: int) -> None:
@@ -110,7 +116,7 @@ class NoiseRequest(BaseModel):
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
-    seed: int = Field(42, ge=0)
+    seed: int = Field(42, ge=0, le=MAX_NOISE_SEED)
 
     @model_validator(mode="after")
     def wav_fits(self) -> NoiseRequest:
@@ -122,7 +128,7 @@ class NoiseRequest(BaseModel):
 class ChaosRequest(BaseModel):
     """Attractor, integration step, optional start state and output format of a chaos modulation."""
 
-    attractor_type: str = Field("lorenz")
+    attractor_type: AttractorName = "lorenz"
     dt: float = Field(0.01, ge=0.0001, le=1.0)
     initial_state: tuple[float, float, float] | None = None
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
@@ -144,7 +150,7 @@ class BinauralChaosRequest(BaseModel):
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.8, ge=0.0, le=1.0)
     phase_offset: float = Field(0.0)
-    chaos_type: str = "lorenz"
+    chaos_type: AttractorName = "lorenz"
     chaos_intensity: float = Field(0.5, ge=0.0, le=1.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
@@ -186,7 +192,7 @@ class IsochronicChaosRequest(BaseModel):
     amplitude: float = Field(0.6, ge=0.0, le=1.0)
     duty_cycle: float = Field(0.5, ge=0.0, le=1.0)
     edge_samples: int = Field(220, ge=0, le=4410)
-    chaos_type: str = "lorenz"
+    chaos_type: AttractorName = "lorenz"
     chaos_intensity: float = Field(0.5, ge=0.0, le=1.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
@@ -415,7 +421,7 @@ def _wav_stream(stream: PcmWavStream) -> RenderedStreamResponse:
 
 
 def _refused(exc: ValueError) -> HTTPException:
-    """Report parameters the generator cannot render, such as an unknown attractor, as 422."""
+    """Report parameters the generator cannot render, such as a diverging attractor, as 422."""
     return HTTPException(status_code=422, detail=str(exc))
 
 
@@ -779,7 +785,7 @@ async def generate_chaos(req: ChaosRequest) -> RenderedStreamResponse:
     """Render the modulation signal of a chaotic attractor as a WAV.
 
     The attractor (Lorenz, Rössler, Chen, …) is the driver of the chaos-modulated beats.
-    An unknown attractor, or a step at which the attractor diverges, is refused with 422.
+    A step at which the attractor diverges is refused with 422.
     """
     from fluctara.audio.generator_streams import chaos_stream
 
@@ -802,51 +808,42 @@ async def generate_chaos(req: ChaosRequest) -> RenderedStreamResponse:
 async def generate_binaural_chaos(req: BinauralChaosRequest) -> RenderedStreamResponse:
     """Render a binaural beat whose level follows a chaotic attractor.
 
-    ``chaos_intensity`` sets the modulation depth; an unknown attractor is refused with 422.
+    ``chaos_intensity`` sets the modulation depth.
     """
     from fluctara.audio.generator_streams import binaural_chaos_stream
 
-    try:
-        stream = binaural_chaos_stream(
-            carrier_hz=req.carrier_hz,
-            beat_hz=req.beat_hz,
-            amplitude=req.amplitude,
-            phase_offset=req.phase_offset,
-            chaos_type=req.chaos_type,
-            chaos_intensity=req.chaos_intensity,
-            duration_s=req.duration_s,
-            sample_rate=req.sample_rate,
-            bit_depth=req.bit_depth,
-        )
-    except ValueError as exc:
-        raise _refused(exc) from exc
+    stream = binaural_chaos_stream(
+        carrier_hz=req.carrier_hz,
+        beat_hz=req.beat_hz,
+        amplitude=req.amplitude,
+        phase_offset=req.phase_offset,
+        chaos_type=req.chaos_type,
+        chaos_intensity=req.chaos_intensity,
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+    )
     return _wav_stream(stream)
 
 
 @router.post("/isochronic/chaos", summary="Generate a chaos-modulated isochronic tone")
 @estimated_output_bytes(_wav_bytes)
 async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> RenderedStreamResponse:
-    """Render an isochronic tone whose level follows a chaotic attractor.
-
-    An unknown attractor is refused with 422.
-    """
+    """Render an isochronic tone whose level follows a chaotic attractor."""
     from fluctara.audio.generator_streams import isochronic_chaos_stream
 
-    try:
-        stream = isochronic_chaos_stream(
-            carrier_hz=req.carrier_hz,
-            pulse_hz=req.pulse_hz,
-            amplitude=req.amplitude,
-            duty_cycle=req.duty_cycle,
-            edge_samples=req.edge_samples,
-            chaos_type=req.chaos_type,
-            chaos_intensity=req.chaos_intensity,
-            duration_s=req.duration_s,
-            sample_rate=req.sample_rate,
-            bit_depth=req.bit_depth,
-        )
-    except ValueError as exc:
-        raise _refused(exc) from exc
+    stream = isochronic_chaos_stream(
+        carrier_hz=req.carrier_hz,
+        pulse_hz=req.pulse_hz,
+        amplitude=req.amplitude,
+        duty_cycle=req.duty_cycle,
+        edge_samples=req.edge_samples,
+        chaos_type=req.chaos_type,
+        chaos_intensity=req.chaos_intensity,
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+    )
     return _wav_stream(stream)
 
 
