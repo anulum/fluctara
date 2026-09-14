@@ -123,13 +123,12 @@ class TestMonitorOwnerScoping:
         assert state(alice_sid, _BOB) == 404
         assert state(bob_sid, _ALICE) == 404
 
-    def test_invalid_source_is_400_not_404(self, api: TestClient) -> None:
-        # A bad data source raises a non-"Session not found" ValueError → 400,
-        # distinct from the ownership/missing 404 path.
+    def test_invalid_source_is_422_not_404(self, api: TestClient) -> None:
+        """An unknown data source is refused by validation, distinct from the 404 path."""
         r = api.post(
             "/api/v2/monitor/session/start", json={"sources": ["bogus_wearable"]}, headers=_ALICE
         )
-        assert r.status_code == 400
+        assert r.status_code == 422
 
 
 class TestMonitorServiceOwnerScoping:

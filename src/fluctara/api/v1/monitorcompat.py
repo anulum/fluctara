@@ -5,63 +5,97 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Monitor Compatibility
-"""Standalone-compatible continuous monitoring routes."""
+"""Standalone-compatible continuous monitoring routes.
+
+Request values are finite and inside physiological ranges (heart rate 20–300 bpm, SDNN and
+RMSSD 0–1000 ms, stress and coherence 0–100, breathing 0–80 per minute); anything else is
+refused with 422, so a baseline or sample cannot carry an undefined value into alert
+thresholds. A request beyond a session or sample limit, or a sample for a completed session,
+is refused with 409.
+"""
 
 from __future__ import annotations
 
-from typing import Any, NoReturn
+from typing import Annotated, Any, Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.intelligence.continuous_monitor_compat import (
+    MonitorLimitError,
+    SessionNotFoundError,
     get_continuous_monitor_compat_service,
 )
+
+SourceName = Literal["apple_watch", "garmin", "whoop", "eeg", "manual"]
+HeartRate = Annotated[float, Field(ge=20.0, le=300.0)]
+HeartRateVariability = Annotated[float, Field(ge=0.0, le=1000.0)]
+Percentage = Annotated[float, Field(ge=0.0, le=100.0)]
+BreathingRate = Annotated[float, Field(ge=0.0, le=80.0)]
+#: Most historical samples one baseline calculation reads.
+MAX_BASELINE_HISTORY = 10_000
 
 router = APIRouter(prefix="/api/v2/monitor", tags=["Continuous Monitor"])
 
 
 class MonitorSessionRequest(BaseModel):
-    sources: list[str]
-    ccw_session_id: str | None = None
+    """Data sources and the optional linked CCW session of a new monitoring session."""
+
+    sources: list[SourceName] = Field(min_length=1, max_length=5)
+    ccw_session_id: str | None = Field(None, max_length=128)
 
 
 class BiometricSampleRequest(BaseModel):
+    """One biometric reading; absent values are derived where possible."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    session_id: str | None = None
-    source: str = "manual"
-    hrv_sdnn: float | None = None
-    hrv_rmssd: float | None = None
-    heart_rate: float | None = None
-    stress_level: float | None = None
-    coherence: float | None = None
-    respiratory_rate: float | None = None
+    session_id: str | None = Field(None, max_length=128)
+    source: SourceName = "manual"
+    hrv_sdnn: HeartRateVariability | None = None
+    hrv_rmssd: HeartRateVariability | None = None
+    heart_rate: HeartRate | None = None
+    stress_level: Percentage | None = None
+    coherence: Percentage | None = None
+    respiratory_rate: BreathingRate | None = None
 
 
 class BaselineRequest(BaseModel):
+    """A user's resting reference values."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    avg_hrv_sdnn: float = 50.0
-    avg_hrv_rmssd: float = 40.0
-    avg_heart_rate: float = 70.0
-    avg_stress: float = 35.0
-    hrv_std: float = 15.0
-    hr_std: float = 10.0
+    avg_hrv_sdnn: HeartRateVariability = 50.0
+    avg_hrv_rmssd: HeartRateVariability = 40.0
+    avg_heart_rate: HeartRate = 70.0
+    avg_stress: Percentage = 35.0
+    hrv_std: HeartRateVariability = 15.0
+    hr_std: Annotated[float, Field(ge=0.0, le=300.0)] = 10.0
+
+
+class HistoricalSample(BaseModel):
+    """One historical reading used to calculate a baseline; other fields are ignored."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="ignore")
+    hrv_sdnn: HeartRateVariability | None = None
+    heart_rate: HeartRate | None = None
+    stress_level: Percentage | None = None
 
 
 class CalculateBaselineRequest(BaseModel):
-    samples: list[dict[str, Any]] = Field(default_factory=list)
+    """Historical readings from which to calculate a baseline."""
+
+    samples: list[HistoricalSample] = Field(default_factory=list, max_length=MAX_BASELINE_HISTORY)
 
 
-def _raise_monitor_error(exc: ValueError) -> NoReturn:
-    message = str(exc)
-    if message.startswith("Session not found"):
-        raise HTTPException(status_code=404, detail=message) from None
-    raise HTTPException(status_code=400, detail=message) from None
+def _raise_monitor_error(exc: MonitorLimitError | SessionNotFoundError) -> NoReturn:
+    """Map a limit to 409 and a session the caller does not own or that does not exist to 404."""
+    status = 409 if isinstance(exc, MonitorLimitError) else 404
+    raise HTTPException(status_code=status, detail=str(exc)) from None
 
 
 @router.get("/status")
 def get_monitor_status() -> dict[str, Any]:
+    """Return service counts and features."""
     return get_continuous_monitor_compat_service().status()
 
 
@@ -70,13 +104,14 @@ def start_monitor_session(
     request: MonitorSessionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start a monitoring session for the caller."""
     try:
         return get_continuous_monitor_compat_service().start_session(
             user_id,
             request.sources,
             request.ccw_session_id,
         )
-    except ValueError as exc:
+    except (MonitorLimitError, SessionNotFoundError) as exc:
         _raise_monitor_error(exc)
 
 
@@ -86,6 +121,7 @@ def add_biometric_sample(
     request: BiometricSampleRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Add a reading to the caller's active session and return the alerts it raised."""
     try:
         return get_continuous_monitor_compat_service().add_sample(
             session_id,
@@ -100,7 +136,7 @@ def add_biometric_sample(
             },
             owner=user_id,
         )
-    except ValueError as exc:
+    except (MonitorLimitError, SessionNotFoundError) as exc:
         _raise_monitor_error(exc)
 
 
@@ -109,9 +145,10 @@ def get_monitor_session_state(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's session with current metrics, trends and recent alerts."""
     try:
         return get_continuous_monitor_compat_service().get_session_state(session_id, owner=user_id)
-    except ValueError as exc:
+    except (MonitorLimitError, SessionNotFoundError) as exc:
         _raise_monitor_error(exc)
 
 
@@ -120,9 +157,10 @@ def stop_monitor_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Complete the caller's session and return its summary."""
     try:
         return get_continuous_monitor_compat_service().stop_session(session_id, owner=user_id)
-    except ValueError as exc:
+    except (MonitorLimitError, SessionNotFoundError) as exc:
         _raise_monitor_error(exc)
 
 
@@ -131,6 +169,7 @@ def set_baseline(
     request: BaselineRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store the caller's baseline and apply it to their sessions."""
     return get_continuous_monitor_compat_service().set_baseline(
         user_id,
         {
@@ -149,6 +188,7 @@ def get_baseline(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's baseline; the path user is ignored."""
     # A user's monitoring baseline is private; serve the token user's own.
     del path_user_id
     return get_continuous_monitor_compat_service().get_baseline(user_id)
@@ -159,9 +199,10 @@ def calculate_baseline(
     request: CalculateBaselineRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Calculate and store the caller's baseline from historical readings."""
     return get_continuous_monitor_compat_service().calculate_baseline_from_history(
         user_id,
-        request.samples,
+        [sample.model_dump() for sample in request.samples],
     )
 
 
@@ -171,9 +212,10 @@ def acknowledge_alert(
     alert_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Acknowledge an alert of the caller's session."""
     try:
         return get_continuous_monitor_compat_service().acknowledge_alert(
             session_id, alert_id, owner=user_id
         )
-    except ValueError as exc:
+    except (MonitorLimitError, SessionNotFoundError) as exc:
         _raise_monitor_error(exc)

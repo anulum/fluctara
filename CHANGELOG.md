@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Continuous monitor compatibility routes (2026-09-15)
+
+- A sample for a completed `/api/v2/monitor` session was stored and then failed with 500; it is
+  refused with 409 and nothing is stored. Stopping a completed session returns it unchanged, and
+  alerts can be acknowledged after the session ends (they answered `false`).
+- A baseline calculated from a history value such as `"nan"` became NaN, returned invalid JSON and
+  derived a stress of 100 for every later sample. Samples, baselines and history values are now
+  finite and within physiological ranges, and data sources are one of the five known devices;
+  anything else is 422.
+- One user could grow the process without limit. A user runs at most three active sessions and
+  keeps at most 20; a session holds at most 21 600 samples. Requests beyond a limit are 409.
+- The mean and standard deviation without the engine now use the engine's arithmetic, so
+  thresholds and trends no longer differ between backends.
+
 ### Fixed — Chaos attractor names and noise seeds agree on both backends (2026-09-15)
 
 - The chaos routes accept exactly `lorenz`, `rossler`, `chen`, `sprott`, `chua`, `halvorsen`,

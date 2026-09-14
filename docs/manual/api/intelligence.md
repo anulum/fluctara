@@ -273,6 +273,18 @@ Validation (422 before the service): `goal` is one of `maximize_entrainment`, `m
 
 Modality recommendations add each modality's effectiveness, a target-state bonus and synergy with the three best modalities scored before it, in catalogue order, as the original did; the order therefore affects which synergies count.
 
+## `/api/v2/monitor` — Continuous Monitor Compatibility
+
+**Module:** `src/fluctara/api/v1/monitorcompat.py` **Prefix:** `/api/v2/monitor`
+
+The CCW Standalone continuous monitor routes: `GET /status`, `POST /session/start`, `POST /session/{id}/sample`, `GET /session/{id}/state`, `POST /session/{id}/stop`, `POST /session/{id}/alert/{alert_id}/acknowledge`, `POST /baseline`, `GET /baseline/{id}` and `POST /baseline/calculate`. Identity comes from the bearer token; a session of another user answers 404 like a missing one, and the path user of `GET /baseline/{id}` is ignored. Sessions and baselines live in the serving process and do not survive a restart.
+
+Validation (422 before the service): `sources` lists one to five of `apple_watch`, `garmin`, `whoop`, `eeg` and `manual`; values are finite, with heart rate 20–300 bpm, SDNN, RMSSD and their baseline deviations 0–1000 ms, heart-rate deviation 0–300 bpm, stress and coherence 0–100 and breathing 0–80 per minute. A baseline calculation reads at most 10 000 historical samples and ignores fields other than `hrv_sdnn`, `heart_rate` and `stress_level`. A text value such as `"nan"` in the history used to produce a NaN baseline, which returned invalid JSON and derived a stress of 100 for every later sample.
+
+Limits (409): a user runs at most three active sessions and keeps at most 20 sessions, the oldest completed ones being forgotten first; a session holds at most 21 600 samples (six hours at one a second); a completed session accepts no further samples, which previously stored the sample and then failed with 500. Stopping a completed session returns it unchanged, and an alert can still be acknowledged after its session is completed.
+
+Means and standard deviations use the compiled engine when it is installed and exact Python forms of its arithmetic otherwise, so thresholds and trends are identical on both backends.
+
 ## Source Files
 
 | Component                   | Location                                          |
@@ -282,6 +294,7 @@ Modality recommendations add each modality's effectiveness, a target-state bonus
 | Protocol optimiser          | `src/fluctara/intelligence/optimizer.py`          |
 | Effectiveness scorer        | `src/fluctara/intelligence/effectiveness.py`      |
 | Continuous monitor          | `src/fluctara/intelligence/monitor.py`            |
+| Monitor compatibility       | `src/fluctara/intelligence/continuous_monitor_compat.py` |
 | Advanced AI routes          | `src/fluctara/api/v1/advancedai.py`               |
 | Advanced AI suite           | `src/fluctara/advancedai/suite.py`                |
 | Advanced AI ORM model store | `src/fluctara/advancedai/orm_models.py`           |
