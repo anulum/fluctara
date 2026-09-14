@@ -33,12 +33,27 @@ def test_schema_endpoint_is_discoverable_and_versioned(client: TestClient) -> No
 
 def test_sources_expose_licence_offline_and_lineage_status(client: TestClient) -> None:
     body = client.get("/api/v1/cosmic/catalogue/provenance/sources").json()
-    assert body["count"] == 5
+    assert body["count"] == 6
     assert all(source["licence"] for source in body["sources"])
     assert all("offline_snapshot" in source for source in body["sources"])
     catalogue = next(source for source in body["sources"] if source["kind"] == "catalogue")
     assert catalogue["provenance_status"] == "unverified"
     assert catalogue["licence"] == "unknown"
+
+
+def test_ephemeris_sources_are_registered_without_static_records(client: TestClient) -> None:
+    sources = client.get(
+        "/api/v1/cosmic/catalogue/provenance/sources", params={"layer": "computed_ephemeris"}
+    ).json()["sources"]
+    assert {source["source_id"] for source in sources} == {
+        "fluctara.ephemeris.jpl-spk.v1",
+        "fluctara.ephemeris.approximate.v1",
+    }
+    assert all(source["provenance_status"] == "verified" for source in sources)
+    records = client.get(
+        "/api/v1/cosmic/catalogue/provenance/records", params={"layer": "computed_ephemeris"}
+    ).json()
+    assert records["count"] == 0
 
 
 def test_unconfigured_live_sources_are_explicitly_unavailable(client: TestClient) -> None:

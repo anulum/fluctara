@@ -53,6 +53,21 @@ Chart payloads (`POST /api/v1/cosmic/chart`, `POST /api/v1/cgp/temporal/natal-ch
 - **Returns** scan from one step after the birth moment. Earlier, the birth moment itself matched with orb 0 and was reported as the return.
 - **Significant dates** report new moons as minima of the Sun–Moon separation and full moons as minima of its distance from 180°. Earlier, full moons were never reported.
 
+## Observatory routes
+
+All moments are ISO 8601 datetimes with a UTC offset, between 1000-01-01 and 2999-12-31. A time without an offset is rejected with 422, so a birth time cannot silently lose its time zone. Every response carries the `ephemeris` record and the experimental disclaimer.
+
+| Method | Path | Returns |
+|--------|------|---------|
+| GET | `/api/v1/cosmic/sky?at=&latitude=&longitude=&house_system=&include_minor=` | Snapshot at `at` (default now). Includes every body's longitude, sign, speed, retrograde state and traditional dignity (none for the node and Chiron), plus aspects, patterns, lunar phase and fixed-star contacts. With a place (`latitude` and `longitude` together), also the Ascendant, Midheaven, houses (`whole_sign`, `equal` or `placidus`), each body's house and the Arabic Parts. |
+| POST | `/api/v1/cosmic/natal` | The same snapshot for `{moment, latitude, longitude, house_system = "placidus", include_minor}`. |
+| POST | `/api/v1/cosmic/natal/transits` | Contacts from the bodies at `transit_moment` to the natal bodies (`orb_factor` 0–2). Carries the ephemeris records of both moments. |
+| GET | `/api/v1/cosmic/lunations?start=&days=` | New moons, first quarters, full moons and last quarters over 1–366 days. Each is solved by Newton steps on the Moon's elongation. |
+
+The lunar phase's illumination is `(1 − cos elongation) / 2`, which ignores the Moon's latitude. Lunation times agree with Skyfield's almanac on DE421 within 1 second through the JPL file, and within about 45 seconds through the approximate model.
+
+In the provenance catalogue (`/api/v1/cosmic/catalogue/provenance/sources`), the computed-ephemeris layer lists the two sources above. It used to appear as an unconfigured, blocked provider. It has no static records, because positions are computed per request and each response carries its own record.
+
 ## Operating the JPL file
 
 Production runs on the approximate model until an operator provisions the file. To provision it, download `https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de421.bsp` (16 788 480 bytes, SHA-256 `a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc` as fetched on 2026-09-14). Place it on the server and set `FLUCTARA_SKYFIELD_EPHEMERIS` to its path. A file that exists but cannot be opened is logged once per process, and the approximate model serves in its place.
@@ -60,3 +75,5 @@ Production runs on the approximate model until an operator provisions the file. 
 ## Python API
 
 ::: fluctara.cosmic.ephemeris
+
+::: fluctara.cosmic.sky

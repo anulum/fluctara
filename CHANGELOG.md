@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — COSMIC observatory routes for sky, natal chart, transits and lunations (2026-09-14)
+
+- `GET /api/v1/cosmic/sky`, `POST /api/v1/cosmic/natal`, `POST /api/v1/cosmic/natal/transits` and
+  `GET /api/v1/cosmic/lunations` return typed snapshots on the corrected ephemeris. A snapshot
+  holds positions, motion, dignities, aspects, patterns, lunar phase and fixed-star contacts,
+  plus angles, houses, house placement and Arabic Parts when a place is given. Transits carry the
+  ephemeris records of both moments, and lunations are refined to within a second of DE421 through the
+  JPL file (about 45 seconds through the approximate model). Moments must carry a
+  UTC offset, so birth times cannot lose their time zone. Every response carries its ephemeris
+  record and the experimental disclaimer.
+- The provenance catalogue's computed-ephemeris layer, previously an unconfigured and blocked
+  provider, now lists the JPL-file and approximate sources.
+
 ### Fixed — COSMIC positions are real apparent geocentric longitudes (2026-09-14)
 
 - Charts, transits, returns, lunation scans, the CGP score and the realtime routes took
