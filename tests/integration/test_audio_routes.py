@@ -8,7 +8,10 @@
 """Integration tests for audio API routes.
 
 Core audio endpoints return valid WAV audio through Rust when available and
-through the NumPy fallback otherwise.
+through the NumPy fallback otherwise. The environmental mix and the generative
+soundscape have no NumPy substitute: their rendering tests need the compiled
+engine, and without it the routes are checked to refuse with 503 and release
+the reserved unit.
 """
 
 from __future__ import annotations
@@ -23,6 +26,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
+
+from fluctara.audio.synthesizer import _HAS_RUST
+
+needs_engine = pytest.mark.skipif(
+    not _HAS_RUST, reason="the route renders only with fluctara_engine"
+)
+without_engine = pytest.mark.skipif(_HAS_RUST, reason="checks the refusal without fluctara_engine")
 
 
 @pytest.fixture
@@ -71,6 +81,7 @@ def _registered_paths(app: FastAPI) -> set[str]:
 
 
 def test_audio_routes_registered(client: TestClient) -> None:
+    """Every audio generator and package route is mounted."""
     routes = _registered_paths(cast(FastAPI, client.app))
     assert "/api/v1/audio/binaural" in routes
     assert "/api/v1/audio/monaural" in routes
@@ -88,11 +99,13 @@ def _assert_wav(resp: Response) -> None:
 
 
 def test_binaural_returns_wav_without_rust(client: TestClient) -> None:
+    """A default binaural request renders a WAV on either backend."""
     resp = client.post("/api/v1/audio/binaural", json={})
     _assert_wav(resp)
 
 
 def test_monaural_returns_wav(client: TestClient) -> None:
+    """A monaural beat renders a WAV."""
     resp = client.post(
         "/api/v1/audio/monaural",
         json={"carrier_hz": 200.0, "beat_hz": 8.0, "duration_s": 1.0},
@@ -101,25 +114,30 @@ def test_monaural_returns_wav(client: TestClient) -> None:
 
 
 def test_monaural_validates_beat_hz(client: TestClient) -> None:
+    """A monaural beat needs a positive beat frequency."""
     resp = client.post("/api/v1/audio/monaural", json={"beat_hz": 0.0})
     assert resp.status_code == 422
 
 
 def test_isochronic_returns_wav_without_rust(client: TestClient) -> None:
+    """A default isochronic request renders a WAV on either backend."""
     resp = client.post("/api/v1/audio/isochronic", json={})
     _assert_wav(resp)
 
 
 def test_noise_returns_wav_without_rust(client: TestClient) -> None:
+    """A default noise request renders a WAV on either backend."""
     resp = client.post("/api/v1/audio/noise", json={})
     _assert_wav(resp)
 
 
 def test_mix_returns_wav_without_rust(client: TestClient) -> None:
+    """A mix without carriers renders a silent WAV on either backend."""
     resp = client.post("/api/v1/audio/mix", json={})
     _assert_wav(resp)
 
 
+@needs_engine
 def test_environmental_mix_returns_separable_package(client: TestClient) -> None:
     """Retain an actual native environmental package and its computed quality receipt."""
     import io
@@ -149,6 +167,7 @@ def test_environmental_mix_returns_separable_package(client: TestClient) -> None
         assert len(receipt["receipt_sha256"]) == 64
 
 
+@needs_engine
 def test_environmental_mix_gate_failure_returns_receipt_without_audio(client: TestClient) -> None:
     """An actual impossible margin requirement refuses delivery and releases capacity."""
     response = client.post(
@@ -167,6 +186,7 @@ def test_environmental_mix_gate_failure_returns_receipt_without_audio(client: Te
 
 
 def test_environmental_mix_rejects_unapproved_or_unknown_fields() -> None:
+    """The environmental mix model refuses unknown fields and unapproved values."""
     from pydantic import ValidationError
 
     from fluctara.api.v1.audio import EnvironmentalMixRequest
@@ -186,32 +206,38 @@ def test_environmental_mix_rejects_unapproved_or_unknown_fields() -> None:
 
 
 def test_binaural_validates_carrier_hz(client: TestClient) -> None:
+    """A carrier below 20 Hz is refused."""
     resp = client.post("/api/v1/audio/binaural", json={"carrier_hz": 5.0})
     assert resp.status_code == 422  # below ge=20.0
 
 
 def test_noise_validates_color(client: TestClient) -> None:
+    """An unknown noise colour is refused."""
     resp = client.post("/api/v1/audio/noise", json={"color": "infrared"})
     assert resp.status_code == 422  # not in Literal enum
 
 
 def test_binaural_accepts_192khz(client: TestClient) -> None:
+    """192 kHz is an accepted sample rate."""
     resp = client.post("/api/v1/audio/binaural", json={"sample_rate": 192000})
     # 503 if no Rust, but NOT 422 — the validator must accept 192kHz
     assert resp.status_code != 422
 
 
 def test_binaural_rejects_above_192khz(client: TestClient) -> None:
+    """Sample rates above 192 kHz are refused."""
     resp = client.post("/api/v1/audio/binaural", json={"sample_rate": 200000})
     assert resp.status_code == 422
 
 
 def test_binaural_accepts_32bit(client: TestClient) -> None:
+    """32-bit output is an accepted bit depth."""
     resp = client.post("/api/v1/audio/binaural", json={"bit_depth": 32})
     assert resp.status_code != 422
 
 
 def test_binaural_rejects_invalid_bit_depth(client: TestClient) -> None:
+    """Bit depths other than 16, 24 and 32 are refused."""
     resp = client.post("/api/v1/audio/binaural", json={"bit_depth": 8})
     assert resp.status_code == 422
 
@@ -229,6 +255,7 @@ def test_generative_refuses_missing_model_without_audio(
 def test_generative_refuses_blank_model_configuration(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A blank server model path is refused with 503 and no audio."""
     monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "   ")
     resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
     assert resp.status_code == 503
@@ -238,6 +265,7 @@ def test_generative_refuses_blank_model_configuration(
 def test_generative_rejects_client_supplied_model_path(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A client cannot choose the model file the server loads."""
     # A client must not be able to choose the file the server loads.
     monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
     resp = client.post(
@@ -248,11 +276,13 @@ def test_generative_rejects_client_supplied_model_path(
 
 
 def test_generative_rejects_out_of_range_latent_dim(client: TestClient) -> None:
+    """A latent dimension below one is refused."""
     resp = client.post("/api/v1/audio/generative", json={"latent_dim": 0})
     assert resp.status_code == 422
 
 
 def test_generative_rejects_above_192khz(client: TestClient) -> None:
+    """Generative sample rates above 192 kHz are refused."""
     resp = client.post("/api/v1/audio/generative", json={"sample_rate": 200000})
     assert resp.status_code == 422
 
@@ -260,6 +290,7 @@ def test_generative_rejects_above_192khz(client: TestClient) -> None:
 def test_generative_reports_503_when_engine_cannot_load_model(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """An engine that cannot load the configured model answers 503."""
     # With a server-configured model but no usable engine, the route surfaces the
     # RuntimeError as 503 (not an unhandled 500). Forcing the failure keeps the
     # test deterministic whether or not the Rust extension is built.
@@ -286,6 +317,7 @@ def test_generative_missing_model_artifact_never_returns_audio(
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
+@needs_engine
 def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -307,6 +339,7 @@ def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
     assert client.get("/api/v1/audio/usage").json()["completed"] == 1
 
 
+@needs_engine
 @pytest.mark.parametrize(
     ("fixture", "duration_s", "detail"),
     [
@@ -335,7 +368,32 @@ def test_generative_unusable_model_output_is_refused_and_released(
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
+@without_engine
+def test_engine_only_routes_refuse_and_release_without_the_engine(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without the compiled engine no substitute audio is produced and no unit is consumed."""
+    from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY
+
+    environmental = client.post(
+        "/api/v1/audio/environmental-mix", json={"duration_s": 1.0, "sample_rate": 48000}
+    )
+    assert environmental.status_code == 503, environmental.text
+    assert "rebuild fluctara_engine" in environmental.json()["detail"]
+    assert environmental.headers["x-fluctara-operation-state"] == "released"
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", str(FIXTURE_DIRECTORY / "tile_tanh.onnx"))
+    client.headers["Idempotency-Key"] = "regression-generative-without-engine"
+    generative = client.post(
+        "/api/v1/audio/generative", json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000}
+    )
+    assert generative.status_code == 503, generative.text
+    assert generative.json() == {"detail": "fluctara_engine not available"}
+    assert generative.headers["x-fluctara-operation-state"] == "released"
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
 def test_chaos_returns_wav(client: TestClient) -> None:
+    """Chaos modulation renders a WAV on either backend."""
     # The Lorenz attractor has a NumPy floor, so this renders a real WAV with or
     # without the Rust extension.
     resp = client.post("/api/v1/audio/chaos", json={"duration_s": 0.1})
@@ -343,16 +401,19 @@ def test_chaos_returns_wav(client: TestClient) -> None:
 
 
 def test_binaural_chaos_returns_wav(client: TestClient) -> None:
+    """A chaos-modulated binaural beat renders a WAV on either backend."""
     resp = client.post("/api/v1/audio/binaural/chaos", json={"duration_s": 0.1})
     _assert_wav(resp)
 
 
 def test_isochronic_chaos_returns_wav(client: TestClient) -> None:
+    """A chaos-modulated isochronic tone renders a WAV on either backend."""
     resp = client.post("/api/v1/audio/isochronic/chaos", json={"duration_s": 0.1})
     _assert_wav(resp)
 
 
 def test_multichannel_returns_zip(client: TestClient) -> None:
+    """A typed carrier renders a ZIP of per-channel WAV stems."""
     # A fully specified carrier yields a non-empty channel map, so the route zips
     # one WAV stem per channel. Real engine (Rust or the NumPy floor) — no mock.
     resp = client.post(
