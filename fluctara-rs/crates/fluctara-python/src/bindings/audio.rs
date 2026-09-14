@@ -224,7 +224,10 @@ impl PyBinauralGenerator {
     }
 
     /// Samples `start..start + num_samples` of a chaos-modulated beat, continuing the engine.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the Python method mirrors the engine call positionally, as the whole-render method does"
+    )]
     #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, chaos_engine, chaos_intensity, start, num_samples))]
     fn generate_chaos_modulated_from(
         &self,
@@ -319,7 +322,10 @@ impl PyIsochronicGenerator {
     }
 
     /// Samples `start..start + num_samples` of a chaos-modulated tone, continuing the engine.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the Python method mirrors the engine call positionally, as the whole-render method does"
+    )]
     #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, chaos_engine, chaos_intensity, start, num_samples))]
     fn generate_chaos_modulated_from(
         &self,

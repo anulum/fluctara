@@ -120,7 +120,7 @@ Endpoints
        allocation, or carrier-receipt failure returns no package.
 
 Rendering in bounded memory
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``/binaural``, ``/monaural``, ``/isochronic``, ``/noise``, ``/chaos``,
 ``/binaural/chaos``, ``/isochronic/chaos``, ``/mix`` and ``/multichannel``
@@ -146,8 +146,8 @@ not fit the 4 GiB size field of a WAV file — for example an hour at 192 kHz in
 32-bit float; the longest at that format is 2 796 s — is refused with 422
 before admission, where it previously failed only after rendering.
 
-Measured on 2026-09-14 in fresh processes with the compiled engine (12-core
-workstation under a load average of 13–21), extra peak resident memory beyond
+Measured on 2026-09-14 in fresh processes with the compiled engine (Intel Core
+i5-11600K, 6 cores and 12 threads, under a load average of 13–21), extra peak resident memory beyond
 the imported application was 8–17 MB for every shape, among them 3 600 s at
 44.1 kHz for each generator, ``/mix`` with 32 carriers for 3 600 s,
 ``/multichannel`` with 32 binaural carriers for 300 s (a 3.39 GB archive) and

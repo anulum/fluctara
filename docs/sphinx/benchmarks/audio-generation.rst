@@ -39,6 +39,138 @@ This second profile starts the actual application with disposable databases and 
 
 Retained-result HTTP recovery validates the complete encrypted result before a successful response starts. For file-backed custody it copies encrypted envelopes to an anonymous temporary file beside the billing database, closes the validation transaction, and decrypts one bounded chunk at a time through a streaming response. It does not create a plaintext temporary file or a response-sized byte buffer. Concurrent downloads still require one encrypted spool per response plus server, encryption and transport overhead. The browser currently collects the response in one Blob. Measure the Uvicorn process with external clients and production-equivalent storage before selecting a download-concurrency or filesystem-capacity limit.
 
+Direct generator memory and time
+--------------------------------
+
+The direct generators render and encode one block of 65 536 frames at a time.
+Measured on 2026-09-14 in fresh processes, one per render, on an 11th Gen
+Intel Core i5-11600K (6 cores, 12 threads) under a load average of 11–16.
+"Whole file" is the previous renderer, which built each file in memory,
+measured the same way the same evening; memory is the rise in peak resident
+memory over the imported application, and time includes reading the whole
+body. Times on the loaded host varied by up to about 1.5 times between runs,
+so only larger differences are meaningful.
+
+.. code-block:: bash
+
+   .venv/bin/python benchmarks/python/profile_audio_generators.py --output engine.jsonl
+   # with fluctara_engine unimportable, for the Python backend:
+   .venv/bin/python benchmarks/python/profile_audio_generators.py --output python.jsonl
+
+.. list-table::
+   :header-rows: 1
+
+   * - Render (44.1 kHz, 16-bit)
+     - Engine memory, whole file
+     - Engine memory, streamed
+     - Engine time, whole
+     - Engine time, streamed
+     - Python memory, whole file
+     - Python memory, streamed
+     - Python time, whole
+     - Python time, streamed
+   * - ``/binaural`` 300 s
+     - 1126 MB
+     - 8.5 MB
+     - 2.4 s
+     - 1.1 s
+     - 608 MB
+     - 8.9 MB
+     - 4.4 s
+     - 1.3 s
+   * - ``/monaural`` 300 s
+     - 1126 MB
+     - 8.9 MB
+     - 2.3 s
+     - 0.9 s
+     - 607 MB
+     - 9.4 MB
+     - 4.4 s
+     - 1.3 s
+   * - ``/isochronic`` 300 s
+     - 569 MB
+     - 10.1 MB
+     - 2.2 s
+     - 2.4 s
+     - 999 MB
+     - 10.3 MB
+     - 4.9 s
+     - 2.9 s
+   * - ``/noise`` white 300 s
+     - 569 MB
+     - 8.0 MB
+     - 1.3 s
+     - 2.2 s
+     - 357 MB
+     - 9.2 MB
+     - 1.6 s
+     - 0.5 s
+   * - ``/noise`` pink 300 s
+     - 569 MB
+     - 7.7 MB
+     - 1.5 s
+     - 1.9 s
+     - 357 MB
+     - 9.3 MB
+     - 9.8 s
+     - 32.7 s
+   * - ``/mix`` 32 carriers 60 s
+     - 235 MB
+     - 15.9 MB
+     - 1.1 s
+     - 2.4 s
+     - 144 MB
+     - 10.7 MB
+     - 10.6 s
+     - 6.8 s
+   * - ``/chaos`` 300 s
+     - 569 MB
+     - 10.6 MB
+     - 1.6 s
+     - 3.8 s
+     - 355 MB
+     - 8.0 MB
+     - 12.5 s
+     - 41.8 s
+   * - ``/binaural/chaos`` 300 s
+     - 1126 MB
+     - 16.1 MB
+     - 2.8 s
+     - 4.1 s
+     - 506 MB
+     - 10.2 MB
+     - 16.8 s
+     - 31.1 s
+   * - ``/isochronic/chaos`` 300 s
+     - 569 MB
+     - 11.3 MB
+     - 1.8 s
+     - 2.8 s
+     - 683 MB
+     - 9.2 MB
+     - 18.9 s
+     - 30.0 s
+   * - ``/multichannel`` 32 carriers 30 s
+     - 3510 MB
+     - 8.2 MB
+     - 8.9 s
+     - 6.7 s
+     - 698 MB
+     - 8.3 MB
+     - 4.7 s
+     - 5.4 s
+
+Memory no longer follows the duration on either backend. A streamed render
+reads its signal once to check it before writing, and ``/chaos`` reads its
+attractor once more to normalise it, so renders whose Python backend runs a
+per-sample loop — pink and other shaped noise, the chaos generators — take up
+to about 3.3 times longer than the whole-file renderer without the engine.
+With the engine, ``/mix`` uses the mixer's ``generate_range``; its NumPy form
+is about three times slower for 32 carriers. White noise is faster on the
+Python backend than through the engine, whose samples cross into Python as a
+list. An hour at 44.1 kHz, a 4.29 GB WAV and a 3.39 GB stem archive also
+stayed within 17 MB with the engine; the API reference lists those renders.
+
 Rate and capacity controls
 --------------------------
 

@@ -5,16 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Backend timings for the cosmic kernels and the direct audio generators (2026-09-14)
+
+- `benchmarks/python/bench_cosmic_backends.py` times the galactic conversion, planetary frequency,
+  CGP angular separation and house Ascendants on the compiled engine and the Python backend in one
+  process and checks their results agree; `benchmarks/python/profile_audio_generators.py` measures
+  peak memory and time of each direct generator in fresh processes. Results for both backends are
+  on the Cosmic Kernel Backends and Audio Generation Performance pages.
+
+### Fixed — Documentation build and hardware description (2026-09-14)
+
+- The audio API page described the measurement host as a 12-core workstation; it has 6 cores and
+  12 threads.
+- Two section headings (the bounded-memory section of the audio API page, Polar observers on the
+  ephemeris page) broke the Sphinx build with warnings treated as errors.
+
 ### Fixed — Audio generators render in bounded memory (2026-09-14)
 
 - `/api/v1/audio/binaural`, `/monaural`, `/isochronic`, `/noise`, `/chaos`, `/binaural/chaos`,
-  `/isochronic/chaos`, `/mix` and `/multichannel` built each file as whole arrays and encoded it in
-  memory, up to about 21 times the file: 1.13 GB for five minutes of a binaural beat and 3.5 GB for
-  30 seconds of 32-carrier stems, so an admitted hour-long render could exhaust the host. They now
-  render, encode and seal one block of 65 536 frames at a time with the same bytes as before;
-  measured extra memory is 8–17 MB for every shape up to an hour at 44.1 kHz, a 4.29 GB WAV and
-  a 3.39 GB stem archive. Each response declares its exact size. Each render checks its signal
-  in a first pass before writing, so it takes about twice the computation of one pass.
+  `/isochronic/chaos`, `/mix` and `/multichannel` render, encode and seal one block of 65 536 frames
+  at a time with the same bytes as before, instead of building each file in memory (up to about 21
+  times the file: 1.13 GB for five minutes of a binaural beat, 3.5 GB for 30 seconds of 32-carrier
+  stems). Measured extra memory is 8–17 MB for every shape up to an hour at 44.1 kHz, a 4.29 GB WAV
+  and a 3.39 GB stem archive. Each response declares its exact size. Each render reads its signal
+  once to check it before writing.
 - The compiled engine gains block primitives that continue one render across calls: the mixer's
   `generate_range`, the chaos integrator's `raw_modulation` and the chaos-modulated generators'
   `generate_chaos_modulated_from`.

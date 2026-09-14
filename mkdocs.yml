@@ -199,6 +199,7 @@ nav:
     - "Benchmark Coverage": benchmarks/coverage.md
     - "Startup Performance": benchmarks/startup.md
     - "Audio Generation Performance": benchmarks/audio-generation.md
+    - "Cosmic Kernel Backends": benchmarks/cosmic-backends.md
     - "Protocol Engine Performance": benchmarks/protocol-engine.md
     - "Consciousness Gate Performance": benchmarks/consciousness-gate.md
     - "Closed-Loop Control Performance": benchmarks/closed-loop.md

@@ -96,7 +96,10 @@ impl BinauralGenerator {
     /// The oscillator phases are those the beat has reached at sample `start`, and the chaos
     /// engine continues from its current state, so consecutive blocks with the same engine
     /// equal one long render.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the block form takes the whole-render arguments plus the start sample and length"
+    )]
     pub fn generate_chaos_modulated_from(
         &self,
         carrier_hz: f64,

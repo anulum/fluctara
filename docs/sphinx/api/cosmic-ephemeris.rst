@@ -177,7 +177,7 @@ record and the experimental disclaimer.
        Each is solved by Newton steps on the Moon's elongation.
 
 Polar observers
-~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~
 
 Within the polar circles (\|latitude\| ≥ 90° − 23.4393° ≈ 66.56°) some
 ecliptic degrees never rise or set, so Placidus houses do not exist. A Placidus
