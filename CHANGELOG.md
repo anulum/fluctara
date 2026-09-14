@@ -5,6 +5,37 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Advanced sleep audio renders through the queue with bounded memory (2026-09-14)
+
+- `POST /api/v3/advanced-sleep/induction`, `/dream/rem-enhancement`, `/dream/lucid`,
+  `/polyphasic/power-nap` and `/session` built their audio in memory inside the request
+  (measured peak 3.07 GB for a 15-minute induction and 1.63 GB for a 10-minute power nap;
+  a 480-minute session could not be rendered at all). They are now queued generators:
+  `Idempotency-Key`, one `audio_generations` unit, exact output-size estimate, 200, 202,
+  409, 428 or 429 like the other queued generators. Renders stream block by block; a
+  405-minute session peaks at 118 MB for the whole process.
+- **API change:** `/session` accepts at most 405 minutes (was 480): a longer 44.1 kHz stereo
+  16-bit render exceeds the 4 GiB WAV size limit. `additional_params` are validated before
+  admission (`wake_duration` 15–60 and `return_duration` 30–120 for `wbtb`, `interval`
+  5–120 minutes for `reality_check`, known stages for `sleep_induction`) and an invalid value
+  is refused with 422 instead of 400 or an unbounded render.
+- **Sound change — wake back to bed:** the 10 Hz, 6 Hz and 40 Hz rhythms played as bare,
+  nearly inaudible tones. They now ride a 200 Hz carrier, with `delivery`
+  `amplitude_modulation` (default, the rhythm is the loudness) or `binaural` (the rhythm is
+  the difference between the ears) on `/dream/lucid` and on `wbtb` sessions; the rhythm
+  glides from 10 Hz to 6 Hz over the 30 s transition.
+- **Sound change — power nap:** the beat now descends from 10 Hz to 4 Hz, holds 4 Hz and rises
+  to 12 Hz as a 200 Hz binaural beat; before, a fixed 4 Hz beat played with the intended ramp
+  added only as an inaudible tone.
+- **Sound change — reality check:** the cue was documented as a 200→400 Hz sweep but its
+  formula rose from 200 Hz to 600 Hz; it now sweeps 200→400 Hz.
+- **Sound change — all renders:** time was float32, so tones distorted as a render went on (a
+  unit 206 Hz tone was off by up to 0.76 at 120 minutes and 1.75 at 405 minutes). Time and
+  frequency glides are now float64; induction, REM enhancement, core sleep and the corrected
+  reality check match the previous renderers with float64 axes within one code.
+- `fluctara.audio.stateful_dsp` adds brown noise equal to the compiled engine's sample for
+  sample, with or without the extension.
+
 ### Changed — Generative soundscapes render through the queue with bounded memory (2026-09-14)
 
 - `POST /api/v3/ai-voice/generative-soundscape` built the whole hour in memory inside the

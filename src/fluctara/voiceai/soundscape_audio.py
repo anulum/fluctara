@@ -43,9 +43,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 import numpy as np
-import numpy.typing as npt
 
 from fluctara.audio.block_render import (
+    ScheduledWaveforms,
     Signal,
     block_ranges,
     fade_gain,
@@ -122,27 +122,6 @@ STYLE_PROTOCOLS: dict[SoundscapeStyle, StyleProtocol] = {
 }
 
 
-@dataclass(frozen=True)
-class Ornaments:
-    """Short waveforms and the sample positions at which each one is added."""
-
-    waveforms: npt.NDArray[np.float64]
-    starts: npt.NDArray[np.int64]
-    kinds: npt.NDArray[np.int64]
-
-    def add_to(self, out: Signal, start: int, stop: int) -> None:
-        """Add every ornament that overlaps samples ``start`` to ``stop`` into ``out``."""
-        length = self.waveforms.shape[1]
-        first = int(np.searchsorted(self.starts, start - length, side="right"))
-        last = int(np.searchsorted(self.starts, stop, side="left"))
-        for index in range(first, last):
-            origin = int(self.starts[index])
-            low, high = max(origin, start), min(origin + length, stop)
-            out[low - start : high - start] += self.waveforms[
-                self.kinds[index], low - origin : high - origin
-            ]
-
-
 def soundscape_seed(
     style: SoundscapeStyle, mood: SoundscapeMood, duration_minutes: float, evolution_rate: float
 ) -> int:
@@ -160,7 +139,7 @@ def _ornament_starts(frames: int, length: int, step: int) -> range:
 
 def _bells(
     frames: int, rng: np.random.Generator, carrier: float, evolution_rate: float
-) -> Ornaments:
+) -> ScheduledWaveforms:
     """Draw the bell ornaments of minimal and generative soundscapes."""
     length = max(1, int(BELL_SECONDS * SAMPLE_RATE))
     step = max(1, int(max(2.5, 9.0 - evolution_rate * 5.0) * SAMPLE_RATE))
@@ -171,12 +150,12 @@ def _bells(
     )
     starts = _ornament_starts(frames, length, step)
     kinds = [BELL_MULTIPLIERS.index(float(rng.choice(BELL_MULTIPLIERS))) for _ in starts]
-    return Ornaments(
+    return ScheduledWaveforms(
         waveforms, np.asarray(starts, dtype=np.int64), np.asarray(kinds, dtype=np.int64)
     )
 
 
-def _chirps(frames: int, rng: np.random.Generator) -> Ornaments:
+def _chirps(frames: int, rng: np.random.Generator) -> ScheduledWaveforms:
     """Draw the chirp ornaments of nature soundscapes."""
     length = max(1, int(CHIRP_SECONDS * SAMPLE_RATE))
     t = np.arange(length, dtype=np.float64) / SAMPLE_RATE
@@ -186,7 +165,7 @@ def _chirps(frames: int, rng: np.random.Generator) -> Ornaments:
         for start in _ornament_starts(frames, length, CHIRP_INTERVAL_SECONDS * SAMPLE_RATE)
         if rng.random() >= 0.5
     ]
-    return Ornaments(
+    return ScheduledWaveforms(
         waveform[np.newaxis, :],
         np.asarray(starts, dtype=np.int64),
         np.zeros(len(starts), dtype=np.int64),
@@ -232,7 +211,7 @@ def render_soundscape(
         """Yield the soundscape as ``(1, frames)`` blocks, replaying every random choice."""
         rng = np.random.default_rng(seed)
         noise = PinkNoiseStream(int(rng.integers(0, 2**32 - 1)))
-        ornaments: Ornaments | None = None
+        ornaments: ScheduledWaveforms | None = None
         if style in {SoundscapeStyle.MINIMAL, SoundscapeStyle.GENERATIVE}:
             ornaments = _bells(frames, rng, carrier, evolution_rate)
         elif style is SoundscapeStyle.NATURE:
@@ -281,7 +260,6 @@ __all__ = [
     "SAMPLE_RATE",
     "STYLE_PROTOCOLS",
     "MoodTemplate",
-    "Ornaments",
     "SoundscapeMood",
     "SoundscapeStyle",
     "StyleProtocol",

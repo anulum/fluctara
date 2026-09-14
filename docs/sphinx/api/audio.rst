@@ -136,6 +136,62 @@ equal-loudness gains, golden-angle phases and a 2 s
 raised-cosine fade. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
+Queued advanced sleep renders
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``POST /api/v3/advanced-sleep/induction``, ``/dream/rem-enhancement``,
+``/dream/lucid``, ``/polyphasic/power-nap`` and ``/session`` are queued
+generators under the same contract. Every render is 44.1 kHz stereo 16-bit PCM
+whose exact size, 44 bytes plus four bytes per frame, is checked against the
+storage budget before rendering; both channels share one normalisation scale.
+Every parameter is validated before admission and refused with 422:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Route
+     - Parameters
+   * - ``/induction`` (JSON)
+     - ``duration_minutes`` 15–60, ``start_stage`` ``wake``/``n1``/``n2``,
+       ``end_stage`` ``n1``/``n2``/``n3``
+   * - ``/dream/rem-enhancement`` (query)
+     - ``duration_minutes`` 30–120
+   * - ``/dream/lucid`` (query)
+     - ``wake_duration`` 15–60, ``return_duration`` 30–120 (whole minutes),
+       ``delivery`` ``amplitude_modulation`` (default) or ``binaural``
+   * - ``/polyphasic/power-nap`` (query)
+     - ``duration_minutes`` 10–30 (whole minutes)
+   * - ``/session`` (JSON)
+     - ``session_type``, ``duration_minutes`` 10–405 and ``additional_params``:
+       ``start_stage``/``end_stage`` (any stage) for ``sleep_induction``;
+       ``wake_duration``, ``return_duration`` and ``delivery`` bounded as for
+       ``/dream/lucid`` for ``wbtb``; ``interval`` 5–120 minutes for
+       ``reality_check``. Keys a type does not read are dropped.
+
+A session is limited to 405 minutes because a longer 44.1 kHz stereo 16-bit
+file exceeds the 4 GiB size a WAV header can describe; at that length a render
+is 4.29 GB, so the retained-result budget (``FLUCTARA_RESOURCE_STORAGE_BYTES``,
+default 1 GiB) must be sized for the longest sessions offered.
+
+* **Sleep induction** glides carrier, binaural beat and volume linearly from the
+  start stage (wake 200 Hz / 10 Hz / 0.40, N1 180 / 6 / 0.30, N2 150 / 4 / 0.25,
+  N3 100 / 2 / 0.20, REM 160 / 8 / 0.15) to the end stage, with the end stage's
+  noise (brown for N2 and N3, pink otherwise) rising from 0.05 to 0.15.
+* **REM enhancement** is a 6 Hz binaural beat (200 / 206 Hz) with 40 Hz bursts
+  whose loudness follows a 6 Hz cycle.
+* **Wake back to bed** is a 200 Hz carrier with a 10 Hz rhythm while awake and a
+  6 Hz rhythm with a 40 Hz loudness ripple on return; over 30 s the rhythm glides
+  from 10 Hz to 6 Hz. ``amplitude_modulation`` renders the rhythm as the
+  carrier's loudness (both channels equal); ``binaural`` renders it as the
+  frequency difference between the ears and needs headphones.
+* **Power nap** is a 200 Hz binaural whose beat glides from 10 Hz to 4 Hz over
+  the first quarter, holds 4 Hz over the middle half and rises to 12 Hz over the
+  last quarter.
+* **Core sleep** is a 150 Hz binaural following 90-minute cycles of 6, 4, 2, 4
+  and 8 Hz (5, 20, 30, 15 and 20 minutes).
+* **Reality check** is quiet pink noise with a 3 s stereo cue every interval, a
+  sweep rising linearly from 200 Hz to 400 Hz (10 Hz higher on the right).
+
 Queued generative soundscape render
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

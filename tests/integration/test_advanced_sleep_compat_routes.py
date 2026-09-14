@@ -5,28 +5,56 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Advanced Sleep Compatibility Tests
-"""Focused coverage for standalone-compatible advanced sleep routes."""
+"""Focused coverage for standalone-compatible advanced sleep routes.
+
+Audio routes pass real admission, the render queue and sealed custody (``render_client``)
+with the service rendering at 1 kHz, so the shortest admitted renders stay small.
+"""
 
 from __future__ import annotations
 
+import struct
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.sleep.advanced_sleep_compat as sleep_module
+from fluctara.api.v1.advancedsleepcompat import SleepSessionRequest
 from fluctara.sleep.advanced_sleep_compat import (
     AdvancedSleepCompatService,
     get_advanced_sleep_compat_service,
 )
+from fluctara.sleep.sleep_audio import SleepStage, frames_for_hours
+
+_BASE = "/api/v3/advanced-sleep"
+_RATE = 1_000
 
 
-def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
+@pytest.fixture
+def slow_rate(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Render sleep audio at 1 kHz for the duration of a test."""
+    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", _RATE)
+    yield
 
+
+def _wav(response: Any, filename: str, frames: int) -> np.ndarray[Any, np.dtype[np.int16]]:
+    """Check a queued WAV response's headers and format and return its stereo samples."""
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "audio/wav"
+    assert response.headers["x-fluctara-operation-id"]
+    assert f"filename={filename}" in response.headers["content-disposition"]
+    body = response.content
+    assert len(body) == 44 + frames * 4 == int(response.headers["content-length"])
+    assert struct.unpack("<HHI", body[20:28]) == (1, 2, _RATE)
+    return np.frombuffer(body[44:], dtype="<i2").reshape(-1, 2)
+
+
+def test_advanced_sleep_status_lists_sessions_and_chronotypes(client: TestClient) -> None:
+    """Status reports phase 39 with its session types and chronotypes."""
     status = client.get("/api/v3/advanced-sleep/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -35,27 +63,53 @@ def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(
     assert "sleep_induction" in status_data["status"]["session_types"]
     assert "lion" in status_data["status"]["chronotypes"]
 
-    induction = client.post(
-        "/api/v3/advanced-sleep/induction",
-        json={"duration_minutes": 15, "start_stage": "wake", "end_stage": "n2"},
-    )
-    assert induction.status_code == 200
-    assert induction.headers["content-type"] == "audio/wav"
-    assert "filename=sleep_induction_15.0min.wav" in induction.headers["content-disposition"]
-    assert len(induction.content) > 44
 
-    rem = client.post("/api/v3/advanced-sleep/dream/rem-enhancement?duration_minutes=30")
-    assert rem.status_code == 200
-    assert rem.headers["content-type"] == "audio/wav"
-    assert "filename=rem_enhancement_30.0min.wav" in rem.headers["content-disposition"]
-    assert len(rem.content) > 44
-
-
-def test_advanced_sleep_routes_support_chronotype_and_generic_session(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.usefixtures("slow_rate")
+def test_induction_and_rem_enhancement_render_through_the_queue(
+    render_client: TestClient,
 ) -> None:
-    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
+    """The shortest induction (JSON body) and REM enhancement (query) are queued renders."""
+    induction = render_client.post(
+        f"{_BASE}/induction",
+        json={"duration_minutes": 15, "start_stage": "wake", "end_stage": "n2"},
+        headers={"Idempotency-Key": "sleep-induction"},
+    )
+    _wav(induction, "sleep_induction_15.0min.wav", 15 * 60 * _RATE)
+    rem = render_client.post(
+        f"{_BASE}/dream/rem-enhancement?duration_minutes=30",
+        headers={"Idempotency-Key": "sleep-rem"},
+    )
+    _wav(rem, "rem_enhancement_30.0min.wav", 30 * 60 * _RATE)
 
+
+@pytest.mark.usefixtures("slow_rate")
+@pytest.mark.parametrize(
+    ("delivery", "same_ears"), [("amplitude_modulation", True), ("binaural", False)]
+)
+def test_lucid_dream_renders_either_delivery_through_the_queue(
+    render_client: TestClient, delivery: str, same_ears: bool
+) -> None:
+    """Amplitude modulation is equal in both ears; binaural delivery differs between them."""
+    lucid = render_client.post(
+        f"{_BASE}/dream/lucid?wake_duration=15&return_duration=30&delivery={delivery}",
+        headers={"Idempotency-Key": f"sleep-lucid-{delivery}"},
+    )
+    samples = _wav(lucid, "wbtb_lucid_15_30min.wav", (15 + 30) * 60 * _RATE - 30 * _RATE)
+    assert np.array_equal(samples[:, 0], samples[:, 1]) is same_ears
+
+
+@pytest.mark.usefixtures("slow_rate")
+def test_power_nap_renders_through_the_queue(render_client: TestClient) -> None:
+    """The shortest power nap is a queued render."""
+    nap = render_client.post(
+        f"{_BASE}/polyphasic/power-nap?duration_minutes=10",
+        headers={"Idempotency-Key": "sleep-nap"},
+    )
+    _wav(nap, "power_nap_10min.wav", 10 * 60 * _RATE)
+
+
+def test_chronotype_routes_assess_and_recommend(client: TestClient) -> None:
+    """A score of 50 is a bear; a wolf's focus protocol is 40 Hz gamma."""
     chronotype = client.post("/api/v3/advanced-sleep/chronotype/assess", json={"meq_score": 50})
     assert chronotype.status_code == 200
     chronotype_data = chronotype.json()
@@ -68,21 +122,15 @@ def test_advanced_sleep_routes_support_chronotype_and_generic_session(
     assert protocol_data["protocol"] == "focus_enhancement"
     assert protocol_data["binaural_freq"] == 40.0
 
-    session = client.post(
-        "/api/v3/advanced-sleep/session",
-        json={
-            "session_type": "wbtb",
-            "duration_minutes": 15,
-            "additional_params": {"wake_duration": 15, "return_duration": 30},
-        },
-    )
-    assert session.status_code == 200
-    assert session.headers["content-type"] == "audio/wav"
-    assert "filename=wbtb_15.0min.wav" in session.headers["content-disposition"]
-    assert len(session.content) > 44
+
+def test_unknown_chronotype_protocol_is_a_bad_request(client: TestClient) -> None:
+    """An unknown chronotype is refused with 400."""
+    invalid = client.post(f"{_BASE}/chronotype/protocol?chronotype=unknown&goal=sleep")
+    assert invalid.status_code == 400
 
 
 def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client: TestClient) -> None:
+    """Two short nights leave 7.7 hours of moderate debt."""
     debt = client.post(
         "/api/v3/advanced-sleep/debt/calculate",
         json=[
@@ -105,6 +153,7 @@ def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client: TestCli
 def test_chronotype_assessment_covers_score_boundaries(
     client: TestClient, score: int, expected: str
 ) -> None:
+    """Scores at the lion, wolf and dolphin boundaries map to those chronotypes."""
     response = client.post(
         "/api/v3/advanced-sleep/chronotype/assess",
         json={"meq_score": score},
@@ -113,56 +162,99 @@ def test_chronotype_assessment_covers_score_boundaries(
     assert response.json()["chronotype"] == expected
 
 
+_TEN_MINUTES = 10 * 60 * _RATE
+
+
+@pytest.mark.usefixtures("slow_rate")
 @pytest.mark.parametrize(
-    ("session_type", "additional_params"),
+    ("session_type", "additional_params", "frames"),
     [
-        ("sleep_induction", {"start_stage": "n1", "end_stage": "n3"}),
-        ("rem_enhancement", {}),
-        ("power_nap", {}),
-        ("core_sleep", {}),
-        ("reality_check", {"interval": 2}),
+        ("sleep_induction", {"start_stage": "n1", "end_stage": "rem"}, _TEN_MINUTES),
+        ("rem_enhancement", {}, _TEN_MINUTES),
+        ("wbtb", {"wake_duration": 15, "return_duration": 30, "delivery": "binaural"}, 2_670_000),
+        ("power_nap", {}, _TEN_MINUTES),
+        ("core_sleep", {}, frames_for_hours(10 / 60.0, _RATE)),
+        ("reality_check", {"interval": 5}, frames_for_hours(10 / 60.0, _RATE)),
     ],
 )
-def test_generic_sleep_session_supports_every_dispatch_path(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
+def test_sleep_session_renders_every_type_through_the_queue(
+    render_client: TestClient,
     session_type: str,
     additional_params: dict[str, object],
+    frames: int,
 ) -> None:
-    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
-    response = client.post(
-        "/api/v3/advanced-sleep/session",
+    """Each session type renders with its own parameters and exact declared size."""
+    response = render_client.post(
+        f"{_BASE}/session",
         json={
             "session_type": session_type,
             "duration_minutes": 10,
             "additional_params": additional_params,
         },
+        headers={"Idempotency-Key": f"sleep-session-{session_type}"},
     )
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "audio/wav"
-    assert len(response.content) > 44
+    _wav(response, f"{session_type}_10.0min.wav", frames)
 
 
-def test_sleep_specialist_routes_and_unknown_protocol_handling(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
+def test_audio_routes_require_a_key_and_bounded_parameters(render_client: TestClient) -> None:
+    """A missing key is 428; every out-of-range or unknown parameter is 422 before admission."""
+    assert render_client.post(f"{_BASE}/induction", json={}).status_code == 428
+    headers = {"Idempotency-Key": "sleep-invalid"}
+    invalid: list[tuple[str, dict[str, Any] | None]] = [
+        ("/induction", {"duration_minutes": 14}),
+        ("/induction", {"end_stage": "wake"}),
+        ("/dream/rem-enhancement?duration_minutes=29", None),
+        ("/dream/lucid?wake_duration=14", None),
+        ("/dream/lucid?delivery=mono", None),
+        ("/polyphasic/power-nap?duration_minutes=31", None),
+        ("/session", {"duration_minutes": 406}),
+        ("/session", {"session_type": "siesta"}),
+        ("/session", {"session_type": "wbtb", "additional_params": {"wake_duration": None}}),
+        ("/session", {"session_type": "wbtb", "additional_params": {"return_duration": 121}}),
+        ("/session", {"session_type": "reality_check", "additional_params": {"interval": 4.9}}),
+        ("/session", {"session_type": "sleep_induction", "additional_params": {"end_stage": "x"}}),
+    ]
+    for path, body in invalid:
+        response = render_client.post(f"{_BASE}{path}", json=body, headers=headers)
+        assert response.status_code == 422, (path, body, response.text)
 
-    lucid = client.post("/api/v3/advanced-sleep/dream/lucid?wake_duration=15&return_duration=30")
-    assert lucid.status_code == 200
-    assert "filename=wbtb_lucid_15_30min.wav" in lucid.headers["content-disposition"]
 
-    nap = client.post("/api/v3/advanced-sleep/polyphasic/power-nap?duration_minutes=10")
-    assert nap.status_code == 200
-    assert "filename=power_nap_10min.wav" in nap.headers["content-disposition"]
-
-    invalid = client.post(
-        "/api/v3/advanced-sleep/chronotype/protocol?chronotype=unknown&goal=sleep"
+def test_session_keeps_only_the_parameters_its_type_reads() -> None:
+    """Parameters are validated, completed with defaults and stripped of unused keys."""
+    wbtb = SleepSessionRequest(
+        session_type="wbtb",
+        duration_minutes=30,
+        additional_params={"wake_duration": "20", "colour": "blue"},
     )
-    assert invalid.status_code == 400
+    assert wbtb.additional_params == {
+        "wake_duration": 20,
+        "return_duration": 60,
+        "delivery": "amplitude_modulation",
+    }
+    induction = SleepSessionRequest(
+        session_type="sleep_induction", duration_minutes=30, additional_params={"end_stage": "rem"}
+    )
+    assert induction.additional_params == {
+        "start_stage": SleepStage.WAKE,
+        "end_stage": SleepStage.REM,
+    }
+    assert (
+        SleepSessionRequest(
+            session_type="core_sleep", duration_minutes=30, additional_params={"x": 1}
+        ).additional_params
+        == {}
+    )
+
+
+def test_service_refuses_a_sample_rate_that_cannot_carry_sleep_audio() -> None:
+    """Sleep audio needs a sample rate above 820 Hz."""
+    with pytest.raises(ValueError, match="820"):
+        AdvancedSleepCompatService(sample_rate=800)
+    assert AdvancedSleepCompatService().sample_rate == 44_100
 
 
 def test_sleep_debt_empty_minimal_and_severe_paths(client: TestClient) -> None:
+    """No nights mean minimal debt; eight four-hour nights count the last seven as severe."""
     empty = client.post("/api/v3/advanced-sleep/debt/calculate", json=[])
     assert empty.status_code == 200
     assert empty.json()["debt"]["debt_severity"] == "minimal"
@@ -175,20 +267,6 @@ def test_sleep_debt_empty_minimal_and_severe_paths(client: TestClient) -> None:
     assert severe.status_code == 200
     assert severe.json()["debt"]["period_days"] == 7
     assert severe.json()["debt"]["debt_severity"] == "severe"
-
-
-def test_sleep_helpers_cover_python_noise_and_unshifted_stereo(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(sleep_module, "_HAS_RUST", False)
-    pink = sleep_module._noise("pink", 64, 7)
-    assert pink.shape == (64,)
-    assert np.max(np.abs(pink)) == pytest.approx(1.0)
-
-    mono = np.arange(4, dtype=np.float32)
-    left, right = sleep_module._mono_to_stereo(mono)
-    assert np.array_equal(left, mono)
-    assert np.array_equal(right, mono)
 
 
 @pytest.mark.parametrize(
@@ -207,23 +285,18 @@ def test_chronotype_protocol_is_time_and_goal_sensitive(
     goal: str,
     expected: str,
 ) -> None:
+    """Sleep protocols depend on hours until the lion's bedtime; other goals are fixed."""
     monkeypatch.setattr(
         sleep_module,
         "_now",
         lambda: datetime(2026, 8, 8, hour, tzinfo=UTC),
     )
-    result = AdvancedSleepCompatService(sample_rate=10).get_chronotype_protocol("lion", goal)
+    result = AdvancedSleepCompatService().get_chronotype_protocol("lion", goal)
     assert result["protocol"] == expected
 
 
-def test_unknown_sleep_session_is_rejected_by_service() -> None:
-    with pytest.raises(ValueError, match="Unknown session type"):
-        AdvancedSleepCompatService(sample_rate=10).generate_sleep_session_wav("unknown", 10)
-
-
 def test_debt_calculate_rejects_non_numeric_hours(client: TestClient) -> None:
-    # 'hours' is coerced with float(); a non-numeric string must be a client
-    # error (400), never an unhandled 500.
+    """A non-numeric ``hours`` coerced with ``float()`` is a client error (400), not a 500."""
     r = client.post(
         "/api/v3/advanced-sleep/debt/calculate",
         json=[{"date": "2026-01-30", "hours": "not-a-number", "quality": 0.8}],
@@ -232,23 +305,9 @@ def test_debt_calculate_rejects_non_numeric_hours(client: TestClient) -> None:
 
 
 def test_debt_calculate_rejects_null_quality(client: TestClient) -> None:
-    # A null 'quality' raises TypeError inside float(); it must be a 400, not a 500.
+    """A null ``quality`` raises TypeError inside ``float()``; it is a 400, not a 500."""
     r = client.post(
         "/api/v3/advanced-sleep/debt/calculate",
         json=[{"date": "2026-01-30", "hours": 6, "quality": None}],
-    )
-    assert r.status_code == 400
-
-
-def test_session_rejects_null_additional_param(client: TestClient) -> None:
-    # wbtb coerces wake_duration with int(); a null value raises TypeError, which
-    # must surface as a 400 rather than a 500.
-    r = client.post(
-        "/api/v3/advanced-sleep/session",
-        json={
-            "session_type": "wbtb",
-            "duration_minutes": 15,
-            "additional_params": {"wake_duration": None},
-        },
     )
     assert r.status_code == 400

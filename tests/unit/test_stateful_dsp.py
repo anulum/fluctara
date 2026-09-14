@@ -23,7 +23,12 @@ import numpy as np
 import pytest
 
 from fluctara.audio import stateful_dsp
-from fluctara.audio.stateful_dsp import ZERO_SEED_SUBSTITUTE, BiquadLowpass, PinkNoiseStream
+from fluctara.audio.stateful_dsp import (
+    ZERO_SEED_SUBSTITUTE,
+    BiquadLowpass,
+    BrownNoiseStream,
+    PinkNoiseStream,
+)
 
 _SEED_42_HEAD = [
     -0.1796359121799469,
@@ -32,6 +37,16 @@ _SEED_42_HEAD = [
     -0.15549184381961823,
 ]
 _SEED_42_AT_65536 = [0.19753926992416382, 0.31267014145851135, 0.22683440148830414]
+_BROWN_42_HEAD = [
+    -0.019999999552965164,
+    -0.014993488788604736,
+    -0.013263004831969738,
+    -0.02697666734457016,
+]
+#: Samples 10 084 to 10 087 of seed 42: the level reaches +1 and is held there by the clamp.
+_BROWN_42_AT_CLAMP = [0.9952340722084045, 1.0, 1.0, 0.997139573097229]
+_BROWN_42_AT_65536 = [0.9604006409645081, 0.9743090867996216, 0.9709987044334412]
+_BROWN_0_HEAD = [-0.013771752826869488, -0.008367563597857952, -0.011967655271291733]
 _SEED_0_HEAD = [-0.12369506806135178, -0.026023147627711296, -0.05727756768465042]
 _IMPULSE_280_HZ_AT_2_KHZ = [
     0.11734478611901293,
@@ -70,31 +85,47 @@ def test_python_floor_substitutes_the_engine_seed_for_zero() -> None:
     assert PinkNoiseStream(ZERO_SEED_SUBSTITUTE).take(3).tolist() == _SEED_0_HEAD
 
 
+@pytest.mark.usefixtures("python_floor")
+def test_python_floor_reproduces_the_compiled_brown_samples() -> None:
+    """Brown samples equal the engine's at the start, through a clamp and past a block."""
+    stream = BrownNoiseStream(42)
+    assert stream.take(4).tolist() == _BROWN_42_HEAD
+    stream.take(10_084 - 4)
+    assert stream.take(4).tolist() == _BROWN_42_AT_CLAMP
+    stream.take(65_536 - 10_088)
+    assert stream.take(3).tolist() == _BROWN_42_AT_65536
+    assert BrownNoiseStream(0).take(3).tolist() == _BROWN_0_HEAD
+
+
+@pytest.mark.parametrize("colour", [PinkNoiseStream, BrownNoiseStream])
 @pytest.mark.parametrize("compiled", [True, False])
 def test_blocks_continue_the_stream_exactly(
-    compiled: bool, monkeypatch: pytest.MonkeyPatch
+    compiled: bool,
+    colour: type[PinkNoiseStream] | type[BrownNoiseStream],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Uneven blocks, including an empty one, concatenate to one uninterrupted draw."""
     if compiled:
         pytest.importorskip("fluctara_engine")
     else:
         monkeypatch.setattr(stateful_dsp, "_HAS_RUST", False)
-    whole = PinkNoiseStream(7).take(5_000)
-    stream = PinkNoiseStream(7)
-    parts = [stream.take(size) for size in (1, 0, 1_234, 3_765)]
+    whole = colour(7).take(25_000)
+    stream = colour(7)
+    parts = [stream.take(size) for size in (1, 0, 1_234, 3_765, 20_000)]
     assert np.array_equal(np.concatenate(parts), whole)
 
 
 def test_python_floor_equals_the_installed_engine(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Across seeds and block sizes the floor and the compiled generator agree bit for bit."""
+    """Across colours, seeds and block sizes the floor and the engine agree bit for bit."""
     pytest.importorskip("fluctara_engine")
-    for seed in (1, 123_456_789, 2**32 - 2):
-        compiled = PinkNoiseStream(seed)
-        with monkeypatch.context() as floor:
-            floor.setattr(stateful_dsp, "_HAS_RUST", False)
-            python = PinkNoiseStream(seed)
-        for size in (17, 4_096, 9_999):
-            assert np.array_equal(python.take(size), compiled.take(size))
+    for colour in (PinkNoiseStream, BrownNoiseStream):
+        for seed in (1, 123_456_789, 2**64 - 1):
+            compiled = colour(seed)
+            with monkeypatch.context() as floor:
+                floor.setattr(stateful_dsp, "_HAS_RUST", False)
+                python = colour(seed)
+            for size in (17, 4_096, 99_999):
+                assert np.array_equal(python.take(size), compiled.take(size))
 
 
 def test_stream_uses_the_compiled_generator_when_present(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -118,7 +149,8 @@ def test_stream_uses_the_compiled_generator_when_present(monkeypatch: pytest.Mon
     samples = PinkNoiseStream(9).take(3)
     assert samples.dtype == np.float32
     assert samples.tolist() == [0.0, 1.0, 2.0]
-    assert calls == [("pink", 1.0, 3)]
+    assert BrownNoiseStream(9).take(2).tolist() == [0.0, 1.0]
+    assert calls == [("pink", 1.0, 3), ("brown", 1.0, 2)]
 
 
 @pytest.mark.parametrize("seed", [-1, 2**64])

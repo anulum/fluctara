@@ -10,13 +10,15 @@
 Block renderers (:mod:`fluctara.audio.block_render`) never hold a whole signal, so any
 stage with memory must carry its state between blocks. The stages here reproduce the
 compiled engine (``fluctara_engine``) and give the same samples however a signal is cut
-into blocks:
+into blocks. Both noise streams draw from the engine's xorshift64 generator and use the
+compiled generator when the extension is installed; otherwise they run the same
+generator and shaping in Python, which yields identical samples:
 
-* :class:`PinkNoiseStream` is the engine's ``RustNoiseGenerator`` pink noise: an
-  xorshift64 generator drawing uniform samples on a 2²⁴ grid, shaped by Paul Kellet's
-  three one-pole filters in 32-bit float and scaled by 0.11. It uses the compiled
-  generator when the extension is installed; otherwise it runs the same generator in
-  Python and the same filters in 32-bit float, which yields identical samples.
+* :class:`PinkNoiseStream` is ``RustNoiseGenerator`` pink noise: uniform samples on a
+  2²⁴ grid, shaped by Paul Kellet's three one-pole filters in 32-bit float and scaled
+  by 0.11.
+* :class:`BrownNoiseStream` is ``RustNoiseGenerator`` brown noise: uniform samples on a
+  2⁵³ grid, scaled by 0.02 and summed into a level clamped to [-1, 1] after every step.
 * :class:`BiquadLowpass` is the engine's ``BiquadFilter`` lowpass (Robert
   Bristow-Johnson's cookbook design, transposed direct form II, zero initial state),
   filtered with SciPy. Its output agrees with the compiled filter to within 1e-15.
@@ -25,6 +27,7 @@ into blocks:
 from __future__ import annotations
 
 import math
+from abc import ABC, abstractmethod
 from typing import Any
 
 import numpy as np
@@ -41,15 +44,21 @@ except ImportError:
 #: Seed the compiled generator substitutes for zero, which xorshift cannot leave.
 ZERO_SEED_SUBSTITUTE = 0xDEAD_BEEF_CAFE_BABE
 _MASK64 = (1 << 64) - 1
-_GRID = np.float32(16_777_216.0)
+_GRID_24 = np.float32(16_777_216.0)
+_GRID_53 = float(1 << 53)
 #: Kellet's one-pole feedback and input coefficients, then the direct white term.
 _KELLET_POLES = ((0.99765, 0.0990460), (0.96300, 0.2965164), (0.57000, 1.0526913))
 _KELLET_DIRECT = np.float32(0.1848)
 _PINK_SCALE = np.float32(0.11)
+_BROWN_STEP = 0.02
+#: Steps summed at once between clamp checks of the brown level.
+_BROWN_WINDOW = 1024
 
 
-class PinkNoiseStream:
-    """Pink noise equal to the compiled engine's, drawn in consecutive blocks."""
+class _EngineNoiseStream(ABC):
+    """Seed handling and xorshift64 draws shared by the engine's noise colours."""
+
+    _colour = ""
 
     def __init__(self, seed: int) -> None:
         """Start the stream of ``seed``, an unsigned 64-bit integer."""
@@ -57,19 +66,50 @@ class PinkNoiseStream:
             raise ValueError("seed must be an unsigned 64-bit integer")
         self._compiled: Any = RustNoiseGenerator(seed=seed) if _HAS_RUST else None
         self._state = seed if seed != 0 else ZERO_SEED_SUBSTITUTE
-        self._poles = [np.zeros(1, dtype=np.float32) for _ in _KELLET_POLES]
 
     def take(self, frames: int) -> npt.NDArray[np.float32]:
         """Return the next ``frames`` samples of the stream."""
         if frames < 0:
             raise ValueError("frames must not be negative")
         if self._compiled is not None:
-            return np.asarray(self._compiled.generate("pink", 1.0, frames), dtype=np.float32)
+            return np.asarray(self._compiled.generate(self._colour, 1.0, frames), dtype=np.float32)
         if frames == 0:
             # SciPy's lfilter does not hand back the given state for an empty input; keep ours.
             return np.zeros(0, dtype=np.float32)
-        white = self._white(frames)
-        pink = np.zeros(frames, dtype=np.float32)
+        return self._shape(self._draw(frames))
+
+    def _draw(self, frames: int) -> npt.NDArray[np.uint64]:
+        """Advance the xorshift64 generator ``frames`` times and return every state."""
+        state = self._state
+        states = [0] * frames
+        for index in range(frames):
+            state ^= (state << 13) & _MASK64
+            state ^= state >> 7
+            state ^= (state << 17) & _MASK64
+            states[index] = state
+        self._state = state
+        return np.array(states, dtype=np.uint64)
+
+    @abstractmethod
+    def _shape(self, states: npt.NDArray[np.uint64]) -> npt.NDArray[np.float32]:
+        """Turn consecutive generator states into samples of this colour."""
+
+
+class PinkNoiseStream(_EngineNoiseStream):
+    """Pink noise equal to the compiled engine's, drawn in consecutive blocks."""
+
+    _colour = "pink"
+
+    def __init__(self, seed: int) -> None:
+        """Start the stream of ``seed`` with silent Kellet filters."""
+        super().__init__(seed)
+        self._poles = [np.zeros(1, dtype=np.float32) for _ in _KELLET_POLES]
+
+    def _shape(self, states: npt.NDArray[np.uint64]) -> npt.NDArray[np.float32]:
+        """Draw uniform samples on a 2²⁴ grid and shape them with Kellet's filters."""
+        steps = (states >> np.uint64(40)).astype(np.float32)
+        white = np.asarray(steps / _GRID_24 * np.float32(2.0) - np.float32(1.0), dtype=np.float32)
+        pink = np.zeros(white.size, dtype=np.float32)
         for index, (feedback, gain) in enumerate(_KELLET_POLES):
             shaped, self._poles[index] = lfilter(
                 np.array([gain], dtype=np.float32),
@@ -78,21 +118,49 @@ class PinkNoiseStream:
                 zi=self._poles[index],
             )
             pink = pink + shaped
-        pink = pink + white * _KELLET_DIRECT
-        return np.asarray(pink * _PINK_SCALE, dtype=np.float32)
+        direct = np.asarray(pink + white * _KELLET_DIRECT, dtype=np.float32)
+        return np.asarray(direct * _PINK_SCALE, dtype=np.float32)
 
-    def _white(self, frames: int) -> npt.NDArray[np.float32]:
-        """Draw ``frames`` uniform samples in [-1, 1) from the xorshift64 generator."""
-        state = self._state
-        grid = [0] * frames
-        for index in range(frames):
-            state ^= (state << 13) & _MASK64
-            state ^= state >> 7
-            state ^= (state << 17) & _MASK64
-            grid[index] = state >> 40
-        self._state = state
-        steps = np.array(grid, dtype=np.float32)
-        return np.asarray(steps / _GRID * np.float32(2.0) - np.float32(1.0), dtype=np.float32)
+
+class BrownNoiseStream(_EngineNoiseStream):
+    """Brown noise equal to the compiled engine's, drawn in consecutive blocks."""
+
+    _colour = "brown"
+
+    def __init__(self, seed: int) -> None:
+        """Start the stream of ``seed`` with its level at zero."""
+        super().__init__(seed)
+        self._level = 0.0
+
+    def _shape(self, states: npt.NDArray[np.uint64]) -> npt.NDArray[np.float32]:
+        """Sum 0.02-scaled uniform steps, clamping the running level to [-1, 1] each step.
+
+        Between clamps the level is an ordered running sum, so it is computed with a
+        sequential ``add.accumulate`` from the current level over a window of steps;
+        where the sum first leaves [-1, 1] the level is clamped and summing restarts
+        from it.
+        """
+        white = (states >> np.uint64(11)).astype(np.float64) / _GRID_53 * 2.0 - 1.0
+        steps = white * _BROWN_STEP
+        levels = np.empty(steps.size, dtype=np.float64)
+        level = self._level
+        start = 0
+        while start < steps.size:
+            window = steps[start : start + _BROWN_WINDOW]
+            running = np.add.accumulate(np.concatenate(([level], window)))[1:]
+            outside = np.flatnonzero(np.abs(running) > 1.0)
+            if outside.size == 0:
+                levels[start : start + window.size] = running
+                level = float(running[-1])
+                start += window.size
+                continue
+            first = int(outside[0])
+            levels[start : start + first] = running[:first]
+            level = float(np.clip(running[first], -1.0, 1.0))
+            levels[start + first] = level
+            start += first + 1
+        self._level = level
+        return levels.astype(np.float32)
 
 
 class BiquadLowpass:
@@ -130,4 +198,4 @@ class BiquadLowpass:
         return np.asarray(filtered, dtype=np.float64)
 
 
-__all__ = ["ZERO_SEED_SUBSTITUTE", "BiquadLowpass", "PinkNoiseStream"]
+__all__ = ["ZERO_SEED_SUBSTITUTE", "BiquadLowpass", "BrownNoiseStream", "PinkNoiseStream"]

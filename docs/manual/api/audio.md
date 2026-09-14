@@ -80,6 +80,27 @@ The compatibility routes `POST /api/v3/clinical-protocols/gamma`, `/vagus`, `/hr
 
 `POST /api/v1/vibrana/audio` is a queued generator under the same contract. Its body is `duration_s` (0.1–3600), `sample_rate` (8000–192000), `bit_depth` (16, 24 or 32), `mode` (`theurgic`, `healing`, `meditation`, `cosmic`, `focus` or `creativity`, default `meditation`) and `field_strength` (0–1, default 0.5). The render depends only on this body, not on the shared engine state that `/api/v1/vibrana/configure` changes. A mode whose base frequency is below 20 Hz (theurgic 7.83 Hz, meditation 4 Hz, focus 14 Hz, creativity 10 Hz) is a binaural beat at that frequency on a carrier twenty times higher, both ears at 0.8. Healing and cosmic mix their base and harmonic tones in both ears with the compiled multi-carrier mixer's rules: field strength over √2, relative ISO 226 equal-loudness gains, golden-angle phases and a 2 s raised-cosine fade. The output size is `44 + frames × 2 × bit_depth / 8` bytes and is checked against the storage budget before rendering.
 
+### Queued advanced sleep renders
+
+`POST /api/v3/advanced-sleep/induction`, `/dream/rem-enhancement`, `/dream/lucid`, `/polyphasic/power-nap` and `/session` are queued generators under the same contract. Every render is 44.1 kHz stereo 16-bit PCM whose exact size, 44 bytes plus four bytes per frame, is checked against the storage budget before rendering; both channels share one normalisation scale. Every parameter is validated before admission and refused with 422:
+
+| Route | Parameters |
+|---|---|
+| `/induction` (JSON) | `duration_minutes` 15–60, `start_stage` `wake`/`n1`/`n2`, `end_stage` `n1`/`n2`/`n3` |
+| `/dream/rem-enhancement` (query) | `duration_minutes` 30–120 |
+| `/dream/lucid` (query) | `wake_duration` 15–60, `return_duration` 30–120 (whole minutes), `delivery` `amplitude_modulation` (default) or `binaural` |
+| `/polyphasic/power-nap` (query) | `duration_minutes` 10–30 (whole minutes) |
+| `/session` (JSON) | `session_type`, `duration_minutes` 10–405 and `additional_params`: `start_stage`/`end_stage` (any stage) for `sleep_induction`; `wake_duration`, `return_duration` and `delivery` bounded as for `/dream/lucid` for `wbtb`; `interval` 5–120 minutes for `reality_check`. Keys a type does not read are dropped. |
+
+A session is limited to 405 minutes because a longer 44.1 kHz stereo 16-bit file exceeds the 4 GiB size a WAV header can describe; at that length a render is 4.29 GB, so the retained-result budget (`FLUCTARA_RESOURCE_STORAGE_BYTES`, default 1 GiB) must be sized for the longest sessions offered.
+
+- **Sleep induction** glides carrier, binaural beat and volume linearly from the start stage (wake 200 Hz / 10 Hz / 0.40, N1 180 / 6 / 0.30, N2 150 / 4 / 0.25, N3 100 / 2 / 0.20, REM 160 / 8 / 0.15) to the end stage, with the end stage's noise (brown for N2 and N3, pink otherwise) rising from 0.05 to 0.15.
+- **REM enhancement** is a 6 Hz binaural beat (200 / 206 Hz) with 40 Hz bursts whose loudness follows a 6 Hz cycle.
+- **Wake back to bed** is a 200 Hz carrier with a 10 Hz rhythm while awake and a 6 Hz rhythm with a 40 Hz loudness ripple on return; over 30 s the rhythm glides from 10 Hz to 6 Hz. `amplitude_modulation` renders the rhythm as the carrier's loudness (both channels equal); `binaural` renders it as the frequency difference between the ears and needs headphones.
+- **Power nap** is a 200 Hz binaural whose beat glides from 10 Hz to 4 Hz over the first quarter, holds 4 Hz over the middle half and rises to 12 Hz over the last quarter.
+- **Core sleep** is a 150 Hz binaural following 90-minute cycles of 6, 4, 2, 4 and 8 Hz (5, 20, 30, 15 and 20 minutes).
+- **Reality check** is quiet pink noise with a 3 s stereo cue every interval, a sweep rising linearly from 200 Hz to 400 Hz (10 Hz higher on the right).
+
 ### Queued generative soundscape render
 
 `POST /api/v3/ai-voice/generative-soundscape` is a queued generator under the same contract. Its body is `duration_minutes` (5–60, default 10), `style` (`ambient`, `nature`, `cosmic`, `minimal`, `drone` or `generative`), `mood` (`calm`, `focus`, `energize`, `meditative` or `dreamy`) and `evolution_rate` (0.1–1, default 0.5). The soundscape is mono at 2 kHz, written as 16-bit stereo with equal channels; every partial lies below 450 Hz. It sums a harmonic bed on the mood's carrier (calm 136.1 Hz, focus 180 Hz, energize 220 Hz, meditative 110 Hz, dreamy 96 Hz) pulsing at the mood's beat, the compiled engine's pink noise lowpassed at the style's cutoff, a slow motion tone and the style's ornaments (bells for minimal and generative, sweeps for cosmic and generative, chirps for nature), lowpasses the sum again, fades 4 s at each end and normalises it to a peak of 0.72. Random choices are seeded by the request, so a request always renders the same file, and the Python floor used without the compiled engine renders identical samples. The output size is `44 + duration_minutes × 60 × 2000 × 4` bytes (28.8 MB at 60 minutes). Time is float64: the previous in-memory renderer used float32 time, whose phase error grew with the hour and moved samples by up to 6 121 of 32 767 codes at 60 minutes; the streamed render matches that renderer with float64 time within one code.

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
@@ -129,6 +130,32 @@ def shaped_noise(
         emitted += hop
 
 
+@dataclass(frozen=True)
+class ScheduledWaveforms:
+    """Short waveforms and the sample positions at which each one is added to a signal.
+
+    ``waveforms`` has one row per kind; each row is one waveform, or one per channel,
+    along its last axis. ``starts`` must be sorted and ``kinds`` names the row placed at
+    each start. A waveform that runs past the end of a block continues in the next.
+    """
+
+    waveforms: npt.NDArray[np.float64]
+    starts: npt.NDArray[np.int64]
+    kinds: npt.NDArray[np.int64]
+
+    def add_to(self, out: Signal, start: int, stop: int) -> None:
+        """Add every waveform that overlaps samples ``start`` to ``stop`` into ``out``."""
+        length = self.waveforms.shape[-1]
+        first = int(np.searchsorted(self.starts, start - length, side="right"))
+        last = int(np.searchsorted(self.starts, stop, side="left"))
+        for index in range(first, last):
+            origin = int(self.starts[index])
+            low, high = max(origin, start), min(origin + length, stop)
+            out[..., low - start : high - start] += self.waveforms[self.kinds[index]][
+                ..., low - origin : high - origin
+            ]
+
+
 def shaping_bins(sample_rate: int) -> Signal:
     """Return the centre frequency in hertz of every spectral shaping bin."""
     return np.fft.rfftfreq(SHAPING_FRAME, d=1.0 / sample_rate)
@@ -137,6 +164,7 @@ def shaping_bins(sample_rate: int) -> Signal:
 __all__ = [
     "SHAPING_FRAME",
     "BlockRenderer",
+    "ScheduledWaveforms",
     "Signal",
     "block_ranges",
     "fade_gain",

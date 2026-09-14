@@ -23,7 +23,6 @@ from fluctara.voiceai.soundscape_audio import (
     MOOD_TEMPLATES,
     PEAK,
     SAMPLE_RATE,
-    Ornaments,
     SoundscapeMood,
     SoundscapeStyle,
     render_soundscape,
@@ -113,24 +112,6 @@ def test_cosmic_adds_the_half_carrier_sweep() -> None:
     """Cosmic and generative soundscapes carry a tone at half the carrier."""
     samples = _samples(SoundscapeStyle.COSMIC, SoundscapeMood.ENERGIZE)[:, 0].astype(np.float64)
     assert _spectrum_peak_hz(samples, 100.0, 130.0) == pytest.approx(110.0, abs=0.1)
-
-
-def test_ornaments_added_in_blocks_equal_ornaments_added_at_once() -> None:
-    """An ornament that straddles a block boundary is split without loss or overlap."""
-    waveforms = np.arange(1.0, 13.0).reshape(2, 6)
-    ornaments = Ornaments(
-        waveforms, np.array([0, 5, 16], dtype=np.int64), np.array([0, 1, 0], dtype=np.int64)
-    )
-    whole = np.zeros(20)
-    ornaments.add_to(whole, 0, 20)
-    split = np.zeros(20)
-    for start, stop in ((0, 3), (3, 9), (9, 17), (17, 20)):
-        block = np.zeros(stop - start)
-        ornaments.add_to(block, start, stop)
-        split[start:stop] = block
-    assert np.array_equal(split, whole)
-    assert whole[5] == 6.0 + 7.0
-    assert whole[16:].tolist() == [1.0, 2.0, 3.0, 4.0]
 
 
 def test_bells_follow_the_evolution_rate_and_draw_one_multiplier_each() -> None:
