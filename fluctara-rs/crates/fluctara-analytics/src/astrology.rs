@@ -174,17 +174,32 @@ pub fn equatorial_to_ecliptic(ra_deg: f64, dec_deg: f64) -> (f64, f64) {
     (lon.to_degrees() % 360.0, lat.to_degrees())
 }
 
-/// Equatorial to galactic coordinate conversion.
+/// Right ascension of the north galactic pole, degrees (J2000; Reid & Brunthaler 2004).
+pub const GALACTIC_NORTH_RA: f64 = 192.859508;
+/// Declination of the north galactic pole, degrees (J2000; Reid & Brunthaler 2004).
+pub const GALACTIC_NORTH_DEC: f64 = 27.128336;
+/// Galactic longitude of the north celestial pole, degrees (J2000; Reid & Brunthaler 2004).
+pub const GALACTIC_LONGITUDE_OF_NCP: f64 = 122.932;
+
+/// Equatorial (J2000, degrees) to galactic longitude in [0°, 360°) and latitude, in degrees.
+///
+/// `l = l_NCP − atan2(cos δ sin(α − α_G), sin δ cos δ_G − cos δ sin δ_G cos(α − α_G))`. Before
+/// 2026-09-14 the longitude left out `l_NCP` and its sign (Sgr A* came out at 57° instead of
+/// 359.94°) and was not wrapped. The Python fallback in `fluctara.cosmic.geometry` evaluates the
+/// same expressions.
 pub fn equatorial_to_galactic(ra_deg: f64, dec_deg: f64) -> (f64, f64) {
     let ra = ra_deg.to_radians();
     let dec = dec_deg.to_radians();
-    let ra0 = 192.859508_f64.to_radians();
-    let dec0 = 27.128336_f64.to_radians();
-    let b = (dec.sin() * dec0.sin() + dec.cos() * dec0.cos() * (ra - ra0).cos()).asin();
-    let l = (ra - ra0)
-        .sin()
-        .atan2((ra - ra0).cos() * dec0.sin() - dec.tan() * dec0.cos());
-    (l.to_degrees() % 360.0, b.to_degrees())
+    let ra0 = GALACTIC_NORTH_RA.to_radians();
+    let dec0 = GALACTIC_NORTH_DEC.to_radians();
+    // Keep the sine of the latitude inside asin's domain against rounding near the poles.
+    let b = (dec.sin() * dec0.sin() + dec.cos() * dec0.cos() * (ra - ra0).cos())
+        .clamp(-1.0, 1.0)
+        .asin();
+    let x = dec.cos() * (ra - ra0).sin();
+    let y = dec.sin() * dec0.cos() - dec.cos() * dec0.sin() * (ra - ra0).cos();
+    let l = (GALACTIC_LONGITUDE_OF_NCP - x.atan2(y).to_degrees()).rem_euclid(360.0);
+    (l, b.to_degrees())
 }
 
 #[cfg(test)]
@@ -235,6 +250,20 @@ mod tests {
         let jd = julian_day(2026, 3, 30, 12, 0, 0);
         let asc = ascendant(jd, 9.27, 47.27); // Marbach SG
         assert!((0.0..360.0).contains(&asc));
+    }
+
+    #[test]
+    fn test_equatorial_to_galactic_reference_points() {
+        // Sgr A* (Reid & Brunthaler 2004: l = 359.944°, b = −0.046°), Sirius (227.23°, −8.89°),
+        // Deneb (84.28°, 2.00°) and the north galactic pole (b = 90°).
+        let (l, b) = equatorial_to_galactic(266.416_816_6, -29.007_825);
+        assert!((l - 359.944).abs() < 0.01 && (b + 0.046).abs() < 0.01);
+        let (l, b) = equatorial_to_galactic(101.287_155, -16.716_116);
+        assert!((l - 227.23).abs() < 0.01 && (b + 8.89).abs() < 0.01);
+        let (l, b) = equatorial_to_galactic(310.357_980, 45.280_339);
+        assert!((l - 84.28).abs() < 0.01 && (b - 2.00).abs() < 0.01);
+        let (_, b) = equatorial_to_galactic(GALACTIC_NORTH_RA, GALACTIC_NORTH_DEC);
+        assert!((b - 90.0).abs() < 1e-5);
     }
 
     #[test]

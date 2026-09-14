@@ -83,6 +83,8 @@ The deep-sky catalogue (`/api/v1/cosmic/catalogue/*`) and the `/api/v3/cosmic` c
 - Pulsar timing from the ATNF Pulsar Catalogue v2.6.1.
 - `zodiac_tradition` is the J2000 tropical position computed from the coordinates, as `26° Sagittarius`.
 
+Galactic coordinates follow Reid & Brunthaler (2004): north galactic pole at RA 192.859508°, Dec +27.128336°, and the north celestial pole at galactic longitude 122.932°. Until 2026-09-14 the conversion left that longitude out, putting Sagittarius A* at 57° instead of 359.94°. The lean body list of `/api/v1/cosmic/bodies` and the alignment routes reads its positions from the same catalogue.
+
 The compatibility tables' ecliptic longitudes are those J2000 positions rounded to 0.01°. Until 2026-09-14 both sets were typed by hand: the Great Attractor stood 28° from any published position, the Crab pulsar's frequency was 1 % off, zodiac labels were up to 26° wrong and compatibility longitudes up to 300° wrong. The reference values are stored in `tests/fixtures/cosmic/catalogue_sources_2026-09-14.json`.
 
 ## CGP score helpers

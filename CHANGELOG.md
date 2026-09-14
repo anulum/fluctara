@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Galactic coordinates and one set of star positions (2026-09-14)
+
+- `equatorial_to_galactic` left the galactic longitude of the celestial pole and its sign out of
+  the longitude, in Python and in the compiled engine: Sagittarius A* came out at 57° instead of
+  359.94°, and the engine did not wrap the result. Both now give the Reid & Brunthaler (2004)
+  values (Sgr A* 359.944°, −0.046°; Sirius 227.23°; Deneb 84.28°) with the same expressions, and
+  the latitude is kept inside the arcsine's domain at the poles.
+- The lean body list behind `/api/v1/cosmic/bodies` and the alignment routes kept a third copy of
+  star positions; it now takes positions, magnitudes and distances from the catalogue, keeping only
+  its experimental frequency assignments. Its pulsar frequencies follow the catalogue's ATNF
+  timing (Crab 29.947 Hz instead of 29.85 Hz).
+
 ### Fixed — Deep-sky catalogue checked against SIMBAD and the ATNF Pulsar Catalogue (2026-09-14)
 
 - Coordinates of the Hyades (1.1° off), the Coma Star Cluster (0.7°), the Virgo Cluster centre
