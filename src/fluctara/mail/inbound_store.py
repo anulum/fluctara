@@ -67,6 +67,7 @@ class SQLiteInboundMailStore:
     """Persist inbound mail audit metadata in the configured mail database."""
 
     def __init__(self, path: str) -> None:
+        """Open (or create) the inbound event table in the SQLite database at ``path``."""
         self._path = path
         self._lock = threading.RLock()
         if path != ":memory:":
@@ -139,6 +140,15 @@ class SQLiteInboundMailStore:
                 ),
             )
         return cast(dict[str, Any], self._fetch_by_id(event_id))
+
+    def has_event(self, *, mailbox_role: str, provider_message_id: str) -> bool:
+        """Return whether an event with this provider message ID is recorded for the role."""
+        return (
+            self._fetch_by_provider_message_id(
+                mailbox_role=mailbox_role, provider_message_id=provider_message_id
+            )
+            is not None
+        )
 
     def list_events(self, *, classification: str | None = None) -> list[dict[str, Any]]:
         """Return inbound events in insertion order, optionally filtered by class."""

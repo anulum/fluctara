@@ -185,6 +185,19 @@ and ``dns_tls_ready`` set. Polling stores only review-safe metadata, hashes,
 bounce suppressions, and review-required events; it does not auto-execute
 support, billing, privacy, or security actions.
 
+Polling connects over TLS with certificate and host-name verification and a
+30-second socket timeout, examines ``INBOX`` read-only and fetches with
+``BODY.PEEK[]``, so role-mailbox flags stay as people left them. Each message
+is identified by the mailbox's ``UIDVALIDITY`` and its UID
+(``imap:<uidvalidity>:<uid>``) and ingested once, with or without a
+``Message-ID``; each poll takes the oldest messages not yet ingested, up to the
+message cap. A bounce suppresses optional mail for every permanently failed
+recipient — each ``X-Failed-Recipients`` address, or each delivery-status block
+whose ``Action`` is ``failed`` or whose ``Status`` is 5.x.x, including the
+fields of a ``message/delivery-status`` part — and delayed-delivery notices
+suppress nothing. The event keeps the first failed recipient's hash and the
+count and domains of all failed recipients.
+
 Response
 --------
 

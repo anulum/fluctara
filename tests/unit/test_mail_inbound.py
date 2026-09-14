@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,7 @@ class FakeMailboxAdapter:
     """Protocol-compatible mailbox adapter for bounded IMAP intake tests."""
 
     def __init__(self, messages: list[InboundMailMessage]) -> None:
+        """Serve ``messages`` in order and record each fetch."""
         self._messages = messages
         self.calls: list[dict[str, Any]] = []
 
@@ -45,8 +48,9 @@ class FakeMailboxAdapter:
         username: str,
         password: str,
         limit: int,
+        is_ingested: Callable[[str], bool],
     ) -> list[InboundMailMessage]:
-        """Return the bounded fake message batch."""
+        """Return the oldest fake messages not yet ingested, at most ``limit``."""
         self.calls.append(
             {
                 "role": config.mailbox_role,
@@ -55,10 +59,16 @@ class FakeMailboxAdapter:
                 "limit": limit,
             }
         )
-        return self._messages[:limit]
+        fresh = [
+            message
+            for message in self._messages
+            if message.provider_message_id is None or not is_ingested(message.provider_message_id)
+        ]
+        return fresh[:limit]
 
 
 def _write_readiness_report(path: Path, *, deployment_safe: bool = True) -> None:
+    """Write a mail readiness report that permits or refuses polling."""
     path.write_text(
         json.dumps(
             {
@@ -460,6 +470,10 @@ def test_imap_intake_polls_bounded_adapter_and_records_review_events(
         "blocked_attachment",
     ]
     assert all(result.event["auto_executed"] is False for result in results)
+    later = intake.poll()
+    assert [result.event["provider_message_id"] for result in later] == ["<support-3@example.test>"]
+    assert intake.poll() == []
+    assert len(inbound_store.list_events()) == 3
     inbound_store.close()
     mail_store.close()
 
@@ -481,3 +495,111 @@ def test_provider_exposes_inbound_store_and_service(
     assert get_inbound_mail_store() is inbound_store
     assert get_inbound_mail_service() is inbound_service
     reset_mail_provider(close_store=True)
+
+
+def _bounce(text_body: str, headers: dict[str, str] | None = None) -> InboundMailMessage:
+    """Return a delivery report with the given body and headers."""
+    return InboundMailMessage(
+        mailbox_role="bounces",
+        provider_message_id=f"<{hashlib.sha256(text_body.encode()).hexdigest()[:16]}@mx.example>",
+        sender="mailer-daemon@mx.example",
+        recipients=("bounces@fluctara.com",),
+        subject="Delivery Status Notification (Failure)",
+        headers=headers or {},
+        text_body=text_body,
+    )
+
+
+def test_every_permanently_failed_recipient_is_suppressed(tmp_path: Path) -> None:
+    """Failed and 5.x.x recipients are suppressed; delayed ones are not; counts are kept."""
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
+    service = InboundMailIntakeService(inbound_store, mail_store)
+    report = "\n\n".join(
+        [
+            "Reporting-MTA: dns; mx.example",
+            "Final-Recipient: rfc822; One@Example.test\nAction: failed\nStatus: 5.1.1",
+            "Final-Recipient: rfc822; two@other.test\nAction: delayed\nStatus: 4.4.1",
+            "Original-Recipient: rfc822; three@third.test\nStatus: 5.2.2",
+            "Final-Recipient: rfc822; one@example.test\nAction: failed",
+            "Final-Recipient: x400; not-an-address\nAction: failed",
+        ]
+    )
+    result = service.ingest(_bounce(report))
+    for address, suppressed in (
+        ("one@example.test", True),
+        ("three@third.test", True),
+        ("two@other.test", False),
+    ):
+        assert mail_store.is_suppressed(email=address, scope="research") is suppressed
+    metadata = result.event["metadata"]
+    assert metadata["failed_recipient_count"] == 2
+    assert metadata["failed_recipient_domains"] == ["example.test", "third.test"]
+    assert metadata["failed_recipient_domain"] == "example.test"
+    header = service.ingest(
+        _bounce("", {"X-Failed-Recipients": "a@one.test, B <b@two.test>, , a@one.test"})
+    )
+    assert header.event["metadata"]["failed_recipient_count"] == 2
+    assert mail_store.is_suppressed(email="b@two.test", scope="digest")
+    delayed = service.ingest(_bounce("Final-Recipient: rfc822; late@x.test\nAction: delayed"))
+    assert delayed.suppression_id is None and delayed.event["recipient_hash"] is None
+    inbound_store.close()
+    mail_store.close()
+
+
+def test_repeated_suppression_returns_the_stored_entry_id(tmp_path: Path) -> None:
+    """Suppressing an address twice keeps and returns the first entry's ID."""
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    first = mail_store.add_suppression(
+        email="User@Example.test", scope="marketing", reason="hard_bounce", source="imap_bounce"
+    )
+    second = mail_store.add_suppression(
+        email="user@example.test", scope="marketing", reason="complaint", source="manual"
+    )
+    assert first == second
+    assert mail_store.is_suppressed(email="user@example.test", scope="marketing")
+    mail_store.close()
+
+
+def test_configured_intake_refuses_to_poll_while_disabled(tmp_path: Path) -> None:
+    """A configured adapter still refuses to poll when its configuration is disabled."""
+    from fluctara.mail.inbound import ConfiguredIMAPIntake
+
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
+    intake = ConfiguredIMAPIntake(
+        IMAPIntakeConfig(),
+        InboundMailIntakeService(inbound_store, mail_store),
+        FakeMailboxAdapter([]),
+    )
+    with pytest.raises(RuntimeError, match="disabled"):
+        intake.poll()
+    inbound_store.close()
+    mail_store.close()
+
+
+def test_imap_gate_refuses_every_unsafe_configuration(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Role, TLS, message cap and readiness report must all permit polling."""
+    with pytest.raises(ValueError, match="between 1 and 100"):
+        IMAPIntakeConfig(max_messages=101)
+    monkeypatch.setenv("FLUCTARA_IMAP_ALLOW_REAL_POLL", "true")
+    monkeypatch.setenv("FLUCTARA_IMAP_BOUNCES_USERNAME", "bounces@fluctara.com")
+    monkeypatch.setenv("FLUCTARA_IMAP_BOUNCES_PASSWORD", "secret")
+    monkeypatch.delenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", raising=False)
+    with pytest.raises(RuntimeError, match="not allowlisted"):
+        build_imap_intake(IMAPIntakeConfig(enabled=True, mailbox_role="marketing"))
+    with pytest.raises(RuntimeError, match="TLS verification is required before polling"):
+        build_imap_intake(IMAPIntakeConfig(enabled=True, tls=False))
+    with pytest.raises(RuntimeError, match="readiness report is required"):
+        build_imap_intake(IMAPIntakeConfig(enabled=True))
+    unreadable = tmp_path / "missing.json"
+    monkeypatch.setenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", str(unreadable))
+    with pytest.raises(RuntimeError, match="unreadable"):
+        build_imap_intake(IMAPIntakeConfig(enabled=True))
+    refusing = tmp_path / "refusing.json"
+    _write_readiness_report(refusing, deployment_safe=False)
+    monkeypatch.setenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", str(refusing))
+    with pytest.raises(RuntimeError, match="does not permit"):
+        build_imap_intake(IMAPIntakeConfig(enabled=True))

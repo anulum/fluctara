@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — IMAP intake verifies the server certificate (2026-09-14)
+
+- IMAP polling opened `imaplib.IMAP4_SSL` without an SSL context, which in Python uses an
+  unverified context: the certificate and host name were not checked, so the role-mailbox
+  credentials could be captured by an interceptor, although the code and documentation stated
+  that TLS verification was required. Polling now uses `ssl.create_default_context()` and a
+  30-second socket timeout. IMAP intake is disabled by default and gated; no deployment is known
+  to have enabled it.
+
+### Fixed — IMAP intake identifies, pages and parses role mailboxes correctly (2026-09-14)
+
+- Polling searched `UNSEEN` in a read-only session, so messages were never marked seen: once more
+  than `max_messages` were unread, later mail was never ingested, and messages without a
+  `Message-ID` were recorded again on every poll. Messages are now identified by `UIDVALIDITY` and
+  UID, fetched with `BODY.PEEK[]`, and each poll takes the oldest ones not yet ingested.
+- Bounces suppressed only the first failed recipient, took recipients from delayed-delivery
+  notices as hard bounces, and ignored the `message/delivery-status` part where Postfix and other
+  MTAs report recipients. Every permanently failed recipient (`Action: failed` or a 5.x.x status,
+  or `X-Failed-Recipients`) is now suppressed, delays suppress nothing, and the event records the
+  count and domains of failed recipients.
+- `SQLiteMailStore.add_suppression` returned a new ID even when it updated an existing entry, so
+  the returned ID did not exist; it now returns the stored entry's ID.
+
 ### Fixed — Adaptive protocol routes validate input and score sessions alike on both backends (2026-09-14)
 
 - `/api/v2/phase14/adaptive` accepted unbounded session scores and parameters, unknown goals and

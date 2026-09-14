@@ -5,7 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Inbound Mail Intake
-"""Inbound mail classification, bounce handling, and gated IMAP intake."""
+"""Inbound mail classification, bounce handling, and gated IMAP intake.
+
+IMAP polling
+    The real adapter connects over TLS with certificate and host-name verification and a
+    30-second socket timeout, opens ``INBOX`` read-only and never sets flags (it fetches
+    with ``BODY.PEEK[]``). Every message is identified by the mailbox's ``UIDVALIDITY``
+    and its UID (``imap:<uidvalidity>:<uid>``), so a message is ingested once whether or not
+    it carries a ``Message-ID``, and each poll takes the oldest messages not yet ingested,
+    at most ``max_messages``. Mail read by people in a role mailbox is left as they left it.
+
+Bounces
+    A bounce suppresses optional mail for every permanently failed recipient: each address
+    in ``X-Failed-Recipients``, or each delivery-status block whose ``Action`` is
+    ``failed`` or whose ``Status`` is a 5.x.x code. Delayed-delivery notices suppress
+    nothing. The event keeps the hash of the first failed recipient and the count and
+    domains of all of them.
+"""
 
 from __future__ import annotations
 
@@ -14,11 +30,12 @@ import imaplib
 import json
 import os
 import re
-from collections.abc import Mapping, Sequence
+import ssl
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email import policy
-from email.message import EmailMessage
+from email.message import EmailMessage, Message
 from email.parser import BytesParser
 from email.utils import parseaddr
 from pathlib import Path
@@ -40,11 +57,10 @@ InboundClassification = Literal[
 ROLE_CLASSIFICATIONS: frozenset[str] = frozenset({"support", "security", "privacy", "billing"})
 ALLOWED_IMAP_ROLES: tuple[str, ...] = ("bounces", "support", "security", "privacy", "billing")
 OPTIONAL_SUPPRESSION_SCOPES: tuple[str, ...] = ("digest", "research", "marketing")
-FAILED_RECIPIENT_RE = re.compile(
-    r"(?:Final-Recipient:\s*rfc822;|Original-Recipient:\s*rfc822;|X-Failed-Recipients:\s*)"
-    r"\s*([A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,})",
-    re.IGNORECASE,
-)
+#: Socket timeout for IMAP connections, in seconds.
+IMAP_TIMEOUT_SECONDS = 30.0
+_DSN_FIELD_RE = re.compile(r"^([A-Za-z-]+):\s*(.*)$")
+_DSN_ADDRESS_RE = re.compile(r"^rfc822;\s*(\S+@\S+)$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -115,8 +131,9 @@ class IMAPMailboxAdapter(Protocol):
         username: str,
         password: str,
         limit: int,
+        is_ingested: Callable[[str], bool],
     ) -> list[InboundMailMessage]:
-        """Fetch at most ``limit`` messages from the configured mailbox."""
+        """Fetch at most ``limit`` messages whose provider IDs are not yet ingested."""
 
 
 class ConfiguredIMAPIntake:
@@ -128,6 +145,7 @@ class ConfiguredIMAPIntake:
         service: InboundMailIntakeService,
         mailbox_adapter: IMAPMailboxAdapter,
     ) -> None:
+        """Bind the gate configuration, the intake service and the mailbox adapter."""
         self._config = config
         self._service = service
         self._mailbox_adapter = mailbox_adapter
@@ -138,17 +156,19 @@ class ConfiguredIMAPIntake:
             raise RuntimeError("IMAP intake is disabled until role mailboxes are ready")
         username = os.environ[self._config.username_env]
         password = os.environ[self._config.password_env]
+        role = _normalise_role(self._config.mailbox_role)
         messages = self._mailbox_adapter.fetch_messages(
             self._config,
             username=username,
             password=password,
             limit=self._config.max_messages,
+            is_ingested=lambda provider_id: self._service.is_ingested(role, provider_id),
         )
         return [self._service.ingest(message) for message in messages[: self._config.max_messages]]
 
 
 class RealIMAPMailboxAdapter:
-    """Bounded IMAP-over-TLS adapter for role mailboxes."""
+    """Bounded, read-only IMAP-over-TLS adapter for role mailboxes."""
 
     def fetch_messages(
         self,
@@ -157,26 +177,39 @@ class RealIMAPMailboxAdapter:
         username: str,
         password: str,
         limit: int,
+        is_ingested: Callable[[str], bool],
     ) -> list[InboundMailMessage]:
-        """Fetch message metadata and text through IMAP TLS."""
+        """Fetch the oldest messages not yet ingested through verified IMAP TLS."""
         if not config.tls:
             raise RuntimeError("IMAP TLS verification is required for real polling")
         messages: list[InboundMailMessage] = []
-        with imaplib.IMAP4_SSL(config.host, config.port) as mailbox:
+        with imaplib.IMAP4_SSL(
+            config.host,
+            config.port,
+            ssl_context=ssl.create_default_context(),
+            timeout=IMAP_TIMEOUT_SECONDS,
+        ) as mailbox:
             mailbox.login(username, password)
-            mailbox.select("INBOX", readonly=True)
-            status, search_data = mailbox.search(None, "UNSEEN")
-            if status != "OK" or not search_data:
+            status, _ = mailbox.select("INBOX", readonly=True)
+            if status != "OK":
+                raise RuntimeError("IMAP INBOX could not be opened read-only")
+            uidvalidity = _uidvalidity(mailbox)
+            status, search_data = mailbox.uid("SEARCH", "ALL")
+            if status != "OK" or not search_data or not search_data[0]:
                 return []
-            message_ids = search_data[0].split()[:limit]
-            for message_id in message_ids:
-                fetch_status, fetch_data = mailbox.fetch(message_id, "(RFC822)")
-                if fetch_status != "OK":
+            for uid in cast(bytes, search_data[0]).split():
+                provider_id = f"imap:{uidvalidity}:{uid.decode('ascii')}"
+                if is_ingested(provider_id):
                     continue
-                raw = _first_message_payload(fetch_data)
+                fetch_status, fetch_data = mailbox.uid(
+                    "FETCH", uid.decode("ascii"), "(BODY.PEEK[])"
+                )
+                raw = _first_message_payload(fetch_data) if fetch_status == "OK" else None
                 if raw is None:
                     continue
-                messages.append(_parse_imap_message(raw, config.mailbox_role))
+                messages.append(_parse_imap_message(raw, config.mailbox_role, provider_id))
+                if len(messages) >= limit:
+                    break
         return messages
 
 
@@ -184,29 +217,31 @@ class InboundMailIntakeService:
     """Classify inbound mail and persist review-safe audit metadata."""
 
     def __init__(self, inbound_store: SQLiteInboundMailStore, mail_store: SQLiteMailStore) -> None:
+        """Bind the inbound event store and the mail store that holds suppressions."""
         self._inbound_store = inbound_store
         self._mail_store = mail_store
 
     def ingest(self, message: InboundMailMessage) -> InboundMailIntakeResult:
         """Classify and persist one inbound message without auto-executing actions."""
         classification = _classify_message(message)
-        failed_recipient = (
-            _extract_failed_recipient(message) if classification == "bounce" else None
+        failed_recipients = (
+            _extract_failed_recipients(message) if classification == "bounce" else []
         )
         suppression_id = None
         suppression_scope = None
         suppression_reason = None
-        if failed_recipient is not None:
+        if failed_recipients:
             suppression_scope = "optional"
             suppression_reason = "hard_bounce"
-            for scope in OPTIONAL_SUPPRESSION_SCOPES:
-                suppression_id = self._mail_store.add_suppression(
-                    email=failed_recipient,
-                    scope=scope,
-                    reason=suppression_reason,
-                    source="imap_bounce",
-                )
-        recipient_hash = _hash_text(failed_recipient) if failed_recipient is not None else None
+            for recipient in failed_recipients:
+                for scope in OPTIONAL_SUPPRESSION_SCOPES:
+                    suppression_id = self._mail_store.add_suppression(
+                        email=recipient,
+                        scope=scope,
+                        reason=suppression_reason,
+                        source="imap_bounce",
+                    )
+        recipient_hash = _hash_text(failed_recipients[0]) if failed_recipients else None
         event = self._inbound_store.record_event(
             {
                 "mailbox_role": _normalise_role(message.mailbox_role),
@@ -222,10 +257,16 @@ class InboundMailIntakeService:
                 "attachment_count": max(message.attachment_count, 0),
                 "action_required": True,
                 "auto_executed": False,
-                "metadata": _event_metadata(message, classification, failed_recipient),
+                "metadata": _event_metadata(message, classification, failed_recipients),
             }
         )
         return InboundMailIntakeResult(event=event, suppression_id=suppression_id)
+
+    def is_ingested(self, mailbox_role: str, provider_message_id: str) -> bool:
+        """Return whether a message from ``mailbox_role`` is already recorded."""
+        return self._inbound_store.has_event(
+            mailbox_role=_normalise_role(mailbox_role), provider_message_id=provider_message_id
+        )
 
 
 def build_imap_intake(
@@ -250,6 +291,7 @@ class _DisabledIMAPIntake:
     """Fail-closed intake object for the default disabled state."""
 
     def __init__(self, config: IMAPIntakeConfig) -> None:
+        """Keep the disabled configuration for diagnostics."""
         self._config = config
 
     def poll(self) -> list[InboundMailIntakeResult]:
@@ -258,6 +300,7 @@ class _DisabledIMAPIntake:
 
 
 def _validate_imap_gate(config: IMAPIntakeConfig) -> None:
+    """Refuse polling unless role, TLS, polling flag, credentials and readiness all allow it."""
     role = _normalise_role(config.mailbox_role)
     allowed = {_normalise_role(value) for value in config.allowed_roles}
     if role not in allowed:
@@ -272,6 +315,7 @@ def _validate_imap_gate(config: IMAPIntakeConfig) -> None:
 
 
 def _classify_message(message: InboundMailMessage) -> InboundClassification:
+    """Classify a message: attachments first, then bounces, then its role mailbox."""
     if message.attachment_count > 0:
         return "blocked_attachment"
     if _is_bounce(message):
@@ -285,6 +329,7 @@ def _classify_message(message: InboundMailMessage) -> InboundClassification:
 
 
 def _is_bounce(message: InboundMailMessage) -> bool:
+    """Return whether headers or subject mark the message as a delivery report."""
     headers = _normalised_headers(message.headers)
     content_type = headers.get("content-type", "")
     subject = message.subject.lower()
@@ -296,22 +341,43 @@ def _is_bounce(message: InboundMailMessage) -> bool:
     )
 
 
-def _extract_failed_recipient(message: InboundMailMessage) -> str | None:
+def _extract_failed_recipients(message: InboundMailMessage) -> list[str]:
+    """Return the permanently failed recipients of a bounce, in order and without repeats."""
     headers = _normalised_headers(message.headers)
-    header_recipient = headers.get("x-failed-recipients")
-    if header_recipient:
-        return _normalise_email(header_recipient)
-    match = FAILED_RECIPIENT_RE.search(message.text_body)
-    if match is None:
-        return None
-    return _normalise_email(match.group(1))
+    header_recipients = headers.get("x-failed-recipients")
+    if header_recipients:
+        candidates = [_normalise_email(part) for part in header_recipients.split(",")]
+    else:
+        candidates = _dsn_failed_recipients(message.text_body)
+    return list(dict.fromkeys(address for address in candidates if "@" in address))
+
+
+def _dsn_failed_recipients(text_body: str) -> list[str]:
+    """Return recipients of delivery-status blocks that report a permanent failure."""
+    recipients: list[str] = []
+    for block in re.split(r"\r?\n[ \t]*\r?\n", text_body):
+        fields: dict[str, str] = {}
+        for line in block.splitlines():
+            match = _DSN_FIELD_RE.match(line.strip())
+            if match is not None:
+                fields.setdefault(match.group(1).lower(), match.group(2).strip())
+        address = _DSN_ADDRESS_RE.match(
+            fields.get("final-recipient") or fields.get("original-recipient") or ""
+        )
+        permanent = fields.get("action", "").lower() == "failed" or fields.get(
+            "status", ""
+        ).startswith("5.")
+        if address is not None and permanent:
+            recipients.append(_normalise_email(address.group(1)))
+    return recipients
 
 
 def _event_metadata(
     message: InboundMailMessage,
     classification: InboundClassification,
-    failed_recipient: str | None,
+    failed_recipients: Sequence[str],
 ) -> dict[str, object]:
+    """Return the bounded, body-free metadata stored with an event."""
     metadata: dict[str, object] = {
         "source": "imap",
         "provider": "webhouse",
@@ -319,20 +385,27 @@ def _event_metadata(
         "received_at": _normalise_datetime(message.received_at or datetime.now(UTC)).isoformat(),
         "recipient_count": len(message.recipients),
     }
-    if failed_recipient is not None:
-        metadata["failed_recipient_domain"] = _email_domain(failed_recipient)
+    if failed_recipients:
+        metadata["failed_recipient_domain"] = _email_domain(failed_recipients[0])
+        metadata["failed_recipient_count"] = len(failed_recipients)
+        metadata["failed_recipient_domains"] = sorted(
+            {domain for domain in map(_email_domain, failed_recipients) if domain is not None}
+        )
     return metadata
 
 
 def _credentials_available(config: IMAPIntakeConfig) -> bool:
+    """Return whether both credential environment variables are set and non-empty."""
     return bool(os.environ.get(config.username_env)) and bool(os.environ.get(config.password_env))
 
 
 def _real_poll_allowed() -> bool:
+    """Return whether the operator enabled real IMAP polling."""
     return os.environ.get("FLUCTARA_IMAP_ALLOW_REAL_POLL", "").strip().lower() == "true"
 
 
 def _require_readiness_report(config: IMAPIntakeConfig) -> None:
+    """Require a readable readiness report that marks deployment and DNS/TLS as ready."""
     path = config.readiness_report_path
     if path is None:
         configured = os.environ.get("FLUCTARA_MAIL_READINESS_REPORT_PATH")
@@ -347,19 +420,31 @@ def _require_readiness_report(config: IMAPIntakeConfig) -> None:
         raise RuntimeError("mail readiness report does not permit IMAP polling")
 
 
+def _uidvalidity(mailbox: imaplib.IMAP4) -> str:
+    """Return the selected mailbox's UIDVALIDITY, refusing a server that omits it."""
+    _, values = mailbox.response("UIDVALIDITY")
+    value = values[0] if values else None
+    if not isinstance(value, bytes) or not value.strip().isdigit():
+        raise RuntimeError("IMAP server did not report UIDVALIDITY for INBOX")
+    return value.strip().decode("ascii")
+
+
 def _first_message_payload(fetch_data: Sequence[object]) -> bytes | None:
+    """Return the message bytes from an IMAP FETCH response."""
     for item in fetch_data:
         if isinstance(item, tuple) and len(item) >= 2 and isinstance(item[1], bytes):
             return item[1]
     return None
 
 
-def _parse_imap_message(raw: bytes, mailbox_role: str) -> InboundMailMessage:
-    parsed = BytesParser(policy=policy.default).parsebytes(raw)
-    assert isinstance(parsed, EmailMessage)
+def _parse_imap_message(
+    raw: bytes, mailbox_role: str, provider_message_id: str
+) -> InboundMailMessage:
+    """Parse raw RFC 5322 bytes into an inbound message with its IMAP identity."""
+    parsed = BytesParser(EmailMessage, policy=policy.default).parsebytes(raw)
     return InboundMailMessage(
         mailbox_role=mailbox_role,
-        provider_message_id=str(parsed.get("Message-ID") or ""),
+        provider_message_id=provider_message_id,
         sender=str(parsed.get("From") or ""),
         recipients=tuple(_message_recipients(parsed)),
         subject=str(parsed.get("Subject") or ""),
@@ -371,6 +456,7 @@ def _parse_imap_message(raw: bytes, mailbox_role: str) -> InboundMailMessage:
 
 
 def _message_recipients(message: EmailMessage) -> list[str]:
+    """Return the To, Cc and Delivered-To addresses as written."""
     values: list[str] = []
     for key in ("To", "Cc", "Delivered-To"):
         raw = message.get(key)
@@ -380,20 +466,39 @@ def _message_recipients(message: EmailMessage) -> list[str]:
 
 
 def _message_text(message: EmailMessage) -> str:
+    """Return the first plain-text body, followed by any delivery-status report fields.
+
+    A delivery report (RFC 3464) keeps its per-recipient ``Final-Recipient``, ``Action`` and
+    ``Status`` fields in a ``message/delivery-status`` part rather than in the text, so those
+    fields are appended as blank-line separated blocks for bounce parsing.
+    """
     if not message.is_multipart():
-        payload = message.get_payload(decode=True)
-        if isinstance(payload, bytes):
-            return payload.decode(message.get_content_charset() or "utf-8", errors="replace")
-        return str(message.get_payload())
+        return _decoded_text(message)
+    text = ""
+    reports: list[str] = []
     for part in message.walk():
-        if part.get_content_type() == "text/plain" and part.get_filename() is None:
-            payload = part.get_payload(decode=True)
-            if isinstance(payload, bytes):
-                return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
-    return ""
+        content_type = part.get_content_type()
+        if content_type == "message/delivery-status":
+            # The email package parses a delivery-status part into one header block per
+            # message or recipient; each block is a Message of fields.
+            blocks = cast(list[Message], part.get_payload())
+            reports.extend(
+                "\n".join(f"{name}: {value}" for name, value in block.items()) for block in blocks
+            )
+        elif not text and content_type == "text/plain" and part.get_filename() is None:
+            text = _decoded_text(part)
+    return "\n\n".join([text, *reports]) if reports else text
+
+
+def _decoded_text(part: Message) -> str:
+    """Return a non-multipart part's transfer-decoded payload as text in its charset."""
+    # A non-multipart part always decodes to bytes (empty when it has no body).
+    payload = cast(bytes, part.get_payload(decode=True))
+    return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
 
 
 def _attachment_count(message: EmailMessage) -> int:
+    """Count parts that are attachments or carry a file name."""
     count = 0
     for part in message.walk():
         disposition = part.get_content_disposition()
@@ -403,16 +508,19 @@ def _attachment_count(message: EmailMessage) -> int:
 
 
 def _payload_hash(message: InboundMailMessage) -> str:
+    """Hash normalised headers and body."""
     headers = _normalised_headers(message.headers)
     header_payload = "\n".join(f"{key}:{headers[key]}" for key in sorted(headers))
     return _hash_text(f"{header_payload}\n\n{message.text_body}")
 
 
 def _normalised_headers(headers: Mapping[str, str]) -> dict[str, str]:
+    """Return headers with lower-case, stripped names and stripped values."""
     return {str(key).strip().lower(): str(value).strip() for key, value in headers.items()}
 
 
 def _email_domain(email: str) -> str | None:
+    """Return the lower-case domain of an address, or ``None``."""
     parsed = parseaddr(email)[1] or email
     if "@" not in parsed:
         return None
@@ -420,19 +528,23 @@ def _email_domain(email: str) -> str | None:
 
 
 def _normalise_email(email: str) -> str:
+    """Return the bare, lower-case address of an address field."""
     parsed = parseaddr(email)[1] or email
     return parsed.strip().lower()
 
 
 def _normalise_role(role: str) -> str:
+    """Return a stripped, lower-case mailbox role."""
     return role.strip().lower()
 
 
 def _hash_text(value: str) -> str:
+    """Return the SHA-256 hex digest of UTF-8 text."""
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _normalise_datetime(value: datetime) -> datetime:
+    """Return an aware UTC datetime; naive values are taken as UTC."""
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)

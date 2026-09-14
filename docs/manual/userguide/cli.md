@@ -227,7 +227,7 @@ Use `--seed-evidence` only with an internal evidence file captured from a contro
 
 ### ops mail-intake-once
 
-Poll one bounded IMAP role-mailbox batch. The command fails closed unless `FLUCTARA_IMAP_ALLOW_REAL_POLL=true`, TLS is required, the role is allowlisted, role credentials are configured, and the mail-readiness JSON report has `deployment_safe` and `dns_tls_ready` set.
+Poll one bounded IMAP role-mailbox batch. The command fails closed unless `FLUCTARA_IMAP_ALLOW_REAL_POLL=true`, TLS is required, the role is allowlisted, role credentials are configured, and the mail-readiness JSON report has `deployment_safe` and `dns_tls_ready` set. The mailbox is read without changing flags, and each run takes the oldest messages not yet ingested.
 
 ``` bash
 fluctara ops mail-intake-once \

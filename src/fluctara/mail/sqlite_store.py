@@ -56,6 +56,7 @@ class SQLiteMailStore:
     """Persist mail policy and outbox state in a dedicated SQLite database."""
 
     def __init__(self, path: str) -> None:
+        """Open (or create) the mail tables in the SQLite database at ``path``."""
         self._path = path
         self._lock = threading.RLock()
         if path != ":memory:":
@@ -306,8 +307,12 @@ class SQLiteMailStore:
         source: str,
         expires_at: str | None = None,
     ) -> str:
-        """Add or replace a suppression entry for an email and scope."""
+        """Add or replace a suppression entry for an email and scope; return its stored ID.
+
+        Replacing an existing entry keeps that entry's ID, which is the one returned.
+        """
         suppression_id = f"suppression-{uuid.uuid4().hex}"
+        email = _normalise_email(email)
         self._execute(
             """
             INSERT INTO mail_suppressions (
@@ -320,9 +325,12 @@ class SQLiteMailStore:
                 created_at = excluded.created_at,
                 expires_at = excluded.expires_at
             """,
-            (suppression_id, _normalise_email(email), scope, reason, source, _now(), expires_at),
+            (suppression_id, email, scope, reason, source, _now(), expires_at),
         )
-        return suppression_id
+        row = self._fetch_one(
+            "SELECT id FROM mail_suppressions WHERE email = ? AND scope = ?", (email, scope)
+        )
+        return str(row["id"]) if row is not None else suppression_id
 
     def is_suppressed(self, *, email: str, scope: str) -> bool:
         """Return whether an email is currently suppressed for a scope."""
