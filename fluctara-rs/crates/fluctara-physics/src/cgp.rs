@@ -20,8 +20,12 @@ const _ORBITAL_PERIODS: &[(&str, f64)] = &[
     ("saturn", 10759.22),
 ];
 
-/// Convert Julian Day Number to approximate ecliptic longitude (degrees).
-/// Simplified circular orbit model — sufficient for CGP frequency mapping.
+/// Circular-orbit mean longitude (degrees) at Julian day `jd`: heliocentric for the planets,
+/// a low-precision geocentric value for the Sun and a mean longitude for the Moon.
+///
+/// This is not the apparent geocentric position a chart shows, and no Python code calls it;
+/// `fluctara.cosmic.cgp.ecliptic_longitude` uses `fluctara.cosmic.ephemeris` instead. It is kept
+/// because it is part of the exported engine surface.
 pub fn ecliptic_longitude(planet: &str, jd: f64) -> Option<f64> {
     // J2000 epoch offsets (approximate mean longitude at J2000.0)
     let (period, l0) = match planet {
@@ -66,10 +70,15 @@ pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
     if diff > 180.0 { 360.0 - diff } else { diff }
 }
 
-/// Map a planetary frequency to Hz using the Kepler-based octave reduction.
-/// planet_period_days → Hz via f = 1 / (period_seconds) × 2^N to bring into audible range.
+/// Raise `1 / period` by whole octaves into the band [100 Hz, 1000 Hz].
+///
+/// A sidereal year of 365.256 days gives 136.10 Hz. Returns NaN for a period that is not a positive
+/// finite number of days; before 2026-09-14 zero, negative and infinite periods looped forever.
 pub fn planetary_frequency_hz(period_days: f64) -> f64 {
     let period_seconds = period_days * 86400.0;
+    if !(period_seconds.is_finite() && period_seconds > 0.0) {
+        return f64::NAN;
+    }
     let base_freq = 1.0 / period_seconds;
     // Octave shift into audible range (100-1000 Hz)
     let mut freq = base_freq;
@@ -121,6 +130,15 @@ mod tests {
     fn test_planetary_frequency_audible() {
         let freq = planetary_frequency_hz(365.256); // Earth
         assert!((100.0..=1000.0).contains(&freq));
+    }
+
+    #[test]
+    fn test_planetary_frequency_refuses_periods_that_never_settle() {
+        assert!(planetary_frequency_hz(0.0).is_nan());
+        assert!(planetary_frequency_hz(-1.0).is_nan());
+        assert!(planetary_frequency_hz(f64::INFINITY).is_nan());
+        assert!(planetary_frequency_hz(f64::NAN).is_nan());
+        assert!((planetary_frequency_hz(365.256) - 136.10).abs() < 0.01);
     }
 
     #[test]

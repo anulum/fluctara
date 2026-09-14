@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — CGP helpers agree with and without the compiled engine (2026-09-14)
+
+- `planetary_frequency_hz` returned the raw `1 / period` in hertz without the engine and the
+  period transposed by octaves into 100–1000 Hz with it, a factor of 2^32 apart. The Python path is
+  now an exact port (a sidereal year gives 136.10 Hz), invalid periods raise `ValueError`, and the
+  engine returns NaN for them instead of looping forever on zero, negative or infinite periods.
+- `fluctara.cosmic.cgp.ecliptic_longitude` returned `None` without the engine and a circular
+  heliocentric mean longitude with it; it now returns the apparent geocentric longitude every
+  chart uses. The engine's circular model stays exported and is documented as such.
+- The CGP score's dominant element sent Uranus, Neptune, Pluto, the lunar node and Chiron to
+  "fire"; elements now follow each body's modern domicile, and bodies that rule no sign report
+  `unassigned`.
+
 ### Fixed — Charts for polar observers (2026-09-14)
 
 - Within the southern polar circle the Ascendant was 180° wrong, in Python and in the compiled

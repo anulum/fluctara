@@ -7,35 +7,42 @@
 # Fluctara — Cgp
 """CGP — Cosmic Geometry Protocol: scoring, temporal evolution, transit interpretation.
 
-Rust path: angular diff → py_cgp_angular_separation,
-ecliptic longitude → py_cgp_ecliptic_longitude,
-planetary frequency → py_planetary_frequency_hz."""
+Speculative: the score and the protocol each aspect is mapped to are a design carried over from
+the predecessor application, not evidence of any effect. Positions come from
+:mod:`fluctara.cosmic.ephemeris`.
+
+Rust path: angular separation → ``py_cgp_angular_separation``; planetary frequency →
+``py_planetary_frequency_hz`` (the Python fallback is an exact port). The engine also exports
+``py_cgp_ecliptic_longitude``, a circular heliocentric mean-longitude model; nothing calls it,
+and :func:`ecliptic_longitude` no longer uses it because a heliocentric mean longitude is not the
+position a chart shows (see the 2026-09-14 ephemeris correction).
+"""
 
 from __future__ import annotations
 
+import math
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-try:
-    from fluctara_engine import (
-        py_cgp_angular_separation as _rust_angular_sep,
-    )
-    from fluctara_engine import (
-        py_cgp_ecliptic_longitude as _rust_ecl_lon,
-    )
-    from fluctara_engine import (
-        py_planetary_frequency_hz as _rust_freq_hz,
-    )
+from fluctara.cosmic.astrology import RULERSHIPS, SIGN_LIST, Planet, all_positions
+from fluctara.cosmic.ephemeris import BODIES, body_states, engine_function
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
-
-from fluctara.cosmic.astrology import all_positions
+AUDIBLE_FLOOR_HZ = 100.0
+AUDIBLE_CEILING_HZ = 1000.0
+_J2000_JD = 2451545.0
+_J2000 = datetime(2000, 1, 1, 12, tzinfo=UTC)
+_ELEMENTS = ("fire", "earth", "air", "water")
 
 
 @dataclass
 class CGPScore:
+    """Harmony and tension summed over the aspects of a moment, and the body most involved.
+
+    ``dominant_element`` is the element of the dominant body's modern domicile; the lunar node
+    and Chiron rule no sign and report ``unassigned``.
+    """
+
     total: float
     harmony: float
     tension: float
@@ -46,6 +53,8 @@ class CGPScore:
 
 @dataclass
 class TransitInterpretation:
+    """One aspect of the moment and the protocol the CGP design maps it to."""
+
     transit_type: str
     planets: list[str]
     angle: float
@@ -54,16 +63,17 @@ class TransitInterpretation:
     intensity_modifier: float = 1.0
 
 
-# Planet → element mapping
-_PLANET_ELEMENT: dict[str, str] = {
-    "sun": "fire",
-    "moon": "water",
-    "mercury": "air",
-    "venus": "earth",
-    "mars": "fire",
-    "jupiter": "fire",
-    "saturn": "earth",
-}
+def _domicile_element(planet: Planet) -> str:
+    """Element of the first sign ``planet`` rules in the modern scheme, or ``unassigned``."""
+    for sign in SIGN_LIST:
+        if RULERSHIPS[sign] is planet:
+            return _ELEMENTS[SIGN_LIST.index(sign) % 4]
+    return "unassigned"
+
+
+# Body → element: the element of its first modern domicile. The predecessor's table covered the
+# Sun to Saturn with the same values and sent Uranus, Neptune, Pluto, the node and Chiron to "fire".
+_PLANET_ELEMENT: dict[str, str] = {planet.value: _domicile_element(planet) for planet in Planet}
 
 # Aspect angles and their nature (harmony vs tension)
 _ASPECTS: list[tuple[str, float, float, float]] = [
@@ -85,43 +95,72 @@ _TRANSIT_PROTOCOLS: dict[str, str] = {
 
 
 def ecliptic_longitude(planet: str, jd: float) -> float | None:
-    """Single planet ecliptic longitude via Rust CGP path."""
-    if _HAS_RUST:
-        result = _rust_ecl_lon(planet, jd)
-        return float(result) if result is not None else None
-    return None
+    """Apparent geocentric ecliptic longitude of date of ``planet`` at UTC Julian day ``jd``.
+
+    Uses the same ephemeris as every chart, so the value is the one a chart shows. Returns
+    ``None`` for a name that is not a chart body. Until 2026-09-14 this returned ``None`` without
+    the engine and, with it, a circular heliocentric mean longitude.
+    """
+    if planet not in BODIES:
+        return None
+    moment = _J2000 + timedelta(days=jd - _J2000_JD)
+    return body_states([moment]).states[0][planet].longitude
 
 
 def planetary_frequency_hz(period_days: float) -> float:
-    """Orbital period → brainwave-range frequency (Hz). Rust path: py_planetary_frequency_hz."""
-    if _HAS_RUST:
-        return float(_rust_freq_hz(period_days))
-    return 1.0 / (period_days * 86400) if period_days > 0 else 0.0
+    """An orbital period raised by whole octaves into the audible band [100 Hz, 1000 Hz].
+
+    ``1 / period`` is doubled or halved until it lies in the band, so a sidereal year of
+    365.256 days gives 136.10 Hz, the "cosmic octave" convention of Hans Cousto. This is a
+    musical transposition, not a frequency anything emits. Raises ``ValueError`` for a period
+    that is not a positive finite number of days. Until 2026-09-14 the Python fallback returned
+    the untransposed ``1 / period`` in hertz, so the two paths disagreed by a factor of 2^32.
+    """
+    period_seconds = period_days * 86400.0
+    if not (math.isfinite(period_seconds) and period_seconds > 0.0):
+        raise ValueError("period_days must be a positive finite number")
+    rust_frequency: Callable[[float], float] | None = engine_function("py_planetary_frequency_hz")
+    if rust_frequency is not None:
+        return float(rust_frequency(period_days))
+    freq = 1.0 / period_seconds
+    while freq < AUDIBLE_FLOOR_HZ:
+        freq *= 2.0
+    while freq > AUDIBLE_CEILING_HZ:
+        freq /= 2.0
+    return freq
+
+
+def angular_separation(first: float, second: float) -> float:
+    """Smaller angle between two longitudes, 0–180° (the Python form of the engine's rule)."""
+    diff = abs(first - second) % 360
+    return 360 - diff if diff > 180 else diff
+
+
+def _separation() -> Callable[[float, float], float]:
+    """Engine ``py_cgp_angular_separation`` when installed, else :func:`angular_separation`."""
+    rust: Callable[[float, float], float] | None = engine_function("py_cgp_angular_separation")
+    return rust if rust is not None else angular_separation
+
+
+def _longitudes(dt: datetime) -> dict[str, float]:
+    """Longitude of every chart body at ``dt``, keyed by body name."""
+    return {planet.value: position.longitude for planet, position in all_positions(dt).items()}
 
 
 def calculate_cgp(dt: datetime | None = None) -> CGPScore:
+    """CGP score for ``dt`` (default now): weighted aspects summed into harmony and tension."""
     dt = dt or datetime.now(UTC)
-    positions = all_positions(dt)
-
     harmony = 0.0
     tension = 0.0
     planet_scores: dict[str, float] = {}
-
-    planet_lons: dict[str, float] = {}
-    for planet, pos in positions.items():
-        name = planet.value if hasattr(planet, "value") else str(planet)
-        planet_lons[name] = pos.longitude
+    planet_lons = _longitudes(dt)
+    separation = _separation()
 
     for name_a, lon_a in planet_lons.items():
         for name_b, lon_b in planet_lons.items():
             if name_a >= name_b:
                 continue
-            if _HAS_RUST:
-                diff = _rust_angular_sep(lon_a, lon_b)
-            else:
-                diff = abs(lon_a - lon_b) % 360
-                if diff > 180:
-                    diff = 360 - diff
+            diff = separation(lon_a, lon_b)
             for _aspect_name, angle, orb, weight in _ASPECTS:
                 if abs(diff - angle) <= orb:
                     strength = 1.0 - abs(diff - angle) / orb
@@ -134,7 +173,7 @@ def calculate_cgp(dt: datetime | None = None) -> CGPScore:
                     planet_scores[name_b] = planet_scores.get(name_b, 0) + abs(score)
 
     dominant = max(planet_scores, key=lambda k: planet_scores[k]) if planet_scores else "sun"
-    element = _PLANET_ELEMENT.get(dominant, "fire")
+    element = _PLANET_ELEMENT[dominant]
     total = round(harmony - tension * 0.5, 2)
 
     return CGPScore(
@@ -148,8 +187,7 @@ def calculate_cgp(dt: datetime | None = None) -> CGPScore:
 
 
 def calculate_temporal_cgp(start: datetime, hours: int = 24, step_hours: int = 1) -> list[CGPScore]:
-    from datetime import timedelta
-
+    """CGP scores from ``start`` every ``step_hours`` for ``hours`` hours."""
     scores = []
     for h in range(0, hours, step_hours):
         dt = start + timedelta(hours=h)
@@ -158,34 +196,21 @@ def calculate_temporal_cgp(start: datetime, hours: int = 24, step_hours: int = 1
 
 
 def interpret_transits(dt: datetime | None = None) -> list[TransitInterpretation]:
+    """The aspects of ``dt`` (default now), each with the protocol the CGP design maps it to."""
     dt = dt or datetime.now(UTC)
-    positions = all_positions(dt)
-
-    planet_lons: dict[str, float] = {}
-    for planet, pos in positions.items():
-        name = planet.value if hasattr(planet, "value") else str(planet)
-        planet_lons[name] = pos.longitude
+    planet_lons = _longitudes(dt)
+    separation = _separation()
 
     transits = []
-    seen = set()
     for name_a, lon_a in planet_lons.items():
         for name_b, lon_b in planet_lons.items():
             if name_a >= name_b:
                 continue
-            key = (name_a, name_b)
-            if key in seen:
-                continue
-            if _HAS_RUST:
-                diff = _rust_angular_sep(lon_a, lon_b)
-            else:
-                diff = abs(lon_a - lon_b) % 360
-                if diff > 180:
-                    diff = 360 - diff
+            diff = separation(lon_a, lon_b)
             for asp_name, angle, orb, weight in _ASPECTS:
                 if abs(diff - angle) <= orb:
-                    seen.add(key)
                     influence = "harmonious" if weight > 0 else "challenging"
-                    protocol = _TRANSIT_PROTOCOLS.get(asp_name, "instant_calm")
+                    protocol = _TRANSIT_PROTOCOLS[asp_name]
                     intensity = 1.0 + (0.2 if weight > 0 else -0.1)
                     transits.append(
                         TransitInterpretation(

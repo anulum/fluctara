@@ -204,6 +204,18 @@ the computed-ephemeris layer lists the two sources above. It used to appear as
 an unconfigured, blocked provider. It has no static records, because positions
 are computed per request and each response carries its own record.
 
+CGP score helpers
+-----------------
+
+``GET /api/v1/cgp/score``, ``/temporal`` and ``/transits`` read the same
+positions. The score, its harmony and tension weights and the protocol mapped
+to each aspect are speculative design carried over from the predecessor
+application. ``dominant_element`` is the element of the dominant body's modern
+domicile (``unassigned`` for the lunar node and Chiron).
+``fluctara.cosmic.cgp.planetary_frequency_hz`` transposes ``1 / period`` by
+whole octaves into 100–1000 Hz (a sidereal year gives 136.10 Hz), the same with
+and without the compiled engine.
+
 Operating the JPL file
 ----------------------
 
