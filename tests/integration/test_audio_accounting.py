@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing
 from fluctara.api.v1.audio import NoiseRequest
+from fluctara.audio.synthesizer import _HAS_RUST
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
@@ -469,6 +470,8 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
     assert calls == 0
+    if endpoint != "multichannel" and not _HAS_RUST:
+        pytest.skip("the refusal ran; rendering this package needs fluctara_engine")
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "100000000")
     with TestClient(create_app()) as restarted:
         restarted.headers.update(client.headers)
