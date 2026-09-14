@@ -85,7 +85,7 @@ The final audio output combines multiple layers:
 3.  **Spatial processing** (HRTF convolution)
 4.  **Ramp envelope** (fade-in at session start, fade-out at end)
 
-All mixing is done in floating-point PCM, normalised to \[-1, 1\], and exported as WAV (44.1 kHz, 16-bit or 32-bit float).
+All mixing is done in floating-point PCM, normalised to \[-1, 1\], and exported as stereo WAV at 8–192 kHz in 16-bit or 24-bit PCM or 32-bit float. The `/api/v1/audio` generators render and encode one block of 65 536 frames at a time, so their memory does not grow with the duration; a render whose data would exceed the 4 GiB size field of a WAV file is refused before admission.
 
 ## Cymatics Visualisation
 
@@ -120,15 +120,16 @@ Frequency ratios produce characteristic loop patterns (1:1 = circle, 1:2 = figur
 | POST   | `/api/v1/audio/binaural`   | Generate binaural beat audio                     |
 | POST   | `/api/v1/audio/isochronic` | Generate isochronic tone audio                   |
 | POST   | `/api/v1/audio/noise`      | Generate noise audio                             |
-| POST   | `/api/v1/audio/mix`        | Generate mixed audio (carrier + noise + spatial) |
+| POST   | `/api/v1/audio/mix`        | Sum up to 32 binaural and isochronic carriers    |
 
 ## Source Files
 
 | Component                    | Location                                              |
 |------------------------------|-------------------------------------------------------|
 | Binaural generator (Rust)    | `fluctara-rs/crates/fluctara-audio/src/binaural.rs`   |
-| Isochronic generator (Rust)  | `fluctara-rs/crates/fluctura-audio/src/isochronic.rs` |
+| Isochronic generator (Rust)  | `fluctara-rs/crates/fluctara-audio/src/isochronic.rs` |
 | Spatial processing (Rust)    | `fluctara-rs/crates/fluctara-audio/src/spatial.rs`    |
 | Audio engine (Python facade) | `src/fluctara/audio/synthesizer.py`                   |
 | Cymatics engine              | `src/fluctara/cymatics/generator.py`                  |
 | Audio API routes             | `src/fluctara/api/v1/audio.py`                        |
+| Block-by-block route renders | `src/fluctara/audio/generator_streams.py`             |

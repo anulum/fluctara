@@ -30,13 +30,11 @@ from pathlib import Path
 from typing import Any, cast
 
 import httpx
-import numpy as np
 import pytest
 import uvicorn
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import Response
 from fastapi.testclient import TestClient
-from numpy.typing import NDArray
 
 from fluctara.api.v1 import billing
 from fluctara.api.v1.audio import NoiseRequest
@@ -46,7 +44,8 @@ from fluctara.api.v1.audio_render_queue import (
     estimated_output_bytes,
     register_render_route,
 )
-from fluctara.audio.synthesizer import AudioSynthesizer, NoiseParams
+from fluctara.audio import generator_streams
+from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
 from fluctara.billing.resource_queue import ResourceQueue, request_digest
 from fluctara.billing.resource_workers import resource_worker_guard
@@ -60,7 +59,7 @@ BODY = {"duration_s": 0.2, "sample_rate": 8000}
 
 
 class NoiseGate:
-    """Count and optionally hold entry into the unmodified native noise generator."""
+    """Count and optionally hold entry into the unmodified noise render."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Install the observation wrapper around the real implementation."""
@@ -68,18 +67,16 @@ class NoiseGate:
         self.open.set()
         self.entered = threading.Event()
         self.calls = 0
-        original = AudioSynthesizer.noise
+        original = generator_streams.noise_stream
 
-        def observed(
-            engine: AudioSynthesizer, params: NoiseParams, duration_s: float
-        ) -> NDArray[np.float32]:
-            """Record entry, wait at the gate, then run native synthesis."""
+        def observed(**arguments: Any) -> PcmWavStream:
+            """Record entry, wait at the gate, then run the real render."""
             self.calls += 1
             self.entered.set()
             assert self.open.wait(60), "render gate was never opened"
-            return original(engine, params, duration_s)
+            return original(**arguments)
 
-        monkeypatch.setattr(AudioSynthesizer, "noise", observed)
+        monkeypatch.setattr(generator_streams, "noise_stream", observed)
 
 
 def _token(owner: str = "audio-owner") -> str:
@@ -322,13 +319,13 @@ def test_killed_server_process_leaves_running_work_for_explicit_recovery(
             """
 import json, sys, time
 from fastapi.testclient import TestClient
-from fluctara.audio.synthesizer import AudioSynthesizer
+from fluctara.audio import generator_streams
 from fluctara.platform.auth import create_token
 from fluctara.server import create_app
-def held(engine, params, duration_s):
+def held(**arguments):
     print('rendering', flush=True)
     time.sleep(120)
-AudioSynthesizer.noise = held
+generator_streams.noise_stream = held
 with TestClient(create_app()) as app:
     app.headers['Authorization'] = 'Bearer ' + create_token('audio-owner', sys.argv[1])
     body = json.loads(sys.argv[2])
@@ -611,7 +608,7 @@ def test_every_generator_route_renders_from_its_template_and_bad_routes_refuse(
         }
         rendered = render_factory(results)(operation, document)()
         assert rendered[1] == "audio/wav"
-        assert isinstance(rendered[0], bytes) and rendered[0].startswith(b"RIFF")
+        assert b"".join(cast(Iterator[bytes], rendered[0])).startswith(b"RIFF")
         for path in posts:
             with pytest.raises(Exception) as refused:
                 render_factory(results)(

@@ -17,6 +17,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
+from typing import Any
 
 import httpx
 import pytest
@@ -383,23 +384,20 @@ def test_impossible_pcm_storage_is_refused_before_native_computation(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Skip impossible native work but preserve deliberate retry after operator capacity changes."""
-    import numpy as np
-    from numpy.typing import NDArray
 
-    from fluctara.audio.synthesizer import AudioSynthesizer, NoiseParams
+    from fluctara.audio import generator_streams
+    from fluctara.audio.pcm_stream import PcmWavStream
 
     calls = 0
-    original = AudioSynthesizer.noise
+    original = generator_streams.noise_stream
 
-    def observed_noise(
-        engine: AudioSynthesizer, params: NoiseParams, duration_s: float
-    ) -> NDArray[np.float32]:
-        """Observe dispatch while retaining the actual native noise implementation."""
+    def observed_noise(**arguments: Any) -> PcmWavStream:
+        """Observe dispatch while retaining the actual noise render."""
         nonlocal calls
         calls += 1
-        return original(engine, params, duration_s)
+        return original(**arguments)
 
-    monkeypatch.setattr(AudioSynthesizer, "noise", observed_noise)
+    monkeypatch.setattr(generator_streams, "noise_stream", observed_noise)
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1000")
     body = {"duration_s": 0.1, "sample_rate": 8000}
     failed = client.post("/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "too-large"})
@@ -448,10 +446,12 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
     """Reject impossible ZIPs before synthesis, then exercise actual output after restart."""
     import zipfile
 
+    from fluctara.audio import generator_streams
     from fluctara.audio.synthesizer import AudioSynthesizer
 
     calls = 0
     original_init = AudioSynthesizer.__init__
+    original_archive = generator_streams.multichannel_archive
 
     def observed_init(engine: AudioSynthesizer, sample_rate: int = 44100) -> None:
         """Count real engine construction without substituting its native implementation."""
@@ -459,7 +459,14 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
         calls += 1
         original_init(engine, sample_rate)
 
+    def observed_archive(*arguments: Any, **options: Any) -> Any:
+        """Count the stem archive render, which builds no synthesizer."""
+        nonlocal calls
+        calls += 1
+        return original_archive(*arguments, **options)
+
     monkeypatch.setattr(AudioSynthesizer, "__init__", observed_init)
+    monkeypatch.setattr(generator_streams, "multichannel_archive", observed_archive)
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1")
     response = client.post(
         "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-too-large"}

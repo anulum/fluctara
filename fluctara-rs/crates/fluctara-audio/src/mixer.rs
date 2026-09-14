@@ -275,7 +275,32 @@ impl MultiCarrierMixer {
         outputs
     }
 
+    /// Generate the mixed stereo output of `num_samples` samples as (left, right).
     pub fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
+        self.generate_range(num_samples, 0, num_samples)
+    }
+
+    /// Samples `start..start + num_samples` of the mix of `frames` samples.
+    ///
+    /// The samples equal those of `generate(frames)`: every carrier's phase and pulse
+    /// clock start advanced by `start` steps, and the fades are placed within `frames`,
+    /// so consecutive ranges join into the whole mix.
+    ///
+    /// # Panics
+    ///
+    /// When `start + num_samples` exceeds `frames`.
+    pub fn generate_range(
+        &self,
+        frames: usize,
+        start: usize,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        assert!(
+            start
+                .checked_add(num_samples)
+                .is_some_and(|end| end <= frames),
+            "sample range must lie within frames"
+        );
         if self.config.carriers.is_empty() {
             return (vec![0.0f32; num_samples], vec![0.0f32; num_samples]);
         }
@@ -296,6 +321,8 @@ impl MultiCarrierMixer {
         };
         let sr = self.config.sample_rate as f64;
         let scale = 4294967296.0;
+        // A 32-bit phase after `start` steps of `d`, wrapping as the running sum does.
+        let advanced = |d: u32| (start as u64).wrapping_mul(d as u64) as u32;
 
         enum InternalCarrier {
             Binaural {
@@ -334,8 +361,8 @@ impl MultiCarrierMixer {
                         InternalCarrier::Binaural {
                             d_l,
                             d_r,
-                            p_l: p,
-                            p_r: p,
+                            p_l: p.wrapping_add(advanced(d_l)),
+                            p_r: p.wrapping_add(advanced(d_r)),
                             amp,
                         }
                     }
@@ -348,10 +375,10 @@ impl MultiCarrierMixer {
                         let edge_phase = (cfg.edge_samples as f64 / sr * scale) as u32;
                         InternalCarrier::Isochronic {
                             d,
-                            p,
+                            p: p.wrapping_add(advanced(d)),
                             amp,
                             pulse_d,
-                            pulse_p: 0,
+                            pulse_p: advanced(pulse_d),
                             on_phase,
                             edge_phase,
                         }
@@ -500,28 +527,36 @@ impl MultiCarrierMixer {
             left[j] = l_acc;
             right[j] = r_acc;
         }
-        self.apply_ramp(&mut left, &mut right);
+        self.apply_ramp(frames, start, &mut left, &mut right);
         (left, right)
     }
-    /// Apply raised-cosine ramp at start and end of buffers.
-    fn apply_ramp(&self, left: &mut [f32], right: &mut [f32]) {
+
+    /// Apply the raised-cosine fades at both ends of a `frames`-sample mix to the samples
+    /// from `start` held in `left` and `right`.
+    fn apply_ramp(&self, frames: usize, start: usize, left: &mut [f32], right: &mut [f32]) {
         let ramp_samples = (self.config.ramp_seconds * self.config.sample_rate as f64) as usize;
-        let ramp_samples = ramp_samples.min(left.len() / 2);
+        let ramp_samples = ramp_samples.min(frames / 2);
         if ramp_samples == 0 {
             return;
         }
-        let n = left.len();
         let pi = std::f64::consts::PI;
         let inv_ramp = 1.0 / ramp_samples as f64;
-        for i in 0..ramp_samples {
-            let theta = pi * i as f64 * inv_ramp;
+        for (offset, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
+            let i = start + offset;
+            // The fades cover at most half the mix each, so they never overlap.
+            let from_edge = if i < ramp_samples {
+                i
+            } else if i >= frames - ramp_samples {
+                frames - 1 - i
+            } else {
+                continue;
+            };
+            let theta = pi * from_edge as f64 * inv_ramp;
             // fast_sin expects raw radians
             let env = 0.5 * (1.0 - crate::fast_sin(theta + std::f64::consts::FRAC_PI_2) as f64);
             let env_f32 = env as f32;
-            left[i] *= env_f32;
-            right[i] *= env_f32;
-            left[n - 1 - i] *= env_f32;
-            right[n - 1 - i] *= env_f32;
+            *l *= env_f32;
+            *r *= env_f32;
         }
     }
 }
@@ -744,6 +779,36 @@ mod tests {
         assert_eq!(r.len(), 1003);
         assert!(l.iter().all(|s| s.is_finite()));
         assert!(r.iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn ranges_join_into_the_whole_mix() {
+        let mut isochronic = CarrierConfig::isochronic(330.0, 11.0, 0.35);
+        isochronic.edge_samples = 90;
+        isochronic.duty_cycle = 0.4;
+        let mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![CarrierConfig::binaural(210.0, 7.5, 0.45), isochronic],
+            ramp_seconds: 0.2,
+            ..MixerConfig::default()
+        });
+        let frames = 20_011;
+        let (left, right) = mixer.generate(frames);
+        let mut joined = (Vec::new(), Vec::new());
+        for (start, stop) in [(0, 7), (7, 9_000), (9_000, frames)] {
+            let (l, r) = mixer.generate_range(frames, start, stop - start);
+            joined.0.extend(l);
+            joined.1.extend(r);
+        }
+        assert_eq!(joined.0, left);
+        assert_eq!(joined.1, right);
+        assert!(mixer.generate_range(frames, frames, 0).0.is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "sample range must lie within frames")]
+    fn range_beyond_the_mix_is_refused() {
+        let mixer = MultiCarrierMixer::new(test_config());
+        let _ = mixer.generate_range(100, 90, 11);
     }
 
     #[test]

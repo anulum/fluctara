@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Audio generators render in bounded memory (2026-09-14)
+
+- `/api/v1/audio/binaural`, `/monaural`, `/isochronic`, `/noise`, `/chaos`, `/binaural/chaos`,
+  `/isochronic/chaos`, `/mix` and `/multichannel` built each file as whole arrays and encoded it in
+  memory, up to about 21 times the file: 1.13 GB for five minutes of a binaural beat and 3.5 GB for
+  30 seconds of 32-carrier stems, so an admitted hour-long render could exhaust the host. They now
+  render, encode and seal one block of 65 536 frames at a time with the same bytes as before;
+  measured extra memory is 8–17 MB for every shape up to an hour at 44.1 kHz, a 4.29 GB WAV and
+  a 3.39 GB stem archive. Each response declares its exact size. Each render checks its signal
+  in a first pass before writing, so it takes about twice the computation of one pass.
+- The compiled engine gains block primitives that continue one render across calls: the mixer's
+  `generate_range`, the chaos integrator's `raw_modulation` and the chaos-modulated generators'
+  `generate_chaos_modulated_from`.
+- `/chaos` wrote a file of undefined samples when the attractor diverged at the requested step
+  (`chen` at `dt` 0.1, `lorenz` at 1.0); it now refuses with 422, as do all three chaos routes for
+  an unknown attractor, which was an unhandled 500. The unit is released.
+- A render whose data exceeds the 4 GiB size field of a WAV file (an hour at 192 kHz in 32-bit
+  float) is refused with 422 before admission instead of failing after rendering.
+- The `/multichannel` archive has fixed timestamps, so the same request gives the same file.
+
 ### Fixed — Galactic coordinates and one set of star positions (2026-09-14)
 
 - `equatorial_to_galactic` left the galactic longitude of the celestial pole and its sign out of

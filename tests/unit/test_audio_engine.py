@@ -478,6 +478,21 @@ class TestPythonHelpers:
         assert out.dtype == np.float32
         assert np.max(np.abs(out)) <= 0.6 + 1e-6
 
+    @pytest.mark.parametrize("edge_samples", [0, 40])
+    def test_python_isochronic_ranges_join_into_the_whole_render(self, edge_samples: int) -> None:
+        """Consecutive ranges, hard-edged or smoothed, are exactly the whole render's samples."""
+        from fluctara.audio.synthesizer import python_isochronic_range
+
+        params = IsochronicParams(
+            carrier_hz=400.0, pulse_hz=7.0, amplitude=0.6, edge_samples=edge_samples
+        )
+        whole = _python_isochronic(params, 9000, 8000)
+        pieces = [python_isochronic_range(params, a, b, 8000) for a, b in ((0, 4321), (4321, 9000))]
+        assert np.array_equal(np.concatenate(pieces), whole)
+        assert python_isochronic_range(
+            IsochronicParams(pulse_hz=7.0, duty_cycle=0.0), 100, 350, 8000
+        ).shape == (250,)
+
     @pytest.mark.parametrize("color", ["white", "pink", "brown", "blue", "violet"])
     def test_python_noise_colours(self, color: Any) -> None:
         """Every colour renders at the requested length and level."""

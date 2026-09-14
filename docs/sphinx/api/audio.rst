@@ -52,31 +52,51 @@ Endpoints
    * - POST
      - ``/binaural``
      - ``BinauralRequest``
-     - Generate a binaural beat audio file. Returns WAV data
-       (44.1 kHz stereo). Left channel at carrier frequency, right
-       channel at carrier + beat frequency.
+     - Stereo WAV of a binaural beat at ``sample_rate`` and ``bit_depth``:
+       the left channel at the carrier, the right at carrier + beat.
+   * - POST
+     - ``/monaural``
+     - ``MonauralRequest``
+     - WAV of both carriers summed into each channel, scaled so the whole
+       render peaks at ``amplitude``.
    * - POST
      - ``/isochronic``
      - ``IsochronicRequest``
-     - Generate an isochronic tone with pulsed amplitude modulation.
-       Mono output with raised-cosine edge smoothing.
+     - WAV of a carrier pulsed at ``pulse_hz`` with raised-cosine edges, the
+       same in both channels.
    * - POST
      - ``/noise``
      - ``NoiseRequest``
-     - Generate a noise audio file. Supports white, pink, brown, blue,
-       and violet spectra.
+     - WAV of seeded white, pink, brown, blue or violet noise, the same in
+       both channels.
+   * - POST
+     - ``/chaos``
+     - ``ChaosRequest``
+     - WAV of an attractor's modulation, normalised to ±1 over the whole
+       render, in both channels. An unknown attractor, or a ``dt`` at which
+       it diverges, is refused with 422.
+   * - POST
+     - ``/binaural/chaos``
+     - ``BinauralChaosRequest``
+     - A binaural beat whose level follows ``amplitude × max(0, 1 +
+       chaos_intensity × value / 20)``, where ``value`` is the projection
+       ``0.5x + 0.3y + 0.2z`` of the ``chaos_type`` attractor at step 0.01.
+   * - POST
+     - ``/isochronic/chaos``
+     - ``IsochronicChaosRequest``
+     - An isochronic tone whose level follows the same chaos law.
    * - POST
      - ``/mix``
      - ``MixRequest``
-     - Sum binaural and isochronic carriers into one stereo WAV with
-       equal-loudness balance, golden-angle phases and a raised-cosine fade
-       (see MixRequest below).
+     - Sum binaural and isochronic carriers into one stereo WAV with equal-
+       loudness balance, golden-angle phases and a raised-cosine fade (see
+       MixRequest below).
    * - POST
      - ``/multichannel``
      - ``MixRequest``
-     - Return a ZIP with one WAV per carrier channel: ``ch_i_L.wav`` and
-       ``ch_i_R.wav`` for a binaural carrier, ``ch_i.wav`` for an isochronic
-       carrier, in carrier order.
+     - Return a stored ZIP with one stereo WAV per carrier channel:
+       ``ch_i_L.wav`` and ``ch_i_R.wav`` for a binaural carrier, ``ch_i.wav``
+       for an isochronic carrier, in carrier order and with fixed timestamps.
    * - POST
      - ``/environmental-mix``
      - ``EnvironmentalMixRequest``
@@ -98,6 +118,48 @@ Endpoints
      - Export deterministic mono PCM16, PCM24, and float32 WAV files plus a
        hash-bound source passport. Structural, provenance, quality, lifecycle,
        allocation, or carrier-receipt failure returns no package.
+
+Rendering in bounded memory
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``/binaural``, ``/monaural``, ``/isochronic``, ``/noise``, ``/chaos``,
+``/binaural/chaos``, ``/isochronic/chaos``, ``/mix`` and ``/multichannel``
+render and encode one block of 65 536 frames at a time, and the render worker
+seals each block as it is written, so a render's memory does not grow with its
+duration. Every response declares its exact ``Content-Length``, which is also
+the size checked against the storage budget before rendering. The bytes are
+those of the earlier whole-file renders: tests compare every generator, bit
+depth and noise colour across a block boundary on both backends. The archive
+of ``/multichannel`` now has fixed timestamps, so a request always gives the
+same file; it is 16 bytes per stem larger than before, for the data descriptor
+of each stored entry.
+
+Each render reads its signal once to check it before any byte is written —
+every sample finite and exactly the declared number of frames — and once to
+encode it; ``/chaos`` first reads its attractor once more to normalise the
+whole trajectory. A render therefore takes about twice the computation of a
+single pass. An unknown attractor, and a ``dt`` at which the attractor leaves
+the finite numbers (for example ``chen`` at 0.1 or ``lorenz`` at 1.0), is
+refused with 422 and releases the unit; before, the first was an unhandled 500
+and the second wrote a file of undefined samples. A render whose data would
+not fit the 4 GiB size field of a WAV file — for example an hour at 192 kHz in
+32-bit float; the longest at that format is 2 796 s — is refused with 422
+before admission, where it previously failed only after rendering.
+
+Measured on 2026-09-14 in fresh processes with the compiled engine (12-core
+workstation under a load average of 13–21), extra peak resident memory beyond
+the imported application was 8–17 MB for every shape, among them 3 600 s at
+44.1 kHz for each generator, ``/mix`` with 32 carriers for 3 600 s,
+``/multichannel`` with 32 binaural carriers for 300 s (a 3.39 GB archive) and
+single files of 4.15 GB (3 600 s at 192 kHz, 24-bit) and 4.29 GB (2 796 s at
+192 kHz, 32-bit). The whole-file renders had needed about 21 times a stereo
+file (1.13 GB for 300 s of ``/binaural``) and 3.5 GB for 30 s of that
+``/multichannel`` request. Elapsed times on the loaded host were 14 s for 3
+600 s of ``/binaural``, 43–53 s for the chaos generators and 127 s for the
+32-carrier mix. ``/environmental-mix`` and ``/soundscape-library/build`` still
+render in memory within their sample budgets; at their largest admitted size
+they took 253 MB and 170 MB. The ``/generative`` model returns one block,
+which the route writes in memory.
 
 Queued compatibility renders
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

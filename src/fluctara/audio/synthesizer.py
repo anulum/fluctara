@@ -206,16 +206,34 @@ def _normalize_to_amplitude(
     return (samples * (amp / peak)).astype(np.float32)
 
 
+def engine_class(name: str) -> Any | None:
+    """Return the compiled engine's class ``name``, or ``None`` when the engine is absent.
+
+    Resolved when called, so a caller follows :data:`_HAS_RUST` as it is at that moment.
+    """
+    return globals()[name] if _HAS_RUST else None
+
+
 def _python_isochronic(
     params: IsochronicParams, n_samples: int, sample_rate: int
 ) -> npt.NDArray[np.float32]:
+    return python_isochronic_range(params, 0, n_samples, sample_rate)
+
+
+def python_isochronic_range(
+    params: IsochronicParams, start: int, stop: int, sample_rate: int
+) -> npt.NDArray[np.float32]:
+    """Return samples ``start`` to ``stop`` of the NumPy sine-and-pulse isochronic tone.
+
+    Each sample depends only on its index, so consecutive ranges join into the whole render.
+    """
     if params.pulse_hz <= 0.0:
         raise ValueError(f"pulse_hz must be positive, got {params.pulse_hz}")
-    t = np.arange(n_samples, dtype=np.float64) / float(sample_rate)
+    t = np.arange(start, stop, dtype=np.float64) / float(sample_rate)
     carrier = np.sin(2.0 * np.pi * params.carrier_hz * t)
     duty = float(np.clip(params.duty_cycle, 0.0, 1.0))
     if duty <= 0.0:
-        return np.zeros(n_samples, dtype=np.float32)
+        return np.zeros(stop - start, dtype=np.float32)
 
     pulse_period = 1.0 / float(params.pulse_hz)
     on_time = pulse_period * duty

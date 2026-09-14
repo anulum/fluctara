@@ -7,8 +7,9 @@
 # Fluctara — Audio
 """FastAPI routes for audio generation and governed asset packages.
 
-Direct generators return WAV. Environmental and library builds return
-deterministic ZIP archives with hash-bound evidence.
+Direct generators return WAV, and the multichannel generator a stored ZIP of WAV stems;
+all of them except the generative model are rendered block by block in bounded memory.
+Environmental and library builds return deterministic ZIP archives with hash-bound evidence.
 """
 
 from __future__ import annotations
@@ -24,12 +25,24 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
+from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.audio_resources import router as resource_router
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.audio.block_render import frame_count
+from fluctara.audio.pcm_stream import PcmWavStream, fits_wav, wav_content_length
 
 router = APIRouter(prefix="/api/v1/audio", tags=["audio"], route_class=AudioResourceRoute)
 router.include_router(resource_router)
 UserId = Annotated[str, Depends(get_current_user_id)]
+
+
+def _refuse_oversized_wav(duration_s: float, sample_rate: int, bit_depth: int) -> None:
+    """Refuse a stereo render whose data the 4 GiB RIFF size field cannot describe."""
+    if not fits_wav(frame_count(duration_s, sample_rate), 2, bit_depth):
+        raise ValueError(
+            f"{duration_s:g} s at {sample_rate} Hz and {bit_depth} bits exceeds the 4 GiB "
+            "size limit of a WAV file"
+        )
 
 
 class BinauralRequest(BaseModel):
@@ -44,6 +57,12 @@ class BinauralRequest(BaseModel):
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
+    @model_validator(mode="after")
+    def wav_fits(self) -> BinauralRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
+
 
 class MonauralRequest(BaseModel):
     """Carrier, beat, level, phase offset and output format of a monaural beat."""
@@ -56,6 +75,12 @@ class MonauralRequest(BaseModel):
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
+
+    @model_validator(mode="after")
+    def wav_fits(self) -> MonauralRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
 
 
 class IsochronicRequest(BaseModel):
@@ -70,6 +95,12 @@ class IsochronicRequest(BaseModel):
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
+    @model_validator(mode="after")
+    def wav_fits(self) -> IsochronicRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
+
 
 class NoiseRequest(BaseModel):
     """Colour, level, seed and output format of a noise bed."""
@@ -81,6 +112,12 @@ class NoiseRequest(BaseModel):
     bit_depth: Literal[16, 24, 32] = 16
     seed: int = Field(42, ge=0)
 
+    @model_validator(mode="after")
+    def wav_fits(self) -> NoiseRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
+
 
 class ChaosRequest(BaseModel):
     """Attractor, integration step, optional start state and output format of a chaos modulation."""
@@ -91,6 +128,12 @@ class ChaosRequest(BaseModel):
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
+
+    @model_validator(mode="after")
+    def wav_fits(self) -> ChaosRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
 
 
 class BinauralChaosRequest(BaseModel):
@@ -107,6 +150,12 @@ class BinauralChaosRequest(BaseModel):
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
+    @model_validator(mode="after")
+    def wav_fits(self) -> BinauralChaosRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
+
 
 class GenerativeRequest(BaseModel):
     """Conditioning inputs and output format of a render by the server-configured model."""
@@ -122,6 +171,12 @@ class GenerativeRequest(BaseModel):
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
+    @model_validator(mode="after")
+    def wav_fits(self) -> GenerativeRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
+
 
 class IsochronicChaosRequest(BaseModel):
     """An isochronic tone with the attractor and depth of its chaotic level modulation."""
@@ -136,6 +191,12 @@ class IsochronicChaosRequest(BaseModel):
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
+
+    @model_validator(mode="after")
+    def wav_fits(self) -> IsochronicChaosRequest:
+        """Refuse a render longer than a WAV file can hold."""
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
+        return self
 
 
 #: Most carriers one mix or multichannel render may combine (owner decision 2026-09-14).
@@ -189,7 +250,7 @@ class MixRequest(BaseModel):
 
     @model_validator(mode="after")
     def carriers_below_nyquist(self) -> MixRequest:
-        """Refuse a carrier whose highest tone would alias at the requested sample rate."""
+        """Refuse an aliasing carrier, and a render longer than one WAV stem can hold."""
         nyquist = self.sample_rate / 2
         for index, carrier in enumerate(self.carriers):
             highest = carrier.carrier_hz + (
@@ -200,6 +261,7 @@ class MixRequest(BaseModel):
                     f"carrier {index} reaches {highest:g} Hz, at or above the Nyquist "
                     f"frequency {nyquist:g} Hz of the sample rate"
                 )
+        _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
     def carrier_dicts(self) -> list[dict[str, Any]]:
@@ -311,11 +373,50 @@ def _lazy_engine(sample_rate: int) -> Any:
 
 
 def _rust_unavailable(exc: RuntimeError) -> HTTPException:
+    """Report an engine that cannot serve the request as 503."""
     return HTTPException(status_code=503, detail=str(exc))
 
 
-def _wav_response(wav_bytes: bytes) -> Response:
-    return Response(content=wav_bytes, media_type="audio/wav")
+WavRequest = (
+    BinauralRequest
+    | MonauralRequest
+    | IsochronicRequest
+    | NoiseRequest
+    | ChaosRequest
+    | BinauralChaosRequest
+    | IsochronicChaosRequest
+    | MixRequest
+)
+
+
+def _wav_bytes(req: WavRequest) -> int:
+    """Return the exact size of a generator's stereo WAV."""
+    return wav_content_length(frame_count(req.duration_s, req.sample_rate), 2, req.bit_depth)
+
+
+def _multichannel_bytes(req: MixRequest) -> int:
+    """Return the exact size of the multichannel stem archive."""
+    from fluctara.audio.generator_streams import multichannel_archive_bytes
+    from fluctara.audio.lut_mixer import mixer_carriers
+
+    return multichannel_archive_bytes(
+        mixer_carriers(req.carrier_dicts()),
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+    )
+
+
+def _wav_stream(stream: PcmWavStream) -> RenderedStreamResponse:
+    """Return a measured WAV that a render worker seals block by block."""
+    return RenderedStreamResponse(
+        stream.iter_bytes(), media_type="audio/wav", content_length=stream.content_length
+    )
+
+
+def _refused(exc: ValueError) -> HTTPException:
+    """Report parameters the generator cannot render, such as an unknown attractor, as 422."""
+    return HTTPException(status_code=422, detail=str(exc))
 
 
 @router.get("/generators")
@@ -338,94 +439,113 @@ def list_generator_schemas(user_id: UserId) -> dict[str, Any]:
 
 
 @router.post("/binaural", summary="Generate a binaural beat")
-async def generate_binaural(req: BinauralRequest) -> Response:
+@estimated_output_bytes(_wav_bytes)
+async def generate_binaural(req: BinauralRequest) -> RenderedStreamResponse:
     """Render a binaural beat as a stereo WAV.
 
     Each ear gets a pure carrier, the right one ``beat_hz`` higher, so the beat is
     perceived in the brainstem (needs headphones).
     """
-    from fluctara.audio.synthesizer import BinauralParams, stereo_to_wav_bytes
+    from fluctara.audio.generator_streams import binaural_stream
 
-    engine = _lazy_engine(req.sample_rate)
-    params = BinauralParams(
-        carrier_hz=req.carrier_hz,
-        beat_hz=req.beat_hz,
-        amplitude=req.amplitude,
-        phase_offset=req.phase_offset,
+    return _wav_stream(
+        binaural_stream(
+            carrier_hz=req.carrier_hz,
+            beat_hz=req.beat_hz,
+            amplitude=req.amplitude,
+            phase_offset=req.phase_offset,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
     )
-    left, right = engine.binaural(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
 
 @router.post("/monaural", summary="Generate a monaural beat")
-async def generate_monaural(req: MonauralRequest) -> Response:
+@estimated_output_bytes(_wav_bytes)
+async def generate_monaural(req: MonauralRequest) -> RenderedStreamResponse:
     """Render a monaural beat as a WAV.
 
     Both carriers are summed into one channel, so the beat envelope is physically
     present and audible without headphones.
     """
-    from fluctara.audio.synthesizer import MonauralParams, stereo_to_wav_bytes
+    from fluctara.audio.generator_streams import monaural_stream
 
-    engine = _lazy_engine(req.sample_rate)
-    params = MonauralParams(
-        carrier_hz=req.carrier_hz,
-        beat_hz=req.beat_hz,
-        amplitude=req.amplitude,
-        phase_offset=req.phase_offset,
+    return _wav_stream(
+        monaural_stream(
+            carrier_hz=req.carrier_hz,
+            beat_hz=req.beat_hz,
+            amplitude=req.amplitude,
+            phase_offset=req.phase_offset,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
     )
-    mono = engine.monaural(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
 @router.post("/isochronic", summary="Generate an isochronic tone")
-async def generate_isochronic(req: IsochronicRequest) -> Response:
+@estimated_output_bytes(_wav_bytes)
+async def generate_isochronic(req: IsochronicRequest) -> RenderedStreamResponse:
     """Render an isochronic tone as a WAV.
 
     A single carrier is pulsed on and off at ``pulse_hz`` with raised-cosine edges
     (no headphones required).
     """
-    from fluctara.audio.synthesizer import IsochronicParams, stereo_to_wav_bytes
+    from fluctara.audio.generator_streams import isochronic_stream
 
-    engine = _lazy_engine(req.sample_rate)
-    params = IsochronicParams(
-        carrier_hz=req.carrier_hz,
-        pulse_hz=req.pulse_hz,
-        amplitude=req.amplitude,
-        duty_cycle=req.duty_cycle,
-        edge_samples=req.edge_samples,
+    return _wav_stream(
+        isochronic_stream(
+            carrier_hz=req.carrier_hz,
+            pulse_hz=req.pulse_hz,
+            amplitude=req.amplitude,
+            duty_cycle=req.duty_cycle,
+            edge_samples=req.edge_samples,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
     )
-    mono = engine.isochronic(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
 @router.post("/noise", summary="Generate shaped noise")
-async def generate_noise(req: NoiseRequest) -> Response:
+@estimated_output_bytes(_wav_bytes)
+async def generate_noise(req: NoiseRequest) -> RenderedStreamResponse:
     """Render a coloured-noise bed as a WAV (white, pink, brown, blue or violet)."""
-    from fluctara.audio.synthesizer import NoiseParams, stereo_to_wav_bytes
+    from fluctara.audio.generator_streams import noise_stream
 
-    engine = _lazy_engine(req.sample_rate)
-    params = NoiseParams(color=req.color, amplitude=req.amplitude, seed=req.seed)
-    mono = engine.noise(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
+    return _wav_stream(
+        noise_stream(
+            color=req.color,
+            amplitude=req.amplitude,
+            seed=req.seed,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
+    )
 
 
 @router.post("/mix", summary="Mix carriers into one stereo track")
-async def generate_mix(req: MixRequest) -> Response:
+@estimated_output_bytes(_wav_bytes)
+async def generate_mix(req: MixRequest) -> RenderedStreamResponse:
     """Sum up to 32 carriers into one stereo WAV.
 
     Carriers are balanced for equal loudness, start at golden-angle phases and fade
     in and out over ``ramp_seconds``.
     """
-    from fluctara.audio.synthesizer import MixerParams, stereo_to_wav_bytes
+    from fluctara.audio.generator_streams import mix_stream
 
-    engine = _lazy_engine(req.sample_rate)
-    params = MixerParams(
-        carriers=req.carrier_dicts(),
-        master_amplitude=req.master_amplitude,
-        ramp_seconds=req.ramp_seconds,
+    return _wav_stream(
+        mix_stream(
+            req.carrier_dicts(),
+            master_amplitude=req.master_amplitude,
+            ramp_seconds=req.ramp_seconds,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
     )
-    left, right = engine.mix(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
 
 @router.post(
@@ -654,93 +774,104 @@ def build_soundscape_library_package(
 
 
 @router.post("/chaos", summary="Generate a strange-attractor modulation")
-async def generate_chaos(req: ChaosRequest) -> Response:
+@estimated_output_bytes(_wav_bytes)
+async def generate_chaos(req: ChaosRequest) -> RenderedStreamResponse:
     """Render the modulation signal of a chaotic attractor as a WAV.
 
     The attractor (Lorenz, Rössler, Chen, …) is the driver of the chaos-modulated beats.
+    An unknown attractor, or a step at which the attractor diverges, is refused with 422.
     """
-    from fluctara.audio.synthesizer import ChaosParams, stereo_to_wav_bytes
+    from fluctara.audio.generator_streams import chaos_stream
 
-    engine = _lazy_engine(req.sample_rate)
-    params = ChaosParams(
-        attractor_type=req.attractor_type, dt=req.dt, initial_state=req.initial_state
-    )
     try:
-        mono = engine.generate_chaos(params, req.duration_s)
-    except RuntimeError as exc:
-        raise _rust_unavailable(exc) from exc
-    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
+        stream = chaos_stream(
+            attractor_type=req.attractor_type,
+            dt=req.dt,
+            initial_state=req.initial_state,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
+    except ValueError as exc:
+        raise _refused(exc) from exc
+    return _wav_stream(stream)
 
 
 @router.post("/binaural/chaos", summary="Generate a chaos-modulated binaural beat")
-async def generate_binaural_chaos(req: BinauralChaosRequest) -> Response:
+@estimated_output_bytes(_wav_bytes)
+async def generate_binaural_chaos(req: BinauralChaosRequest) -> RenderedStreamResponse:
     """Render a binaural beat whose level follows a chaotic attractor.
 
-    ``chaos_intensity`` sets the modulation depth.
+    ``chaos_intensity`` sets the modulation depth; an unknown attractor is refused with 422.
     """
-    from fluctara.audio.synthesizer import BinauralParams, ChaosParams, stereo_to_wav_bytes
+    from fluctara.audio.generator_streams import binaural_chaos_stream
 
-    engine = _lazy_engine(req.sample_rate)
-    p = BinauralParams(
-        carrier_hz=req.carrier_hz,
-        beat_hz=req.beat_hz,
-        amplitude=req.amplitude,
-        phase_offset=req.phase_offset,
-    )
-    c = ChaosParams(attractor_type=req.chaos_type)
     try:
-        left, right = engine.binaural_chaos(p, c, req.chaos_intensity, req.duration_s)
-    except RuntimeError as exc:
-        raise _rust_unavailable(exc) from exc
-    return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
+        stream = binaural_chaos_stream(
+            carrier_hz=req.carrier_hz,
+            beat_hz=req.beat_hz,
+            amplitude=req.amplitude,
+            phase_offset=req.phase_offset,
+            chaos_type=req.chaos_type,
+            chaos_intensity=req.chaos_intensity,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
+    except ValueError as exc:
+        raise _refused(exc) from exc
+    return _wav_stream(stream)
 
 
 @router.post("/isochronic/chaos", summary="Generate a chaos-modulated isochronic tone")
-async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> Response:
-    """Render an isochronic tone whose level follows a chaotic attractor."""
-    from fluctara.audio.synthesizer import ChaosParams, IsochronicParams, stereo_to_wav_bytes
+@estimated_output_bytes(_wav_bytes)
+async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> RenderedStreamResponse:
+    """Render an isochronic tone whose level follows a chaotic attractor.
 
-    engine = _lazy_engine(req.sample_rate)
-    p = IsochronicParams(
-        carrier_hz=req.carrier_hz,
-        pulse_hz=req.pulse_hz,
-        amplitude=req.amplitude,
-        duty_cycle=req.duty_cycle,
-        edge_samples=req.edge_samples,
-    )
-    c = ChaosParams(attractor_type=req.chaos_type)
+    An unknown attractor is refused with 422.
+    """
+    from fluctara.audio.generator_streams import isochronic_chaos_stream
+
     try:
-        mono = engine.isochronic_chaos(p, c, req.chaos_intensity, req.duration_s)
-    except RuntimeError as exc:
-        raise _rust_unavailable(exc) from exc
-    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
+        stream = isochronic_chaos_stream(
+            carrier_hz=req.carrier_hz,
+            pulse_hz=req.pulse_hz,
+            amplitude=req.amplitude,
+            duty_cycle=req.duty_cycle,
+            edge_samples=req.edge_samples,
+            chaos_type=req.chaos_type,
+            chaos_intensity=req.chaos_intensity,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+        )
+    except ValueError as exc:
+        raise _refused(exc) from exc
+    return _wav_stream(stream)
 
 
 @router.post("/multichannel", summary="Generate per-carrier stems as a WAV zip")
-async def generate_multichannel(req: MixRequest) -> Response:
-    """Render each of up to 32 carriers to its own WAV stems in a ZIP archive.
+@estimated_output_bytes(_multichannel_bytes)
+async def generate_multichannel(req: MixRequest) -> RenderedStreamResponse:
+    """Render each of up to 32 carriers to its own WAV stems in a stored ZIP archive.
 
-    Stems are named and ordered by carrier, for independent panning and mixing in a DAW.
+    Stems are named and ordered by carrier, for independent panning and mixing in a DAW;
+    the archive has fixed timestamps, so the same request gives the same file.
     """
-    from fluctara.audio.synthesizer import MixerParams, mono_to_wav_bytes
+    from fluctara.audio.generator_streams import multichannel_archive
+    from fluctara.audio.lut_mixer import mixer_carriers
 
-    engine = _lazy_engine(req.sample_rate)
-    params = MixerParams(
-        carriers=req.carrier_dicts(),
+    archive = multichannel_archive(
+        mixer_carriers(req.carrier_dicts()),
         master_amplitude=req.master_amplitude,
-        ramp_seconds=req.ramp_seconds,
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
     )
-    channel_map = engine.mix_multichannel(params, req.duration_s)
-
-    zip_buf = io.BytesIO()
-    with zipfile.ZipFile(zip_buf, "w") as zf:
-        for ch_id, data in channel_map.items():
-            wav = mono_to_wav_bytes(data, req.sample_rate, req.bit_depth)
-            zf.writestr(f"{ch_id}.wav", wav)
-
-    return Response(
-        content=zip_buf.getvalue(),
+    return RenderedStreamResponse(
+        archive.iter_bytes(),
         media_type="application/zip",
+        content_length=archive.content_length,
         headers={"Content-Disposition": "attachment; filename=multichannel.zip"},
     )
 
@@ -767,4 +898,6 @@ async def generate_ai_soundscape(req: GenerativeRequest) -> Response:
         mono = engine.ai_soundscape(params, req.carrier_hz, req.beat_hz, req.duration_s)
     except RuntimeError as exc:
         raise _rust_unavailable(exc) from exc
-    return _wav_response(mono_to_wav_bytes(mono, req.sample_rate, req.bit_depth))
+    return Response(
+        content=mono_to_wav_bytes(mono, req.sample_rate, req.bit_depth), media_type="audio/wav"
+    )

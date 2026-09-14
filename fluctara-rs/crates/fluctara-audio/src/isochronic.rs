@@ -106,8 +106,8 @@ impl IsochronicGenerator {
         }
     }
 
-    /// Generate isochronic tone, returning a mono buffer.
-    /// Generate chaos-modulated isochronic tone.
+    /// A mono isochronic tone of `num_samples` samples whose level follows `chaos_engine` by
+    /// `chaos_intensity`, starting at sample zero.
     #[allow(clippy::too_many_arguments)]
     pub fn generate_chaos_modulated(
         &self,
@@ -118,6 +118,36 @@ impl IsochronicGenerator {
         edge_samples: usize,
         chaos_engine: &mut crate::chaos::ChaosEngine,
         chaos_intensity: f32,
+        num_samples: usize,
+    ) -> Vec<f32> {
+        self.generate_chaos_modulated_from(
+            carrier_hz,
+            pulse_hz,
+            amplitude,
+            duty_cycle,
+            edge_samples,
+            chaos_engine,
+            chaos_intensity,
+            0,
+            num_samples,
+        )
+    }
+
+    /// Samples `start..start + num_samples` of a chaos-modulated isochronic tone.
+    ///
+    /// Time is `(start + i) / sample_rate` and the chaos engine continues from its current state,
+    /// so consecutive blocks with the same engine equal one long render.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_chaos_modulated_from(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        edge_samples: usize,
+        chaos_engine: &mut crate::chaos::ChaosEngine,
+        chaos_intensity: f32,
+        start: usize,
         num_samples: usize,
     ) -> Vec<f32> {
         let mut out = vec![0.0f32; num_samples];
@@ -131,7 +161,7 @@ impl IsochronicGenerator {
         let half_edge = (edge_samples as f64 * dt).min(on_time * 0.5);
 
         for (i, sample) in out.iter_mut().enumerate() {
-            let t = i as f64 * dt;
+            let t = (start + i) as f64 * dt;
             let cycle_pos = t % pulse_period;
             let p = chaos_engine.step();
             let chaos_val = 0.5 * p.x + 0.3 * p.y + 0.2 * p.z;
@@ -184,6 +214,31 @@ impl Default for IsochronicGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chaos::{AttractorType, ChaosEngine};
+
+    #[test]
+    fn chaos_modulated_blocks_equal_one_render() {
+        let ig = IsochronicGenerator::new(44_100);
+        let mut whole_engine = ChaosEngine::new(AttractorType::Rossler, 0.02);
+        let whole =
+            ig.generate_chaos_modulated(340.0, 9.0, 0.6, 0.4, 200, &mut whole_engine, 0.5, 9_001);
+        let mut block_engine = ChaosEngine::new(AttractorType::Rossler, 0.02);
+        let mut blocks = Vec::new();
+        for (start, stop) in [(0usize, 3_000usize), (3_000, 6_000), (6_000, 9_001)] {
+            blocks.extend(ig.generate_chaos_modulated_from(
+                340.0,
+                9.0,
+                0.6,
+                0.4,
+                200,
+                &mut block_engine,
+                0.5,
+                start,
+                stop - start,
+            ));
+        }
+        assert_eq!(whole, blocks);
+    }
 
     #[test]
     fn output_length() {
