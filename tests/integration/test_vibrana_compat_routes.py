@@ -12,8 +12,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.vibrana as vibrana_module
 from fluctara.platform.auth import create_token
+from fluctara.sacredgeometry.accounts import reset_visualizers
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -26,8 +26,8 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_engine() -> None:
-    """Reset module-level engine cache so each test starts with a clean state."""
-    vibrana_module._engine = None
+    """Forget every account's visualizer so each test starts with a clean state."""
+    reset_visualizers()
 
 
 class TestVibranaCompat:

@@ -126,8 +126,11 @@ Its body is ``duration_s`` (0.1–3600), ``sample_rate`` (8000–192000),
 ``bit_depth`` (16, 24 or 32), ``mode`` (``theurgic``, ``healing``,
 ``meditation``, ``cosmic``, ``focus`` or ``creativity``, default
 ``meditation``) and ``field_strength`` (0–1, default 0.5). The render depends
-only on this body, not on the shared engine state that
-``/api/v1/vibrana/configure`` changes. A mode whose base frequency is below
+only on this body, not on the caller's engine state that
+``/api/v1/vibrana/configure`` changes. That state (mode, pattern, session,
+coherence, petals) belongs to each account: the VIBRANA state routes,
+``/ws/vibrana`` and the VIBRANA-entrainment status read and change the caller's
+own visualizer, so one account's configuration never reaches another. A mode whose base frequency is below
 20 Hz (theurgic 7.83 Hz, meditation 4 Hz, focus 14 Hz, creativity 10 Hz) is a
 binaural beat at that frequency on a carrier twenty times higher, both ears at
 0.8. Healing and cosmic mix their base and harmonic tones in both ears with the

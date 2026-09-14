@@ -12,10 +12,13 @@ payload shapes are a frozen external contract. The implementation lives
 in the content-named `fluctara.sacredgeometry` package
 (`SacredGeometryVisualizer`) — P2 rename 2026-07-13.
 
-``POST /audio`` is a queued audio generator: it requires an ``Idempotency-Key``,
-reserves one ``audio_generations`` unit and renders block by block from its own
-request (:mod:`fluctara.sacredgeometry.vibrana_audio`), independent of the shared
-engine state.
+Routes that read or change the engine state (configure, session, sync, geometry,
+state, status, petals) use the caller's own visualizer
+(:func:`fluctara.sacredgeometry.accounts.visualizer_for`), shared with that account's
+``/ws/vibrana`` socket and never with another account. ``POST /audio`` is a queued audio
+generator: it requires an ``Idempotency-Key``, reserves one ``audio_generations`` unit and
+renders block by block from its own request (:mod:`fluctara.sacredgeometry.vibrana_audio`),
+independent of any engine state.
 """
 
 from __future__ import annotations
@@ -24,12 +27,14 @@ import math
 from dataclasses import asdict
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.block_render import frame_count
+from fluctara.sacredgeometry.accounts import visualizer_for
 from fluctara.sacredgeometry.visualizer import (
     MODE_COLORS,
     MODE_FREQUENCIES,
@@ -37,22 +42,14 @@ from fluctara.sacredgeometry.visualizer import (
     THIRTEEN_FOLD_ANGLE,
     GeometryPattern,
     SacredGeometryMode,
-    SacredGeometryVisualizer,
 )
 
 router = APIRouter(prefix="/api/v1/vibrana", tags=["vibrana"])
 
-_engine: SacredGeometryVisualizer | None = None
-
-
-def _get_engine() -> SacredGeometryVisualizer:
-    global _engine
-    if _engine is None:
-        _engine = SacredGeometryVisualizer()
-    return _engine
-
 
 class ConfigureRequest(BaseModel):
+    """Mode and pattern to switch the caller's visualizer to; omitted fields stay."""
+
     mode: str | None = None
     pattern: str | None = None
 
@@ -71,16 +68,22 @@ class VibranaAudioRequest(BaseModel):
 
 
 class SyncRequest(BaseModel):
+    """Audio entrainment frequency and coherence to map to visual parameters."""
+
     audio_freq: float = Field(10.0, ge=0.1, le=100.0)
     coherence: float = Field(0.0, ge=0.0, le=1.0)
 
 
 class PetalActivationRequest(BaseModel):
+    """Petals of the 13-fold pattern to activate and their intensity."""
+
     petals: list[int] = Field(default_factory=list)
     intensity: float = Field(1.0, ge=0.0, le=1.0)
 
 
 class GeometryCalculationRequest(BaseModel):
+    """Pattern, scale and time offset of a geometry calculation."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     pattern: str
     scale: float = Field(1.0, gt=0.0)
@@ -89,49 +92,57 @@ class GeometryCalculationRequest(BaseModel):
 
 @router.get("/modes")
 def list_modes() -> Any:
+    """List the VIBRANA modes."""
     return {"modes": [m.value for m in SacredGeometryMode]}
 
 
 @router.get("/patterns")
 def list_patterns() -> Any:
+    """List the geometry patterns."""
     return {"patterns": [p.value for p in GeometryPattern]}
 
 
 @router.post("/configure")
-def configure(req: ConfigureRequest) -> Any:
-    engine = _get_engine()
+def configure(req: ConfigureRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Switch the caller's visualizer to a mode and pattern."""
+    engine = visualizer_for(user_id)
     state = engine.configure(req.mode, req.pattern)
     return asdict(state)
 
 
 @router.post("/session/start")
-def start_session() -> Any:
-    engine = _get_engine()
+def start_session(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Start the caller's session."""
+    engine = visualizer_for(user_id)
     state = engine.start_session()
     return asdict(state)
 
 
 @router.post("/session/stop")
-def stop_session() -> Any:
-    engine = _get_engine()
+def stop_session(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Stop the caller's session and summarise it."""
+    engine = visualizer_for(user_id)
     return engine.stop_session()
 
 
 @router.post("/sync")
-def sync_entrainment(req: SyncRequest) -> Any:
-    engine = _get_engine()
+def sync_entrainment(req: SyncRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Map audio entrainment to the caller's visual parameters."""
+    engine = visualizer_for(user_id)
     return engine.sync_with_entrainment(req.audio_freq, req.coherence)
 
 
 @router.get("/geometry")
-def get_geometry(pattern: str | None = None) -> Any:
-    engine = _get_engine()
+def get_geometry(pattern: str | None = None, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Calculate geometry for a pattern, or the caller's current pattern."""
+    engine = visualizer_for(user_id)
     return engine.calculate_geometry(pattern)
 
 
 @router.get("/state")
-def get_state() -> Any:
-    engine = _get_engine()
+def get_state(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the caller's visualizer state."""
+    engine = visualizer_for(user_id)
     return asdict(engine.state)
 
 
@@ -171,9 +182,9 @@ router.add_api_route(
 
 
 @router.get("/status")
-def vibrana_status() -> dict[str, Any]:
-    """Standalone-compatible status route."""
-    engine = _get_engine()
+def vibrana_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Standalone-compatible status route for the caller's visualizer."""
+    engine = visualizer_for(user_id)
     return {
         "service": "VIBRANA Sacred Geometry Engine",
         "version": "1.0.0",
@@ -185,9 +196,11 @@ def vibrana_status() -> dict[str, Any]:
 
 
 @router.post("/petals/activate")
-def activate_petals(request: PetalActivationRequest) -> dict[str, Any]:
-    """Activate specific petals in the 13-fold pattern."""
-    engine = _get_engine()
+def activate_petals(
+    request: PetalActivationRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Activate specific petals in the caller's 13-fold pattern."""
+    engine = visualizer_for(user_id)
     activated = engine.activate_petals(request.petals)
     return {
         "activated_petals": activated,
@@ -197,13 +210,15 @@ def activate_petals(request: PetalActivationRequest) -> dict[str, Any]:
 
 
 @router.post("/geometry/calculate")
-def calculate_geometry_post(request: GeometryCalculationRequest) -> dict[str, Any]:
-    """Calculate sacred geometry coordinates for a pattern."""
+def calculate_geometry_post(
+    request: GeometryCalculationRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Calculate sacred geometry coordinates for a pattern with the caller's visualizer."""
     try:
         GeometryPattern(request.pattern)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid pattern: {request.pattern}") from exc
-    engine = _get_engine()
+    engine = visualizer_for(user_id)
     result = engine.calculate_geometry(request.pattern)
     result["scale"] = request.scale
     result["time_offset"] = request.time_offset

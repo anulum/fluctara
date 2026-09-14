@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — VIBRANA state belongs to each account (2026-09-14)
+
+- `/api/v1/vibrana/configure`, `/session/start`, `/session/stop`, `/sync`, `/geometry`,
+  `/geometry/calculate`, `/petals/activate`, `/state` and `/status`, the `/ws/vibrana` socket and
+  `/api/v2/vibrana-entrainment/status` shared one process-wide visualizer, so one account's mode,
+  pattern, session, coherence and petals changed what every other account read and
+  synchronised with. Each account now owns its visualizer (`fluctara.sacredgeometry.accounts`),
+  shared by that account's REST calls, sockets and entrainment status. State stays in process
+  memory and resets on restart, as before; the catalogue, constants, colours and audio routes are
+  unchanged.
+
 ### Changed — Protocol template audio renders through the queue; streams render to cache block by block (2026-09-14)
 
 - `POST /api/v1/protocols/templates/{protocol_id}/audio` built the whole file in memory inside

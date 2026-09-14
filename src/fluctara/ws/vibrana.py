@@ -9,7 +9,9 @@
 
 The `/ws/vibrana` path is a frozen external contract (VIBRANA = public
 brand); the implementation is the content-named
-`fluctara.sacredgeometry.SacredGeometryVisualizer` (P2 rename 2026-07-13).
+`fluctara.sacredgeometry.SacredGeometryVisualizer` (P2 rename 2026-07-13). The socket
+drives the authenticated account's own visualizer
+(:func:`fluctara.sacredgeometry.accounts.visualizer_for`), the same one its REST calls use.
 """
 
 from __future__ import annotations
@@ -18,28 +20,20 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
+from fluctara.sacredgeometry.accounts import visualizer_for
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_engine: SacredGeometryVisualizer | None = None
-
-
-def _get_engine() -> SacredGeometryVisualizer:
-    global _engine
-    if _engine is None:
-        _engine = SacredGeometryVisualizer()
-    return _engine
-
 
 @router.websocket("/ws/vibrana")
 async def vibrana_stream(ws: WebSocket) -> None:
+    """Answer sync, geometry, configure and state messages for the account's visualizer."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
 
-    engine = _get_engine()
+    engine = visualizer_for(user_id)
 
     try:
         while True:
