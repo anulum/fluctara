@@ -29,6 +29,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from itertools import combinations
 from typing import Any
 
 from fluctara.cosmic.ephemeris import (
@@ -76,6 +77,7 @@ class ZodiacSign(StrEnum):
 
 
 SIGN_LIST = list(ZodiacSign)
+_PLANET_ORDER = {planet: index for index, planet in enumerate(Planet)}
 
 # Aspect: (angle, orb) — standard practice
 ASPECT_DEFS: dict[str, tuple[float, float]] = {
@@ -461,6 +463,21 @@ def detect_aspects(
     return results
 
 
+def _pairs(aspects: list[Aspect], kind: str) -> set[frozenset[Planet]]:
+    """Unordered pairs of two distinct bodies joined by aspects of ``kind``."""
+    return {
+        frozenset((a.planet1, a.planet2))
+        for a in aspects
+        if a.aspect_type == kind and a.planet1 != a.planet2
+    }
+
+
+def _in_planet_order(pair: frozenset[Planet]) -> tuple[Planet, Planet]:
+    """The two bodies of ``pair`` in :class:`Planet` declaration order."""
+    first, second = sorted(pair, key=_PLANET_ORDER.__getitem__)
+    return first, second
+
+
 def detect_patterns(aspects: list[Aspect]) -> list[str]:
     """Identify the classical chart configurations among ``aspects``.
 
@@ -469,6 +486,9 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
     "Finger of God": two planets in sextile that are both quincunx a common
     apex). The aspect list must already include the minor aspects — quincunxes
     and sextiles — for Yods to surface (see :func:`detect_aspects`).
+
+    Each configuration is reported once, with bodies in :class:`Planet` order, and the list
+    order is deterministic: Grand Trines, then T-Squares, then Yods.
 
     Parameters
     ----------
@@ -481,23 +501,27 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
         One human-readable label per configuration found, e.g.
         ``"Yod: mars apex, venus-jupiter"``.
     """
-    patterns = []
-    trines = [(a.planet1, a.planet2) for a in aspects if a.aspect_type == "trine"]
-    for i, (a, b) in enumerate(trines):
-        for c, d in trines[i + 1 :]:
-            planets = {a, b, c, d}
-            if len(planets) == 3:
-                patterns.append(f"Grand Trine: {', '.join(p.value for p in planets)}")
+    trines = _pairs(aspects, "trine")
+    patterns = [
+        f"Grand Trine: {first.value}, {second.value}, {third.value}"
+        for first, second, third in combinations(Planet, 3)
+        if {
+            frozenset((first, second)),
+            frozenset((second, third)),
+            frozenset((first, third)),
+        }
+        <= trines
+    ]
 
-    squares = {(a.planet1, a.planet2) for a in aspects if a.aspect_type == "square"}
-    opps = {(a.planet1, a.planet2) for a in aspects if a.aspect_type == "opposition"}
-    for p1, p2 in opps:
+    squares = _pairs(aspects, "square")
+    for p1, p2 in sorted(
+        (_in_planet_order(pair) for pair in _pairs(aspects, "opposition")),
+        key=lambda ends: (_PLANET_ORDER[ends[0]], _PLANET_ORDER[ends[1]]),
+    ):
         for apex in Planet:
             if apex in (p1, p2):
                 continue
-            has_sq1 = (apex, p1) in squares or (p1, apex) in squares
-            has_sq2 = (apex, p2) in squares or (p2, apex) in squares
-            if has_sq1 and has_sq2:
+            if frozenset((apex, p1)) in squares and frozenset((apex, p2)) in squares:
                 patterns.append(f"T-Square: {apex.value} apex, {p1.value}-{p2.value}")
 
     patterns.extend(_detect_yods(aspects))
@@ -506,8 +530,11 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
 
 def _detect_yods(aspects: list[Aspect]) -> list[str]:
     """Find Yods: a sextile whose two planets are each quincunx a shared apex."""
-    sextiles = [(a.planet1, a.planet2) for a in aspects if a.aspect_type == "sextile"]
-    quincunxes = {frozenset((a.planet1, a.planet2)) for a in aspects if a.aspect_type == "quincunx"}
+    sextiles = sorted(
+        (_in_planet_order(pair) for pair in _pairs(aspects, "sextile")),
+        key=lambda ends: (_PLANET_ORDER[ends[0]], _PLANET_ORDER[ends[1]]),
+    )
+    quincunxes = _pairs(aspects, "quincunx")
     yods = []
     for base1, base2 in sextiles:
         for apex in Planet:

@@ -81,3 +81,36 @@ def test_t_square_still_detected() -> None:
 def test_no_patterns_from_empty_or_unrelated_aspects() -> None:
     assert detect_patterns([]) == []
     assert detect_patterns([_aspect(Planet.SUN, Planet.MOON, "sextile")]) == []
+
+
+def test_two_trines_sharing_a_planet_are_not_a_grand_trine() -> None:
+    # Sun trine Moon and Moon trine Mars leave Sun and Mars unaspected (or conjunct); the
+    # detector once reported any two trines over three planets.
+    aspects = [
+        _aspect(Planet.SUN, Planet.MOON, "trine"),
+        _aspect(Planet.MOON, Planet.MARS, "trine"),
+    ]
+    assert detect_patterns(aspects) == []
+
+
+def test_each_configuration_is_reported_once_in_planet_order() -> None:
+    aspects = [
+        _aspect(Planet.MARS, Planet.SUN, "trine"),
+        _aspect(Planet.MOON, Planet.MARS, "trine"),
+        _aspect(Planet.SUN, Planet.MOON, "trine"),
+        _aspect(Planet.MOON, Planet.SUN, "trine"),
+        _aspect(Planet.SATURN, Planet.MERCURY, "opposition"),
+        _aspect(Planet.VENUS, Planet.MERCURY, "square"),
+        _aspect(Planet.SATURN, Planet.VENUS, "square"),
+        _aspect(Planet.JUPITER, Planet.SUN, "sextile"),
+        _aspect(Planet.PLUTO, Planet.SUN, "quincunx"),
+        _aspect(Planet.PLUTO, Planet.JUPITER, "quincunx"),
+        _aspect(Planet.URANUS, Planet.NEPTUNE, "opposition"),
+        _aspect(Planet.URANUS, Planet.URANUS, "trine"),
+    ]
+    assert detect_patterns(aspects) == [
+        "Grand Trine: sun, moon, mars",
+        "T-Square: venus apex, mercury-saturn",
+        "Yod: pluto apex, sun-jupiter",
+    ]
+    assert detect_patterns(list(reversed(aspects))) == detect_patterns(aspects)

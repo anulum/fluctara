@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Chart patterns are real and reported once (2026-09-14)
+
+- A Grand Trine was reported for any two trines over three planets, even when the third pair
+  was not trine (two trines sharing a body can leave the others conjunct), and the same
+  configuration was listed once per pair of its trines. T-Square and Yod order followed set
+  iteration and changed between processes. Each pattern now requires all of its aspects, is listed
+  once with bodies in planet order, and the list order is stable.
+
 ### Added — COSMIC observatory routes for sky, natal chart, transits and lunations (2026-09-14)
 
 - `GET /api/v1/cosmic/sky`, `POST /api/v1/cosmic/natal`, `POST /api/v1/cosmic/natal/transits` and
