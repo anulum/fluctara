@@ -185,11 +185,8 @@ def minimum_pcm_bytes(path: str, body: BaseModel) -> int:
     if path.endswith("/environmental-mix"):
         channels = 6  # Carrier, environment and composite, all stereo.
     elif path.endswith("/multichannel"):
-        channels = sum(
-            2 if carrier.get("type") == "binaural" else 1
-            for carrier in values["carriers"]
-            if carrier.get("type") in {"binaural", "isochronic"}
-        )
+        # Carriers are validated: a binaural carrier writes two stems, an isochronic one.
+        channels = sum(2 if carrier["type"] == "binaural" else 1 for carrier in values["carriers"])
     return frames * channels * (int(values["bit_depth"]) // 8)
 
 

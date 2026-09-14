@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Mix carriers are validated before admission (2026-09-14)
+
+- `POST /api/v1/audio/mix` and `/multichannel` accepted any list of carrier dicts; unknown types,
+  missing fields, non-finite values and unlimited carrier counts were admitted and failed or
+  rendered inside the worker. Carriers are now typed by `type` (`binaural` or `isochronic`) with
+  explicit ranges, a request combines at most 32 carriers, and a tone at or above half the sample
+  rate is refused; all of these answer 422 before a unit is reserved. A binaural carrier's
+  `phase_offset` is still accepted and, as before, has no effect on the mix.
+
 ### Fixed — Audio renders without the compiled engine equal the engine's (2026-09-14)
 
 - Without `fluctara_engine`, `/api/v1/audio/binaural` and `/isochronic` used float64 sines,

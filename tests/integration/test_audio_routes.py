@@ -412,6 +412,75 @@ def test_isochronic_chaos_returns_wav(client: TestClient) -> None:
     _assert_wav(resp)
 
 
+_BINAURAL = {"type": "binaural", "carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}
+_ISOCHRONIC = {"type": "isochronic", "carrier_hz": 300.0, "beat_hz": 12.0, "amplitude": 0.4}
+
+
+@pytest.mark.parametrize(
+    ("carriers", "sample_rate", "message"),
+    [
+        ([{**_BINAURAL, "type": "chaos"}], 44_100, "does not match any of the expected tags"),
+        ([{k: v for k, v in _BINAURAL.items() if k != "amplitude"}], 44_100, "Field required"),
+        ([{k: v for k, v in _BINAURAL.items() if k != "type"}], 44_100, "Unable to extract tag"),
+        ([{**_BINAURAL, "gain": 0.5}], 44_100, "Extra inputs are not permitted"),
+        ([{**_ISOCHRONIC, "phase_offset": 1.0}], 44_100, "Extra inputs are not permitted"),
+        ([{**_BINAURAL, "carrier_hz": float("nan")}], 44_100, "finite number"),
+        ([{**_BINAURAL, "amplitude": 1.5}], 44_100, "less than or equal to 1"),
+        ([{**_ISOCHRONIC, "beat_hz": 0.0}], 44_100, "greater than or equal to 0.1"),
+        ([{**_ISOCHRONIC, "edge_samples": 4411}], 44_100, "less than or equal to 4410"),
+        ([_BINAURAL] * 33, 44_100, "at most 32 items"),
+        (
+            [{**_BINAURAL, "carrier_hz": 3_995.0, "beat_hz": 5.0}],
+            8_000,
+            "carrier 0 reaches 4000 Hz",
+        ),
+        (
+            [_BINAURAL, {**_ISOCHRONIC, "carrier_hz": 11_025.0}],
+            22_050,
+            "carrier 1 reaches 11025 Hz",
+        ),
+    ],
+)
+def test_mix_request_refuses_carriers_the_mixer_cannot_render(
+    carriers: list[dict[str, Any]], sample_rate: int, message: str
+) -> None:
+    """Carriers the mixer cannot render are refused before any render.
+
+    That covers unknown types, missing or extra fields, non-finite or out-of-range values,
+    more than 32 carriers and tones at or above Nyquist.
+    """
+    from pydantic import ValidationError
+
+    from fluctara.api.v1.audio import MixRequest
+
+    with pytest.raises(ValidationError, match=message):
+        MixRequest.model_validate({"carriers": carriers, "sample_rate": sample_rate})
+
+
+def test_mix_request_passes_typed_carriers_with_their_defaults() -> None:
+    """Binaural carriers keep an unused phase offset; isochronic carriers default their pulse."""
+    from fluctara.api.v1.audio import MixRequest
+
+    request = MixRequest.model_validate(
+        {"carriers": [{**_BINAURAL, "phase_offset": -3.1}, _ISOCHRONIC] * 16}
+    )
+    assert len(request.carriers) == 32
+    assert request.carrier_dicts()[:2] == [
+        {**_BINAURAL, "phase_offset": -3.1},
+        {**_ISOCHRONIC, "duty_cycle": 0.5, "edge_samples": 220},
+    ]
+
+
+def test_mix_routes_refuse_invalid_carriers_before_admission(client: TestClient) -> None:
+    """A carrier the mixer cannot render is 422 on both routes and consumes no unit."""
+    for route in ("mix", "multichannel"):
+        response = client.post(
+            f"/api/v1/audio/{route}", json={"duration_s": 0.1, "carriers": [{"type": "noise"}]}
+        )
+        assert response.status_code == 422, response.text
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
 def test_multichannel_returns_zip(client: TestClient) -> None:
     """A typed carrier renders a ZIP of per-channel WAV stems."""
     # A fully specified carrier yields a non-empty channel map, so the route zips

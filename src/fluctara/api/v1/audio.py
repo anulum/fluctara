@@ -33,6 +33,8 @@ UserId = Annotated[str, Depends(get_current_user_id)]
 
 
 class BinauralRequest(BaseModel):
+    """Carrier, beat, level, phase offset and output format of a binaural beat."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(400.0, ge=20.0, le=20000.0)
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
@@ -44,6 +46,8 @@ class BinauralRequest(BaseModel):
 
 
 class MonauralRequest(BaseModel):
+    """Carrier, beat, level, phase offset and output format of a monaural beat."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(200.0, ge=20.0, le=20000.0)
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
@@ -55,6 +59,8 @@ class MonauralRequest(BaseModel):
 
 
 class IsochronicRequest(BaseModel):
+    """Carrier, pulse rate, level, duty cycle, edge length and format of an isochronic tone."""
+
     carrier_hz: float = Field(340.0, ge=20.0, le=20000.0)
     pulse_hz: float = Field(40.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.6, ge=0.0, le=1.0)
@@ -66,6 +72,8 @@ class IsochronicRequest(BaseModel):
 
 
 class NoiseRequest(BaseModel):
+    """Colour, level, seed and output format of a noise bed."""
+
     color: Literal["white", "pink", "brown", "blue", "violet"] = "pink"
     amplitude: float = Field(0.3, ge=0.0, le=1.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
@@ -75,6 +83,8 @@ class NoiseRequest(BaseModel):
 
 
 class ChaosRequest(BaseModel):
+    """Attractor, integration step, optional start state and output format of a chaos modulation."""
+
     attractor_type: str = Field("lorenz")
     dt: float = Field(0.01, ge=0.0001, le=1.0)
     initial_state: tuple[float, float, float] | None = None
@@ -84,6 +94,8 @@ class ChaosRequest(BaseModel):
 
 
 class BinauralChaosRequest(BaseModel):
+    """A binaural beat with the attractor and depth of its chaotic level modulation."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(400.0, ge=20.0, le=20000.0)
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
@@ -97,6 +109,8 @@ class BinauralChaosRequest(BaseModel):
 
 
 class GenerativeRequest(BaseModel):
+    """Conditioning inputs and output format of a render by the server-configured model."""
+
     # The ONNX model is resolved server-side from FLUCTARA_GENERATIVE_MODEL_PATH —
     # never taken from the request — so a client cannot make the server load an
     # arbitrary file. Extra fields (e.g. a client-supplied model_path) are rejected.
@@ -110,6 +124,8 @@ class GenerativeRequest(BaseModel):
 
 
 class IsochronicChaosRequest(BaseModel):
+    """An isochronic tone with the attractor and depth of its chaotic level modulation."""
+
     carrier_hz: float = Field(340.0, ge=20.0, le=20000.0)
     pulse_hz: float = Field(40.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.6, ge=0.0, le=1.0)
@@ -122,13 +138,73 @@ class IsochronicChaosRequest(BaseModel):
     bit_depth: Literal[16, 24, 32] = 16
 
 
+#: Most carriers one mix or multichannel render may combine (owner decision 2026-09-14).
+MAX_MIX_CARRIERS = 32
+
+
+class BinauralMixCarrier(BaseModel):
+    """A binaural carrier of a mix: left ear at ``carrier_hz``, right ear ``beat_hz`` higher."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    type: Literal["binaural"]
+    carrier_hz: float = Field(ge=20.0, le=20000.0)
+    beat_hz: float = Field(ge=0.0, le=100.0)
+    amplitude: float = Field(ge=0.0, le=1.0)
+    phase_offset: float = Field(
+        0.0,
+        ge=-6.283185307179586,
+        le=6.283185307179586,
+        description=(
+            "Accepted for compatibility and not used: the mixer starts each carrier at its "
+            "golden-angle phase."
+        ),
+    )
+
+
+class IsochronicMixCarrier(BaseModel):
+    """An isochronic carrier of a mix: ``carrier_hz`` pulsed at ``beat_hz``."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    type: Literal["isochronic"]
+    carrier_hz: float = Field(ge=20.0, le=20000.0)
+    beat_hz: float = Field(ge=0.1, le=100.0, description="Pulse rate in Hz.")
+    amplitude: float = Field(ge=0.0, le=1.0)
+    duty_cycle: float = Field(0.5, ge=0.0, le=1.0)
+    edge_samples: int = Field(220, ge=0, le=4410)
+
+
+MixCarrier = Annotated[BinauralMixCarrier | IsochronicMixCarrier, Field(discriminator="type")]
+
+
 class MixRequest(BaseModel):
-    carriers: list[dict[str, Any]] = Field(default_factory=list)
+    """Carriers and output format of a stereo mix or a multichannel stem archive."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    carriers: list[MixCarrier] = Field(default_factory=list, max_length=MAX_MIX_CARRIERS)
     master_amplitude: float = Field(0.85, ge=0.0, le=1.0)
     ramp_seconds: float = Field(2.0, ge=0.0, le=30.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
+
+    @model_validator(mode="after")
+    def carriers_below_nyquist(self) -> MixRequest:
+        """Refuse a carrier whose highest tone would alias at the requested sample rate."""
+        nyquist = self.sample_rate / 2
+        for index, carrier in enumerate(self.carriers):
+            highest = carrier.carrier_hz + (
+                carrier.beat_hz if isinstance(carrier, BinauralMixCarrier) else 0.0
+            )
+            if highest >= nyquist:
+                raise ValueError(
+                    f"carrier {index} reaches {highest:g} Hz, at or above the Nyquist "
+                    f"frequency {nyquist:g} Hz of the sample rate"
+                )
+        return self
+
+    def carrier_dicts(self) -> list[dict[str, Any]]:
+        """Return the carriers as the dicts the synthesizer's mixer reads."""
+        return [carrier.model_dump() for carrier in self.carriers]
 
 
 SoundscapeLibrarySourceId = Literal[
@@ -263,8 +339,11 @@ def list_generator_schemas(user_id: UserId) -> dict[str, Any]:
 
 @router.post("/binaural", summary="Generate a binaural beat")
 async def generate_binaural(req: BinauralRequest) -> Response:
-    """Render a binaural beat as a stereo WAV: each ear gets a pure carrier offset
-    by ``beat_hz``, so the beat is perceived in the brainstem (needs headphones)."""
+    """Render a binaural beat as a stereo WAV.
+
+    Each ear gets a pure carrier, the right one ``beat_hz`` higher, so the beat is
+    perceived in the brainstem (needs headphones).
+    """
     from fluctara.audio.synthesizer import BinauralParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -280,8 +359,11 @@ async def generate_binaural(req: BinauralRequest) -> Response:
 
 @router.post("/monaural", summary="Generate a monaural beat")
 async def generate_monaural(req: MonauralRequest) -> Response:
-    """Render a monaural beat as a WAV: both carriers are summed into one channel,
-    so the beat envelope is physically present and audible without headphones."""
+    """Render a monaural beat as a WAV.
+
+    Both carriers are summed into one channel, so the beat envelope is physically
+    present and audible without headphones.
+    """
     from fluctara.audio.synthesizer import MonauralParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -297,8 +379,11 @@ async def generate_monaural(req: MonauralRequest) -> Response:
 
 @router.post("/isochronic", summary="Generate an isochronic tone")
 async def generate_isochronic(req: IsochronicRequest) -> Response:
-    """Render an isochronic tone as a WAV: a single carrier pulsed on/off at
-    ``pulse_hz`` with raised-cosine edges (no headphones required)."""
+    """Render an isochronic tone as a WAV.
+
+    A single carrier is pulsed on and off at ``pulse_hz`` with raised-cosine edges
+    (no headphones required).
+    """
     from fluctara.audio.synthesizer import IsochronicParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -326,13 +411,16 @@ async def generate_noise(req: NoiseRequest) -> Response:
 
 @router.post("/mix", summary="Mix carriers into one stereo track")
 async def generate_mix(req: MixRequest) -> Response:
-    """Sum several carriers into a single stereo WAV with a raised-cosine session
-    envelope (fade in/out over ``ramp_seconds``)."""
+    """Sum up to 32 carriers into one stereo WAV.
+
+    Carriers are balanced for equal loudness, start at golden-angle phases and fade
+    in and out over ``ramp_seconds``.
+    """
     from fluctara.audio.synthesizer import MixerParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
     params = MixerParams(
-        carriers=req.carriers,
+        carriers=req.carrier_dicts(),
         master_amplitude=req.master_amplitude,
         ramp_seconds=req.ramp_seconds,
     )
@@ -567,8 +655,10 @@ def build_soundscape_library_package(
 
 @router.post("/chaos", summary="Generate a strange-attractor modulation")
 async def generate_chaos(req: ChaosRequest) -> Response:
-    """Render the normalised modulation signal of a chaotic attractor (Lorenz,
-    Rössler, Chen, …) as a WAV — the driver for the chaos-modulated beats."""
+    """Render the modulation signal of a chaotic attractor as a WAV.
+
+    The attractor (Lorenz, Rössler, Chen, …) is the driver of the chaos-modulated beats.
+    """
     from fluctara.audio.synthesizer import ChaosParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -584,8 +674,10 @@ async def generate_chaos(req: ChaosRequest) -> Response:
 
 @router.post("/binaural/chaos", summary="Generate a chaos-modulated binaural beat")
 async def generate_binaural_chaos(req: BinauralChaosRequest) -> Response:
-    """A binaural beat whose amplitude is modulated by a chaotic attractor
-    (``chaos_intensity`` controls depth)."""
+    """Render a binaural beat whose level follows a chaotic attractor.
+
+    ``chaos_intensity`` sets the modulation depth.
+    """
     from fluctara.audio.synthesizer import BinauralParams, ChaosParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -605,7 +697,7 @@ async def generate_binaural_chaos(req: BinauralChaosRequest) -> Response:
 
 @router.post("/isochronic/chaos", summary="Generate a chaos-modulated isochronic tone")
 async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> Response:
-    """An isochronic tone whose amplitude is modulated by a chaotic attractor."""
+    """Render an isochronic tone whose level follows a chaotic attractor."""
     from fluctara.audio.synthesizer import ChaosParams, IsochronicParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -626,13 +718,17 @@ async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> Response:
 
 @router.post("/multichannel", summary="Generate per-carrier stems as a WAV zip")
 async def generate_multichannel(req: MixRequest) -> Response:
-    """Render each carrier to its own WAV stem and return them as a zip archive
-    (for independent panning/mixing in a DAW)."""
+    """Render each of up to 32 carriers to its own WAV stems in a ZIP archive.
+
+    Stems are named and ordered by carrier, for independent panning and mixing in a DAW.
+    """
     from fluctara.audio.synthesizer import MixerParams, mono_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
     params = MixerParams(
-        carriers=req.carriers, master_amplitude=req.master_amplitude, ramp_seconds=req.ramp_seconds
+        carriers=req.carrier_dicts(),
+        master_amplitude=req.master_amplitude,
+        ramp_seconds=req.ramp_seconds,
     )
     channel_map = engine.mix_multichannel(params, req.duration_s)
 

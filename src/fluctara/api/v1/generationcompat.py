@@ -30,6 +30,8 @@ router = APIRouter(tags=["generation-compat"])
 
 
 class QuickGenerateRequest(BaseModel):
+    """Goal, duration and optional template of a legacy quick blueprint."""
+
     model_config = ConfigDict(extra="ignore")
 
     goal: str = "meditation"
@@ -45,6 +47,8 @@ class QuickGenerateRequest(BaseModel):
 
 
 class PresetGenerateRequest(BaseModel):
+    """Preset name, goal and carrier settings of a legacy preset blueprint."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     model_config = ConfigDict(extra="ignore")
 
@@ -63,6 +67,8 @@ class PresetGenerateRequest(BaseModel):
 
 
 class CarrierSpec(BaseModel):
+    """One carrier of a legacy multi-carrier render."""
+
     model_config = ConfigDict(extra="ignore")
 
     carrier_hz: float = Field(..., ge=20.0, le=1000.0)
@@ -74,6 +80,8 @@ class CarrierSpec(BaseModel):
 
 
 class MultiCarrierGenerateRequest(BaseModel):
+    """Carriers, duration, format and session shaping of a legacy multi-carrier render."""
+
     model_config = ConfigDict(extra="ignore")
 
     carriers: list[CarrierSpec] = Field(default_factory=list, min_length=1, max_length=8)
@@ -90,6 +98,8 @@ class MultiCarrierGenerateRequest(BaseModel):
 
 
 class BodyChannelSpec(BaseModel):
+    """One body-region channel of a legacy multichannel render."""
+
     model_config = ConfigDict(extra="ignore")
 
     metatron_node: str
@@ -103,6 +113,8 @@ class BodyChannelSpec(BaseModel):
 
 
 class UltrasonicChannelSpec(BaseModel):
+    """One ultrasonic channel of a legacy multichannel render."""
+
     model_config = ConfigDict(extra="ignore")
 
     metatron_node: str
@@ -124,15 +136,15 @@ def _legacy_mix_request(
     master_amplitude: float,
     ramp_seconds: float,
 ) -> MixRequest:
-    return MixRequest(
-        carriers=carriers,
-        duration_s=_duration_seconds(duration_minutes),
-        sample_rate=sample_rate,
-        # bit_depth arrives as a plain int from the legacy request; the Pydantic
-        # MixRequest validates it against Literal[16, 24, 32] at construction.
-        bit_depth=bit_depth,  # type: ignore[arg-type]
-        master_amplitude=master_amplitude,
-        ramp_seconds=ramp_seconds,
+    return MixRequest.model_validate(
+        {
+            "carriers": carriers,
+            "duration_s": _duration_seconds(duration_minutes),
+            "sample_rate": sample_rate,
+            "bit_depth": bit_depth,
+            "master_amplitude": master_amplitude,
+            "ramp_seconds": ramp_seconds,
+        }
     )
 
 
@@ -212,6 +224,7 @@ def quick_generate(
     user_id: str = Depends(get_current_user_id),
     suite: BlueprintGenerator = Depends(_suite),
 ) -> dict[str, Any]:
+    """Return a protocol blueprint for a goal in the legacy quick-generate shape."""
     duration_seconds = request.duration_seconds or int(
         round(_duration_seconds(request.duration_minutes))
     )
@@ -236,6 +249,7 @@ def generate_from_preset(
     request: PresetGenerateRequest,
     suite: BlueprintGenerator = Depends(_suite),
 ) -> dict[str, Any]:
+    """Return a protocol blueprint for a preset in the legacy preset shape."""
     goal = request.goal or request.preset_name or "meditation"
     duration_seconds = int(round(_duration_seconds(request.duration_minutes)))
     blueprint = _blueprint_payload(
@@ -265,6 +279,7 @@ def generate_from_preset(
 
 @router.post("/generate-multicarrier")
 async def generate_multicarrier(request: MultiCarrierGenerateRequest) -> Any:
+    """Render the legacy multi-carrier request through the audio mix route."""
     carriers = [
         _carrier_dict(spec.carrier_hz, spec.beat_hz, spec.amplitude)
         for spec in request.carriers
@@ -282,6 +297,8 @@ async def generate_multicarrier(request: MultiCarrierGenerateRequest) -> Any:
 
 
 class MultiChannelGenerateRequest(BaseModel):
+    """Ear, body and ultrasonic channels, duration and format of a legacy multichannel render."""
+
     model_config = ConfigDict(extra="ignore")
 
     ear_enabled: bool = True
@@ -301,6 +318,8 @@ class MultiChannelGenerateRequest(BaseModel):
 
 
 class FullBodyGenerateRequest(MultiChannelGenerateRequest):
+    """A legacy multichannel render whose body channels default to the seven-region layout."""
+
     body_channels: list[BodyChannelSpec] = Field(default_factory=_default_full_body_channels)
 
 
@@ -327,6 +346,7 @@ def _legacy_multichannel_carriers(request: MultiChannelGenerateRequest) -> list[
 
 @router.post("/generate-multichannel")
 async def generate_multichannel(request: MultiChannelGenerateRequest) -> Any:
+    """Render the legacy multichannel request through the audio multichannel route."""
     mix_request = _legacy_mix_request(
         _legacy_multichannel_carriers(request),
         request.duration_minutes,
@@ -342,6 +362,7 @@ async def generate_multichannel(request: MultiChannelGenerateRequest) -> Any:
 async def generate_full_body_multichannel(
     request: FullBodyGenerateRequest | None = None,
 ) -> Any:
+    """Render the legacy full-body multichannel request through the audio multichannel route."""
     if request is None:
         request = FullBodyGenerateRequest(
             ear_enabled=True,
