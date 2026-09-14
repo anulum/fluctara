@@ -30,6 +30,7 @@ from fluctara.cosmic.astrology import (
     ZodiacSign,
     detect_aspects,
     placidus_houses,
+    porphyry_houses,
     position_series,
 )
 from fluctara.cosmic.ephemeris import EphemerisSource
@@ -162,11 +163,23 @@ def test_snapshot_with_place_places_every_body(approximate: None, system: HouseS
     snapshot = sky_snapshot(_MOMENT, (*_BERN, system), include_minor=False)
     assert snapshot.place is not None
     assert snapshot.place.house_system is system
+    assert snapshot.place.requested_house_system is system
     assert len(snapshot.place.houses) == 12
     assert snapshot.place.arabic_parts
     for placement in snapshot.placements:
         assert placement.house == house_of(placement.position.longitude, snapshot.place.houses)
     assert all(aspect.aspect_type not in {"quincunx", "semisextile"} for aspect in snapshot.aspects)
+
+
+def test_polar_placidus_snapshot_uses_porphyry_and_says_so(approximate: None) -> None:
+    tromso = (69.65, 18.96)
+    snapshot = sky_snapshot(_MOMENT, (*tromso, HouseSystem.PLACIDUS))
+    assert snapshot.place is not None
+    assert snapshot.place.house_system is HouseSystem.PORPHYRY
+    assert snapshot.place.requested_house_system is HouseSystem.PLACIDUS
+    assert list(snapshot.place.houses) == porphyry_houses(_MOMENT, *tromso)[2]
+    for placement in snapshot.placements:
+        assert 1 <= house_of(placement.position.longitude, snapshot.place.houses) <= 12
 
 
 def test_placidus_snapshot_uses_placidus_angles(approximate: None) -> None:

@@ -64,3 +64,9 @@ def test_wider_orb_factor_is_monotonic(client: TestClient) -> None:
 def test_orb_factor_out_of_range_is_rejected(client: TestClient) -> None:
     resp = client.post("/api/v1/cosmic/transits", json={**_REQUEST, "orb_factor": 5.0})
     assert resp.status_code == 422
+
+
+@pytest.mark.parametrize("place", [{"latitude": 95.0}, {"longitude": -200.0}])
+def test_birthplace_off_the_globe_is_rejected(client: TestClient, place: dict[str, float]) -> None:
+    resp = client.post("/api/v1/cosmic/transits", json={**_REQUEST, **place})
+    assert resp.status_code == 422

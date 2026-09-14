@@ -94,6 +94,15 @@ def test_sky_rejects_invalid_queries(client: TestClient, params: dict[str, Any])
     assert client.get("/api/v1/cosmic/sky", params=params).status_code == 422
 
 
+def test_polar_natal_chart_reports_porphyry(client: TestClient) -> None:
+    payload = {"moment": "1990-12-21T12:00:00+01:00", "latitude": -77.85, "longitude": 166.67}
+    body = client.post("/api/v1/cosmic/natal", json=payload).json()
+    assert body["place"]["house_system"] == "porphyry"
+    assert body["place"]["requested_house_system"] == "placidus"
+    cusps = [house["cusp"] for house in body["place"]["houses"]]
+    assert sum((cusps[(i + 1) % 12] - cusps[i]) % 360 for i in range(12)) == pytest.approx(360)
+
+
 def test_natal_chart_keeps_the_birth_offset(client: TestClient) -> None:
     payload = {"moment": "1990-05-15T16:30:00+02:00", "latitude": 48.15, "longitude": 17.11}
     response = client.post("/api/v1/cosmic/natal", json=payload)
@@ -101,6 +110,7 @@ def test_natal_chart_keeps_the_birth_offset(client: TestClient) -> None:
     body = response.json()
     assert datetime.fromisoformat(body["moment"]) == datetime(1990, 5, 15, 14, 30, tzinfo=UTC)
     assert body["place"]["house_system"] == "placidus"
+    assert body["place"]["requested_house_system"] == "placidus"
     assert all(star["orb"] <= 1.5 for star in body["fixed_stars"])
     assert {entry["body"] for entry in body["bodies"]} == {planet.value for planet in Planet}
     _assert_provenance(body)

@@ -251,37 +251,54 @@ def _local_sidereal_time(dt: datetime, longitude: float) -> float:
     return ((gst + longitude) % 360) / 15.0
 
 
+OBLIQUITY_DEG = 23.4393
+"""Mean obliquity of the ecliptic used by the house and angle formulas (J2000)."""
+
+POLAR_CIRCLE_LATITUDE = 90.0 - OBLIQUITY_DEG
+"""Latitude from which some ecliptic degrees never rise or set, so Placidus is undefined."""
+
+
 def _ascendant(lst_h: float, lat: float, jd: float = 0.0, lon: float = 0.0) -> float:
     """Ecliptic longitude of the Ascendant in degrees.
 
     With a positive Julian day and the engine installed, ``py_ascendant`` computes the sidereal
     time itself from ``jd`` and ``lon``; otherwise the local sidereal time ``lst_h`` (hours) is
-    used directly.
+    used directly. Both paths evaluate the same expressions in the same order.
+
+    Within the polar circles the horizon formula can return the setting point instead of the
+    rising one; there the Ascendant is kept within 180° after the Midheaven, as Swiss Ephemeris
+    does. Until 2026-09-14 southern polar charts (for example latitude −70°) had the Ascendant
+    180° wrong.
     """
     rust_ascendant: Callable[[float, float, float], float] | None = engine_function("py_ascendant")
     if rust_ascendant is not None and jd > 0:
         return float(rust_ascendant(jd, lon, lat))
-    lst = math.radians(lst_h * 15)
+    lst = math.radians(lst_h * 15.0)
     la = math.radians(lat)
-    obl = math.radians(23.4393)
+    obl = math.radians(OBLIQUITY_DEG)
     # atan2(cos, -(…)) places the ascendant on the eastern (rising) horizon; the
     # earlier atan2(-cos, +(…)) returned the point 180° away (the descendant),
     # confirmed against Swiss Ephemeris `swe.houses`.
-    return (
+    asc = (
         math.degrees(
             math.atan2(
                 math.cos(lst),
                 -(math.sin(lst) * math.cos(obl) + math.tan(la) * math.sin(obl)),
             )
         )
-        % 360
-    )
+        + 360.0
+    ) % 360.0
+    if abs(lat) >= POLAR_CIRCLE_LATITUDE:
+        from_midheaven = (asc - _midheaven(lst_h) + 540.0) % 360.0 - 180.0
+        if from_midheaven < 0.0:
+            asc = (asc + 180.0) % 360.0
+    return asc
 
 
 def _midheaven(lst_h: float) -> float:
     """Ecliptic longitude of the Midheaven for local sidereal time ``lst_h`` (hours)."""
-    lst = math.radians(lst_h * 15)
-    obl = math.radians(23.4393)
+    lst = math.radians(lst_h * 15.0)
+    obl = math.radians(OBLIQUITY_DEG)
     return (
         math.degrees(
             math.atan2(
@@ -289,8 +306,8 @@ def _midheaven(lst_h: float) -> float:
                 math.cos(lst) * math.cos(obl),
             )
         )
-        % 360
-    )
+        + 360.0
+    ) % 360.0
 
 
 def whole_sign_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
@@ -312,7 +329,7 @@ def equal_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, li
     return asc, mc, houses
 
 
-_OBLIQUITY_RAD = math.radians(23.4393)
+_OBLIQUITY_RAD = math.radians(OBLIQUITY_DEG)
 # Placidus intermediate cusps as (semi-arc fraction, below-horizon flag).
 # Above-horizon (11, 12) sit on the diurnal semi-arc measured east of the MC;
 # below-horizon (2, 3) sit on the nocturnal semi-arc measured back from the IC.
@@ -370,15 +387,44 @@ def _placidus_cusp(ramc_rad: float, lat_rad: float, fraction: float, below: bool
     return math.degrees(longitude) % 360.0
 
 
+def placidus_defined(lat: float) -> bool:
+    """Whether Placidus cusps exist at ``lat``: only outside the polar circles."""
+    return abs(lat) < POLAR_CIRCLE_LATITUDE
+
+
+def porphyry_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
+    """House cusps in the Porphyry system: each quadrant between the angles divided in three.
+
+    Defined at every latitude. Validated cusp for cusp against Swiss Ephemeris.
+    """
+    lst = _local_sidereal_time(dt, lon)
+    asc = _ascendant(lst, lat, _julian_day(dt), lon)
+    mc = _midheaven(lst)
+    cusps: dict[int, float] = {}
+    for first, start, end in ((10, mc, asc), (1, asc, (mc + 180.0) % 360.0)):
+        width = (end - start) % 360.0
+        for step in range(3):
+            cusp = (start + step * width / 3.0) % 360.0
+            number = (first + step - 1) % 12 + 1
+            cusps[number] = cusp
+            cusps[(number + 5) % 12 + 1] = (cusp + 180.0) % 360.0
+    houses = [House(n, cusps[n], _sign(cusps[n])) for n in range(1, 13)]
+    return asc, mc, houses
+
+
 def placidus_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
-    """House cusps in the Placidus system (time-trisected semi-arcs).
+    """House cusps in the Placidus system (time-trisected semi-arcs), Porphyry where undefined.
 
     The angles (1/ASC, 10/MC, and their opposites 7/4) are exact; the four
     intermediate cusps 11, 12, 2, 3 are solved iteratively from the semi-arc
     relation and their opposites (5, 6, 8, 9) mirror them by 180°. Validated cusp
-    for cusp against Swiss Ephemeris. Placidus is undefined above the polar circle;
-    there the ascensional difference is clamped and cusps degrade rather than raise.
+    for cusp against Swiss Ephemeris. Within the polar circles (see :func:`placidus_defined`)
+    Placidus does not exist and, like Swiss Ephemeris, this returns :func:`porphyry_houses`;
+    callers report the system used with :func:`effective_house_system`. Until 2026-09-14 the
+    clamped semi-arc produced out-of-order and repeated cusps there.
     """
+    if not placidus_defined(lat):
+        return porphyry_houses(dt, lat, lon)
     lst = _local_sidereal_time(dt, lon)
     asc = _ascendant(lst, lat, _julian_day(dt), lon)
     mc = _midheaven(lst)
@@ -395,6 +441,13 @@ def placidus_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float,
 
     houses = [House(n, cusps[n], _sign(cusps[n])) for n in range(1, 13)]
     return asc, mc, houses
+
+
+def effective_house_system(house_system: str, lat: float) -> str:
+    """The house system a chart at ``lat`` actually uses: Porphyry replaces undefined Placidus."""
+    if house_system == "placidus" and not placidus_defined(lat):
+        return "porphyry"
+    return house_system
 
 
 def _direction(value: float) -> int:

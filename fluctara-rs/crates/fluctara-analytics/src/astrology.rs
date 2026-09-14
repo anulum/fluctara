@@ -123,7 +123,14 @@ pub fn compute_aspects(jd: f64) -> Vec<(&'static str, &'static str, &'static str
     results
 }
 
-/// Ascendant calculation from local sidereal time and latitude.
+/// Latitude from which some ecliptic degrees never rise or set.
+pub const POLAR_CIRCLE_LATITUDE: f64 = 90.0 - OBLIQUITY;
+
+/// Ascendant from the Julian day (UT), east longitude and latitude, in degrees.
+///
+/// Within the polar circles the horizon formula can return the setting point; there the
+/// Ascendant is kept within 180° after the Midheaven, as Swiss Ephemeris does. The Python
+/// fallback in `fluctara.cosmic.astrology._ascendant` evaluates the same expressions.
 pub fn ascendant(jd: f64, longitude_deg: f64, latitude_deg: f64) -> f64 {
     let d = jd - J2000;
     let gst = (280.46061837 + 360.98564736629 * d) % 360.0;
@@ -134,12 +141,27 @@ pub fn ascendant(jd: f64, longitude_deg: f64, latitude_deg: f64) -> f64 {
     // atan2(cos, -(…)) places the ascendant on the eastern (rising) horizon; the
     // earlier atan2(-cos, +(…)) returned the descendant (180° away), confirmed
     // against Swiss Ephemeris `swe.houses`.
-    (lst_rad
+    let asc = (lst_rad
         .cos()
         .atan2(-(lst_rad.sin() * obl_rad.cos() + lat_rad.tan() * obl_rad.sin()))
         .to_degrees()
         + 360.0)
-        % 360.0
+        % 360.0;
+    if latitude_deg.abs() < POLAR_CIRCLE_LATITUDE {
+        return asc;
+    }
+    let midheaven = (lst_rad
+        .sin()
+        .atan2(lst_rad.cos() * obl_rad.cos())
+        .to_degrees()
+        + 360.0)
+        % 360.0;
+    let from_midheaven = (asc - midheaven + 540.0) % 360.0 - 180.0;
+    if from_midheaven < 0.0 {
+        (asc + 180.0) % 360.0
+    } else {
+        asc
+    }
 }
 
 /// Equatorial to ecliptic coordinate conversion.
@@ -195,6 +217,17 @@ mod tests {
         let jd = julian_day(2026, 3, 30, 12, 0, 0);
         let aspects = compute_aspects(jd);
         assert!(!aspects.is_empty());
+    }
+
+    #[test]
+    fn test_polar_ascendant_follows_the_midheaven() {
+        // Swiss Ephemeris (Porphyry) for 2026-06-21 12:00 UT at 18.95° E: −70° → 124.95°,
+        // +70° → 189.257°, and 180° at both poles.
+        let jd = julian_day(2026, 6, 21, 12, 0, 0);
+        assert!((ascendant(jd, 18.95, -70.0) - 124.95).abs() < 0.05);
+        assert!((ascendant(jd, 18.95, 70.0) - 189.257).abs() < 0.05);
+        assert!((ascendant(jd, 18.95, -90.0) - 180.0).abs() < 0.05);
+        assert!((ascendant(jd, 18.95, 90.0) - 180.0).abs() < 0.05);
     }
 
     #[test]

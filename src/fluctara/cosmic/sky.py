@@ -40,8 +40,10 @@ from fluctara.cosmic.astrology import (
     detect_aspects,
     detect_patterns,
     dignity,
+    effective_house_system,
     equal_houses,
     placidus_houses,
+    porphyry_houses,
     position_series,
     whole_sign_houses,
 )
@@ -60,11 +62,15 @@ _TRADITIONAL_BODIES = frozenset(RULERSHIPS.values()) | {Planet.SUN, Planet.MOON}
 
 
 class HouseSystem(StrEnum):
-    """House division methods offered to chart views."""
+    """House division methods: the three offered to chart views, and Porphyry.
+
+    Porphyry is never requested; it is what a Placidus chart uses within the polar circles.
+    """
 
     WHOLE_SIGN = "whole_sign"
     EQUAL = "equal"
     PLACIDUS = "placidus"
+    PORPHYRY = "porphyry"
 
 
 class LunationKind(StrEnum):
@@ -124,11 +130,16 @@ class BodyPlacement:
 
 @dataclass(frozen=True, slots=True)
 class ChartPlace:
-    """Angles and houses of a snapshot taken for a place on Earth."""
+    """Angles and houses of a snapshot taken for a place on Earth.
+
+    ``house_system`` is the division used and ``requested_house_system`` the one asked for; they
+    differ only for Placidus within the polar circles, which uses Porphyry.
+    """
 
     latitude: float
     longitude: float
     house_system: HouseSystem
+    requested_house_system: HouseSystem
     ascendant: float
     midheaven: float
     houses: tuple[House, ...]
@@ -205,9 +216,11 @@ def house_of(longitude: float, houses: Sequence[House]) -> int:
 def _houses(
     moment: datetime, latitude: float, longitude: float, system: HouseSystem
 ) -> tuple[float, float, list[House]]:
-    """Ascendant, Midheaven and cusps for ``system``."""
+    """Ascendant, Midheaven and cusps for ``system`` (Placidus includes its polar fallback)."""
     if system is HouseSystem.PLACIDUS:
         return placidus_houses(moment, latitude, longitude)
+    if system is HouseSystem.PORPHYRY:
+        return porphyry_houses(moment, latitude, longitude)
     if system is HouseSystem.EQUAL:
         return equal_houses(moment, latitude, longitude)
     return whole_sign_houses(moment, latitude, longitude)
@@ -228,7 +241,8 @@ def _snapshot(
         chart_place = ChartPlace(
             latitude=latitude,
             longitude=longitude,
-            house_system=system,
+            house_system=HouseSystem(effective_house_system(system.value, latitude)),
+            requested_house_system=system,
             ascendant=ascendant,
             midheaven=midheaven,
             houses=tuple(houses),

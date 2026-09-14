@@ -176,6 +176,24 @@ record and the experimental disclaimer.
      - New moons, first quarters, full moons and last quarters over 1–366 days.
        Each is solved by Newton steps on the Moon's elongation.
 
+Polar observers
+~~~~~~~~~~~~~~
+
+Within the polar circles (\|latitude\| ≥ 90° − 23.4393° ≈ 66.56°) some
+ecliptic degrees never rise or set, so Placidus houses do not exist. A Placidus
+request there uses Porphyry houses, as Swiss Ephemeris does:
+``place.house_system`` is ``porphyry`` and ``place.requested_house_system``
+stays ``placidus`` (``house_system`` and ``requested_house_system`` on
+``POST /api/v1/cosmic/chart``). The horizon formula can return the setting point
+there, so the Ascendant is kept within 180° after the Midheaven. Ascendants and
+Porphyry cusps agree with Swiss Ephemeris within 0.05° at latitudes ±66.6°,
+±70°, 78.22°, −77.85°, ±89.9° and at both poles.
+
+Until 2026-09-14 southern polar charts had the Ascendant 180° wrong (−70°: 305°
+instead of 125°), and Placidus cusps within the polar circles came out of order
+and repeated. ``POST /api/v1/cosmic/chart`` and ``/api/v1/cosmic/transits``
+also accepted coordinates off the globe; they now answer 422.
+
 The lunar phase's illumination is ``(1 − cos elongation) / 2``, which ignores
 the Moon's latitude. Lunation times agree with Skyfield's almanac on DE421
 within 1 second through the JPL file, and within about 45 seconds through the

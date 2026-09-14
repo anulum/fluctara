@@ -114,13 +114,72 @@ def test_placidus_target_ra_above_and_below_branches() -> None:
     assert below == pytest.approx(math.radians(150.0))  # RAMC+180 − 30° = 150°
 
 
-def test_placidus_high_latitude_clamps_without_raising() -> None:
-    # Above the comfortable Placidus range the ascensional difference is clamped;
-    # the call must still return 12 finite cusps rather than raising.
-    dt = datetime(2000, 6, 21, 12, 0)
-    _asc, _mc, houses = A.placidus_houses(dt, 70.0, 25.0)
-    assert len(houses) == 12
-    assert all(0.0 <= h.cusp < 360.0 for h in houses)
+# Within the polar circles: north and south, near the circle, near and at the poles, at several
+# sidereal times. Swiss Ephemeris refuses Placidus there and uses Porphyry.
+_POLAR_CHARTS = [
+    (2026, 6, 21, 12.0, 70.0, 18.95),
+    (2026, 6, 21, 12.0, -70.0, 18.95),
+    (2026, 6, 21, 12.0, 66.6, 18.95),
+    (2026, 6, 21, 12.0, -66.6, 18.95),
+    (2000, 1, 1, 3.5, 78.22, 15.65),
+    (1995, 9, 23, 20.0, -77.85, 166.67),
+    (2026, 6, 21, 12.0, 89.9, 18.95),
+    (2026, 6, 21, 12.0, -89.9, 18.95),
+    (2026, 6, 21, 12.0, 90.0, 18.95),
+    (2026, 6, 21, 12.0, -90.0, 18.95),
+]
+
+
+def _swiss_moment(chart: tuple[int, int, int, float, float, float]) -> datetime:
+    year, month, day, hour, _lat, _lon = chart
+    return datetime(year, month, day, int(hour), int(round((hour % 1) * 60)))
+
+
+@pytest.mark.parametrize("chart", _POLAR_CHARTS)
+@pytest.mark.parametrize("python_path", [False, True])
+def test_polar_ascendant_matches_swisseph(
+    chart: tuple[int, int, int, float, float, float], python_path: bool
+) -> None:
+    year, month, day, hour, lat, lon = chart
+    dt = _swiss_moment(chart)
+    lst = A._local_sidereal_time(dt, lon)
+    asc = A._ascendant(lst, lat, 0.0 if python_path else A._julian_day(dt), lon)
+    _cusps, ascmc = swe.houses(swe.julday(year, month, day, hour), lat, lon, b"O")
+    assert abs((asc - ascmc[0] + 180) % 360 - 180) < _TOL
+    assert 0.0 <= asc < 360.0
+
+
+@pytest.mark.parametrize("chart", _POLAR_CHARTS + _CHARTS)
+def test_porphyry_cusps_match_swisseph(chart: tuple[int, int, int, float, float, float]) -> None:
+    year, month, day, hour, lat, lon = chart
+    _asc, _mc, houses = A.porphyry_houses(_swiss_moment(chart), lat, lon)
+    cusps, _ascmc = swe.houses(swe.julday(year, month, day, hour), lat, lon, b"O")
+    for house in houses:
+        assert abs((house.cusp - cusps[house.number - 1] + 180) % 360 - 180) < _TOL, house.number
+
+
+@pytest.mark.parametrize("chart", _POLAR_CHARTS)
+def test_placidus_within_polar_circle_uses_porphyry_like_swisseph(
+    chart: tuple[int, int, int, float, float, float],
+) -> None:
+    year, month, day, hour, lat, lon = chart
+    dt = _swiss_moment(chart)
+    with pytest.raises(swe.Error):
+        swe.houses(swe.julday(year, month, day, hour), lat, lon, b"P")
+    assert not A.placidus_defined(lat)
+    assert A.placidus_houses(dt, lat, lon) == A.porphyry_houses(dt, lat, lon)
+    assert A.effective_house_system("placidus", lat) == "porphyry"
+    _asc, _mc, houses = A.placidus_houses(dt, lat, lon)
+    widths = [(houses[(i + 1) % 12].cusp - houses[i].cusp) % 360.0 for i in range(12)]
+    assert sum(widths) == pytest.approx(360.0)
+
+
+def test_placidus_defined_up_to_the_polar_circle() -> None:
+    assert pytest.approx(66.5607) == A.POLAR_CIRCLE_LATITUDE
+    assert A.placidus_defined(66.56) and A.placidus_defined(-66.56)
+    assert not A.placidus_defined(A.POLAR_CIRCLE_LATITUDE)
+    assert A.effective_house_system("placidus", 47.0) == "placidus"
+    assert A.effective_house_system("equal", 80.0) == "equal"
 
 
 def test_calculate_chart_placidus_differs_from_whole_sign() -> None:

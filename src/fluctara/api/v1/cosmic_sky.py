@@ -45,6 +45,7 @@ router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic (experimental)"])
 Latitude = Annotated[float, Field(ge=-90.0, le=90.0, allow_inf_nan=False)]
 Longitude = Annotated[float, Field(ge=-180.0, le=180.0, allow_inf_nan=False)]
 HouseSystemName = Literal["whole_sign", "equal", "placidus"]
+ChartHouseSystemName = Literal["whole_sign", "equal", "placidus", "porphyry"]
 
 
 def _within_span(moment: datetime, field: str) -> datetime:
@@ -116,11 +117,16 @@ class ArabicPartModel(BaseModel):
 
 
 class PlaceModel(BaseModel):
-    """Angles, houses and Lots of a chart cast for a place."""
+    """Angles, houses and Lots of a chart cast for a place.
+
+    ``house_system`` is the division used; a Placidus request within the polar circles uses
+    ``porphyry``, and ``requested_house_system`` keeps what was asked for.
+    """
 
     latitude: float
     longitude: float
-    house_system: HouseSystemName
+    house_system: ChartHouseSystemName
+    requested_house_system: ChartHouseSystemName
     ascendant: float
     midheaven: float
     houses: list[HouseModel]
@@ -289,6 +295,7 @@ def _sky_response(snapshot: SkySnapshot) -> SkyResponse:
             latitude=place.latitude,
             longitude=place.longitude,
             house_system=place.house_system.value,
+            requested_house_system=place.requested_house_system.value,
             ascendant=place.ascendant,
             midheaven=place.midheaven,
             houses=[

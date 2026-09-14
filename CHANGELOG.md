@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Charts for polar observers (2026-09-14)
+
+- Within the southern polar circle the Ascendant was 180° wrong, in Python and in the compiled
+  engine (at −70° it read 305° where Swiss Ephemeris gives 125°), which also turned the houses and
+  the Arabic Parts around. The Ascendant is now kept within 180° after the Midheaven within both
+  polar circles, as Swiss Ephemeris does.
+- Placidus houses do not exist within the polar circles; the clamped computation produced cusps
+  out of order and repeated. Such charts now use Porphyry houses, like Swiss Ephemeris, and say so:
+  `house_system` reports `porphyry` next to `requested_house_system`.
+- `POST /api/v1/cosmic/chart` and `/api/v1/cosmic/transits` refuse latitudes beyond ±90° and
+  longitudes beyond ±180°.
+
 ### Added — Learn library ported from the CCW compilation with its facts corrected (2026-09-14)
 
 - `fluctara.learn` holds 66 entries on planets, signs, houses, aspects, lunar phases, sacred
