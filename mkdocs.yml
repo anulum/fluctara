@@ -167,6 +167,7 @@ nav:
     - "COSMIC Ephemeris": api/cosmic-ephemeris.md
     - "COSMIC Sonification Compiler": api/cosmic-sonification.md
     - "COSMIC Experimental Lab": api/cosmic-lab.md
+    - "Learn Library": api/learn.md
     - "White-Label SDK & Developer Portal": api/sdk.md
     - "Internationalization & Accessibility": api/i18n.md
     - "WebSocket Endpoints": api/websockets.md

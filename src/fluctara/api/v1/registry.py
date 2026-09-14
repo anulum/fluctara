@@ -14,14 +14,18 @@ from typing import Any
 
 
 class LazyRouter:
+    """A router named by module and attribute, imported on first :meth:`load`."""
+
     __slots__ = ("_module", "_attr", "_router")
 
-    def __init__(self, module: str, attr: str = "router"):
+    def __init__(self, module: str, attr: str = "router") -> None:
+        """Remember where the router lives without importing it."""
         self._module = module
         self._attr = attr
         self._router = None
 
     def load(self) -> Any:
+        """Import the module once and return its router."""
         if self._router is None:
             mod = importlib.import_module(self._module)
             self._router = getattr(mod, self._attr)
@@ -212,6 +216,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.cosmic"),
     LazyRouter("fluctara.api.v1.cosmic_lab"),
     LazyRouter("fluctara.api.v1.cosmic_sky"),
+    LazyRouter("fluctara.api.v1.learn"),
     LazyRouter("fluctara.api.v1.spaceweather"),
     LazyRouter("fluctara.api.v1.spaceweather", "compat_router"),
     LazyRouter("fluctara.api.v1.crossmodal"),

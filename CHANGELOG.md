@@ -5,6 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Learn library ported from the CCW compilation with its facts corrected (2026-09-14)
+
+- `fluctara.learn` holds 66 entries on planets, signs, houses, aspects, lunar phases, sacred
+  geometry, biological rhythms, EEG bands and correlation statistics, ported from the predecessor
+  application's educational compilation. Every section and fact carries an evidence class
+  (astronomy, mathematics, established science, history, contested research, cultural tradition,
+  esoteric tradition) and its sources, and each entry records what the port changed.
+- The compilation's astronomy is recomputed from the ephemeris: Sun ingress windows for
+  1950–2050, Mercury's 161 retrograde loops in 2000–2050 and Saturn return ages. The stated
+  second and third return ages were a year early. Rulerships, dignities, elements and aspect
+  orbs are derived from the chart scheme, and the traditional rulerships of Mars, Jupiter and
+  Saturn are no longer written as replacements.
+- Science and history are checked against the literature. Fixed "optimal" clock times,
+  entrainment benefits, Schumann health claims, golden-ratio examples, the Platonic-solid claim for
+  the Flower of Life (recomputed: two of the five cannot be drawn along their symmetry axes) and the
+  Merkaba field size are corrected or labelled. Claims that sacred geometry appears in a user's
+  biometric data are removed.
+- The correlation reading described a negative correlation as both signals falling, gave r = 0
+  a negative direction, called r = 0.7 moderate and ignored the sign of a lag; it is corrected,
+  and aspect readings now match either order of the two planets.
+- `GET /api/v1/learn`, `/api/v1/learn/entries`, `/api/v1/learn/entries/{topic}/{key}` and the
+  placement, aspect and correlation readings serve the library. The index lists the chart
+  vocabulary without an entry yet (North Node, Chiron, semi-sextile).
+- The lazy router registry gains docstrings.
+
 ### Fixed — Chart patterns are real and reported once (2026-09-14)
 
 - A Grand Trine was reported for any two trines over three planets, even when the third pair

@@ -128,6 +128,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/cosmic-ephemeris
    api/cosmic-sonification
    api/cosmic-lab
+   api/learn
    api/sdk
    api/i18n
    api/websockets
