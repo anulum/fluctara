@@ -2,7 +2,8 @@ Intelligence, Advanced AI, Personalisation & Predictive Health
 ===============================================================
 
 Four API groups covering protocol intelligence, AI-driven coaching,
-user personalisation, and predictive health analytics.
+user personalisation, and predictive health analytics, plus the adaptive
+protocol compatibility routes.
 
 ``/api/v1/intelligence`` — Protocol Intelligence
 ---------------------------------------------------
@@ -520,6 +521,41 @@ Request Models
      "effectiveness": 0.82
    }
 
+``/api/v2/phase14/adaptive`` — Adaptive Protocol Compatibility
+--------------------------------------------------------------
+
+**Module:** ``src/fluctara/api/v1/adaptiveprotocolcompat.py`` **Prefix:**
+``/api/v2/phase14/adaptive``
+
+The CCW Standalone adaptive protocol routes: ``GET /profile/{id}``, ``GET
+/insights/{id}``, ``POST /optimize``, ``POST /generate``, ``GET
+/recommend/{id}``, ``POST /record-session``, ``GET /export/{id}`` and ``POST
+/import``. Identity always comes from the bearer token; path and body user ids
+are ignored. Profiles, session history and optimiser observations are stored
+and survive a restart.
+
+Scores (entrainment, coherence, comfort, rating and modality scores) are sent
+as ratios (0–1) or percentages (above 1, up to 100); 1.0 means 100 %. Insights
+report percentages whatever unit the sessions used. Optimiser scores clamp each
+percentage to 0–100 on both backends, as the compiled engine does. Morning,
+afternoon and evening are UTC hours (05–12, 12–18, otherwise).
+
+Validation (422 before the service): ``goal`` is one of
+``maximize_entrainment``, ``minimize_time``, ``maximize_coherence``,
+``balance_comfort``, ``deep_state``, ``quick_recovery``; ``duration_minutes``
+is above 0 and at most 1440; session scores are 0–100; the known ``parameters``
+stay within the optimiser's bounds (``intensity`` 0.1–1, ``ramp_duration``
+10–120 s, ``frequency_offset`` ±2 Hz, ``adaptation_rate`` 0.01–0.5,
+``phase_duration_multiplier`` 0.5–2) and ``alpha_peak`` within 5–15 Hz, while
+unknown parameter keys are kept as sent; ``max_modalities`` is 1–11; an
+imported profile keeps the exported types and ranges (effectiveness values 0–1,
+alpha frequency 5–15 Hz, a known response pattern, an ISO timestamp). An import
+without profile fields returns ``success: false``.
+
+Modality recommendations add each modality's effectiveness, a target-state
+bonus and synergy with the three best modalities scored before it, in catalogue
+order, as the original did; the order therefore affects which synergies count.
+
 Source Files
 ------------
 
@@ -556,3 +592,9 @@ Source Files
      - ``src/fluctara/api/v1/predictive.py``
    * - Predictive ORM store
      - ``src/fluctara/predictive/orm_store.py``
+   * - Adaptive compatibility routes
+     - ``src/fluctara/api/v1/adaptiveprotocolcompat.py``
+   * - Adaptive compatibility service
+     - ``src/fluctara/intelligence/adaptive_compat.py``
+   * - Adaptive persistence
+     - ``src/fluctara/intelligence/adaptive_persistence.py``

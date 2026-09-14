@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Adaptive protocol routes validate input and score sessions alike on both backends (2026-09-14)
+
+- `/api/v2/phase14/adaptive` accepted unbounded session scores and parameters, unknown goals and
+  malformed profile imports; unknown goals, unparsable parameters or imports and extreme
+  durations reached the service and answered 500. Goals are now typed, scores are 0–100 (ratios or
+  percentages), known session parameters stay within the optimiser's bounds, `alpha_peak` and the
+  imported alpha frequency within 5–15 Hz, generated protocols last at most 24 hours,
+  `max_modalities` is 1–11 and imports keep the exported types and ranges — all 422.
+- Without the compiled engine, session scores outside 0–100 were not clamped, so the optimisers
+  learned different scores than with it; both backends now clamp identically.
+- Insights mixed units: sessions sent as ratios averaged below 50 and always recommended more
+  intensity. Insights now report percentages whatever unit the sessions used.
+- A profile built without modality ratings made insights fail; profiles now always start with
+  every modality at neutral effectiveness.
+
 ### Fixed — Legacy multi-carrier and multichannel generation renders again (2026-09-14)
 
 - `POST /generate-multicarrier`, `/generate-multichannel` and `/generate-multichannel/full-body`

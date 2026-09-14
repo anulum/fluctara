@@ -46,6 +46,7 @@ _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit
 
 
 def _override_get_db() -> Iterator[Any]:
+    """Yield a session on the module's in-memory database."""
     db = _TestSession()
     try:
         yield db
@@ -59,6 +60,7 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 @pytest.fixture(autouse=True)
 def _fresh() -> Iterator[None]:
+    """Recreate the schema and reset the service singleton around each test."""
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     adaptive_compat._service = None
@@ -68,12 +70,14 @@ def _fresh() -> Iterator[None]:
 
 @pytest.fixture
 def client() -> TestClient:
+    """Return a client authenticated as ``test_user``."""
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
 
 
 def test_adaptive_profile_record_and_optimize_flow(client: TestClient) -> None:
+    """Profile, three recorded sessions, insights, optimisation and recommendations."""
     profile = client.get("/api/v2/phase14/adaptive/profile/adaptive_user")
     assert profile.status_code == 200
     assert profile.json()["profile"]["response_pattern"] == "multimodal"
@@ -147,6 +151,7 @@ def test_adaptive_profile_record_and_optimize_flow(client: TestClient) -> None:
 
 
 def test_adaptive_generate_export_and_import_flow(client: TestClient) -> None:
+    """Generation, export, edited import and the imported profile."""
     # Identity comes from the bearer token; a body/path user_id cannot target
     # another account, so the whole flow stays scoped to the token user.
     generated = client.post(
@@ -181,3 +186,78 @@ def test_adaptive_generate_export_and_import_flow(client: TestClient) -> None:
     profile = client.get("/api/v2/phase14/adaptive/profile/ignored")
     assert profile.status_code == 200
     assert profile.json()["profile"]["intensity_preference"] == 0.77
+
+
+_SESSION: dict[str, Any] = {
+    "session_id": "s1",
+    "protocol_name": "alpha_reset",
+    "duration_seconds": 900,
+    "phases_completed": 3,
+    "total_phases": 3,
+    "peak_entrainment": 0.9,
+    "average_entrainment": 0.7,
+    "final_entrainment": 0.8,
+    "peak_coherence": 0.6,
+    "average_coherence": 0.5,
+    "modality_scores": {"audio_binaural": 0.8},
+}
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("optimize", {"protocol_name": "alpha_reset", "goal": "maximize_everything"}),
+        ("generate", {"target_state": "alpha", "duration_minutes": 20, "goal": "fastest"}),
+        ("generate", {"target_state": "alpha", "duration_minutes": 1441}),
+        ("record-session", {**_SESSION, "peak_entrainment": 150}),
+        ("record-session", {**_SESSION, "average_coherence": -0.1}),
+        ("record-session", {**_SESSION, "modality_scores": {"audio_binaural": 101}}),
+        ("record-session", {**_SESSION, "user_comfort": 120}),
+        ("record-session", {**_SESSION, "parameters": {"intensity": 5}}),
+        ("record-session", {**_SESSION, "parameters": {"ramp_duration": "slow"}}),
+        ("record-session", {**_SESSION, "parameters": {"alpha_peak": 30}}),
+        ("import", {"profile": {"response_pattern": "telepathic"}}),
+        ("import", {"profile": {"created_at": "yesterday"}}),
+        ("import", {"profile": {"modality_effectiveness": {"audio_binaural": 2}}}),
+        ("import", {"profile": {"individual_alpha_freq": 40}}),
+        ("import", {"profile": "not a profile"}),
+    ],
+)
+def test_invalid_values_are_refused_before_the_service(
+    client: TestClient, path: str, body: dict[str, Any]
+) -> None:
+    """Unknown goals, out-of-range scores and parameters, and malformed imports are 422."""
+    response = client.post(f"/api/v2/phase14/adaptive/{path}", json=body)
+    assert response.status_code == 422, (path, body, response.text)
+
+
+def test_recommendation_count_is_bounded_by_the_modality_catalogue(client: TestClient) -> None:
+    """Between one and all eleven modalities can be requested."""
+    base = "/api/v2/phase14/adaptive/recommend/ignored"
+    assert client.get(base, params={"max_modalities": 0}).status_code == 422
+    assert client.get(base, params={"max_modalities": 12}).status_code == 422
+    assert len(client.get(base, params={"max_modalities": 11}).json()["recommendations"]) == 11
+
+
+def test_session_parameters_keep_unknown_keys_and_insights_report_percentages(
+    client: TestClient,
+) -> None:
+    """Unknown parameter keys are stored as sent; ratio sessions give percentage insights."""
+    body = {**_SESSION, "parameters": {"intensity": 0.6, "breath_rate": 6}}
+    assert client.post("/api/v2/phase14/adaptive/record-session", json=body).status_code == 200
+    service = adaptive_compat.get_adaptive_service()
+    assert service.last_replay_entry("test_user")[0].parameters == {
+        "intensity": 0.6,
+        "breath_rate": 6,
+    }
+    insights = client.get("/api/v2/phase14/adaptive/insights/ignored").json()
+    assert insights["average_entrainment"] == 70.0
+    assert insights["best_session"]["score"] == 70.0
+
+
+def test_import_without_a_profile_changes_nothing(client: TestClient) -> None:
+    """An empty document or empty profile is not an import."""
+    bodies: list[dict[str, Any]] = [{}, {"profile": None}, {"profile": {}}]
+    for body in bodies:
+        response = client.post("/api/v2/phase14/adaptive/import", json=body)
+        assert response.status_code == 200 and response.json() == {"success": False}
