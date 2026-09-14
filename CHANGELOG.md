@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Immersive audio restores the original sounds and renders through the queue (2026-09-14)
+
+- `POST /api/v3/immersive/spatial-audio`, `/colored-noise`, `/asmr` and `/journey` built whole
+  files in memory inside the request (a 120-minute noise render aborted the process in the
+  compiled generator under a 9 GB address limit). They are now queued generators
+  (`Idempotency-Key`, one `audio_generations` unit, exact size estimate, authenticated caller)
+  that render block by block; 120 minutes of noise peak at 109 MB and a 60-minute forest
+  journey at 118 MB for the whole process.
+- **Deterministic:** ASMR and journey renders were seeded from Python's per-process string
+  hash, so the same request produced different files in different processes (measured: two
+  digests for one `rain` request). Every random choice is now seeded from the request.
+- **Sound change (owner decision):** the compatibility renderer had reduced every ASMR trigger
+  to the same pink noise, journeys to brown noise with one tone, grey noise to white noise and
+  the random walk to a hard pan. The original Phase 38 synthesis is restored: tapping,
+  scratching, water and nature triggers; forest, ocean, space and temple journeys; octave
+  pink, differenced blue and violet, and inverse A-weighted grey noise; spatial paths panning
+  a 0.3 tone. Rain, whisper and fire triggers and cave and mountain journeys, which the
+  original named but never rendered, are new designs. Filters run forward twice (the squared
+  magnitude of the original zero-phase filtering); pan moves every sample; grey noise is
+  bounded between 20 Hz and 20 kHz; brown noise uses the engine's clamped walk. Levels: noise
+  peaks at `volume`, ASMR at `0.8 × intensity`, journeys at `intensity / 1.2`.
+
 ### Changed — Clinical expansion audio renders through the queue at 44.1 kHz (2026-09-14)
 
 - The nine `POST /api/v3/clinical-expansion/*` audio routes built their audio in memory

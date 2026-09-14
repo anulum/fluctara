@@ -22,17 +22,21 @@ generator and shaping in Python, which yields identical samples:
 * :class:`BiquadLowpass` is the engine's ``BiquadFilter`` lowpass (Robert
   Bristow-Johnson's cookbook design, transposed direct form II, zero initial state),
   filtered with SciPy. Its output agrees with the compiled filter to within 1e-15.
+* :class:`ButterworthFilter` applies a SciPy Butterworth design forward in second-order
+  sections. Two passes, the default, give the squared magnitude response of the
+  zero-phase ``filtfilt`` the original engines used, which cannot stream because it
+  runs backwards over the whole signal.
 """
 
 from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import numpy.typing as npt
-from scipy.signal import lfilter
+from scipy.signal import butter, lfilter, sosfilt
 
 try:
     from fluctara_engine import RustNoiseGenerator
@@ -198,4 +202,43 @@ class BiquadLowpass:
         return np.asarray(filtered, dtype=np.float64)
 
 
-__all__ = ["ZERO_SEED_SUBSTITUTE", "BiquadLowpass", "BrownNoiseStream", "PinkNoiseStream"]
+class ButterworthFilter:
+    """Butterworth filter applied forward to consecutive blocks in one or more passes."""
+
+    def __init__(
+        self,
+        order: int,
+        cutoff_hz: float | tuple[float, float],
+        btype: Literal["lowpass", "highpass", "bandpass"],
+        sample_rate: float,
+        passes: int = 2,
+    ) -> None:
+        """Design the filter; every cutoff must lie strictly between 0 Hz and Nyquist."""
+        cutoffs = cutoff_hz if isinstance(cutoff_hz, tuple) else (cutoff_hz,)
+        if order < 1 or passes < 1:
+            raise ValueError("order and passes must be at least 1")
+        if not all(0.0 < cutoff < sample_rate / 2.0 for cutoff in cutoffs):
+            raise ValueError("cutoff_hz must lie between 0 Hz and the Nyquist frequency")
+        self._sections = np.asarray(
+            butter(order, cutoff_hz, btype=btype, fs=sample_rate, output="sos"), dtype=np.float64
+        )
+        self._states = [np.zeros((self._sections.shape[0], 2)) for _ in range(passes)]
+
+    def apply(self, block: npt.NDArray[np.floating[Any]]) -> npt.NDArray[np.float64]:
+        """Filter the next block of the signal through every pass and return it as float64."""
+        filtered = np.asarray(block, dtype=np.float64)
+        if filtered.size == 0:
+            # SciPy's sosfilt refuses an empty input; an empty block changes no state.
+            return filtered
+        for index, state in enumerate(self._states):
+            filtered, self._states[index] = sosfilt(self._sections, filtered, zi=state)
+        return np.asarray(filtered, dtype=np.float64)
+
+
+__all__ = [
+    "ZERO_SEED_SUBSTITUTE",
+    "BiquadLowpass",
+    "BrownNoiseStream",
+    "ButterworthFilter",
+    "PinkNoiseStream",
+]

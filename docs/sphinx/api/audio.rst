@@ -136,6 +136,42 @@ equal-loudness gains, golden-angle phases and a 2 s
 raised-cosine fade. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
+Queued immersive renders
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+``POST /api/v3/immersive/spatial-audio`` (``duration_minutes`` 1–60,
+``journey_type`` ``orbit``/``spiral``/``random_walk``/``figure_eight``/
+``vertical``, ``base_frequency`` 50–500 Hz), ``/colored-noise``
+(``duration_minutes`` 1–120, ``noise_color`` ``white``/``pink``/``brown``/
+``blue``/``violet``/``grey``, ``volume`` 0.1–1), ``/asmr`` (``duration_minutes``
+5–60, ``trigger_type`` ``tapping``/``scratching``/``water``/``rain``/
+``whisper``/``nature``/``fire``, ``intensity`` 0.1–1) and ``/journey``
+(``duration_minutes`` 10–60, ``theme`` ``forest``/``ocean``/``space``/
+``temple``/``cave``/``mountain``, ``intensity`` 0.3–1) are queued generators
+under the same contract, rendered block by block as 44.1 kHz stereo 16-bit PCM
+and validated before admission (422). A request always renders the same file:
+every random choice is seeded from the request (the previous renderer seeded
+some sounds from Python's per-process string hash).
+
+The sounds follow the original Phase 38 engine. Coloured noise peaks at
+``volume``: white Gaussian noise, pink as 16 held Gaussian octaves weighted
+``1/(i + 1)``, brown as the compiled engine's clamped random walk, blue and
+violet as the first and second difference of Gaussian noise, grey as Gaussian
+noise weighted by the inverse A-weighting curve (held above 20 kHz, silent below
+20 Hz). Spatial audio moves a tone between the ears at 0.3 along the path's
+left–right position (random walk glides between positions drawn once a second).
+ASMR triggers peak at ``0.8 × intensity``: tapping, scratching (1–8 kHz), water
+(below 2 kHz with drops) and nature (wind with bird chirps) as in the original,
+and rain, whisper and fire as new designs for triggers the original named but
+never rendered. Journeys peak at ``intensity / 1.2``: forest (wind, five delayed
+birds, leaves, stream), ocean (brown swell every 6 s, seagulls), space (50 Hz
+drone, shimmers, twinkles) and temple (432 Hz singing bowl, 528 Hz bell every
+30 s) as in the original, and cave (55 Hz drone, rumble, echoing drips) and
+mountain (gusting wind, distant birds, 65 Hz tone) as new designs for themes the
+original played as forest. The renderer's module documentation lists every level
+and rate. Filters run forward twice, the squared magnitude response of the
+original's zero-phase filtering.
+
 Queued clinical expansion renders
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

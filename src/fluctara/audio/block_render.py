@@ -178,6 +178,44 @@ class ScheduledWaveforms:
             ]
 
 
+class EventTrain:
+    """Short events rendered only when a block reaches them.
+
+    ``starts`` must be sorted and ``lengths`` gives each event's length in samples.
+    ``render`` returns event ``index``'s full waveform along its last axis; it must return
+    the same samples every time it is called, so an event split across blocks is whole.
+    """
+
+    def __init__(
+        self,
+        starts: npt.NDArray[np.int64],
+        lengths: npt.NDArray[np.int64],
+        render: Callable[[int], Signal],
+    ) -> None:
+        """Keep the event positions and the renderer of each event."""
+        if starts.shape != lengths.shape:
+            raise ValueError("starts and lengths must have the same shape")
+        if starts.size and np.any(np.diff(starts) < 0):
+            raise ValueError("starts must be sorted")
+        self.starts = starts
+        self.lengths = lengths
+        self._render = render
+        self._longest = int(lengths.max()) if lengths.size else 0
+
+    def add_to(self, out: Signal, start: int, stop: int) -> None:
+        """Add every event overlapping samples ``start`` to ``stop`` into ``out``."""
+        first = int(np.searchsorted(self.starts, start - self._longest, side="right"))
+        last = int(np.searchsorted(self.starts, stop, side="left"))
+        for index in range(first, last):
+            origin = int(self.starts[index])
+            high = min(origin + int(self.lengths[index]), stop)
+            low = max(origin, start)
+            if low >= high:
+                continue
+            waveform = self._render(index)
+            out[..., low - start : high - start] += waveform[..., low - origin : high - origin]
+
+
 def shaping_bins(sample_rate: int) -> Signal:
     """Return the centre frequency in hertz of every spectral shaping bin."""
     return np.fft.rfftfreq(SHAPING_FRAME, d=1.0 / sample_rate)
@@ -186,6 +224,7 @@ def shaping_bins(sample_rate: int) -> Signal:
 __all__ = [
     "SHAPING_FRAME",
     "BlockRenderer",
+    "EventTrain",
     "SampleIndex",
     "ScheduledWaveforms",
     "Signal",
