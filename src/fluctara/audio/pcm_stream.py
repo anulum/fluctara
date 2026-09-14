@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Bounded-memory PCM WAV stream
-"""Encode block-rendered audio as a stereo WAV with bounded memory.
+"""Encode block-rendered audio as a stereo or mono WAV with bounded memory.
 
 A renderer supplies a factory that returns a fresh iterator over consecutive blocks of
 samples. The stream reads the signal twice: once when it is measured, to find each
@@ -20,7 +20,8 @@ channel is left silent), or with ``linked=True`` every channel shares the scale 
 loudest one so interaural level differences survive; without a ``peak`` samples are
 written at their rendered level. Samples are converted to 32-bit float, then written as
 16-bit PCM (× 32 767, clipped, truncated), 24-bit PCM (× 8 388 607, clipped, truncated)
-or 32-bit IEEE float (clipped to ±1). Mono input is written as two identical channels. An
+or 32-bit IEEE float (clipped to ±1). Mono input is written as two identical channels
+unless ``output_channels=1`` asks for a mono file. An
 optional RIFF ``info_chunk`` (see :func:`fluctara.audio.tagging.riff_info_chunk`) is written
 between ``fmt `` and ``data``, as :func:`~fluctara.audio.synthesizer.stereo_to_wav_bytes`
 writes it.
@@ -40,7 +41,7 @@ import numpy.typing as npt
 #: Largest block a renderer should yield; about 1.5 s at 44.1 kHz.
 BLOCK_FRAMES = 1 << 16
 
-_OUTPUT_CHANNELS = 2
+_STEREO = 2
 _HEADER_BYTES = 44
 _MAX_DATA_BYTES = 0xFFFF_FFFF - (_HEADER_BYTES - 8)
 
@@ -49,13 +50,23 @@ BitDepth = Literal[16, 24, 32]
 BlockFactory = Callable[[], Iterator[npt.NDArray[np.float64]]]
 
 
+def wav_content_length(frame_count: int, output_channels: int, bit_depth: int) -> int:
+    """Return the size in bytes of a WAV of ``frame_count`` frames without an info chunk."""
+    return _HEADER_BYTES + frame_count * output_channels * (bit_depth // 8)
+
+
+def fits_wav(frame_count: int, output_channels: int, bit_depth: int) -> bool:
+    """Return whether ``frame_count`` frames fit the 4 GiB RIFF size limit."""
+    return frame_count * output_channels * (bit_depth // 8) <= _MAX_DATA_BYTES
+
+
 class RendererContractError(RuntimeError):
     """A block renderer yielded a shape or a frame count other than it declared."""
 
 
 @dataclass(frozen=True)
 class PcmWavStream:
-    """A measured stereo WAV ready to be encoded."""
+    """A measured WAV ready to be encoded."""
 
     sample_rate: int
     frame_count: int
@@ -65,6 +76,7 @@ class PcmWavStream:
     blocks: BlockFactory
     bit_depth: BitDepth = 16
     info_chunk: bytes = b""
+    output_channels: Literal[1, 2] = 2
 
     @classmethod
     def measure(
@@ -78,6 +90,7 @@ class PcmWavStream:
         linked: bool = False,
         bit_depth: BitDepth = 16,
         info_chunk: bytes = b"",
+        output_channels: Literal[1, 2] = 2,
     ) -> PcmWavStream:
         """Validate the declaration, read the signal once and return the encodable stream.
 
@@ -95,7 +108,9 @@ class PcmWavStream:
             raise ValueError("peak must be in (0, 1]")
         if bit_depth not in (16, 24, 32):
             raise ValueError("bit_depth must be 16, 24 or 32")
-        if frame_count * _OUTPUT_CHANNELS * (bit_depth // 8) + len(info_chunk) > _MAX_DATA_BYTES:
+        if output_channels not in (1, 2) or output_channels < channels:
+            raise ValueError("output_channels must be 1 or 2 and hold every input channel")
+        if frame_count * output_channels * (bit_depth // 8) + len(info_chunk) > _MAX_DATA_BYTES:
             raise ValueError("frame_count exceeds the 4 GiB RIFF size limit")
         maxima = np.zeros(channels, dtype=np.float64)
         for block in _checked_blocks(blocks, channels, frame_count):
@@ -108,7 +123,17 @@ class PcmWavStream:
             if linked:
                 maxima = np.full(channels, float(np.max(maxima)), dtype=np.float64)
             scales = tuple(peak / value if value > 0.0 else 1.0 for value in maxima.tolist())
-        return cls(sample_rate, frame_count, channels, peak, scales, blocks, bit_depth, info_chunk)
+        return cls(
+            sample_rate,
+            frame_count,
+            channels,
+            peak,
+            scales,
+            blocks,
+            bit_depth,
+            info_chunk,
+            output_channels,
+        )
 
     @property
     def content_length(self) -> int:
@@ -117,8 +142,8 @@ class PcmWavStream:
 
     @property
     def _block_align(self) -> int:
-        """Return the bytes of one stereo frame at this stream's bit depth."""
-        return _OUTPUT_CHANNELS * (self.bit_depth // 8)
+        """Return the bytes of one output frame at this stream's bit depth."""
+        return self.output_channels * (self.bit_depth // 8)
 
     def header(self) -> bytes:
         """Return the RIFF/WAVE header: 44 bytes plus the optional info chunk."""
@@ -133,7 +158,7 @@ class PcmWavStream:
                 "<IHHIIHH",
                 16,
                 3 if self.bit_depth == 32 else 1,
-                _OUTPUT_CHANNELS,
+                self.output_channels,
                 self.sample_rate,
                 self.sample_rate * block_align,
                 block_align,
@@ -150,7 +175,10 @@ class PcmWavStream:
         scales = np.asarray(self.scales, dtype=np.float64)[:, np.newaxis]
         for block in _checked_blocks(self.blocks, self.channels, self.frame_count):
             scaled = (block * scales).astype(np.float32)
-            interleaved = np.empty(scaled.shape[1] * _OUTPUT_CHANNELS, dtype=np.float32)
+            if self.output_channels == 1:
+                yield _encode(scaled[0], self.bit_depth)
+                continue
+            interleaved = np.empty(scaled.shape[1] * _STEREO, dtype=np.float32)
             interleaved[0::2] = scaled[0]
             interleaved[1::2] = scaled[-1]
             yield _encode(interleaved, self.bit_depth)
@@ -191,4 +219,12 @@ def _checked_blocks(
         raise RendererContractError(f"renderer produced {produced} frames, declared {frame_count}")
 
 
-__all__ = ["BLOCK_FRAMES", "BitDepth", "BlockFactory", "PcmWavStream", "RendererContractError"]
+__all__ = [
+    "BLOCK_FRAMES",
+    "BitDepth",
+    "BlockFactory",
+    "PcmWavStream",
+    "RendererContractError",
+    "fits_wav",
+    "wav_content_length",
+]

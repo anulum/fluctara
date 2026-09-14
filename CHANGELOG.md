@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Legacy multi-carrier and multichannel generation renders again (2026-09-14)
+
+- `POST /generate-multicarrier`, `/generate-multichannel` and `/generate-multichannel/full-body`
+  forwarded to the audio mix routes with carriers the compiled mixer refuses, so they always
+  failed with it, and without it they rendered in memory outside the render queue. They are now
+  queued generators (`Idempotency-Key`, one `audio_generations` unit, exact size estimate) that
+  restore the CCW Standalone synthesis block by block: per-carrier binaural, isochronic and hybrid
+  beats with the four mixing strategies and session fades, and a stored ZIP of ear, body-region
+  and 192 kHz ultrasonic WAVs with a manifest.
+- Owner-approved corrections of the original: exact sample time, 5 ms pulse edges without steps,
+  fades that fit short renders, valid WAVs at the requested bit depth, real frequency modulation
+  for `fm`, and a designed habituation drift (the original never applied it). Every WAV must fit
+  4 GiB (422 otherwise); body and ultrasonic lists hold at most 32 channels; unknown nodes,
+  elements, layers, waveforms and strategies are 422. The full-body route takes the original's
+  query parameters.
+- `PcmWavStream` can write mono files, and `fluctara.audio.zip_stream` streams stored ZIP
+  archives of known length with ZIP64 records when needed.
+
 ### Changed — Mix carriers are validated before admission (2026-09-14)
 
 - `POST /api/v1/audio/mix` and `/multichannel` accepted any list of carrier dicts; unknown types,

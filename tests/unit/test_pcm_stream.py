@@ -22,6 +22,8 @@ from fluctara.audio.pcm_stream import (
     BlockFactory,
     PcmWavStream,
     RendererContractError,
+    fits_wav,
+    wav_content_length,
 )
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 
@@ -107,6 +109,66 @@ def test_mono_stream_writes_two_identical_channels() -> None:
     samples = np.frombuffer(_encode(stream)[44:], dtype="<i2").reshape(-1, 2)
     assert samples.shape == (400, 2)
     assert np.array_equal(samples[:, 0], samples[:, 1])
+
+
+@pytest.mark.parametrize("bit_depth", [16, 24, 32])
+def test_mono_output_writes_one_channel(bit_depth: Literal[16, 24, 32]) -> None:
+    """With one output channel the file declares mono and holds the input samples once."""
+    signal = 0.5 * np.sin(np.arange(400.0))[np.newaxis, :]
+    mono = PcmWavStream.measure(
+        sample_rate=8000,
+        frame_count=400,
+        channels=1,
+        output_channels=1,
+        peak=None,
+        blocks=_factory([signal]),
+        bit_depth=bit_depth,
+    )
+    stereo = PcmWavStream.measure(
+        sample_rate=8000,
+        frame_count=400,
+        channels=1,
+        peak=None,
+        blocks=_factory([signal]),
+        bit_depth=bit_depth,
+    )
+    data = b"".join(mono.iter_bytes())
+    width = bit_depth // 8
+    assert len(data) == mono.content_length == wav_content_length(400, 1, bit_depth)
+    assert struct.unpack("<HHIIHH", data[20:36]) == (
+        3 if bit_depth == 32 else 1,
+        1,
+        8000,
+        8000 * width,
+        width,
+        bit_depth,
+    )
+    stereo_frames = np.frombuffer(b"".join(stereo.iter_bytes())[44:], dtype=np.uint8)
+    assert data[44:] == stereo_frames.reshape(-1, 2 * width)[:, :width].tobytes()
+
+
+def test_mono_output_refuses_more_than_one_input_channel() -> None:
+    """A mono file cannot hold a stereo render, and only one or two output channels exist."""
+    for channels, output in ((2, 1), (1, 3)):
+        with pytest.raises(ValueError, match="output_channels must be 1 or 2"):
+            PcmWavStream.measure(
+                sample_rate=8000,
+                frame_count=4,
+                channels=channels,
+                output_channels=cast(Literal[1, 2], output),
+                peak=None,
+                blocks=_factory([np.ones((channels, 4))]),
+            )
+
+
+def test_wav_size_helpers_follow_the_header_and_the_riff_limit() -> None:
+    """Sizes add the 44-byte header; the limit counts data bytes of every output channel."""
+    assert wav_content_length(10, 2, 24) == 44 + 60
+    # 4 GiB less the 36 header bytes the RIFF size field also counts: 4 294 967 259 data bytes.
+    assert fits_wav(1_073_741_814, 2, 16)
+    assert not fits_wav(1_073_741_815, 2, 16)
+    assert fits_wav(1_073_741_814, 1, 32)
+    assert not fits_wav(1_073_741_815, 1, 32)
 
 
 def test_each_channel_is_normalised_to_the_peak_independently() -> None:

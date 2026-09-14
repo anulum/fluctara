@@ -206,6 +206,70 @@ original played as forest. The renderer's module documentation lists every level
 and rate. Filters run forward twice, the squared magnitude response of the
 original's zero-phase filtering.
 
+Queued legacy generation renders
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``POST /generate-multicarrier``, ``/generate-multichannel`` and
+``/generate-multichannel/full-body`` (the CCW Standalone routes, mounted at the
+root) are queued generators under the same contract, validated before admission
+(422) and rendered block by block.
+
+``/generate-multicarrier`` takes 1–8 ``carriers`` (``carrier_hz`` 20–1000,
+``beat_hz`` 0.01–100, ``audio_type`` ``binaural``/``isochronic``/``hybrid``,
+``amplitude`` 0.1–1, ``enabled``, ``duty_cycle`` 0.1–0.9; at least one
+enabled), ``duration_minutes`` 1–360, ``sample_rate`` 22050–96000,
+``bit_depth`` 16/24/32 (default 32), ``mixing_strategy``
+``golden``/``harmonic``/``fibonacci``/``adaptive``, ``master_amplitude``
+0.1–0.95, ``habituation_prevention``, ``drift_percent`` 0–10,
+``use_session_phases`` and ``ramp_in_seconds``/``ramp_out_seconds`` 0–60. It
+returns one stereo WAV. A binaural carrier puts its beat between the ears, an
+isochronic carrier gates its tone in both ears with 5 ms raised-cosine edges, a
+hybrid carrier is 0.6 binaural plus 0.4 isochronic. ``golden`` weights carriers
+``1/(1 + 0.1 log2(f/f_min))`` at golden-angle phases, ``harmonic``
+``1/round(f/f_min)`` at zero phase, ``fibonacci`` by reversed Fibonacci
+numbers, ``adaptive`` equally; the session fades in and out and is scaled so
+its loudest sample equals ``master_amplitude``. With
+``habituation_prevention``, each beat drifts after 20 minutes as ``beat × (1 +
+drift_percent/100 × sin(2π (t − 20 min)/300 s))`` with continuous phase — a
+FLUCTARA design, since the original declared the drift but never applied it.
+
+``/generate-multichannel`` takes the ear pair (``ear_enabled``,
+``ear_carrier_hz`` 20–1000, ``ear_beat_hz`` 0.01–100), up to 32
+``body_channels`` (``metatron_node`` one of the seven regions, ``carrier_hz``
+20–2000, ``modulation_hz`` 0.01–100, ``amplitude`` 0.1–1, ``waveform``
+``sine``/``triangle``/``square``/``sawtooth``/``isochronic``/``am``/``fm``,
+``element`` ``Wood``/``Fire``/``Earth``/``Metal``/``Water``, ``scpn_layer``
+``L1``–``L16``, ``enabled``), up to 32 ``ultrasonic_channels``
+(``metatron_node``, ``ultrasonic_hz`` 20000–50000, ``modulation_hz`` 0.01–1000,
+``amplitude`` 0.1–1, ``enabled``), ``duration_minutes`` 1–360, ``sample_rate``
+22050–96000, ``bit_depth``, ``master_amplitude``, ``element_harmonics``,
+``scpn_layer_targeting``, ``acupuncture_modulation`` (accepted; the original
+never loaded its acupuncture data, so it has no effect) and the fades. It
+returns a stored ZIP (ZIP64 when needed) with ``ears_stereo.wav``, one mono
+``bc_<node>_<index>.wav`` per enabled body channel, one mono 192 kHz
+``us_<node>_<index>.wav`` per enabled ultrasonic channel and ``manifest.json``.
+A layer's frequency replaces a body channel's modulation and an element
+multiplies it by its harmonic ratio when ``element_harmonics`` is on. Body
+waveforms other than ``isochronic`` and ``fm`` are amplitude-modulated by ``½(1
++ sin 2π m t)``; ``fm`` swings ±5 % of the carrier; triangle, square and
+sawtooth are not band-limited. ``/generate-multichannel/full-body`` takes query
+parameters ``duration_minutes``, ``scpn_layer`` and ``include_ultrasonic`` and
+renders the original layout: ears at 400/410 Hz, the seven regions at their
+default carriers with 7.83 Hz modulation, their elements and amplitude 0.8,
+optionally the 20–50 kHz array, at 44.1 kHz 32-bit.
+
+Every WAV must fit the 4 GiB RIFF limit, so for example a 32-bit 192 kHz array
+element is limited to 93 minutes and 44.1 kHz 32-bit ears to 202 minutes;
+longer requests are refused with 422 naming the files. Archives can be large
+(the default 30-minute full-body archive is 2.9 GB), so the storage budget
+(``FLUCTARA_RESOURCE_STORAGE_BYTES``) decides whether they can be kept.
+Compared with the original, time is ``k / sample_rate`` (the original stretched
+it), disabled carriers do not change weights, fades shorten to the render, WAVs
+are valid at the requested bit depth (the original wrote float samples under a
+PCM header) and ``fm`` is real frequency modulation. These signals are for
+transducers; nothing here establishes an effect of region, element or layer
+targeting.
+
 Queued clinical expansion renders
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
