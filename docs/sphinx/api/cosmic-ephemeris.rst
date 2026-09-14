@@ -204,6 +204,32 @@ the computed-ephemeris layer lists the two sources above. It used to appear as
 an unconfigured, blocked provider. It has no static records, because positions
 are computed per request and each response carries its own record.
 
+Deep-sky catalogue sources
+--------------------------
+
+The deep-sky catalogue (``/api/v1/cosmic/catalogue/*``) and the
+``/api/v3/cosmic`` compatibility tables share one set of positions, checked on
+2026-09-14:
+
+- Equatorial J2000 coordinates and V magnitudes from SIMBAD; clusters at their
+  SIMBAD centres; the Great Attractor at its core, the Norma Cluster ACO 3627
+  (Kraan-Korteweg et al., *Nature* 379, 519, 1996); the Shapley Supercluster at
+  its core cluster ACO 3558; galactic poles and anticentre from the IAU galactic
+  frame. The Laniakea barycentre has no SIMBAD position and is unverified.
+- Distances from parallaxes better than 5 %; the seven Pleiades at the
+  cluster's Gaia distance (443 light years); other distances from the
+  literature values already in the catalogue.
+- Pulsar timing from the ATNF Pulsar Catalogue v2.6.1.
+- ``zodiac_tradition`` is the J2000 tropical position computed from the
+  coordinates, as ``26° Sagittarius``.
+
+The compatibility tables' ecliptic longitudes are those J2000 positions rounded
+to 0.01°. Until 2026-09-14 both sets were typed by hand: the Great Attractor
+stood 28° from any published position, the Crab pulsar's frequency was 1 % off,
+zodiac labels were up to 26° wrong and compatibility longitudes up to 300°
+wrong. The reference values are stored in
+``tests/fixtures/cosmic/catalogue_sources_2026-09-14.json``.
+
 CGP score helpers
 -----------------
 

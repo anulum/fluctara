@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Deep-sky catalogue checked against SIMBAD and the ATNF Pulsar Catalogue (2026-09-14)
+
+- Coordinates of the Hyades (1.1° off), the Coma Star Cluster (0.7°), the Virgo Cluster centre
+  (1.0°), the Sagittarius Dwarf, Celaeno, Electra and the Vela pulsar now match SIMBAD. The Great
+  Attractor stood 28° from any published position and now marks its core, the Norma Cluster
+  (ACO 3627); the Shapley Supercluster marks its core cluster ACO 3558. Beehive, Hyades, Coma and
+  Pleiades distances follow their Gaia parallaxes, and the seven Pleiades sit at the cluster's
+  distance instead of individual Hipparcos values up to 20 % apart. V magnitudes follow SIMBAD.
+- The Crab pulsar's timing was about 1 % off (33.085 ms, 30.225 Hz); it is now the ATNF value
+  (33.392 ms, 29.947 Hz, characteristic age 1,260 years). PSR J1748-2446ad's spin-down and age,
+  which no catalogue measures, are no longer invented.
+- `zodiac_tradition` labels were hand-typed and up to 26° wrong (galactic anticentre "2°
+  Gemini/Cancer cusp" at 26° Gemini); they now state the J2000 tropical position computed from the
+  coordinates.
+- The `/api/v3/cosmic` compatibility tables typed their own longitudes, up to 300° wrong (the
+  Large Magellanic Cloud at 82° instead of 312°, Vela at 130° instead of 153°). They now take
+  positions and distances from the catalogue; Geminga and PSR B1937+21 use SIMBAD positions and
+  ATNF periods and distances (B1937+21 is 11,400 light years away, not 3,600).
+- Reference values are stored in `tests/fixtures/cosmic/catalogue_sources_2026-09-14.json` and the
+  tests hold the catalogue to them. Missing docstrings in both modules are added.
+
 ### Fixed — CGP helpers agree with and without the compiled engine (2026-09-14)
 
 - `planetary_frequency_hz` returned the raw `1 / period` in hertz without the engine and the

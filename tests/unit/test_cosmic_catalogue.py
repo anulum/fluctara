@@ -172,8 +172,8 @@ class TestFrequencyAndMetronome:
         assert len(freqs) == len(set(freqs))
 
     def test_metronome_contains_crab_fundamental(self, catalogue: CosmicCatalogue) -> None:
-        # Crab rotation fundamental 30.225 Hz lands in the gamma band.
-        assert 30.225 in catalogue.get_cosmic_metronome_frequencies()
+        # Crab rotation fundamental 29.947 Hz (ATNF Pulsar Catalogue v2.6.1).
+        assert 29.947 in catalogue.get_cosmic_metronome_frequencies()
 
     def test_metronome_excludes_out_of_band_millisecond_pulsar(
         self, catalogue: CosmicCatalogue

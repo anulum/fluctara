@@ -117,7 +117,7 @@ class TestGalactic:
     def test_galactic_center(self, client: TestClient) -> None:
         body = client.get("/api/v3/cosmic/galactic/center").json()
         assert "Galactic Center" in body["name"]
-        assert body["ecliptic_longitude"] == 267.0
+        assert body["ecliptic_longitude"] == 266.85
 
     def test_galactic_features(self, client: TestClient) -> None:
         body = client.get("/api/v3/cosmic/galactic/features").json()
@@ -271,7 +271,7 @@ class TestAlignments:
             params={"longitude": 100.0, "orb": 3.0},
         ).json()
         assert body["aligned"] is False
-        assert body["galactic_center_longitude"] == 267.0
+        assert body["galactic_center_longitude"] == 266.85
 
 
 class TestFrequencies:
