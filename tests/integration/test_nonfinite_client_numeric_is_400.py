@@ -39,6 +39,7 @@ import fluctara.api.v1.effectiveness_compat as eff_module
 import fluctara.api.v1.gamma_compat as gamma_module
 from fluctara.api.v1.chakrafreq import _coerce_answer_score, _coerce_score
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 NAN = float("nan")
@@ -48,6 +49,7 @@ NEG_INF = float("-inf")
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Return a client signed in as ``nonfinite_user``."""
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('nonfinite_user', _AUTH_SECRET)}"
     return c
@@ -80,6 +82,7 @@ def _post_nonfinite(
 
 
 def _assert_400(resp: Response, needle: str) -> None:
+    """Assert a 400 whose detail contains ``needle``."""
     assert resp.status_code == 400
     body = resp.json()
     assert isinstance(body, dict)
@@ -92,24 +95,29 @@ def _assert_400(resp: Response, needle: str) -> None:
 
 
 class TestAiProtocolNonFinite:
+    """AI protocol optimisation and session start refuse non-finite protocol numbers."""
+
     OPTIMIZE = "/api/v3/ai/protocol/optimize"
     START = "/api/v3/ai/session/start"
     _BASE = {"goal": "focus", "current_biometrics": {}}
 
     @pytest.mark.parametrize("bad", [NAN, INF, NEG_INF])
     def test_optimize_non_finite_is_400(self, client: TestClient, bad: float) -> None:
+        """A non-finite protocol volume in an optimisation request is 400."""
         resp = _post_nonfinite(
             client, self.OPTIMIZE, {**self._BASE, "current_protocol": {"volume": bad}}
         )
         _assert_400(resp, "current_protocol['volume'] must be finite")
 
     def test_session_start_non_finite_is_400(self, client: TestClient) -> None:
+        """An infinite initial protocol volume is 400."""
         resp = _post_nonfinite(
             client, self.START, {"goal": "focus", "initial_protocol": {"volume": INF}}
         )
         _assert_400(resp, "initial_protocol['volume'] must be finite")
 
     def test_session_start_numeric_string_still_accepted(self, client: TestClient) -> None:
+        """A finite numeric string is still coerced and accepted."""
         resp = client.post(
             self.START, json={"goal": "focus", "initial_protocol": {"volume": "0.9"}}
         )
@@ -123,18 +131,23 @@ class TestAiProtocolNonFinite:
 
 
 class TestGammaNonFinite:
+    """Gamma safety check and session start refuse non-finite configuration numbers."""
+
     SAFETY = "/api/v2/gamma/safety-check"
     START = "/api/v2/gamma/session/start"
 
     def test_safety_check_nan_frequency_is_400_not_safe(self, client: TestClient) -> None:
+        """A NaN frequency is 400 instead of passing the safety gate."""
         resp = _post_nonfinite(client, self.SAFETY, {"custom_config": {"frequency_hz": NAN}})
         _assert_400(resp, "custom_config['frequency_hz'] must be finite")
 
     def test_session_start_nan_carrier_is_400(self, client: TestClient) -> None:
+        """A NaN carrier frequency at session start is 400."""
         resp = _post_nonfinite(client, self.START, {"custom_config": {"carrier_frequency": NAN}})
         _assert_400(resp, "custom_config['carrier_frequency'] must be finite")
 
     def test_negative_infinity_modulation_is_400(self, client: TestClient) -> None:
+        """A negative infinite modulation depth is 400."""
         resp = _post_nonfinite(
             client, self.SAFETY, {"custom_config": {"modulation_depth": NEG_INF}}
         )
@@ -143,14 +156,17 @@ class TestGammaNonFinite:
     def test_duration_json_nan_is_400(self, client: TestClient) -> None:
         # A JSON NaN arrives as a real float, so it took the isinstance
         # fast path that previously skipped validation entirely.
+        """A JSON NaN duration, which arrives as a float, is 400."""
         resp = _post_nonfinite(client, self.SAFETY, {"custom_config": {"duration_min": NAN}})
         _assert_400(resp, "custom_config['duration_min'] must be finite")
 
     def test_duration_inf_string_is_400(self, client: TestClient) -> None:
+        """The string "inf" as a duration is 400."""
         resp = client.post(self.SAFETY, json={"custom_config": {"duration_min": "inf"}})
         _assert_400(resp, "custom_config['duration_min'] must be finite")
 
     def test_duration_numeric_string_still_accepted(self, client: TestClient) -> None:
+        """A finite numeric string duration is still accepted."""
         resp = client.post(self.SAFETY, json={"custom_config": {"duration_min": "30"}})
         assert resp.status_code == 200
         assert resp.json()["recommended_max_duration_minutes"] == 30
@@ -162,17 +178,21 @@ class TestGammaNonFinite:
 
 
 class TestEffectivenessNonFinite:
+    """Effectiveness calculation refuses non-finite measurements and counts."""
+
     URL = "/api/v2/effectiveness/calculate"
     _BASE = {"session_id": "s1", "user_id": "nonfinite_user", "goal": "focus"}
 
     @pytest.mark.parametrize("bad", [NAN, INF])
     def test_non_finite_measurement_is_400(self, client: TestClient, bad: float) -> None:
+        """A non-finite entrainment ratio is 400."""
         resp = _post_nonfinite(
             client, self.URL, {**self._BASE, "measurements": [{"entrainment_ratio": bad}]}
         )
         _assert_400(resp, "measurements[].entrainment_ratio must be finite")
 
     def test_infinite_pause_count_is_400_not_overflow_500(self, client: TestClient) -> None:
+        """An infinite pause count is 400, not an OverflowError 500."""
         resp = _post_nonfinite(
             client, self.URL, {**self._BASE, "session_data": {"pause_count": INF}}
         )
@@ -185,9 +205,17 @@ class TestEffectivenessNonFinite:
 
 
 class TestGamificationNonFinite:
+    """Gamification challenge creation and progress refuse non-finite session counts."""
+
     CREATE = "/api/v3/gamification/challenges/create"
 
+    @pytest.fixture(autouse=True)
+    def _operator(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Make the test caller an operator, who alone creates challenges."""
+        monkeypatch.setenv(OPERATOR_ENV, "nonfinite_user")
+
     def test_infinite_custom_goal_is_400_not_overflow_500(self, client: TestClient) -> None:
+        """An infinite custom session goal is 400, not an OverflowError 500."""
         resp = _post_nonfinite(
             client,
             self.CREATE,
@@ -196,6 +224,7 @@ class TestGamificationNonFinite:
         _assert_400(resp, "custom_goal['sessions'] must be an integer")
 
     def test_infinite_progress_increment_is_400(self, client: TestClient) -> None:
+        """An infinite progress increment is 400."""
         created = client.post(self.CREATE, json={"template_index": 0}).json()
         challenge_id = created["challenge_id"]
         joined = client.post(
@@ -217,10 +246,13 @@ class TestGamificationNonFinite:
 
 
 class TestCgmReportNonFinite:
+    """CGM report generation refuses non-finite glucose readings."""
+
     URL = "/api/v2/cgm-report/generate-from-data"
 
     @pytest.mark.parametrize("bad", [NAN, INF, NEG_INF])
     def test_non_finite_glucose_is_400(self, client: TestClient, bad: float) -> None:
+        """A non-finite glucose value is 400."""
         readings = [
             {"timestamp": "2026-07-17T06:00:00+00:00", "glucose_mg_dl": bad, "provider": "t"}
         ]
@@ -234,10 +266,13 @@ class TestCgmReportNonFinite:
 
 
 class TestWearablesNonFinite:
+    """HealthKit pushes refuse non-finite samples before storing them."""
+
     PUSH = "/api/v2/apple-watch/healthkit/push"
     SUMMARY = "/api/v2/apple-watch/daily-summary"
 
     def test_nan_heart_rate_is_400_and_nothing_stored(self, client: TestClient) -> None:
+        """A NaN heart rate is 400 and leaves the daily summary empty."""
         resp = _post_nonfinite(
             client,
             self.PUSH,
@@ -259,17 +294,22 @@ class TestWearablesNonFinite:
 
 
 class TestChakraNonFinite:
+    """Chakra questionnaire scoring refuses non-finite scores."""
+
     URL = "/api/v1/chakra/assessment"
 
     def test_nan_response_score_is_400(self, client: TestClient) -> None:
+        """A NaN response score is 400."""
         resp = _post_nonfinite(client, self.URL, {"responses": {"root": NAN}})
         _assert_400(resp, "Invalid score for root")
 
     def test_nan_answer_score_is_400(self, client: TestClient) -> None:
+        """A NaN answer score is 400."""
         resp = _post_nonfinite(client, self.URL, {"answers": [{"chakra": "heart", "score": NAN}]})
         _assert_400(resp, "Invalid score for heart")
 
     def test_coerce_score_rejects_nan_directly(self) -> None:
+        """The score coercer rejects NaN when called directly."""
         from fastapi import HTTPException
 
         with pytest.raises(HTTPException) as excinfo:
@@ -277,6 +317,7 @@ class TestChakraNonFinite:
         assert excinfo.value.status_code == 400
 
     def test_coerce_answer_score_rejects_nan_directly(self) -> None:
+        """The answer-score coercer rejects NaN when called directly."""
         from fastapi import HTTPException
 
         with pytest.raises(HTTPException) as excinfo:
@@ -302,8 +343,11 @@ def _assert_finite_422(resp: Response) -> None:
 
 
 class TestClinicalValidationNonFinite:
+    """Clinical validation statistics refuse non-finite inputs with 422."""
+
     @pytest.mark.parametrize("bad", [NAN, INF])
     def test_t_test_non_finite_group_is_422(self, client: TestClient, bad: float) -> None:
+        """A non-finite value in a t-test group is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/clinicalvalidation/statistics/t-test",
@@ -312,6 +356,7 @@ class TestClinicalValidationNonFinite:
         _assert_finite_422(resp)
 
     def test_effect_size_non_finite_group_is_422(self, client: TestClient) -> None:
+        """A non-finite value in an effect-size group is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/clinicalvalidation/statistics/effect-size",
@@ -320,6 +365,7 @@ class TestClinicalValidationNonFinite:
         _assert_finite_422(resp)
 
     def test_responder_rate_non_finite_scores_is_422(self, client: TestClient) -> None:
+        """A non-finite score in a responder-rate request is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/clinicalvalidation/statistics/responder-rate",
@@ -328,6 +374,7 @@ class TestClinicalValidationNonFinite:
         _assert_finite_422(resp)
 
     def test_sample_size_non_finite_effect_is_422(self, client: TestClient) -> None:
+        """A non-finite effect size in a sample-size request is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/clinicalvalidation/statistics/sample-size",
@@ -336,6 +383,7 @@ class TestClinicalValidationNonFinite:
         _assert_finite_422(resp)
 
     def test_t_test_finite_still_accepted(self, client: TestClient) -> None:
+        """A finite t-test request is still answered."""
         resp = client.post(
             "/api/v1/clinicalvalidation/statistics/t-test",
             json={"group1": [1.0, 2.0, 3.0], "group2": [2.0, 3.0, 4.0]},
@@ -344,7 +392,10 @@ class TestClinicalValidationNonFinite:
 
 
 class TestClinicalCompatNonFinite:
+    """Clinical compatibility statistics refuse non-finite inputs with 422."""
+
     def test_statistical_analysis_non_finite_scores_is_422(self, client: TestClient) -> None:
+        """A non-finite score in a statistical analysis is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v3/clinical/statistics/effect-size",
@@ -354,6 +405,7 @@ class TestClinicalCompatNonFinite:
 
     def test_sample_size_positive_infinity_passes_gt_but_is_422(self, client: TestClient) -> None:
         # gt=0.0 alone admits +inf; the model config closes that gap.
+        """Positive infinity satisfies the lower bound yet is 422."""
         resp = _post_nonfinite(
             client, "/api/v3/clinical/statistics/sample-size", {"effect_size": INF}
         )
@@ -361,21 +413,26 @@ class TestClinicalCompatNonFinite:
 
 
 class TestBiometricsNonFinite:
+    """Biometric processing refuses non-finite samples with 422."""
+
     def test_bounded_field_nan_is_422_not_500(self, client: TestClient) -> None:
         # Pre-existing app-wide defect: the default 422 handler echoed the
         # non-finite input and json.dumps(allow_nan=False) crashed it to a 500.
+        """A NaN in a bounded field is 422, not 500."""
         resp = _post_nonfinite(client, "/api/v1/biometrics/hrv/add", {"rr_ms": NAN})
         assert resp.status_code == 422
         detail = resp.json()["detail"]
         assert detail[0]["input"] == "nan"
 
     def test_eeg_band_powers_non_finite_sample_is_422(self, client: TestClient) -> None:
+        """A non-finite EEG sample for band powers is 422."""
         signal = [0.1] * 64
         signal[10] = NAN
         resp = _post_nonfinite(client, "/api/v1/biometrics/eeg/band_powers", {"signal": signal})
         _assert_finite_422(resp)
 
     def test_coherence_non_finite_sample_is_422(self, client: TestClient) -> None:
+        """A non-finite sample for coherence is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/biometrics/coherence",
@@ -384,6 +441,7 @@ class TestBiometricsNonFinite:
         _assert_finite_422(resp)
 
     def test_loop_adapt_non_finite_metric_is_422(self, client: TestClient) -> None:
+        """A non-finite metric in a loop adaptation is 422."""
         resp = _post_nonfinite(
             client, "/api/v1/biometrics/loop/adapt", {"metrics": [0.5, NAN], "time_s": 1.0}
         )
@@ -391,6 +449,7 @@ class TestBiometricsNonFinite:
 
     def test_loop_adapt_infinite_time_passes_ge_but_is_422(self, client: TestClient) -> None:
         # ge=0.0 alone admits +inf; the model config closes that gap.
+        """An infinite time satisfies the lower bound yet is 422."""
         resp = _post_nonfinite(
             client, "/api/v1/biometrics/loop/adapt", {"metrics": [0.5], "time_s": INF}
         )
@@ -408,7 +467,10 @@ class TestBiometricsNonFinite:
 
 
 class TestAdaptiveProtocolNonFinite:
+    """Adaptive protocol generation and session records refuse non-finite durations."""
+
     def test_generate_nan_duration_is_422(self, client: TestClient) -> None:
+        """A NaN duration for generation is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v2/phase14/adaptive/generate",
@@ -418,6 +480,7 @@ class TestAdaptiveProtocolNonFinite:
 
     def test_record_session_infinite_duration_is_422(self, client: TestClient) -> None:
         # gt=0 alone admits +inf; the config closes it.
+        """An infinite recorded session duration is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v2/phase14/adaptive/record-session",
@@ -439,7 +502,10 @@ class TestAdaptiveProtocolNonFinite:
 
 
 class TestAiContentNonFinite:
+    """AI content adaptation refuses non-finite elapsed time."""
+
     def test_adapt_nan_elapsed_is_422(self, client: TestClient) -> None:
+        """A NaN elapsed time is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v5/ai-content/adapt",
@@ -449,7 +515,10 @@ class TestAiContentNonFinite:
 
 
 class TestAdvancedAiNonFinite:
+    """Advanced AI recommendations refuse non-finite biometrics."""
+
     def test_recommend_nan_biometric_is_422(self, client: TestClient) -> None:
+        """A NaN biometric value is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v3/advanced-ai/recommend",
@@ -459,13 +528,19 @@ class TestAdvancedAiNonFinite:
 
 
 class TestAnalyticsNonFinite:
+    """Analytics goals refuse non-finite targets."""
+
     def test_goal_infinite_target_is_422(self, client: TestClient) -> None:
+        """An infinite goal target is 422."""
         resp = _post_nonfinite(client, "/api/v1/analytics/goals", {"target_value": INF})
         _assert_finite_422(resp)
 
 
 class TestArsisNonFinite:
+    """ARSIS closed loop, session records and recommendations refuse non-finite numbers."""
+
     def test_closedloop_apply_nan_frequency_is_422(self, client: TestClient) -> None:
+        """A NaN frequency in a closed-loop apply is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v2/arsis-closedloop/apply",
@@ -475,6 +550,7 @@ class TestArsisNonFinite:
 
     def test_session_record_infinite_frequency_is_422(self, client: TestClient) -> None:
         # gt=0 alone admits +inf; the config closes it.
+        """An infinite recorded frequency is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/arsis/session/record",
@@ -483,6 +559,7 @@ class TestArsisNonFinite:
         _assert_finite_422(resp)
 
     def test_recommendations_nan_biometric_is_422(self, client: TestClient) -> None:
+        """A NaN biometric for recommendations is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/arsis/recommendations",
@@ -492,6 +569,8 @@ class TestArsisNonFinite:
 
 
 class TestAudioNonFinite:
+    """Audio generators refuse a non-finite phase offset."""
+
     @pytest.mark.parametrize(
         "url",
         [
@@ -501,13 +580,17 @@ class TestAudioNonFinite:
         ],
     )
     def test_nan_phase_offset_is_422(self, client: TestClient, url: str) -> None:
+        """A NaN phase offset is 422 on every listed generator."""
         resp = _post_nonfinite(client, url, {"phase_offset": NAN})
         _assert_finite_422(resp)
 
 
 class TestBrainCoachNonFinite:
+    """Brain coach debriefs refuse non-finite EVS values."""
+
     def test_debrief_nan_evs_is_422(self, client: TestClient) -> None:
         # Validation runs before the handler, so no session is needed.
+        """A NaN EVS value in a debrief is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/coach/nosuch/debrief",
@@ -523,7 +606,10 @@ class TestBrainCoachNonFinite:
 
 
 class TestBreathPacerNonFinite:
+    """Breath pacer HRV updates and resonance requests refuse non-finite numbers."""
+
     def test_hrv_update_nan_interval_is_422(self, client: TestClient) -> None:
+        """A NaN RR interval is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v2/breath-pacer/session/nosuch/hrv",
@@ -533,6 +619,7 @@ class TestBreathPacerNonFinite:
 
     def test_resonance_infinite_baseline_is_422(self, client: TestClient) -> None:
         # gt=0.0 alone admits +inf; the config closes it.
+        """An infinite resonance baseline is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v2/breath-pacer/resonance/test/start",
@@ -542,7 +629,10 @@ class TestBreathPacerNonFinite:
 
 
 class TestClinicalRecordNonFinite:
+    """Clinical session records refuse non-finite durations."""
+
     def test_record_infinite_duration_is_422(self, client: TestClient) -> None:
+        """An infinite duration is 422."""
         resp = _post_nonfinite(
             client,
             "/api/v1/clinical/record",
@@ -552,18 +642,25 @@ class TestClinicalRecordNonFinite:
 
 
 class TestClosedLoopNonFinite:
+    """Closed-loop start and ingest refuse non-finite numbers."""
+
     def test_start_nan_frequency_is_422(self, client: TestClient) -> None:
+        """A NaN start frequency is 422."""
         resp = _post_nonfinite(client, "/api/v2/closedloop/start", {"initial_frequency": NAN})
         _assert_finite_422(resp)
 
     def test_ingest_infinite_heart_rate_is_422(self, client: TestClient) -> None:
+        """An infinite heart rate is 422."""
         resp = _post_nonfinite(client, "/api/v2/closedloop/ingest", {"heart_rate": INF})
         _assert_finite_422(resp)
 
 
 class TestHrvExtrasNonFinite:
+    """HRV extras scans refuse non-finite timestamps."""
+
     def test_scan_infinite_timestamp_is_422(self, client: TestClient) -> None:
         # timestamp had only ge=0.0, which +inf satisfies; the config closes it.
+        """An infinite timestamp is 422."""
         sample = {"kp_index": 1.0, "rmssd_ms": 50.0, "timestamp": INF}
         resp = _post_nonfinite(client, "/api/v1/hrv/scan", {"samples": [sample, sample, sample]})
         _assert_finite_422(resp)

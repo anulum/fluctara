@@ -410,7 +410,6 @@ class TestAPIWiring:
             "_wellnessai",
             "_predictive",
             "_voiceai",
-            "_gamification",
             "_spaceweather",
             "_cgm",
         }

@@ -563,7 +563,7 @@ class TestCommunity:
 
 
 class TestGamification:
-    """Levels, achievements and leaderboard."""
+    """Levels, achievements and the opt-in leaderboard."""
 
     def test_levels_ordered(self, client: TestClient) -> None:
         """Levels are listed."""
@@ -579,9 +579,10 @@ class TestGamification:
         _assert_json_list(r)
 
     def test_global_leaderboard(self, client: TestClient) -> None:
-        """The global leaderboard is listed."""
+        """The global leaderboard is listed with its total and the caller's own row."""
         r = client.get("/api/v1/gamification/leaderboard/global")
-        _assert_json_list(r)
+        _assert_json_dict(r, required_keys=("leaderboard", "total", "you"))
+        assert isinstance(r.json()["leaderboard"], list)
 
 
 # ======================================================================

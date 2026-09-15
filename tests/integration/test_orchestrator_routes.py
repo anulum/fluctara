@@ -125,7 +125,6 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.wellnessai.suite", "WellnessAI"),
     ("fluctara.predictive.health", "PredictiveHealth"),
     ("fluctara.voiceai.suite", "VoiceAI"),
-    ("fluctara.gamification.suite", "GamificationSuite"),
     ("fluctara.spaceweather.provider", "SpaceWeatherProvider"),
     ("fluctara.devices.metabolic.cgm_reports", "CGMReportBuilder"),
 ]

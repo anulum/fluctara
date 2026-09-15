@@ -331,9 +331,9 @@ Social & Platform
      - Protocol sharing, group sessions, challenges, social profiles
    * - ``collab``
      - Real-time collaboration channels and messaging
-   * - ``gamification``
-     - XP, levels, achievements, streaks, leaderboards, challenges,
-       skill trees, rewards
+   * - ``rewards``
+     - Levels, achievements, skill trees, challenges, opt-in leaderboard,
+       friendships
    * - ``marketplace``
      - Developer registration, plugin publishing, installs, reviews,
        collections

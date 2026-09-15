@@ -5,6 +5,50 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Rewards are written by the server, never awarded by a request (2026-09-15)
+
+- `/api/v1/gamification` let any signed-in account add itself unlimited XP and coins
+  (`/xp/add`, `/coins/add`), extend its streak (`/streak/update`), set any leaderboard value under
+  any score key (`/leaderboard/update`) and create challenges with any reward. These routes are
+  removed, and challenge creation requires the operator role. Nothing on the server awarded XP for
+  a session either: the session orchestrator called a method that did not exist; that call is
+  removed. Awarding for completed sessions is not switched on yet, and the rewards screen says so.
+- The v1 reward routes listed unlockables and partner rewards from stored rows that nothing wrote,
+  so both lists were empty, while the in-memory rewards code beside them carried "10 premium audio
+  protocols", a "10% subscription discount", "Plant a Tree" and partner offers from Headspace, Oura
+  and Calm, none of which existed; a purchase answered `purchased: true` without deducting coins
+  and a redemption confirmed any identifier. `/rewards/unlockables`, `/rewards/purchase/{id}`,
+  `/rewards/partners` and `/rewards/redeem/{id}` are removed with that code. `/api/v3/gamification/rewards/redeem` issued voucher codes for invented "25% off
+  Calm" and "CHF 50 off Oura" offers paid with a balance named by the client; partner rewards are
+  now empty and every redemption is refused. Partner rewards will exist only through a partner
+  programme with signed agreements.
+- The global leaderboard published account identifiers (the app showed their first eight
+  characters). It now lists only accounts that opt in under a display name (2–32 characters, no
+  invisible characters, no `@`), ranked by the XP the server holds, with no account identifier.
+- Friendship needs both accounts to ask; `/api/v3/gamification` wrote the relation into the other
+  account without its consent. Challenge views show a participant count and the caller's own
+  progress instead of every participant's account id; progress is self-reported, bounded and
+  credits no reward.
+- `/api/v3/gamification`: XP, coins, streaks and achievement checks are operator adjustments;
+  earning an achievement now credits its XP and coins; purchases spend the stored balance once per
+  unlock; the leaderboard score follows stored XP.
+
+### Fixed — One level curve and honest skill trees (2026-09-15)
+
+- The progress record computed `level = 1 + xp // 1000` while `/levels` published a different curve
+  whose last two levels both required 60 000 XP, and `/progress/level` reported 0 XP to the next
+  level at every 1 000 XP boundary. Every level now comes from one 20-level curve
+  (`fluctara.rewards.levels`) and `/levels` gives the span to the next level.
+- Skill-tree nodes promised "attention span +10%", "stress recovery −15%" and features that do not
+  exist, and unlocking one spent XP and lowered the level. Nodes are now progression markers that
+  claim no effect, and unlocking spends no XP.
+- The achievement catalogue and the caller's earned achievements were read from rows nothing wrote,
+  so both were always empty; they come from the catalogue in code.
+- Rewards code is organised by responsibility: `fluctara.rewards.levels`, `achievements`,
+  `skill_trees`, `challenges`, `leaderboard` and `store`, with routes in
+  `fluctara.api.v1.rewards`; the in-memory `GamificationSuite` and `ORMGamificationStore` are
+  removed. Stored progress keeps the `gamification` engine name.
+
 ### Security — Compatibility routes act only on the signed-in account (2026-09-15)
 
 - `/api/v3/advanced-ai`, `/api/v3/wellness-ai` and `/api/v3/analytics` took the account from the

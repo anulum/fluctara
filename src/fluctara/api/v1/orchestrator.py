@@ -130,13 +130,6 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.gamification.suite import GamificationSuite
-
-        kwargs["gamification"] = GamificationSuite()
-    except Exception:
-        pass
-
-    try:
         from fluctara.spaceweather.provider import SpaceWeatherProvider
 
         kwargs["spaceweather"] = SpaceWeatherProvider()

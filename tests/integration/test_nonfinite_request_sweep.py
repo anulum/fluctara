@@ -64,7 +64,7 @@ CASES = [
     ("/api/v1/temporal/ingest", {"channel": "hrv", "value": INF}),
     ("/api/v3/spatial/scene/create", {"scene_type": "dome", "frequency": NAN, "intensity": 0.5}),
     ("/api/v1/predictive/metrics", {"metric_type": "hrv_rmssd", "value": NAN, "source": "watch"}),
-    ("/api/v1/gamification/challenges/c1/progress", {"value": INF}),
+    ("/api/v1/gamification/challenges/c1/progress", {"amount": INF}),
 ]
 
 

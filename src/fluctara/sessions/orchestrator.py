@@ -74,7 +74,6 @@ class SessionOrchestrator:
         self._wellnessai = None
         self._predictive = None
         self._voiceai = None
-        self._gamification = None
         self._spaceweather = None
         self._cgm = None
 
@@ -109,7 +108,6 @@ class SessionOrchestrator:
                 "wellnessai",
                 "predictive",
                 "voiceai",
-                "gamification",
                 "spaceweather",
                 "cgm",
             ):
@@ -483,17 +481,6 @@ class SessionOrchestrator:
         if self._cgm is not None:
             insights["cgm_available"] = True
 
-        # Gamification: award XP for completed session
-        if self._gamification is not None:
-            try:
-                xp = self._gamification.award_session_xp(
-                    "default", elapsed, grade, self._adaptation_count
-                )
-                if xp:
-                    insights["xp_awarded"] = xp
-            except Exception:
-                pass
-
         if self._outcome_tracker is not None and self._protocol_id:
             outcome = self._outcome_tracker.record(
                 protocol_id=self._protocol_id,
@@ -507,7 +494,7 @@ class SessionOrchestrator:
                 outcomes = self._outcome_tracker.list_recent(5)
                 recs = self._recommender.recommend(outcomes)
                 # Merge — reassigning here dropped the evs_trend / chakra / lazarus
-                # / circadian / wellness / spaceweather / xp insights built above.
+                # / circadian / wellness / spaceweather insights built above.
                 insights.update(self._recommender.session_insights(outcome))
 
         self._state = SessionState.COMPLETE

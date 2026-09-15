@@ -738,16 +738,6 @@ def test_finalize_predictive_forecast() -> None:
     assert "predicted_next_evs" in summary["insights"]
 
 
-def test_finalize_gamification_xp() -> None:
-    """Awarded experience points are included."""
-    orch = SessionOrchestrator()
-    gamification_suite = MagicMock()
-    gamification_suite.award_session_xp = MagicMock(return_value={"xp": 120, "level_up": False})
-    summary = _run_full_session(orch, gamification=gamification_suite)
-    gamification_suite.award_session_xp.assert_called_once()
-    assert "xp_awarded" in summary["insights"]
-
-
 def test_finalize_spaceweather_snapshot() -> None:
     """The session summary records the measured conditions, or none without a measurement."""
     summary = _run_full_session(SessionOrchestrator(), spaceweather=_measured_spaceweather(5.0))
@@ -863,7 +853,6 @@ def test_all_19_subsystem_slots() -> None:
         "_wellnessai",
         "_predictive",
         "_voiceai",
-        "_gamification",
         "_spaceweather",
         "_cgm",
     ]
@@ -892,7 +881,6 @@ def test_configure_sets_all_subsystems() -> None:
         "wellnessai": MagicMock(),
         "predictive": MagicMock(),
         "voiceai": MagicMock(),
-        "gamification": MagicMock(),
         "spaceweather": MagicMock(),
         "cgm": MagicMock(),
     }
@@ -1096,20 +1084,16 @@ def test_finalize_subsystems_falsy_returns_omit_insights() -> None:
     wellness.assess_risk = MagicMock(return_value=None)
     predictive = MagicMock()
     predictive.forecast_outcome = MagicMock(return_value=None)
-    gamification_suite = MagicMock()
-    gamification_suite.award_session_xp = MagicMock(return_value=None)
     summary = _run_full_session(
         orch,
         sleep=sleep,
         wellnessai=wellness,
         predictive=predictive,
-        gamification=gamification_suite,
     )
     insights = summary["insights"]
     assert "circadian_recommendation" not in insights
     assert "wellness_risk" not in insights
     assert "predicted_next_evs" not in insights
-    assert "xp_awarded" not in insights
 
 
 def test_finalize_subsystems_exceptions_suppressed() -> None:
@@ -1121,14 +1105,11 @@ def test_finalize_subsystems_exceptions_suppressed() -> None:
     wellness.assess_risk = MagicMock(side_effect=RuntimeError("boom"))
     predictive = MagicMock()
     predictive.forecast_outcome = MagicMock(side_effect=RuntimeError("boom"))
-    gamification_suite = MagicMock()
-    gamification_suite.award_session_xp = MagicMock(side_effect=RuntimeError("boom"))
     summary = _run_full_session(
         orch,
         sleep=sleep,
         wellnessai=wellness,
         predictive=predictive,
-        gamification=gamification_suite,
         spaceweather=_measured_spaceweather(None),
     )
     assert summary["state"] == "complete"

@@ -119,7 +119,7 @@
     <div class="nav-section">
         <div class="nav-section-label">Community</div>
         <button class="nav-item" data-panel="community"><span class="nav-icon">&#9742;</span> Social</button>
-        <button class="nav-item" data-panel="gamification"><span class="nav-icon">&#9813;</span> Gamification</button>
+        <button class="nav-item" data-panel="gamification"><span class="nav-icon">&#9813;</span> Rewards</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Clinical Validation</div>
@@ -1401,7 +1401,7 @@
 
 <!-- ═══════════ Gamification ═══════════ -->
 <section id="panel-gamification" class="panel">
-    <div class="panel-header"><h2>Gamification</h2><p>XP, levels, achievements, skill trees, leaderboards</p></div>
+    <div class="panel-header"><h2>Rewards</h2><p>Level, XP, achievements, open challenges and the opt-in leaderboard</p></div>
     <div class="grid-3">
         <div class="metric-card"><div class="stat-value" id="gm-level">--</div><div class="stat-label">Level</div></div>
         <div class="metric-card"><div class="stat-value" id="gm-streak">--</div><div class="stat-label">Streak</div></div>
@@ -1419,14 +1419,6 @@
     <div class="grid-2" style="margin-top:var(--space-md)">
         <div class="card"><h4>Leaderboard</h4><div id="gm-leaderboard"><p class="text-muted">Loading...</p></div></div>
         <div class="card"><h4>Challenges</h4><div id="gm-challenges"><p class="text-muted">Loading...</p></div></div>
-    </div>
-    <div class="card" style="margin-top:var(--space-md)">
-        <h4>Add XP</h4>
-        <div class="param-grid">
-            <div class="param-group"><label>Amount</label><input type="number" id="gm-xp-amount" value="50" min="1"></div>
-            <div class="param-group"><label>Source</label><input type="text" id="gm-xp-source" value="session_complete"></div>
-            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="gamificationPanel.addXP()">Add</button></div>
-        </div>
     </div>
 </section>
 

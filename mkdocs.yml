@@ -145,7 +145,7 @@ nav:
     - "Intelligence, Advanced AI, Personalisation & Predictive Health": api/intelligence.md
     - "Sleep, Circadian & Dream Protocols": api/sleep.md
     - "Community & Social": api/community.md
-    - "Gamification System": api/gamification.md
+    - "Rewards": api/gamification.md
     - "Plugin Marketplace": api/marketplace.md
     - "Enterprise, Multi-Tenant & Membership": api/enterprise.md
     - "Research Platform": api/research.md
