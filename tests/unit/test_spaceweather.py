@@ -37,7 +37,10 @@ from fluctara.spaceweather.simulator import (
 
 
 class TestSnapshotFields:
+    """Snapshot dataclass fields and types."""
+
     def test_snapshot_has_all_dataclass_fields(self) -> None:
+        """A snapshot has exactly the documented fields."""
         eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         field_names = {f.name for f in fields(SpaceWeatherSnapshot)}
@@ -54,6 +57,7 @@ class TestSnapshotFields:
             assert getattr(snap, name) is not None, f"{name} should not be None"
 
     def test_kp_index_fields(self) -> None:
+        """The Kp index has a float value and a timestamp."""
         eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         assert isinstance(snap.kp.value, float)
@@ -61,6 +65,7 @@ class TestSnapshotFields:
         assert snap.kp.timestamp > 0
 
     def test_solar_wind_fields(self) -> None:
+        """Solar wind has speed, density, temperature and a timestamp."""
         eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         assert isinstance(snap.solar_wind.speed_km_s, float)
@@ -69,6 +74,7 @@ class TestSnapshotFields:
         assert snap.solar_wind.timestamp > 0
 
     def test_schumann_fields(self) -> None:
+        """The Schumann record has frequency, amplitude, quality and a timestamp."""
         eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         assert isinstance(snap.schumann.primary_hz, float)
@@ -81,7 +87,10 @@ class TestSnapshotFields:
 
 
 class TestPhysicsInvariants:
+    """Generated values stay inside physical bounds."""
+
     def test_kp_bounded_0_to_9(self) -> None:
+        """Kp stays within 0–9."""
         eng = SpaceWeatherSimulator()
         for _ in range(50):
             eng._cache = None  # force regeneration
@@ -99,6 +108,7 @@ class TestPhysicsInvariants:
             )
 
     def test_schumann_amplitude_positive(self) -> None:
+        """Schumann amplitude is positive."""
         eng = SpaceWeatherSimulator()
         for _ in range(20):
             eng._cache = None
@@ -120,6 +130,7 @@ class TestPhysicsInvariants:
         assert flux_quiet > flux_storm, "Forbush effect: storm should suppress flux"
 
     def test_solar_wind_speed_positive(self) -> None:
+        """Solar wind speed and density are positive."""
         eng = SpaceWeatherSimulator()
         for _ in range(20):
             eng._cache = None
@@ -132,13 +143,17 @@ class TestPhysicsInvariants:
 
 
 class TestCaching:
+    """Snapshot caching and expiry."""
+
     def test_cache_returns_same_object(self) -> None:
+        """A second read within the TTL returns the cached snapshot."""
         eng = SpaceWeatherSimulator()
         s1 = eng.get_current()
         s2 = eng.get_current()
         assert s1 is s2
 
     def test_cache_invalidation_after_ttl(self) -> None:
+        """A read after the TTL returns a new snapshot."""
         eng = SpaceWeatherSimulator()
         s1 = eng.get_current()
         eng._cache_time = time.monotonic() - eng.CACHE_TTL - 1
@@ -146,6 +161,7 @@ class TestCaching:
         assert s1 is not s2
 
     def test_asdict_roundtrip(self) -> None:
+        """A snapshot converts to a nested dict of floats."""
         eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         d = asdict(snap)
@@ -158,6 +174,8 @@ class TestCaching:
 
 
 class TestStormClassification:
+    """Kp storm levels and activity classes."""
+
     @pytest.mark.parametrize(
         "kp,expected",
         [
@@ -175,6 +193,7 @@ class TestStormClassification:
         ],
     )
     def test_storm_level_thresholds(self, kp: float, expected: str | None) -> None:
+        """Each Kp maps to its storm level."""
         idx = KpIndex(value=kp, timestamp=time.time())
         assert idx.storm_level == expected
 
@@ -194,6 +213,7 @@ class TestStormClassification:
         ],
     )
     def test_activity_classification(self, kp: float, expected: str) -> None:
+        """Each Kp maps to its activity class."""
         eng = SpaceWeatherSimulator()
         assert eng._classify_activity(kp) == expected
 
@@ -202,7 +222,10 @@ class TestStormClassification:
 
 
 class TestRecommendations:
+    """Frequency recommendations built from a snapshot."""
+
     def test_recommendation_keys(self) -> None:
+        """Recommendations carry every documented key."""
         eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
@@ -213,12 +236,14 @@ class TestRecommendations:
         assert "confidence" in recs
 
     def test_optimal_score_bounded(self) -> None:
+        """The optimal score stays within 0–1."""
         eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
         assert 0.0 <= recs["optimal_score"] <= 1.0
 
     def test_always_includes_schumann_fundamental(self) -> None:
+        """7.83 Hz is always recommended."""
         eng = SpaceWeatherSimulator()
         kp = KpIndex(value=1.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.9, quality=0.9, timestamp=time.time())
@@ -229,6 +254,7 @@ class TestRecommendations:
         assert 7.83 in recs["recommended_frequencies"]
 
     def test_storm_note_generated_at_high_kp(self) -> None:
+        """A storm Kp adds a storm note."""
         eng = SpaceWeatherSimulator()
         kp = KpIndex(value=6.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.84, amplitude=0.8, quality=0.4, timestamp=time.time())
@@ -240,6 +266,7 @@ class TestRecommendations:
         assert "storm" in notes_text.lower() or "grounding" in notes_text.lower()
 
     def test_low_schumann_amplitude_note(self) -> None:
+        """A weak Schumann amplitude adds a note."""
         eng = SpaceWeatherSimulator()
         kp = KpIndex(value=2.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.3, quality=0.8, timestamp=time.time())
@@ -251,6 +278,7 @@ class TestRecommendations:
         assert "amplitude" in notes_text.lower() or "extend" in notes_text.lower()
 
     def test_extra_harmonics_at_low_kp(self) -> None:
+        """A quiet Kp adds Schumann harmonics."""
         eng = SpaceWeatherSimulator()
         kp = KpIndex(value=1.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.5, quality=0.9, timestamp=time.time())
@@ -267,7 +295,10 @@ class TestRecommendations:
 
 
 class TestPipelineWiring:
+    """Session orchestrator slots for space weather and CGM."""
+
     def test_spaceweather_slot_in_orchestrator(self) -> None:
+        """The orchestrator starts without space weather."""
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
@@ -275,6 +306,7 @@ class TestPipelineWiring:
         assert orch._spaceweather is None
 
     def test_cgm_slot_in_orchestrator(self) -> None:
+        """The orchestrator starts without a CGM builder."""
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
@@ -282,6 +314,7 @@ class TestPipelineWiring:
         assert orch._cgm is None
 
     def test_configure_accepts_spaceweather(self) -> None:
+        """The orchestrator accepts a space weather source."""
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         eng = SpaceWeatherSimulator()
@@ -290,6 +323,7 @@ class TestPipelineWiring:
         assert orch._spaceweather is eng
 
     def test_configure_accepts_cgm(self) -> None:
+        """The orchestrator accepts a CGM builder."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
@@ -362,6 +396,7 @@ class TestPipelineWiring:
         assert orch._protocol_id != "grounding_earth"
 
     def test_telemetry_includes_spaceweather_key(self) -> None:
+        """Telemetry carries supplied space weather."""
         from fluctara.sessions.models import SessionState
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
@@ -375,6 +410,7 @@ class TestPipelineWiring:
         assert tel["spaceweather"]["kp"] == 3.0
 
     def test_telemetry_includes_cgm_key(self) -> None:
+        """Telemetry carries supplied CGM adaptation."""
         from fluctara.sessions.models import SessionState
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
@@ -388,6 +424,7 @@ class TestPipelineWiring:
         assert tel["cgm"]["action"] == "continue"
 
     def test_telemetry_omits_none_spaceweather(self) -> None:
+        """Telemetry omits absent space weather and CGM."""
         from fluctara.sessions.models import SessionState
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
@@ -403,7 +440,10 @@ class TestPipelineWiring:
 
 
 class TestSpaceWeatherAPI:
+    """Space weather routes."""
+
     def test_current_returns_kp_schumann_wind(self, client: Any) -> None:
+        """Current space weather has Kp, Schumann and solar wind."""
         r = client.get("/api/v1/spaceweather/current")
         assert r.status_code == 200
         d = r.json()
@@ -414,6 +454,7 @@ class TestSpaceWeatherAPI:
         assert d["schumann"]["primary_hz"] > 7.0
 
     def test_history_returns_list(self, client: Any) -> None:
+        """History returns a list for the requested days."""
         r = client.get("/api/v1/spaceweather/history?days=7")
         assert r.status_code == 200
         d = r.json()
@@ -423,6 +464,7 @@ class TestSpaceWeatherAPI:
         assert d["count"] >= 1  # at least synthetic entry
 
     def test_history_respects_days_param(self, client: Any) -> None:
+        """History echoes the requested days."""
         r7 = client.get("/api/v1/spaceweather/history?days=7")
         r30 = client.get("/api/v1/spaceweather/history?days=30")
         assert r7.status_code == 200
@@ -430,6 +472,7 @@ class TestSpaceWeatherAPI:
         assert r30.json()["days"] == 30
 
     def test_correlations_returns_user_data(self, client: Any) -> None:
+        """Correlations are returned for the token's account within −1 to 1."""
         r = client.get("/api/v1/spaceweather/correlations")
         assert r.status_code == 200
         d = r.json()
@@ -440,6 +483,7 @@ class TestSpaceWeatherAPI:
         assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
 
     def test_recommendations_user_specific(self, client: Any) -> None:
+        """Recommendations name the token's account."""
         r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         d = r.json()
@@ -448,6 +492,7 @@ class TestSpaceWeatherAPI:
         assert "recommended_frequencies" in d
 
     def test_recommendations_generic(self, client: Any) -> None:
+        """Recommendations carry the score, frequencies and account."""
         r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         d = r.json()
@@ -457,6 +502,7 @@ class TestSpaceWeatherAPI:
         assert "user_id" in d
 
     def test_alerts_evaluate_returns_alerts_list(self, client: Any) -> None:
+        """Alert evaluation returns a counted list."""
         r = client.post("/api/v1/spaceweather/alerts/evaluate")
         assert r.status_code == 200
         d = r.json()
@@ -471,6 +517,7 @@ class TestSpaceWeatherAPI:
             assert alert["level"] in {"warning", "info"}
 
     def test_hrv_correlation_returns_impact(self, client: Any) -> None:
+        """The HRV correlation returns an impact estimate and interpretation."""
         r = client.get("/api/v1/spaceweather/alerts/hrv-correlation")
         assert r.status_code == 200
         d = r.json()
@@ -486,8 +533,11 @@ class TestSpaceWeatherAPI:
 
 
 class TestCGMAPI:
+    """CGM routes used by the session pipeline."""
+
     def test_adaptation_returns_glucose_data(self, client: Any) -> None:
-        r = client.get("/api/v1/cgm/adaptation")
+        """A supplied reading gets the adaptation rule's full answer."""
+        r = client.get("/api/v1/cgm/adaptation", params={"glucose_mg_dl": 120, "trend": "stable"})
         assert r.status_code == 200
         d = r.json()
         assert "current_glucose_mg_dl" in d
@@ -500,6 +550,7 @@ class TestCGMAPI:
         assert d["protocol_action"] in {"pause", "shift_alpha", "continue"}
 
     def test_demo_readings_returns_24h(self, client: Any) -> None:
+        """The demonstration day has 96 labelled readings."""
         r = client.post("/api/v1/cgm/demo-readings")
         assert r.status_code == 200
         d = r.json()
@@ -516,6 +567,7 @@ class TestCGMAPI:
             assert 40 <= reading["value_mg_dl"] <= 310
 
     def test_summary_with_demo_readings(self, client: Any) -> None:
+        """The demonstration day can be summarised."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         s = client.post("/api/v1/cgm/summary", json={"readings": readings})
@@ -530,6 +582,7 @@ class TestCGMAPI:
         assert d["min_mg_dl"] <= d["mean_mg_dl"] <= d["max_mg_dl"]
 
     def test_hourly_profile_with_demo_readings(self, client: Any) -> None:
+        """The demonstration day has an average for every hour."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         h = client.post("/api/v1/cgm/hourly", json={"readings": readings})
@@ -542,6 +595,7 @@ class TestCGMAPI:
             assert isinstance(avg, float)
 
     def test_export_csv_format(self, client: Any) -> None:
+        """The demonstration day exports a header and 96 rows."""
         r = client.post("/api/v1/cgm/demo-readings")
         readings = r.json()["readings"]
         c = client.post("/api/v1/cgm/export/csv", json={"readings": readings})
@@ -555,13 +609,17 @@ class TestCGMAPI:
 
 
 class TestCGMReportBuilder:
+    """CGM report builder statistics and export."""
+
     def test_summarize_empty_returns_none(self) -> None:
+        """No readings give no summary."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
         eng = CGMReportBuilder()
         assert eng.summarize([]) is None
 
     def test_summarize_single_reading(self) -> None:
+        """One in-range reading summarises to itself."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
         eng = CGMReportBuilder()
@@ -572,6 +630,7 @@ class TestCGMReportBuilder:
         assert s.time_in_range_pct == 100.0
 
     def test_time_in_range_with_mixed_values(self) -> None:
+        """Mixed readings split into below, in and above range."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
         eng = CGMReportBuilder()
@@ -599,6 +658,7 @@ class TestCGMReportBuilder:
         assert s.gmi == expected_gmi
 
     def test_cv_calculation(self) -> None:
+        """Identical readings have zero variation."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
         eng = CGMReportBuilder()
@@ -609,6 +669,7 @@ class TestCGMReportBuilder:
         assert s.cv_pct == 0.0
 
     def test_export_csv_matches_reading_count(self) -> None:
+        """The export has one row per reading."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
         eng = CGMReportBuilder()
@@ -623,6 +684,8 @@ class TestCGMReportBuilder:
 
 
 class TestAPIWiring:
+    """API wiring of the orchestrator subsystems."""
+
     def test_orchestrator_wires_spaceweather(self) -> None:
         """api/v1/orchestrator.py _wire_subsystems should inject SpaceWeatherSimulator."""
         from fluctara.api.v1.orchestrator import _wire_subsystems

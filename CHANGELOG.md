@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Glucose routes no longer invent readings, alerts or clinical findings (2026-09-15)
+
+- `GET /api/v1/cgm/adaptation` drew a random glucose value and trend on every request and could
+  report "Hypoglycaemia detected — pause entrainment, alert user". It now applies the rule only to
+  `glucose_mg_dl` and `trend` supplied by the caller and answers 501 without a reading.
+- `/api/v2/cgm` generated a 24-hour glucose trace on the first read even when nothing was
+  connected and served it as the account's data. Readings now exist only after
+  `connect/simulated`, carry `simulated: true`, and are discarded on disconnect. The AGP curves
+  came from fixed sines and are now each hour's median and quartiles of the readings, with the
+  real span; the unsourced estimated A1c is replaced by the glucose management indicator; the
+  fixed "detected" dawn-phenomenon and post-prandial patterns are gone (`/patterns` answers 501).
+- `GET /api/v2/cgm-report/generate` built the account's report from a synthetic trace labelled
+  `dexcom_g7`, with recommendations. It answers 501; `generate-from-data` still reports on sent
+  readings, and its HTML now escapes every value.
+- Malformed readings on `/api/v1/cgm/summary`, `/hourly` and `/export/csv` caused a server error;
+  they are now 422. The hourly profile reported 0 mg/dL for hours without readings and failed on
+  an hour such as `24`; empty hours are `null` and such timestamps are skipped. The CSV export
+  quotes values and neutralises cells a spreadsheet would run as formulas.
+- `/api/v1/cgm/demo-readings` is a fixed labelled demonstration day instead of random values.
+
 ### Fixed — `/api/v2/eeg` no longer records generated EEG under a real device's name (2026-09-15)
 
 - Connecting any catalogued EEG type, such as `muse_2`, succeeded, and the session then reported

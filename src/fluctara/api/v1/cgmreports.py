@@ -6,34 +6,39 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — CGM Reports
 """Continuous-glucose monitoring report endpoints. Single
-responsibility: CGM reading ingest, summary, hourly profile, and
-CSV export.
+responsibility: CGM reading summary, hourly profile, CSV export and the
+glucose-based protocol adaptation rule.
 
 Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
 Engine (`fluctara.devices.metabolic.cgm_reports`) imports lazily
 inside `_get_cgm` — contract covered by
 `tests/unit/test_startup.py::test_cgmreports_defers_engine`.
 
-The `/adaptation` + `/demo-readings` endpoints use `random.gauss`
-to simulate readings for UI demos; this is intentional (flagged
-by the response key `device: "demo_cgm"` and the generic
-`current_glucose_mg_dl` trend banner). Not a physical sensor
-model — it is a simulated demo stream.
+No glucose sensor is integrated. `/adaptation` applies its rule only to a
+reading the caller supplies and answers 501 without one; earlier versions drew a
+random glucose value and trend on every request and reported hypoglycaemia or
+hyperglycaemia from it. `/demo-readings` returns a fixed, labelled demonstration
+day. The summary, hourly profile and export work on the readings in the request.
 """
 
 from __future__ import annotations
 
-import random
+import math
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.export_accounting import charges_export_unit
+from fluctara.devices.catalog import DeviceType
+from fluctara.devices.provider_integration import (
+    ProviderIntegrationUnavailable,
+    catalogue_requirement,
+)
 
 if TYPE_CHECKING:
-    from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
+    from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
 
 cgm_router = APIRouter(prefix="/api/v1/cgm", tags=["cgm"])
@@ -41,6 +46,7 @@ _cgm: CGMReportBuilder | None = None
 
 
 def _get_cgm() -> CGMReportBuilder:
+    """Return the report builder, importing the engine on first use."""
     global _cgm
     if _cgm is None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
@@ -49,26 +55,55 @@ def _get_cgm() -> CGMReportBuilder:
     return _cgm
 
 
+class CGMReading(BaseModel):
+    """One caller-supplied glucose reading; the value must be a finite number."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    value_mg_dl: float
+    timestamp: str = ""
+    device: str = "unknown"
+
+
 class CGMReadingsRequest(BaseModel):
-    readings: list[dict[str, Any]]
+    """Readings to summarise, profile or export."""
+
+    readings: list[CGMReading]
+
+
+def _glucose_readings(request: CGMReadingsRequest) -> list[GlucoseReading]:
+    """Convert validated request readings into engine readings."""
+    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
+
+    return [GlucoseReading(r.value_mg_dl, r.timestamp, r.device) for r in request.readings]
 
 
 @cgm_router.get("/adaptation")
-async def cgm_adaptation() -> Any:
-    """Glucose-based entrainment protocol adaptation recommendations."""
+async def cgm_adaptation(
+    glucose_mg_dl: float | None = Query(None, gt=0, le=1000, description="Current reading"),
+    trend: Literal["rising", "falling", "stable"] | None = Query(None),
+) -> Any:
+    """Apply the glucose-based protocol rule to a supplied reading; 501 without one."""
     from fluctara.devices.metabolic.cgm_reports import TARGET_HIGH, TARGET_LOW
 
-    glucose = round(random.gauss(105, 15), 1)
-    trend = random.choice(["rising", "falling", "stable"])
+    if glucose_mg_dl is None:
+        raise ProviderIntegrationUnavailable(
+            "cgm",
+            "Reading the current glucose value",
+            "No glucose sensor is integrated; pass glucose_mg_dl and trend from a reading. "
+            f"{catalogue_requirement(DeviceType.DEXCOM)} "
+            f"{catalogue_requirement(DeviceType.FREESTYLE_LIBRE)}",
+        )
     adaptation: dict[str, Any] = {
-        "current_glucose_mg_dl": glucose,
+        "current_glucose_mg_dl": glucose_mg_dl,
         "trend": trend,
+        "source": "caller_supplied",
     }
-    if glucose < TARGET_LOW:
+    if glucose_mg_dl < TARGET_LOW:
         adaptation["recommendation"] = "Hypoglycaemia detected — pause entrainment, alert user"
         adaptation["protocol_action"] = "pause"
         adaptation["severity"] = "critical"
-    elif glucose > TARGET_HIGH:
+    elif glucose_mg_dl > TARGET_HIGH:
         adaptation["recommendation"] = "Hyperglycaemia — shift to calming alpha protocols"
         adaptation["protocol_action"] = "shift_alpha"
         adaptation["severity"] = "warning"
@@ -76,23 +111,19 @@ async def cgm_adaptation() -> Any:
         adaptation["recommendation"] = "Glucose in range — standard entrainment"
         adaptation["protocol_action"] = "continue"
         adaptation["severity"] = "normal"
-    if trend == "falling":
-        adaptation["optimal_session_window"] = "post-meal 60–90 min"
-    elif trend == "stable":
-        adaptation["optimal_session_window"] = "anytime"
-    else:
-        adaptation["optimal_session_window"] = "wait 30 min"
+    windows = {"falling": "post-meal 60–90 min", "stable": "anytime", "rising": "wait 30 min"}
+    adaptation["optimal_session_window"] = windows[trend] if trend else None
     return adaptation
 
 
 @cgm_router.post("/demo-readings")
 async def cgm_demo_readings() -> Any:
-    """Generate 24h of simulated CGM readings for demonstration."""
+    """Return a fixed, labelled demonstration day of 15-minute readings."""
     readings = []
     for h in range(24):
         for m in (0, 15, 30, 45):
             base = 100 + 20 * (1 if 7 <= h <= 9 or 12 <= h <= 14 or 18 <= h <= 20 else 0)
-            value = round(max(50, min(300, random.gauss(base, 12))), 1)
+            value = round(base + 6.0 * math.sin((h * 60 + m) / 97.0), 1)
             readings.append(
                 {
                     "value_mg_dl": value,
@@ -100,30 +131,20 @@ async def cgm_demo_readings() -> Any:
                     "device": "demo_cgm",
                 }
             )
-    return {"count": len(readings), "readings": readings}
+    return {"count": len(readings), "readings": readings, "simulated": True}
 
 
 @cgm_router.post("/summary")
 async def cgm_summary(req: CGMReadingsRequest) -> Any:
-    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
-
-    readings = [
-        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
-        for r in req.readings
-    ]
-    summary = _get_cgm().summarize(readings)
+    """Summarise the supplied readings."""
+    summary = _get_cgm().summarize(_glucose_readings(req))
     return asdict(summary) if summary else {"error": "No readings"}
 
 
 @cgm_router.post("/hourly")
 async def cgm_hourly(req: CGMReadingsRequest) -> Any:
-    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
-
-    readings = [
-        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
-        for r in req.readings
-    ]
-    return _get_cgm().hourly_profile(readings)
+    """Average the supplied readings by hour; hours without readings are null."""
+    return _get_cgm().hourly_profile(_glucose_readings(req))
 
 
 @cgm_router.post("/export/csv")
@@ -132,10 +153,4 @@ async def cgm_export_csv(req: CGMReadingsRequest) -> Any:
     """Export caller-supplied CGM readings as CSV; charges one export unit on success."""
     from fastapi.responses import PlainTextResponse
 
-    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
-
-    readings = [
-        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
-        for r in req.readings
-    ]
-    return PlainTextResponse(_get_cgm().export_csv(readings), media_type="text/csv")
+    return PlainTextResponse(_get_cgm().export_csv(_glucose_readings(req)), media_type="text/csv")

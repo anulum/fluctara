@@ -79,12 +79,14 @@ def _client() -> TestClient:
 
 
 def test_sw_evaluate_default_returns_list() -> None:
+    """Alert evaluation returns a list by default."""
     r = _client().get("/api/v1/spaceweather/alerts/evaluate")
     assert r.status_code == 200
     assert isinstance(r.json(), list)
 
 
 def test_sw_evaluate_extreme_kp_produces_alert() -> None:
+    """A severe storm raises at least one alert."""
     r = _client().get("/api/v1/spaceweather/alerts/evaluate?kp=9&solar_wind=700")
     assert r.status_code == 200
     alerts = r.json()
@@ -93,6 +95,7 @@ def test_sw_evaluate_extreme_kp_produces_alert() -> None:
 
 
 def test_sw_evaluate_zero_kp_quiet_state() -> None:
+    """A quiet state still returns a list."""
     r = _client().get("/api/v1/spaceweather/alerts/evaluate?kp=0&solar_wind=300")
     assert r.status_code == 200
     # Quiet geomagnetic state — accepts whatever list the evaluator returns
@@ -101,12 +104,14 @@ def test_sw_evaluate_zero_kp_quiet_state() -> None:
 
 
 def test_sw_hrv_correlation_empty_readings_returns_error() -> None:
+    """No HRV readings answer an error."""
     r = _client().post("/api/v1/spaceweather/alerts/hrv-correlation", json={"readings": []})
     assert r.status_code == 200
     assert "error" in r.json()
 
 
 def test_sw_hrv_correlation_malformed_rows_filtered() -> None:
+    """Malformed HRV rows do not cause a server error."""
     r = _client().post(
         "/api/v1/spaceweather/alerts/hrv-correlation",
         json={"readings": [[40.0], [50.0, 3.0, 999.0], "trash"]},
@@ -117,6 +122,7 @@ def test_sw_hrv_correlation_malformed_rows_filtered() -> None:
 
 
 def test_sw_hrv_correlation_roundtrip_with_valid_rows() -> None:
+    """Valid HRV and Kp rows give a correlation."""
     r = _client().post(
         "/api/v1/spaceweather/alerts/hrv-correlation",
         json={
@@ -139,6 +145,7 @@ def test_sw_hrv_correlation_roundtrip_with_valid_rows() -> None:
 
 
 def test_group_create_room_rejects_low_participant_count() -> None:
+    """A room for one participant is 422."""
     r = _client().post(
         "/api/v1/sessions/group/rooms",
         json={"host_user_id": "u1", "max_participants": 1},
@@ -147,6 +154,7 @@ def test_group_create_room_rejects_low_participant_count() -> None:
 
 
 def test_group_create_room_rejects_high_participant_count() -> None:
+    """A room for 101 participants is 422."""
     r = _client().post(
         "/api/v1/sessions/group/rooms",
         json={"host_user_id": "u1", "max_participants": 101},
@@ -155,6 +163,7 @@ def test_group_create_room_rejects_high_participant_count() -> None:
 
 
 def test_group_create_room_hosts_as_token_user() -> None:
+    """A room is hosted by the token's account."""
     # The host is the bearer-token user; no body host_user_id is needed.
     r = _client().post("/api/v1/sessions/group/rooms", json={"max_participants": 5})
     assert r.status_code == 200
@@ -162,6 +171,7 @@ def test_group_create_room_hosts_as_token_user() -> None:
 
 
 def test_group_join_unknown_room_reports_not_joined() -> None:
+    """Joining an unknown room reports not joined."""
     r = _client().post(
         "/api/v1/sessions/group/rooms/does_not_exist/join",
         json={"user_id": "u2", "display_name": "Alice"},
@@ -171,12 +181,14 @@ def test_group_join_unknown_room_reports_not_joined() -> None:
 
 
 def test_group_get_unknown_room_returns_error() -> None:
+    """An unknown room answers an error."""
     r = _client().get("/api/v1/sessions/group/rooms/does_not_exist")
     assert r.status_code == 200
     assert "error" in r.json()
 
 
 def test_group_evs_unknown_room_returns_null_avg() -> None:
+    """An unknown room has no EVS average."""
     r = _client().get("/api/v1/sessions/group/rooms/does_not_exist/evs")
     assert r.status_code == 200
     # avg may be null/None when no participants
@@ -184,6 +196,7 @@ def test_group_evs_unknown_room_returns_null_avg() -> None:
 
 
 def test_group_full_room_lifecycle_roundtrip() -> None:
+    """A room can be created, joined, read and ended."""
     c = _client()
     # Create
     created = c.post(
@@ -216,23 +229,27 @@ def test_group_full_room_lifecycle_roundtrip() -> None:
 
 
 def test_edu_list_lessons_returns_iterable() -> None:
+    """Lessons are listed."""
     r = _client().get("/api/v1/education/lessons")
     assert r.status_code == 200
     assert isinstance(r.json(), list)
 
 
 def test_edu_list_lessons_filters_by_category() -> None:
+    """Lessons can be filtered by category."""
     r = _client().get("/api/v1/education/lessons?category=physics")
     assert r.status_code == 200
 
 
 def test_edu_unknown_lesson_returns_error() -> None:
+    """An unknown lesson answers an error."""
     r = _client().get("/api/v1/education/lessons/does_not_exist")
     assert r.status_code == 200
     assert "error" in r.json()
 
 
 def test_edu_progress_for_anonymous_user_empty() -> None:
+    """A new learner has no progress."""
     r = _client().get("/api/v1/education/progress/fresh_user_42")
     assert r.status_code == 200
     payload = r.json()
@@ -241,6 +258,7 @@ def test_edu_progress_for_anonymous_user_empty() -> None:
 
 
 def test_edu_next_lesson_for_fresh_user() -> None:
+    """A new learner gets a next lesson or the completion message."""
     r = _client().get("/api/v1/education/next/fresh_user_43")
     assert r.status_code == 200
     payload = r.json()
@@ -249,6 +267,7 @@ def test_edu_next_lesson_for_fresh_user() -> None:
 
 
 def test_edu_roundtrip_complete_then_progress_reflects_it() -> None:
+    """A completed lesson appears in progress."""
     c = _client()
     # Grab any available lesson
     lessons = c.get("/api/v1/education/lessons").json()
@@ -269,30 +288,35 @@ def test_edu_roundtrip_complete_then_progress_reflects_it() -> None:
 
 
 def test_kb_categories_returns_list() -> None:
+    """Knowledge categories are listed."""
     r = _client().get("/api/v1/knowledge/categories")
     assert r.status_code == 200
     assert isinstance(r.json(), list)
 
 
 def test_kb_empty_query_returns_empty_list() -> None:
+    """An empty search returns a list."""
     r = _client().get("/api/v1/knowledge/search?q=")
     assert r.status_code == 200
     assert isinstance(r.json(), list)
 
 
 def test_kb_search_unknown_term_returns_empty_list() -> None:
+    """An unknown term finds nothing."""
     r = _client().get("/api/v1/knowledge/search?q=xyzzy_unknowable_glyph")
     assert r.status_code == 200
     assert r.json() == []
 
 
 def test_kb_search_limit_is_respected() -> None:
+    """Search results respect the limit."""
     r = _client().get("/api/v1/knowledge/search?q=a&limit=2")
     assert r.status_code == 200
     assert len(r.json()) <= 2
 
 
 def test_kb_search_post_shape_matches_get_shape() -> None:
+    """GET and POST search return the same number of results."""
     c = _client()
     get_r = c.get("/api/v1/knowledge/search?q=heart&limit=5").json()
     post_r = c.post(
@@ -303,6 +327,7 @@ def test_kb_search_post_shape_matches_get_shape() -> None:
 
 
 def test_kb_unknown_entry_returns_error() -> None:
+    """An unknown entry answers an error."""
     r = _client().get("/api/v1/knowledge/unknown_entry_id")
     assert r.status_code == 200
     assert "error" in r.json()
@@ -312,6 +337,7 @@ def test_kb_unknown_entry_returns_error() -> None:
 
 
 def test_coach_start_unknown_style_rejected() -> None:
+    """An unknown coaching style is rejected."""
     r = _client().post(
         "/api/v1/coach/start",
         json={"user_id": "u-coach-1", "style": "super_aggressive"},
@@ -320,6 +346,7 @@ def test_coach_start_unknown_style_rejected() -> None:
 
 
 def test_coach_message_unknown_session_returns_error() -> None:
+    """A message to an unknown session answers an error."""
     r = _client().post(
         "/api/v1/coach/deadbeef-nonexistent/message",
         json={"text": "hi"},
@@ -329,11 +356,13 @@ def test_coach_message_unknown_session_returns_error() -> None:
 
 
 def test_coach_debrief_unknown_session_returns_404_shape() -> None:
+    """A debrief of an unknown session is 404."""
     r = _client().get("/api/v1/coach/deadbeef-nonexistent/debrief")
     assert r.status_code == 404
 
 
 def test_coach_roundtrip_start_message_debrief() -> None:
+    """A coaching session can be started, messaged and debriefed."""
     c = _client()
     started = c.post(
         "/api/v1/coach/start",
@@ -370,7 +399,8 @@ def test_coach_roundtrip_start_message_debrief() -> None:
 
 
 def test_cgm_adaptation_shape_is_complete() -> None:
-    r = _client().get("/api/v1/cgm/adaptation")
+    """A supplied reading gets every adaptation field."""
+    r = _client().get("/api/v1/cgm/adaptation", params={"glucose_mg_dl": 95, "trend": "falling"})
     assert r.status_code == 200
     payload = r.json()
     for key in (
@@ -385,6 +415,7 @@ def test_cgm_adaptation_shape_is_complete() -> None:
 
 
 def test_cgm_demo_readings_has_96_quarters() -> None:
+    """The CGM demonstration day has 96 readings."""
     r = _client().post("/api/v1/cgm/demo-readings")
     assert r.status_code == 200
     payload = r.json()
@@ -393,18 +424,21 @@ def test_cgm_demo_readings_has_96_quarters() -> None:
 
 
 def test_cgm_summary_empty_returns_error() -> None:
+    """A CGM summary without readings answers an error."""
     r = _client().post("/api/v1/cgm/summary", json={"readings": []})
     assert r.status_code == 200
     assert "error" in r.json()
 
 
 def test_cgm_hourly_accepts_readings() -> None:
+    """The hourly profile accepts the demonstration day."""
     demo = _client().post("/api/v1/cgm/demo-readings").json()["readings"]
     r = _client().post("/api/v1/cgm/hourly", json={"readings": demo})
     assert r.status_code == 200
 
 
 def test_cgm_csv_export_roundtrip() -> None:
+    """The CSV export returns every demonstration reading."""
     demo = _client().post("/api/v1/cgm/demo-readings").json()["readings"]
     r = _client().post("/api/v1/cgm/export/csv", json={"readings": demo})
     assert r.status_code == 200
@@ -429,7 +463,7 @@ def test_split_endpoints_respect_wall_clock_budget() -> None:
         ("GET", "/api/v1/spaceweather/alerts/evaluate", None),
         ("GET", "/api/v1/education/lessons", None),
         ("GET", "/api/v1/knowledge/categories", None),
-        ("GET", "/api/v1/cgm/adaptation", None),
+        ("GET", "/api/v1/cgm/adaptation?glucose_mg_dl=95&trend=stable", None),
     ]
     # Warm lazily-loaded resources (skyfield ephemeris, catalogue caches) once so
     # the budget measures steady-state latency on a warm cache — as the docstring

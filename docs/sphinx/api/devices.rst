@@ -361,6 +361,59 @@ The engine's beta band starts at 15 Hz, while ``GET /bands`` documents beta as
 13–30 Hz, so power between 13 and 15 Hz counts in no band. This is recorded as
 an open defect.
 
+Glucose (CGM) routes
+--------------------
+
+**Modules:** ``src/fluctara/api/v1/cgmreports.py``,
+``src/fluctara/api/v1/cgmcompat.py``, ``src/fluctara/api/v1/cgmreportcompat.py``,
+``src/fluctara/devices/metabolic/cgm_reports.py``
+
+No glucose sensor is integrated (Dexcom and FreeStyle Libre need operator
+applications; see the catalogue). Every value on these routes is either supplied
+by the caller or explicitly simulated.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Prefix
+     - Behaviour
+   * - ``/api/v1/cgm``
+     - ``GET /adaptation`` applies the protocol rule (pause below 70 mg/dL,
+       shift to alpha above 180 mg/dL, otherwise continue) to
+       ``glucose_mg_dl`` and optional ``trend`` from the caller, answering
+       ``source: caller_supplied``; without ``glucose_mg_dl`` it answers 501.
+       ``POST /demo-readings`` returns a fixed demonstration day of 96 readings
+       marked ``simulated: true``. ``POST /summary``, ``/hourly`` and
+       ``/export/csv`` work on the readings in the request; each reading needs
+       a finite ``value_mg_dl`` (422 otherwise). The hourly profile reports
+       ``null`` for an hour without readings and skips a timestamp without an
+       hour 00–23. The CSV export quotes text and prefixes cells that start
+       with ``=``, ``+``, ``-``, ``@``, tab or carriage return with an
+       apostrophe.
+   * - ``/api/v2/cgm``
+     - Nothing exists until ``POST /connect/simulated``, which adds 24 hours of
+       5-minute readings marked ``simulated: true``; ``POST /disconnect``
+       discards them. Views of the stream say ``simulated: true``:
+       ``statistics`` reports the glucose management indicator
+       (``gmi_percent`` = 3.31 + 0.02392 × mean mg/dL), ``agp`` computes each
+       hour's median and quartiles from the readings and reports the stream's
+       actual span in ``agp_window_days``, ``chart`` filters by ``hours``, and
+       ``daily-report`` reports ``time_in_range_pct: null`` without readings.
+       ``GET /patterns`` answers 501.
+   * - ``/api/v2/cgm-report``
+     - ``GET /generate`` answers 501, because the account has no readings.
+       ``POST /generate-from-data`` builds the HTML or JSON report from the
+       readings sent, escaping every value in HTML; ``GET /status`` reports
+       ``account_readings_available: false``.
+
+Earlier versions generated a glucose trace on the first read of ``/api/v2/cgm``
+even without a connection and served it as the account's data, drew the AGP
+curves from fixed sines, reported an estimated A1c from an unsourced formula,
+returned fixed "detected" patterns with made-up confidences, drew a random
+glucose value on every ``/adaptation`` request and reported hypoglycaemia or
+hyperglycaemia from it, and built ``/api/v2/cgm-report/generate`` from a
+synthetic trace labelled ``dexcom_g7``.
+
 Standalone device compatibility routes
 --------------------------------------
 
@@ -500,6 +553,8 @@ Source Files
      - ``src/fluctara/api/v1/focuscalmcompat.py``, ``apollocompat.py``, ``devicescompat.py``
    * - Simulated EEG sessions
      - ``src/fluctara/api/v1/eeg.py``, ``eeg_compat.py``
+   * - Glucose (CGM) routes
+     - ``src/fluctara/api/v1/cgmreports.py``, ``cgmcompat.py``, ``cgmreportcompat.py``, ``src/fluctara/devices/metabolic/cgm_reports.py``
    * - Device WebSocket
      - ``src/fluctara/ws/devices.py``
    * - Device orchestrator

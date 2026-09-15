@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from fluctara.api.v1 import export_accounting
+from fluctara.api.v1 import cgmreports, export_accounting
 from fluctara.api.v1.export_accounting import (
     EXPORT_RESOURCE,
     ExportAdmission,
@@ -129,11 +129,22 @@ def test_a_failed_research_export_releases_its_unit(client: TestClient) -> None:
     assert _usage() == (0, 0, 0)
 
 
-def test_an_async_export_that_raises_releases_its_unit(render_client: TestClient) -> None:
+def test_an_async_export_that_raises_releases_its_unit(
+    render_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A server error inside the async CSV export returns the unit."""
     client = TestClient(render_client.app, raise_server_exceptions=False)
     client.headers.update(render_client.headers)
-    failed = client.post("/api/v1/cgm/export/csv", json={"readings": [{"timestamp": "t"}]})
+
+    class _FailingBuilder:
+        """A report builder whose export fails inside the charged handler."""
+
+        def export_csv(self, readings: object) -> str:
+            """Fail the export."""
+            raise RuntimeError("export failed")
+
+    monkeypatch.setattr(cgmreports, "_get_cgm", _FailingBuilder)
+    failed = client.post("/api/v1/cgm/export/csv", json={"readings": [{"value_mg_dl": 100}]})
     assert failed.status_code == 500
     assert _usage() == (0, 0, 0)
 
