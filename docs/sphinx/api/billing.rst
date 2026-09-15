@@ -72,15 +72,19 @@ Checkout
 .. code-block:: json
 
    {
-     "user_id": "usr_abc123",
      "tier": "PREMIUM",
      "interval": "monthly",
      "success_url": "https://app.fluctara.com/membership?checkout=success",
      "cancel_url": "https://app.fluctara.com/membership?checkout=canceled"
    }
 
-``tier`` must be ``PREMIUM``, ``PRO``, or ``ENTERPRISE``.
-``interval`` must be ``monthly`` or ``yearly``.
+``tier`` must be ``PREMIUM`` or ``PRO``. ``interval`` must be ``monthly`` or
+``yearly``. The account comes from the bearer token. ``success_url`` and
+``cancel_url`` are optional (at most 2048 characters); when given they must have
+exactly the scheme and host of ``FLUCTARA_APP_BASE_URL`` (default
+``https://app.fluctara.com``), otherwise the request is refused with 422, so a
+checkout link cannot send the payer to another site. Omitted, the provider
+returns to the app's membership screen.
 
 **Response:**
 

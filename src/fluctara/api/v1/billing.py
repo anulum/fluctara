@@ -13,9 +13,10 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -27,6 +28,7 @@ from fluctara.billing.polar_webhook import (
 )
 from fluctara.billing.stripe_lifecycle import stripe_id
 from fluctara.billing.subscriptions import BillingProviderError, Subscription, SubscriptionBilling
+from fluctara.config import app_base_url
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
 
@@ -186,11 +188,28 @@ def _queue_invoice_available_notice(data: dict[str, Any]) -> None:
     )
 
 
+def _on_app_origin(url: str) -> bool:
+    """Return whether ``url`` has exactly the app's scheme and host, with no user information."""
+    app = urlsplit(app_base_url())
+    target = urlsplit(url)
+    return (target.scheme, target.netloc) == (app.scheme, app.netloc)
+
+
 class CheckoutRequest(BaseModel):
+    """Subscription checkout request; the provider may only send the payer back to the app."""
+
     tier: str = Field(..., pattern="^(PREMIUM|PRO)$")
     interval: str = Field("monthly", pattern="^(monthly|yearly)$")
-    success_url: str = ""
-    cancel_url: str = ""
+    success_url: str = Field("", max_length=2048)
+    cancel_url: str = Field("", max_length=2048)
+
+    @field_validator("success_url", "cancel_url")
+    @classmethod
+    def _return_to_app(cls, value: str) -> str:
+        """Refuse a return URL off the app origin, so a checkout link cannot redirect elsewhere."""
+        if value and not _on_app_origin(value):
+            raise ValueError("checkout return URLs must be on the app origin")
+        return value
 
 
 # --- Checkout ---

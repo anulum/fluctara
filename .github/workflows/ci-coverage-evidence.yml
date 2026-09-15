@@ -212,6 +212,8 @@ jobs:
           coverage report \
             --include='src/fluctara/commerce/checkout_endpoints.py,src/fluctara/commerce/provider.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/billing.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/billing/stripe_provider.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/commerce/purchase_access.py' \

@@ -74,6 +74,10 @@ Environment Variables
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
      - Comma-separated list of allowed CORS origins.
+   * - ``FLUCTARA_APP_BASE_URL``
+     - ``https://app.fluctara.com``
+     - App origin used in account emails and the only origin accepted for
+       subscription checkout return URLs.
    * - ``FLUCTARA_HOST``
      - ``0.0.0.0``
      - Server bind address.

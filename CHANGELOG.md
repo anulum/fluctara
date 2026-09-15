@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Subscription checkout cannot redirect the payer off the app (2026-09-15)
+
+- `POST /api/v1/billing/checkout/session` passed the request's `success_url` and `cancel_url` to
+  Polar or Stripe unchecked, so a provider checkout link created by any signed-in account and
+  opened by someone else could send them to an arbitrary site after paying or cancelling. Both must now have exactly the scheme and host of
+  `FLUCTARA_APP_BASE_URL` (default `https://app.fluctara.com`) and at most 2048 characters;
+  anything else is refused with 422. The app sends neither field and is unaffected.
+- The billing API reference no longer shows a `user_id` body field or an `ENTERPRISE` checkout tier;
+  the account comes from the token and self-service checkout offers Premium and Pro.
+
 ### Fixed — Default customer URLs lead to pages that exist; no plain-HTTP CORS origin (2026-09-15)
 
 - Without an override, emailed purchase access links pointed at `https://fluctara.com/purchase/access/`

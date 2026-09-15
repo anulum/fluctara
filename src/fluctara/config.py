@@ -316,6 +316,16 @@ def commerce_delivery_assets_map() -> dict[str, tuple[str, ...]]:
     return result
 
 
+def app_base_url() -> str:
+    """Return the app origin for emailed links and subscription checkout returns.
+
+    ``FLUCTARA_APP_BASE_URL`` defaults to ``https://app.fluctara.com``; a trailing slash is
+    removed.
+    """
+
+    return os.environ.get("FLUCTARA_APP_BASE_URL", "https://app.fluctara.com").rstrip("/")
+
+
 def commerce_purchase_download_url() -> str:
     """Return the API directory that serves bounded guest file tickets."""
 
