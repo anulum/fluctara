@@ -20,8 +20,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   entries, which `/audit` already returned.
 - Provider webhook events are matched only by identifiers the server or provider generated, so a
   client-chosen value such as a listening intent cannot select another customer's event.
-- Export reads use one read-only snapshot with fixed queries in a stable order, and webhook events
-  are streamed instead of loaded at once. Billing erasure still retains every row and no longer
+- Export reads use a read-only connection with fixed queries in a stable order, and webhook events
+  are streamed instead of loaded at once. A write-ahead-log database is read in one snapshot; a
+  rollback-journal database is read statement by statement, because a snapshot there would keep
+  render admissions and webhook writes waiting for the whole export. Billing erasure still retains every row and no longer
   needs the encryption key to count render records.
 - A test still read the body of the multichannel archive after that response became streamed; it
   now reads the streamed chunks.

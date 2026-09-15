@@ -47,7 +47,7 @@ A reviewed legal hold may retain an affected live component and records the hold
 
 ### Billing, Listening and Render Records
 
-The billing component `CMP-BILLING` (component manifest `2026-09-15.2`) reads one read-only snapshot of the billing database. Access and portability return:
+The billing component `CMP-BILLING` (component manifest `2026-09-15.2`) reads the billing database on a read-only connection. In write-ahead-log mode all reads share one snapshot; a rollback-journal database, which the render stores create before the billing store has opened it, is read statement by statement so an export never holds render admissions or webhook writes waiting. Access and portability return:
 
 - checkout sessions, subscriptions, invoices and the latest provider subscription state for the account;
 - grants recorded for the account email;

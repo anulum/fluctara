@@ -17,7 +17,9 @@ SQLite triggers on those real tables.
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -369,6 +371,62 @@ def test_billing_export_fails_on_unreadable_render_custody(billing: dict[str, An
             adapter.process(RightsOperation.ACCESS, SUBJECT, "job-a")
     finally:
         conn.close()
+
+
+@pytest.mark.parametrize("journal", ["wal", "delete"])
+def test_billing_export_never_holds_writers_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, journal: str
+) -> None:
+    """A slow export leaves the billing database writable in either journal mode.
+
+    The resource ledger creates a rollback-journal database when the billing store has
+    not opened it yet; a snapshot there would hold its shared lock for the whole export.
+    """
+    path = tmp_path / "billing.db"
+    if journal == "wal":
+        SQLiteBillingStore(str(path)).close()
+    ledger = ResourceLedger(str(path))
+    try:
+        ledger.technical_window(SUBJECT, now=NOW)
+    finally:
+        ledger.close()
+    probe = sqlite3.connect(path)
+    try:
+        assert probe.execute("PRAGMA journal_mode").fetchone()[0] == journal
+    finally:
+        probe.close()
+    held = threading.Event()
+    release = threading.Event()
+    webhook_events = SQLiteBillingRightsAdapter._webhook_events
+
+    def slow_webhook_events(
+        conn: sqlite3.Connection, tables: set[str], identifiers: frozenset[str]
+    ) -> list[dict[str, Any]]:
+        """Hold the export inside its read until the competing write has finished."""
+        held.set()
+        assert release.wait(10)
+        return webhook_events(conn, tables, identifiers)
+
+    monkeypatch.setattr(
+        SQLiteBillingRightsAdapter, "_webhook_events", staticmethod(slow_webhook_events)
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        export = pool.submit(
+            _billing_adapter(path).process, RightsOperation.ACCESS, SUBJECT, "job-a"
+        )
+        assert held.wait(10)
+        writer = sqlite3.connect(path, timeout=0.2)
+        try:
+            with writer:
+                writer.execute(
+                    "UPDATE resource_windows SET window_end=window_end WHERE owner=?", (SUBJECT,)
+                )
+        finally:
+            writer.close()
+            release.set()
+        exported = export.result()
+    assert isinstance(exported.artifact, dict)
+    assert [row["owner"] for row in exported.artifact["resource_windows"]] == [SUBJECT]
 
 
 def test_billing_adapter_reads_partial_and_empty_billing_databases(

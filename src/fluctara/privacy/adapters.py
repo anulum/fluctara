@@ -788,11 +788,16 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
     ) -> AdapterResult:
         """Apply this adapter's privacy operation to one subject-scoped request.
 
-        Every read happens in one read-only snapshot. Access and portability decrypt
-        queued render requests, failure reasons and result receipts through their
-        custody validators, so unreadable custody fails the component instead of
-        being exported as absent. Erasure counts that custody without decrypting it
-        and retains every row pending the owner's billing retention decision.
+        Reads use a read-only connection. In write-ahead-log mode they share one
+        snapshot, which never blocks writers. A rollback-journal database, which the
+        resource stores create when the billing store has not opened it yet, is read
+        one statement at a time instead, because a snapshot there would hold its
+        shared lock and stall render admission and webhook writes for the whole
+        export. Access and portability decrypt queued render requests, failure
+        reasons and result receipts through their custody validators, so unreadable
+        custody fails the component instead of being exported as absent. Erasure
+        counts that custody without decrypting it and retains every row pending the
+        owner's billing retention decision.
         """
         del job_id
         conn = self._connect()
@@ -800,7 +805,8 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
             return AdapterResult(ComponentStatus.NOT_APPLICABLE, "billing.store_not_active")
         try:
             conn.execute("PRAGMA query_only = ON")
-            conn.execute("BEGIN")
+            if str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
+                conn.execute("BEGIN")
             tables = self._tables(conn)
             artifact: dict[str, list[dict[str, Any]]] = {}
             identifiers = {subject_id}
