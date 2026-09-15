@@ -37,8 +37,9 @@ Endpoints
    * - POST
      - ``/eeg/band_powers``
      - ``EEGSignalRequest``
-     - Compute absolute and relative band powers (delta, theta, alpha,
-       beta, gamma) from a raw EEG signal array.
+     - Compute absolute band powers of delta, theta, alpha, beta and gamma,
+       the overlapping SMR sub-band, and the dominant band, from a raw EEG
+       signal array.
    * - POST
      - ``/eeg/peak_frequency``
      - ``EEGSignalRequest``

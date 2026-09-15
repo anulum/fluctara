@@ -265,6 +265,7 @@ impl PyEVSScorer {
                 dict.set_item("alpha", bp.alpha)?;
                 dict.set_item("beta", bp.beta)?;
                 dict.set_item("gamma", bp.gamma)?;
+                dict.set_item("smr", bp.smr)?;
                 dict.set_item("total", bp.total())?;
                 Ok(Some(dict.into()))
             }
@@ -358,6 +359,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
     bp.set_item("alpha", snap.band_powers_relative.alpha)?;
     bp.set_item("beta", snap.band_powers_relative.beta)?;
     bp.set_item("gamma", snap.band_powers_relative.gamma)?;
+    bp.set_item("smr", snap.band_powers_relative.smr)?;
     dict.set_item("band_powers", bp)?;
     Ok(dict.into())
 }

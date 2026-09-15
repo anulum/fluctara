@@ -65,28 +65,32 @@ pub struct EVSSnapshot {
     /// `confidence` but not `evs_score`, so a poor window still produces a full
     /// score, marked as less trustworthy.
     pub signal_quality: f64,
-    /// The five band powers as fractions of the total for this window.
+    /// The five band powers, and the SMR sub-band, as fractions of the total
+    /// for this window.
     pub band_powers_relative: BandPowersRelative,
 }
 
-/// The five EEG band powers, each as a fraction of the window's total.
+/// The five EEG band powers, each as a fraction of the window's total, and the
+/// SMR sub-band as a fraction of the same total.
 ///
-/// Fractions of one total, so they sum to one and cannot all rise together: an
-/// increase in one band here always means a relative decrease elsewhere, even
-/// when the absolute power of every band went up.
+/// The five are fractions of one total, so they sum to one and cannot all rise
+/// together: an increase in one band here always means a relative decrease
+/// elsewhere, even when the absolute power of every band went up. SMR overlaps
+/// alpha and beta and is not part of that sum.
 #[derive(Debug, Clone)]
 pub struct BandPowersRelative {
-    /// Delta, 0.5–4 Hz.
+    /// Delta, [0.5, 4) Hz.
     pub delta: f64,
-    /// Theta, 4–8 Hz.
+    /// Theta, [4, 8) Hz.
     pub theta: f64,
-    /// Alpha, 8–13 Hz.
+    /// Alpha, [8, 13) Hz.
     pub alpha: f64,
-    /// Beta, 15–30 Hz. Note the gap: 13–15 Hz falls in no band and is counted
-    /// in no total.
+    /// Beta, [13, 30) Hz.
     pub beta: f64,
-    /// Gamma, 30–100 Hz.
+    /// Gamma, [30, 100] Hz.
     pub gamma: f64,
+    /// Sensorimotor rhythm, [12, 15] Hz, overlapping alpha and beta.
+    pub smr: f64,
 }
 
 /// Aggregate of every snapshot a session produced.

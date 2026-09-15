@@ -78,6 +78,15 @@ _BANDS: tuple[dict[str, Any], ...] = (
         "range_hz": [30.0, 100.0],
         "description": "High-frequency integration and cognition.",
     },
+    {
+        "id": "smr",
+        "name": "Sensorimotor rhythm",
+        "range_hz": [12.0, 15.0],
+        "description": (
+            "Sub-band over the sensorimotor cortex; it overlaps alpha and beta, so its power "
+            "is reported beside the five bands and is not part of their total."
+        ),
+    },
 )
 
 _BAND_LIMITS: tuple[tuple[str, float, float], ...] = (
@@ -89,16 +98,13 @@ _BAND_LIMITS: tuple[tuple[str, float, float], ...] = (
 )
 
 
-# Band limits of the Rust ``EEGProcessor.band_powers`` (fluctara-signal ``eeg.rs``), which
-# the pure-Python spectrum mirrors so both paths report the same numbers. Its beta band
-# starts at 15 Hz, while ``_BANDS`` documents 13 Hz; that gap is an open engine defect.
-_ENGINE_BAND_LIMITS: tuple[tuple[str, float, float], ...] = (
-    ("delta", 0.5, 4.0),
-    ("theta", 4.0, 8.0),
-    ("alpha", 8.0, 13.0),
-    ("beta", 15.0, 30.0),
-    ("gamma", 30.0, 100.0),
-)
+_PRIMARY_BANDS: tuple[str, ...] = tuple(band for band, _, _ in _BAND_LIMITS)
+
+# The Rust ``EEGProcessor.band_powers`` (fluctara-signal ``eeg.rs``) measures the five bands
+# half-open, so a bin on a shared edge belongs to the upper band, with gamma closed at
+# 100 Hz, and the overlapping SMR sub-band with both edges included. The pure-Python
+# spectrum mirrors it so both paths report the same numbers.
+_SMR_LIMITS = (12.0, 15.0)
 
 SIMULATED_BASIS = (
     "Generated signal at the target frequency; band powers, peak and entrainment describe "
@@ -132,12 +138,17 @@ def _power_spectrum(signal: list[float], sample_rate: int) -> tuple[np.ndarray, 
 
 
 def _spectrum_band_powers(signal: list[float], sample_rate: int) -> dict[str, float]:
-    """Sum spectrum power inside each engine band, bounds included."""
+    """Sum spectrum power in the five half-open bands and the closed SMR sub-band."""
     freqs, power = _power_spectrum(signal, sample_rate)
-    return {
-        band: float(power[(freqs >= low) & (freqs <= high)].sum())
-        for band, low, high in _ENGINE_BAND_LIMITS
+    powers = {
+        band: float(
+            power[(freqs >= low) & ((freqs <= high) if band == "gamma" else (freqs < high))].sum()
+        )
+        for band, low, high in _BAND_LIMITS
     }
+    low, high = _SMR_LIMITS
+    powers["smr"] = float(power[(freqs >= low) & (freqs <= high)].sum())
+    return powers
 
 
 def _spectrum_peak_frequency(signal: list[float], sample_rate: int) -> float:
@@ -160,8 +171,8 @@ def _target_band_for_frequency(frequency_hz: float | None) -> str:
 
 
 def _dominant_band(powers: dict[str, float]) -> str:
-    """Return the band with the most power; ``powers`` always holds all five bands."""
-    return max(powers, key=lambda band: powers[band])
+    """Return the primary band with the most power; the SMR sub-band never dominates."""
+    return max(_PRIMARY_BANDS, key=lambda band: powers[band])
 
 
 @dataclass
@@ -324,7 +335,7 @@ class EEGCompatibilityService:
         powers = self._compute_band_powers(signal)
         peak_frequency = self._compute_peak_frequency(signal)
         target_band = _target_band_for_frequency(target_frequency)
-        total_power = sum(powers.values()) or 1.0
+        total_power = sum(powers[band] for band in _PRIMARY_BANDS) or 1.0
         entrainment_ratio = min(1.0, max(0.0, powers.get(target_band, 0.0) / total_power))
         elapsed = max(0.0, (_now() - session.started_at).total_seconds())
         return {
@@ -363,7 +374,7 @@ class EEGCompatibilityService:
         """Return band powers from the Rust analyser, or from the identical Python spectrum."""
         if self._engine is not None:
             raw = self._engine.eeg_band_powers(signal)
-            return {band: float(raw[band]) for band, _, _ in _ENGINE_BAND_LIMITS}
+            return {band: float(raw[band]) for band in (*_PRIMARY_BANDS, "smr")}
         return _spectrum_band_powers(signal, 256)
 
     def _compute_peak_frequency(self, signal: list[float]) -> float:

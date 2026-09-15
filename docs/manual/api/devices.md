@@ -149,7 +149,7 @@ Without a connection, Garmin stress and WHOOP strain, the Huawei data routes and
 
 A session generates a signal at its `target_frequency` (default 10 Hz) with a 10 Hz component and a harmonic, and analyses it with a Hann-windowed 256-sample spectrum at 256 Hz. Band powers, peak frequency, dominant band and `entrainment_ratio` therefore describe the generator, not a person; every snapshot, summary and stop answer carries `simulated: true` and that `basis`. Without the Rust engine the same spectrum is computed in Python and matches the engine to within 1e-9 relative. Earlier versions connected any catalogued EEG type, labelled the generated signal with that device's name, and without the engine reported band powers from a curve centred on the target and the target itself as the peak.
 
-The engine's beta band starts at 15 Hz, while `GET /bands` documents beta as 13–30 Hz, so power between 13 and 15 Hz counts in no band. This is recorded as an open defect.
+Band powers use the five contiguous bands `GET /bands` lists — delta [0.5, 4), theta [4, 8), alpha [8, 13), beta [13, 30), gamma [30, 100] Hz, a bin on a shared edge in the upper band — and add `smr`, the 12–15 Hz sub-band, which overlaps alpha and beta and is not part of the total or the dominant band. Until 2026-09-15 the engine's beta started at 15 Hz, so power between 13 and 15 Hz counted in no band.
 
 ## Glucose (CGM) routes
 

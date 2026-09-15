@@ -59,8 +59,10 @@ def test_band_power_matches_a_direct_discrete_fourier_sum() -> None:
         return (real * real + imag * imag) / (n * n)
 
     powers = _spectrum_band_powers(signal, 256)
-    assert powers["alpha"] == pytest.approx(sum(bin_power(k) for k in range(8, 14)), rel=1e-12)
-    assert powers["beta"] == pytest.approx(sum(bin_power(k) for k in range(15, 31)), rel=1e-12)
+    assert powers["alpha"] == pytest.approx(sum(bin_power(k) for k in range(8, 13)), rel=1e-12)
+    assert powers["beta"] == pytest.approx(sum(bin_power(k) for k in range(13, 30)), rel=1e-12)
+    assert powers["gamma"] == pytest.approx(sum(bin_power(k) for k in range(30, 101)), rel=1e-12)
+    assert powers["smr"] == pytest.approx(sum(bin_power(k) for k in range(12, 16)), rel=1e-12)
 
 
 def test_peak_prefers_the_last_bin_on_ties() -> None:
@@ -68,11 +70,23 @@ def test_peak_prefers_the_last_bin_on_ties() -> None:
     assert _spectrum_peak_frequency([0.0] * 256, 256) == 100.0
 
 
-def test_python_band_limits_leave_the_documented_beta_gap_visible() -> None:
-    """A 14 Hz tone falls between the engine's alpha and beta bands."""
+def test_a_14_hz_tone_is_beta_power_and_smr_power() -> None:
+    """Power at 14 Hz counts as beta and as SMR, and SMR never becomes the dominant band."""
     powers = _spectrum_band_powers(_sine(14.0), 256)
-    assert powers["beta"] < powers["alpha"] * 10
-    assert eeg_compat._ENGINE_BAND_LIMITS[3] == ("beta", 15.0, 30.0)
+    assert powers["beta"] > powers["alpha"] * 10
+    assert powers["smr"] > 0.9 * powers["beta"]
+    assert eeg_compat._dominant_band(powers) == "beta"
+
+
+def test_every_bin_counts_in_exactly_one_primary_band() -> None:
+    """Edge bins at 4, 8, 13 and 30 Hz belong to the upper band only."""
+    n = 256
+    broadband = [math.sin(float(i * i)) for i in range(n)]
+    powers = _spectrum_band_powers(broadband, n)
+    freqs, power = eeg_compat._power_spectrum(broadband, n)
+    in_range = float(power[(freqs >= 0.5) & (freqs <= 100.0)].sum())
+    primary = sum(powers[band] for band in eeg_compat._PRIMARY_BANDS)
+    assert primary == pytest.approx(in_range, rel=1e-12)
 
 
 def test_service_without_engine_uses_the_python_spectrum() -> None:
@@ -89,7 +103,7 @@ def test_python_spectrum_matches_the_engine() -> None:
     service = EEGCompatibilityService()
     if service._engine is None:
         pytest.skip("Rust engine not installed")
-    for frequency_hz in (1.0, 4.0, 10.0, 12.3, 14.0, 40.0, 63.7, 99.0):
+    for frequency_hz in (1.0, 4.0, 8.0, 10.0, 12.3, 13.0, 14.0, 15.0, 30.0, 40.0, 63.7, 99.0):
         signal = service._synthetic_signal(frequency_hz)
         engine = service._compute_band_powers(signal)
         python = _spectrum_band_powers(signal, 256)

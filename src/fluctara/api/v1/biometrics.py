@@ -45,21 +45,29 @@ def _lazy_loop() -> Any:
 
 
 class RRIntervalRequest(BaseModel):
+    """One R-R interval in milliseconds, 200–2500."""
+
     rr_ms: float = Field(..., ge=200.0, le=2500.0)
 
 
 class EEGSignalRequest(BaseModel):
+    """A single-channel EEG segment of 64 to 65 536 finite samples."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     signal: list[float] = Field(..., min_length=64, max_length=65536)
 
 
 class CoherenceRequest(BaseModel):
+    """An HRV series and an EEG series, at least four finite values each."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     hrv_signal: list[float] = Field(..., min_length=4)
     eeg_signal: list[float] = Field(..., min_length=4)
 
 
 class AdaptationRequest(BaseModel):
+    """Up to 16 finite metric values and the session time they were observed at."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     metrics: list[float] = Field(..., min_length=1, max_length=16)
     time_s: float = Field(0.0, ge=0.0)
@@ -89,7 +97,7 @@ def analyze_hrv() -> Any:
 
 @router.post("/eeg/band_powers", summary="EEG band powers")
 def eeg_band_powers(req: EEGSignalRequest) -> Any:
-    """Return delta/theta/alpha/beta/gamma band power for an EEG signal."""
+    """Return the five band powers, the SMR sub-band and the dominant band of an EEG signal."""
     eng = _lazy_bio()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")

@@ -33,8 +33,7 @@ class EVSScorer:
 
     A snapshot appears only when the window is full, the update interval has elapsed, a
     target is set and the window is not rejected as an artifact. A target between 13 and
-    15 Hz cannot score above 40, because the band table the engine reads has no entry for
-    that range.
+    15 Hz is scored against the 12–15 Hz SMR sub-band, which overlaps alpha and beta.
     """
 
     def __init__(

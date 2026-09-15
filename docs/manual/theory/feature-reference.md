@@ -28,7 +28,7 @@ where $a(\theta) = \Omega_n + \sum_m K_{nm} \sin(\theta_m - \theta_n) + F \cos(\
 
 **What:** `welch_psd()` computes power spectral density by averaging overlapping windowed FFT segments. Reduces spectral variance by a factor of approximately K (the number of segments).
 
-**Why it matters:** The EVS engine scores entrainment by comparing spectral power in target vs baseline bands. A single-window FFT has high variance — Welch gives reliable estimates with 3-7× lower variance.
+**Why it matters:** A single-window FFT has high variance; averaging K segments lowers it by roughly a factor of K. The EVS scorer does not use it: it scores one Hann-windowed FFT per window.
 
 **Parameters:**
 

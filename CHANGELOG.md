@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — EEG band powers count every frequency once and SMR targets can verify (2026-09-15)
+
+- The engine measured beta from 15 Hz while the API and the ported CCW source define it from 13 Hz,
+  so power between 13 and 15 Hz counted in no band. It also included both edges of every band, so
+  a spectrum bin at exactly 4, 8, 13 or 30 Hz counted in two bands. Band powers are now the five
+  contiguous half-open bands delta [0.5, 4), theta [4, 8), alpha [8, 13), beta [13, 30) and gamma
+  [30, 100] Hz, and the total is the spectrum's power from 0.5 to 100 Hz.
+- The sensorimotor rhythm, 12–15 Hz, is now measured as `smr` beside the five bands. It overlaps
+  alpha and beta, so it is not part of the total or the dominant band. EEG band-power results, EVS
+  baselines and EVS snapshots carry it, and `GET /api/v2/eeg/bands` lists it.
+- An EVS target between 13 and 15 Hz classifies as SMR, and the engine answered zero power for SMR,
+  so such a target could never score above 40 or verify. It now scores against the SMR sub-band.
+- `EVSConfig.artifact_threshold_uv` was accepted and ignored: the scorer always rejected windows
+  above 150 µV. It now uses the configured threshold. The 150 µV default was attributed to Welch
+  (1967), a paper on spectral estimation; the citation is removed.
+- The EVS theory page described Welch averaging, a signal-quality term in the score, a percentage
+  relative increase, five-band targets and endpoints the API does not have. It now states the
+  single Hann-windowed FFT, the exact composite, confidence and grading rules, both band models,
+  the real endpoints, and that the routes keep one scorer for the whole server process.
+
 ### Changed — Maintenance (2026-09-15)
 
 - `fluctara.evs.scorer` carried a lint suppression for an import it uses; the suppression is gone

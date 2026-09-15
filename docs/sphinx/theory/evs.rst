@@ -1,226 +1,274 @@
 EVS — Entrainment Verification Score
 =====================================
 
-The Entrainment Verification Score is a real-time composite metric
-(0–100) that quantifies how effectively audio stimulation drives neural
-oscillation toward a target frequency. It is the primary outcome
-measure for every Fluctara session.
+The Entrainment Verification Score is a composite metric (0–100) computed
+from an EEG signal against a target frequency. It describes how much of the
+recorded spectrum sits at and around the target compared with a resting
+baseline. A score or a verified flag is not evidence that entrainment occurred
+or that a session had any effect.
 
-Implementation lives in
-``fluctara-rs/crates/fluctara-evs/src/`` (Rust) with a Python API
-facade in ``src/fluctara/evs/scorer.py``.
+Implementation lives in ``fluctara-rs/crates/fluctara-evs/src/`` (Rust) with a
+Python facade in ``src/fluctara/evs/scorer.py``, which requires the compiled
+engine.
 
 Configuration
 -------------
 
-Default EVS pipeline parameters (``EVSConfig``):
+Default parameters (``EVSConfig``):
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 20 50
+   :widths: 28 14 58
 
    * - Parameter
      - Default
-     - Description
+     - Meaning
    * - ``sample_rate``
      - 256 Hz
-     - EEG input sample rate
-   * - ``window_size``
+     - Declared input rate; not derived from timestamps
+   * - ``window_seconds``
      - 5.0 s
-     - Sliding analysis window duration
-   * - ``fft_window``
-     - 2048
-     - FFT length (next power of 2)
-   * - ``update_interval``
+     - Requested window; the FFT window is this rounded **up** to a power of
+       two (2048 samples, 8 s)
+   * - ``update_interval_ms``
      - 500 ms
-     - Snapshot emission interval
-   * - ``artifact_threshold``
+     - Minimum time between snapshots
+   * - ``min_samples_for_score``
+     - 3
+     - Rolling scores needed before confidence stops being discounted
+   * - ``artifact_threshold_uv``
      - 150 µV
-     - Peak-to-peak rejection threshold (Welch, 1967)
+     - A window whose peak-to-peak amplitude exceeds this is rejected; a
+       heuristic, no source recorded
 
-EVS Snapshot
-------------
+Spectrum and bands
+------------------
 
-Each snapshot emitted by the EVS engine contains:
+Each window is Hann-windowed and transformed with one FFT; the power of a bin
+is :math:`|X|^2 / n^2`. No averaging across segments is applied (Welch's
+method exists in ``fluctara-signal`` as ``welch_psd``, but the scorer does not
+use it).
 
-.. list-table::
-   :header-rows: 1
-   :widths: 30 15 55
+Two band models answer different questions.
 
-   * - Field
-     - Type
-     - Description
-   * - ``target_hz``
-     - float
-     - The stimulus frequency the session is targeting
-   * - ``target_band``
-     - string
-     - Brainwave band name (delta/theta/alpha/beta/gamma)
-   * - ``target_band_power``
-     - float
-     - Absolute power in the target band (µV²/Hz)
-   * - ``baseline_band_power``
-     - float
-     - Baseline power recorded during calibration
-   * - ``relative_increase``
-     - float
-     - Percentage increase from baseline: :math:`(P - P_0) / P_0 \times 100`
-   * - ``spectral_peak_hz``
-     - float
-     - Actual peak frequency in the analysis window
-   * - ``peak_alignment``
-     - float
-     - How closely the spectral peak aligns with target (0–1)
-   * - ``band_dominance``
-     - float
-     - Target band's share of total spectral power (0–1)
-   * - ``temporal_consistency``
-     - float
-     - Stability of target power across successive windows (0–1)
-   * - ``evs_score``
-     - float
-     - **Composite score** (0–100)
-   * - ``confidence``
-     - float
-     - Confidence level in the measurement (0–1)
-   * - ``is_verified``
-     - bool
-     - Whether the session passes the verification threshold
-   * - ``signal_quality``
-     - float
-     - EEG signal quality metric (0–1)
-   * - ``band_powers_relative``
-     - object
-     - Relative power in all five canonical bands
+**Target classification** (``BrainwaveBand``): delta below 4 Hz, theta 4–8,
+alpha 8–13, SMR 13–15, beta 15–30, gamma from 30 Hz. The target band's range
+for the peak search is delta 0.5–4, theta 4–8, alpha 8–13, SMR 12–15, beta
+15–30, gamma 30–100.
 
-Composite Score Calculation
-----------------------------
-
-The EVS score combines five sub-metrics into a weighted composite:
-
-.. math::
-
-   \text{EVS} = w_1 \cdot \text{relative\_increase}
-     + w_2 \cdot \text{peak\_alignment}
-     + w_3 \cdot \text{band\_dominance}
-     + w_4 \cdot \text{temporal\_consistency}
-     + w_5 \cdot \text{signal\_quality}
-
-The score is scaled to [0, 100] and gated by signal quality — if
-``signal_quality`` falls below a threshold (typically 0.3), the snapshot
-is marked low-confidence and excluded from session grading.
-
-Brainwave Bands
-----------------
-
-Band power is computed via Welch's method with Hann windowing. The
-canonical band boundaries (``fluctara-signal::eeg.rs``):
+**Measured band power** (``BandPower``): five contiguous bands, half-open so
+that a bin on a shared edge belongs to the upper band only, plus the
+overlapping SMR sub-band.
 
 .. list-table::
    :header-rows: 1
+   :widths: 25 35 40
 
    * - Band
      - Range (Hz)
+     - In the five-band total
    * - Delta
-     - 0.5 – 4
+     - [0.5, 4)
+     - yes
    * - Theta
-     - 4 – 8
+     - [4, 8)
+     - yes
    * - Alpha
-     - 8 – 13
-   * - SMR (sensorimotor rhythm)
-     - 12 – 15
+     - [8, 13)
+     - yes
    * - Beta
-     - 15 – 30
+     - [13, 30)
+     - yes
    * - Gamma
-     - 30 – 100
+     - [30, 100]
+     - yes
+   * - SMR
+     - [12, 15]
+     - no — overlaps alpha and beta
 
-Session Grading
-----------------
+An SMR target (13–15 Hz) is scored against the SMR sub-band. Until 2026-09-15
+the table had no SMR entry and beta started at 15 Hz, so power between 13 and
+15 Hz counted in no band and an SMR target could not score above 40.
 
-At session end, the EVS engine computes a letter grade from the
-percentage of time the session was verified (``is_verified == true``):
+EVS snapshot
+------------
+
+A snapshot appears only when the window is full, the update interval has
+elapsed, a target is set and the window is not rejected as an artifact.
 
 .. list-table::
    :header-rows: 1
+   :widths: 28 12 60
+
+   * - Field
+     - Type
+     - Meaning
+   * - ``target_hz``
+     - float
+     - Target frequency
+   * - ``target_band``
+     - string
+     - ``delta``, ``theta``, ``alpha``, ``smr``, ``beta`` or ``gamma``
+   * - ``target_band_power``
+     - float
+     - Summed spectrum power in the target band (µV² for input in µV)
+   * - ``baseline_band_power``
+     - float
+     - The same quantity in the finalised baseline; 0 without one
+   * - ``relative_increase``
+     - float
+     - :math:`\max(0, (P - P_0) / P_0)` as a fraction; 0 without a baseline
+   * - ``spectral_peak_hz``
+     - float
+     - Frequency of maximum power within the target band's range
+   * - ``peak_alignment``
+     - float
+     - :math:`\max(0, 1 - |\text{peak} - \text{target}| / \text{band width})`
+   * - ``band_dominance``
+     - float
+     - Target band power divided by the five-band total
+   * - ``temporal_consistency``
+     - float
+     - :math:`1 - \min(\text{sd of recent scores} / 30, 1)`; 0.5 before two
+       scores exist
+   * - ``evs_score``
+     - float
+     - Composite, 0–100
+   * - ``confidence``
+     - float
+     - :math:`\min(\text{rolling scores} / \text{min\_samples\_for\_score}, 1)
+       \times \text{signal\_quality}`
+   * - ``is_verified``
+     - bool
+     - ``evs_score`` ≥ 50 and ``confidence`` ≥ 0.6
+   * - ``signal_quality``
+     - float
+     - Variance heuristic: 0.3 outside 1–10 000 µV², otherwise
+       :math:`1 - |\log_{10} \text{var} - 2.5| / 3` clamped to 0.5–1
+   * - ``band_powers_relative``
+     - object
+     - The five bands as fractions of their total, and ``smr`` as a fraction
+       of the same total
+
+Composite score
+---------------
+
+.. math::
+
+   \text{EVS} = 40 \cdot \min(\text{relative\_increase}, 1)
+     + 30 \cdot \text{peak\_alignment}
+     + 20 \cdot \min(\text{band\_dominance}, 1)
+     + 10 \cdot \text{temporal\_consistency}
+
+clamped to [0, 100]. Signal quality does not enter the score; it lowers
+``confidence`` and therefore ``is_verified``. Without a baseline the
+relative-increase term is zero and the score cannot exceed 60.
+
+Session summary and grade
+-------------------------
+
+``session_summary(duration_s)`` reports the average and peak score, the
+average confidence, the snapshot, verified-snapshot and artifact counts, the
+caller-supplied duration, and ``time_verified_pct``: verified snapshots as a
+percentage of all snapshots. Rejected windows produce no snapshot, so they are
+not in that denominator.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
    * - Grade
-     - Verified time
+     - ``time_verified_pct``
    * - **A**
-     - ≥ 80%
+     - ≥ 80
    * - **B**
-     - 60 – 79%
+     - ≥ 60
    * - **C**
-     - 40 – 59%
+     - ≥ 40
    * - **D**
-     - 20 – 39%
+     - ≥ 20
    * - **F**
-     - < 20%
+     - < 20
 
-WebSocket Streaming
---------------------
+With no snapshots the summary is all zeros and grade ``F``.
 
-For real-time applications, EVS snapshots stream over WebSocket at
-``/ws/evs``. Each message is a JSON-serialised ``EVSSnapshot``. The
-client sends EEG samples; the server responds with scored snapshots at
-the configured update interval.
+WebSocket streaming
+-------------------
 
-API Endpoints
---------------
+``/ws/evs`` accepts JSON messages with an ``action``: ``configure``,
+``baseline_start``, ``baseline_data``, ``baseline_finalize``, ``start``,
+``samples``, ``stop`` and ``reset``. Snapshots produced by ``samples`` are sent
+back as they occur.
+
+API endpoints
+-------------
+
+All under ``/api/v1/evs``. The routes keep one scorer for the whole server
+process, not one per account.
 
 .. list-table::
    :header-rows: 1
+   :widths: 12 28 60
 
    * - Method
      - Path
-     - Description
+     - Purpose
    * - POST
-     - ``/api/v1/evs/start``
-     - Start an EVS scoring session
+     - ``/target``
+     - Set the target frequency
    * - POST
-     - ``/api/v1/evs/stop``
-     - Stop the active EVS session
-   * - GET
-     - ``/api/v1/evs/snapshot``
-     - Retrieve the latest EVS snapshot
-   * - GET
-     - ``/api/v1/evs/history``
-     - Retrieve snapshot history for current session
-   * - GET
-     - ``/api/v1/evs/baseline``
-     - Get or set baseline calibration data
+     - ``/baseline/start``
+     - Begin baseline collection
    * - POST
-     - ``/api/v1/evs/calibrate``
-     - Run baseline calibration
-   * - GET
-     - ``/api/v1/evs/config``
-     - Retrieve active EVS configuration
-   * - PUT
-     - ``/api/v1/evs/config``
-     - Update EVS configuration
-   * - GET
-     - ``/api/v1/evs/session-summary``
-     - Get session summary with grade
-   * - GET
-     - ``/api/v1/evs/bands``
-     - Get canonical brainwave band definitions
+     - ``/baseline/sample``
+     - Add baseline samples
    * - POST
-     - ``/api/v1/evs/analyze``
-     - Run offline EVS analysis on stored EEG data
+     - ``/baseline/finalize``
+     - Finalise the baseline
+   * - POST
+     - ``/baseline/stop``
+     - Alias of ``/baseline/finalize``
+   * - POST
+     - ``/session/start``
+     - Start a session
+   * - POST
+     - ``/session/stop``
+     - Stop the session and return its summary
+   * - GET
+     - ``/session/summary``
+     - Summary without stopping
+   * - POST
+     - ``/sample``
+     - Score one sample
+   * - POST
+     - ``/samples``
+     - Score a batch; returns the last snapshot produced
+   * - GET
+     - ``/samples``
+     - Recent snapshots
+   * - GET
+     - ``/snapshot``
+     - Latest snapshot
+   * - GET
+     - ``/history``
+     - Snapshot history
+   * - POST
+     - ``/reset``
+     - Clear target, baseline and history
 
-Source Files
+Source files
 ------------
 
 .. list-table::
    :header-rows: 1
+   :widths: 35 65
 
    * - Component
      - Location
    * - EVS engine (Rust)
      - ``fluctara-rs/crates/fluctara-evs/src/``
-   * - EVS engine (Python facade)
+   * - EVS facade (Python)
      - ``src/fluctara/evs/scorer.py``
-   * - EVS ORM engine
-     - ``src/fluctara/evs/orm_engine.py``
    * - EVS API routes
      - ``src/fluctara/api/v1/evs.py``
    * - EVS WebSocket

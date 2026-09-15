@@ -21,14 +21,10 @@ use crate::snapshot::{BandPowersRelative, EVSSessionSummary, EVSSnapshot, verifi
 /// update interval has elapsed, a target is set, and the window is not rejected
 /// as an artifact.
 ///
-/// **A target between 13 and 15 Hz cannot score above 40.** Those frequencies
-/// classify as the SMR band, and the band-power table this scorer reads has no
-/// SMR entry — it reports zero for that band. Both the target power and the
-/// baseline power come back as zero, which removes the 40-point relative
-/// increase and the 20-point dominance terms, leaving at most the 30 points of
-/// peak alignment and 10 of temporal consistency. Verification requires 50, so
-/// an SMR session can never verify. Nothing reports this; the score simply
-/// stays low.
+/// A target between 13 and 15 Hz classifies as SMR and is scored against the
+/// 12–15 Hz sub-band. That sub-band overlaps alpha and beta, so its dominance is
+/// its share of the same five-band total, and SMR power at 13–15 Hz also counts
+/// as beta power.
 pub struct EVSScorer {
     config: EVSConfig,
     eeg: EEGProcessor,
@@ -96,9 +92,8 @@ impl EVSScorer {
     /// baseline is **not** cleared: it is a property of the participant at rest,
     /// not of the target, and re-targeting mid-session keeps it.
     ///
-    /// Any frequency is accepted, including one outside every band and one in
-    /// the 13-to-15 Hz range that cannot score above 40 — see the type-level
-    /// documentation.
+    /// Any frequency is accepted, including one outside every band; a target in
+    /// 13–15 Hz scores against the SMR sub-band.
     pub fn set_target(&mut self, hz: f64) {
         self.target_hz = Some(hz);
         self.target_band = Some(BrainwaveBand::from_frequency(hz));
@@ -235,7 +230,10 @@ impl EVSScorer {
         let samples: Vec<f64> = self.sample_buf.iter().copied().collect();
         self.total_windows += 1;
 
-        if self.eeg.has_artifact(&samples) {
+        if self
+            .eeg
+            .has_artifact_above(&samples, self.config.artifact_threshold_uv)
+        {
             self.artifact_count += 1;
             return None;
         }
@@ -245,13 +243,7 @@ impl EVSScorer {
         // --- Optimised: compute power spectrum ONCE ---
         let (freqs, power) = self.eeg.power_spectrum(&samples);
 
-        let current = fluctara_signal::BandPower {
-            delta: self.eeg.fft().band_power(&freqs, &power, 0.5, 4.0),
-            theta: self.eeg.fft().band_power(&freqs, &power, 4.0, 8.0),
-            alpha: self.eeg.fft().band_power(&freqs, &power, 8.0, 13.0),
-            beta: self.eeg.fft().band_power(&freqs, &power, 15.0, 30.0),
-            gamma: self.eeg.fft().band_power(&freqs, &power, 30.0, 100.0),
-        };
+        let current = self.eeg.band_powers_from_spectrum(&freqs, &power);
 
         let target_power = current.power_for_band(target_band);
         let total_power = current.total();
@@ -351,6 +343,7 @@ impl EVSScorer {
                 alpha: rel.alpha,
                 beta: rel.beta,
                 gamma: rel.gamma,
+                smr: rel.smr,
             },
         };
 
@@ -609,18 +602,29 @@ mod tests {
 
     #[test]
     fn artifact_rejection() {
-        let cfg = make_config();
-        let mut eng = EVSScorer::new(cfg);
+        // 240 µV peak-to-peak exceeds the default 150 µV threshold in every window.
+        let mut eng = EVSScorer::new(make_config());
         eng.set_target(10.0);
-
-        // Feed large-amplitude signal that triggers artifact detection
-        let mut signal: Vec<f64> = vec![0.0; 256];
-        signal[0] = -200.0;
-        signal[1] = 200.0;
-        for &s in &signal {
+        for s in alpha_signal(1024, 256.0, 120.0) {
             let _ = eng.add_sample(s);
         }
-        assert!(eng.artifact_count() > 0 || eng.snapshot_count() == 0);
+        assert!(eng.artifact_count() > 0);
+        assert_eq!(eng.snapshot_count(), 0);
+    }
+
+    #[test]
+    fn artifact_threshold_comes_from_the_configuration() {
+        let cfg = EVSConfig {
+            artifact_threshold_uv: 300.0,
+            ..make_config()
+        };
+        let mut eng = EVSScorer::new(cfg);
+        eng.set_target(10.0);
+        for s in alpha_signal(1024, 256.0, 120.0) {
+            let _ = eng.add_sample(s);
+        }
+        assert_eq!(eng.artifact_count(), 0);
+        assert!(eng.snapshot_count() > 0);
     }
 
     #[test]
