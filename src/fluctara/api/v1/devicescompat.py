@@ -7,31 +7,36 @@
 # Fluctara — Devices Standalone Compatibility (Phases 13 + 16)
 """Standalone-compatible /api/v1/devices/* and /api/v3/devices/* routes.
 
-This is the largest single root in the parity gap audit (28 routes). The
-compat layer combines:
-- Phase 13 dashboard + per-device data routes (/api/v1/devices/*)
-- Phase 16 hardware bridge routes (/api/v3/devices/*) for EEG, BLE, and
-  streaming control
+The routes keep the standalone client's paths and request shapes, but no hardware bridge
+stands behind them. Real connections go through ``/api/v1/devices`` (``connect``,
+``disconnect``, ``status``, ``data``) and stream over ``/ws/devices``; the device
+catalogue states which devices that path can reach.
 
-The implementation is in-memory and synthesised so the standalone client
-can drive the full UI flow without hardware. Real device integration plugs
-into FocusCalmAdapter, BrainFlowAdapter, and the wearables_compat layer
-already present in FLUCTARA.
+What these routes do:
+
+- Scans find nothing. Connecting, calibrating, reading current samples and listing serial
+  ports answer 501 with what would be needed.
+- Nothing is stored, so lists are empty, counts are zero, and a device id is always 404.
+- ``/api/v3/devices/available`` and ``/eeg/supported`` come from the device catalogue;
+  ``/libraries/status`` reports the installed BrainFlow and bleak packages.
+
+Earlier versions returned fixed scan results with made-up Bluetooth addresses and serial
+ports, created a "connected" device for any id or name, served heart rate, HRV, EEG and PPG
+values computed from sines of the clock with no device attached, reported a random
+calibration noise floor, and claimed fixed library versions.
 """
 
 from __future__ import annotations
 
-import math
-import secrets
-import time
-import uuid
-from threading import RLock
-from typing import Any
+from importlib import metadata
+from typing import Any, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory
+from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
 # Phase 13 router (/api/v1/devices/*)
 router_v1 = APIRouter(prefix="/api/v1/devices", tags=["devices-v1"])
@@ -39,79 +44,53 @@ router_v1 = APIRouter(prefix="/api/v1/devices", tags=["devices-v1"])
 # Phase 16 router (/api/v3/devices/*)
 router_v3 = APIRouter(prefix="/api/v3/devices", tags=["devices-v3"])
 
-
-_LOCK = RLock()
-_devices: dict[str, dict[str, Any]] = {}
-_streaming: dict[str, bool] = {}
-# Owner of each device, held off the wire so the ported device dicts stay
-# byte-identical for the owner. Every stateful route binds the authenticated
-# caller and resolves ownership here: a device another account owns is
-# indistinguishable from a missing one (404), and the list / dashboard /
-# health / status aggregates return only the caller's own devices, so one
-# account can neither enumerate, read, disconnect nor stream another's.
-_device_owner: dict[str, str] = {}
-
-
-def _require_owned(device_id: str, user_id: str) -> dict[str, Any]:
-    """Return the caller's own device by id, else 404 (indistinguishable)."""
-    with _LOCK:
-        device = _devices.get(device_id)
-        if device is None or _device_owner.get(device_id) != user_id:
-            raise HTTPException(404, "Device not found")
-        return device
-
-
-def _owned_ids(user_id: str) -> set[str]:
-    """The set of device ids the caller owns (under ``_LOCK``)."""
-    return {did for did, owner in _device_owner.items() if owner == user_id and did in _devices}
-
-
-_SUPPORTED_EEG = [
-    {"name": "FocusCalm", "channels": 1, "sample_rate": 250},
-    {"name": "Muse 2", "channels": 4, "sample_rate": 256},
-    {"name": "OpenBCI Cyton", "channels": 8, "sample_rate": 250},
-    {"name": "Mendi", "channels": 4, "sample_rate": 50},
-]
-
-
-class DeviceConnectV1Request(BaseModel):
-    device_address: str | None = None
+BRIDGE_PROVIDER = "hardware_bridge"
+BRIDGE_REQUIREMENT = (
+    "No hardware bridge stands behind these routes; connect devices through "
+    "/api/v1/devices and stream them over /ws/devices."
+)
+_LIBRARIES = ("brainflow", "bleak")
 
 
 class EEGConnectRequest(BaseModel):
+    """EEG device name and port; the connection is refused."""
+
     device_name: str
     port: str | None = None
 
 
 class BleConnectRequest(BaseModel):
+    """Bluetooth address to connect; the connection is refused."""
+
     address: str
 
 
 class StreamControlRequest(BaseModel):
+    """Device to control, or all of the caller's devices."""
+
     device_id: str | None = None
 
 
 class CalibrateRequest(BaseModel):
+    """Device and calibration length; calibration is refused."""
+
     device_id: str | None = None
     duration_seconds: int = Field(60, ge=10, le=600)
 
 
-def _make_device(device_type: str, model: str, owner: str, **extra: Any) -> dict[str, Any]:
-    device_id = f"dev_{uuid.uuid4().hex[:10]}"
-    device = {
-        "device_id": device_id,
-        "type": device_type,
-        "model": model,
-        "connected": True,
-        "connected_at": time.time(),
-        "battery_pct": 78,
-        "rssi": -55,
-        **extra,
-    }
-    with _LOCK:
-        _devices[device_id] = device
-        _device_owner[device_id] = owner
-    return device
+def _refuse(operation: str) -> NoReturn:
+    """Raise the 501 refusal for an operation that needs a hardware bridge."""
+    raise ProviderIntegrationUnavailable(BRIDGE_PROVIDER, operation, BRIDGE_REQUIREMENT)
+
+
+def _no_device() -> NoReturn:
+    """Raise the 404 every device id receives, since no device is ever stored."""
+    raise HTTPException(404, "Device not found")
+
+
+def _bridge_status() -> dict[str, str]:
+    """Return the integration fields attached to empty answers."""
+    return {"integration": "not_integrated", "requirement": BRIDGE_REQUIREMENT}
 
 
 # ---------------------------------------------------------------------------
@@ -121,12 +100,8 @@ def _make_device(device_type: str, model: str, owner: str, **extra: Any) -> dict
 
 @router_v1.post("/scan")
 def scan_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    return {
-        "found": [
-            {"name": "FocusCalm", "address": "AA:BB:CC:DD:EE:01", "rssi": -42},
-            {"name": "Muse 2", "address": "AA:BB:CC:DD:EE:02", "rssi": -55},
-        ]
-    }
+    """Report that a scan finds nothing, with what one would need."""
+    return {"found": []} | _bridge_status()
 
 
 @router_v1.post("/{device_id}/connect")
@@ -134,24 +109,8 @@ def connect_v1(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    with _LOCK:
-        device = _devices.get(device_id)
-        if device is None:
-            device = {
-                "device_id": device_id,
-                "type": "generic",
-                "model": "Generic",
-                "connected": True,
-                "connected_at": time.time(),
-                "user_id": user_id,
-            }
-            _devices[device_id] = device
-            _device_owner[device_id] = user_id
-        elif _device_owner.get(device_id) != user_id:
-            raise HTTPException(404, "Device not found")
-        else:
-            device["connected"] = True
-    return device
+    """Refuse a connection with 501; no device is created."""
+    _refuse("Connecting a device by id")
 
 
 @router_v1.post("/{device_id}/disconnect")
@@ -159,33 +118,24 @@ def disconnect_v1(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    device = _require_owned(device_id, user_id)
-    with _LOCK:
-        device["connected"] = False
-    return {"disconnected": True, "device_id": device_id}
+    """Answer 404: no device is stored."""
+    _no_device()
 
 
 @router_v1.get("")
 def list_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    with _LOCK:
-        owned = _owned_ids(user_id)
-        return {"devices": [_devices[did] for did in _devices if did in owned]}
+    """List the caller's devices, of which there are none."""
+    return {"devices": []}
 
 
 @router_v1.get("/dashboard")
 def dashboard_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    with _LOCK:
-        mine = [_devices[did] for did in _owned_ids(user_id)]
-        connected = sum(1 for d in mine if d.get("connected"))
-        return {
-            "total": len(mine),
-            "connected": connected,
-            "categories": {
-                "eeg": sum(1 for d in mine if d.get("type") == "eeg"),
-                "ble": sum(1 for d in mine if d.get("type") == "ble"),
-                "wearable": sum(1 for d in mine if d.get("type") == "wearable"),
-            },
-        }
+    """Return zero counts: no device is stored."""
+    return {
+        "total": 0,
+        "connected": 0,
+        "categories": {"eeg": 0, "ble": 0, "wearable": 0},
+    }
 
 
 @router_v1.get("/{device_id}/health")
@@ -193,30 +143,14 @@ def device_health_v1(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    device = _require_owned(device_id, user_id)
-    return {
-        "device_id": device_id,
-        "battery_pct": device.get("battery_pct", 78),
-        "rssi": device.get("rssi", -55),
-        "connected": device.get("connected", False),
-        "last_seen": device.get("connected_at"),
-    }
+    """Answer 404: no device is stored."""
+    _no_device()
 
 
 @router_v1.get("/health")
 def all_health_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    with _LOCK:
-        return {
-            "devices": [
-                {
-                    "device_id": d["device_id"],
-                    "battery_pct": d.get("battery_pct", 78),
-                    "rssi": d.get("rssi", -55),
-                    "connected": d.get("connected", False),
-                }
-                for d in (_devices[did] for did in _owned_ids(user_id))
-            ]
-        }
+    """Return no device health entries: no device is stored."""
+    return {"devices": []}
 
 
 @router_v1.get("/{device_id}/data")
@@ -224,30 +158,16 @@ def device_data_v1(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    _require_owned(device_id, user_id)
-    t = time.time()
-    return {
-        "device_id": device_id,
-        "timestamp": t,
-        "metrics": {
-            "heart_rate": round(65 + 8 * math.sin(t / 4), 1),
-            "hrv_rmssd": round(45 + 5 * math.cos(t / 6), 1),
-        },
-    }
+    """Answer 404: no device is stored."""
+    _no_device()
 
 
 @router_v1.get("/data/aggregated")
 def aggregated_data_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    with _LOCK:
-        device_ids = list(_owned_ids(user_id))
-    t = time.time()
+    """Return no aggregate values: no device contributes any."""
     return {
-        "timestamp": t,
-        "device_count": len(device_ids),
-        "aggregated": {
-            "heart_rate_mean": round(65 + 5 * math.sin(t / 4), 1),
-            "hrv_mean": round(45 + 4 * math.cos(t / 6), 1),
-        },
+        "device_count": 0,
+        "aggregated": {"heart_rate_mean": None, "hrv_mean": None},
     }
 
 
@@ -256,10 +176,8 @@ def stream_start_v1(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    _require_owned(device_id, user_id)
-    with _LOCK:
-        _streaming[device_id] = True
-    return {"streaming": True, "device_id": device_id}
+    """Answer 404: no device is stored."""
+    _no_device()
 
 
 @router_v1.post("/{device_id}/stream/stop")
@@ -267,10 +185,8 @@ def stream_stop_v1(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    _require_owned(device_id, user_id)
-    with _LOCK:
-        _streaming[device_id] = False
-    return {"streaming": False, "device_id": device_id}
+    """Answer 404: no device is stored."""
+    _no_device()
 
 
 # ---------------------------------------------------------------------------
@@ -278,29 +194,48 @@ def stream_stop_v1(
 # ---------------------------------------------------------------------------
 
 
+def _eeg_entries() -> list[dict[str, Any]]:
+    """Return the catalogue's EEG devices; channel data only where an adapter reads it."""
+    entries: list[dict[str, Any]] = []
+    for info in DEVICE_CATALOG.values():
+        if info.category is not DeviceCategory.EEG:
+            continue
+        connectable = info.server_connectable
+        entries.append(
+            {
+                "name": info.display_name,
+                "device_type": info.device_type.value,
+                "channels": len(info.eeg_channels) if connectable else None,
+                "sample_rate": info.sample_rate if connectable else None,
+                "integration": info.integration.value,
+                "server_connectable": connectable,
+            }
+        )
+    return entries
+
+
 @router_v3.get("/available")
 def available_v3(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Name the devices ``/api/v1/devices`` can connect in this server process."""
     return {
         "categories": {
-            "eeg": [d["name"] for d in _SUPPORTED_EEG],
-            "ble": ["Polar H10", "Whoop", "Garmin"],
+            "eeg": [entry["name"] for entry in _eeg_entries() if entry["server_connectable"]],
+            "ble": [],
         },
+        "connect_through": "/api/v1/devices",
     }
 
 
 @router_v3.get("/eeg/supported")
 def eeg_supported(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    return {"devices": _SUPPORTED_EEG}
+    """List the catalogue's EEG devices with their integration status."""
+    return {"devices": _eeg_entries()}
 
 
 @router_v3.get("/ble/scan")
 def ble_scan(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    return {
-        "devices": [
-            {"address": "AA:BB:CC:DD:EE:10", "name": "Polar H10", "rssi": -45},
-            {"address": "AA:BB:CC:DD:EE:11", "name": "Whoop", "rssi": -60},
-        ]
-    }
+    """Report that a Bluetooth scan finds nothing, with what one would need."""
+    return {"devices": []} | _bridge_status()
 
 
 @router_v3.post("/eeg/connect")
@@ -308,7 +243,8 @@ def eeg_connect(
     request: EEGConnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return _make_device("eeg", request.device_name, user_id, port=request.port)
+    """Refuse an EEG connection with 501; no device is created."""
+    _refuse("Connecting an EEG device")
 
 
 @router_v3.post("/ble/connect")
@@ -316,23 +252,8 @@ def ble_connect(
     request: BleConnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return _make_device("ble", "BLE Device", user_id, address=request.address)
-
-
-def _disconnect_typed(
-    request: StreamControlRequest, user_id: str, device_type: str
-) -> dict[str, Any]:
-    """Disconnect one owned device by id, or all the caller's own of a type."""
-    with _LOCK:
-        owned = _owned_ids(user_id)
-        did = request.device_id
-        if did and did in owned:
-            _devices[did]["connected"] = False
-            return {"disconnected": True, "device_id": did}
-        typed = [_devices[d] for d in owned if _devices[d].get("type") == device_type]
-        for d in typed:
-            d["connected"] = False
-    return {"disconnected": True, "count": len(typed)}
+    """Refuse a Bluetooth connection with 501; no device is created."""
+    _refuse("Connecting a Bluetooth device")
 
 
 @router_v3.post("/eeg/disconnect")
@@ -340,7 +261,8 @@ def eeg_disconnect(
     request: StreamControlRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return _disconnect_typed(request, user_id, "eeg")
+    """Disconnect nothing: the caller has no EEG device here."""
+    return {"disconnected": True, "count": 0}
 
 
 @router_v3.post("/ble/disconnect")
@@ -348,16 +270,14 @@ def ble_disconnect(
     request: StreamControlRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return _disconnect_typed(request, user_id, "ble")
+    """Disconnect nothing: the caller has no Bluetooth device here."""
+    return {"disconnected": True, "count": 0}
 
 
 @router_v3.post("/disconnect-all")
 def disconnect_all(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    with _LOCK:
-        mine = _owned_ids(user_id)
-        for did in mine:
-            _devices[did]["connected"] = False
-    return {"disconnected_all": True, "count": len(mine)}
+    """Disconnect nothing: the caller has no device here."""
+    return {"disconnected_all": True, "count": 0}
 
 
 @router_v3.post("/stream/start")
@@ -365,16 +285,10 @@ def stream_start_v3(
     request: StreamControlRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    with _LOCK:
-        if request.device_id:
-            if _device_owner.get(request.device_id) != user_id or request.device_id not in _devices:
-                raise HTTPException(404, "Device not found")
-            _streaming[request.device_id] = True
-            return {"streaming": True, "device_id": request.device_id}
-        mine = _owned_ids(user_id)
-        for did in mine:
-            _streaming[did] = True
-    return {"streaming": True, "count": len(mine)}
+    """Start nothing: a named device is 404 and the caller has no device here."""
+    if request.device_id:
+        _no_device()
+    return {"streaming": False, "count": 0}
 
 
 @router_v3.post("/stream/stop")
@@ -382,70 +296,47 @@ def stream_stop_v3(
     request: StreamControlRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    with _LOCK:
-        if request.device_id:
-            if _device_owner.get(request.device_id) != user_id or request.device_id not in _devices:
-                raise HTTPException(404, "Device not found")
-            _streaming[request.device_id] = False
-            return {"streaming": False, "device_id": request.device_id}
-        mine = [did for did in list(_streaming) if _device_owner.get(did) == user_id]
-        for did in mine:
-            _streaming[did] = False
-    return {"streaming": False, "count": len(mine)}
+    """Stop nothing: a named device is 404 and the caller has no device here."""
+    if request.device_id:
+        _no_device()
+    return {"streaming": False, "count": 0}
 
 
 @router_v3.get("/data/current")
 def current_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    t = time.time()
-    return {
-        "timestamp": t,
-        "samples": {
-            "eeg_uv": round(20 * math.sin(t * 2), 3),
-            "ppg": round(0.5 + 0.3 * math.cos(t * 1.2), 3),
-            "hrv_rmssd": round(45 + 4 * math.sin(t / 5), 1),
-        },
-    }
+    """Refuse current samples with 501; no device supplies any here."""
+    _refuse("Reading current device samples")
 
 
 @router_v3.get("/data/eeg")
 def eeg_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    t = time.time()
-    return {
-        "timestamp": t,
-        "channels": [[round(15 * math.sin(t * 2 + ch), 3) for ch in range(10)] for _ in range(4)],
-    }
+    """Refuse EEG samples with 501; no device supplies any here."""
+    _refuse("Reading EEG samples")
 
 
 @router_v3.get("/data/hrv")
 def hrv_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    t = time.time()
-    return {
-        "timestamp": t,
-        "rmssd": round(45 + 5 * math.cos(t / 6), 1),
-        "sdnn": round(50 + 4 * math.sin(t / 6), 1),
-    }
+    """Refuse HRV values with 501; no device supplies any here."""
+    _refuse("Reading HRV values")
 
 
 @router_v3.get("/data/heart-rate")
 def heart_rate_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    t = time.time()
-    return {"timestamp": t, "bpm": round(65 + 8 * math.sin(t / 4), 1)}
+    """Refuse heart rate with 501; no device supplies any here."""
+    _refuse("Reading heart rate")
 
 
 @router_v3.get("/status")
 def status_v3(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    with _LOCK:
-        mine = _owned_ids(user_id)
-        connected = sum(1 for did in mine if _devices[did].get("connected"))
-        streaming = sum(1 for did in mine if _streaming.get(did))
+    """Report that no hardware bridge is available and the caller has no device here."""
     return {
         "service": "Hardware Bridge",
         "phase": 16,
-        "available": True,
-        "devices_total": len(mine),
-        "devices_connected": connected,
-        "devices_streaming": streaming,
-    }
+        "available": False,
+        "devices_total": 0,
+        "devices_connected": 0,
+        "devices_streaming": 0,
+    } | _bridge_status()
 
 
 @router_v3.post("/calibrate")
@@ -453,36 +344,31 @@ def calibrate_device(
     request: CalibrateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return {
-        "calibration_id": f"cal_{uuid.uuid4().hex[:10]}",
-        "device_id": request.device_id or "all",
-        "duration_seconds": request.duration_seconds,
-        "completed_at": time.time(),
-        "baseline": {
-            "noise_floor_uv": round(2.5 + secrets.randbelow(50) / 100.0, 3),
-            "signal_quality": 0.85,
-        },
-    }
+    """Refuse calibration with 501; no baseline is produced."""
+    _refuse("Calibrating a device")
 
 
 @router_v3.get("/libraries/status")
 def libraries_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    return {
-        "libraries": {
-            "brainflow": {"installed": True, "version": "5.12.0"},
-            "bleak": {"installed": True, "version": "0.21.0"},
-        }
-    }
+    """Report whether BrainFlow and bleak are installed in this server process."""
+    libraries: dict[str, dict[str, Any]] = {}
+    for name in _LIBRARIES:
+        try:
+            libraries[name] = {"installed": True, "version": metadata.version(name)}
+        except metadata.PackageNotFoundError:
+            libraries[name] = {"installed": False, "version": None}
+    return {"libraries": libraries}
 
 
 @router_v3.get("/serial-ports")
 def serial_ports(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    return {
-        "ports": [
-            {"path": "/dev/ttyUSB0", "description": "USB Serial"},
-            {"path": "/dev/ttyACM0", "description": "ACM Modem"},
-        ]
-    }
+    """Refuse a serial port listing with 501."""
+    raise ProviderIntegrationUnavailable(
+        BRIDGE_PROVIDER,
+        "Listing serial ports",
+        "Serial port listing is not integrated; a local installation passes the port to "
+        "/api/v1/devices/connect.",
+    )
 
 
 router = router_v3  # Keep backward-compat single export

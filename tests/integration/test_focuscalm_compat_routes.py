@@ -5,134 +5,86 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — FocusCalm Compat Routes Tests
-"""Integration tests for the 8 focuscalm standalone-compat routes (Batch B)."""
+"""Contract tests for the eight FocusCalm standalone-compat routes.
+
+FocusCalm cannot be reached (no published protocol, no BrainFlow board): scans find
+nothing, operations answer 501 with the catalogue requirement, and ids are 404.
+"""
 
 from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.focuscalmcompat as focuscalm_module
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_E = "/api/v1/focuscalm"
+_REQUIREMENT = DEVICE_CATALOG[DeviceType.FOCUSCALM].paths[0].requirement
 
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Return a client authenticated as ``test_user``."""
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
 
 
-@pytest.fixture(autouse=True)
-def reset_state() -> None:
-    focuscalm_module._devices.clear()
-    focuscalm_module._sessions.clear()
-    focuscalm_module._calibrations.clear()
-
-
 class TestFocusCalmCompat:
-    def test_scan(self, client: TestClient) -> None:
-        r = client.post("/api/v1/focuscalm/scan")
+    """Every route states that no FocusCalm can be reached."""
+
+    def test_scan_finds_nothing_and_says_why(self, client: TestClient) -> None:
+        """A scan is empty with the catalogue status and requirement."""
+        r = client.post(f"{_E}/scan")
         assert r.status_code == 200
-        body = r.json()
-        assert body["available"] is True
-        assert len(body["devices"]) >= 1
+        assert r.json() == {
+            "available": False,
+            "devices": [],
+            "integration": "not_integrated",
+            "requirement": _REQUIREMENT,
+        }
 
-    def test_full_lifecycle(self, client: TestClient) -> None:
-        # connect
-        r = client.post("/api/v1/focuscalm/connect", json={"user_id": "u1"})
+    @pytest.mark.parametrize(
+        ("path", "body"),
+        [
+            ("/connect", {"device_serial": "FC-SECRET-SERIAL"}),
+            ("/calibrate?device_id=fc_x", {"duration_seconds": 30}),
+            ("/session/start", {"device_id": "fc_x", "session_type": "calm"}),
+        ],
+    )
+    def test_operations_are_refused(
+        self, client: TestClient, path: str, body: dict[str, object]
+    ) -> None:
+        """Connecting, calibrating and starting a session answer 501."""
+        r = client.post(f"{_E}{path}", json=body)
+        assert r.status_code == 501
+        payload = r.json()
+        assert payload["provider"] == "focuscalm"
+        assert payload["integration"] == "not_integrated"
+        assert payload["requirement"] == _REQUIREMENT
+        assert "SECRET" not in r.text
+
+    def test_session_type_is_still_validated(self, client: TestClient) -> None:
+        """An invalid session type is 422 before the refusal."""
+        r = client.post(f"{_E}/session/start", json={"device_id": "fc_x", "session_type": "x"})
+        assert r.status_code == 422
+
+    def test_disconnect(self, client: TestClient) -> None:
+        """A named device is 404; disconnecting all removes nothing."""
+        assert client.post(f"{_E}/disconnect?device_id=fc_x").status_code == 404
+        r = client.post(f"{_E}/disconnect")
         assert r.status_code == 200
-        device_id = r.json()["device_id"]
-        # device lookup
-        r2 = client.get(f"/api/v1/focuscalm/device/{device_id}")
-        assert r2.status_code == 200
-        assert r2.json()["device_id"] == device_id
-        # The device owner is the bearer-token user, not the spoofed body user_id.
-        assert r2.json()["user_id"] == "test_user"
-        # calibrate
-        r3 = client.post(
-            f"/api/v1/focuscalm/calibrate?device_id={device_id}",
-            json={"user_id": "u1", "duration_seconds": 30},
-        )
-        assert r3.status_code == 200
-        assert r3.json()["device_id"] == device_id
-        # session start
-        r4 = client.post(
-            "/api/v1/focuscalm/session/start",
-            json={"user_id": "u1", "device_id": device_id, "session_type": "focus"},
-        )
-        assert r4.status_code == 200
-        session_id = r4.json()["session_id"]
-        # metrics during session
-        r5 = client.get(f"/api/v1/focuscalm/metrics?session_id={session_id}")
-        assert r5.status_code == 200
-        body = r5.json()
-        assert "focus_score" in body and "calm_score" in body
-        # session stop
-        r6 = client.post(
-            "/api/v1/focuscalm/session/stop",
-            json={"session_id": session_id},
-        )
-        assert r6.status_code == 200
-        assert r6.json()["stopped_at"] is not None
-        # disconnect
-        r7 = client.post(f"/api/v1/focuscalm/disconnect?device_id={device_id}")
-        assert r7.status_code == 200
-        assert r7.json()["disconnected"] is True
+        assert r.json() == {"disconnected": True, "removed_count": 0}
 
-    def test_metrics_unknown_session(self, client: TestClient) -> None:
-        r = client.get("/api/v1/focuscalm/metrics?session_id=nonexistent")
-        assert r.status_code == 404
-
-    def test_session_start_unknown_device(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v1/focuscalm/session/start",
-            json={"user_id": "u1", "device_id": "nonexistent", "session_type": "focus"},
-        )
-        assert r.status_code == 404
-
-    def test_disconnect_unknown(self, client: TestClient) -> None:
-        r = client.post("/api/v1/focuscalm/disconnect?device_id=nonexistent")
-        assert r.status_code == 404
-
-
-class TestFocusCalmEdgeCases:
-    def test_disconnect_all_no_arg(self, client: TestClient) -> None:
-        # Connect at least one device first
-        client.post("/api/v1/focuscalm/connect", json={"user_id": "u1"})
-        client.post("/api/v1/focuscalm/connect", json={"user_id": "u2"})
-        # Disconnect without device_id parameter — covers the disconnect-all branch
-        r = client.post("/api/v1/focuscalm/disconnect")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["disconnected"] is True
-        assert "removed_count" in body
-
-    def test_calibrate_unknown_device(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v1/focuscalm/calibrate?device_id=nonexistent",
-            json={"user_id": "u1", "duration_seconds": 30},
-        )
-        assert r.status_code == 404
-
-    def test_calibrate_no_device_id(self, client: TestClient) -> None:
-        # Calibrate without device_id — covers the no-device-id branch
-        r = client.post(
-            "/api/v1/focuscalm/calibrate",
-            json={"user_id": "u1", "duration_seconds": 30},
-        )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["device_id"] == "fc_default"
-
-    def test_session_stop_unknown_session(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v1/focuscalm/session/stop",
-            json={"session_id": "nonexistent_session"},
-        )
-        assert r.status_code == 404
-
-    def test_get_device_unknown(self, client: TestClient) -> None:
-        r = client.get("/api/v1/focuscalm/device/nonexistent_device")
-        assert r.status_code == 404
+    def test_ids_are_not_found(self, client: TestClient) -> None:
+        """Session stop, metrics and device lookup are 404."""
+        stop = client.post(f"{_E}/session/stop", json={"session_id": "fcs_x"})
+        assert stop.status_code == 404
+        assert stop.json() == {"detail": "Session not found"}
+        metrics = client.get(f"{_E}/metrics", params={"session_id": "fcs_x"})
+        assert metrics.status_code == 404
+        device = client.get(f"{_E}/device/fc_x")
+        assert device.status_code == 404
+        assert device.json() == {"detail": "Device not found"}

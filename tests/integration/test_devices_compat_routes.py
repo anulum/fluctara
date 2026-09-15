@@ -4,398 +4,205 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Devices Compat Routes Multi-Angle Tests
-"""Sophisticated multi-angle integration tests for /api/v1/devices/* and
-/api/v3/devices/*. Covers happy paths, edge cases, error paths, state
-transitions, idempotency, isolation between v1/v3, validation boundaries,
-and the synthesised data shape contract."""
+# Fluctara — Devices Compat Routes Tests
+"""Contract tests for the /api/v1/devices and /api/v3/devices standalone-compat routes.
+
+No hardware bridge stands behind them: scans find nothing, operations answer 501, lists
+are empty, ids are 404, and the catalogue-derived and library routes report real state.
+"""
 
 from __future__ import annotations
+
+from importlib import metadata
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devicescompat as devices_module
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_BRIDGE = {"integration": "not_integrated", "requirement": devices_module.BRIDGE_REQUIREMENT}
 
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Return a client authenticated as ``test_user``."""
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
 
 
-@pytest.fixture(autouse=True)
-def reset_state() -> None:
-    devices_module._devices.clear()
-    devices_module._streaming.clear()
-    devices_module._device_owner.clear()
+def _assert_refused(response: Any) -> None:
+    """Assert a 501 hardware-bridge refusal."""
+    assert response.status_code == 501, response.text
+    body = response.json()
+    assert body["provider"] == "hardware_bridge"
+    assert body["integration"] == "not_integrated"
+    assert body["requirement"]
 
 
-# ===========================================================================
-# Phase 13: /api/v1/devices/*
-# ===========================================================================
+class TestDevicesV1:
+    """The /api/v1/devices compat routes store and scan nothing."""
 
-
-class TestDevicesV1Catalog:
-    def test_scan_returns_consistent_shape(self, client: TestClient) -> None:
+    def test_scan_finds_nothing(self, client: TestClient) -> None:
+        """A scan is empty with the bridge requirement."""
         r = client.post("/api/v1/devices/scan")
         assert r.status_code == 200
-        body = r.json()
-        assert "found" in body
-        assert isinstance(body["found"], list)
-        for entry in body["found"]:
-            assert "name" in entry
-            assert "address" in entry
-            assert "rssi" in entry
-            assert isinstance(entry["rssi"], int)
-            assert entry["rssi"] < 0  # rssi is negative dBm
+        assert r.json() == {"found": []} | _BRIDGE
 
-    def test_list_empty_initial(self, client: TestClient) -> None:
-        r = client.get("/api/v1/devices")
-        assert r.status_code == 200
-        assert r.json()["devices"] == []
+    def test_connect_by_id_is_refused(self, client: TestClient) -> None:
+        """Connecting any id answers 501 and creates nothing."""
+        _assert_refused(client.post("/api/v1/devices/dev_anything/connect"))
+        assert client.get("/api/v1/devices").json() == {"devices": []}
 
-    def test_dashboard_empty_state(self, client: TestClient) -> None:
-        r = client.get("/api/v1/devices/dashboard")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["total"] == 0
-        assert body["connected"] == 0
-        assert body["categories"] == {"eeg": 0, "ble": 0, "wearable": 0}
-
-    def test_health_aggregate_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v1/devices/health")
-        assert r.status_code == 200
-        assert r.json()["devices"] == []
-
-
-class TestDevicesV1Lifecycle:
-    def test_connect_first_time_creates_device(self, client: TestClient) -> None:
-        r = client.post("/api/v1/devices/dev_a/connect", json={"user_id": "u1"})
-        assert r.status_code == 200
-        body = r.json()
-        assert body["device_id"] == "dev_a"
-        assert body["connected"] is True
-        assert body["user_id"] == "test_user"
-
-    def test_connect_existing_reactivates(self, client: TestClient) -> None:
-        # Pre-create device via direct manipulation matching internal state
-        client.post("/api/v1/devices/dev_b/connect", json={"user_id": "u1"})
-        # Disconnect
-        client.post("/api/v1/devices/dev_b/disconnect")
-        # Reconnect should hit the existing-device branch (line 124)
-        r = client.post("/api/v1/devices/dev_b/connect", json={"user_id": "u2"})
-        assert r.status_code == 200
-        assert r.json()["connected"] is True
-
-    def test_disconnect_unknown_device(self, client: TestClient) -> None:
-        r = client.post("/api/v1/devices/nonexistent_xx/disconnect")
+    @pytest.mark.parametrize(
+        ("method", "suffix"),
+        [
+            ("post", "disconnect"),
+            ("get", "health"),
+            ("get", "data"),
+            ("post", "stream/start"),
+            ("post", "stream/stop"),
+        ],
+    )
+    def test_device_ids_are_not_found(self, client: TestClient, method: str, suffix: str) -> None:
+        """Every per-device route is 404."""
+        r = client.request(method.upper(), f"/api/v1/devices/dev_x/{suffix}")
         assert r.status_code == 404
+        assert r.json() == {"detail": "Device not found"}
 
-    def test_disconnect_idempotent(self, client: TestClient) -> None:
-        client.post("/api/v1/devices/dev_c/connect", json={"user_id": "u1"})
-        r1 = client.post("/api/v1/devices/dev_c/disconnect")
-        assert r1.status_code == 200
-        # Second disconnect still hits the same code path
-        r2 = client.post("/api/v1/devices/dev_c/disconnect")
-        assert r2.status_code == 200
-
-    def test_dashboard_after_connect(self, client: TestClient) -> None:
-        client.post("/api/v1/devices/dev_d/connect", json={"user_id": "u1"})
-        r = client.get("/api/v1/devices/dashboard")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["total"] == 1
-        assert body["connected"] == 1
-
-    def test_health_unknown(self, client: TestClient) -> None:
-        r = client.get("/api/v1/devices/nonexistent/health")
-        assert r.status_code == 404
-
-    def test_health_known(self, client: TestClient) -> None:
-        client.post("/api/v1/devices/dev_e/connect", json={"user_id": "u1"})
-        r = client.get("/api/v1/devices/dev_e/health")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["device_id"] == "dev_e"
-        assert "battery_pct" in body
-        assert "rssi" in body
-        assert body["connected"] is True
-
-    def test_data_unknown(self, client: TestClient) -> None:
-        r = client.get("/api/v1/devices/nonexistent/data")
-        assert r.status_code == 404
-
-    def test_data_known_returns_metrics(self, client: TestClient) -> None:
-        client.post("/api/v1/devices/dev_f/connect", json={"user_id": "u1"})
-        r = client.get("/api/v1/devices/dev_f/data")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["device_id"] == "dev_f"
-        assert "metrics" in body
-        assert "heart_rate" in body["metrics"]
-        assert 50 < body["metrics"]["heart_rate"] < 90
-
-    def test_aggregated_data(self, client: TestClient) -> None:
-        client.post("/api/v1/devices/dev_g/connect", json={"user_id": "u1"})
-        r = client.get("/api/v1/devices/data/aggregated")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["device_count"] == 1
+    def test_aggregates_are_empty(self, client: TestClient) -> None:
+        """Dashboard, health and aggregated data report no devices and no values."""
+        assert client.get("/api/v1/devices/dashboard").json() == {
+            "total": 0,
+            "connected": 0,
+            "categories": {"eeg": 0, "ble": 0, "wearable": 0},
+        }
+        assert client.get("/api/v1/devices/health").json() == {"devices": []}
+        assert client.get("/api/v1/devices/data/aggregated").json() == {
+            "device_count": 0,
+            "aggregated": {"heart_rate_mean": None, "hrv_mean": None},
+        }
 
 
-class TestDevicesV1Streaming:
-    def test_stream_start_unknown_device(self, client: TestClient) -> None:
-        r = client.post("/api/v1/devices/nonexistent/stream/start")
-        assert r.status_code == 404
+class TestDevicesV3:
+    """The /api/v3/devices compat routes report the catalogue and refuse the rest."""
 
-    def test_stream_stop_unknown_device(self, client: TestClient) -> None:
-        r = client.post("/api/v1/devices/nonexistent/stream/stop")
-        assert r.status_code == 404
-
-    def test_stream_start_then_stop(self, client: TestClient) -> None:
-        client.post("/api/v1/devices/dev_h/connect", json={"user_id": "u1"})
-        r1 = client.post("/api/v1/devices/dev_h/stream/start")
-        assert r1.status_code == 200
-        assert r1.json()["streaming"] is True
-        r2 = client.post("/api/v1/devices/dev_h/stream/stop")
-        assert r2.status_code == 200
-        assert r2.json()["streaming"] is False
-
-
-# ===========================================================================
-# Phase 16: /api/v3/devices/*
-# ===========================================================================
-
-
-class TestDevicesV3Catalog:
-    def test_available_categories(self, client: TestClient) -> None:
+    def test_available_names_only_server_connectable_eeg(self, client: TestClient) -> None:
+        """Available EEG names are the catalogue's server-connectable EEG devices."""
         r = client.get("/api/v3/devices/available")
         assert r.status_code == 200
-        body = r.json()
-        assert "eeg" in body["categories"]
-        assert "ble" in body["categories"]
+        expected = [
+            info.display_name
+            for info in DEVICE_CATALOG.values()
+            if info.category is DeviceCategory.EEG and info.server_connectable
+        ]
+        assert r.json() == {
+            "categories": {"eeg": expected, "ble": []},
+            "connect_through": "/api/v1/devices",
+        }
+        assert "Mendi fNIRS" not in expected
+        assert "FocusCalm" not in expected
 
-    def test_eeg_supported_known_models(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/eeg/supported")
-        assert r.status_code == 200
-        names = {d["name"] for d in r.json()["devices"]}
-        assert {"FocusCalm", "Muse 2", "OpenBCI Cyton", "Mendi"}.issubset(names)
+    def test_eeg_supported_matches_the_catalogue(self, client: TestClient) -> None:
+        """Every EEG entry carries integration; channels only where an adapter reads them."""
+        devices = {
+            d["device_type"]: d
+            for d in client.get("/api/v3/devices/eeg/supported").json()["devices"]
+        }
+        eeg = {t.value: i for t, i in DEVICE_CATALOG.items() if i.category is DeviceCategory.EEG}
+        assert set(devices) == set(eeg)
+        cyton = devices["openbci_cyton"]
+        assert cyton["server_connectable"] is True
+        assert cyton["channels"] == len(eeg["openbci_cyton"].eeg_channels)
+        assert cyton["sample_rate"] == eeg["openbci_cyton"].sample_rate
+        focuscalm = devices["focuscalm"]
+        assert focuscalm == {
+            "name": "FocusCalm",
+            "device_type": "focuscalm",
+            "channels": None,
+            "sample_rate": None,
+            "integration": "not_integrated",
+            "server_connectable": False,
+        }
 
-    def test_ble_scan_returns_addresses(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/ble/scan")
-        assert r.status_code == 200
-        for d in r.json()["devices"]:
-            assert "address" in d
-            assert d["address"].count(":") == 5
+    def test_ble_scan_finds_nothing(self, client: TestClient) -> None:
+        """A Bluetooth scan is empty with the bridge requirement."""
+        assert client.get("/api/v3/devices/ble/scan").json() == {"devices": []} | _BRIDGE
 
-    def test_libraries_status(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/libraries/status")
-        assert r.status_code == 200
-        libs = r.json()["libraries"]
-        assert "brainflow" in libs
-        assert "bleak" in libs
+    @pytest.mark.parametrize(
+        ("method", "path", "body"),
+        [
+            ("post", "/api/v3/devices/eeg/connect", {"device_name": "Muse 2", "port": "/dev/x"}),
+            ("post", "/api/v3/devices/ble/connect", {"address": "12:34:56:78:9A:BC"}),
+            ("get", "/api/v3/devices/data/current", None),
+            ("get", "/api/v3/devices/data/eeg", None),
+            ("get", "/api/v3/devices/data/hrv", None),
+            ("get", "/api/v3/devices/data/heart-rate", None),
+            ("post", "/api/v3/devices/calibrate", {"duration_seconds": 30}),
+            ("get", "/api/v3/devices/serial-ports", None),
+        ],
+    )
+    def test_operations_are_refused(
+        self, client: TestClient, method: str, path: str, body: dict[str, str] | None
+    ) -> None:
+        """Connections, sample reads, calibration and port listing answer 501."""
+        r = client.request(method.upper(), path, json=body)
+        _assert_refused(r)
+        assert "12:34:56" not in r.text
+        assert "/dev/x" not in r.text
 
-    def test_serial_ports_format(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/serial-ports")
-        assert r.status_code == 200
-        for p in r.json()["ports"]:
-            assert "path" in p
-            assert "description" in p
+    def test_disconnects_remove_nothing(self, client: TestClient) -> None:
+        """Typed and full disconnects report zero devices."""
+        for kind in ("eeg", "ble"):
+            r = client.post(f"/api/v3/devices/{kind}/disconnect", json={"device_id": "dev_x"})
+            assert r.json() == {"disconnected": True, "count": 0}
+        assert client.post("/api/v3/devices/disconnect-all").json() == {
+            "disconnected_all": True,
+            "count": 0,
+        }
 
+    @pytest.mark.parametrize("action", ["start", "stop"])
+    def test_stream_control(self, client: TestClient, action: str) -> None:
+        """A named device is 404; without one nothing streams."""
+        named = client.post(f"/api/v3/devices/stream/{action}", json={"device_id": "dev_x"})
+        assert named.status_code == 404
+        r = client.post(f"/api/v3/devices/stream/{action}", json={})
+        assert r.json() == {"streaming": False, "count": 0}
 
-class TestDevicesV3Connect:
-    def test_eeg_connect_creates_device(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/devices/eeg/connect",
-            json={"device_name": "Muse 2", "port": "/dev/ttyUSB0"},
+    def test_status_reports_no_bridge(self, client: TestClient) -> None:
+        """Status is unavailable with zero devices."""
+        assert (
+            client.get("/api/v3/devices/status").json()
+            == {
+                "service": "Hardware Bridge",
+                "phase": 16,
+                "available": False,
+                "devices_total": 0,
+                "devices_connected": 0,
+                "devices_streaming": 0,
+            }
+            | _BRIDGE
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["type"] == "eeg"
-        assert body["model"] == "Muse 2"
-        assert body["connected"] is True
-        assert body["port"] == "/dev/ttyUSB0"
 
-    def test_ble_connect_creates_device(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/devices/ble/connect",
-            json={"address": "AA:BB:CC:DD:EE:99"},
-        )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["type"] == "ble"
-        assert body["address"] == "AA:BB:CC:DD:EE:99"
+    def test_libraries_status_reports_installed_packages(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An installed package reports its version; a missing one reports not installed."""
 
-    def test_eeg_disconnect_by_id(self, client: TestClient) -> None:
-        cr = client.post(
-            "/api/v3/devices/eeg/connect",
-            json={"device_name": "OpenBCI Cyton", "port": None},
-        )
-        device_id = cr.json()["device_id"]
-        r = client.post(
-            "/api/v3/devices/eeg/disconnect",
-            json={"device_id": device_id},
-        )
-        assert r.status_code == 200
-        assert r.json()["device_id"] == device_id
+        def fake_version(name: str) -> str:
+            """Pretend BrainFlow is installed and bleak is not."""
+            if name == "brainflow":
+                return "9.9.9"
+            raise metadata.PackageNotFoundError(name)
 
-    def test_eeg_disconnect_all_branch(self, client: TestClient) -> None:
-        client.post("/api/v3/devices/eeg/connect", json={"device_name": "Muse 2"})
-        client.post("/api/v3/devices/eeg/connect", json={"device_name": "OpenBCI Cyton"})
-        r = client.post("/api/v3/devices/eeg/disconnect", json={})
-        assert r.status_code == 200
-        assert "count" in r.json()
-
-    def test_ble_disconnect_by_id(self, client: TestClient) -> None:
-        cr = client.post(
-            "/api/v3/devices/ble/connect",
-            json={"address": "AA:BB:CC:DD:EE:01"},
-        )
-        device_id = cr.json()["device_id"]
-        r = client.post(
-            "/api/v3/devices/ble/disconnect",
-            json={"device_id": device_id},
-        )
-        assert r.status_code == 200
-
-    def test_ble_disconnect_all_branch(self, client: TestClient) -> None:
-        client.post("/api/v3/devices/ble/connect", json={"address": "AA:BB:CC:DD:EE:02"})
-        r = client.post("/api/v3/devices/ble/disconnect", json={})
-        assert r.status_code == 200
-        assert "count" in r.json()
-
-    def test_disconnect_all(self, client: TestClient) -> None:
-        client.post("/api/v3/devices/eeg/connect", json={"device_name": "Muse 2"})
-        client.post("/api/v3/devices/ble/connect", json={"address": "AA:BB:CC:DD:EE:03"})
-        r = client.post("/api/v3/devices/disconnect-all")
-        assert r.status_code == 200
-        assert r.json()["disconnected_all"] is True
-        assert r.json()["count"] == 2
-
-
-class TestDevicesV3Streaming:
-    def test_stream_start_global(self, client: TestClient) -> None:
-        client.post("/api/v3/devices/eeg/connect", json={"device_name": "Muse 2"})
-        r = client.post("/api/v3/devices/stream/start", json={})
-        assert r.status_code == 200
-        assert r.json()["streaming"] is True
-
-    def test_stream_start_by_id(self, client: TestClient) -> None:
-        cr = client.post("/api/v3/devices/eeg/connect", json={"device_name": "Muse 2"})
-        device_id = cr.json()["device_id"]
-        r = client.post("/api/v3/devices/stream/start", json={"device_id": device_id})
-        assert r.status_code == 200
-        assert r.json()["device_id"] == device_id
-
-    def test_stream_start_unknown_id(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/devices/stream/start",
-            json={"device_id": "nonexistent_xx"},
-        )
-        assert r.status_code == 404
-
-    def test_stream_stop_global(self, client: TestClient) -> None:
-        client.post("/api/v3/devices/eeg/connect", json={"device_name": "Muse 2"})
-        client.post("/api/v3/devices/stream/start", json={})
-        r = client.post("/api/v3/devices/stream/stop", json={})
-        assert r.status_code == 200
-        assert r.json()["streaming"] is False
-
-    def test_stream_stop_by_id(self, client: TestClient) -> None:
-        cr = client.post("/api/v3/devices/eeg/connect", json={"device_name": "Muse 2"})
-        device_id = cr.json()["device_id"]
-        client.post("/api/v3/devices/stream/start", json={"device_id": device_id})
-        r = client.post("/api/v3/devices/stream/stop", json={"device_id": device_id})
-        assert r.status_code == 200
-        assert r.json()["device_id"] == device_id
-
-    def test_stream_stop_unknown_id(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/devices/stream/stop",
-            json={"device_id": "nonexistent_xx"},
-        )
-        assert r.status_code == 404
-
-
-class TestDevicesV3DataStreams:
-    def test_current_data_shape(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/data/current")
-        assert r.status_code == 200
-        body = r.json()
-        assert "samples" in body
-        for key in ("eeg_uv", "ppg", "hrv_rmssd"):
-            assert key in body["samples"]
-
-    def test_eeg_data_4_channels(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/data/eeg")
-        assert r.status_code == 200
-        channels = r.json()["channels"]
-        assert len(channels) == 4
-        for ch in channels:
-            assert len(ch) == 10
-
-    def test_hrv_data_metrics(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/data/hrv")
-        assert r.status_code == 200
-        body = r.json()
-        assert "rmssd" in body
-        assert "sdnn" in body
-
-    def test_heart_rate_in_physiological_range(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/data/heart-rate")
-        assert r.status_code == 200
-        bpm = r.json()["bpm"]
-        assert 40 < bpm < 200
-
-
-class TestDevicesV3Status:
-    def test_status_initial(self, client: TestClient) -> None:
-        r = client.get("/api/v3/devices/status")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["service"] == "Hardware Bridge"
-        assert body["devices_total"] == 0
-        assert body["devices_connected"] == 0
-        assert body["devices_streaming"] == 0
-
-    def test_status_after_connect_and_stream(self, client: TestClient) -> None:
-        cr = client.post("/api/v3/devices/eeg/connect", json={"device_name": "Muse 2"})
-        device_id = cr.json()["device_id"]
-        client.post("/api/v3/devices/stream/start", json={"device_id": device_id})
-        r = client.get("/api/v3/devices/status")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["devices_total"] == 1
-        assert body["devices_connected"] == 1
-        assert body["devices_streaming"] == 1
-
-
-class TestDevicesV3Calibration:
-    def test_calibrate_default(self, client: TestClient) -> None:
-        r = client.post("/api/v3/devices/calibrate", json={"duration_seconds": 30})
-        assert r.status_code == 200
-        body = r.json()
-        assert "calibration_id" in body
-        assert body["device_id"] == "all"
-        assert "baseline" in body
-        assert "noise_floor_uv" in body["baseline"]
-
-    def test_calibrate_with_device(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/devices/calibrate",
-            json={"device_id": "dev_x", "duration_seconds": 60},
-        )
-        assert r.status_code == 200
-        assert r.json()["device_id"] == "dev_x"
-
-    def test_calibrate_validation_too_short(self, client: TestClient) -> None:
-        r = client.post("/api/v3/devices/calibrate", json={"duration_seconds": 5})
-        assert r.status_code == 422
-
-    def test_calibrate_validation_too_long(self, client: TestClient) -> None:
-        r = client.post("/api/v3/devices/calibrate", json={"duration_seconds": 1000})
-        assert r.status_code == 422
+        monkeypatch.setattr(metadata, "version", fake_version)
+        assert client.get("/api/v3/devices/libraries/status").json() == {
+            "libraries": {
+                "brainflow": {"installed": True, "version": "9.9.9"},
+                "bleak": {"installed": False, "version": None},
+            }
+        }

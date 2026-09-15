@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — FocusCalm, Apollo Neuro and standalone device routes no longer invent devices (2026-09-15)
+
+- `/api/v1/focuscalm` minted a "connected" headband on every request, returned fixed calibration
+  baselines and computed focus and calm scores from a sine of the elapsed time. FocusCalm has no
+  published protocol and no BrainFlow board: scans now find nothing, connecting, calibrating and
+  starting a session answer 501 with that requirement, and device and session ids are 404.
+- `/api/v1/apollo` returned a stub device with a made-up Bluetooth address and ran vibe sessions
+  with no device. Scans find nothing, connecting and starting a vibe answer 501, and session ids
+  are 404. The recommendation says it comes from a fixed table that ignores `hrv` and `stress`.
+- The standalone `/api/v1/devices` and `/api/v3/devices` routes returned fixed scan results and
+  serial ports, created connected devices for any id or name, and served heart rate, HRV, EEG and
+  PPG values computed from sines of the clock, a random calibration noise floor and fixed library
+  versions. They now store nothing: connecting, sample reads, calibration and port listing answer
+  501; lists and counts are empty; `/available` and `/eeg/supported` come from the device
+  catalogue; `/libraries/status` reports the installed BrainFlow and bleak packages.
+- Refusals for catalogued devices take their requirement from the device catalogue.
+
 ### Fixed — Hardware v2 routes no longer accept any token as a provider connection (2026-09-15)
 
 - `/api/v1/hardwarev2` and `/api/v3/hardware-v2` stored any string as an Oura, WHOOP, Garmin,

@@ -17,7 +17,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+
 PROVIDER_INTEGRATION_STATUS = "not_integrated"
+
+
+def catalogue_requirement(device_type: DeviceType) -> str:
+    """Return every path requirement the device catalogue records for ``device_type``."""
+    return " ".join(path.requirement for path in DEVICE_CATALOG[device_type].paths)
 
 
 class ProviderIntegrationUnavailable(RuntimeError):
@@ -48,3 +55,10 @@ class ProviderIntegrationUnavailable(RuntimeError):
             "integration": PROVIDER_INTEGRATION_STATUS,
             "requirement": self.requirement,
         }
+
+
+def device_unavailable(device_type: DeviceType, operation: str) -> ProviderIntegrationUnavailable:
+    """Build the refusal for an operation on a catalogued device that nothing can reach."""
+    return ProviderIntegrationUnavailable(
+        device_type.value, operation, catalogue_requirement(device_type)
+    )

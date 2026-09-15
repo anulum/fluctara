@@ -317,6 +317,9 @@ jobs:
             --include='src/fluctara/hardwarev2/wearables.py,src/fluctara/hardwarev2/__init__.py,src/fluctara/api/v1/hardwarev2.py,src/fluctara/api/v1/hardwarev2compat.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \
+            --include='src/fluctara/api/v1/focuscalmcompat.py,src/fluctara/api/v1/apollocompat.py,src/fluctara/api/v1/devicescompat.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
             --include='src/fluctara/api/v1/audio_accounting.py,src/fluctara/api/v1/audio_render_queue.py,src/fluctara/billing/resource_dispatcher.py,src/fluctara/billing/resource_execution.py,src/fluctara/billing/resource_results.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \
