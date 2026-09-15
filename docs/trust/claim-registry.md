@@ -13,7 +13,7 @@ registry enforces.
 | "2,091 REST operations" (README) | live router registry | `python tools/repo_metrics.py` | 2026-07-26 |
 | "96% coverage gate in CI" (README) | `.github/workflows/ci.yml` | `grep fail-under .github/workflows/ci.yml` | 2026-07-26 |
 | "596 Python modules across 79 packages" (README) | source tree | `python tools/repo_metrics.py` | 2026-07-26 |
-| "30+ device integrations" (README) | `src/fluctara/devices/` adapters | `python tools/repo_metrics.py` | 2026-07-12 |
+| "30 catalogued device types (4 with an unqualified local adapter)" (README) | `src/fluctara/devices/catalog.py` | `python -c "from fluctara.devices.catalog import DEVICE_CATALOG as c; print(len(c), sum(i.server_connectable for i in c.values()))"` (prints `30 4`) | 2026-09-15 |
 | "not FDA-cleared, CE-marked, or intended to diagnose/treat" (README Disclaimer) | regulatory fact | standing disclaimer — no clearance has been sought or granted | standing |
 | Scientific/physiological method claims (docs/sphinx/theory) | cited literature + `VALIDATION.md` | per-feature references in `feature-reference.rst`; validation oracles in `validation/` | rolling |
 | Benchmark/performance statements | committed benchmark scripts + JSON results only | `benchmarks/` — policy: no benchmark number may appear in docs without a committed script + result artefact | standing policy |

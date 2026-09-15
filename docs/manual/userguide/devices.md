@@ -1,123 +1,88 @@
 # Device Integration
 
-Fluctara supports 30+ biometric devices across four categories: EEG (neuroimaging), heart rate / HRV (wearables), fNIRS, and metabolic (CGM). All devices are managed through the unified device API.
+`GET /api/v1/devices/catalog` lists 30 device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. [Devices & Hardware Integration](../api/devices.md) describes the statuses.
 
-## Supported Devices
+## Device status
 
-### EEG & Neuroimaging
+| Status | Devices | How |
+|--------|---------|-----|
+| Adapter implemented, unqualified | OpenBCI Cyton, Muse 2, Muse S, Neurosity Crown | A local installation with the device attached, through BrainFlow: Cyton by USB dongle, Muse over the computer's Bluetooth, Crown on the same network. |
+| Simulated | Synthetic EEG, Synthetic Heart Rate | Generated in the server for testing; never a physical signal. |
+| Not integrated | Emotiv EPOC X and Insight | Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence. |
+| Not integrated | Polar H10 and Verity Sense, generic Bluetooth heart rate | A browser Bluetooth adapter is not built yet. |
+| Not integrated | HeartMath | Its Bluetooth profile has not been verified. |
+| Not integrated | Mendi | The vendor's Bluetooth protocol is not published. |
+| Not integrated | Oura, WHOOP, Fitbit, Garmin, Huawei Health, Withings, Polar (AccessLink), Dexcom, Terra | Vendor cloud access needs a developer application, partner approval or plan held by the operator. |
+| Not integrated | Apple Watch, Samsung Health | Need an iOS or approved Android companion app; none exists. |
+| Not integrated | EmotiBit | BrainFlow streams its motion, PPG, EDA and temperature, but the adapter maps only EEG channels. |
+| Not integrated | FocusCalm, Eight Sleep, Spire, Lief, Apollo Neuro, FreeStyle Libre | No published device protocol or public data API was found. |
 
-| Device          | Channels | Sample Rate | Notes                           |
-|-----------------|----------|-------------|---------------------------------|
-| Muse 2          | 4        | 256 Hz      | Consumer EEG, BLE connection    |
-| Muse S          | 4        | 256 Hz      | Sleep-optimised variant         |
-| OpenBCI Cyton   | 8        | 250 Hz      | Research-grade, open-source     |
-| Neurosity Crown | 8        | 256 Hz      | Developer-focused               |
-| Emotiv EPOC X   | 14       | 256 Hz      | High channel count, research    |
-| Emotiv Insight  | 5        | 128 Hz      | Compact form factor             |
-| FocusCalm       | 2        | 512 Hz      | Consumer neurofeedback          |
-| Mendi           | —        | 10 Hz       | Consumer fNIRS (frontal cortex) |
-
-### Heart Rate & Wearables
-
-| Device                   | Integration                      |
-|--------------------------|----------------------------------|
-| Polar H10 / Verity Sense | BLE direct, RR intervals for HRV |
-| Oura Ring                | Cloud API, readiness scores      |
-| WHOOP Band               | Cloud API, recovery metrics      |
-| Apple Watch              | HealthKit sync, complications    |
-| Fitbit                   | Cloud API                        |
-| Garmin                   | Cloud API                        |
-| Samsung Galaxy Watch     | Samsung Health API               |
-| Huawei                   | Huawei Health API                |
-| Withings                 | Cloud API                        |
-| Eight Sleep              | Sleep tracking integration       |
-
-### Biofeedback
-
-| Device       | Integration                                      |
-|--------------|--------------------------------------------------|
-| EmotiBit     | Multimodal sensor fusion (EDA, PPG, temperature) |
-| HeartMath    | Coherence biofeedback                            |
-| Lief         | Wearable HRV patch                               |
-| Spire        | Breathing resonance tracker                      |
-| Apollo Neuro | Haptic vibrational therapy wearable              |
-
-### Metabolic (CGM)
-
-| Device          | Integration                   |
-|-----------------|-------------------------------|
-| Dexcom G6/G7    | Continuous glucose monitoring |
-| FreeStyle Libre | Flash glucose monitoring      |
+The catalogue response is the authority: its `paths` carry the exact requirement for every device.
 
 ## Connecting a Device
+
+All requests need an account token.
 
 **Step 1 — Browse the catalogue:**
 
 ``` bash
-curl http://localhost:8000/api/v1/devices/catalog
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/devices/catalog
 ```
 
-**Step 2 — Connect:**
+**Step 2 — Record what the adapter discovered** (physical devices only). A physical connection needs a capability descriptor for the device, recorded with `POST /api/v1/capabilities/devices` (see [Capability Discovery](../api/capabilities.md)), and consent to device processing.
+
+**Step 3 — Connect:**
 
 ``` bash
 curl -X POST http://localhost:8000/api/v1/devices/connect \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "device_type": "muse_2",
-    "params": {
-      "channel_count": 4,
-      "sample_rate": 256
-    }
+    "discovery_device_id": "<descriptor device id>",
+    "allow_unqualified_device": true
   }'
 ```
 
-**Step 3 — Verify connection:**
+`serial_port` (Cyton) and `mac_address` are optional adapter settings. A device type without a local adapter answers 409 with its requirement.
+
+**Step 4 — Verify the connection:**
 
 ``` bash
-curl http://localhost:8000/api/v1/devices/status
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/devices/status
 ```
 
-**Step 4 — Start streaming:**
-
-For real-time data, use the WebSocket endpoint:
+**Step 5 — Stream:**
 
 ``` python
 import asyncio
-import websockets
 import json
 
-async def stream_eeg():
-    async with websockets.connect("ws://localhost:8000/ws/devices") as ws:
-        await ws.send(json.dumps({
-            "action": "connect",
-            "device_type": "muse_2"
-        }))
+import websockets
 
+async def stream_eeg(token: str) -> None:
+    async with websockets.connect(f"ws://localhost:8000/ws/devices?token={token}") as ws:
+        await ws.send(json.dumps({"action": "connect", "device_type": "synthetic_eeg"}))
         while True:
             data = json.loads(await ws.recv())
-            print(f"EEG: {data['channels']}")
+            if data.get("type") == "eeg_data":
+                print(f"EEG: {len(data['eeg_channels'])} channels")
 
-asyncio.run(stream_eeg())
+asyncio.run(stream_eeg("<token>"))
 ```
 
 ## Synthetic Device (Testing)
 
-For development without hardware, the synthetic EEG adapter generates realistic band-distributed signals:
+For development without hardware, the synthetic EEG source generates, on eight channels at 256 Hz, a sine at a chosen frequency with added noise:
 
 ``` bash
 curl -X POST http://localhost:8000/api/v1/devices/connect \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"device_type": "synthetic_eeg", "params": {"sample_rate": 256}}'
+  -d '{"device_type": "synthetic_eeg", "eeg_frequency_hz": 10.0}'
 ```
 
-The synthetic device produces signals with configurable:
-
-- Band power distribution (delta through gamma)
-- Noise level
-- Artifact probability
-- Sample rate
-
-This enables full pipeline testing — EVS scoring, closed-loop adaptation, and session grading — without any physical hardware.
+`synthetic_hr` accepts `hr_bpm`. Connections report `qualification: simulated_unqualified`. The source lets the pipeline run — EVS scoring, closed-loop adaptation and session grading — without hardware, but its results describe the generator, not a person.
 
 ## Hardware v2 Integration
 

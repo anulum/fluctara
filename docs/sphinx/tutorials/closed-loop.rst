@@ -34,21 +34,27 @@ The full pipeline runs at the EVS update interval (default 500 ms).
 Step 1 — Connect a Device
 ---------------------------
 
-**With hardware (e.g., Muse 2):**
+**With hardware** (a local installation; OpenBCI Cyton, Muse 2, Muse S or
+Neurosity Crown, unqualified). Record the device's capability descriptor
+first, then connect with its id — see :doc:`../userguide/devices`:
 
 .. code-block:: bash
 
    curl -X POST http://localhost:8000/api/v1/devices/connect \
+     -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
-     -d '{"device_type": "muse_2", "params": {"channel_count": 4}}'
+     -d '{"device_type": "muse_2", "discovery_device_id": "<descriptor device id>", "allow_unqualified_device": true}'
 
-**With synthetic data (for testing):**
+**With synthetic data (for testing).** The source generates a sine at
+``eeg_frequency_hz`` with noise, so scores describe the generator, not a
+person:
 
 .. code-block:: bash
 
    curl -X POST http://localhost:8000/api/v1/devices/connect \
+     -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
-     -d '{"device_type": "synthetic_eeg", "params": {"sample_rate": 256}}'
+     -d '{"device_type": "synthetic_eeg", "eeg_frequency_hz": 10.0}'
 
 Step 2 — Start Closed-Loop Session
 -------------------------------------

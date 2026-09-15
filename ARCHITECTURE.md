@@ -33,7 +33,7 @@ src/fluctara/             Python package (596 modules, 10,102 tests)
   content/                  Content library, educational
   cosmic/                   Astrology, geometry, CGP
   db/                       SQLAlchemy ORM (20 models), Alembic migrations
-  devices/                  30 device adapters
+  devices/                  Device catalogue, BrainFlow/LSL/replay adapters, provider refusals
   entrainment/              Protocol management
   evs/                      EVS orchestration
   intelligence/             Recommender, optimizer, coach, content gen, knowledge
@@ -70,7 +70,7 @@ User Request → FastAPI → Middleware Stack → API Route
 
 1. **Rust for computation, Python for orchestration** — all signal processing, audio synthesis, physics, and scoring in Rust. Python handles HTTP, WebSocket, DB, and business logic.
 2. **Domain-driven layout** — no phase numbering, modules organized by domain.
-3. **Graceful degradation** — all Rust features optional (`HAS_RUST` guard). All device integrations degrade when hardware absent.
+3. **Graceful degradation** — all Rust features optional (`HAS_RUST` guard). A device without an adapter is refused with its requirement and never replaced by generated data.
 4. **ORM + in-memory dual** — each engine has both in-memory (fast, test-friendly) and ORM-backed (persistent) implementations.
 5. **OpenAPI auto-published** — `openapi.json` generated on each push to main, available at `fluctara.com/openapi.json`.
 

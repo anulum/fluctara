@@ -15,7 +15,7 @@
 > **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are functional and deployed at [api.fluctara.com](https://api.fluctara.com); the Next.js web platform runs at [app.fluctara.com](https://app.fluctara.com). Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.2.0
-**Status:** 10,102 Python tests + 610 Rust tests | 16 Rust crates | 596 Python modules across 79 packages | 176 REST routers + 15 WebSocket routers | 56 Sphinx documentation pages | 30 device integrations
+**Status:** 10,102 Python tests + 610 Rust tests | 16 Rust crates | 596 Python modules across 79 packages | 176 REST routers + 15 WebSocket routers | 56 Sphinx documentation pages | 30 catalogued device types (4 with an unqualified local adapter)
 
 _Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-26)._
 
@@ -60,7 +60,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device �
 | **Closed-Loop Control** | Real-time PID feedback from EEG/HRV/fNIRS to entrainment parameters |
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Evoked Vibrational State — composite entrainment depth metric from spectral analysis |
-| **Device Integrations** | 30 devices: EEG (Muse, OpenBCI, Emotiv), HR (Polar, Oura, Whoop), fNIRS (Mendi), metabolic (Dexcom, Libre) |
+| **Devices** | Catalogue of 30 device types with the status and requirement of every connection path; a local installation connects OpenBCI Cyton, Muse 2, Muse S and Neurosity Crown through BrainFlow, unqualified; the rest are not integrated yet |
 | **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | 176 REST routers, 15 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
@@ -96,7 +96,7 @@ graph TD
     subgraph "Python Package (src/fluctara/) — Orchestration"
         M --> N[FastAPI Server<br/>2,091 REST + 25 WS endpoints]
         N --> O[54 Persistent Stores<br/>ORM-backed · In-memory fallback]
-        N --> P[30 Device Adapters<br/>EEG · HR · fNIRS · Metabolic]
+        N --> P[Device Catalogue<br/>30 types · 4 local BrainFlow adapters]
         N --> Q[Clinical Stack<br/>PHQ-9 · GAD-7 · FHIR R4]
     end
 
@@ -211,16 +211,17 @@ docker run -p 8000:8000 fluctara:latest
 docker compose up
 ```
 
-## Device Integrations
+## Devices
 
-30 devices across four categories, all with graceful degradation when hardware SDKs are absent:
+`GET /api/v1/devices/catalog` lists 30 device types. Each entry names every path by which the device's data could reach FLUCTARA, that path's status, and what it still needs. No device is hardware-qualified.
 
-| Category | Devices |
-|----------|---------|
-| **EEG & Neuroimaging** | Muse, OpenBCI (Cyton/Ganglion), Neurosity Crown, Emotiv (EPOC/Insight), FocusCalm, Mendi (fNIRS) |
-| **Heart Rate & Wearables** | Polar (H10/Verity), Oura, Whoop, Fitbit, Garmin, Samsung, Huawei, Apple Watch, Withings, Eight Sleep, Terra |
-| **Biofeedback** | EmotiBit, HeartMath, Lief, Spire, Apollo Neuro |
-| **Metabolic** | Dexcom G6/G7, FreeStyle Libre (CGM) |
+| Status | Devices |
+|--------|---------|
+| **Adapter implemented, unqualified** (local installation with the device attached, through BrainFlow) | OpenBCI Cyton, Muse 2, Muse S, Neurosity Crown |
+| **Simulated** (generated in the server for testing) | Synthetic EEG, Synthetic Heart Rate |
+| **Not integrated** | Emotiv EPOC X and Insight, FocusCalm, Mendi, Polar H10 and Verity Sense, generic Bluetooth heart rate, Oura, WHOOP, Fitbit, Garmin, Samsung Health, Huawei Health, Apple Watch, Withings, Eight Sleep, Terra, EmotiBit, HeartMath, Spire, Lief, Apollo Neuro, Dexcom, FreeStyle Libre |
+
+A device that cannot be connected is refused with its requirement; nothing falls back to generated data. Browser Bluetooth and serial adapters and vendor cloud clients are planned; the cloud clients need developer applications registered by the operator. See [Devices & Hardware Integration](docs/manual/api/devices.md).
 
 ## Key Concepts
 

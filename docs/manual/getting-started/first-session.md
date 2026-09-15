@@ -139,16 +139,17 @@ Grading scale: A (≥80% verified), B (60–79%), C (40–59%), D (20–39%), F 
 
 ## Using the Synthetic Device
 
-If you do not have an EEG device, the synthetic adapter generates realistic test data:
+If you do not have an EEG device, the synthetic source generates test data:
 
 ``` bash
 # Connect synthetic EEG
 curl -X POST http://localhost:8000/api/v1/devices/connect \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"device_type": "synthetic_eeg", "params": {"sample_rate": 256}}'
+  -d '{"device_type": "synthetic_eeg", "eeg_frequency_hz": 10.0}'
 
-# Start data streaming
-curl http://localhost:8000/api/v1/devices/data
+# Read the latest sample
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/devices/data
 ```
 
-The synthetic device generates band-realistic EEG with configurable noise levels for testing the full pipeline without hardware.
+It produces, on eight channels at 256 Hz, a sine at `eeg_frequency_hz` with added noise. That exercises the full pipeline without hardware, but a grade earned on it describes the generator, not a person.

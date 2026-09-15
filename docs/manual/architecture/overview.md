@@ -62,7 +62,7 @@ The Python package follows domain-driven design. Each domain gets its own packag
     ├── ws/                    # WebSocket handlers (15 files)
     ├── db/                    # SQLAlchemy models + migrations
     ├── middleware/             # Security, rate limiting, CORS
-    ├── devices/               # 30+ device adapters
+    ├── devices/               # device catalogue and adapters
     ├── <domain>/              # One per domain (60+ packages)
     │   ├── engine.py          # In-memory engine
     │   ├── orm_engine.py      # ORM-backed persistent engine

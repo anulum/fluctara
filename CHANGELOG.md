@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation — Device claims match the catalogue (2026-09-15)
+
+- README, architecture notes, roadmap and the user guide claimed 30 or "30+" device integrations
+  and described cloud, HealthKit, complication and biofeedback integrations that do not exist.
+  They now state the catalogue: 30 device types, of which OpenBCI Cyton, Muse 2, Muse S and
+  Neurosity Crown connect through BrainFlow on a local installation, unqualified; two are
+  simulated; the other 24 are not integrated, each with its requirement. The claim registry row
+  now names a command that verifies the count.
+- The connect examples in the user guide, the first-session guide and the closed-loop tutorial
+  sent a `params` object the API does not accept, omitted the account token, and described the
+  synthetic source as band-realistic with configurable artefacts. They now use the real request
+  fields, the capability descriptor for physical devices, and describe the synthetic sine with
+  noise.
+- The threat model and data-flow notes said provider OAuth tokens are held server-side and device
+  clouds receive token exchanges and biometric pulls. No device-cloud client is wired; they now
+  say so.
+
 ### Fixed — Glucose routes no longer invent readings, alerts or clinical findings (2026-09-15)
 
 - `GET /api/v1/cgm/adaptation` drew a random glucose value and trend on every request and could
