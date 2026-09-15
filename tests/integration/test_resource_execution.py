@@ -320,6 +320,7 @@ def test_archive_retry_preserves_existing_generator_attachment_header(
     import zipfile
 
     from fluctara.api.v1.audio import MixRequest, generate_multichannel
+    from fluctara.api.v1.audio_render_queue import RenderedStreamResponse
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-execution-key")
     path = str(tmp_path / "billing.db")
@@ -335,20 +336,28 @@ def test_archive_retry_preserves_existing_generator_attachment_header(
         calls += 1
         response = asyncio.run(
             generate_multichannel(
-                MixRequest(
-                    carriers=[
-                        {"type": "binaural", "carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}
-                    ],
-                    duration_s=0.1,
-                    master_amplitude=0.85,
-                    ramp_seconds=2.0,
-                    sample_rate=44100,
+                MixRequest.model_validate(
+                    {
+                        "carriers": [
+                            {
+                                "type": "binaural",
+                                "carrier_hz": 200.0,
+                                "beat_hz": 8.0,
+                                "amplitude": 0.5,
+                            }
+                        ],
+                        "duration_s": 0.1,
+                        "master_amplitude": 0.85,
+                        "ramp_seconds": 2.0,
+                        "sample_rate": 44100,
+                    }
                 )
             )
         )
+        assert isinstance(response, RenderedStreamResponse)
         assert response.media_type == "application/zip"
         return (
-            bytes(response.body),
+            b"".join(response.chunks),
             response.media_type,
             {"Content-Disposition": response.headers["content-disposition"]},
         )
