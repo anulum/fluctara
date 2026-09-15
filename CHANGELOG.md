@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Maintenance (2026-09-15)
+
+- `fluctara.evs.scorer` carried a lint suppression for an import it uses; the suppression is gone
+  and every public member of `EVSScorer` now documents its contract, including that a target
+  between 13 and 15 Hz cannot score above 40 and that a short baseline inflates relative increases.
+- The Rust workspace listed `fluctara-sc` twice and `fluctara-llm` three times in `members`; each
+  crate is now listed once. The 16 workspace members are unchanged.
+
 ### Added — API surface ledger (2026-09-15)
 
 - Every lazy router registration (215) and every route mounted outside the registry (8) now has a

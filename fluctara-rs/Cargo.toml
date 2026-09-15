@@ -15,8 +15,8 @@ members = [
     "crates/fluctara-evs",
     "crates/fluctara-protocols",
     "crates/fluctara-analytics",
-    "crates/fluctara-python", "crates/fluctara-wasm", "crates/fluctara-sc",
-    "crates/fluctara-llm", "crates/fluctara-llm",
+    "crates/fluctara-python",
+    "crates/fluctara-wasm",
 ]
 
 [workspace.package]
