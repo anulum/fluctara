@@ -330,7 +330,7 @@ def commerce_purchase_access_url() -> str:
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL",
-        "https://fluctara.com/purchase/access/",
+        "https://api.fluctara.com/api/v1/public-purchases/access-link/",
     )
 
 
@@ -363,7 +363,7 @@ def commerce_checkout_success_url() -> str:
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
-        "https://fluctara.com/purchase/confirmation?checkout_id={CHECKOUT_ID}",
+        "https://api.fluctara.com/api/v1/public-purchases/confirmation?checkout_id={CHECKOUT_ID}",
     )
 
 
@@ -372,7 +372,7 @@ def commerce_checkout_return_url() -> str:
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL",
-        "https://fluctara.com/programmes",
+        "https://fluctara.com/programmes/",
     )
 
 
@@ -751,7 +751,6 @@ DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
     "https://app.fluctara.com",
-    "http://app.fluctara.com",
 ]
 
 DEV_CORS_ORIGINS = [
@@ -763,6 +762,8 @@ DEV_CORS_ORIGINS = [
 
 @dataclass
 class FluctaraConfig:
+    """Server settings resolved from ``FLUCTARA_*`` environment variables by :func:`load_config`."""
+
     sample_rate: int = 44100
     server_host: str = "0.0.0.0"  # nosec B104 — deploy bind; override via FLUCTARA_HOST
     server_port: int = 8000

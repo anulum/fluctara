@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Config
+"""Configuration helpers read their defaults and ``FLUCTARA_*`` overrides, failing closed."""
 
 from __future__ import annotations
 
@@ -62,6 +63,7 @@ from fluctara.config import (
 def test_commerce_token_secret_is_dedicated_and_optional(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The commerce token secret is optional and read from its own variable, not the auth secret."""
     monkeypatch.delenv("FLUCTARA_COMMERCE_TOKEN_SECRET", raising=False)
     assert commerce_token_secret() is None
     monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "commerce-only-secret")
@@ -72,6 +74,7 @@ def test_commerce_token_secret_is_dedicated_and_optional(
 def test_commerce_checkout_environment_is_normalized_and_fail_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The checkout environment defaults to sandbox, is normalised and rejects unknown values."""
     monkeypatch.delenv("FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT", raising=False)
     assert commerce_checkout_environment() == "sandbox"
 
@@ -86,6 +89,7 @@ def test_commerce_checkout_environment_is_normalized_and_fail_closed(
 def test_commerce_provider_and_customer_urls_are_centralized(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Provider credentials and customer URLs have their defaults and read their overrides."""
     for name in (
         "FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN",
         "FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET",
@@ -97,9 +101,12 @@ def test_commerce_provider_and_customer_urls_are_centralized(
         monkeypatch.delenv(name, raising=False)
     assert commerce_polar_access_token() is None
     assert commerce_polar_webhook_secret() is None
-    assert commerce_purchase_access_url() == "https://fluctara.com/purchase/access/"
+    assert (
+        commerce_purchase_access_url()
+        == "https://api.fluctara.com/api/v1/public-purchases/access-link/"
+    )
     assert "{CHECKOUT_ID}" in commerce_checkout_success_url()
-    assert commerce_checkout_return_url() == "https://fluctara.com/programmes"
+    assert commerce_checkout_return_url() == "https://fluctara.com/programmes/"
     assert commerce_purchase_download_url().startswith("https://api.fluctara.com/")
 
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", "polar-token")
@@ -167,6 +174,7 @@ def test_commerce_maps_reject_every_incomplete_shape(
     invalid_values: list[str],
     valid_value: str,
 ) -> None:
+    """SKU maps are empty when unset, refuse every malformed JSON shape and accept a valid map."""
     monkeypatch.delenv(environment, raising=False)
     assert function() == {}
     for invalid in invalid_values:
@@ -182,6 +190,7 @@ def test_commerce_maps_reject_every_incomplete_shape(
 def test_private_object_storage_configuration_is_all_or_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Object storage is disabled when unset, refused when partial, and needs an integer TTL."""
     names = {
         "FLUCTARA_COMMERCE_OBJECT_ENDPOINT": "https://fsn1.your-objectstorage.com",
         "FLUCTARA_COMMERCE_OBJECT_REGION": "fsn1",
@@ -214,6 +223,7 @@ def test_legacy_asset_root_is_absolute_or_disabled(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """The asset root is disabled when unset and must be an absolute path."""
     monkeypatch.delenv("FLUCTARA_COMMERCE_ASSET_ROOT", raising=False)
     assert commerce_asset_root() is None
     monkeypatch.setenv("FLUCTARA_COMMERCE_ASSET_ROOT", "relative")
@@ -224,6 +234,7 @@ def test_legacy_asset_root_is_absolute_or_disabled(
 
 
 def test_defaults() -> None:
+    """A default configuration carries the documented values."""
     cfg = FluctaraConfig()
     assert cfg.sample_rate == 44100
     assert cfg.server_port == 8000
@@ -241,6 +252,7 @@ def test_defaults() -> None:
 
 
 def test_load_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading without overrides keeps the main database and puts auxiliary stores in memory."""
     monkeypatch.delenv("FLUCTARA_PORT", raising=False)
     monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_AUTH_DB_PATH", raising=False)
@@ -263,6 +275,7 @@ def test_load_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_load_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every database path, port, sample rate and log level is read from the environment."""
     monkeypatch.setenv("FLUCTARA_PORT", "9000")
     monkeypatch.setenv("FLUCTARA_DB_PATH", "/tmp/fluctara.db")
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/secure/auth.db")
@@ -301,12 +314,14 @@ def test_evidence_finding_aggregate_threshold_is_bounded(
 
 
 def test_cors_origins_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A comma-separated CORS list is split and trimmed."""
     monkeypatch.setenv("FLUCTARA_CORS_ORIGINS", "https://a.com, https://b.com")
     cfg = load_config()
     assert cfg.cors_origins == ["https://a.com", "https://b.com"]
 
 
 def test_cors_origins_default_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty CORS variable falls back to the production origins."""
     monkeypatch.setenv("FLUCTARA_CORS_ORIGINS", "")
     monkeypatch.delenv("FLUCTARA_DEV_MODE", raising=False)
     cfg = load_config()
@@ -314,6 +329,7 @@ def test_cors_origins_default_when_empty(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_dev_mode_adds_local_cors_origins(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Development mode adds the local origins."""
     monkeypatch.delenv("FLUCTARA_CORS_ORIGINS", raising=False)
     monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
 
@@ -324,16 +340,19 @@ def test_dev_mode_adds_local_cors_origins(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_sibling_db_path_in_memory_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without a main database path, sibling stores are in memory."""
     monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
     assert sibling_db_path("outcomes.db") == ":memory:"
 
 
 def test_sibling_db_path_explicit_in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An in-memory main database keeps sibling stores in memory."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", ":memory:")
     assert sibling_db_path("auth.db") == ":memory:"
 
 
 def test_sibling_db_path_beside_orm_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sibling stores are placed in the main database's directory."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", "/opt/fluctara/data/fluctara.db")
     assert sibling_db_path("outcomes.db") == "/opt/fluctara/data/outcomes.db"
     assert sibling_db_path("auth.db") == "/opt/fluctara/data/auth.db"
@@ -342,6 +361,7 @@ def test_sibling_db_path_beside_orm_database(monkeypatch: pytest.MonkeyPatch) ->
 def test_auth_and_billing_db_paths_prefer_explicit_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Explicit auxiliary database paths win over derived ones."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", "/var/lib/fluctara/app.db")
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
@@ -369,6 +389,7 @@ def test_auth_and_billing_db_paths_prefer_explicit_env(
 def test_auth_and_billing_db_paths_fall_back_beside_app_db(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Unset auxiliary database paths are derived beside the application database."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", "/var/lib/fluctara/app.db")
     monkeypatch.delenv("FLUCTARA_AUTH_DB_PATH", raising=False)
     monkeypatch.delenv("FLUCTARA_BILLING_DB_PATH", raising=False)
@@ -449,6 +470,7 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
 def test_production_mode_requires_explicit_auth_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Production refuses to start without an explicit auth secret."""
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
@@ -472,6 +494,7 @@ def test_production_mode_requires_explicit_auth_secret(
 def test_production_mode_requires_strong_privacy_hmac_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Production refuses to start without a privacy HMAC key."""
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
@@ -498,6 +521,7 @@ def test_production_mode_requires_strong_privacy_hmac_key(
 
 
 def test_hibp_config_defaults_and_explicit_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Breached-password checks are off by default and read a trimmed endpoint and the timeout."""
     monkeypatch.delenv("FLUCTARA_HIBP_ENABLED", raising=False)
     monkeypatch.delenv("FLUCTARA_HIBP_RANGE_URL", raising=False)
     monkeypatch.delenv("FLUCTARA_HIBP_TIMEOUT_SECONDS", raising=False)
@@ -519,11 +543,13 @@ def test_hibp_timeout_rejects_unbounded_or_invalid_values(
     monkeypatch: pytest.MonkeyPatch,
     value: str,
 ) -> None:
+    """Out-of-range or unparsable timeouts fall back to three seconds."""
     monkeypatch.setenv("FLUCTARA_HIBP_TIMEOUT_SECONDS", value)
     assert hibp_timeout_seconds() == 3.0
 
 
 def test_production_hibp_endpoint_requires_https(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Production refuses a plain-HTTP breached-password endpoint."""
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
@@ -549,6 +575,7 @@ def test_production_hibp_endpoint_requires_https(monkeypatch: pytest.MonkeyPatch
 def test_hibp_endpoint_requires_an_absolute_http_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """A breached-password endpoint that is not an absolute URL is refused."""
     monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", "not-an-origin")
     with pytest.raises(RuntimeError, match="absolute HTTP"):
         hibp_range_url()
@@ -557,6 +584,7 @@ def test_hibp_endpoint_requires_an_absolute_http_url(
 def test_webauthn_relying_party_id_is_explicit_and_bounded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The RP ID is a lower-cased bare domain, explicit and not localhost in production."""
     monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
     monkeypatch.delenv("FLUCTARA_WEBAUTHN_RP_ID", raising=False)
     assert webauthn_rp_id() == "localhost"
@@ -592,6 +620,7 @@ def test_webauthn_origin_rejects_every_non_origin_shape(
     monkeypatch: pytest.MonkeyPatch,
     origin: str,
 ) -> None:
+    """An origin with another scheme, no host, credentials, path, query or fragment fails."""
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.com")
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", origin)
     with pytest.raises(RuntimeError, match="absolute origin"):
@@ -601,6 +630,7 @@ def test_webauthn_origin_rejects_every_non_origin_shape(
 def test_webauthn_origin_enforces_port_host_transport_and_production(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The origin needs a valid port, a host within the RP ID, HTTPS, and a production value."""
     monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
     monkeypatch.delenv("FLUCTARA_WEBAUTHN_RP_ID", raising=False)
     monkeypatch.delenv("FLUCTARA_WEBAUTHN_ORIGIN", raising=False)
@@ -628,6 +658,7 @@ def test_webauthn_origin_enforces_port_host_transport_and_production(
 def test_webauthn_relying_party_name_is_nonempty_and_bounded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The relying-party name defaults to Fluctara, is trimmed, and must be 1 to 128 characters."""
     monkeypatch.delenv("FLUCTARA_WEBAUTHN_RP_NAME", raising=False)
     assert webauthn_rp_name() == "Fluctara"
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_NAME", "  Fluctara Research  ")
@@ -647,6 +678,7 @@ def test_webauthn_relying_party_name_is_nonempty_and_bounded(
 
 
 def test_db_path_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The application database path has a default and reads its override."""
     monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
     assert db_path() == "fluctara.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", "/var/lib/fluctara/app.db")
@@ -654,6 +686,7 @@ def test_db_path_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_auth_secret_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The auth secret is unset by default and reads its variable."""
     monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
     assert auth_secret() is None
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "s3cret")
@@ -661,6 +694,7 @@ def test_auth_secret_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_token_signing_helpers_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Signing key, key ID and verification keys are unset by default and read their variables."""
     monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", raising=False)
     monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_KID", raising=False)
     monkeypatch.delenv("FLUCTARA_TOKEN_VERIFY_KEYS", raising=False)
@@ -678,12 +712,14 @@ def test_token_signing_helpers_default_and_explicit(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.parametrize("value", ["1", "true", "yes", "on", "TRUE"])
 def test_legacy_hmac_flag_true_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Accepted true spellings enable legacy HMAC tokens."""
     monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", value)
     assert token_accept_legacy_hmac() is True
 
 
 @pytest.mark.parametrize("value", ["0", "false", "no", "off", "FALSE"])
 def test_legacy_hmac_flag_false_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Accepted false spellings disable legacy HMAC tokens."""
     monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", value)
     assert token_accept_legacy_hmac() is False
 
@@ -691,6 +727,7 @@ def test_legacy_hmac_flag_false_values(monkeypatch: pytest.MonkeyPatch, value: s
 def test_legacy_hmac_flag_defaults_true_and_rejects_invalid(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Legacy HMAC tokens are accepted by default and a non-boolean value is refused."""
     monkeypatch.delenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", raising=False)
     assert token_accept_legacy_hmac() is True
     monkeypatch.setenv("FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC", "sometimes")
@@ -699,6 +736,7 @@ def test_legacy_hmac_flag_defaults_true_and_rejects_invalid(
 
 
 def test_privacy_hmac_key_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The privacy HMAC key is unset by default and reads its variable."""
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
     assert privacy_hmac_key() is None
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "hmac-key")
@@ -706,6 +744,7 @@ def test_privacy_hmac_key_default_and_explicit(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_log_level_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The log level defaults to INFO and reads its override."""
     monkeypatch.delenv("FLUCTARA_LOG_LEVEL", raising=False)
     assert log_level() == "INFO"
     monkeypatch.setenv("FLUCTARA_LOG_LEVEL", "DEBUG")
@@ -713,6 +752,7 @@ def test_log_level_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_log_format_json_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Log output is console by default and JSON only when requested."""
     monkeypatch.delenv("FLUCTARA_LOG_FORMAT", raising=False)
     assert log_format_json() is False
     monkeypatch.setenv("FLUCTARA_LOG_FORMAT", "console")

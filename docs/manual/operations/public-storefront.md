@@ -53,7 +53,7 @@ A dedicated video channel is preparatory only until the owner separately approve
 
 7.  Run the catalogue validator, public-site gate, and a browser journey through guest checkout, signed paid webhook, one-use email link, vault session, digest-verified full and range download, recovery, and optional account claim. Confirm that no app login is required and that raw email does not enter the provider event journal.
 
-8.  Set `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL` to the API-hosted one-use exchange directory `https://api.fluctara.com/api/v1/public-purchases/access-link/`. The bearer is immediately exchanged for a 30-minute `HttpOnly`, `Secure`, `SameSite=Strict` vault cookie and removed from the browser URL. Ensure both nginx and application access logs redact or suppress the bearer path.
+8.  Set `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL` to the API-hosted one-use exchange directory `https://api.fluctara.com/api/v1/public-purchases/access-link/` (also the code default), and keep `FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL` on a page that exists — by default the API confirmation page `https://api.fluctara.com/api/v1/public-purchases/confirmation`. Earlier defaults pointed both at website pages that were never built. The bearer is immediately exchanged for a 30-minute `HttpOnly`, `Secure`, `SameSite=Strict` vault cookie and removed from the browser URL. Ensure both nginx and application access logs redact or suppress the bearer path.
 
 9.  Publish only under separate deployment authority. Verify the exact deployed revision and complete one approved end-to-end delivery check.
 

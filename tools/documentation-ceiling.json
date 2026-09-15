@@ -2,8 +2,8 @@
   "buckets": {
     "python": {
       "benchmarks": 13,
-      "src": 4432,
-      "tests": 12002,
+      "src": 4430,
+      "tests": 11965,
       "tools": 51
     },
     "rust": {
@@ -32,7 +32,7 @@
     "ruff": "ruff 0.16.0",
     "rust_argv": "cargo clean -p <member> for every member, then RUSTFLAGS='-W missing_docs' cargo build --workspace --message-format short",
     "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
-    "source_revision": "9449a13023949dba0f7796d5501d32682b930acd"
+    "source_revision": "f54e65843cb1b617ae76f2010f1ce4ea42daecc3"
   },
   "note": "Measured counts of undocumented public items. Lowered by `fluctara-doc-audit --update`; raising one is a deliberate edit."
 }

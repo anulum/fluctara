@@ -30,8 +30,8 @@ The supported tier identifiers are FREE, PREMIUM, PRO and ENTERPRISE. Effective 
   "user_id": "usr_abc123",
   "tier": "PREMIUM",
   "interval": "monthly",
-  "success_url": "https://fluctara.com/app/billing?success=true",
-  "cancel_url": "https://fluctara.com/app/billing?canceled=true"
+  "success_url": "https://app.fluctara.com/membership?checkout=success",
+  "cancel_url": "https://app.fluctara.com/membership?checkout=canceled"
 }
 ```
 

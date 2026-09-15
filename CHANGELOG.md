@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Default customer URLs lead to pages that exist; no plain-HTTP CORS origin (2026-09-15)
+
+- Without an override, emailed purchase access links pointed at `https://fluctara.com/purchase/access/`
+  and Polar's success redirect at `https://fluctara.com/purchase/confirmation`; the website has
+  neither page and both answered 404 on 2026-09-15. The defaults are now the server's own
+  access-link exchange (which the storefront runbook already required) and confirmation page, and the
+  cancel return URL names the programme directory without a redirect. A test resolves each default
+  against the routes and website pages that serve it.
+- Stripe subscription checkout returned to `https://fluctara.com/app/billing`, which does not exist;
+  it now returns to the app's membership screen, as Polar checkout already did.
+- The default CORS origins allowed `http://app.fluctara.com` with credentials; only HTTPS origins
+  remain.
+
 ### Fixed — Space weather is measured or absent, never invented (2026-09-15)
 
 - Without the live NOAA feed, `/api/v1/spaceweather/current` answered with a randomly generated Kp

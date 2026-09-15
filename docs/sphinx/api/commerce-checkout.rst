@@ -40,11 +40,14 @@ commerce owner and token key:
    product IDs. No product or price mutation is performed.
 
 ``FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL``
-   Fixed HTTPS informational redirect. The default includes Polar's
+   Fixed HTTPS informational redirect. The default,
+   ``https://api.fluctara.com/api/v1/public-purchases/confirmation?checkout_id={CHECKOUT_ID}``,
+   is the server's own confirmation page and includes Polar's
    ``{CHECKOUT_ID}`` placeholder. Loading this URL cannot grant access.
 
 ``FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL``
-   Fixed HTTPS return URL displayed when checkout is cancelled.
+   Fixed HTTPS return URL displayed when checkout is cancelled. The default
+   is the website's programme list, ``https://fluctara.com/programmes/``.
 
 HTTP API
 --------

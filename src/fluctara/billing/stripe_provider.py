@@ -18,8 +18,8 @@ from __future__ import annotations
 from fluctara.billing.provider_contracts import BillingProviderError
 from fluctara.platform.membership import PRICING_CURRENCY, Tier
 
-DEFAULT_STRIPE_SUCCESS_URL = "https://fluctara.com/app/billing?success=true"
-DEFAULT_STRIPE_CANCEL_URL = "https://fluctara.com/app/billing?canceled=true"
+DEFAULT_STRIPE_SUCCESS_URL = "https://app.fluctara.com/membership?checkout=success"
+DEFAULT_STRIPE_CANCEL_URL = "https://app.fluctara.com/membership?checkout=canceled"
 
 
 class StripeProvider:
@@ -32,6 +32,7 @@ class StripeProvider:
     """
 
     def __init__(self, *, secret_key: str | None) -> None:
+        """Keep the secret key; no request is made until a checkout is created."""
         self._secret_key = secret_key
 
     @property
