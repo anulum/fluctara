@@ -5,6 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Wellness scores say what they are, and crisis risk is no longer scored (2026-09-15)
+
+- `/api/v1/wellnessai` and `/api/v3/wellness-ai` scored a "crisis risk" (up to `critical`, with
+  `requires_attention`) from two to four hand-weighted numbers. A number cannot tell anyone they are
+  safe; crisis risk is now refused with 400 and crisis contacts, and is listed as `not_scored`.
+- Trends called rising stress and anxiety "improving": v3 compared half-means for every metric,
+  v1 fitted a slope over reading index. Both now use the predictive-health trend rule over the
+  window's values, worded by each rating's direction (`fluctara.wellness.self_ratings`), and v3's
+  `window_days` is applied.
+- Trajectories were invented: v3 added a sine wobble to one score, v1 decayed a score towards 5.
+  A trajectory now extrapolates the caller's own recorded ratings (least squares over time,
+  clamped to 0–10) and is empty, or lists the type in `insufficient_history`, until three ratings
+  span a day.
+- Predictions carried a `confidence` that only counted the supplied features; recommendations
+  carried invented `expected_impact` and `confidence`; v3 model info claimed "Real-time with batch
+  learning". These are removed or corrected, and every fixed-weight score now carries `method`
+  (`fixed_weight_rule`) and `basis`. An unknown prediction type is 400 instead of a neutral 5.
+- Recommendation and insight texts no longer claim "evidence-based" or "anti-inflammatory" effects,
+  a baseline or a trend they never computed, or a "brainwave state"; nutrition advice is kept as
+  plain meal and water habits pending the planned nutrition and supplements section.
+- v1 accepted any metric name, value, timestamp string and batch size; an unparsable timestamp
+  later failed the dashboard. Requests are bounded, timestamps must be ISO-8601, each account keeps
+  its latest 10 000 values, and stored values with a bad timestamp are skipped. The session
+  orchestrator's call to a non-existent wellness risk method is removed.
+
 ### Safety — Questionnaires follow their published scoring and self-harm language gets crisis contacts (2026-09-15)
 
 - `POST /api/v3/therapy/session/{id}/message` recognised suicide language, raised the crisis level

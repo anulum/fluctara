@@ -9,81 +9,92 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+ShortText = Annotated[str, StringConstraints(max_length=64)]
+Features = Annotated[dict[ShortText, float], Field(max_length=64)]
 
 
-class DataRecordRequest(BaseModel):
+class _Body(BaseModel):
+    """Request body refusing non-finite numbers."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+
+class DataRecordRequest(_Body):
     """One wellness value 0–10 for a supported metric; ``user_id`` may only name the caller."""
 
     user_id: str | None = None
-    metric: str
+    metric: str = Field(max_length=64)
     value: float = Field(..., ge=0.0, le=10.0)
-    source: str = "user_input"
-    metadata: dict[str, Any] | None = None
+    source: str = Field("user_input", max_length=64)
+    metadata: dict[ShortText, Any] | None = Field(None, max_length=32)
 
 
-class BatchDataRequest(BaseModel):
+class BatchDataRequest(_Body):
     """Up to 500 data points for the caller."""
 
     user_id: str | None = None
     data_points: list[dict[str, Any]] = Field(..., max_length=500)
 
 
-class PredictionRequest(BaseModel):
-    """Prediction types and the features they are scored from."""
+class PredictionRequest(_Body):
+    """Prediction types and the features the fixed-weight rules score."""
 
     user_id: str | None = None
-    prediction_types: list[str]
-    features: dict[str, float]
+    prediction_types: list[ShortText] = Field(max_length=16)
+    features: Features
 
 
-class TrajectoryRequest(BaseModel):
-    """One prediction type, its features and 1–30 days ahead."""
+class TrajectoryRequest(_Body):
+    """A rating to extrapolate from recorded history over 1–30 days; ``features`` are not used."""
 
     user_id: str | None = None
-    prediction_type: str
-    features: dict[str, float]
+    prediction_type: str = Field(max_length=64)
+    features: Features = Field(default_factory=dict)
     days_ahead: int = Field(7, ge=1, le=30)
 
 
-class RiskAssessmentRequest(BaseModel):
+class RiskAssessmentRequest(_Body):
     """One risk type and its indicators."""
 
     user_id: str | None = None
-    risk_type: str
-    indicators: dict[str, float]
+    risk_type: str = Field(max_length=64)
+    indicators: Features
 
 
-class RiskMonitorRequest(BaseModel):
+class RiskMonitorRequest(_Body):
     """Risk types to score together and their indicators."""
 
     user_id: str | None = None
-    risk_types: list[str] = Field(default_factory=lambda: ["burnout", "relapse"])
-    indicators: dict[str, float]
+    risk_types: list[ShortText] = Field(
+        default_factory=lambda: ["burnout", "relapse"], max_length=8
+    )
+    indicators: Features
 
 
-class RecommendationRequest(BaseModel):
+class RecommendationRequest(_Body):
     """Current state, goals and 5–120 minutes of available time."""
 
     user_id: str | None = None
-    current_state: dict[str, float]
-    goals: list[str]
+    current_state: Features
+    goals: list[ShortText] = Field(max_length=16)
     available_time: int = Field(30, ge=5, le=120)
-    preferences: dict[str, Any] | None = None
+    preferences: dict[ShortText, Any] | None = Field(None, max_length=32)
 
 
-class TrendAnalysisRequest(BaseModel):
-    """Metrics to compare and a 7–90 day window label."""
+class TrendAnalysisRequest(_Body):
+    """Metrics to analyse over the last 7–90 days."""
 
     user_id: str | None = None
-    metrics: list[str]
+    metrics: list[ShortText] = Field(max_length=16)
     window_days: int = Field(14, ge=7, le=90)
 
 
-class InsightRequest(BaseModel):
+class InsightRequest(_Body):
     """Features for rule-based daily insights."""
 
     user_id: str | None = None
-    features: dict[str, float]
+    features: Features

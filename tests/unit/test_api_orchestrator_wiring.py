@@ -45,7 +45,6 @@ def test_lazy_orchestrator_wires_all_subsystems() -> None:
         "_atlas",
         "_temporal",
         "_sleep",
-        "_wellnessai",
         "_predictive",
         "_voiceai",
         "_spaceweather",

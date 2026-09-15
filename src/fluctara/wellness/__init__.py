@@ -12,6 +12,10 @@
 - :mod:`fluctara.wellness.crisis_support` — verified crisis and emergency contacts by region,
   and the rule that recognises self-harm language.
 - :mod:`fluctara.wellness.distortion_cues` — phrase cues that suggest a cognitive distortion.
+- :mod:`fluctara.wellness.self_ratings` — 0–10 self-ratings: direction, trend and extrapolation
+  from the account's own records.
+- :mod:`fluctara.wellness.fixed_weight_rules` — what hand-weighted wellness scores are and are
+  not, and the refusal to score crisis risk.
 
 Nothing here diagnoses. Questionnaire results are screening scores, the self-harm rule is a
 phrase match that always errs towards offering help, and distortion cues are prompts for

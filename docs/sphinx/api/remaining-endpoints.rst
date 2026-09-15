@@ -180,6 +180,88 @@ fNIRS (Functional Near-Infrared Spectroscopy)
      - ``/info``
      - fNIRS system information
 
+Wellness Values
+---------------
+
+**Module:** ``src/fluctara/api/v1/wellnessai.py``
+**Prefix:** ``/api/v1/wellnessai`` — 22 endpoints
+
+Recorded wellness values per account (ORM ``GenericStore``, engine ``wellnessai``), direction-aware trends, fixed-weight scores and suggestions. Nothing here is learned: the prediction and burnout/relapse "risk" scores are weighted sums of supplied values with hand-chosen weights, not fitted to data and not clinical assessments (``src/fluctara/wellness/fixed_weight_rules.py``). Crisis risk is never scored. Trends and extrapolations reuse the predictive-health rules over 0–10 self-ratings (``src/fluctara/wellness/self_ratings.py``). The ``/api/v3/wellness-ai`` compatibility routes follow the same rules.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 35 55
+
+   * - Method
+     - Path
+     - Description
+   * - POST
+     - ``/data/record``
+     - Record one value (``metric`` ≤ 64 characters, value within ±1 000 000). Each account keeps its latest 10 000 values.
+   * - POST
+     - ``/data/batch``
+     - Record up to 500 values, each with an ISO-8601 ``timestamp`` or now.
+   * - GET
+     - ``/data/history``
+     - Latest recorded values (``limit`` 1–1000), optionally of one ``metric``.
+   * - POST
+     - ``/predict``
+     - Fixed-weight scores of the supplied ``features`` for each type; 400 for an unknown type. Each result has ``method`` and ``basis``, no confidence.
+   * - POST
+     - ``/predict/trajectory``
+     - Extrapolates the caller's own recorded values of each type over ``days_ahead`` (1–30), clamped to 0–10; types without 3 values spanning a day are listed in ``insufficient_history``.
+   * - GET
+     - ``/predict/types``
+     - Score types with the method and basis.
+   * - POST
+     - ``/risk/assess``
+     - Fixed-weight burnout or relapse score from ``indicators`` (0–10). ``crisis`` is refused with 400 and crisis contacts.
+   * - GET
+     - ``/risk/types``
+     - ``burnout``, ``relapse``; ``not_scored``: ``crisis``.
+   * - POST
+     - ``/risk/monitor``
+     - Burnout and relapse scores for the supplied indicators.
+   * - POST
+     - ``/recommendations``
+     - Recommendations whose goals overlap the requested ones and fit ``available_time`` (0–1440); ``priority`` is the share of goals served.
+   * - GET
+     - ``/recommendations/goals``
+     - Recommendation goals.
+   * - GET
+     - ``/recommendations/interventions``
+     - The recommendation library.
+   * - POST
+     - ``/trends``
+     - Direction-aware trend per metric over ``window_days`` (1–90): ``improving``/``declining`` for rated wellbeing (rising stress or anxiety is ``declining``), ``rising``/``falling`` for other metrics, with ``change_pct``, slope and R².
+   * - GET
+     - ``/patterns/{metric}``
+     - Weekday averages once a metric has seven values.
+   * - POST
+     - ``/insights/daily``
+     - Suggestions for supplied values that cross fixed thresholds.
+   * - GET
+     - ``/insights/summary``
+     - Suggestions for the caller's latest values.
+   * - GET
+     - ``/dashboard``
+     - Tracked metrics, latest values and the recorded span in days.
+   * - GET
+     - ``/dashboard/{path_user_id}``
+     - The caller's dashboard; the path segment is ignored.
+   * - GET
+     - ``/data/{path_user_id}/history``
+     - The caller's history; the path segment is ignored.
+   * - GET
+     - ``/insights/{path_user_id}/summary``
+     - The caller's insight summary; the path segment is ignored.
+   * - GET
+     - ``/patterns/{path_user_id}/{metric}``
+     - The caller's patterns; the path segment is ignored.
+   * - GET
+     - ``/model/info``
+     - Score types, features, recommendation types, levels, ``method`` and ``basis``.
+
 Therapy
 -------
 

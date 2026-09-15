@@ -5,6 +5,8 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
+"""Wellness values, trends, fixed-weight scores, recommendations and insights per account."""
+
 from __future__ import annotations
 
 from fluctara.wellnessai.suite import (

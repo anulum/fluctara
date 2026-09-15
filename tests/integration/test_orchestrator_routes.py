@@ -122,7 +122,6 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.atlas.body_atlas", "BodyAtlas"),
     ("fluctara.temporal.analyzer", "TemporalAnalyzer"),
     ("fluctara.sleep.suite", "SleepSuite"),
-    ("fluctara.wellnessai.suite", "WellnessAI"),
     ("fluctara.predictive.health", "PredictiveHealth"),
     ("fluctara.voiceai.suite", "VoiceAI"),
     ("fluctara.spaceweather.provider", "SpaceWeatherProvider"),

@@ -109,13 +109,6 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.wellnessai.suite import WellnessAI
-
-        kwargs["wellnessai"] = WellnessAI()
-    except Exception:
-        pass
-
-    try:
         from fluctara.predictive.health import PredictiveHealth
 
         kwargs["predictive"] = PredictiveHealth()

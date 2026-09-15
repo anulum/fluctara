@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Wellness AI Suite
-"""Wellness AI suite: trend analysis, forecasting, risk assessment, recommendations.
+"""Wellness suite: recorded ratings, trends, fixed-weight scores, recommendations, insights.
+
+Nothing here is learned. Trends word a change by the metric's direction
+(:mod:`fluctara.wellness.self_ratings`); a trajectory extrapolates the account's own recorded
+ratings; predictions and burnout/relapse risk are hand-weighted rules over supplied values that
+carry ``method`` and ``basis`` (:mod:`fluctara.wellness.fixed_weight_rules`); crisis risk is not
+scored and is refused with crisis contacts.
 
 Each user's wellness time series is persistent: the suite composes
 :class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"wellnessai"``)
@@ -34,6 +40,16 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.wellness.fixed_weight_rules import BASIS, CRISIS_RISK_TYPE, METHOD
+from fluctara.wellness.self_ratings import rating_extrapolation, rating_trend
+
+MAX_POINTS_PER_ACCOUNT = 10_000
+"""Most recorded points kept per account; the oldest are dropped first."""
+
+
+class CrisisRiskNotScoredError(Exception):
+    """Crisis risk was requested; it is never scored."""
+
 
 try:
     from fluctara_engine import (
@@ -49,6 +65,8 @@ except ImportError:
 
 
 class PredictionType(StrEnum):
+    """Fixed-weight score types."""
+
     MOOD = "mood"
     STRESS = "stress"
     SLEEP = "sleep"
@@ -60,6 +78,8 @@ class PredictionType(StrEnum):
 
 
 class RiskLevel(StrEnum):
+    """Level of a fixed-weight risk score."""
+
     LOW = "low"
     MODERATE = "moderate"
     HIGH = "high"
@@ -67,6 +87,8 @@ class RiskLevel(StrEnum):
 
 
 class RecommendationType(StrEnum):
+    """Kind of recommendation."""
+
     INTERVENTION = "intervention"
     ACTIVITY = "activity"
     LIFESTYLE = "lifestyle"
@@ -77,6 +99,8 @@ class RecommendationType(StrEnum):
 
 @dataclass
 class WellnessDataPoint:
+    """One recorded value."""
+
     timestamp: str
     metric: str
     value: float
@@ -86,46 +110,60 @@ class WellnessDataPoint:
 
 @dataclass
 class PredictionResult:
+    """One fixed-weight score and the factors that moved it most."""
+
     prediction_id: str
     prediction_type: str
     predicted_value: float
-    confidence: float
-    timeframe: str
     factors: list[dict[str, Any]]
+    method: str = METHOD
+    basis: str = BASIS
 
 
 @dataclass
 class RiskAssessment:
+    """One fixed-weight risk score, its level and suggestions."""
+
     assessment_id: str
     risk_type: str
     risk_level: str
     risk_score: float
     contributing_factors: list[dict[str, Any]]
     recommendations: list[str]
+    method: str = METHOD
+    basis: str = BASIS
 
 
 @dataclass
 class PersonalizedRecommendation:
+    """One recommendation; ``priority`` is the share of the requested goals it serves."""
+
     recommendation_id: str
     rec_type: str
     title: str
     description: str
     priority: float
-    confidence: float
-    expected_impact: float
     actions: list[str]
     timing: str
     duration_minutes: int
 
 
-def _normalize_timestamp(value: Any) -> str:
-    if isinstance(value, datetime):
-        if value.tzinfo is None:
-            return value.replace(tzinfo=UTC).isoformat()
-        return value.astimezone(UTC).isoformat()
-    if isinstance(value, str) and value.strip():
-        return value
-    return datetime.now(UTC).isoformat()
+def _normalize_timestamp(value: datetime | str | None) -> str:
+    """Return ``value`` in UTC ISO-8601, or now when it is ``None``.
+
+    A string is parsed as ISO-8601; a value without a zone is taken as UTC.
+
+    Raises
+    ------
+    ValueError
+        If a string is not ISO-8601.
+    """
+    if value is None:
+        return datetime.now(UTC).isoformat()
+    moment = datetime.fromisoformat(value) if isinstance(value, str) else value
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=UTC).isoformat()
+    return moment.astimezone(UTC).isoformat()
 
 
 # Feature weight tables per prediction type
@@ -198,7 +236,7 @@ _FEATURE_WEIGHTS: dict[str, dict[str, float]] = {
 
 
 def _linear_regression(x: list[float], y: list[float]) -> tuple[float, float, float]:
-    """Returns (slope, intercept, r_squared)."""
+    """Return the least-squares slope, intercept and R² (0 slope and R² below two points)."""
     n = len(x)
     if n < 2:
         return 0.0, y[0] if y else 0.0, 0.0
@@ -215,60 +253,72 @@ def _linear_regression(x: list[float], y: list[float]) -> tuple[float, float, fl
 
 
 class TrendAnalyzer:
+    """Direction-aware trends and weekday averages of recorded values."""
+
     def analyze_trend(
         self,
         data: list[WellnessDataPoint],
         metric: str,
         window_days: int = 14,
     ) -> dict[str, Any]:
-        cutoff = (datetime.now(UTC) - timedelta(days=window_days)).isoformat()
-        pts = [p for p in data if p.metric == metric and p.timestamp >= cutoff]
-        if len(pts) < 2:
-            return {
-                "metric": metric,
-                "direction": "insufficient_data",
-                "slope": 0.0,
-                "r_squared": 0.0,
-                "n": len(pts),
-            }
-        pts.sort(key=lambda p: p.timestamp)
-        x = [float(i) for i in range(len(pts))]
-        y = [p.value for p in pts]
-        slope, _, r2 = _linear_regression(x, y)
-        direction = "improving" if slope > 0.02 else "declining" if slope < -0.02 else "stable"
+        """Return the trend of ``metric`` over the last ``window_days`` days.
+
+        ``direction`` is the trend word of :func:`fluctara.wellness.self_ratings.rating_trend`
+        (rising stress is ``declining``); ``metric_direction`` says which way the metric improves.
+        """
+        cutoff = datetime.now(UTC) - timedelta(days=window_days)
+        pts = sorted(
+            (
+                p
+                for p in data
+                if p.metric == metric and datetime.fromisoformat(p.timestamp) >= cutoff
+            ),
+            key=lambda p: datetime.fromisoformat(p.timestamp),
+        )
+        values = [p.value for p in pts]
+        summary = rating_trend(metric, values)
+        slope, _, r2 = _linear_regression([float(i) for i in range(len(values))], values)
         return {
             "metric": metric,
-            "direction": direction,
+            "direction": summary["trend"],
+            "metric_direction": summary["direction"],
+            "change_pct": summary["change_pct"],
             "slope": round(slope, 4),
             "r_squared": round(r2, 4),
-            "n": len(pts),
+            "n": len(values),
         }
 
     def detect_patterns(self, data: list[WellnessDataPoint], metric: str) -> dict[str, Any]:
+        """Return the weekday averages of ``metric`` once it has seven values."""
         pts = [p for p in data if p.metric == metric]
         pts.sort(key=lambda p: p.timestamp)
         if len(pts) < 7:
             return {"metric": metric, "weekly_pattern": None, "circadian_pattern": None}
         dow_buckets: dict[int, list[float]] = {i: [] for i in range(7)}
         for p in pts:
-            try:
-                dt = datetime.fromisoformat(p.timestamp.replace("Z", "+00:00"))
-                dow_buckets[dt.weekday()].append(p.value)
-            except ValueError:
-                continue
+            dow_buckets[datetime.fromisoformat(p.timestamp).weekday()].append(p.value)
         weekly = {str(k): round(statistics.mean(v), 3) for k, v in dow_buckets.items() if v}
         return {"metric": metric, "weekly_pattern": weekly, "circadian_pattern": None}
 
 
 class PredictiveModel:
+    """Fixed-weight scores over supplied feature values."""
+
     def predict(
         self,
         prediction_types: list[str],
         features: dict[str, float],
     ) -> list[PredictionResult]:
+        """Score each type from ``features`` (5 for a missing feature).
+
+        Raises
+        ------
+        KeyError
+            If a type has no weights.
+        """
         results = []
         for ptype in prediction_types:
-            weights = _FEATURE_WEIGHTS.get(ptype, {})
+            weights = _FEATURE_WEIGHTS[ptype]
             score = 5.0  # baseline midpoint (0-10 scale)
             factors: list[dict[str, Any]] = []
             for feat, w in weights.items():
@@ -284,39 +334,15 @@ class PredictiveModel:
                     }
                 )
             score = max(0.0, min(10.0, score))
-            n_features = sum(1 for f in weights if f in features)
-            confidence = min(0.95, 0.4 + 0.05 * n_features)
             results.append(
                 PredictionResult(
                     prediction_id=uuid.uuid4().hex[:12],
                     prediction_type=ptype,
                     predicted_value=round(score, 2),
-                    confidence=round(confidence, 3),
-                    timeframe="24h",
                     factors=sorted(factors, key=lambda f: abs(f["contribution"]), reverse=True)[:5],
                 )
             )
         return results
-
-    def predict_trajectory(
-        self,
-        prediction_types: list[str],
-        features: dict[str, float],
-        days_ahead: int = 7,
-    ) -> list[dict[str, Any]]:
-        baseline = {
-            r.prediction_type: r.predicted_value for r in self.predict(prediction_types, features)
-        }
-        trajectory = []
-        for day in range(1, days_ahead + 1):
-            day_preds = {}
-            for ptype, base_val in baseline.items():
-                # Mild regression to mean over time
-                decay = 0.05 * day
-                day_val = base_val + (5.0 - base_val) * decay
-                day_preds[ptype] = round(max(0.0, min(10.0, day_val)), 2)
-            trajectory.append({"day": day, "predictions": day_preds})
-        return trajectory
 
 
 _RISK_CONFIGS: dict[str, dict[str, Any]] = {
@@ -337,16 +363,14 @@ _RISK_CONFIGS: dict[str, dict[str, Any]] = {
         "weights": [0.45, -0.30, -0.25],
         "thresholds": {RiskLevel.CRITICAL: 0.75, RiskLevel.HIGH: 0.55, RiskLevel.MODERATE: 0.30},
     },
-    "crisis": {
-        "indicators": ["distress_level", "hopelessness"],
-        "weights": [0.55, 0.45],
-        "thresholds": {RiskLevel.CRITICAL: 0.70, RiskLevel.HIGH: 0.50, RiskLevel.MODERATE: 0.25},
-    },
 }
 
 
 class RiskAssessor:
-    """Rust path: py_risk_score for weighted scoring, py_risk_level for classification."""
+    """Fixed-weight burnout and relapse scores.
+
+    Rust path: py_risk_score for weighted scoring, py_risk_level for classification.
+    """
 
     @staticmethod
     def quick_risk_score(features: list[float], weights: list[float]) -> float:
@@ -371,6 +395,17 @@ class RiskAssessor:
         return "low"
 
     def assess_risk(self, risk_type: str, indicators: dict[str, float]) -> RiskAssessment:
+        """Score ``risk_type`` from ``indicators`` (0-10 each; missing ones do not count).
+
+        Raises
+        ------
+        CrisisRiskNotScoredError
+            For crisis risk, which is never scored.
+        KeyError
+            For an unknown risk type.
+        """
+        if risk_type == CRISIS_RISK_TYPE:
+            raise CrisisRiskNotScoredError(risk_type)
         cfg = _RISK_CONFIGS.get(risk_type)
         if cfg is None:
             raise KeyError(f"Unknown risk type: {risk_type}")
@@ -402,10 +437,13 @@ class RiskAssessor:
         else:
             level = RiskLevel.LOW
         recs = {
-            RiskLevel.CRITICAL: ["Seek immediate professional support", "Activate crisis plan"],
-            RiskLevel.HIGH: ["Schedule clinical consultation", "Increase monitoring frequency"],
+            RiskLevel.CRITICAL: [
+                "Consider talking to a health professional soon",
+                "Reduce demands where you can",
+            ],
+            RiskLevel.HIGH: ["Consider talking to a health professional", "Plan recovery time"],
             RiskLevel.MODERATE: ["Review coping strategies", "Consider peer support"],
-            RiskLevel.LOW: ["Maintain current wellness practices"],
+            RiskLevel.LOW: ["Keep your current routines"],
         }[level]
         return RiskAssessment(
             assessment_id=uuid.uuid4().hex[:12],
@@ -422,12 +460,11 @@ class RiskAssessor:
 _INTERVENTION_LIBRARY: list[dict[str, Any]] = [
     {
         "id": "binaural",
-        "title": "Binaural Beat Session",
-        "description": "Audio entrainment targeting target brainwave state.",
+        "title": "Listening Session",
+        "description": "A Fluctara audio session chosen for your goal.",
         "rec_type": RecommendationType.INTERVENTION,
         "duration_minutes": 20,
-        "expected_impact": 0.70,
-        "actions": ["Open CCW app", "Select protocol", "Use headphones"],
+        "actions": ["Open Fluctara", "Choose a session for your goal", "Use headphones"],
         "timing": "morning or pre-sleep",
         "goals": ["focus", "sleep", "anxiety"],
     },
@@ -437,7 +474,6 @@ _INTERVENTION_LIBRARY: list[dict[str, Any]] = [
         "description": "Guided breathing and body scan.",
         "rec_type": RecommendationType.ACTIVITY,
         "duration_minutes": 15,
-        "expected_impact": 0.65,
         "actions": ["Find quiet space", "Follow guided audio", "Journal afterward"],
         "timing": "morning",
         "goals": ["stress", "anxiety", "focus"],
@@ -445,21 +481,23 @@ _INTERVENTION_LIBRARY: list[dict[str, Any]] = [
     {
         "id": "exercise",
         "title": "Aerobic Exercise",
-        "description": "Moderate-intensity cardio.",
+        "description": "Moderate-intensity activity such as brisk walking or cycling.",
         "rec_type": RecommendationType.LIFESTYLE,
         "duration_minutes": 30,
-        "expected_impact": 0.80,
-        "actions": ["Choose activity", "Warm up", "Maintain target HR"],
+        "actions": [
+            "Choose an activity you enjoy",
+            "Warm up",
+            "Keep a pace where you can still talk",
+        ],
         "timing": "daytime",
         "goals": ["mood", "energy", "stress", "burnout"],
     },
     {
         "id": "sleep_hygiene",
-        "title": "Sleep Hygiene Protocol",
-        "description": "Evidence-based sleep optimisation.",
+        "title": "Sleep Routine",
+        "description": "Everyday habits that support sleep.",
         "rec_type": RecommendationType.PREVENTIVE,
         "duration_minutes": 0,
-        "expected_impact": 0.75,
         "actions": ["Consistent wake time", "No screens 1h before bed", "Cool room temperature"],
         "timing": "evening",
         "goals": ["sleep", "energy", "mood"],
@@ -470,19 +508,21 @@ _INTERVENTION_LIBRARY: list[dict[str, Any]] = [
         "description": "Meaningful in-person or voice interaction.",
         "rec_type": RecommendationType.LIFESTYLE,
         "duration_minutes": 60,
-        "expected_impact": 0.60,
-        "actions": ["Reach out to support contact", "Plan shared activity"],
+        "actions": ["Reach out to someone you trust", "Plan a shared activity"],
         "timing": "flexible",
         "goals": ["mood", "burnout", "relapse"],
     },
     {
         "id": "nutrition",
-        "title": "Nutrition Optimisation",
-        "description": "Anti-inflammatory diet adjustments.",
+        "title": "Regular Meals",
+        "description": "Regular, varied meals and enough water through the day.",
         "rec_type": RecommendationType.LIFESTYLE,
         "duration_minutes": 0,
-        "expected_impact": 0.50,
-        "actions": ["Reduce processed foods", "Increase omega-3s", "Hydrate consistently"],
+        "actions": [
+            "Eat at regular times",
+            "Include vegetables, fruit and whole grains",
+            "Drink water through the day",
+        ],
         "timing": "ongoing",
         "goals": ["energy", "mood", "focus"],
     },
@@ -490,6 +530,8 @@ _INTERVENTION_LIBRARY: list[dict[str, Any]] = [
 
 
 class RecommendationGenerator:
+    """Recommendations whose goals overlap the requested ones."""
+
     def recommend(
         self,
         user_id: str,
@@ -497,6 +539,7 @@ class RecommendationGenerator:
         available_time: int | None = None,
         features: dict[str, float] | None = None,
     ) -> list[PersonalizedRecommendation]:
+        """Return up to six recommendations that fit the time, most goals served first."""
         recs: list[PersonalizedRecommendation] = []
         for item in _INTERVENTION_LIBRARY:
             goal_overlap = len(set(goals) & set(item["goals"]))
@@ -504,7 +547,7 @@ class RecommendationGenerator:
                 continue
             if available_time is not None and item["duration_minutes"] > available_time:
                 continue
-            priority = round(goal_overlap / max(len(goals), 1) * item["expected_impact"], 3)
+            priority = round(goal_overlap / max(len(goals), 1), 3)
             recs.append(
                 PersonalizedRecommendation(
                     recommendation_id=uuid.uuid4().hex[:12],
@@ -512,8 +555,6 @@ class RecommendationGenerator:
                     title=item["title"],
                     description=item["description"],
                     priority=priority,
-                    confidence=round(0.6 + 0.1 * goal_overlap, 3),
-                    expected_impact=item["expected_impact"],
                     actions=item["actions"],
                     timing=item["timing"],
                     duration_minutes=item["duration_minutes"],
@@ -528,37 +569,40 @@ _INSIGHT_TEMPLATES: list[tuple[str, float, str, str]] = [
         "stress_level",
         7.0,
         "high",
-        "Your stress indicators are elevated. Consider a mindfulness session before end of day.",
+        "The stress you rated is 7 or more. A mindfulness session later today may help.",
     ),
     (
         "sleep_quality",
         4.0,
         "low",
-        "Sleep quality is below your baseline. Prioritise your wind-down routine tonight.",
+        "The sleep quality you rated is 4 or less. Try your wind-down routine tonight.",
     ),
     (
         "exercise",
         3.0,
         "low",
-        "Physical activity has been low this week. Even a 20-minute walk supports mood.",
+        "The activity you rated is 3 or less. Even a 20-minute walk is a start.",
     ),
     (
         "previous_mood",
         3.0,
         "low",
-        "Mood trend is declining. Social connection or a brief binaural session may help.",
+        "The mood you rated is 3 or less. A call or a short listening session may help.",
     ),
     (
         "meditation_time",
         2.0,
         "low",
-        "Meditation time is down. A 10-minute session can recalibrate your focus.",
+        "The meditation time you rated is 2 or less. A 10-minute session fits most days.",
     ),
 ]
 
 
 class InsightGenerator:
+    """Suggestions triggered by thresholds on supplied values."""
+
     def daily_insights(self, user_id: str, features: dict[str, float]) -> list[str]:
+        """Return the suggestions whose thresholds the supplied values cross."""
         insights: list[str] = []
         for feat, threshold, direction, text in _INSIGHT_TEMPLATES:
             val = features.get(feat)
@@ -567,16 +611,17 @@ class InsightGenerator:
             if direction == "high" and val >= threshold or direction == "low" and val <= threshold:
                 insights.append(text)
         if not insights:
-            insights.append(
-                "All wellness indicators are within normal range. Keep up your current routine."
-            )
+            insights.append("None of the values you rated crossed a suggestion threshold.")
         return insights
 
 
 class WellnessAI(PersistentEngineMixin):
+    """Per-account recorded values with the trend, score, recommendation and insight rules."""
+
     _engine_name = "wellnessai"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind to ``db``, or keep state in memory when no session is given."""
         self._init_persistent(db)
         self.analyzer = TrendAnalyzer()
         self.model = PredictiveModel()
@@ -585,17 +630,29 @@ class WellnessAI(PersistentEngineMixin):
         self.insights = InsightGenerator()
 
     def _user_data(self, user_id: str) -> list[WellnessDataPoint]:
-        """Reconstruct the user's append-ordered point list from the store."""
+        """Reconstruct the user's append-ordered point list from the store.
+
+        Timestamps are returned in UTC ISO-8601. Points stored by earlier versions with a
+        timestamp that is not ISO-8601 are left out; one without a zone is read as UTC.
+        """
         state = self._load("timeseries", user_id)
         if state is None:
             return []
-        return [WellnessDataPoint(**p) for p in state["points"]]
+        points: list[WellnessDataPoint] = []
+        for stored in state["points"]:
+            try:
+                timestamp = _normalize_timestamp(stored["timestamp"])
+            except ValueError:
+                continue
+            points.append(WellnessDataPoint(**{**stored, "timestamp": timestamp}))
+        return points
 
     def _append_points(self, user_id: str, new_points: list[dict[str, Any]]) -> dict[str, Any]:
         """Atomically append points to the user's series, creating it if absent."""
 
         def _apply(state: dict[str, Any]) -> dict[str, Any]:
             state["points"].extend(new_points)
+            del state["points"][:-MAX_POINTS_PER_ACCOUNT]
             return state
 
         result = self._mutate(
@@ -611,6 +668,7 @@ class WellnessAI(PersistentEngineMixin):
     def record_data(
         self, user_id: str, metric: str, value: float, source: str = "manual"
     ) -> dict[str, Any]:
+        """Record one value now and return it."""
         dp = WellnessDataPoint(
             timestamp=datetime.now(UTC).isoformat(), metric=metric, value=value, source=source
         )
@@ -618,6 +676,7 @@ class WellnessAI(PersistentEngineMixin):
         return asdict(dp)
 
     def record_batch(self, user_id: str, data_points: list[dict[str, Any]]) -> dict[str, Any]:
+        """Record several values, each at its own time or now, and return the counts."""
         new_points = [
             asdict(
                 WellnessDataPoint(
@@ -636,6 +695,7 @@ class WellnessAI(PersistentEngineMixin):
     def get_history(
         self, user_id: str, metric: str | None = None, limit: int = 100
     ) -> list[dict[str, Any]]:
+        """Return the latest ``limit`` recorded values, optionally of one metric."""
         pts = self._user_data(user_id)
         if metric:
             pts = [p for p in pts if p.metric == metric]
@@ -644,20 +704,45 @@ class WellnessAI(PersistentEngineMixin):
     def get_predictions(
         self, user_id: str, types: list[str], features: dict[str, float]
     ) -> list[dict[str, Any]]:
+        """Return fixed-weight scores; ``KeyError`` for an unknown type."""
         return [asdict(r) for r in self.model.predict(types, features)]
 
-    def get_trajectory(
-        self, user_id: str, types: list[str], features: dict[str, float], days_ahead: int = 7
-    ) -> list[dict[str, Any]]:
-        return self.model.predict_trajectory(types, features, days_ahead)
+    def get_trajectory(self, user_id: str, types: list[str], days_ahead: int = 7) -> dict[str, Any]:
+        """Extrapolate each type from the account's own recorded values of that metric.
+
+        ``trajectory`` lists each day with the extrapolated value of every type that has at
+        least 3 values spanning a day; the others are listed in ``insufficient_history``.
+        """
+        points = [asdict(p) for p in self._user_data(user_id)]
+        extrapolated: dict[str, list[float]] = {}
+        insufficient: list[str] = []
+        method = basis = ""
+        for ptype in types:
+            summary = rating_extrapolation(
+                ptype, [p for p in points if p["metric"] == ptype], days_ahead
+            )
+            method, basis = summary["method"], summary["basis"]
+            if summary["predicted_values"]:
+                extrapolated[ptype] = summary["predicted_values"]
+            else:
+                insufficient.append(ptype)
+        return {
+            "trajectory": [
+                {"day": day, "predictions": {t: v[day - 1] for t, v in extrapolated.items()}}
+                for day in range(1, days_ahead + 1)
+            ]
+            if extrapolated
+            else [],
+            "insufficient_history": insufficient,
+            "method": method,
+            "basis": basis,
+        }
 
     def get_risk(
         self, user_id: str, risk_type: str, indicators: dict[str, float]
     ) -> dict[str, Any]:
-        try:
-            return asdict(self.risk.assess_risk(risk_type, indicators))
-        except KeyError:
-            raise
+        """Return a fixed-weight risk score; crisis risk and unknown types raise."""
+        return asdict(self.risk.assess_risk(risk_type, indicators))
 
     def get_recommendations(
         self,
@@ -666,6 +751,7 @@ class WellnessAI(PersistentEngineMixin):
         available_time: int | None = None,
         features: dict[str, float] | None = None,
     ) -> list[dict[str, Any]]:
+        """Return recommendations for the goals."""
         return [
             asdict(r) for r in self.recommender.recommend(user_id, goals, available_time, features)
         ]
@@ -673,23 +759,25 @@ class WellnessAI(PersistentEngineMixin):
     def get_trends(
         self, user_id: str, metrics: list[str], window_days: int = 14
     ) -> list[dict[str, Any]]:
+        """Return the direction-aware trend of each metric."""
         pts = self._user_data(user_id)
         return [self.analyzer.analyze_trend(pts, m, window_days) for m in metrics]
 
     def get_patterns(self, user_id: str, metric: str) -> dict[str, Any]:
+        """Return the weekday averages of one metric."""
         return self.analyzer.detect_patterns(self._user_data(user_id), metric)
 
     def get_daily_insights(self, user_id: str, features: dict[str, float]) -> list[str]:
+        """Return threshold suggestions for supplied values."""
         return self.insights.daily_insights(user_id, features)
 
     def get_dashboard(self, user_id: str) -> dict[str, Any]:
+        """Return the account's metrics, latest values and recorded span."""
         pts = self._user_data(user_id)
         metrics = list({p.metric for p in pts})
         recent: dict[str, float] = {}
         for m in metrics:
-            vals = [p.value for p in pts if p.metric == m]
-            if vals:
-                recent[m] = round(vals[-1], 3)
+            recent[m] = round([p.value for p in pts if p.metric == m][-1], 3)
         return {
             "user_id": user_id,
             "total_data_points": len(pts),
@@ -698,8 +786,8 @@ class WellnessAI(PersistentEngineMixin):
             "data_span_days": (
                 round(
                     (
-                        datetime.fromisoformat(pts[-1].timestamp.replace("Z", "+00:00"))
-                        - datetime.fromisoformat(pts[0].timestamp.replace("Z", "+00:00"))
+                        datetime.fromisoformat(pts[-1].timestamp)
+                        - datetime.fromisoformat(pts[0].timestamp)
                     ).days,
                     0,
                 )

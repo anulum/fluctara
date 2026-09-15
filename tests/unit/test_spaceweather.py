@@ -407,7 +407,6 @@ class TestAPIWiring:
             "_atlas",
             "_temporal",
             "_sleep",
-            "_wellnessai",
             "_predictive",
             "_voiceai",
             "_spaceweather",

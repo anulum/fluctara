@@ -718,16 +718,6 @@ def test_finalize_sleep_circadian() -> None:
     assert "circadian_recommendation" in summary["insights"]
 
 
-def test_finalize_wellness_risk() -> None:
-    """The wellness risk assessment is included."""
-    orch = SessionOrchestrator()
-    wellness = MagicMock()
-    wellness.assess_risk = MagicMock(return_value={"risk_level": "low", "score": 0.15})
-    summary = _run_full_session(orch, wellnessai=wellness)
-    wellness.assess_risk.assert_called_once_with("default")
-    assert "wellness_risk" in summary["insights"]
-
-
 def test_finalize_predictive_forecast() -> None:
     """The predicted next EVS is included."""
     orch = SessionOrchestrator()
@@ -850,7 +840,6 @@ def test_all_19_subsystem_slots() -> None:
         "_atlas",
         "_temporal",
         "_sleep",
-        "_wellnessai",
         "_predictive",
         "_voiceai",
         "_spaceweather",
@@ -878,7 +867,6 @@ def test_configure_sets_all_subsystems() -> None:
         "atlas": MagicMock(),
         "temporal": MagicMock(),
         "sleep": MagicMock(),
-        "wellnessai": MagicMock(),
         "predictive": MagicMock(),
         "voiceai": MagicMock(),
         "spaceweather": MagicMock(),
@@ -1080,19 +1068,15 @@ def test_finalize_subsystems_falsy_returns_omit_insights() -> None:
     orch = SessionOrchestrator()
     sleep = MagicMock()
     sleep.circadian_recommend = MagicMock(return_value=None)
-    wellness = MagicMock()
-    wellness.assess_risk = MagicMock(return_value=None)
     predictive = MagicMock()
     predictive.forecast_outcome = MagicMock(return_value=None)
     summary = _run_full_session(
         orch,
         sleep=sleep,
-        wellnessai=wellness,
         predictive=predictive,
     )
     insights = summary["insights"]
     assert "circadian_recommendation" not in insights
-    assert "wellness_risk" not in insights
     assert "predicted_next_evs" not in insights
 
 
@@ -1101,14 +1085,11 @@ def test_finalize_subsystems_exceptions_suppressed() -> None:
     orch = SessionOrchestrator()
     sleep = MagicMock()
     sleep.circadian_recommend = MagicMock(side_effect=RuntimeError("boom"))
-    wellness = MagicMock()
-    wellness.assess_risk = MagicMock(side_effect=RuntimeError("boom"))
     predictive = MagicMock()
     predictive.forecast_outcome = MagicMock(side_effect=RuntimeError("boom"))
     summary = _run_full_session(
         orch,
         sleep=sleep,
-        wellnessai=wellness,
         predictive=predictive,
         spaceweather=_measured_spaceweather(None),
     )

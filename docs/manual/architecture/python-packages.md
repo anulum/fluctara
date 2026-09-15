@@ -116,7 +116,7 @@ Typed objects retain exact versions and distinguish present, missing and withdra
 | `protocolgen`        | Dynamic protocol generation/synthesis engine                                                                   |
 | `sleep`              | Sleep stage analysis, sleep protocols                                                                          |
 | `therapy`            | Scripted sessions in 6 frameworks (CBT, ACT, DBT, MI, MBCT, SF), exercises, profiles, mood entries             |
-| `wellness`           | Questionnaire catalogue and scoring, verified crisis contacts, self-harm and distortion cue rules              |
+| `wellness`           | Questionnaires, crisis contacts, self-harm and distortion cues, self-rating trends, fixed-weight rule statements |
 | `fnirs`              | fNIRS (near-infrared spectroscopy) signal processing                                                           |
 
 ## Intelligence & Analytics
@@ -129,7 +129,7 @@ Typed objects retain exact versions and distinguish present, missing and withdra
 | `predictive`      | Predictive models, health forecasting                           |
 | `personalization` | User resonance profile builder, SCIP (personalisation protocol) |
 | `reporting`       | Report generation and export (JSON, CSV, PDF)                   |
-| `wellnessai`      | Wellness recommendations engine                                 |
+| `wellnessai`      | Recorded wellness values, direction-aware trends, fixed-weight scores, suggestions |
 
 ## Devices & Hardware
 

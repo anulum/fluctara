@@ -71,7 +71,6 @@ class SessionOrchestrator:
         self._atlas = None
         self._temporal = None
         self._sleep = None
-        self._wellnessai = None
         self._predictive = None
         self._voiceai = None
         self._spaceweather = None
@@ -105,7 +104,6 @@ class SessionOrchestrator:
                 "atlas",
                 "temporal",
                 "sleep",
-                "wellnessai",
                 "predictive",
                 "voiceai",
                 "spaceweather",
@@ -453,15 +451,6 @@ class SessionOrchestrator:
             except Exception:
                 pass
 
-        # WellnessAI: risk assessment post-session
-        if self._wellnessai is not None:
-            try:
-                risk = self._wellnessai.assess_risk("default")
-                if risk:
-                    insights["wellness_risk"] = risk
-            except Exception:
-                pass
-
         # Predictive: forecast next session outcome
         if self._predictive is not None:
             try:
@@ -494,7 +483,7 @@ class SessionOrchestrator:
                 outcomes = self._outcome_tracker.list_recent(5)
                 recs = self._recommender.recommend(outcomes)
                 # Merge — reassigning here dropped the evs_trend / chakra / lazarus
-                # / circadian / wellness / spaceweather insights built above.
+                # / circadian / spaceweather insights built above.
                 insights.update(self._recommender.session_insights(outcome))
 
         self._state = SessionState.COMPLETE

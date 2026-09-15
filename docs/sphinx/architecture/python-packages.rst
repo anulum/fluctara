@@ -271,8 +271,8 @@ Clinical & Protocols
      - Scripted sessions in 6 frameworks (CBT, ACT, DBT, MI, MBCT, SF),
        exercises, profiles, mood entries
    * - ``wellness``
-     - Questionnaire catalogue and scoring, verified crisis contacts,
-       self-harm and distortion cue rules
+     - Questionnaires, crisis contacts, self-harm and distortion cues,
+       self-rating trends, fixed-weight rule statements
    * - ``fnirs``
      - fNIRS (near-infrared spectroscopy) signal processing
 
@@ -298,7 +298,8 @@ Intelligence & Analytics
    * - ``reporting``
      - Report generation and export (JSON, CSV, PDF)
    * - ``wellnessai``
-     - Wellness recommendations engine
+     - Recorded wellness values, direction-aware trends, fixed-weight scores,
+       suggestions
 
 Devices & Hardware
 -------------------

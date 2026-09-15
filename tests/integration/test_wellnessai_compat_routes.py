@@ -13,6 +13,8 @@ refused with 403 (see ``TestAccountBinding``).
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -162,8 +164,8 @@ class TestPredictions:
         )
         assert len(r.json()["predictions"]) == 4
 
-    def test_predict_unknown_type_fallback(self, client: TestClient) -> None:
-        """An unknown type predicts the neutral 5."""
+    def test_predict_unknown_type_is_400(self, client: TestClient) -> None:
+        """An unknown prediction type is refused instead of inventing a neutral 5."""
         r = client.post(
             "/api/v3/wellness-ai/predict",
             json={
@@ -172,10 +174,21 @@ class TestPredictions:
                 "features": {},
             },
         )
-        assert r.json()["predictions"][0]["value"] == 5.0
+        assert r.status_code == 400
+        assert "quantum_vibe" in r.json()["detail"]
 
-    def test_trajectory(self, client: TestClient) -> None:
-        """A trajectory has one entry per day from day 1."""
+    def test_predictions_state_their_method_without_confidence(self, client: TestClient) -> None:
+        """A score names its fixed-weight method and basis and claims no confidence."""
+        body = client.post(
+            "/api/v3/wellness-ai/predict",
+            json={"user_id": USER, "prediction_types": ["mood"], "features": {"exercise": 3.0}},
+        ).json()["predictions"][0]
+        assert body["method"] == "fixed_weight_rule"
+        assert "Not fitted to any data" in body["basis"]
+        assert "confidence" not in body
+
+    def test_trajectory_needs_recorded_history(self, client: TestClient) -> None:
+        """Without recorded ratings spanning a day there is no trajectory, and no invented one."""
         r = client.post(
             "/api/v3/wellness-ai/predict/trajectory",
             json={
@@ -186,8 +199,35 @@ class TestPredictions:
             },
         )
         body = r.json()
-        assert len(body["trajectory"]) == 7
-        assert body["trajectory"][0]["day"] == 1
+        assert body["trajectory"] == []
+        assert body["samples_used"] == 0
+        assert "your own recorded ratings" in body["basis"]
+
+    def test_trajectory_extrapolates_recorded_ratings(self, client: TestClient) -> None:
+        """Ratings over several days are extrapolated day by day and clamped to 0-10."""
+        wai_module._user_data[USER] = [
+            {"metric": "mood", "value": value, "timestamp": f"2026-09-0{day}T08:00:00+00:00"}
+            for day, value in ((1, 5.0), (2, 7.0), (3, 9.0))
+        ]
+        body = client.post(
+            "/api/v3/wellness-ai/predict/trajectory",
+            json={"user_id": USER, "prediction_type": "mood", "days_ahead": 3},
+        ).json()
+        assert body["trajectory"] == [
+            {"day": 1, "value": 10.0},
+            {"day": 2, "value": 10.0},
+            {"day": 3, "value": 10.0},
+        ]
+        assert body["samples_used"] == 3
+        assert body["forecast_from"] == "2026-09-03T08:00:00+00:00"
+
+    def test_trajectory_unknown_type_is_400(self, client: TestClient) -> None:
+        """A type outside the catalogue is refused."""
+        r = client.post(
+            "/api/v3/wellness-ai/predict/trajectory",
+            json={"user_id": USER, "prediction_type": "luck"},
+        )
+        assert r.status_code == 400
 
     def test_prediction_types(self, client: TestClient) -> None:
         """The prediction types are listed."""
@@ -245,25 +285,35 @@ class TestRisk:
         assert r.status_code == 400
 
     def test_risk_types(self, client: TestClient) -> None:
-        """Burnout, relapse and crisis are listed."""
-        r = client.get("/api/v3/wellness-ai/risk/types")
-        ids = {rt["id"] for rt in r.json()["risk_types"]}
-        assert {"burnout", "relapse", "crisis"} == ids
+        """Burnout and relapse are scored; crisis risk is listed as not scored."""
+        body = client.get("/api/v3/wellness-ai/risk/types").json()
+        assert {rt["id"] for rt in body["risk_types"]} == {"burnout", "relapse"}
+        assert body["not_scored"] == ["crisis"]
+        assert body["method"] == "fixed_weight_rule"
+
+    @pytest.mark.parametrize("path", ["/risk/assess", "/risk/monitor"])
+    def test_crisis_risk_is_refused_with_crisis_contacts(
+        self, client: TestClient, path: str
+    ) -> None:
+        """Crisis risk is never scored; the refusal carries crisis contacts."""
+        payload = {"user_id": USER, "indicators": {"distress_level": 9.0}}
+        payload |= {"risk_type": "crisis"} if path == "/risk/assess" else {"risk_types": ["crisis"]}
+        r = client.post(f"/api/v3/wellness-ai{path}", json=payload)
+        assert r.status_code == 400
+        detail = r.json()["detail"]
+        assert detail["error"] == "crisis_risk_not_scored"
+        assert detail["crisis_support"]["directory"]["url"] == "https://findahelpline.com/"
 
     def test_monitor_multiple_risks(self, client: TestClient) -> None:
-        """A critical assessment makes the overall level critical and needs attention."""
+        """A critical assessment makes the overall level critical, stated as a fixed rule."""
         r = client.post(
             "/api/v3/wellness-ai/risk/monitor",
             json={
                 "user_id": USER,
-                "risk_types": ["burnout", "relapse", "crisis"],
+                "risk_types": ["burnout", "relapse"],
                 "indicators": {
                     "work_hours": 10.0,
                     "stress_level": 9.0,
-                    "distress_level": 9.0,
-                    "hopelessness": 9.0,
-                    "social_support": 1.0,
-                    "coping_ability": 1.0,
                     "trigger_exposure": 9.0,
                     "coping_skills_used": 1.0,
                     "support_system": 1.0,
@@ -274,6 +324,8 @@ class TestRisk:
         body = r.json()
         assert body["overall_risk_level"] == "critical"
         assert body["requires_attention"] is True
+        assert "not a clinical assessment" in body["basis"]
+        assert all(a["method"] == "fixed_weight_rule" for a in body["assessments"])
 
     def test_monitor_low_risk(self, client: TestClient) -> None:
         """Mild indicators keep the overall level low."""
@@ -427,6 +479,72 @@ class TestTrendsAndPatterns:
         )
         assert r.json()["trends"]["mood"]["direction"] == "stable"
 
+    def test_rising_stress_is_declining(self, client: TestClient) -> None:
+        """Rising stress or anxiety is worded declining; an unknown metric rises."""
+        for val in (2.0, 3.0, 5.0, 7.0, 8.0, 9.0):
+            for metric in ("stress", "anxiety", "productivity"):
+                client.post(
+                    "/api/v3/wellness-ai/data/record",
+                    json={"user_id": USER, "metric": metric, "value": val},
+                )
+        trends = client.post(
+            "/api/v3/wellness-ai/trends",
+            json={"user_id": USER, "metrics": ["stress", "anxiety", "productivity", "unlisted"]},
+        ).json()["trends"]
+        assert trends["stress"]["direction"] == "declining"
+        assert trends["stress"]["metric_direction"] == "lower_is_better"
+        assert trends["anxiety"]["direction"] == "declining"
+        assert trends["productivity"]["direction"] == "improving"
+        assert trends["unlisted"] == {
+            "direction": "insufficient_data",
+            "metric_direction": "neutral",
+            "change_pct": None,
+            "sample_count": 0,
+            "mean": None,
+        }
+
+    def test_trends_use_only_the_window(self, client: TestClient) -> None:
+        """Values older than the window are left out."""
+        wai_module._user_data[USER] = [
+            {"metric": "mood", "value": 1.0, "timestamp": "2020-01-01T00:00:00+00:00"},
+            {"metric": "mood", "value": 9.0, "timestamp": "2020-01-02T00:00:00+00:00"},
+        ]
+        trends = client.post(
+            "/api/v3/wellness-ai/trends",
+            json={"user_id": USER, "metrics": ["mood"], "window_days": 7},
+        ).json()["trends"]
+        assert trends["mood"]["sample_count"] == 0
+
+    def test_model_info_claims_no_learning(self, client: TestClient) -> None:
+        """Model info says the weights are fixed."""
+        body = client.get("/api/v3/wellness-ai/model/info").json()
+        assert body["update_frequency"] == "Fixed weights; nothing is learned or updated"
+        assert "crisis" not in body["supported_risks"]
+        types = client.get("/api/v3/wellness-ai/predict/types").json()
+        assert all("Not fitted" in t["description"] for t in types["prediction_types"])
+
+    @pytest.mark.parametrize(
+        ("path", "payload"),
+        [
+            ("/data/record", {"metric": "mood", "value": 5, "source": "s" * 65}),
+            ("/predict", {"prediction_types": ["mood"] * 17, "features": {}}),
+            ("/predict", {"prediction_types": ["mood"], "features": {"f": float("inf")}}),
+            ("/trends", {"metrics": ["mood"] * 17}),
+            ("/recommendations", {"current_state": {}, "goals": ["g"] * 17}),
+        ],
+    )
+    def test_request_bounds(
+        self, client: TestClient, path: str, payload: dict[str, object]
+    ) -> None:
+        """Over-long text, oversized lists and non-finite numbers are refused."""
+        body = json.dumps({"user_id": USER, **payload}, allow_nan=True)
+        r = client.post(
+            f"/api/v3/wellness-ai{path}",
+            content=body,
+            headers={"content-type": "application/json"},
+        )
+        assert r.status_code == 422
+
     def test_patterns_empty(self, client: TestClient) -> None:
         """No values give no patterns."""
         r = client.get(f"/api/v3/wellness-ai/patterns/{USER}/mood")
@@ -508,13 +626,15 @@ class TestInsights:
         )
         assert any("energy" in ins.lower() for ins in r.json()["insights"])
 
-    def test_daily_insights_balanced(self, client: TestClient) -> None:
-        """No flags yield the balanced insight."""
+    def test_daily_insights_without_threshold(self, client: TestClient) -> None:
+        """No crossed threshold says so instead of calling everything balanced."""
         r = client.post(
             "/api/v3/wellness-ai/insights/daily",
             json={"user_id": USER, "features": {}},
         )
-        assert any("balanced" in ins.lower() for ins in r.json()["insights"])
+        assert r.json()["insights"] == [
+            "None of the values you rated crossed a suggestion threshold."
+        ]
 
     def test_insights_summary_empty(self, client: TestClient) -> None:
         """Without data the summary has no data."""

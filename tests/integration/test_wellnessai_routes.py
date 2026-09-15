@@ -44,6 +44,7 @@ _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit
 
 
 def _override_get_db() -> Iterator[Any]:
+    """Yield a session on the module's in-memory database."""
     db = _TestSession()
     try:
         yield db
@@ -57,23 +58,29 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Return an unauthenticated client on the module database."""
     return TestClient(_app)
 
 
 @pytest.fixture(autouse=True)
 def _reset_engine() -> Iterator[None]:
     # Fresh wellness store per test so per-user data does not leak.
+    """Recreate the schema so per-account data does not leak between tests."""
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
 
 
 def _auth(uid: str) -> dict[str, str]:
+    """Return the Authorization header of ``uid``."""
     return {"Authorization": f"Bearer {create_token(uid, _AUTH_SECRET)}"}
 
 
 class TestDataIngestion:
+    """Recording values and reading history."""
+
     def test_record_single_point(self, client: TestClient) -> None:
+        """One value is recorded and returned."""
         r = client.post(
             "/api/v1/wellnessai/data/record",
             json={"metric": "mood", "value": 7.0},
@@ -86,6 +93,7 @@ class TestDataIngestion:
         assert body["source"] == "manual"
 
     def test_batch_reports_added_and_total(self, client: TestClient) -> None:
+        """A batch reports how many values were added and the total."""
         r = client.post(
             "/api/v1/wellnessai/data/batch",
             json={
@@ -100,6 +108,7 @@ class TestDataIngestion:
         assert r.json() == {"added": 2, "total": 2}
 
     def test_history_round_trips_and_filters_by_metric(self, client: TestClient) -> None:
+        """History returns recorded values and filters by metric."""
         client.post(
             "/api/v1/wellnessai/data/batch",
             json={
@@ -120,7 +129,10 @@ class TestDataIngestion:
 
 
 class TestPredictions:
+    """Fixed-weight scores and trajectories."""
+
     def test_default_types_yield_three_predictions(self, client: TestClient) -> None:
+        """The default request scores three types."""
         r = client.post("/api/v1/wellnessai/predict", json={}, headers=_auth("alice"))
         assert r.status_code == 200
         preds = r.json()["predictions"]
@@ -129,6 +141,7 @@ class TestPredictions:
             assert 0.0 <= p["predicted_value"] <= 10.0
 
     def test_features_shift_the_point_estimate(self, client: TestClient) -> None:
+        """Supplied features move the score."""
         r = client.post(
             "/api/v1/wellnessai/predict",
             json={"types": ["mood"], "features": {"sleep_quality": 8.0}},
@@ -139,17 +152,31 @@ class TestPredictions:
         # baseline 5.0 + mood.sleep_quality weight 0.25 * (8 - 5) = 5.75
         assert pred["predicted_value"] == 5.75
 
-    def test_trajectory_spans_requested_days(self, client: TestClient) -> None:
+    def test_trajectory_extrapolates_recorded_history(self, client: TestClient) -> None:
+        """Recorded values are extrapolated per day; a type without history is listed."""
+        client.post(
+            "/api/v1/wellnessai/data/batch",
+            json={
+                "data_points": [
+                    {"metric": "mood", "value": v, "timestamp": f"2025-03-0{d}T09:00:00Z"}
+                    for d, v in ((1, 3.0), (2, 4.0), (3, 5.0))
+                ]
+            },
+            headers=_auth("alice"),
+        )
         r = client.post(
             "/api/v1/wellnessai/predict/trajectory",
-            json={"types": ["mood"], "days_ahead": 3},
+            json={"types": ["mood", "focus"], "days_ahead": 3},
             headers=_auth("alice"),
         )
         assert r.status_code == 200
-        trajectory = r.json()["trajectory"]
-        assert [step["day"] for step in trajectory] == [1, 2, 3]
+        body = r.json()
+        assert [step["day"] for step in body["trajectory"]] == [1, 2, 3]
+        assert [step["predictions"]["mood"] for step in body["trajectory"]] == [6.0, 7.0, 8.0]
+        assert body["insufficient_history"] == ["focus"]
 
     def test_prediction_type_catalogue(self, client: TestClient) -> None:
+        """Every score type is listed."""
         r = client.get("/api/v1/wellnessai/predict/types", headers=_auth("alice"))
         assert r.status_code == 200
         assert set(r.json()["types"]) == {
@@ -165,7 +192,10 @@ class TestPredictions:
 
 
 class TestRisk:
+    """Fixed-weight risk scores and the crisis refusal."""
+
     def test_assess_known_risk(self, client: TestClient) -> None:
+        """A known risk type is scored."""
         r = client.post(
             "/api/v1/wellnessai/risk/assess",
             json={"risk_type": "burnout", "indicators": {"work_hours": 9.0, "stress_level": 8.0}},
@@ -178,6 +208,7 @@ class TestRisk:
         assert 0.0 <= body["risk_score"] <= 1.0
 
     def test_unknown_risk_type_is_400(self, client: TestClient) -> None:
+        """An unknown risk type is 400."""
         r = client.post(
             "/api/v1/wellnessai/risk/assess",
             json={"risk_type": "made_up", "indicators": {}},
@@ -186,11 +217,25 @@ class TestRisk:
         assert r.status_code == 400
 
     def test_risk_type_catalogue(self, client: TestClient) -> None:
+        """Burnout and relapse are scored; crisis risk is listed as not scored."""
         r = client.get("/api/v1/wellnessai/risk/types", headers=_auth("alice"))
         assert r.status_code == 200
-        assert set(r.json()["types"]) == {"burnout", "relapse", "crisis"}
+        assert set(r.json()["types"]) == {"burnout", "relapse"}
+        assert r.json()["not_scored"] == ["crisis"]
 
-    def test_monitor_assesses_every_known_risk(self, client: TestClient) -> None:
+    def test_crisis_risk_is_refused_with_contacts(self, client: TestClient) -> None:
+        """Crisis risk is refused with 400 and crisis contacts."""
+        r = client.post(
+            "/api/v1/wellnessai/risk/assess",
+            json={"risk_type": "crisis", "indicators": {"distress_level": 9.0}},
+            headers=_auth("alice"),
+        )
+        assert r.status_code == 400
+        assert r.json()["detail"]["error"] == "crisis_risk_not_scored"
+        assert r.json()["detail"]["crisis_support"]["helplines"]
+
+    def test_monitor_assesses_every_scored_risk(self, client: TestClient) -> None:
+        """The monitor returns burnout and relapse, each stating its method."""
         r = client.post(
             "/api/v1/wellnessai/risk/monitor",
             json={"indicators": {"stress_level": 7.0, "distress_level": 6.0}},
@@ -198,11 +243,15 @@ class TestRisk:
         )
         assert r.status_code == 200
         assessments = r.json()["assessments"]
-        assert {a["risk_type"] for a in assessments} == {"burnout", "relapse", "crisis"}
+        assert {a["risk_type"] for a in assessments} == {"burnout", "relapse"}
+        assert all(a["method"] == "fixed_weight_rule" for a in assessments)
 
 
 class TestRecommendations:
+    """Recommendations and their catalogues."""
+
     def test_recommendations_returned_for_matching_goals(self, client: TestClient) -> None:
+        """Recommendations match the requested goals."""
         r = client.post(
             "/api/v1/wellnessai/recommendations",
             json={"goals": ["stress", "sleep"]},
@@ -215,6 +264,7 @@ class TestRecommendations:
         assert priorities == sorted(priorities, reverse=True)
 
     def test_available_time_filters_long_interventions(self, client: TestClient) -> None:
+        """Only the zero-duration sleep routine survives a 0-minute budget."""
         r = client.post(
             "/api/v1/wellnessai/recommendations",
             json={"goals": ["sleep"], "available_time": 0},
@@ -222,15 +272,16 @@ class TestRecommendations:
         )
         assert r.status_code == 200
         recs = r.json()["recommendations"]
-        # Only the zero-duration sleep-hygiene protocol survives a 0-minute budget.
-        assert [rec["title"] for rec in recs] == ["Sleep Hygiene Protocol"]
+        assert [rec["title"] for rec in recs] == ["Sleep Routine"]
 
     def test_goal_catalogue(self, client: TestClient) -> None:
+        """Every goal is listed."""
         r = client.get("/api/v1/wellnessai/recommendations/goals", headers=_auth("alice"))
         assert r.status_code == 200
         assert "burnout" in r.json()["goals"]
 
     def test_intervention_library(self, client: TestClient) -> None:
+        """The intervention library is listed."""
         r = client.get("/api/v1/wellnessai/recommendations/interventions", headers=_auth("alice"))
         assert r.status_code == 200
         ids = {item["id"] for item in r.json()["interventions"]}
@@ -238,7 +289,10 @@ class TestRecommendations:
 
 
 class TestTrendsAndPatterns:
+    """Trends and weekday patterns."""
+
     def test_trends_over_recorded_metric(self, client: TestClient) -> None:
+        """A trend is reported for a recorded metric."""
         client.post(
             "/api/v1/wellnessai/data/batch",
             json={
@@ -260,6 +314,7 @@ class TestTrendsAndPatterns:
         assert "direction" in trend
 
     def test_patterns_for_sparse_metric(self, client: TestClient) -> None:
+        """Too few values give no weekly pattern."""
         client.post(
             "/api/v1/wellnessai/data/record",
             json={"metric": "mood", "value": 6.0},
@@ -274,7 +329,10 @@ class TestTrendsAndPatterns:
 
 
 class TestInsightsAndDashboard:
+    """Insights and the dashboard."""
+
     def test_daily_insights_flag_elevated_stress(self, client: TestClient) -> None:
+        """A high stress rating triggers its suggestion."""
         r = client.post(
             "/api/v1/wellnessai/insights/daily",
             json={"features": {"stress_level": 8.0}},
@@ -285,6 +343,7 @@ class TestInsightsAndDashboard:
         assert any("mindfulness" in text for text in insights)
 
     def test_insights_summary_reflects_recorded_data(self, client: TestClient) -> None:
+        """The summary uses the latest recorded values."""
         client.post(
             "/api/v1/wellnessai/data/batch",
             json={
@@ -302,15 +361,38 @@ class TestInsightsAndDashboard:
         assert body["data_points"] == 2
 
     def test_insights_summary_for_a_user_without_data(self, client: TestClient) -> None:
+        """An account without data gets the no-threshold message."""
         r = client.get("/api/v1/wellnessai/insights/summary", headers=_auth("empty-user"))
         assert r.status_code == 200
         body = r.json()
         assert body["data_points"] == 0
-        assert body["insights"] == [
-            "All wellness indicators are within normal range. Keep up your current routine."
-        ]
+        assert body["insights"] == ["None of the values you rated crossed a suggestion threshold."]
+
+    @pytest.mark.parametrize(
+        ("path", "payload"),
+        [
+            ("/data/record", {"metric": "m" * 65, "value": 1.0}),
+            ("/data/record", {"metric": "mood", "value": 2_000_000.0}),
+            ("/data/batch", {"data_points": [{"metric": "mood", "value": 1, "timestamp": "soon"}]}),
+            ("/predict", {"types": ["mood"] * 17}),
+            ("/predict/trajectory", {"types": ["mood"], "days_ahead": 31}),
+            ("/recommendations", {"goals": ["sleep"], "available_time": -1}),
+        ],
+    )
+    def test_request_bounds(self, client: TestClient, path: str, payload: dict[str, Any]) -> None:
+        """Over-long ids, out-of-range values, unparsable times and oversized lists are 422."""
+        r = client.post(f"/api/v1/wellnessai{path}", json=payload, headers=_auth("alice"))
+        assert r.status_code == 422
+
+    def test_unknown_prediction_type_is_400(self, client: TestClient) -> None:
+        """An unknown prediction type is refused."""
+        r = client.post(
+            "/api/v1/wellnessai/predict", json={"types": ["luck"]}, headers=_auth("alice")
+        )
+        assert r.status_code == 400
 
     def test_dashboard_reflects_recorded_data(self, client: TestClient) -> None:
+        """The dashboard lists recorded metrics and latest values."""
         client.post(
             "/api/v1/wellnessai/data/batch",
             json={
@@ -329,6 +411,7 @@ class TestInsightsAndDashboard:
         assert set(body["tracked_metrics"]) == {"mood", "stress"}
 
     def test_dashboard_for_a_user_without_data(self, client: TestClient) -> None:
+        """An account without data has an empty dashboard."""
         r = client.get("/api/v1/wellnessai/dashboard", headers=_auth("nobody"))
         assert r.status_code == 200
         body = r.json()
@@ -340,6 +423,7 @@ class TestUserPathCompatReads:
     """The ``/{path_user_id}/`` variants ignore the path id and read the token subject."""
 
     def test_dashboard_for_user_returns_the_token_subject(self, client: TestClient) -> None:
+        """The path account is ignored for the dashboard."""
         client.post(
             "/api/v1/wellnessai/data/record",
             json={"metric": "mood", "value": 5.0},
@@ -351,6 +435,7 @@ class TestUserPathCompatReads:
         assert r.json()["total_data_points"] == 1
 
     def test_history_for_user_returns_the_token_subject(self, client: TestClient) -> None:
+        """The path account is ignored for history."""
         client.post(
             "/api/v1/wellnessai/data/record",
             json={"metric": "stress", "value": 4.0},
@@ -361,6 +446,7 @@ class TestUserPathCompatReads:
         assert len(r.json()["history"]) == 1
 
     def test_insights_summary_for_user_returns_the_token_subject(self, client: TestClient) -> None:
+        """The path account is ignored for the insight summary."""
         client.post(
             "/api/v1/wellnessai/data/record",
             json={"metric": "stress_level", "value": 8.0},
@@ -373,6 +459,7 @@ class TestUserPathCompatReads:
         assert body["data_points"] == 1
 
     def test_patterns_for_user_returns_the_token_subject(self, client: TestClient) -> None:
+        """The path account is ignored for patterns."""
         client.post(
             "/api/v1/wellnessai/data/record",
             json={"metric": "mood", "value": 6.0},
@@ -384,7 +471,10 @@ class TestUserPathCompatReads:
 
 
 class TestModelInfo:
+    """Model descriptor."""
+
     def test_model_info_descriptor(self, client: TestClient) -> None:
+        """The descriptor lists types, features and levels."""
         r = client.get("/api/v1/wellnessai/model/info", headers=_auth("alice"))
         assert r.status_code == 200
         body = r.json()
@@ -394,7 +484,10 @@ class TestModelInfo:
 
 
 class TestUnauthenticated:
+    """Authentication."""
+
     def test_routes_require_a_token(self, client: TestClient) -> None:
+        """Every route needs a token."""
         assert client.get("/api/v1/wellnessai/dashboard").status_code == 401
         assert (
             client.post(
