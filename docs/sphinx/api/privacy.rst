@@ -176,9 +176,11 @@ queued or failed message still carries live verification, reset and unsubscribe
 links; its subject, template, status and body hash are exported). Network values
 recorded about the subject are exported: the IP address stored with consent
 evidence and audit entries, the IP address and user agent columns of mail
-consents, and request fingerprints. The application
-component also exports the subject's audit entries, the same records ``/audit``
-returns; erasure retains them.
+consents, and request fingerprints. Because these names are withheld wherever
+they occur, a ``url``, ``text_body`` or ``html_body`` key that the subject stored
+in their own data (for example in a generic record) is also left out of the
+export. The application component also exports the subject's audit entries, the
+same records ``/audit`` returns; erasure retains them.
 
 Erasure removes no billing row. When the account has any, the component is
 ``retained`` with ``billing.owner_decision_required`` until the owner sets
