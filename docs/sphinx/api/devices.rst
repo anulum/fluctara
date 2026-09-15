@@ -309,7 +309,8 @@ partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
        can read that user's data.
    * - ``/api/v2/emotibit``
      - A simulated EmotiBit only (``POST /connect/simulated``); snapshots and
-       signal views are generated.
+       signal views are generated, and ``GET /discover`` lists it with
+       ``ip_address: null``.
      - ---
    * - ``/api/v2/dexcom``
      - ``GET /status`` reports ``connected: false`` with the requirement;

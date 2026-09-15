@@ -983,11 +983,15 @@ class WearablesCompatibilityService:
         }
 
     async def emotibit_discover(self) -> dict[str, Any]:
-        """List the single simulated EmotiBit that can be connected."""
+        """List the single simulated EmotiBit that can be connected.
+
+        A simulated device has no network address, so ``ip_address`` is ``None`` rather than an
+        invented private address.
+        """
         devices = [
             {
                 "device_id": "emotibit_sim_001",
-                "ip_address": "192.168.1.44",
+                "ip_address": None,
                 "display_name": "EmotiBit Simulated",
                 "simulated": True,
             }

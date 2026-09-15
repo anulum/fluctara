@@ -32,6 +32,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cohorts and `GET /api/v1/predictive/population` require the operator role; cohort names hold at
   most 128 characters, descriptions 2 000 and criteria 64 keys.
 
+### Fixed — Simulated EmotiBit has no invented address (2026-09-15)
+
+- `GET /api/v2/emotibit/discover` listed the simulated EmotiBit with the private address
+  `192.168.1.44`, an identifier no device has; `ip_address` is now `null`.
+
 ### Fixed — CGM profile hours and report window (2026-09-15)
 
 - `GET /api/v2/cgm/agp` grouped readings by UTC hour, so for a person in Central European time

@@ -432,6 +432,7 @@ def test_emotibit_and_dexcom_routes_expose_live_and_historical_views(client: Tes
     assert discovered.status_code == 200
     assert discovered.json()["count"] >= 1
     assert all(device["simulated"] is True for device in discovered.json()["devices"])
+    assert all(device["ip_address"] is None for device in discovered.json()["devices"])
 
     streaming = client.post("/api/v2/emotibit/stream/start")
     assert streaming.status_code == 200
