@@ -253,6 +253,75 @@ Request Models
      "config": {"sample_rate_hz": 130}
    }
 
+``/api/v2`` — Wearable compatibility routes
+---------------------------------------------
+
+**Module:** ``src/fluctara/api/v1/wearablescompat.py``
+**Service:** ``src/fluctara/devices/wearables_compat.py``
+
+These routes keep the request shapes of the standalone wearable bridge. Every
+route needs an authenticated account except ``GET /api/v2/terra/providers``
+and the signed ``POST /api/v2/terra/webhook``. No vendor account is reached
+from them: the server holds no provider OAuth client, token exchange or
+partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Prefix
+     - What works
+     - What is refused
+   * - ``/api/v2/apple-watch``
+     - Watches and HealthKit samples reported by a companion app; sessions and
+       summaries computed from those samples. ``POST /connect-simulated`` adds
+       a watch marked ``simulated: true``.
+     - ---
+   * - ``/api/v2/wearables`` (Garmin, WHOOP)
+     - ``POST /connect-simulated``; stress, recovery, sleep, activity, strain
+       and readiness then return generated values, each entry and summary
+       marked ``simulated: true``.
+     - ``GET /auth-url`` and ``POST /auth/callback`` answer 501; no token is
+       created. An unknown provider is 400.
+   * - ``/api/v2/huawei``
+     - ``POST /connect-simulated``; the data routes then return generated
+       values marked ``simulated: true``.
+     - ``GET /auth-url`` and ``POST /auth/callback`` answer 501.
+   * - ``/api/v2/terra``
+     - ``POST /connect/simulated`` creates a simulated Terra user owned by the
+       caller; its data routes return generated values marked
+       ``simulated: true``. Signed webhooks are verified and retained;
+       an ``auth`` event adds or replaces the Terra user, ``deauth`` and
+       ``access_revoked`` remove it, and other events only record their time. ``GET /status`` reports ``simulated_only``.
+     - ``POST /connect/widget`` answers 501 and returns no widget URL. Data
+       routes for a user added by a real webhook answer 501, because nothing
+       can read that user's data.
+   * - ``/api/v2/emotibit``
+     - A simulated EmotiBit only (``POST /connect/simulated``); snapshots and
+       signal views are generated.
+     - ---
+   * - ``/api/v2/dexcom``
+     - ``GET /status`` reports ``connected: false`` with the requirement;
+       ``POST /disconnect`` succeeds and changes nothing.
+     - ``POST /connect``, ``GET /current``, ``GET /readings`` and both polling
+       routes answer 501. The connect route reads no body, so a Dexcom user
+       name or password is never accepted, logged or stored.
+
+A refusal has status 501 and this body; it names no credential or user value:
+
+.. code-block:: json
+
+   {
+     "detail": "Provider sign-in is not integrated for garmin. Needs Garmin Health API partner approval for the operator.",
+     "provider": "garmin",
+     "integration": "not_integrated",
+     "requirement": "Needs Garmin Health API partner approval for the operator."
+   }
+
+Without a connection, Garmin stress and WHOOP strain, the Huawei data routes
+and the EmotiBit views answer 400, while recovery, sleep and activity return
+an empty list. Sessions, Terra users and EmotiBit devices of another account
+answer exactly like missing ones.
+
 WebSocket ``/ws/devices``
 --------------------------
 
@@ -328,6 +397,12 @@ Source Files
      - ``src/fluctara/api/v1/devices.py``
    * - Hardware v2 REST routes
      - ``src/fluctara/api/v1/hardwarev2.py``
+   * - Wearable compatibility routes
+     - ``src/fluctara/api/v1/wearablescompat.py``
+   * - Wearable compatibility service
+     - ``src/fluctara/devices/wearables_compat.py``
+   * - Provider refusal (HTTP 501)
+     - ``src/fluctara/devices/provider_integration.py``
    * - Device WebSocket
      - ``src/fluctara/ws/devices.py``
    * - Device orchestrator

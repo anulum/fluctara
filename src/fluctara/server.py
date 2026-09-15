@@ -251,6 +251,18 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_exception_handler(RequestValidationError, purchase_validation_error)
     app.add_exception_handler(StarletteHTTPException, purchase_http_error)
 
+    from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
+
+    async def provider_integration_unavailable(request: Request, exc: Exception) -> Response:
+        """Answer a refused provider operation with 501 and what it would need."""
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            status_code=501, content=cast(ProviderIntegrationUnavailable, exc).payload()
+        )
+
+    app.add_exception_handler(ProviderIntegrationUnavailable, provider_integration_unavailable)
+
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
     # Falls back to the Bearer secret when a dedicated one is not configured.
     app.state.stream_secret = cfg.stream_token_secret or auth_secret

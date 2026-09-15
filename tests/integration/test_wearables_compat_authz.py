@@ -30,8 +30,6 @@ owner's own access is unaffected.
 
 from __future__ import annotations
 
-from urllib.parse import parse_qs, urlparse
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -48,17 +46,20 @@ def _as(user_id: str) -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_service() -> None:
+    """Give each test a fresh compatibility service."""
     # The compat service is a process-global singleton; start each test clean.
     wearables_module._service = None
 
 
 @pytest.fixture
 def owner() -> TestClient:
+    """Return a client authenticated as the owning account."""
     return _as("owner_alice")
 
 
 @pytest.fixture
 def attacker() -> TestClient:
+    """Return a client authenticated as a different account."""
     return _as("intruder_bob")
 
 
@@ -82,17 +83,20 @@ class TestStatusRoutesRequireIdentity:
 
     @pytest.fixture
     def anon(self) -> TestClient:
+        """Return a client with no authentication."""
         # An explicitly token-less client — the shared ``client`` fixture injects a
         # bearer token, so it would never exercise the missing-identity path.
         return TestClient(create_app())
 
     @pytest.mark.parametrize("route", STATUS_ROUTES)
     def test_anonymous_status_is_401(self, anon: TestClient, route: str) -> None:
+        """An unauthenticated status request is refused."""
         r = anon.get(route)
         assert r.status_code == 401
 
     @pytest.mark.parametrize("route", STATUS_ROUTES)
     def test_authenticated_status_is_200(self, owner: TestClient, route: str) -> None:
+        """An authenticated status request succeeds."""
         # The gate does not disturb an authenticated caller's own read.
         assert owner.get(route).status_code == 200
 
@@ -103,48 +107,39 @@ class TestStatusRoutesRequireIdentity:
 
 
 class TestOAuthCallbackNoCredentialLeak:
-    """Completing a wearable / Huawei OAuth callback stored the tokens server-side
-    but also returned `access_token`, `refresh_token` and `expires_at` in the
-    response body. The tokens are the server's to hold and use on the caller's
-    behalf; the callback now returns only the connection outcome and non-secret
-    session metadata (scopes, expiry)."""
+    """No provider OAuth exchange is integrated, so callbacks are refused with 501.
 
-    def test_wearable_callback_does_not_leak_tokens(self, owner: TestClient) -> None:
-        auth_url = owner.get(
-            "/api/v2/wearables/auth-url",
-            params={"provider": "garmin", "redirect_uri": "https://example.com/cb"},
-        ).json()["auth_url"]
-        state = parse_qs(urlparse(auth_url).query)["state"][0]
+    A refusal must still never echo an access or refresh token, and it must not
+    leave a connection behind that data routes would treat as authenticated.
+    """
+
+    def test_wearable_callback_is_refused_without_tokens(self, owner: TestClient) -> None:
+        """A Garmin callback is refused with 501 and returns no token."""
         r = owner.post(
             "/api/v2/wearables/auth/callback",
             json={
                 "provider": "garmin",
                 "code": "abc12345",
                 "redirect_uri": "https://example.com/cb",
-                "state": state,
+                "state": "garmin:state",
             },
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["status"] == "authenticated"
-        assert "credentials" not in body
+        assert r.status_code == 501
         assert "access_token" not in r.text
         assert "refresh_token" not in r.text
-        # Non-secret session metadata is still surfaced.
-        assert "scopes" in body
+        assert (
+            owner.get("/api/v2/wearables/connection-status").json()["garmin"]["connected"] is False
+        )
 
-    def test_huawei_callback_does_not_leak_tokens(self, owner: TestClient) -> None:
+    def test_huawei_callback_is_refused_without_tokens(self, owner: TestClient) -> None:
+        """A Huawei callback is refused with 501 and returns no token."""
         r = owner.post(
             "/api/v2/huawei/auth/callback",
             json={"code": "hwcode12", "redirect_uri": "https://example.com/cb", "state": "s1"},
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["status"] == "authenticated"
-        assert "credentials" not in body
+        assert r.status_code == 501
         assert "access_token" not in r.text
         assert "refresh_token" not in r.text
-        assert "scopes" in body
 
 
 # -----------------------------------------------------------------------------
@@ -162,9 +157,12 @@ def _start_watch_session(client: TestClient) -> str:
 
 
 class TestAppleSessionOwnership:
+    """Apple Watch sessions are confined to the account that started them."""
+
     def test_attacker_cannot_read_session_state(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """Another account cannot read a session's state."""
         sid = _start_watch_session(owner)
         r = attacker.get(f"/api/v2/apple-watch/session/{sid}/state")
         assert r.status_code == 404
@@ -173,6 +171,7 @@ class TestAppleSessionOwnership:
     def test_non_owned_session_is_indistinguishable_from_missing(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """A foreign session answers exactly like a missing one."""
         sid = _start_watch_session(owner)
         foreign = attacker.get(f"/api/v2/apple-watch/session/{sid}/state")
         missing = attacker.get("/api/v2/apple-watch/session/watch_absent/state")
@@ -181,12 +180,14 @@ class TestAppleSessionOwnership:
     def test_attacker_cannot_stop_owner_session(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """Another account cannot stop a session, which keeps streaming."""
         sid = _start_watch_session(owner)
         assert attacker.post(f"/api/v2/apple-watch/session/{sid}/stop").status_code == 404
         # The owner's session is still streaming (never stopped).
         assert owner.get(f"/api/v2/apple-watch/session/{sid}/state").json()["stopped_at"] is None
 
     def test_owner_reads_and_stops_own_session(self, owner: TestClient) -> None:
+        """The owner can read and stop their own session."""
         sid = _start_watch_session(owner)
         assert owner.get(f"/api/v2/apple-watch/session/{sid}/state").status_code == 200
         assert owner.post(f"/api/v2/apple-watch/session/{sid}/stop").json()["state"] == "stopped"
@@ -205,9 +206,12 @@ def _connect_terra(client: TestClient) -> str:
 
 
 class TestTerraConnectionOwnership:
+    """Terra users are confined to the account that owns them."""
+
     def test_attacker_cannot_enumerate_foreign_connections(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """Another account's Terra users are not listed."""
         _connect_terra(owner)
         assert attacker.get("/api/v2/terra/users").json()["count"] == 0
         assert owner.get("/api/v2/terra/users").json()["count"] == 1
@@ -215,6 +219,7 @@ class TestTerraConnectionOwnership:
     def test_attacker_cannot_read_foreign_biometrics(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """Another account cannot read any Terra data type."""
         terra_id = _connect_terra(owner)
         for path in ("sleep", "daily", "activity", "body", "nutrition"):
             r = attacker.get(
@@ -232,6 +237,7 @@ class TestTerraConnectionOwnership:
     def test_foreign_terra_id_indistinguishable_from_unknown(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """A foreign Terra id answers exactly like an unknown one."""
         terra_id = _connect_terra(owner)
         foreign = attacker.get(
             "/api/v2/terra/data/sleep",
@@ -246,6 +252,7 @@ class TestTerraConnectionOwnership:
     def test_attacker_cannot_disconnect_foreign_connection(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """Another account cannot disconnect a Terra user, and the owner keeps it."""
         terra_id = _connect_terra(owner)
         assert attacker.delete(f"/api/v2/terra/users/{terra_id}").status_code == 404
         # A wholly unknown id is refused identically — no existence oracle.
@@ -260,6 +267,7 @@ class TestTerraConnectionOwnership:
         )
 
     def test_owner_reads_and_disconnects_own_connection(self, owner: TestClient) -> None:
+        """The owner can read and disconnect their own Terra user."""
         terra_id = _connect_terra(owner)
         assert (
             owner.get(
@@ -276,46 +284,26 @@ class TestTerraConnectionOwnership:
 # -----------------------------------------------------------------------------
 
 
-def _connect_dexcom(client: TestClient, username: str) -> None:
-    client.post(
-        "/api/v2/dexcom/connect",
-        json={"username": username, "password": "x", "region": "us"},
-    )
+class TestDexcomRefusesCredentials:
+    """Dexcom routes never accept credentials or return readings."""
 
-
-class TestDexcomConnectionIsolation:
-    def test_attacker_sees_no_foreign_connection(
+    def test_no_account_can_connect_or_read_dexcom_data(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
-        _connect_dexcom(owner, "alice_private@clinic.example")
-        status = attacker.get("/api/v2/dexcom/status").json()
-        assert status["connected"] is False
-        assert status["username"] is None
-        # Every read / control route is confined to the caller's own connection.
-        assert attacker.get("/api/v2/dexcom/current").status_code == 400
-        assert attacker.get("/api/v2/dexcom/readings", params={"hours": 6}).status_code == 400
-        assert attacker.post("/api/v2/dexcom/polling/start").status_code == 400
-        assert attacker.post("/api/v2/dexcom/polling/stop").status_code == 400
-
-    def test_attacker_disconnect_does_not_destroy_owner_connection(
-        self, owner: TestClient, attacker: TestClient
-    ) -> None:
-        _connect_dexcom(owner, "alice_private@clinic.example")
-        # The attacker's disconnect pops only their own (absent) connection.
+        """Every account is refused and no submitted credential is echoed or retained."""
+        for client in (owner, attacker):
+            refused = client.post(
+                "/api/v2/dexcom/connect",
+                json={"username": "alice_private@clinic.example", "password": "x", "region": "us"},
+            )
+            assert refused.status_code == 501
+            assert "alice_private" not in refused.text
+            status = client.get("/api/v2/dexcom/status").json()
+            assert status["connected"] is False
+            assert status["username"] is None
+            assert client.get("/api/v2/dexcom/current").status_code == 501
+            assert client.get("/api/v2/dexcom/readings", params={"hours": 6}).status_code == 501
         assert attacker.post("/api/v2/dexcom/disconnect").status_code == 200
-        assert owner.get("/api/v2/dexcom/current").status_code == 200
-
-    def test_owner_full_dexcom_lifecycle(self, owner: TestClient) -> None:
-        _connect_dexcom(owner, "alice_private@clinic.example")
-        assert owner.get("/api/v2/dexcom/status").json()["username"] == "al***@clinic.example"
-        assert "value_mg_dl" in owner.get("/api/v2/dexcom/current").json()
-        assert owner.get("/api/v2/dexcom/readings", params={"hours": 6}).json()["count"] > 0
-        assert (
-            owner.post("/api/v2/dexcom/polling/start", params={"interval": 300}).json()["status"]
-            == "polling"
-        )
-        assert owner.post("/api/v2/dexcom/polling/stop").json()["status"] == "stopped"
-        assert owner.post("/api/v2/dexcom/disconnect").json()["status"] == "disconnected"
 
 
 # -----------------------------------------------------------------------------
@@ -324,9 +312,12 @@ class TestDexcomConnectionIsolation:
 
 
 class TestEmotiBitDeviceIsolation:
+    """EmotiBit connections are confined to their account."""
+
     def test_attacker_cannot_read_or_stop_owner_stream(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
+        """Another account can neither read nor control the owner's stream."""
         owner.post("/api/v2/emotibit/connect/simulated")
         owner.post("/api/v2/emotibit/stream/start")
         assert attacker.get("/api/v2/emotibit/status").json()["status"] == "disconnected"
@@ -339,9 +330,11 @@ class TestEmotiBitDeviceIsolation:
         assert owner.get("/api/v2/emotibit/status").json()["streaming"] is True
 
     def test_attacker_disconnect_is_a_noop_without_a_device(self, attacker: TestClient) -> None:
+        """A disconnect without a device changes nothing."""
         assert attacker.post("/api/v2/emotibit/disconnect").json()["status"] == "disconnected"
 
     def test_owner_full_emotibit_lifecycle(self, owner: TestClient) -> None:
+        """The owner can connect, stream, read and disconnect a simulated EmotiBit."""
         assert owner.post("/api/v2/emotibit/connect/simulated").json()["simulated"] is True
         assert owner.get("/api/v2/emotibit/discover").json()["count"] >= 1
         assert owner.post("/api/v2/emotibit/stream/start").json()["status"] == "streaming"

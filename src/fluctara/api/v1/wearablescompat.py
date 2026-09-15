@@ -49,6 +49,8 @@ dexcom_router = APIRouter(prefix="/api/v2/dexcom", tags=["Dexcom Share CGM"])
 
 
 class DeviceRegistrationRequest(BaseModel):
+    """Apple Watch identity reported by a companion app."""
+
     device_id: str | None = None
     name: str = "Apple Watch"
     model: str = "Unknown"
@@ -56,24 +58,34 @@ class DeviceRegistrationRequest(BaseModel):
 
 
 class WatchSessionRequest(BaseModel):
+    """Start a watch recording session for one registered device."""
+
     device_id: str
     workout_type: str = "meditation"
 
 
 class HealthKitSyncRequest(BaseModel):
+    """Report retained HealthKit sample counts for a look-back window."""
+
     days_back: int = Field(7, ge=1, le=90)
 
 
 class PushDataRequest(BaseModel):
+    """HealthKit samples pushed by a companion app for one data type."""
+
     data_type: str
     samples: list[dict[str, Any]]
 
 
 class WearableConnectRequest(BaseModel):
+    """Select a Garmin or WHOOP provider for a simulated connection."""
+
     provider: str
 
 
 class OAuthCallbackRequest(BaseModel):
+    """Provider OAuth callback fields; the exchange is not integrated."""
+
     provider: str
     code: str
     redirect_uri: str
@@ -81,38 +93,43 @@ class OAuthCallbackRequest(BaseModel):
 
 
 class HuaweiConnectRequest(BaseModel):
+    """Select the Huawei device type for a simulated connection."""
+
     device_type: str = "watch_gt4"
 
 
 class HuaweiOAuthCallbackRequest(BaseModel):
+    """Huawei OAuth callback fields; the exchange is not integrated."""
+
     code: str
     redirect_uri: str
     state: str
 
 
-class DexcomConnectRequest(BaseModel):
-    username: str
-    password: str
-    region: str = "us"
-
-
 class TerraConnectRequest(BaseModel):
+    """Terra widget options; the widget is not integrated."""
+
     providers: list[str] | None = None
     success_url: str | None = None
     failure_url: str | None = None
 
 
 class TerraSimulatedConnectRequest(BaseModel):
+    """Select the provider of a simulated Terra user."""
+
     provider: str = "GARMIN"
 
 
 class TerraWebhookRequest(BaseModel):
+    """Raw Terra webhook body and its HMAC signature."""
+
     payload: str
     signature: str
 
 
 @apple_watch_router.get("/status")
 def get_apple_watch_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the Apple Watch bridge's registered-device and session counts."""
     return get_wearables_compat_service().apple_status()
 
 
@@ -121,6 +138,7 @@ def register_device(
     request: DeviceRegistrationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Register an Apple Watch reported by the caller's companion app."""
     return get_wearables_compat_service().apple_register_device(
         user_id,
         {
@@ -134,11 +152,13 @@ def register_device(
 
 @apple_watch_router.post("/connect-simulated")
 def connect_simulated_watch(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Connect a simulated Apple Watch, labelled as simulated."""
     return get_wearables_compat_service().apple_connect_simulated(user_id)
 
 
 @apple_watch_router.get("/devices")
 def get_devices(user_id: str = Depends(get_current_user_id)) -> list[dict[str, Any]]:
+    """List the caller's registered Apple Watches."""
     return get_wearables_compat_service().apple_get_devices(user_id)
 
 
@@ -147,6 +167,7 @@ def start_watch_session(
     request: WatchSessionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start a watch session; an unknown device is 404."""
     try:
         return get_wearables_compat_service().apple_start_session(
             user_id,
@@ -162,6 +183,7 @@ def stop_watch_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Stop one of the caller's watch sessions; another's is 404."""
     try:
         return get_wearables_compat_service().apple_stop_session(user_id, session_id)
     except ValueError as exc:
@@ -173,6 +195,7 @@ def get_watch_session_state(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return live metrics computed from samples pushed into the session."""
     try:
         return get_wearables_compat_service().apple_get_session_state(user_id, session_id)
     except ValueError as exc:
@@ -184,6 +207,7 @@ def sync_healthkit(
     request: HealthKitSyncRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Report the HealthKit sample counts retained for the caller."""
     return get_wearables_compat_service().apple_sync_healthkit(user_id, request.days_back)
 
 
@@ -192,6 +216,7 @@ def push_healthkit_data(
     request: PushDataRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Accept HealthKit samples from a companion app; non-numeric values are 400."""
     try:
         return get_wearables_compat_service().apple_push_data(
             user_id,
@@ -207,6 +232,7 @@ def get_daily_summary(
     user_id: str = Depends(get_current_user_id),
     query_date: str | None = Query(None, alias="date"),
 ) -> dict[str, Any]:
+    """Summarise one day of pushed HealthKit samples."""
     try:
         parsed = date.fromisoformat(query_date) if query_date else date.today()
         return get_wearables_compat_service().apple_daily_summary(user_id, parsed)
@@ -216,6 +242,7 @@ def get_daily_summary(
 
 @wearable_router.get("/status")
 def get_wearable_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return Garmin and WHOOP simulated connection counts."""
     return get_wearables_compat_service().wearable_status()
 
 
@@ -224,6 +251,7 @@ def connect_simulated_wearable(
     request: WearableConnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Connect a simulated Garmin or WHOOP account; its data is labelled simulated."""
     try:
         return get_wearables_compat_service().wearable_connect_simulated(
             user_id,
@@ -239,6 +267,7 @@ def get_auth_url(
     redirect_uri: str = Query(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Refuse provider sign-in with 501; an unknown provider is 400."""
     try:
         return get_wearables_compat_service().wearable_auth_url(user_id, provider, redirect_uri)
     except ValueError as exc:
@@ -250,6 +279,7 @@ def oauth_callback(
     request: OAuthCallbackRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Refuse a provider OAuth callback with 501; no token is invented."""
     try:
         return get_wearables_compat_service().wearable_complete_auth(
             user_id,
@@ -264,6 +294,7 @@ def oauth_callback(
 
 @wearable_router.get("/connection-status")
 def get_connection_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report whether Garmin and WHOOP connections exist for the caller."""
     return get_wearables_compat_service().wearable_connection_status(user_id)
 
 
@@ -272,6 +303,7 @@ def get_stress_data(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Garmin stress values for a simulated connection."""
     try:
         return get_wearables_compat_service().wearable_stress(user_id, days_back)
     except ValueError as exc:
@@ -283,6 +315,7 @@ def get_recovery_data(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated recovery values for the caller's simulated connections."""
     return get_wearables_compat_service().wearable_recovery(user_id, days_back)
 
 
@@ -291,6 +324,7 @@ def get_sleep_data(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated sleep values for the caller's simulated connections."""
     return get_wearables_compat_service().wearable_sleep(user_id, days_back)
 
 
@@ -299,6 +333,7 @@ def get_activity_data(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Garmin activity values for a simulated connection."""
     return get_wearables_compat_service().wearable_activity(user_id, days_back)
 
 
@@ -307,6 +342,7 @@ def get_strain_data(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated WHOOP strain values for a simulated connection."""
     try:
         return get_wearables_compat_service().wearable_strain(user_id, days_back)
     except ValueError as exc:
@@ -315,16 +351,19 @@ def get_strain_data(
 
 @wearable_router.get("/readiness")
 def get_readiness_score(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Combine simulated recovery values into a readiness score labelled simulated."""
     return get_wearables_compat_service().wearable_readiness(user_id)
 
 
 @terra_router.get("/status")
 def get_terra_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the Terra bridge status, which offers simulated users only."""
     return get_wearables_compat_service().terra_status()
 
 
 @terra_router.get("/providers")
 def get_terra_providers() -> dict[str, Any]:
+    """List the provider names Terra would accept."""
     return get_wearables_compat_service().terra_providers()
 
 
@@ -333,6 +372,7 @@ def generate_terra_widget(
     request: TerraConnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Refuse a Terra widget link with 501; unknown providers are 400."""
     try:
         return get_wearables_compat_service().terra_generate_widget(
             user_id,
@@ -349,6 +389,7 @@ def connect_terra_simulated(
     request: TerraSimulatedConnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a simulated Terra user owned by the caller."""
     try:
         return get_wearables_compat_service().terra_connect_simulated(
             user_id,
@@ -360,6 +401,7 @@ def connect_terra_simulated(
 
 @terra_router.get("/users")
 def get_terra_connected_users(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List the Terra users the caller owns."""
     return get_wearables_compat_service().terra_users(user_id)
 
 
@@ -368,6 +410,7 @@ def disconnect_terra_user(
     terra_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove one of the caller's Terra users; another's is 404."""
     try:
         return get_wearables_compat_service().terra_disconnect_user(user_id, terra_user_id)
     except ValueError as exc:
@@ -381,6 +424,7 @@ def get_terra_sleep_data(
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated sleep data for a simulated Terra user; a real user is 501."""
     try:
         return get_wearables_compat_service().terra_sleep(
             user_id,
@@ -399,6 +443,7 @@ def get_terra_daily_data(
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated daily data for a simulated Terra user; a real user is 501."""
     try:
         return get_wearables_compat_service().terra_daily(
             user_id,
@@ -417,6 +462,7 @@ def get_terra_activity_data(
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated activity data for a simulated Terra user; a real user is 501."""
     try:
         return get_wearables_compat_service().terra_activity(
             user_id,
@@ -435,6 +481,7 @@ def get_terra_body_data(
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated body data for a simulated Terra user; a real user is 501."""
     try:
         return get_wearables_compat_service().terra_body(
             user_id,
@@ -453,6 +500,7 @@ def get_terra_nutrition_data(
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated nutrition data for a simulated Terra user; a real user is 501."""
     try:
         return get_wearables_compat_service().terra_nutrition(
             user_id,
@@ -471,6 +519,7 @@ def get_terra_comprehensive_data(
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return every simulated Terra data type for a simulated user over a date range."""
     try:
         return get_wearables_compat_service().terra_comprehensive(
             user_id,
@@ -484,6 +533,7 @@ def get_terra_comprehensive_data(
 
 @terra_router.post("/webhook")
 def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
+    """Verify and retain a Terra webhook; an unconfigured secret is 503."""
     try:
         return get_wearables_compat_service().terra_process_webhook(
             request.payload,
@@ -497,6 +547,7 @@ def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
 
 @huawei_router.get("/status")
 def get_huawei_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the Huawei bridge's supported devices and features."""
     return get_wearables_compat_service().huawei_status()
 
 
@@ -505,6 +556,7 @@ def connect_simulated_huawei(
     request: HuaweiConnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Connect a simulated Huawei device; its data is labelled simulated."""
     return get_wearables_compat_service().huawei_connect_simulated(
         user_id,
         request.device_type,
@@ -513,11 +565,13 @@ def connect_simulated_huawei(
 
 @huawei_router.get("/connection-status")
 def get_huawei_connection_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report the caller's Huawei connection, if any."""
     return get_wearables_compat_service().huawei_connection_status(user_id)
 
 
 @huawei_router.post("/disconnect")
 def disconnect_huawei(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Remove the caller's Huawei connection."""
     return get_wearables_compat_service().huawei_disconnect(user_id)
 
 
@@ -526,6 +580,7 @@ def get_huawei_auth_url(
     redirect_uri: str = Query(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Refuse Huawei sign-in with 501."""
     return get_wearables_compat_service().huawei_auth_url(user_id, redirect_uri)
 
 
@@ -534,6 +589,7 @@ def huawei_oauth_callback(
     request: HuaweiOAuthCallbackRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Refuse a Huawei OAuth callback with 501; no token is invented."""
     return get_wearables_compat_service().huawei_complete_auth(
         user_id,
         request.code,
@@ -547,6 +603,7 @@ def get_huawei_heart_rate(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Huawei heart rate for a simulated connection."""
     try:
         return get_wearables_compat_service().huawei_heart_rate(user_id, days_back)
     except ValueError as exc:
@@ -558,6 +615,7 @@ def get_huawei_hrv(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Huawei HRV for a simulated connection."""
     try:
         return get_wearables_compat_service().huawei_hrv(user_id, days_back)
     except ValueError as exc:
@@ -569,6 +627,7 @@ def get_huawei_stress(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Huawei stress for a simulated connection."""
     try:
         return get_wearables_compat_service().huawei_stress(user_id, days_back)
     except ValueError as exc:
@@ -580,6 +639,7 @@ def get_huawei_spo2(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Huawei SpO2 for a simulated connection."""
     try:
         return get_wearables_compat_service().huawei_spo2(user_id, days_back)
     except ValueError as exc:
@@ -591,6 +651,7 @@ def get_huawei_sleep(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Huawei sleep for a simulated connection."""
     try:
         return get_wearables_compat_service().huawei_sleep(user_id, days_back)
     except ValueError as exc:
@@ -602,6 +663,7 @@ def get_huawei_activity(
     days_back: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Huawei activity for a simulated connection."""
     try:
         return get_wearables_compat_service().huawei_activity(user_id, days_back)
     except ValueError as exc:
@@ -613,6 +675,7 @@ def get_huawei_workouts(
     days_back: int = Query(30, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated Huawei workouts for a simulated connection."""
     try:
         return get_wearables_compat_service().huawei_workouts(user_id, days_back)
     except ValueError as exc:
@@ -621,6 +684,7 @@ def get_huawei_workouts(
 
 @huawei_router.get("/daily-summary")
 def get_huawei_daily_summary(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Summarise today's simulated Huawei values."""
     try:
         return get_wearables_compat_service().huawei_daily_summary(user_id)
     except ValueError as exc:
@@ -629,26 +693,31 @@ def get_huawei_daily_summary(user_id: str = Depends(get_current_user_id)) -> dic
 
 @emotibit_router.get("/status")
 def get_emotibit_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report the caller's EmotiBit connection and buffer sizes."""
     return get_wearables_compat_service().emotibit_status(user_id)
 
 
 @emotibit_router.post("/connect/simulated")
 def connect_emotibit_simulated(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Connect a simulated EmotiBit for the caller."""
     return get_wearables_compat_service().emotibit_connect_simulated(user_id)
 
 
 @emotibit_router.get("/discover")
 async def discover_emotibit_devices() -> dict[str, Any]:
+    """List the simulated EmotiBit the bridge can connect."""
     return await get_wearables_compat_service().emotibit_discover()
 
 
 @emotibit_router.post("/disconnect")
 def disconnect_emotibit(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Disconnect the caller's EmotiBit."""
     return get_wearables_compat_service().emotibit_disconnect(user_id)
 
 
 @emotibit_router.post("/stream/start")
 def start_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Start generating simulated EmotiBit snapshots."""
     try:
         return get_wearables_compat_service().emotibit_start_streaming(user_id)
     except ValueError as exc:
@@ -657,6 +726,7 @@ def start_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dic
 
 @emotibit_router.post("/stream/stop")
 def stop_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Stop generating simulated EmotiBit snapshots."""
     try:
         return get_wearables_compat_service().emotibit_stop_streaming(user_id)
     except ValueError as exc:
@@ -665,6 +735,7 @@ def stop_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict
 
 @emotibit_router.get("/snapshot")
 def get_emotibit_snapshot(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the latest simulated EmotiBit snapshot."""
     try:
         return get_wearables_compat_service().emotibit_snapshot(user_id)
     except ValueError as exc:
@@ -676,6 +747,7 @@ def get_emotibit_snapshots(
     minutes: int = Query(60, ge=1, le=1440),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated EmotiBit snapshots from the last minutes."""
     try:
         return get_wearables_compat_service().emotibit_snapshots(user_id, minutes)
     except ValueError as exc:
@@ -687,6 +759,7 @@ def get_emotibit_ppg(
     seconds: int = Query(60, ge=1, le=300),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated EmotiBit PPG values from the last seconds."""
     try:
         return get_wearables_compat_service().emotibit_ppg(user_id, seconds)
     except ValueError as exc:
@@ -698,6 +771,7 @@ def get_emotibit_eda(
     minutes: int = Query(60, ge=1, le=1440),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated EmotiBit EDA values from the last minutes."""
     try:
         return get_wearables_compat_service().emotibit_eda(user_id, minutes)
     except ValueError as exc:
@@ -709,6 +783,7 @@ def get_emotibit_heart_rate(
     minutes: int = Query(60, ge=1, le=1440),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated EmotiBit heart rate from the last minutes."""
     try:
         return get_wearables_compat_service().emotibit_heart_rate(user_id, minutes)
     except ValueError as exc:
@@ -720,6 +795,7 @@ def get_emotibit_stress(
     minutes: int = Query(60, ge=1, le=1440),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return simulated EmotiBit stress from the last minutes."""
     try:
         return get_wearables_compat_service().emotibit_stress(user_id, minutes)
     except ValueError as exc:
@@ -728,33 +804,26 @@ def get_emotibit_stress(
 
 @dexcom_router.get("/status")
 def get_dexcom_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report that no Dexcom connection exists and what one would need."""
     return get_wearables_compat_service().dexcom_status(user_id)
 
 
 @dexcom_router.post("/connect")
-def connect_dexcom(
-    request: DexcomConnectRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    return get_wearables_compat_service().dexcom_connect(
-        user_id,
-        request.username,
-        request.password,
-        request.region,
-    )
+def connect_dexcom(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Refuse a Dexcom connection with 501; no credentials are read or retained."""
+    return get_wearables_compat_service().dexcom_connect(user_id)
 
 
 @dexcom_router.post("/disconnect")
 def disconnect_dexcom(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Acknowledge a Dexcom disconnect; no connection is ever held."""
     return get_wearables_compat_service().dexcom_disconnect(user_id)
 
 
 @dexcom_router.get("/current")
 def get_dexcom_current(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    try:
-        return get_wearables_compat_service().dexcom_current(user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+    """Refuse a current Dexcom reading with 501; no Dexcom data is read."""
+    return get_wearables_compat_service().dexcom_current(user_id)
 
 
 @dexcom_router.get("/readings")
@@ -762,10 +831,8 @@ def get_dexcom_readings(
     hours: int = Query(24, ge=1, le=24),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    try:
-        return get_wearables_compat_service().dexcom_readings(user_id, hours)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+    """Refuse Dexcom history with 501; no Dexcom data is read."""
+    return get_wearables_compat_service().dexcom_readings(user_id, hours)
 
 
 @dexcom_router.post("/polling/start")
@@ -773,18 +840,14 @@ def start_dexcom_polling(
     interval: int = Query(300, ge=60, le=900),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    try:
-        return get_wearables_compat_service().dexcom_start_polling(user_id, interval)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+    """Refuse Dexcom polling with 501; no Dexcom data is read."""
+    return get_wearables_compat_service().dexcom_start_polling(user_id, interval)
 
 
 @dexcom_router.post("/polling/stop")
 def stop_dexcom_polling(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    try:
-        return get_wearables_compat_service().dexcom_stop_polling(user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+    """Refuse Dexcom polling control with 501; no Dexcom data is read."""
+    return get_wearables_compat_service().dexcom_stop_polling(user_id)
 
 
 router.include_router(wearable_router)

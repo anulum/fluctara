@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Wearable compatibility routes no longer invent provider connections (2026-09-15)
+
+- `POST /api/v2/wearables/auth/callback` and `POST /api/v2/huawei/auth/callback` turned any
+  code into a stored "authenticated" connection with made-up access and refresh tokens, although
+  no Garmin, WHOOP or Huawei token exchange exists. Both callbacks and both `auth-url` routes now
+  answer 501 with the provider, `integration: not_integrated` and what the operator would need.
+  Only connections created by `connect-simulated` exist, and every generated value and summary is
+  marked `simulated: true`.
+- `POST /api/v2/dexcom/connect` asked for a Dexcom user name and password, kept them in memory
+  and then served generated glucose readings as the account's data. The route reads no body now;
+  connecting, current and historical readings and polling answer 501, and the status route says
+  that no connection exists.
+- Terra data routes returned generated sleep, activity, body and nutrition values for users added
+  by a real Terra webhook, and the widget route returned a Terra URL that no Terra session stood
+  behind. Data for such users and the widget now answer 501; simulated Terra users keep generated
+  data marked `simulated: true`, and the status route reports `simulated_only`.
+- The device privacy export no longer lists Dexcom or widget records, which the service no
+  longer keeps.
+
 ### Fixed — Device connections report what exists and refuse what does not (2026-09-15)
 
 - Connecting any physical device other than OpenBCI Cyton, Muse and Neurosity Crown opened
