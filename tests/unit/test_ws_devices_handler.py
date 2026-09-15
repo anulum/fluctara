@@ -114,6 +114,20 @@ def test_connect_physical_requires_discovered_descriptor() -> None:
     assert start_drain is False
 
 
+def test_connect_physical_without_an_adapter_is_refused_before_discovery() -> None:
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
+    responses, start_drain = _handle_action(
+        mgr,
+        "alice",
+        {"action": "connect", "device_type": "polar_h10", "discovery_device_id": "device_alpha"},
+        set(),
+    )
+    assert responses[0]["type"] == "error"
+    assert "Polar H10 cannot be connected by this server (not_integrated)" in responses[0]["msg"]
+    assert start_drain is False
+
+
 def test_connect_manager_error_returns_error() -> None:
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)

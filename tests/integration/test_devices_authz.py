@@ -163,6 +163,26 @@ class TestNativeRestAuthz:
         )
         assert r.status_code == 400
 
+    def test_connect_device_without_an_adapter_409(self, app_client: TestClient) -> None:
+        client = app_client
+        r = client.post(
+            "/api/v1/devices/connect",
+            json={"device_type": "oura_ring", "discovery_device_id": "device_alpha"},
+            headers=_auth(client, _ALICE),
+        )
+        assert r.status_code == 409
+        assert "Oura Ring cannot be connected by this server (not_integrated)" in r.json()["detail"]
+        assert "Needs an Oura API application" in r.json()["detail"]
+
+    def test_catalog_projects_integration_truth(self, app_client: TestClient) -> None:
+        client = app_client
+        devices = client.get("/api/v1/devices/catalog", headers=_auth(client, _ALICE)).json()[
+            "devices"
+        ]
+        by_type = {device["device_type"]: device for device in devices}
+        assert by_type["muse_2"]["server_connectable"] is True
+        assert by_type["whoop_band"]["integration"] == "not_integrated"
+
     def test_unauthenticated_401(self, app_client: TestClient) -> None:
         r = app_client.get("/api/v1/devices/status")
         assert r.status_code == 401
@@ -432,3 +452,134 @@ class TestCompatAuthz:
     def test_unauthenticated_401(self, app_client: TestClient) -> None:
         r = app_client.get("/api/v1/devices")
         assert r.status_code == 401
+
+
+# ===========================================================================
+# Physical connection through a discovered capability descriptor
+# ===========================================================================
+
+
+def _known_descriptor(catalogue_type: str = "muse_2") -> dict[str, Any]:
+    """Return the known-device descriptor fixture bound to one catalogue type."""
+    import json
+    from pathlib import Path
+
+    examples = json.loads(
+        Path("tests/fixtures/capability_descriptor_v1_examples.json").read_text(encoding="utf-8")
+    )
+    descriptor = cast(dict[str, Any], examples["known"])
+    descriptor["identity"]["catalogue_type"] = catalogue_type
+    return descriptor
+
+
+class TestPhysicalConnectThroughDescriptor:
+    """The REST and WebSocket paths the app uses for a physical device, end to end."""
+
+    def _grant_devices(self, client: TestClient, token: str) -> None:
+        """Grant the connected-device purpose for one account."""
+        response = client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-DEVICE", "granted": True},
+            headers=_auth(client, token),
+        )
+        assert response.status_code == 200, response.text
+
+    def test_rest_connects_a_discovered_device_with_an_unqualified_adapter(
+        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from unittest.mock import MagicMock
+
+        adapter = MagicMock()
+        monkeypatch.setattr(
+            "fluctara.devices.orchestrator.BrainFlowAdapter", MagicMock(return_value=adapter)
+        )
+        client = app_client
+        recorded = client.post(
+            "/api/v1/capabilities/devices", json=_known_descriptor(), headers=_auth(client, _ALICE)
+        )
+        assert recorded.status_code == 200, recorded.text
+        self._grant_devices(client, _ALICE)
+
+        missing = client.post(
+            "/api/v1/devices/connect", json={"device_type": "muse_2"}, headers=_auth(client, _ALICE)
+        )
+        assert missing.status_code == 409
+        assert "discovered capability descriptor" in missing.json()["detail"]
+        unknown = client.post(
+            "/api/v1/devices/connect",
+            json={"device_type": "muse_2", "discovery_device_id": "device_missing"},
+            headers=_auth(client, _ALICE),
+        )
+        assert unknown.status_code == 404
+        mismatch = client.post(
+            "/api/v1/devices/connect",
+            json={"device_type": "muse_s", "discovery_device_id": "device_alpha"},
+            headers=_auth(client, _ALICE),
+        )
+        assert mismatch.status_code == 409
+        assert "does not match" in mismatch.json()["detail"]
+
+        connected = client.post(
+            "/api/v1/devices/connect",
+            json={"device_type": "muse_2", "discovery_device_id": "device_alpha"},
+            headers=_auth(client, _ALICE),
+        )
+        assert connected.status_code == 200, connected.text
+        body = connected.json()
+        assert body["qualification"] == "adapter_implemented_unqualified"
+        assert body["capability_device_id"] == "device_alpha"
+        adapter.connect.assert_called_once()
+
+    def test_rest_reports_an_adapter_failure_without_a_connection(
+        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from unittest.mock import MagicMock
+
+        adapter = MagicMock()
+        adapter.connect.side_effect = RuntimeError("brainflow not installed")
+        monkeypatch.setattr(
+            "fluctara.devices.orchestrator.BrainFlowAdapter", MagicMock(return_value=adapter)
+        )
+        client = app_client
+        client.post(
+            "/api/v1/capabilities/devices", json=_known_descriptor(), headers=_auth(client, _ALICE)
+        )
+        self._grant_devices(client, _ALICE)
+        failed = client.post(
+            "/api/v1/devices/connect",
+            json={"device_type": "muse_2", "discovery_device_id": "device_alpha"},
+            headers=_auth(client, _ALICE),
+        )
+        assert failed.status_code == 400
+        assert failed.json()["detail"] == "brainflow not installed"
+        assert client.get("/api/v1/devices/status", headers=_auth(client, _ALICE)).json() == {
+            "connections": {}
+        }
+
+    def test_websocket_connects_a_discovered_device(
+        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from unittest.mock import MagicMock
+
+        monkeypatch.setattr(
+            "fluctara.devices.orchestrator.BrainFlowAdapter", MagicMock(return_value=MagicMock())
+        )
+        client = app_client
+        client.post(
+            "/api/v1/capabilities/devices", json=_known_descriptor(), headers=_auth(client, _ALICE)
+        )
+        with client.websocket_connect(f"/ws/devices?token={_ALICE}") as ws:
+            ws.send_json(
+                {"action": "connect", "device_type": "muse_2", "discovery_device_id": "device_nope"}
+            )
+            assert ws.receive_json()["type"] == "error"
+            ws.send_json(
+                {
+                    "action": "connect",
+                    "device_type": "muse_2",
+                    "discovery_device_id": "device_alpha",
+                }
+            )
+            reply = ws.receive_json()
+            assert reply["type"] == "connected"
+            assert reply["qualification"] == "adapter_implemented_unqualified"

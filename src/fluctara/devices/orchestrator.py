@@ -23,6 +23,7 @@ from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceInfo,
     DeviceType,
+    IntegrationStatus,
 )
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
@@ -33,8 +34,23 @@ from fluctara.devices.neuro.synthetic import (
 )
 
 
+class DeviceNotIntegratedError(RuntimeError):
+    """The device has no adapter this server process can use to reach it."""
+
+    def __init__(self, info: DeviceInfo) -> None:
+        """Name the device and every path's requirement without claiming a connection."""
+        requirements = " ".join(path.requirement for path in info.paths)
+        super().__init__(
+            f"{info.display_name} cannot be connected by this server "
+            f"({info.integration.value}). {requirements}".strip()
+        )
+        self.info = info
+
+
 @dataclass
 class DeviceConnection:
+    """One live connection, its adapter or synthetic source, and its owner."""
+
     device_info: DeviceInfo
     adapter: BrainFlowAdapter | None = None
     synthetic: SyntheticDevice | None = None
@@ -47,7 +63,10 @@ class DeviceConnection:
 
 
 class DeviceOrchestrator:
+    """Own device connections and route their samples to the analysis pipelines."""
+
     def __init__(self) -> None:
+        """Start with no connections, listeners or attached engines."""
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()
         self._listeners: list[Queue[Any]] = []
@@ -56,25 +75,32 @@ class DeviceOrchestrator:
         self._coordinator: Any = None
         self._latest_data: dict[str, Any] | None = None
         self._owner_latest: dict[str, dict[str, Any]] = {}
+        self._listener_drops = 0
 
     def set_evs_engine(self, engine: Any) -> None:
+        """Attach the EVS engine that receives the first EEG channel."""
         self._evs_engine = engine
 
     def set_biometrics_engine(self, engine: Any) -> None:
+        """Attach the biometrics engine for band powers and RR intervals."""
         self._biometrics_engine = engine
 
     def set_coordinator(self, coordinator: Any) -> None:
+        """Attach the closed-loop coordinator that receives every frame."""
         self._coordinator = coordinator
 
     def add_listener(self, queue: Queue[Any]) -> None:
+        """Register a bounded queue that receives projected samples."""
         with self._lock:
             self._listeners.append(queue)
 
     def remove_listener(self, queue: Queue[Any]) -> None:
+        """Unregister a listener queue; an unknown queue is ignored."""
         with self._lock, contextlib.suppress(ValueError):
             self._listeners.remove(queue)
 
     def list_catalog(self) -> list[dict[str, Any]]:
+        """Project the catalogue with each device's paths, status and server reachability."""
         return [
             {
                 "device_type": info.device_type.value,
@@ -84,6 +110,16 @@ class DeviceOrchestrator:
                 "sample_rate": info.sample_rate,
                 "display_name": info.display_name,
                 "authority": "catalogue_only",
+                "integration": info.integration.value,
+                "server_connectable": info.server_connectable,
+                "paths": [
+                    {
+                        "transport": path.transport.value,
+                        "status": path.status.value,
+                        "requirement": path.requirement,
+                    }
+                    for path in info.paths
+                ],
             }
             for info in DEVICE_CATALOG.values()
         ]
@@ -128,6 +164,10 @@ class DeviceOrchestrator:
             cb_did: str = conn.device_id
             conn.synthetic.start(partial(self._on_device_data, cb_did))
         else:
+            # Only an implemented local BrainFlow path may open a board; a physical type
+            # never falls back to BrainFlow's synthetic board (board id -1).
+            if not info.server_connectable:
+                raise DeviceNotIntegratedError(info)
             adapter = BrainFlowAdapter(info)
             adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
@@ -142,10 +182,11 @@ class DeviceOrchestrator:
             "device_type": device_type.value,
             "status": "connected",
             "capability_device_id": capability_device_id,
+            # No catalogue device is hardware-qualified; a reached adapter is not a qualification.
             "qualification": (
-                "simulated_unqualified"
+                IntegrationStatus.SIMULATED.value
                 if device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
-                else "discovered"
+                else IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value
             ),
         }
 
@@ -222,6 +263,11 @@ class DeviceOrchestrator:
             return self._latest_data
         return self._owner_latest.get(owner)
 
+    @property
+    def listener_drops(self) -> int:
+        """Return how many samples a full or failing listener could not accept."""
+        return self._listener_drops
+
     def owner_of(self, device_id: str) -> str | None:
         """Return the owner bound to ``device_id`` (``None`` if unowned/absent)."""
         with self._lock:
@@ -278,4 +324,6 @@ class DeviceOrchestrator:
                     q.get_nowait()
                     q.put_nowait(projected)
                 except Exception:
-                    pass
+                    # A misbehaving listener must not stop the fan-out to the others;
+                    # the lost sample is counted instead of disappearing silently.
+                    self._listener_drops += 1

@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Catalog
-"""Device type catalog — board IDs, channel maps, sample rates."""
+"""Device type catalog — board IDs, channel maps, sample rates and integration truth.
+
+Each device lists the paths by which it could reach FLUCTARA and, for each path, what
+exists today. Only a path whose status is ``adapter_implemented_unqualified`` has code
+that can reach the device; no path is ``hardware_qualified`` until a qualification
+record exists. A catalogue entry is a description, never evidence that a device works.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +20,8 @@ from enum import Enum
 
 
 class DeviceType(Enum):
+    """Catalogue identifier of a device type."""
+
     # Neuro (EEG / fNIRS)
     SYNTHETIC_EEG = "synthetic_eeg"
     OPENBCI_CYTON = "openbci_cyton"
@@ -50,7 +58,59 @@ class DeviceType(Enum):
     FREESTYLE_LIBRE = "freestyle_libre"
 
 
+class DeviceTransport(Enum):
+    """How a device's data could reach FLUCTARA."""
+
+    SYNTHETIC = "synthetic"
+    BRAINFLOW_LOCAL = "brainflow_local"
+    WEB_BLUETOOTH = "web_bluetooth"
+    WEB_SERIAL = "web_serial"
+    EMOTIV_CORTEX_LOCAL = "emotiv_cortex_local"
+    CLOUD_OAUTH = "cloud_oauth"
+    VENDOR_SDK = "vendor_sdk"
+    COMPANION_APP = "companion_app"
+    NONE = "none"
+
+
+class IntegrationStatus(Enum):
+    """What exists for one transport path, from strongest to weakest."""
+
+    SIMULATED = "simulated_unqualified"
+    ADAPTER_IMPLEMENTED_UNQUALIFIED = "adapter_implemented_unqualified"
+    OPERATOR_ACCESS_REQUIRED = "operator_access_required"
+    NOT_INTEGRATED = "not_integrated"
+
+
+_STATUS_RANK = {
+    IntegrationStatus.SIMULATED: 0,
+    IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED: 1,
+    IntegrationStatus.OPERATOR_ACCESS_REQUIRED: 2,
+    IntegrationStatus.NOT_INTEGRATED: 3,
+}
+
+
+@dataclass(frozen=True)
+class DevicePath:
+    """One transport path to a device and what it needs.
+
+    Attributes
+    ----------
+    transport : DeviceTransport
+        Where the connection would run.
+    status : IntegrationStatus
+        What exists for this path today.
+    requirement : str
+        What the path needs, or why it is not integrated.
+    """
+
+    transport: DeviceTransport
+    status: IntegrationStatus
+    requirement: str
+
+
 class DeviceCategory(Enum):
+    """Kind of signal a device provides."""
+
     EEG = "eeg"
     FNIRS = "fnirs"
     HR = "hr"
@@ -62,12 +122,35 @@ class DeviceCategory(Enum):
 
 @dataclass(frozen=True)
 class DeviceInfo:
+    """Catalogue description of one device type.
+
+    ``board_id`` is a BrainFlow board identifier and is meaningful only for a
+    ``brainflow_local`` path; ``-1`` elsewhere never selects BrainFlow's synthetic board.
+    """
+
     device_type: DeviceType
     category: DeviceCategory
     board_id: int
     eeg_channels: tuple[int, ...]
     sample_rate: int
     display_name: str
+    paths: tuple[DevicePath, ...] = ()
+
+    @property
+    def integration(self) -> IntegrationStatus:
+        """Return the strongest status among the device's paths."""
+        if not self.paths:
+            return IntegrationStatus.NOT_INTEGRATED
+        return min((path.status for path in self.paths), key=_STATUS_RANK.__getitem__)
+
+    @property
+    def server_connectable(self) -> bool:
+        """Report whether this server process has an adapter that can reach the device."""
+        return any(
+            path.transport is DeviceTransport.BRAINFLOW_LOCAL
+            and path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+            for path in self.paths
+        )
 
 
 DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
@@ -78,6 +161,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(0, 1, 2, 3, 4, 5, 6, 7),
         sample_rate=256,
         display_name="Synthetic EEG",
+        paths=(
+            DevicePath(
+                DeviceTransport.SYNTHETIC,
+                IntegrationStatus.SIMULATED,
+                "Generated in the server process for testing; not a physical signal.",
+            ),
+        ),
     ),
     DeviceType.OPENBCI_CYTON: DeviceInfo(
         device_type=DeviceType.OPENBCI_CYTON,
@@ -86,30 +176,78 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(1, 2, 3, 4, 5, 6, 7, 8),
         sample_rate=250,
         display_name="OpenBCI Cyton",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation with the OpenBCI USB dongle; pass its serial port.",
+            ),
+            DevicePath(
+                DeviceTransport.WEB_SERIAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Serial adapter is not built yet.",
+            ),
+        ),
     ),
     DeviceType.MUSE_2: DeviceInfo(
         device_type=DeviceType.MUSE_2,
         category=DeviceCategory.EEG,
-        board_id=22,
+        board_id=38,
         eeg_channels=(1, 2, 3, 4),
         sample_rate=256,
         display_name="Muse 2",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation with Bluetooth Low Energy on the host; optional MAC address.",
+            ),
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Bluetooth adapter is not built yet.",
+            ),
+        ),
     ),
     DeviceType.MUSE_S: DeviceInfo(
         device_type=DeviceType.MUSE_S,
         category=DeviceCategory.EEG,
-        board_id=21,
+        board_id=39,
         eeg_channels=(1, 2, 3, 4),
         sample_rate=256,
         display_name="Muse S",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation with Bluetooth Low Energy on the host; optional MAC address.",
+            ),
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Bluetooth adapter is not built yet.",
+            ),
+        ),
     ),
     DeviceType.NEUROSITY_CROWN: DeviceInfo(
         device_type=DeviceType.NEUROSITY_CROWN,
         category=DeviceCategory.EEG,
-        board_id=25,
-        eeg_channels=(0, 1, 2, 3, 4, 5, 6, 7),
+        board_id=23,
+        eeg_channels=(1, 2, 3, 4, 5, 6, 7, 8),
         sample_rate=256,
         display_name="Neurosity Crown",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation on the same network as the Crown, which broadcasts its stream.",
+            ),
+            DevicePath(
+                DeviceTransport.VENDOR_SDK,
+                IntegrationStatus.NOT_INTEGRATED,
+                "The Neurosity SDK and account sign-in are not integrated.",
+            ),
+        ),
     ),
     DeviceType.SYNTHETIC_HR: DeviceInfo(
         device_type=DeviceType.SYNTHETIC_HR,
@@ -118,6 +256,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Synthetic Heart Rate",
+        paths=(
+            DevicePath(
+                DeviceTransport.SYNTHETIC,
+                IntegrationStatus.SIMULATED,
+                "Generated in the server process for testing; not a physical signal.",
+            ),
+        ),
     ),
     DeviceType.OURA_RING: DeviceInfo(
         device_type=DeviceType.OURA_RING,
@@ -126,6 +271,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Oura Ring",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs an Oura API application registered by the operator.",
+            ),
+        ),
     ),
     DeviceType.WHOOP_BAND: DeviceInfo(
         device_type=DeviceType.WHOOP_BAND,
@@ -134,6 +286,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="WHOOP Band",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs a WHOOP developer application registered by the operator.",
+            ),
+        ),
     ),
     DeviceType.GENERIC_BLE_HR: DeviceInfo(
         device_type=DeviceType.GENERIC_BLE_HR,
@@ -142,6 +301,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Generic BLE Heart Rate",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Bluetooth adapter is not built yet.",
+            ),
+        ),
     ),
     DeviceType.EMOTIV_EPOC_X: DeviceInfo(
         device_type=DeviceType.EMOTIV_EPOC_X,
@@ -150,6 +316,14 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=tuple(range(14)),
         sample_rate=256,
         display_name="Emotiv EPOC X",
+        paths=(
+            DevicePath(
+                DeviceTransport.EMOTIV_CORTEX_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID "
+                "and licence.",
+            ),
+        ),
     ),
     DeviceType.EMOTIV_INSIGHT: DeviceInfo(
         device_type=DeviceType.EMOTIV_INSIGHT,
@@ -158,14 +332,29 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(0, 1, 2, 3, 4),
         sample_rate=128,
         display_name="Emotiv Insight",
+        paths=(
+            DevicePath(
+                DeviceTransport.EMOTIV_CORTEX_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID "
+                "and licence.",
+            ),
+        ),
     ),
     DeviceType.FOCUSCALM: DeviceInfo(
         device_type=DeviceType.FOCUSCALM,
         category=DeviceCategory.EEG,
-        board_id=44,
+        board_id=-1,
         eeg_channels=(0, 1),
         sample_rate=512,
         display_name="FocusCalm",
+        paths=(
+            DevicePath(
+                DeviceTransport.NONE,
+                IntegrationStatus.NOT_INTEGRATED,
+                "No published device protocol and no BrainFlow board were found.",
+            ),
+        ),
     ),
     DeviceType.MENDI_FNIRS: DeviceInfo(
         device_type=DeviceType.MENDI_FNIRS,
@@ -174,6 +363,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=10,
         display_name="Mendi fNIRS",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "The vendor's Bluetooth protocol is not published.",
+            ),
+        ),
     ),
     DeviceType.POLAR_H10: DeviceInfo(
         device_type=DeviceType.POLAR_H10,
@@ -182,6 +378,18 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Polar H10",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Bluetooth adapter is not built yet.",
+            ),
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs a Polar AccessLink client registered by the operator.",
+            ),
+        ),
     ),
     DeviceType.POLAR_VERITY: DeviceInfo(
         device_type=DeviceType.POLAR_VERITY,
@@ -190,6 +398,18 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Polar Verity Sense",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Bluetooth adapter is not built yet.",
+            ),
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs a Polar AccessLink client registered by the operator.",
+            ),
+        ),
     ),
     DeviceType.FITBIT: DeviceInfo(
         device_type=DeviceType.FITBIT,
@@ -198,6 +418,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Fitbit",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs a Fitbit developer application registered by the operator.",
+            ),
+        ),
     ),
     DeviceType.GARMIN: DeviceInfo(
         device_type=DeviceType.GARMIN,
@@ -206,6 +433,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Garmin",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs Garmin Health API partner approval for the operator.",
+            ),
+        ),
     ),
     DeviceType.SAMSUNG_HEALTH: DeviceInfo(
         device_type=DeviceType.SAMSUNG_HEALTH,
@@ -214,6 +448,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Samsung Health",
+        paths=(
+            DevicePath(
+                DeviceTransport.COMPANION_APP,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Samsung Health data is available only to an approved Android app; none exists.",
+            ),
+        ),
     ),
     DeviceType.HUAWEI_HEALTH: DeviceInfo(
         device_type=DeviceType.HUAWEI_HEALTH,
@@ -222,6 +463,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Huawei Health",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs Huawei Health Kit partner approval for the operator.",
+            ),
+        ),
     ),
     DeviceType.APPLE_WATCH: DeviceInfo(
         device_type=DeviceType.APPLE_WATCH,
@@ -230,6 +478,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Apple Watch",
+        paths=(
+            DevicePath(
+                DeviceTransport.COMPANION_APP,
+                IntegrationStatus.NOT_INTEGRATED,
+                "HealthKit data needs an iOS companion app; none exists.",
+            ),
+        ),
     ),
     DeviceType.WITHINGS: DeviceInfo(
         device_type=DeviceType.WITHINGS,
@@ -238,6 +493,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Withings",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs a Withings developer application registered by the operator.",
+            ),
+        ),
     ),
     DeviceType.EIGHTSLEEP: DeviceInfo(
         device_type=DeviceType.EIGHTSLEEP,
@@ -246,6 +508,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Eight Sleep",
+        paths=(
+            DevicePath(
+                DeviceTransport.NONE,
+                IntegrationStatus.NOT_INTEGRATED,
+                "No public Eight Sleep API was found.",
+            ),
+        ),
     ),
     DeviceType.TERRA_UNIFIED: DeviceInfo(
         device_type=DeviceType.TERRA_UNIFIED,
@@ -254,14 +523,29 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Terra (Unified API)",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs a paid Terra plan and API key held by the operator.",
+            ),
+        ),
     ),
     DeviceType.EMOTIBIT: DeviceInfo(
         device_type=DeviceType.EMOTIBIT,
         category=DeviceCategory.BIOFEEDBACK,
-        board_id=-1,
+        board_id=47,
         eeg_channels=(),
         sample_rate=25,
         display_name="EmotiBit",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "BrainFlow streams EmotiBit motion, PPG, EDA and temperature; the adapter maps "
+                "only EEG channels today.",
+            ),
+        ),
     ),
     DeviceType.HEARTMATH: DeviceInfo(
         device_type=DeviceType.HEARTMATH,
@@ -270,6 +554,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="HeartMath",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "The sensor's Bluetooth profile has not been verified.",
+            ),
+        ),
     ),
     DeviceType.SPIRE: DeviceInfo(
         device_type=DeviceType.SPIRE,
@@ -278,6 +569,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Spire",
+        paths=(
+            DevicePath(
+                DeviceTransport.NONE,
+                IntegrationStatus.NOT_INTEGRATED,
+                "No published device protocol was found.",
+            ),
+        ),
     ),
     DeviceType.LIEF: DeviceInfo(
         device_type=DeviceType.LIEF,
@@ -286,6 +584,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Lief",
+        paths=(
+            DevicePath(
+                DeviceTransport.NONE,
+                IntegrationStatus.NOT_INTEGRATED,
+                "No published device protocol was found.",
+            ),
+        ),
     ),
     DeviceType.APOLLO_NEURO: DeviceInfo(
         device_type=DeviceType.APOLLO_NEURO,
@@ -294,6 +599,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Apollo Neuro",
+        paths=(
+            DevicePath(
+                DeviceTransport.NONE,
+                IntegrationStatus.NOT_INTEGRATED,
+                "No published device protocol was found.",
+            ),
+        ),
     ),
     DeviceType.DEXCOM: DeviceInfo(
         device_type=DeviceType.DEXCOM,
@@ -302,6 +614,13 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Dexcom CGM",
+        paths=(
+            DevicePath(
+                DeviceTransport.CLOUD_OAUTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Needs a Dexcom developer application registered by the operator.",
+            ),
+        ),
     ),
     DeviceType.FREESTYLE_LIBRE: DeviceInfo(
         device_type=DeviceType.FREESTYLE_LIBRE,
@@ -310,5 +629,12 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="FreeStyle Libre",
+        paths=(
+            DevicePath(
+                DeviceTransport.NONE,
+                IntegrationStatus.NOT_INTEGRATED,
+                "No official public FreeStyle Libre data API was found.",
+            ),
+        ),
     ),
 }

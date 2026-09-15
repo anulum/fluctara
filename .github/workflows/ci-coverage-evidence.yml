@@ -308,6 +308,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/privacy/adapters.py,src/fluctara/billing/resource_queue.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/devices/catalog.py,src/fluctara/devices/orchestrator.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report \
             --include='src/fluctara/api/v1/audio_accounting.py,src/fluctara/api/v1/audio_render_queue.py,src/fluctara/billing/resource_dispatcher.py,src/fluctara/billing/resource_execution.py,src/fluctara/billing/resource_results.py' \
             --show-missing --precision=2 --fail-under=100

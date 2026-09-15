@@ -23,6 +23,34 @@ and WebSocket connections require an owner-scoped descriptor recorded through
 the :doc:`capabilities` API. Synthetic devices remain explicitly
 ``simulated_unqualified``.
 
+Integration status
+^^^^^^^^^^^^^^^^^^
+
+Every catalogue entry lists ``paths``: each way its data could reach FLUCTARA
+(``synthetic``, ``brainflow_local``, ``web_bluetooth``, ``web_serial``,
+``emotiv_cortex_local``, ``cloud_oauth``, ``vendor_sdk``, ``companion_app`` or
+``none``) with a ``status`` and a plain ``requirement``. The entry's
+``integration`` is its strongest path status:
+
+- ``simulated_unqualified`` — a generated source for testing, never a physical
+  signal.
+- ``adapter_implemented_unqualified`` — code exists that can reach the device;
+  no physical test has qualified it.
+- ``operator_access_required`` — a client exists, but the operator must
+  register an application, account or agreement.
+- ``not_integrated`` — nothing can reach the device yet; the requirement says
+  what is missing.
+
+No device is ``hardware_qualified``; that needs a record in the
+:doc:`qualification` registry. ``server_connectable`` is true only for a
+``brainflow_local`` adapter that this server process can run, which means a
+local installation with the device attached: OpenBCI Cyton (USB dongle, serial
+port), Muse 2 and Muse S (BrainFlow's native Bluetooth boards) and Neurosity
+Crown (on the same network). Every other physical type is refused with 409 and
+its requirements before any descriptor or consent check, and no physical type
+ever falls back to BrainFlow's synthetic board. A successful physical
+connection reports ``qualification: adapter_implemented_unqualified``.
+
 Replay, BrainFlow and LSL adapters emit canonical ``fluctara.frame.v1`` signal
 frames. The orchestrator's compatibility projection retains that record under
 ``frame`` while exposing the older channel-major fields. Adapter replay
@@ -66,16 +94,22 @@ REST Endpoints
    * - GET
      - ``/catalog``
      - ---
-     - List every supported device type (EEG headsets, HR monitors,
-       synthetic sources). Returns
-       ``{"devices": [{"type": "...", "name": "...", ...}, ...]}``.
+     - List every catalogue device type with ``category``, ``board_id``,
+       ``eeg_channels``, ``sample_rate``, ``display_name``,
+       ``integration``, ``server_connectable`` and ``paths``. Returns
+       ``{"authority": "catalogue_only",
+       "negotiation_required_for_physical": true, "devices": [...]}``.
    * - POST
      - ``/connect``
      - ``ConnectRequest``
-     - Connect a device. Provide ``device_type`` (required), plus optional
-       ``serial_port``, ``mac_address``, ``eeg_frequency_hz`` (synthetic
-       EEG), or ``hr_bpm`` (synthetic HR). Returns connection metadata
-       including assigned ``device_id``.
+     - Connect a synthetic source (``eeg_frequency_hz`` or ``hr_bpm``) or a
+       server-connectable physical device. A physical device needs
+       ``discovery_device_id`` of a present or degraded descriptor with the
+       same ``catalogue_type``, a ``PUR-DEVICE`` grant, and
+       ``allow_unqualified_device`` for an unrecognised device; optional
+       ``serial_port`` and ``mac_address`` reach the adapter. 409 for a
+       device without an adapter or without a usable descriptor, 404 for an
+       unknown descriptor, 400 when the adapter cannot open the device.
    * - POST
      - ``/disconnect``
      - ``DisconnectRequest``
@@ -246,11 +280,13 @@ Actions
      - Parameters
      - Server Response
    * - ``connect``
-     - ``device_type`` (required), ``serial_port``, ``mac_address``,
-       ``eeg_frequency_hz``, ``hr_bpm`` (all optional)
-     - ``{"type": "connected", "device_id": "...", ...}``. After
-       connection, the server begins pushing ``{"type": "eeg_data", ...}``
-       frames continuously.
+     - ``device_type`` (required); synthetic: ``eeg_frequency_hz`` or
+       ``hr_bpm``; physical: ``discovery_device_id``,
+       ``allow_unqualified_device``, ``serial_port``, ``mac_address``
+     - ``{"type": "connected", "device_id": "...", "qualification": "...",
+       ...}``, or ``{"type": "error", "msg": "..."}`` for the same refusals
+       as REST. After connection, the server pushes
+       ``{"type": "eeg_data", ...}`` frames.
    * - ``disconnect``
      - ``device_id``
      - ``{"type": "disconnected", "device_id": "..."}``. Stops data

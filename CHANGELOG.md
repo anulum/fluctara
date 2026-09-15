@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Device connections report what exists and refuse what does not (2026-09-15)
+
+- Connecting any physical device other than OpenBCI Cyton, Muse and Neurosity Crown opened
+  BrainFlow's synthetic board, because those catalogue entries carry board id −1, and reported the
+  device as connected with `qualification: discovered`. Such devices are now refused with 409 and
+  the reason, over REST and WebSocket, before any descriptor or consent check.
+- The catalogue lists, for every device, each path by which its data could arrive (local
+  BrainFlow, browser Bluetooth or serial, the Emotiv Cortex app, vendor cloud OAuth, a vendor SDK
+  or a companion app) with its status and requirement, and an overall `integration` and
+  `server_connectable`. A reached adapter reports `adapter_implemented_unqualified`; no device is
+  presented as qualified.
+- Neurosity Crown used BrainFlow board 25 (ANT Neuro EE-411) and read the package-number row as
+  its first EEG channel; it now uses the Crown board (23) and EEG rows 1–8. Muse 2 and Muse S use
+  BrainFlow's native Bluetooth boards instead of the BLED112-dongle boards. FocusCalm no longer
+  names board 44 (Mentalab Explore); no FocusCalm board exists. A test compares every BrainFlow
+  entry with the installed board registry.
+
 ### Fixed — Privacy exports of billing, listening and render records (2026-09-15)
 
 - Access and portability exports left out listening start admissions, render operations and

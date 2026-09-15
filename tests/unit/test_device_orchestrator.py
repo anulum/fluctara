@@ -15,9 +15,18 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.catalog import (
+    DEVICE_CATALOG,
+    DeviceTransport,
+    DeviceType,
+    IntegrationStatus,
+)
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
-from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
+from fluctara.devices.orchestrator import (
+    DeviceConnection,
+    DeviceNotIntegratedError,
+    DeviceOrchestrator,
+)
 from tests.unit._optional import must
 
 
@@ -36,6 +45,81 @@ def test_list_catalog_returns_all() -> None:
     for dt in DeviceType:
         assert dt.value in types
     assert all(item["authority"] == "catalogue_only" for item in catalog)
+
+
+def test_catalog_states_each_path_and_its_requirement() -> None:
+    """The catalogue projects every transport path with its status and requirement."""
+    entries = {entry["device_type"]: entry for entry in DeviceOrchestrator().list_catalog()}
+    assert entries["polar_h10"]["integration"] == "not_integrated"
+    assert entries["polar_h10"]["server_connectable"] is False
+    assert [path["transport"] for path in entries["polar_h10"]["paths"]] == [
+        "web_bluetooth",
+        "cloud_oauth",
+    ]
+    assert entries["openbci_cyton"]["integration"] == "adapter_implemented_unqualified"
+    assert entries["synthetic_eeg"]["integration"] == "simulated_unqualified"
+    assert all(path["requirement"] for entry in entries.values() for path in entry["paths"])
+    assert not any(
+        path["status"] == "hardware_qualified"
+        for entry in entries.values()
+        for path in entry["paths"]
+    )
+
+
+def test_a_device_without_paths_reports_not_integrated() -> None:
+    """An entry that lists no path is never presented as connectable."""
+    from dataclasses import replace
+
+    info = replace(DEVICE_CATALOG[DeviceType.FOCUSCALM], paths=())
+    assert info.integration is IntegrationStatus.NOT_INTEGRATED
+    assert info.server_connectable is False
+
+
+@pytest.mark.parametrize(
+    "device_type",
+    [
+        info.device_type
+        for info in DEVICE_CATALOG.values()
+        if not info.server_connectable
+        and info.device_type not in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
+    ],
+)
+def test_physical_devices_without_an_adapter_never_open_a_board(
+    device_type: DeviceType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A physical type without an implemented path fails closed, never streaming synthetic EEG."""
+    adapter = MagicMock()
+    monkeypatch.setattr("fluctara.devices.orchestrator.BrainFlowAdapter", adapter)
+    mgr = DeviceOrchestrator()
+    with pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"):
+        mgr.connect(device_type, owner="alice", capability_device_id="device_alpha")
+    adapter.assert_not_called()
+    assert mgr.status()["connections"] == {}
+
+
+def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() -> None:
+    """Board ids, EEG rows and sample rates agree with the BrainFlow board registry."""
+    board_shim = pytest.importorskip("brainflow.board_shim")
+    expected = {
+        DeviceType.OPENBCI_CYTON: "CYTON_BOARD",
+        DeviceType.MUSE_2: "MUSE_2_BOARD",
+        DeviceType.MUSE_S: "MUSE_S_BOARD",
+        DeviceType.NEUROSITY_CROWN: "CROWN_BOARD",
+        DeviceType.EMOTIBIT: "EMOTIBIT_BOARD",
+    }
+    brainflow_types = {
+        info.device_type
+        for info in DEVICE_CATALOG.values()
+        if any(path.transport is DeviceTransport.BRAINFLOW_LOCAL for path in info.paths)
+    }
+    assert brainflow_types == set(expected)
+    for device_type, board_name in expected.items():
+        info = DEVICE_CATALOG[device_type]
+        board_id = board_shim.BoardIds[board_name].value
+        assert info.board_id == board_id
+        if info.server_connectable:
+            assert list(info.eeg_channels) == board_shim.BoardShim.get_eeg_channels(board_id)
+            assert info.sample_rate == board_shim.BoardShim.get_sampling_rate(board_id)
 
 
 def test_connect_disconnect_synthetic() -> None:
@@ -182,7 +266,7 @@ def test_connect_disconnect_hardware_adapter(monkeypatch: pytest.MonkeyPatch) ->
         capability_device_id="device_alpha",
     )
     assert result["status"] == "connected"
-    assert result["qualification"] == "discovered"
+    assert result["qualification"] == "adapter_implemented_unqualified"
     assert result["capability_device_id"] == "device_alpha"
     fake_adapter.connect.assert_called_once()
     fake_adapter.start_stream.assert_called_once()
@@ -263,10 +347,11 @@ def test_on_device_data_listener_full_then_inner_error_is_swallowed() -> None:
         def get_nowait(self) -> object:
             raise RuntimeError("boom")
 
-    mgr.add_listener(_BadQueue())  # type: ignore[arg-type]
-    # a misbehaving listener must not break the fan-out
+    mgr.add_listener(cast("Queue[Any]", _BadQueue()))
+    # a misbehaving listener must not break the fan-out, and the lost sample is counted
     mgr._on_device_data("dev_x", {"hr_rr_ms": 800.0})
     assert must(mgr.latest_data())["hr_rr_ms"] == 800.0
+    assert mgr.listener_drops == 1
 
 
 # ===================================================================

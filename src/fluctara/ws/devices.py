@@ -65,6 +65,12 @@ def _handle_action(
         synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
         capability_device_id = None
         if not synthetic:
+            from fluctara.devices.catalog import DEVICE_CATALOG
+            from fluctara.devices.orchestrator import DeviceNotIntegratedError
+
+            info = DEVICE_CATALOG[dt]
+            if not info.server_connectable:
+                return [{"type": "error", "msg": str(DeviceNotIntegratedError(info))}], False
             from fluctara.devices.capability import (
                 CapabilityDiscoveryService,
                 CapabilityNotFoundError,
@@ -129,6 +135,7 @@ def _handle_action(
 
 @router.websocket("/ws/devices")
 async def devices_stream(ws: WebSocket) -> None:
+    """Serve owner-scoped device actions and forward the owner's samples."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return

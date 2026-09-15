@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
+"""Device catalogue, capability discovery and the connection orchestrator."""
 
 from fluctara.devices.capability import (
     CapabilityConflictError,
@@ -16,9 +17,12 @@ from fluctara.devices.catalog import (
     DEVICE_CATALOG,
     DeviceCategory,
     DeviceInfo,
+    DevicePath,
+    DeviceTransport,
     DeviceType,
+    IntegrationStatus,
 )
-from fluctara.devices.orchestrator import DeviceOrchestrator
+from fluctara.devices.orchestrator import DeviceNotIntegratedError, DeviceOrchestrator
 
 __all__ = [
     "DEVICE_CATALOG",
@@ -28,6 +32,10 @@ __all__ = [
     "CapabilityUnavailableError",
     "DeviceCategory",
     "DeviceInfo",
+    "DeviceNotIntegratedError",
+    "DevicePath",
+    "DeviceTransport",
+    "IntegrationStatus",
     "DeviceOrchestrator",
     "DeviceType",
 ]
