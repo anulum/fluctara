@@ -4,113 +4,90 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — Space Weather Panel (Phase 6)
+// Fluctara — Space Weather Panel: NOAA SWPC measurements, or why there are none
+
+/** Build an element with a class and text content; text is never parsed as HTML. */
+function swElement(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+}
+
+/** A metric card with a value, a label and optional detail lines. */
+function swCard(value, label, details) {
+    const card = swElement('div', 'metric-card');
+    card.append(swElement('div', 'stat-value mono', value), swElement('div', 'stat-label', label));
+    for (const line of details) card.append(swElement('div', 'text-sm text-muted', line));
+    return card;
+}
+
+/** Format a UTC epoch in the viewer's locale. */
+function swObservedAt(epochSeconds) {
+    return `Observed ${new Date(epochSeconds * 1000).toLocaleString()}`;
+}
+
 window.spaceweatherPanel = {
+    /** Load the current measurement and the alerts evaluated from it. */
     async activate() {
-        await Promise.all([this._loadCurrent(), this._loadAlerts(), this._loadRecommendations()]);
+        await Promise.all([this._loadCurrent(), this._loadAlerts()]);
     },
+    /** Nothing to release: the panel holds no timers or subscriptions. */
     deactivate() {},
 
+    /** Show the measured Kp and solar wind, or why there is no measurement. */
     async _loadCurrent() {
+        const el = document.getElementById('sw-current');
         try {
             const d = await api.get('/api/v1/spaceweather/current');
-            const el = document.getElementById('sw-current');
-            el.innerHTML = `
-                <div class="grid-3">
-                    <div class="metric-card">
-                        <div class="stat-value mono">${d.kp_index ?? '--'}</div>
-                        <div class="stat-label">Kp Index</div>
-                    </div>
-                    <div class="metric-card">
-                        <div class="stat-value mono">${d.solar_wind_speed ?? '--'}</div>
-                        <div class="stat-label">Solar Wind (km/s)</div>
-                    </div>
-                    <div class="metric-card">
-                        <div class="stat-value mono">${d.bz_component?.toFixed(1) ?? '--'}</div>
-                        <div class="stat-label">Bz (nT)</div>
-                    </div>
-                </div>
-                <div class="grid-2" style="margin-top:var(--space-sm)">
-                    <div class="metric-card">
-                        <div class="stat-value mono">${d.geomagnetic_storm_level || 'quiet'}</div>
-                        <div class="stat-label">Storm Level</div>
-                    </div>
-                    <div class="metric-card">
-                        <div class="stat-value mono">${d.schumann_resonance?.toFixed(2) ?? '--'} Hz</div>
-                        <div class="stat-label">Schumann Resonance</div>
-                    </div>
-                </div>
-            `;
-        } catch (e) { toast('Failed to load space weather', 'error'); }
+            el.replaceChildren();
+            if (!d.kp || !d.solar_wind) {
+                el.append(swElement('p', 'text-muted', `No current measurement. ${d.unavailable_reason || ''}`.trim()));
+            } else {
+                const grid = swElement('div', 'grid-3');
+                grid.append(
+                    swCard(d.kp.value.toFixed(2), 'Kp index (estimated)', [
+                        d.kp.storm_level ? `NOAA storm level ${d.kp.storm_level}` : 'No geomagnetic storm',
+                        swObservedAt(d.kp.timestamp),
+                    ]),
+                    swCard(`${Math.round(d.solar_wind.speed_km_s)} km/s`, 'Solar wind', [
+                        `${d.solar_wind.density_cm3.toFixed(1)} p/cm³ · ${Math.round(d.solar_wind.temperature_k)} K · ${d.solar_wind.spacecraft}`,
+                        swObservedAt(d.solar_wind.timestamp),
+                    ]),
+                    swCard(d.geomagnetic_activity, 'Geomagnetic activity', []),
+                );
+                el.append(grid);
+            }
+            const notMeasured = swElement('ul', 'text-sm text-muted');
+            for (const [quantity, reason] of Object.entries(d.not_measured || {})) {
+                notMeasured.append(swElement('li', '', `${quantity.replaceAll('_', ' ')} — ${reason}`));
+            }
+            el.append(swElement('p', 'text-sm text-muted', 'Not measured:'), notMeasured);
+        } catch (e) {
+            el.replaceChildren(swElement('p', 'text-muted', 'Could not load space weather'));
+            toast(e.message, 'error');
+        }
     },
 
+    /** Show storm and high-speed solar-wind alerts evaluated from the measurement. */
     async _loadAlerts() {
+        const el = document.getElementById('sw-alerts');
         try {
-            const d = await api.get('/api/v1/spaceweather/alerts/evaluate');
-            const el = document.getElementById('sw-alerts');
-            const alerts = d.alerts || [];
-            if (!alerts.length) {
-                el.innerHTML = '<p class="text-muted">No active alerts</p>';
+            const d = await api.post('/api/v1/spaceweather/alerts/evaluate');
+            el.replaceChildren();
+            if (!d.alerts.length) {
+                el.append(swElement('p', 'text-muted', d.kp === null ? 'No measurement to evaluate' : 'No active alerts'));
                 return;
             }
-            el.innerHTML = alerts.map(a => {
-                const color = a.severity === 'high' ? 'var(--danger)' : a.severity === 'medium' ? 'var(--warning)' : 'var(--info)';
-                return `<div class="card" style="border-left:3px solid ${color};margin-bottom:4px">
-                    <div class="flex-between">
-                        <span class="text-sm"><strong>${a.type || 'Alert'}</strong></span>
-                        <span class="badge" style="background:${color}">${a.severity}</span>
-                    </div>
-                    <div class="text-sm text-muted">${a.message || a.description || ''}</div>
-                </div>`;
-            }).join('');
-        } catch { document.getElementById('sw-alerts').innerHTML = '<p class="text-muted">--</p>'; }
+            for (const alert of d.alerts) {
+                const card = swElement('div', 'card');
+                const header = swElement('div', 'flex-between');
+                header.append(swElement('strong', 'text-sm', alert.type.replaceAll('_', ' ')), swElement('span', 'badge', alert.level));
+                card.append(header, swElement('div', 'text-sm text-muted', alert.message));
+                el.append(card);
+            }
+        } catch {
+            el.replaceChildren(swElement('p', 'text-muted', 'Could not evaluate alerts'));
+        }
     },
-
-    async _loadRecommendations() {
-        try {
-            const d = await api.get('/api/v1/spaceweather/recommendations');
-            const el = document.getElementById('sw-recommendations');
-            const recs = d.recommendations || [];
-            el.innerHTML = recs.map(r => `
-                <div class="card" style="margin-bottom:4px">
-                    <div class="text-sm"><strong>${r.category || r.type || 'General'}</strong></div>
-                    <div class="text-sm text-muted">${r.recommendation || r.message || ''}</div>
-                </div>
-            `).join('') || '<p class="text-muted">No recommendations</p>';
-        } catch { document.getElementById('sw-recommendations').innerHTML = '<p class="text-muted">--</p>'; }
-    },
-
-    async loadHistory() {
-        try {
-            const d = await api.get('/api/v1/spaceweather/history');
-            const el = document.getElementById('sw-history');
-            const entries = d.history || d.entries || [];
-            el.innerHTML = `<table>
-                <thead><tr><th>Time</th><th>Kp</th><th>Wind</th><th>Bz</th></tr></thead>
-                <tbody>${entries.slice(0, 20).map(e => `<tr>
-                    <td class="text-sm">${e.timestamp || '--'}</td>
-                    <td class="mono">${e.kp_index ?? '--'}</td>
-                    <td class="mono">${e.solar_wind_speed ?? '--'}</td>
-                    <td class="mono">${e.bz_component?.toFixed(1) ?? '--'}</td>
-                </tr>`).join('')}</tbody>
-            </table>`;
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
-    async checkCorrelation() {
-        const userId = document.getElementById('sw-user').value.trim() || 'demo_user';
-        try {
-            const d = await api.get(`/api/v1/spaceweather/correlations/${userId}`);
-            const el = document.getElementById('sw-correlation');
-            el.innerHTML = `<div class="card">
-                <h4>HRV-Geomagnetic Correlation</h4>
-                <div class="grid-2 text-sm" style="margin-top:4px">
-                    <div>Correlation: <span class="mono">${d.correlation?.toFixed(3) ?? '--'}</span></div>
-                    <div>Significance: <span class="mono">${d.p_value?.toFixed(3) ?? '--'}</span></div>
-                    <div>Samples: <span class="mono">${d.sample_count ?? 0}</span></div>
-                    <div>Sensitivity: <span class="mono">${d.sensitivity || '--'}</span></div>
-                </div>
-            </div>`;
-        } catch (e) { toast(e.message, 'error'); }
-    }
 };

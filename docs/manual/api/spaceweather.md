@@ -1,123 +1,82 @@
 # Space Weather & HRV Correlation
 
-This page covers the space weather engine (Kp index, solar wind, Schumann resonance) and the HRV–geomagnetic correlation analysis module.
+This page covers the measured space-weather routes (estimated planetary Kp and solar wind from NOAA SWPC), the alert conditions derived from them, and the correlation of HRV readings you supply with Kp.
 
-!!! note "Research Disclaimer"
-    The correlation between geomagnetic activity and human HRV is based on early-stage research (McCraty et al. 2017, Gmitrov & Ohkubo 2002). Schumann resonance modulation by geomagnetic activity is real physics (Sátori et al. 2005), but session recommendations derived from these parameters are speculative and not clinically validated.
+!!! note "What these values are not"
+    No effect of space weather on entrainment, heart-rate variability or wellbeing is established. The server makes no recommendation, chooses no protocol and computes no correlation with an account's data from space weather. The Schumann resonance and cosmic-ray flux are not measured by any feed the server reads.
 
-## Space Weather Engine
+## Source
 
-**Module:** `src/fluctara/spaceweather/simulator.py` **API Prefix:** `/api/v1/spaceweather`
+**Modules:** `src/fluctara/spaceweather/observation.py`, `provider.py`, `noaa_feed.py`
 
-The `SpaceWeatherSimulator` provides a cached snapshot of current geomagnetic conditions, including simulated Kp index, solar wind parameters, Schumann resonance estimation, cosmic ray flux, and session recommendations.
+`SpaceWeatherProvider` reads two NOAA SWPC real-time products when the deployment sets `FLUCTARA_SPACEWEATHER_LIVE` (1, true, yes or on):
 
-### Data Models
+| Product | Used field | Notes |
+|---|---|---|
+| `json/planetary_k_index_1m.json` | `estimated_kp` of the newest row | Rows ascend by `time_tag` |
+| `json/rtsw/rtsw_wind_1m.json` | `proton_speed`, `proton_density`, `proton_temperature`, `source` | Only rows with `active: true` are read; the product interleaves several spacecraft |
 
-| Model                  | Fields                                                                                       | Description                                                                                                                |
-|------------------------|----------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------|
-| `KpIndex`              | `value`, `timestamp`                                                                         | Planetary K-index (0–9). Provides `storm_level` property: G1-Minor (≥5), G2-Moderate (≥6), G3-Strong (≥7), G4-Severe (≥8). |
-| `SolarWind`            | `speed_km_s`, `density_cm3`, `temperature_k`, `timestamp`                                    | Solar wind parameters. Speed ~400 km/s nominal.                                                                            |
-| `SchumannResonance`    | `primary_hz`, `amplitude`, `quality`, `timestamp`                                            | Schumann resonance fundamental (≈7.83 Hz). Amplitude and quality degrade with increasing geomagnetic activity.             |
-| `SpaceWeatherSnapshot` | `kp`, `solar_wind`, `schumann`, `cosmic_ray_flux`, `geomagnetic_activity`, `recommendations` | Composite snapshot with all parameters and session recommendations.                                                        |
+A reading is rejected when a value is non-finite or non-physical, and the pair is rejected when either newest usable row is older than two hours. A measurement is cached for 300 s; a failure for 60 s.
 
-### Activity Classification
+Without the flag, or when NOAA returns nothing usable, the observation carries no values and names the reason. Until 2026-09-15 the server answered with randomly generated Kp and solar wind labelled `simulated`, derived a "Schumann resonance" and "cosmic-ray flux" from Kp by formula, and read the newest solar-wind row from whichever spacecraft produced it, including inactive ones.
 
-The engine classifies geomagnetic activity based on Kp:
+## `GET /api/v1/spaceweather/current`
 
-- **quiet** — Kp \< 3
-- **unsettled** — Kp 3–3.9
-- **active** — Kp 4–4.9
-- **storm** — Kp 5–6.9
-- **severe_storm** — Kp ≥ 7
+```json
+{
+  "data_source": "noaa_swpc",
+  "kp": {"value": 1.33, "timestamp": 1789478280.0, "storm_level": null,
+         "product": "planetary_k_index_1m estimated_kp"},
+  "solar_wind": {"speed_km_s": 456.0, "density_cm3": 1.32, "temperature_k": 150000.0,
+                 "timestamp": 1789478220.0, "spacecraft": "SOLAR1"},
+  "geomagnetic_activity": "quiet",
+  "unavailable_reason": null,
+  "not_measured": {"schumann_resonance": "...", "cosmic_ray_flux": "..."},
+  "basis": "..."
+}
+```
 
-### Session Recommendations
+When nothing is measured, `data_source` is `unavailable`, `kp`, `solar_wind` and `geomagnetic_activity` are `null`, and `unavailable_reason` says whether the feed is disabled or failed.
 
-The `recommendations` field in `SpaceWeatherSnapshot` includes:
+| Field | Meaning |
+|---|---|
+| `kp.storm_level` | NOAA geomagnetic storm scale: G1 at Kp 5, G2 at 6, G3 at 7, G4 at 8, G5 at 9; `null` below 5 |
+| `geomagnetic_activity` | `quiet` below Kp 3, `unsettled` from 3, `active` from 4, `storm` from 5 |
+| `solar_wind.spacecraft` | The spacecraft NOAA marks as operational for the row |
 
-| Field                     | Description                                                                                                                                                  |
-|---------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `optimal_score`           | 0–1 composite score combining Schumann quality (50%), Kp factor (30%), and Schumann amplitude (20%).                                                         |
-| `recommended_frequencies` | List of recommended entrainment frequencies. Always includes 7.83 Hz (Schumann fundamental). Adds 14.1 and 20.3 Hz harmonics during quiet periods (Kp \< 3). |
-| `schumann_quality`        | 0–1 quality factor based on deviation from 7.83 Hz.                                                                                                          |
-| `notes`                   | Human-readable session recommendations (e.g., "Geomagnetic storm — consider grounding protocols").                                                           |
-| `confidence`              | 0–1 confidence score combining Schumann quality and Kp stability.                                                                                            |
+## Other routes
 
-## HRV–Geomagnetic Correlation
+| Method | Path | Behaviour |
+|---|---|---|
+| GET | `/api/v1/spaceweather/history` | Always empty with a note: the server keeps no history |
+| POST | `/api/v1/spaceweather/alerts/evaluate` | Alerts for the measured storm level and solar wind above 600 km/s; empty without a measurement |
+| GET | `/api/v1/spaceweather/correlations`, `/correlations/{user_id}` | 501 |
+| GET | `/api/v1/spaceweather/recommendations`, `/recommendations/{user_id}` | 501 |
+| GET | `/api/v1/spaceweather/alerts/hrv-correlation` | 501 |
+| GET | `/api/v1/spaceweather/alerts/evaluate?kp=&solar_wind=` | Conditions for supplied values (Kp 0–9, wind 0–5000 km/s) |
+| POST | `/api/v1/spaceweather/alerts/hrv-correlation` | Pearson's r and two-sided p-value of supplied `[kp, rmssd]` pairs |
+| GET | `/api/v2/space-weather/current`, `/kp` | The same measurement in the standalone field names |
+| GET | `/api/v2/space-weather/schumann`, `/recommendations` | 501 |
+| GET | `/api/v1/cgp/realtime/space-weather` | The `/current` observation |
+| POST | `/api/v1/hrv/scan` | Correlations of supplied HRV readings with their Kp |
+| POST | `/api/v1/hrv/adjust` | 501 |
+
+An alert has a `severity`, an `event_type` (`geomagnetic_storm`, `high_speed_solar_wind` or `no_storm`), a `message` and the Kp. Severity grows with the storm level — G1 watch, G2 and G3 warning, G4 and G5 alert — as this module's own convention; NOAA's watch, warning and alert are product types, not levels. Alerts carry no advice about sessions.
+
+## HRV–Kp correlation
 
 **Module:** `src/fluctara/spaceweather/hrv_correlation.py`
 
-The `HRVGeomagCorrelator` discovers statistical relationships between a user's heart rate variability (HRV) metrics and concurrent geomagnetic conditions. This enables personalised session scheduling based on each user's individual sensitivity to space weather.
+`HRVGeomagCorrelator` pairs each HRV reading with the nearest Kp value within one hour and, with at least three pairs, reports Pearson's r and its two-sided p-value (Student's t on n − 2 degrees of freedom) for RMSSD against Kp, and for SDNN and LF/HF against Kp when every paired reading carries them. A constant series has no defined coefficient and is reported as `null`. No strength label, recommendation or protocol is derived.
 
-### Data Collection
+`/api/v1/hrv/scan` pairs every supplied reading with the Kp value it carries. Earlier versions also correlated HRV with a Schumann frequency fixed at 7.83 Hz and a "cosmic-ray flux" computed from Kp, filled missing SDNN and LF/HF with invented values, labelled correlations strong or weak without significance, and turned them into protocol advice.
 
-The correlator accumulates two data streams:
+Associations between geomagnetic activity and HRV have been reported (for example McCraty et al. 2017) but are not established, and a correlation in a few of a person's own readings is not evidence of any effect.
 
-**HRV samples** (per user):
+## Session orchestrator
 
-| Field         | Type  | Description                                                                                  |
-|---------------|-------|----------------------------------------------------------------------------------------------|
-| `rmssd`       | float | Root mean square of successive RR-interval differences (ms). Primary parasympathetic marker. |
-| `sdnn`        | float | Standard deviation of NN intervals (ms). Overall HRV indicator.                              |
-| `lf_hf_ratio` | float | Low-frequency / high-frequency power ratio. Sympathovagal balance proxy.                     |
-| `timestamp`   | float | Unix epoch timestamp of the measurement.                                                     |
+When a space-weather provider is configured, the session orchestrator reads the measured Kp, activity class and source once, when the session starts, and records them in entraining telemetry and in the session summary. Reading once keeps a live feed's network fetch out of the per-sample loop. It no longer switches the protocol to `grounding_earth` during a geomagnetic storm.
 
-**Geomagnetic samples** (global):
+## Static dashboard panel
 
-| Field             | Type  | Description                               |
-|-------------------|-------|-------------------------------------------|
-| `kp`              | float | Planetary K-index at measurement time.    |
-| `schumann_hz`     | float | Schumann resonance fundamental frequency. |
-| `cosmic_ray_flux` | float | Normalised cosmic ray flux (0–1).         |
-| `timestamp`       | float | Unix epoch timestamp.                     |
-
-### Correlation Analysis
-
-Calling `analyze(user_id)` performs:
-
-1.  **Temporal alignment** — each HRV sample is matched to the nearest geomagnetic sample within a 1-hour window. Samples without a match are discarded.
-2.  **Pearson correlation** — five metric pairs are computed:
-    - `rmssd_vs_kp` — parasympathetic tone vs. geomagnetic disturbance
-    - `sdnn_vs_kp` — overall HRV vs. geomagnetic disturbance
-    - `lf_hf_vs_kp` — sympathovagal balance vs. geomagnetic disturbance
-    - `rmssd_vs_schumann` — parasympathetic tone vs. Schumann frequency
-    - `sdnn_vs_cosmic_rays` — overall HRV vs. cosmic ray flux
-3.  **Interpretation** — each correlation is classified by strength (`negligible` `|r|` \< 0.2, `weak` 0.2–0.4, `moderate` 0.4–0.7, `strong` ≥ 0.7) and direction (positive/negative).
-4.  **Confidence** — based on sample count: `low` (\< 10), `moderate` (10–29), `high` (≥ 30).
-5.  **Recommendations** — personalised session scheduling advice:
-    - Negative RMSSD–Kp correlation → schedule during quiet periods (Kp \< 3)
-    - Elevated mean Kp (≥ 5) → grounding protocols recommended
-    - Low mean RMSSD (\< 20 ms) → alpha entrainment for parasympathetic support
-    - Positive RMSSD–Schumann correlation → Schumann-locked protocols (7.83 Hz)
-
-### Usage
-
-``` python
-from fluctara.spaceweather.hrv_correlation import (
-    HRVGeomagCorrelator, HRVSample, GeomagSample,
-)
-
-correlator = HRVGeomagCorrelator()
-
-# Collect samples over time
-correlator.add_hrv("user_abc", HRVSample(rmssd=42.0, sdnn=55.0, lf_hf_ratio=1.3, timestamp=t))
-correlator.add_geomag(GeomagSample(kp=2.5, schumann_hz=7.83, cosmic_ray_flux=0.75, timestamp=t))
-
-# Analyse when sufficient data is available (≥3 aligned pairs)
-report = correlator.analyze("user_abc")
-if report:
-    for corr in report.correlations:
-        print(f"{corr.metric_pair}: r={corr.pearson_r:.3f} ({corr.interpretation})")
-    for rec in report.recommendations:
-        print(f"  → {rec}")
-```
-
-### HRVGeomagReport Fields
-
-| Field             | Type        | Description                                         |
-|-------------------|-------------|-----------------------------------------------------|
-| `user_id`         | str         | User identifier                                     |
-| `sample_count`    | int         | Number of aligned HRV–geomag pairs used in analysis |
-| `correlations`    | list        | Five `CorrelationResult` objects (see above)        |
-| `recommendations` | list\[str\] | Personalised session scheduling recommendations     |
-| `mean_rmssd`      | float       | Mean RMSSD across the analysis window (ms)          |
-| `mean_kp`         | float       | Mean Kp index across the analysis window            |
+The space-weather panel of the static dashboard at `/static/index.html` shows the same measurement or the reason there is none, and the alerts from `POST /api/v1/spaceweather/alerts/evaluate`. It previously read fields the route never returned, so it always showed the storm level as "quiet"; it also requested alerts with GET, which the route does not accept, and offered recommendations and per-user correlations, which now answer 501. Values are set as text, never parsed as HTML.

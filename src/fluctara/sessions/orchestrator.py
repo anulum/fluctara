@@ -30,9 +30,12 @@ GOAL_PROTOCOL_MAP = {
 
 
 class SessionOrchestrator:
+    """Drives one session through baseline, entrainment and cooldown with injected subsystems."""
+
     MAX_TELEMETRY = 2000
 
     def __init__(self) -> None:
+        """Start idle with no subsystems configured."""
         self._state = SessionState.IDLE
         self._session_id: str | None = None
         self._config: StartSessionRequest | None = None
@@ -41,6 +44,7 @@ class SessionOrchestrator:
         self._entraining_start: float | None = None
         self._cooldown_start: float | None = None
         self._protocol_id: str | None = None
+        self._spaceweather_at_start: dict[str, Any] | None = None
         self._telemetry: list[dict[str, Any]] = []
         self._adaptation_count = 0
         self._evs_scores: list[float] = []
@@ -70,10 +74,12 @@ class SessionOrchestrator:
 
     @property
     def state(self) -> SessionState:
+        """Return the current session state."""
         return self._state
 
     @property
     def session_id(self) -> str | None:
+        """Return the active session's identifier, or ``None`` when idle."""
         return self._session_id
 
     def configure(self, **kwargs: Any) -> None:
@@ -105,6 +111,13 @@ class SessionOrchestrator:
                     setattr(self, f"_{key}", kwargs[key])
 
     def start(self, config: StartSessionRequest) -> dict[str, Any]:
+        """Start a session from idle.
+
+        Raises
+        ------
+        RuntimeError
+            If a session is already running.
+        """
         with self._lock:
             if self._state != SessionState.IDLE:
                 raise RuntimeError(f"Cannot start from state {self._state.value}")
@@ -117,12 +130,18 @@ class SessionOrchestrator:
             self._baseline_powers = None
             self._protocol_id = None
 
+        # Read once here: a live feed may fetch over the network, which must not stall ticks.
+        conditions = self._spaceweather_conditions()
+        with self._lock:
+            self._spaceweather_at_start = conditions
+
         self._connect_device(config.device_type)
         self._begin_baseline()
 
         return {"session_id": self._session_id, "state": self._state.value}
 
     def abort(self) -> dict[str, Any]:
+        """Stop the active session and return its summary, or report idle."""
         with self._lock:
             if self._state == SessionState.IDLE:
                 return {"state": "idle"}
@@ -145,6 +164,7 @@ class SessionOrchestrator:
         return None
 
     def status(self) -> dict[str, Any]:
+        """Return the session's state, protocol, elapsed time and EVS statistics."""
         with self._lock:
             elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
             return {
@@ -159,6 +179,7 @@ class SessionOrchestrator:
             }
 
     def telemetry(self, n: int = 50) -> list[dict[str, Any]]:
+        """Return the last ``n`` telemetry events."""
         with self._lock:
             return list(self._telemetry[-n:])
 
@@ -205,16 +226,6 @@ class SessionOrchestrator:
         if self._config and self._config.protocol_id:
             self._protocol_id = self._config.protocol_id
             return
-
-        # SpaceWeather: geomagnetic storms override to grounding protocols
-        if self._spaceweather is not None:
-            try:
-                snap = self._spaceweather.get_current()
-                if snap.kp.value >= 5:
-                    self._protocol_id = "grounding_earth"
-                    return
-            except Exception:
-                pass
 
         # VoiceAI: check digital twin for mood-based protocol bias
         if self._voiceai is not None:
@@ -271,20 +282,8 @@ class SessionOrchestrator:
             bio_coherence = device_data.get("coherence", 0.0)
             lazarus_state = self._lazarus.update(dt=0.05, biometric_coherence=bio_coherence)
 
-        # SpaceWeather: Schumann resonance real-time modulation
-        sw_modulation = None
-        if self._spaceweather is not None:
-            try:
-                sw_snap = self._spaceweather.get_current()
-                schumann_q = max(0, 1.0 - abs(sw_snap.schumann.primary_hz - 7.83) / 0.5)
-                sw_modulation = {
-                    "schumann_hz": sw_snap.schumann.primary_hz,
-                    "schumann_quality": round(schumann_q, 3),
-                    "kp": sw_snap.kp.value,
-                    "geomagnetic_activity": sw_snap.geomagnetic_activity,
-                }
-            except Exception:
-                pass
+        # SpaceWeather: conditions measured at session start are recorded; they do not steer it.
+        sw_conditions = self._spaceweather_at_start
 
         # CGM: glucose-aware session adaptation
         cgm_adaptation = None
@@ -336,7 +335,7 @@ class SessionOrchestrator:
                 adaptation=adaptation,
                 lazarus=lazarus_state,
                 vibrana=vibrana_sync,
-                spaceweather=sw_modulation,
+                spaceweather=sw_conditions,
                 cgm=cgm_adaptation,
             )
 
@@ -346,7 +345,7 @@ class SessionOrchestrator:
             adaptation=adaptation,
             lazarus=lazarus_state,
             vibrana=vibrana_sync,
-            spaceweather=sw_modulation,
+            spaceweather=sw_conditions,
             cgm=cgm_adaptation,
         )
 
@@ -451,18 +450,9 @@ class SessionOrchestrator:
             except Exception:
                 pass
 
-        # SpaceWeather: record conditions at session end
-        if self._spaceweather is not None:
-            try:
-                sw = self._spaceweather.get_current()
-                insights["spaceweather"] = {
-                    "kp": sw.kp.value,
-                    "schumann_hz": sw.schumann.primary_hz,
-                    "geomagnetic_activity": sw.geomagnetic_activity,
-                    "recommendations": sw.recommendations,
-                }
-            except Exception:
-                pass
+        # SpaceWeather: record the conditions measured at session start
+        if self._spaceweather_at_start is not None:
+            insights["spaceweather"] = self._spaceweather_at_start
 
         # CGM: glucose state at session end
         if self._cgm is not None:
@@ -525,6 +515,25 @@ class SessionOrchestrator:
             self._session_id = None
 
     # -- Helpers --
+
+    def _spaceweather_conditions(self) -> dict[str, Any] | None:
+        """Return the measured Kp and activity class, or ``None`` without a measurement.
+
+        Called once per session from :meth:`start`, because a live provider may fetch over
+        the network when its cache has expired. No effect of space weather on sessions is
+        established, so these values are recorded and never used to choose or modulate a
+        protocol.
+        """
+        if self._spaceweather is None:
+            return None
+        observation = self._spaceweather.get_observation()
+        if observation.kp is None:
+            return None
+        return {
+            "kp": observation.kp.value,
+            "geomagnetic_activity": observation.geomagnetic_activity,
+            "data_source": observation.data_source,
+        }
 
     def _make_telemetry(
         self,

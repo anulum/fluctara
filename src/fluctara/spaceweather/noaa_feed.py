@@ -16,7 +16,11 @@ them into the domain dataclasses. Payload shapes verified at source on
 - ``rtsw/rtsw_wind_1m.json`` — a JSON list of objects descending by
   ``time_tag``; each row carries ``proton_speed`` (km/s), ``proton_density``
   (cm⁻³) and ``proton_temperature`` (K), with nulls where a field dropped out
-  of the real-time stream.
+  of the real-time stream. Rows from several spacecraft are interleaved; on
+  2026-09-15 the product held ACE and IMAP rows with ``active: false`` and
+  SOLAR1 rows with ``active: true``, and the newest row came from IMAP with a
+  proton density 25 times the operational one. Only ``active`` rows are read,
+  and the spacecraft is reported.
 
 The feed never fabricates: a transport error, a malformed payload, a
 non-finite or non-physical value, or an observation older than the staleness
@@ -37,13 +41,13 @@ from typing import Any
 
 import httpx
 
-from fluctara.spaceweather.simulator import KpIndex, SolarWind
+from fluctara.spaceweather.observation import KpIndex, SolarWind
 
 KP_URL = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
 WIND_URL = "https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json"
 
 # Both products update on a 1-minute cadence; two hours without a usable row
-# means the feed is effectively down and the simulator should take over.
+# means the feed is effectively down and no current measurement exists.
 MAX_AGE_S = 2 * 3600.0
 
 
@@ -68,6 +72,7 @@ class NoaaSwpcFeed:
         transport: httpx.BaseTransport | None = None,
         now: Callable[[], float] = time.time,
     ) -> None:
+        """Configure the request timeout, an optional test transport and the clock."""
         self._timeout_s = timeout_s
         self._transport = transport
         self._now = now
@@ -111,11 +116,14 @@ class NoaaSwpcFeed:
         return None
 
     def _parse_wind(self, rows: Any) -> SolarWind | None:
-        """The newest usable solar-wind row (the product descends by time)."""
+        """The newest usable row from the operational spacecraft (the product descends by time)."""
         if not isinstance(rows, list):
             return None
         for row in rows:
-            if not isinstance(row, dict):
+            if not isinstance(row, dict) or row.get("active") is not True:
+                continue
+            spacecraft = row.get("source")
+            if not isinstance(spacecraft, str) or not spacecraft:
                 continue
             timestamp = self._parse_time(row.get("time_tag"))
             speed = self._parse_float(row.get("proton_speed"))
@@ -134,6 +142,7 @@ class NoaaSwpcFeed:
                 density_cm3=density,
                 temperature_k=temperature,
                 timestamp=timestamp,
+                spacecraft=spacecraft,
             )
         return None
 

@@ -29,7 +29,10 @@ TARGET = datetime(2026, 5, 21, 12, 0, tzinfo=UTC)
 
 
 class TestTemporalScore:
+    """CGP temporal scores over a time window."""
+
     def test_scores_one_per_step(self, client: TestClient) -> None:
+        """One score is produced per step."""
         r = client.get("/api/v1/cgp/temporal", params={"hours": 6, "step": 2})
         assert r.status_code == 200
         assert len(r.json()) == 3
@@ -37,13 +40,17 @@ class TestTemporalScore:
     @pytest.mark.parametrize(("hours", "step"), [(0, 1), (169, 1), (24, 0), (24, 25)])
     def test_bounds_the_scan(self, client: TestClient, hours: int, step: int) -> None:
         # An unbounded scan, or a zero step that raised inside range(), used to reach the service.
+        """Out-of-range hours or steps answer 422."""
         r = client.get("/api/v1/cgp/temporal", params={"hours": hours, "step": step})
         assert r.status_code == 422
 
 
 class TestNatalChart:
+    """Natal chart route."""
+
     @pytest.mark.parametrize("house_system", ["whole_sign", "equal"])
     def test_returns_chart_payload(self, client: TestClient, house_system: str) -> None:
+        """A natal chart returns positions and houses for the system."""
         r = client.post(
             "/api/v1/cgp/temporal/natal-chart",
             json={
@@ -64,6 +71,7 @@ class TestNatalChart:
         assert body["ephemeris"]["source"] in {"jpl_spk", "approximate"}
 
     def test_equal_and_whole_sign_diverge(self, client: TestClient) -> None:
+        """Equal and whole-sign houses give different cusps."""
         whole = client.post(
             "/api/v1/cgp/temporal/natal-chart",
             json={
@@ -85,6 +93,7 @@ class TestNatalChart:
         assert whole["houses"][0]["cusp"] != equal["houses"][0]["cusp"]
 
     def test_missing_latitude_returns_422(self, client: TestClient) -> None:
+        """A chart without latitude answers 422."""
         r = client.post(
             "/api/v1/cgp/temporal/natal-chart",
             json={
@@ -96,6 +105,7 @@ class TestNatalChart:
         assert r.status_code == 422
 
     def test_bad_house_system_returns_422(self, client: TestClient) -> None:
+        """An unknown house system answers 422."""
         r = client.post(
             "/api/v1/cgp/temporal/natal-chart",
             json={
@@ -109,7 +119,10 @@ class TestNatalChart:
 
 
 class TestTransits:
+    """Transit route."""
+
     def test_returns_cross_aspects(self, client: TestClient) -> None:
+        """Transits return aspects between transit and natal positions."""
         r = client.post(
             "/api/v1/cgp/temporal/transits",
             json={
@@ -131,6 +144,7 @@ class TestTransits:
             assert first["strength"] >= 0
 
     def test_missing_target_datetime_returns_422(self, client: TestClient) -> None:
+        """Transits without a transit moment answer 422."""
         r = client.post(
             "/api/v1/cgp/temporal/transits",
             json={"natal_datetime": _iso(BIRTH)},
@@ -138,11 +152,14 @@ class TestTransits:
         assert r.status_code == 422
 
     def test_empty_body_returns_422(self, client: TestClient) -> None:
+        """An empty transit request answers 422."""
         r = client.post("/api/v1/cgp/temporal/transits", json={})
         assert r.status_code == 422
 
 
 class TestProgressions:
+    """Secondary progression route."""
+
     @pytest.mark.parametrize(
         ("age_years", "expected"),
         [
@@ -156,6 +173,7 @@ class TestProgressions:
         age_years: float,
         expected: datetime,
     ) -> None:
+        """A progressed chart is cast for the progressed moment."""
         r = client.post(
             "/api/v1/cgp/temporal/progressions",
             json={
@@ -175,6 +193,7 @@ class TestProgressions:
         assert isinstance(body["natal_to_progressed_aspects"], list)
 
     def test_negative_age_returns_422(self, client: TestClient) -> None:
+        """A negative age answers 422."""
         r = client.post(
             "/api/v1/cgp/temporal/progressions",
             json={
@@ -189,12 +208,15 @@ class TestProgressions:
 
 
 class TestReturns:
+    """Solar and lunar return scan."""
+
     @pytest.mark.parametrize("step_hours", [6, 12])
     def test_scans_solar_and_lunar_returns(
         self,
         client: TestClient,
         step_hours: int,
     ) -> None:
+        """Both returns are found within the scan."""
         r = client.post(
             "/api/v1/cgp/temporal/returns",
             json={
@@ -215,6 +237,7 @@ class TestReturns:
     def test_solar_return_is_a_year_after_birth(self, client: TestClient) -> None:
         # DE421 through Skyfield puts the 1995 solar return of this birth at 17:46:38 UT on
         # 1995-06-15. The scan used to include the birth moment itself, which matched with orb 0.
+        """The solar return falls about one year after birth."""
         body = client.post(
             "/api/v1/cgp/temporal/returns",
             json={"natal_datetime": _iso(BIRTH), "scan_days": 366, "step_hours": 6},
@@ -229,6 +252,7 @@ class TestReturns:
         assert lunar["orb"] < 2.0
 
     def test_step_hours_zero_returns_422(self, client: TestClient) -> None:
+        """A zero scan step answers 422."""
         r = client.post(
             "/api/v1/cgp/temporal/returns",
             json={
@@ -241,12 +265,15 @@ class TestReturns:
 
 
 class TestFutureAspects:
+    """Future aspect events."""
+
     @pytest.mark.parametrize("include_minor", [True, False])
     def test_returns_future_aspect_events(
         self,
         client: TestClient,
         include_minor: bool,
     ) -> None:
+        """Aspect events within the horizon are listed."""
         r = client.get(
             "/api/v1/cgp/temporal/future-aspects",
             params={
@@ -269,6 +296,7 @@ class TestFutureAspects:
             assert first["orb"] >= 0
 
     def test_invalid_horizon_returns_422(self, client: TestClient) -> None:
+        """A zero horizon answers 422."""
         r = client.get(
             "/api/v1/cgp/temporal/future-aspects",
             params={
@@ -281,12 +309,15 @@ class TestFutureAspects:
 
 
 class TestSignificantDates:
+    """New and full moon dates."""
+
     @pytest.mark.parametrize("horizon_days", [30, 60])
     def test_returns_new_and_full_moons(
         self,
         client: TestClient,
         horizon_days: int,
     ) -> None:
+        """New and full moons within the horizon are listed."""
         r = client.get(
             "/api/v1/cgp/temporal/significant-dates",
             params={
@@ -307,6 +338,7 @@ class TestSignificantDates:
     def test_finds_every_lunation_at_its_nearest_sample(self, client: TestClient) -> None:
         # Moon phases from DE421 through skyfield.almanac.moon_phases. Full moons were never
         # reported before: a full moon is a maximum of the Sun–Moon separation.
+        """Each lunation is reported at the sample nearest its exact moment."""
         expected = [
             ("full_moon", datetime(2026, 4, 2, 2, 11, 58, tzinfo=UTC)),
             ("new_moon", datetime(2026, 4, 17, 11, 51, 48, tzinfo=UTC)),
@@ -324,6 +356,7 @@ class TestSignificantDates:
             assert event["orb"] <= 2.0
 
     def test_invalid_step_returns_422(self, client: TestClient) -> None:
+        """A zero step answers 422."""
         r = client.get(
             "/api/v1/cgp/temporal/significant-dates",
             params={
@@ -336,18 +369,23 @@ class TestSignificantDates:
 
 
 class TestRealtimeSpaceWeather:
-    def test_proxy_returns_snapshot(self, client: TestClient) -> None:
+    """CGP space-weather proxy."""
+
+    def test_proxy_returns_the_observation(self, client: TestClient) -> None:
+        """The proxy answers with the observation shape and never a Schumann estimate."""
         r = client.get("/api/v1/cgp/realtime/space-weather")
         assert r.status_code == 200
         body = r.json()
-        assert "kp" in body
-        assert "solar_wind" in body
-        assert "schumann" in body
-        assert "recommendations" in body
+        assert body["data_source"] in {"noaa_swpc", "unavailable"}
+        assert {"kp", "solar_wind", "not_measured", "basis"} <= set(body)
+        assert "schumann" not in body and "recommendations" not in body
 
 
 class TestTemporalPipeline:
+    """Natal chart, transits and timing budget together."""
+
     def test_natal_to_transits_roundtrip(self, client: TestClient) -> None:
+        """A natal chart's moment feeds a transit request."""
         natal = client.post(
             "/api/v1/cgp/temporal/natal-chart",
             json={
@@ -368,6 +406,7 @@ class TestTemporalPipeline:
         assert isinstance(transits.json()["transits"], list)
 
     def test_temporal_routes_finish_within_budget(self, client: TestClient) -> None:
+        """The temporal routes answer within the time budget."""
         start = time.perf_counter()
         client.post(
             "/api/v1/cgp/temporal/natal-chart",

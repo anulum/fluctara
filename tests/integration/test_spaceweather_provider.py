@@ -5,150 +5,131 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Space-weather Provider Tests
-"""Source-selection contract for the space-weather provider.
+"""Source selection for the space-weather provider: live measurement or explicit absence.
 
-Pins ``spaceweather.provider.SpaceWeatherProvider``: live NOAA readings flow
-through the simulator's estimation models and are labelled ``"noaa_swpc"``; a
-failed fetch degrades to the simulator with the ``"simulated"`` label (never
-silently); the live path is opt-in by ``FLUCTARA_SPACEWEATHER_LIVE`` so the
-default posture never touches the network; the 300 s cache holds one snapshot;
-and the HTTP routes surface the label end to end.
+Pins ``spaceweather.provider.SpaceWeatherProvider``: live NOAA readings become an
+observation labelled ``noaa_swpc``; a disabled or failing feed yields an observation with
+no values and a reason — never random numbers; the live path is opt-in by
+``FLUCTARA_SPACEWEATHER_LIVE``; a measurement is cached for 300 s and a failure for 60 s.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-import fluctara.api.v1.spaceweather as sw_module
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.spaceweather.noaa_feed import LiveReadings, NoaaSwpcFeed
-from fluctara.spaceweather.provider import SpaceWeatherProvider, live_feed_enabled
-from fluctara.spaceweather.simulator import KpIndex, SolarWind
+from fluctara.spaceweather.observation import KpIndex, SolarWind
+from fluctara.spaceweather.provider import (
+    FEED_DISABLED,
+    FEED_FAILED,
+    SpaceWeatherProvider,
+    live_feed_enabled,
+)
 
 
 class _FakeFeed:
     """Stands in for the NOAA feed — returns a preset result and counts calls."""
 
     def __init__(self, readings: LiveReadings | None) -> None:
+        """Serve ``readings`` on every fetch."""
         self.readings = readings
         self.calls = 0
 
     def fetch(self) -> LiveReadings | None:
+        """Count the call and return the preset readings."""
         self.calls += 1
         return self.readings
 
 
-def _live_readings(kp_value: float = 4.2, speed: float = 512.0) -> LiveReadings:
+def _live_readings(kp_value: float = 4.33, speed: float = 512.0) -> LiveReadings:
+    """Return one fresh reading pair."""
     now = time.time()
     return LiveReadings(
         kp=KpIndex(value=kp_value, timestamp=now),
         solar_wind=SolarWind(
-            speed_km_s=speed, density_cm3=3.1, temperature_k=95000.0, timestamp=now
+            speed_km_s=speed,
+            density_cm3=3.1,
+            temperature_k=95000.0,
+            timestamp=now,
+            spacecraft="SOLAR1",
         ),
     )
 
 
 @pytest.fixture(autouse=True)
 def _no_live_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the live feed off unless a test enables it."""
     monkeypatch.delenv("FLUCTARA_SPACEWEATHER_LIVE", raising=False)
 
 
-class TestProviderComposition:
-    def test_live_readings_flow_through_the_models(self) -> None:
-        feed = _FakeFeed(_live_readings())
-        snap = SpaceWeatherProvider(feed=feed).get_current()
-        assert snap.data_source == "noaa_swpc"
-        assert snap.kp.value == 4.2
-        assert snap.solar_wind.speed_km_s == 512.0
-        # The estimation models ran on the live inputs.
-        assert snap.geomagnetic_activity == "active"
-        assert 7.7 < snap.schumann.primary_hz < 8.0
-        assert "optimal_score" in snap.recommendations
-
-    def test_failed_fetch_degrades_to_labelled_simulation(self) -> None:
-        feed = _FakeFeed(None)
-        snap = SpaceWeatherProvider(feed=feed).get_current()
-        assert feed.calls == 1
-        assert snap.data_source == "simulated"
-        assert 0.0 <= snap.kp.value <= 9.0
-
-    def test_cache_holds_one_snapshot_within_ttl(self) -> None:
-        feed = _FakeFeed(_live_readings())
-        provider = SpaceWeatherProvider(feed=feed)
-        first = provider.get_current()
-        second = provider.get_current()
-        assert first is second
-        assert feed.calls == 1
-
-    def test_cache_expiry_refetches(self) -> None:
-        feed = _FakeFeed(_live_readings())
-        provider = SpaceWeatherProvider(feed=feed)
-        provider.get_current()
-        provider._cache_time = -1e9
-        provider.get_current()
-        assert feed.calls == 2
+def test_live_readings_become_a_labelled_observation() -> None:
+    """Readings from the feed are reported as measured by NOAA SWPC, unchanged."""
+    readings = _live_readings()
+    observation = SpaceWeatherProvider(feed=_FakeFeed(readings)).get_observation()
+    assert observation.data_source == "noaa_swpc"
+    assert observation.kp == readings.kp
+    assert observation.solar_wind == readings.solar_wind
+    assert observation.geomagnetic_activity == "active"
+    assert observation.unavailable_reason is None
 
 
-class TestOptInFlag:
-    def test_default_posture_has_no_feed(self) -> None:
+def test_disabled_feed_reports_no_values_and_why() -> None:
+    """Without the live feed nothing is measured, and the reason says the feed is off."""
+    observation = SpaceWeatherProvider().get_observation()
+    assert observation.data_source == "unavailable"
+    assert observation.kp is None and observation.solar_wind is None
+    assert observation.unavailable_reason == FEED_DISABLED
+
+
+def test_failed_fetch_reports_no_values_and_why() -> None:
+    """A feed that returns nothing yields no values, never simulated ones."""
+    feed = _FakeFeed(None)
+    observation = SpaceWeatherProvider(feed=feed).get_observation()
+    assert feed.calls == 1
+    assert observation.data_source == "unavailable"
+    assert observation.kp is None
+    assert observation.unavailable_reason == FEED_FAILED
+
+
+def test_measurement_is_cached_for_its_ttl_then_refetched() -> None:
+    """A measurement is served from cache within 300 s and fetched again after."""
+    feed = _FakeFeed(_live_readings())
+    provider = SpaceWeatherProvider(feed=feed)
+    first = provider.get_observation()
+    assert provider.get_observation() is first
+    assert feed.calls == 1
+    provider._cache_time -= SpaceWeatherProvider.CACHE_TTL - 1.0
+    provider.get_observation()
+    assert feed.calls == 1
+    provider._cache_time -= 2.0
+    provider.get_observation()
+    assert feed.calls == 2
+
+
+def test_failure_is_cached_for_the_shorter_ttl() -> None:
+    """A failure is retried after 60 s, not held for the full measurement TTL."""
+    feed = _FakeFeed(None)
+    provider = SpaceWeatherProvider(feed=feed)
+    provider.get_observation()
+    provider._cache_time -= SpaceWeatherProvider.FAILURE_TTL - 1.0
+    provider.get_observation()
+    assert feed.calls == 1
+    provider._cache_time -= 2.0
+    feed.readings = _live_readings()
+    assert provider.get_observation().data_source == "noaa_swpc"
+    assert feed.calls == 2
+
+
+def test_live_feed_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only truthy values of the environment flag construct the NOAA feed."""
+    assert live_feed_enabled() is False
+    assert SpaceWeatherProvider()._feed is None
+    for value in ("0", "", "off", "no"):
+        monkeypatch.setenv("FLUCTARA_SPACEWEATHER_LIVE", value)
         assert live_feed_enabled() is False
-        assert SpaceWeatherProvider()._feed is None
-
-    def test_enabled_env_constructs_the_feed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for value in ("1", "true", "YES", " on "):
-            monkeypatch.setenv("FLUCTARA_SPACEWEATHER_LIVE", value)
-            assert live_feed_enabled() is True
-        assert isinstance(SpaceWeatherProvider()._feed, NoaaSwpcFeed)
-
-    def test_falsy_env_values_stay_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for value in ("0", "", "off", "no"):
-            monkeypatch.setenv("FLUCTARA_SPACEWEATHER_LIVE", value)
-            assert live_feed_enabled() is False
-
-
-@pytest.fixture(scope="module")
-def app() -> FastAPI:
-    return create_app()
-
-
-@pytest.fixture(autouse=True)
-def _reset_engine() -> Iterator[None]:
-    sw_module._engine = None
-    yield
-    sw_module._engine = None
-
-
-def _as(app: FastAPI) -> TestClient:
-    c = TestClient(app)
-    c.headers["Authorization"] = f"Bearer {create_token('sw-live-user', _AUTH_SECRET)}"
-    return c
-
-
-class TestRoutesSurfaceTheLabel:
-    def test_current_and_compat_report_live_source(self, app: FastAPI) -> None:
-        sw_module._engine = SpaceWeatherProvider(feed=_FakeFeed(_live_readings()))
-        client = _as(app)
-        native = client.get("/api/v1/spaceweather/current").json()
-        assert native["data_source"] == "noaa_swpc"
-        assert native["kp"]["value"] == 4.2
-        compat = client.get("/api/v2/space-weather/current").json()
-        assert compat["source"] == "noaa_swpc"
-        kp = client.get("/api/v2/space-weather/kp").json()
-        assert kp["source"] == "noaa_swpc"
-        assert kp["kp_value"] == 4.2
-
-    def test_recommendations_work_on_the_live_engine(self, app: FastAPI) -> None:
-        sw_module._engine = SpaceWeatherProvider(feed=_FakeFeed(_live_readings()))
-        body = _as(app).get("/api/v1/spaceweather/recommendations").json()
-        assert "optimal_score" in body
-        assert body["user_id"] == "sw-live-user"
-
-    def test_default_engine_stays_simulated(self, app: FastAPI) -> None:
-        native = _as(app).get("/api/v1/spaceweather/current").json()
-        assert native["data_source"] == "simulated"
+    for value in ("1", "true", "YES", " on "):
+        monkeypatch.setenv("FLUCTARA_SPACEWEATHER_LIVE", value)
+        assert live_feed_enabled() is True
+    assert isinstance(SpaceWeatherProvider()._feed, NoaaSwpcFeed)

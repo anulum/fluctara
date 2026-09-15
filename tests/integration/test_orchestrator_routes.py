@@ -5,6 +5,8 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Orchestrator Routes
+"""HTTP contract of the session orchestrator routes and their lazy subsystem wiring."""
+
 from __future__ import annotations
 
 from typing import NoReturn
@@ -27,6 +29,7 @@ def _fresh_client() -> TestClient:
 
 
 def test_post_start() -> None:
+    """Starting a session answers with its identifier in baseline."""
     client = _fresh_client()
     r = client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
     assert r.status_code == 200
@@ -36,6 +39,7 @@ def test_post_start() -> None:
 
 
 def test_get_status() -> None:
+    """A fresh orchestrator reports idle."""
     client = _fresh_client()
     r = client.get("/api/v1/orchestrator/status")
     assert r.status_code == 200
@@ -44,6 +48,7 @@ def test_get_status() -> None:
 
 
 def test_post_abort() -> None:
+    """Aborting a started session completes it."""
     client = _fresh_client()
     client.post("/api/v1/orchestrator/start", json={"goal": "focus"})
     r = client.post("/api/v1/orchestrator/abort")
@@ -54,6 +59,7 @@ def test_post_abort() -> None:
 
 
 def test_get_telemetry_empty() -> None:
+    """A fresh orchestrator has no telemetry."""
     client = _fresh_client()
     r = client.get("/api/v1/orchestrator/telemetry")
     assert r.status_code == 200
@@ -61,12 +67,14 @@ def test_get_telemetry_empty() -> None:
 
 
 def test_start_invalid_goal() -> None:
+    """An unknown goal answers 400."""
     client = _fresh_client()
     r = client.post("/api/v1/orchestrator/start", json={"goal": "invalid_goal"})
     assert r.status_code == 400
 
 
 def test_start_conflict_when_already_running() -> None:
+    """Starting while a session runs answers 409."""
     client = _fresh_client()
     client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
     r = client.post("/api/v1/orchestrator/start", json={"goal": "focus"})
@@ -101,7 +109,7 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.predictive.health", "PredictiveHealth"),
     ("fluctara.voiceai.suite", "VoiceAI"),
     ("fluctara.gamification.suite", "GamificationSuite"),
-    ("fluctara.spaceweather.simulator", "SpaceWeatherSimulator"),
+    ("fluctara.spaceweather.provider", "SpaceWeatherProvider"),
     ("fluctara.devices.metabolic.cgm_reports", "CGMReportBuilder"),
 ]
 
@@ -109,6 +117,7 @@ _WIRED_SUBSYSTEMS = [
 def test_lazy_orchestrator_constructs_and_wires_subsystems() -> None:
     # First route call with no orchestrator constructs one and wires in every
     # importable subsystem, then answers /status.
+    """The first request builds the orchestrator and wires its subsystems."""
     client = _lazy_client()
     r = client.get("/api/v1/orchestrator/status")
     assert r.status_code == 200
@@ -122,6 +131,8 @@ def test_lazy_orchestrator_tolerates_every_subsystem_failing(
     # Each subsystem is wired under its own guard: if every constructor raises,
     # the orchestrator must still come up and serve requests (each except-branch
     # is taken, none propagates).
+    """The orchestrator is built even when every subsystem fails to construct."""
+
     def _boom(*_args: object, **_kwargs: object) -> NoReturn:
         raise RuntimeError("subsystem unavailable")
 

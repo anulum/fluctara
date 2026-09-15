@@ -137,9 +137,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.spaceweather.simulator import SpaceWeatherSimulator
+        from fluctara.spaceweather.provider import SpaceWeatherProvider
 
-        kwargs["spaceweather"] = SpaceWeatherSimulator()
+        kwargs["spaceweather"] = SpaceWeatherProvider()
     except Exception:
         pass
 
@@ -154,6 +154,8 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
 
 
 class StartRequest(BaseModel):
+    """Session goal or protocol, device and phase durations."""
+
     goal: str = "relax"
     protocol_id: str | None = None
     device_type: str = "synthetic_eeg"
@@ -164,6 +166,7 @@ class StartRequest(BaseModel):
 
 @router.post("/start")
 def start_session(req: StartRequest) -> Any:
+    """Start a session; 400 for an unknown goal, 409 while one is running."""
     orch = _lazy_orchestrator()
     try:
         goal = SessionGoal(req.goal)
@@ -185,14 +188,17 @@ def start_session(req: StartRequest) -> Any:
 
 @router.post("/abort")
 def abort_session() -> Any:
+    """Abort the running session."""
     return _lazy_orchestrator().abort()
 
 
 @router.get("/status")
 def get_status() -> Any:
+    """Return the session status."""
     return _lazy_orchestrator().status()
 
 
 @router.get("/telemetry")
 def get_telemetry(n: int = 50) -> Any:
+    """Return the last ``n`` telemetry events."""
     return {"events": _lazy_orchestrator().telemetry(n)}

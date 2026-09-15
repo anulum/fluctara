@@ -165,12 +165,11 @@ Supports six evidence-based therapy frameworks: CBT (Cognitive Behavioural Thera
 | GET    | `/positions`         | Current planetary positions                    |
 | GET    | `/fixed-stars`       | Fixed star conjunctions                        |
 
-**Module:** `src/fluctara/api/v1/spaceweather.py` **Prefix:** `/api/v1/spaceweather` — 2 endpoints
+**Module:** `src/fluctara/api/v1/spaceweather.py` **Prefix:** `/api/v1/spaceweather` — see [Space Weather & HRV Correlation](spaceweather.md)
 
-| Method | Path              | Description                                                                            |
-|--------|-------------------|----------------------------------------------------------------------------------------|
-| GET    | `/current`        | Current space weather data (Kp index, solar wind, Schumann resonance, cosmic ray flux) |
-| GET    | `/recommendation` | Session recommendations based on current conditions                                    |
+| Method | Path       | Description                                                                         |
+|--------|------------|-------------------------------------------------------------------------------------|
+| GET    | `/current` | Measured estimated Kp and solar wind from NOAA SWPC, or why no measurement exists |
 
 ## Additional Domains
 

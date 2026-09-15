@@ -70,6 +70,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/hrvextras.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/spaceweather/*.py,src/fluctara/api/v1/spaceweather.py,src/fluctara/api/v1/spaceweatheralerts.py,src/fluctara/api/v1/orchestrator.py,src/fluctara/sessions/orchestrator.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/lif.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/predictor.py' \

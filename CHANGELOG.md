@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Space weather is measured or absent, never invented (2026-09-15)
+
+- Without the live NOAA feed, `/api/v1/spaceweather/current` answered with a randomly generated Kp
+  index and solar wind labelled `simulated`, and the app showed them as current conditions. It also
+  derived a "Schumann resonance" and a "cosmic-ray flux" from Kp by formula, and scored an
+  "entrainment outlook" with confidence and suggested frequencies. The route now returns the
+  estimated planetary Kp and solar wind measured by NOAA SWPC, or no values and the reason; the
+  Schumann resonance and cosmic-ray flux are listed as not measured; no outlook or recommendation
+  is made.
+- The live solar-wind parser read the newest row of a product that interleaves several spacecraft.
+  On 2026-09-15 that row came from an inactive spacecraft, with a proton density 25 times the
+  operational one. Only rows NOAA marks active are read, and the spacecraft is reported.
+- The storm scale stopped at G4; Kp 9 is now G5.
+- Per-user "correlations" computed from Kp alone, space-weather recommendations, the HRV impact
+  estimate, the Schumann compatibility route and `/api/v1/hrv/adjust` answer 501. History is empty
+  instead of synthesised. Alerts state storm level and solar-wind speed without session advice.
+- HRV–Kp correlations report Pearson's r with its two-sided p-value, leave out metrics that were not
+  supplied instead of filling them, report an undefined coefficient as null, and no longer pair
+  readings with a fixed Schumann frequency or a Kp-derived cosmic-ray value.
+- The session orchestrator no longer switches to a grounding protocol during a geomagnetic storm; it
+  records the conditions measured when the session starts, read once so that no sample waits on the
+  feed. The CGP space-weather route serves the same observation.
+- The static dashboard's space-weather panel read fields the route never returned and always showed
+  the storm level as "quiet", and requested alerts with a method the route rejects. It now shows the
+  measurement or the reason there is none and the evaluated alerts, with values set as text.
+
 ### Fixed — EEG band powers count every frequency once and SMR targets can verify (2026-09-15)
 
 - The engine measured beta from 15 Hz while the API and the ported CCW source define it from 13 Hz,

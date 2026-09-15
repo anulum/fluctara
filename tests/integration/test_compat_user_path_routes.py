@@ -51,6 +51,7 @@ def isolated_notification_client(
 def test_analytics_goals_are_token_scoped(client: TestClient) -> None:
     # A body user_id is ignored: the goal is created for the bearer-token user,
     # and the token-scoped list (not a cross-user path) reads it back.
+    """An analytics goal is created and the goal list is returned."""
     create = client.post(
         "/api/v1/analytics/goals",
         json={
@@ -67,17 +68,14 @@ def test_analytics_goals_are_token_scoped(client: TestClient) -> None:
     assert "goals" in listed.json()
 
 
-def test_spaceweather_supports_explicit_user_paths(client: TestClient) -> None:
-    correlations = client.get("/api/v1/spaceweather/correlations/compat_sw")
-    assert correlations.status_code == 200
-    assert correlations.json()["user_id"] == "compat_sw"
-
-    recommendations = client.get("/api/v1/spaceweather/recommendations/compat_sw")
-    assert recommendations.status_code == 200
-    assert recommendations.json()["user_id"] == "compat_sw"
+def test_spaceweather_user_paths_answer_501(client: TestClient) -> None:
+    """Per-user space-weather correlations and recommendations are not provided."""
+    assert client.get("/api/v1/spaceweather/correlations/compat_sw").status_code == 501
+    assert client.get("/api/v1/spaceweather/recommendations/compat_sw").status_code == 501
 
 
 def test_voiceai_twin_supports_explicit_user_paths(client: TestClient) -> None:
+    """The voice twin path alias creates and reads a twin."""
     created = client.post(
         "/api/v1/voiceai/twin/compat_twin",
         json={"stress": 0.8, "energy": 0.3, "focus": 0.4},
@@ -96,6 +94,7 @@ def test_education_ignores_explicit_user_path(client: TestClient) -> None:
     # frontend-URL convenience only: the completion is recorded under the
     # bearer-token subject and the caller's own progress is served regardless
     # of the id in the path — never the account named there.
+    """A lesson completion is recorded under the token, not the query user."""
     completed = client.post(
         "/api/v1/education/lessons/safety_guide/complete",
         params={"user_id": "compat_edu"},  # ignored — recorded under the token
@@ -117,12 +116,14 @@ def test_education_ignores_explicit_user_path(client: TestClient) -> None:
 
 def test_wellnessai_dashboard_ignores_explicit_user_path(client: TestClient) -> None:
     # The path segment is ignored; the dashboard always belongs to the caller.
+    """The wellness dashboard answers for the token's account."""
     response = client.get("/api/v1/wellnessai/dashboard/compat_wellness")
     assert response.status_code == 200
     assert response.json()["user_id"] == "test_user"
 
 
 def test_billing_tier_supports_explicit_user_path(client: TestClient) -> None:
+    """The billing tier path alias answers with the free tier."""
     response = client.get("/api/v1/billing/tier/compat_billing")
     assert response.status_code == 200
     assert response.json()["tier"] == "FREE"
@@ -131,6 +132,7 @@ def test_billing_tier_supports_explicit_user_path(client: TestClient) -> None:
 def test_notifications_support_explicit_user_paths(
     isolated_notification_client: TestClient,
 ) -> None:
+    """Notification path aliases count unread notifications and mark them all read."""
     for title in ("One", "Two", "Three"):
         created = isolated_notification_client.post(
             "/api/v1/notifications/send",
@@ -152,6 +154,7 @@ def test_notifications_support_explicit_user_paths(
 
 
 def test_community_profile_patch_supports_explicit_user_path(client: TestClient) -> None:
+    """The community profile path alias updates the token's profile."""
     created = client.post(
         "/api/v1/community/profiles",
         json={"user_id": "ignored_by_native_route", "display_name": "Compat Operator"},
@@ -171,6 +174,7 @@ def test_personalization_aliases_support_explicit_user_paths(client: TestClient)
     # The /{user_id} alias segment is stripped by the middleware; both writes
     # persist under the bearer-token subject, never the account named in the
     # path, and the token-scoped reads serve them back.
+    """Personalisation path aliases update profile and preferences."""
     profile_resp = client.patch(
         "/api/v1/personalization/profile/compat_personal",
         json={"intent": "focus"},
@@ -190,6 +194,7 @@ def test_personalization_aliases_support_explicit_user_paths(client: TestClient)
 
 
 def test_therapy_profile_patch_supports_explicit_user_path(client: TestClient) -> None:
+    """The therapy profile path alias updates the framework and goals."""
     updated = client.patch(
         "/api/v1/therapy/profile/test_user",
         json={"preferred_framework": "dbt", "goals": ["sleep"]},
@@ -202,10 +207,11 @@ def test_therapy_profile_patch_supports_explicit_user_path(client: TestClient) -
 def test_analytics_insight_dismiss_supports_explicit_user_path(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-
+    """The insight dismissal alias passes the token's account and the insight."""
     captured: dict[str, tuple[str, str]] = {}
 
     def fake_dismiss(_self: object, user_id: str, insight_id: str) -> bool:
+        """Record the dismissal arguments and report success."""
         captured["args"] = (user_id, insight_id)
         return True
 
@@ -220,6 +226,7 @@ def test_analytics_insight_dismiss_supports_explicit_user_path(
 def test_privacy_withdraw_supports_explicit_user_path(
     client: TestClient,
 ) -> None:
+    """The consent withdrawal alias withdraws a granted purpose."""
     purpose = "PUR-MAIL-OPTIONAL"
     granted = client.post(
         "/api/v1/privacy/consent",

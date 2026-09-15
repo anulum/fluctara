@@ -182,7 +182,7 @@ Typed objects retain exact versions and distinguish present, missing and withdra
 | Package            | Description                                                                                                                  |
 |--------------------|------------------------------------------------------------------------------------------------------------------------------|
 | `cosmic`           | Astrology, sacred geometry, CGP orbital mechanics                                                                            |
-| `spaceweather`     | Space weather integration: Kp index, Schumann resonance, solar wind, cosmic ray flux correlation (experimental, unvalidated) |
+| `spaceweather`     | Measured NOAA SWPC Kp and solar wind, storm-level alerts, and Kp correlation of supplied HRV readings |
 | `coherencehealing` | Kuramoto coherence-healing simulator, 16-layer architecture (public surface branded Lazarus Protocol)                        |
 | `webxr`            | WebXR/AR/VR support for immersive entrainment                                                                                |
 | `expansion`        | Clinical expansion protocols and expansion packs                                                                             |

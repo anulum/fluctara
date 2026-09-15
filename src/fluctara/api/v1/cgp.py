@@ -463,11 +463,10 @@ async def cgp_temporal_significant_dates(
 
 @cgp_router.get("/realtime/space-weather")
 async def cgp_realtime_space_weather() -> dict[str, Any]:
-    """Simulated space-weather snapshot from ``SpaceWeatherSimulator``."""
-    from fluctara.spaceweather.simulator import SpaceWeatherSimulator
+    """Measured Kp and solar wind from the shared space-weather provider, or why there is none."""
+    from fluctara.api.v1.spaceweather import get_current
 
-    engine = SpaceWeatherSimulator()
-    return asdict(engine.get_current())
+    return get_current()
 
 
 def _moon_phase_name(angle_deg: float) -> str:

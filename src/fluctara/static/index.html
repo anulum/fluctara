@@ -576,21 +576,10 @@
 
 <!-- ═══════════ Space Weather (Phase 6) ═══════════ -->
 <section id="panel-spaceweather" class="panel">
-    <div class="panel-header"><h2>Space Weather</h2><p>Geomagnetic activity, Schumann resonance, and HRV correlations</p></div>
+    <div class="panel-header"><h2>Space Weather</h2><p>Estimated planetary Kp and solar wind measured by NOAA SWPC. No effect on sessions or heart-rate variability is established.</p></div>
     <div id="sw-current"><p class="text-muted">Loading conditions...</p></div>
     <h3 style="margin:var(--space-md) 0">Alerts</h3>
     <div id="sw-alerts"><p class="text-muted">Loading alerts...</p></div>
-    <h3 style="margin:var(--space-md) 0">Recommendations</h3>
-    <div id="sw-recommendations"><p class="text-muted">Loading...</p></div>
-    <h3 style="margin:var(--space-md) 0">History</h3>
-    <button class="btn btn-sm" onclick="spaceweatherPanel.loadHistory()">Load History</button>
-    <div id="sw-history" style="margin-top:var(--space-sm)"></div>
-    <h3 style="margin:var(--space-md) 0">HRV Correlation</h3>
-    <div class="flex-row" style="margin-bottom:var(--space-sm)">
-        <input id="sw-user" class="input" value="demo_user" style="width:200px">
-        <button class="btn btn-sm btn-primary" onclick="spaceweatherPanel.checkCorrelation()">Check</button>
-    </div>
-    <div id="sw-correlation"></div>
 </section>
 
 <!-- ═══════════ Closed Loop ═══════════ -->

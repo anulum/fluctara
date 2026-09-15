@@ -743,65 +743,37 @@ class TestIAF:
 class TestSpaceWeather:
     """Space weather routes."""
 
-    def test_current_has_kp_schumann_wind(self, client: TestClient) -> None:
-        """Current space weather has Kp, solar wind and Schumann."""
+    def test_current_reports_measurement_or_absence(self, client: TestClient) -> None:
+        """Current space weather is measured by NOAA SWPC or explicitly unavailable."""
         r = client.get("/api/v1/spaceweather/current")
         assert r.status_code == 200
         d = r.json()
-        assert "kp" in d
-        assert "solar_wind" in d
-        assert "schumann" in d
-        assert d["kp"]["value"] >= 0
-        assert d["schumann"]["primary_hz"] > 7.0
+        assert d["data_source"] in {"noaa_swpc", "unavailable"}
+        assert "schumann" not in d
+        assert set(d["not_measured"]) == {"schumann_resonance", "cosmic_ray_flux"}
 
-    def test_history_returns_entries(self, client: TestClient) -> None:
-        """Space weather history has entries."""
+    def test_history_is_empty(self, client: TestClient) -> None:
+        """No space-weather history is kept or invented."""
         r = client.get("/api/v1/spaceweather/history?days=7")
         assert r.status_code == 200
-        d = r.json()
-        assert "history" in d
-        assert isinstance(d["history"], list)
-        assert d["count"] >= 1
+        assert r.json()["history"] == []
 
-    def test_correlations_for_user(self, client: TestClient) -> None:
-        """Correlations are within −1 to 1 for the named account."""
-        r = client.get("/api/v1/spaceweather/correlations/e2e-test-user")
-        assert r.status_code == 200
-        d = r.json()
-        assert d["user_id"] == "e2e-test-user"
-        assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
-
-    def test_recommendations_user_specific(self, client: TestClient) -> None:
-        """Recommendations name the requested account."""
-        r = client.get("/api/v1/spaceweather/recommendations/e2e-test-user")
-        assert r.status_code == 200
-        d = r.json()
-        assert "optimal_score" in d
-        assert "recommended_frequencies" in d
-        assert d["user_id"] == "e2e-test-user"
-
-    def test_recommendations_generic(self, client: TestClient) -> None:
-        """Generic recommendations have an optimal score."""
-        r = client.get("/api/v1/spaceweather/recommendations")
-        assert r.status_code == 200
-        d = r.json()
-        assert "optimal_score" in d
+    def test_correlations_and_recommendations_answer_501(self, client: TestClient) -> None:
+        """Per-user correlations, recommendations and the HRV estimate are not provided."""
+        for path in (
+            "/api/v1/spaceweather/correlations/e2e-test-user",
+            "/api/v1/spaceweather/recommendations/e2e-test-user",
+            "/api/v1/spaceweather/recommendations",
+            "/api/v1/spaceweather/alerts/hrv-correlation",
+        ):
+            assert client.get(path).status_code == 501, path
 
     def test_alerts_evaluate(self, client: TestClient) -> None:
         """Alert evaluation returns a counted list."""
         r = client.post("/api/v1/spaceweather/alerts/evaluate")
         assert r.status_code == 200
         d = r.json()
-        assert "alert_count" in d
-        assert isinstance(d["alerts"], list)
-
-    def test_hrv_correlation(self, client: TestClient) -> None:
-        """The HRV correlation returns an impact and interpretation."""
-        r = client.get("/api/v1/spaceweather/alerts/hrv-correlation")
-        assert r.status_code == 200
-        d = r.json()
-        assert "hrv_impact_estimate" in d
-        assert d["interpretation"] in {"positive", "negative", "neutral"}
+        assert d["alert_count"] == len(d["alerts"])
 
 
 class TestCGM:

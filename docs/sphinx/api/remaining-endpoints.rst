@@ -446,7 +446,7 @@ Cosmic & Space Weather
      - Fixed star conjunctions
 
 **Module:** ``src/fluctara/api/v1/spaceweather.py``
-**Prefix:** ``/api/v1/spaceweather`` — 2 endpoints
+**Prefix:** ``/api/v1/spaceweather`` — see :doc:`spaceweather`
 
 .. list-table::
    :header-rows: 1
@@ -457,11 +457,8 @@ Cosmic & Space Weather
      - Description
    * - GET
      - ``/current``
-     - Current space weather data (Kp index, solar wind, Schumann
-       resonance, cosmic ray flux)
-   * - GET
-     - ``/recommendation``
-     - Session recommendations based on current conditions
+     - Measured estimated Kp and solar wind from NOAA SWPC, or why no
+       measurement exists
 
 Additional Domains
 -------------------

@@ -5,290 +5,104 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Spaceweather
-"""Multi-angle sophisticated tests for SpaceWeatherSimulator, REST endpoints, and pipeline wiring.
+"""Space-weather observations, their use in the session orchestrator, and the CGM routes.
 
 Tests cover:
-- Engine physics (Schumann-Kp coupling, Forbush effect, diurnal modulation)
-- Dataclass field completeness and invariant ranges
-- Cache semantics (TTL, invalidation, identity)
-- Storm level classification (all 5 thresholds + boundary values)
-- Recommendation logic (frequency selection, note generation, score computation)
-- REST API endpoints (current, history, correlations, alerts, hrv-correlation, recommendations)
-- Pipeline wiring (protocol override on geomagnetic storm, telemetry inclusion)
+- The observation model: NOAA storm levels including G5, activity classes, JSON form
+- Orchestrator wiring: measured conditions are recorded, never used to choose a protocol
+- The CGM routes and report builder used by the session pipeline
 """
 
 from __future__ import annotations
 
 import time
-from dataclasses import asdict, fields
 from typing import Any
 
 import pytest
 
-from fluctara.spaceweather.simulator import (
+from fluctara.spaceweather.observation import (
+    BASIS,
+    NOT_MEASURED,
     KpIndex,
-    SchumannResonance,
     SolarWind,
-    SpaceWeatherSimulator,
-    SpaceWeatherSnapshot,
+    SpaceWeatherObservation,
+    geomagnetic_activity,
 )
+from fluctara.spaceweather.provider import SpaceWeatherProvider
 
-# ─── Engine: field completeness ───
-
-
-class TestSnapshotFields:
-    """Snapshot dataclass fields and types."""
-
-    def test_snapshot_has_all_dataclass_fields(self) -> None:
-        """A snapshot has exactly the documented fields."""
-        eng = SpaceWeatherSimulator()
-        snap = eng.get_current()
-        field_names = {f.name for f in fields(SpaceWeatherSnapshot)}
-        assert field_names == {
-            "kp",
-            "solar_wind",
-            "schumann",
-            "cosmic_ray_flux",
-            "geomagnetic_activity",
-            "recommendations",
-            "data_source",
-        }
-        for name in field_names:
-            assert getattr(snap, name) is not None, f"{name} should not be None"
-
-    def test_kp_index_fields(self) -> None:
-        """The Kp index has a float value and a timestamp."""
-        eng = SpaceWeatherSimulator()
-        snap = eng.get_current()
-        assert isinstance(snap.kp.value, float)
-        assert isinstance(snap.kp.timestamp, float)
-        assert snap.kp.timestamp > 0
-
-    def test_solar_wind_fields(self) -> None:
-        """Solar wind has speed, density, temperature and a timestamp."""
-        eng = SpaceWeatherSimulator()
-        snap = eng.get_current()
-        assert isinstance(snap.solar_wind.speed_km_s, float)
-        assert isinstance(snap.solar_wind.density_cm3, float)
-        assert isinstance(snap.solar_wind.temperature_k, (int, float))
-        assert snap.solar_wind.timestamp > 0
-
-    def test_schumann_fields(self) -> None:
-        """The Schumann record has frequency, amplitude, quality and a timestamp."""
-        eng = SpaceWeatherSimulator()
-        snap = eng.get_current()
-        assert isinstance(snap.schumann.primary_hz, float)
-        assert isinstance(snap.schumann.amplitude, float)
-        assert isinstance(snap.schumann.quality, float)
-        assert snap.schumann.timestamp > 0
+# ─── Observation model ───
 
 
-# ─── Engine: physics invariants ───
-
-
-class TestPhysicsInvariants:
-    """Generated values stay inside physical bounds."""
-
-    def test_kp_bounded_0_to_9(self) -> None:
-        """Kp stays within 0–9."""
-        eng = SpaceWeatherSimulator()
-        for _ in range(50):
-            eng._cache = None  # force regeneration
-            snap = eng.get_current()
-            assert 0 <= snap.kp.value <= 9, f"Kp={snap.kp.value} out of [0,9]"
-
-    def test_schumann_near_783_hz(self) -> None:
-        """Sátori et al. 2005: fundamental ~7.83 Hz, Kp modulation < 0.1 Hz."""
-        eng = SpaceWeatherSimulator()
-        for _ in range(20):
-            eng._cache = None
-            snap = eng.get_current()
-            assert 7.5 <= snap.schumann.primary_hz <= 8.2, (
-                f"Schumann={snap.schumann.primary_hz} Hz outside expected range"
-            )
-
-    def test_schumann_amplitude_positive(self) -> None:
-        """Schumann amplitude is positive."""
-        eng = SpaceWeatherSimulator()
-        for _ in range(20):
-            eng._cache = None
-            snap = eng.get_current()
-            assert snap.schumann.amplitude > 0
-
-    def test_schumann_quality_decreases_with_kp(self) -> None:
-        """Quality = max(0.1, 1.0 - 0.1 * kp), so higher kp → lower quality."""
-        eng = SpaceWeatherSimulator()
-        q_low = eng._estimate_schumann(1.0).quality
-        q_high = eng._estimate_schumann(8.0).quality
-        assert q_low > q_high
-
-    def test_cosmic_ray_forbush_effect(self) -> None:
-        """Higher Kp/wind → lower cosmic ray flux (Forbush decrease)."""
-        eng = SpaceWeatherSimulator()
-        flux_quiet = eng._estimate_cosmic_rays(1.0, 350.0)
-        flux_storm = eng._estimate_cosmic_rays(8.0, 600.0)
-        assert flux_quiet > flux_storm, "Forbush effect: storm should suppress flux"
-
-    def test_solar_wind_speed_positive(self) -> None:
-        """Solar wind speed and density are positive."""
-        eng = SpaceWeatherSimulator()
-        for _ in range(20):
-            eng._cache = None
-            snap = eng.get_current()
-            assert snap.solar_wind.speed_km_s > 0
-            assert snap.solar_wind.density_cm3 > 0
-
-
-# ─── Engine: caching ───
-
-
-class TestCaching:
-    """Snapshot caching and expiry."""
-
-    def test_cache_returns_same_object(self) -> None:
-        """A second read within the TTL returns the cached snapshot."""
-        eng = SpaceWeatherSimulator()
-        s1 = eng.get_current()
-        s2 = eng.get_current()
-        assert s1 is s2
-
-    def test_cache_invalidation_after_ttl(self) -> None:
-        """A read after the TTL returns a new snapshot."""
-        eng = SpaceWeatherSimulator()
-        s1 = eng.get_current()
-        eng._cache_time = time.monotonic() - eng.CACHE_TTL - 1
-        s2 = eng.get_current()
-        assert s1 is not s2
-
-    def test_asdict_roundtrip(self) -> None:
-        """A snapshot converts to a nested dict of floats."""
-        eng = SpaceWeatherSimulator()
-        snap = eng.get_current()
-        d = asdict(snap)
-        assert isinstance(d, dict)
-        assert isinstance(d["kp"]["value"], float)
-        assert isinstance(d["solar_wind"]["speed_km_s"], float)
-
-
-# ─── Storm level classification ───
-
-
-class TestStormClassification:
-    """Kp storm levels and activity classes."""
+class TestObservationModel:
+    """Storm levels, activity classes and the shared JSON form."""
 
     @pytest.mark.parametrize(
-        "kp,expected",
+        ("kp", "level"),
         [
-            (0.5, None),
-            (2.0, None),
-            (4.9, None),
-            (5.0, "G1-Minor"),
-            (5.5, "G1-Minor"),
-            (6.0, "G2-Moderate"),
-            (6.9, "G2-Moderate"),
-            (7.0, "G3-Strong"),
-            (7.9, "G3-Strong"),
-            (8.0, "G4-Severe"),
-            (9.0, "G4-Severe"),
+            (0.0, None),
+            (4.67, None),
+            (5.0, "G1"),
+            (6.0, "G2"),
+            (7.0, "G3"),
+            (8.67, "G4"),
+            (9.0, "G5"),
         ],
     )
-    def test_storm_level_thresholds(self, kp: float, expected: str | None) -> None:
-        """Each Kp maps to its storm level."""
-        idx = KpIndex(value=kp, timestamp=time.time())
-        assert idx.storm_level == expected
+    def test_storm_level_follows_the_noaa_g_scale(self, kp: float, level: str | None) -> None:
+        """G1 starts at Kp 5 and G5 is reached only at Kp 9."""
+        assert KpIndex(kp, 0.0).storm_level == level
 
     @pytest.mark.parametrize(
-        "kp,expected",
+        ("kp", "activity"),
         [
-            (0.5, "quiet"),
-            (2.9, "quiet"),
+            (0.0, "quiet"),
+            (2.99, "quiet"),
             (3.0, "unsettled"),
-            (3.9, "unsettled"),
             (4.0, "active"),
-            (4.9, "active"),
             (5.0, "storm"),
-            (6.9, "storm"),
-            (7.0, "severe_storm"),
-            (9.0, "severe_storm"),
+            (9.0, "storm"),
         ],
     )
-    def test_activity_classification(self, kp: float, expected: str) -> None:
-        """Each Kp maps to its activity class."""
-        eng = SpaceWeatherSimulator()
-        assert eng._classify_activity(kp) == expected
+    def test_activity_classes(self, kp: float, activity: str) -> None:
+        """Kp below 3 is quiet, 3 unsettled, 4 active, 5 and above a storm."""
+        assert geomagnetic_activity(kp) == activity
+
+    def test_unavailable_observation_serialises_without_values(self) -> None:
+        """An absence carries its reason, the unmeasured quantities and the basis."""
+        observation = SpaceWeatherObservation.unavailable("feed off")
+        assert observation.geomagnetic_activity is None
+        assert observation.to_dict() == {
+            "data_source": "unavailable",
+            "kp": None,
+            "solar_wind": None,
+            "geomagnetic_activity": None,
+            "unavailable_reason": "feed off",
+            "not_measured": NOT_MEASURED,
+            "basis": BASIS,
+        }
+
+    def test_not_measured_is_a_copy(self) -> None:
+        """Changing one serialised form cannot alter the module constant."""
+        body = SpaceWeatherObservation.unavailable("x").to_dict()
+        body["not_measured"]["extra"] = "y"
+        assert "extra" not in NOT_MEASURED
 
 
-# ─── Recommendation logic ───
+class _Feed:
+    """A feed returning one fixed reading, or none."""
 
+    def __init__(self, kp: float | None) -> None:
+        """Serve a reading at ``kp``, or nothing when ``kp`` is ``None``."""
+        self._kp = kp
 
-class TestRecommendations:
-    """Frequency recommendations built from a snapshot."""
+    def fetch(self) -> Any:
+        """Return the reading."""
+        from fluctara.spaceweather.noaa_feed import LiveReadings
 
-    def test_recommendation_keys(self) -> None:
-        """Recommendations carry every documented key."""
-        eng = SpaceWeatherSimulator()
-        snap = eng.get_current()
-        recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
-        assert "optimal_score" in recs
-        assert "recommended_frequencies" in recs
-        assert "schumann_quality" in recs
-        assert "notes" in recs
-        assert "confidence" in recs
-
-    def test_optimal_score_bounded(self) -> None:
-        """The optimal score stays within 0–1."""
-        eng = SpaceWeatherSimulator()
-        snap = eng.get_current()
-        recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
-        assert 0.0 <= recs["optimal_score"] <= 1.0
-
-    def test_always_includes_schumann_fundamental(self) -> None:
-        """7.83 Hz is always recommended."""
-        eng = SpaceWeatherSimulator()
-        kp = KpIndex(value=1.0, timestamp=time.time())
-        sch = SchumannResonance(primary_hz=7.83, amplitude=0.9, quality=0.9, timestamp=time.time())
-        wind = SolarWind(
-            speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
-        )
-        recs = eng._build_recommendations(kp, sch, wind)
-        assert 7.83 in recs["recommended_frequencies"]
-
-    def test_storm_note_generated_at_high_kp(self) -> None:
-        """A storm Kp adds a storm note."""
-        eng = SpaceWeatherSimulator()
-        kp = KpIndex(value=6.0, timestamp=time.time())
-        sch = SchumannResonance(primary_hz=7.84, amplitude=0.8, quality=0.4, timestamp=time.time())
-        wind = SolarWind(
-            speed_km_s=450.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
-        )
-        recs = eng._build_recommendations(kp, sch, wind)
-        notes_text = " ".join(recs["notes"])
-        assert "storm" in notes_text.lower() or "grounding" in notes_text.lower()
-
-    def test_low_schumann_amplitude_note(self) -> None:
-        """A weak Schumann amplitude adds a note."""
-        eng = SpaceWeatherSimulator()
-        kp = KpIndex(value=2.0, timestamp=time.time())
-        sch = SchumannResonance(primary_hz=7.83, amplitude=0.3, quality=0.8, timestamp=time.time())
-        wind = SolarWind(
-            speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
-        )
-        recs = eng._build_recommendations(kp, sch, wind)
-        notes_text = " ".join(recs["notes"])
-        assert "amplitude" in notes_text.lower() or "extend" in notes_text.lower()
-
-    def test_extra_harmonics_at_low_kp(self) -> None:
-        """A quiet Kp adds Schumann harmonics."""
-        eng = SpaceWeatherSimulator()
-        kp = KpIndex(value=1.0, timestamp=time.time())
-        sch = SchumannResonance(primary_hz=7.83, amplitude=0.5, quality=0.9, timestamp=time.time())
-        wind = SolarWind(
-            speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
-        )
-        recs = eng._build_recommendations(kp, sch, wind)
-        # Low Kp should include higher harmonics 14.1, 20.3
-        assert 14.1 in recs["recommended_frequencies"]
-        assert 20.3 in recs["recommended_frequencies"]
+        if self._kp is None:
+            return None
+        now = time.time()
+        return LiveReadings(KpIndex(self._kp, now), SolarWind(420.0, 3.0, 1e5, now, "SOLAR1"))
 
 
 # ─── Pipeline wiring: orchestrator integration ───
@@ -302,8 +116,8 @@ class TestPipelineWiring:
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
-        assert hasattr(orch, "_spaceweather")
         assert orch._spaceweather is None
+        assert orch._spaceweather_conditions() is None
 
     def test_cgm_slot_in_orchestrator(self) -> None:
         """The orchestrator starts without a CGM builder."""
@@ -314,13 +128,13 @@ class TestPipelineWiring:
         assert orch._cgm is None
 
     def test_configure_accepts_spaceweather(self) -> None:
-        """The orchestrator accepts a space weather source."""
+        """The orchestrator accepts a space-weather provider."""
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
-        eng = SpaceWeatherSimulator()
+        provider = SpaceWeatherProvider(feed=_Feed(3.0))
         orch = SessionOrchestrator()
-        orch.configure(spaceweather=eng)
-        assert orch._spaceweather is eng
+        orch.configure(spaceweather=provider)
+        assert orch._spaceweather is provider
 
     def test_configure_accepts_cgm(self) -> None:
         """The orchestrator accepts a CGM builder."""
@@ -332,68 +146,33 @@ class TestPipelineWiring:
         orch.configure(cgm=cgm)
         assert orch._cgm is cgm
 
-    def test_storm_overrides_protocol_selection(self) -> None:
-        """Kp >= 5 should force grounding_earth protocol."""
+    @pytest.mark.parametrize("kp", [2.0, 9.0])
+    def test_measured_storms_do_not_choose_the_protocol(self, kp: float) -> None:
+        """A quiet sky and a G5 storm leave protocol selection to the goal."""
         from fluctara.sessions.models import SessionGoal, StartSessionRequest
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
-        eng = SpaceWeatherSimulator()
-        # Force a storm condition
-        storm_kp = KpIndex(value=6.0, timestamp=time.time())
-        storm_wind = SolarWind(
-            speed_km_s=500, density_cm3=8, temperature_k=200000, timestamp=time.time()
-        )
-        storm_sch = SchumannResonance(
-            primary_hz=7.85, amplitude=0.6, quality=0.4, timestamp=time.time()
-        )
-        eng._cache = SpaceWeatherSnapshot(
-            kp=storm_kp,
-            solar_wind=storm_wind,
-            schumann=storm_sch,
-            cosmic_ray_flux=0.5,
-            geomagnetic_activity="storm",
-            recommendations=eng._build_recommendations(storm_kp, storm_sch, storm_wind),
-        )
-        eng._cache_time = time.monotonic()
-
         orch = SessionOrchestrator()
-        orch.configure(spaceweather=eng)
+        orch.configure(spaceweather=SpaceWeatherProvider(feed=_Feed(kp)))
         orch._config = StartSessionRequest(
-            goal=SessionGoal.RELAX,
-            protocol_id=None,
-            device_type="synthetic_eeg",
-        )
-        orch._select_protocol()
-        assert orch._protocol_id == "grounding_earth"
-
-    def test_quiet_conditions_dont_override(self) -> None:
-        """Kp < 5 should NOT force grounding protocol."""
-        from fluctara.sessions.models import SessionGoal, StartSessionRequest
-        from fluctara.sessions.orchestrator import SessionOrchestrator
-
-        eng = SpaceWeatherSimulator()
-        quiet_kp = KpIndex(value=2.0, timestamp=time.time())
-        wind = SolarWind(speed_km_s=350, density_cm3=4, temperature_k=100000, timestamp=time.time())
-        sch = SchumannResonance(primary_hz=7.83, amplitude=0.9, quality=0.9, timestamp=time.time())
-        eng._cache = SpaceWeatherSnapshot(
-            kp=quiet_kp,
-            solar_wind=wind,
-            schumann=sch,
-            cosmic_ray_flux=0.8,
-            geomagnetic_activity="quiet",
-            recommendations=eng._build_recommendations(quiet_kp, sch, wind),
-        )
-        eng._cache_time = time.monotonic()
-
-        orch = SessionOrchestrator()
-        orch.configure(spaceweather=eng)
-        orch._config = StartSessionRequest(
-            goal=SessionGoal.FOCUS,
-            protocol_id=None,
-            device_type="synthetic_eeg",
+            goal=SessionGoal.RELAX, protocol_id=None, device_type="synthetic_eeg"
         )
         orch._select_protocol()
         assert orch._protocol_id != "grounding_earth"
+
+    def test_conditions_record_measurement_or_nothing(self) -> None:
+        """A measurement is recorded with its source; without one nothing is recorded."""
+        from fluctara.sessions.orchestrator import SessionOrchestrator
+
+        orch = SessionOrchestrator()
+        orch.configure(spaceweather=SpaceWeatherProvider(feed=_Feed(5.33)))
+        assert orch._spaceweather_conditions() == {
+            "kp": 5.33,
+            "geomagnetic_activity": "storm",
+            "data_source": "noaa_swpc",
+        }
+        orch.configure(spaceweather=SpaceWeatherProvider(feed=_Feed(None)))
+        assert orch._spaceweather_conditions() is None
 
     def test_telemetry_includes_spaceweather_key(self) -> None:
         """Telemetry carries supplied space weather."""
@@ -402,11 +181,7 @@ class TestPipelineWiring:
 
         orch = SessionOrchestrator()
         orch._session_id = "test"
-        tel = orch._make_telemetry(
-            SessionState.ENTRAINING,
-            spaceweather={"kp": 3.0, "schumann_hz": 7.83},
-        )
-        assert "spaceweather" in tel
+        tel = orch._make_telemetry(SessionState.ENTRAINING, spaceweather={"kp": 3.0})
         assert tel["spaceweather"]["kp"] == 3.0
 
     def test_telemetry_includes_cgm_key(self) -> None:
@@ -433,99 +208,6 @@ class TestPipelineWiring:
         tel = orch._make_telemetry(SessionState.ENTRAINING)
         assert "spaceweather" not in tel
         assert "cgm" not in tel
-
-
-# ─── REST API: spaceweather endpoints ───
-# Uses `client` fixture from conftest.py (authenticated TestClient)
-
-
-class TestSpaceWeatherAPI:
-    """Space weather routes."""
-
-    def test_current_returns_kp_schumann_wind(self, client: Any) -> None:
-        """Current space weather has Kp, Schumann and solar wind."""
-        r = client.get("/api/v1/spaceweather/current")
-        assert r.status_code == 200
-        d = r.json()
-        assert "kp" in d
-        assert "solar_wind" in d
-        assert "schumann" in d
-        assert d["kp"]["value"] >= 0
-        assert d["schumann"]["primary_hz"] > 7.0
-
-    def test_history_returns_list(self, client: Any) -> None:
-        """History returns a list for the requested days."""
-        r = client.get("/api/v1/spaceweather/history?days=7")
-        assert r.status_code == 200
-        d = r.json()
-        assert "history" in d
-        assert isinstance(d["history"], list)
-        assert d["days"] == 7
-        assert d["count"] >= 1  # at least synthetic entry
-
-    def test_history_respects_days_param(self, client: Any) -> None:
-        """History echoes the requested days."""
-        r7 = client.get("/api/v1/spaceweather/history?days=7")
-        r30 = client.get("/api/v1/spaceweather/history?days=30")
-        assert r7.status_code == 200
-        assert r30.status_code == 200
-        assert r30.json()["days"] == 30
-
-    def test_correlations_returns_user_data(self, client: Any) -> None:
-        """Correlations are returned for the token's account within −1 to 1."""
-        r = client.get("/api/v1/spaceweather/correlations")
-        assert r.status_code == 200
-        d = r.json()
-        assert d["user_id"] == "test_user"
-        assert "kp_hrv_correlation" in d
-        assert "schumann_hrv_correlation" in d
-        assert "cosmic_ray_correlation" in d
-        assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
-
-    def test_recommendations_user_specific(self, client: Any) -> None:
-        """Recommendations name the token's account."""
-        r = client.get("/api/v1/spaceweather/recommendations")
-        assert r.status_code == 200
-        d = r.json()
-        assert d["user_id"] == "test_user"
-        assert "optimal_score" in d
-        assert "recommended_frequencies" in d
-
-    def test_recommendations_generic(self, client: Any) -> None:
-        """Recommendations carry the score, frequencies and account."""
-        r = client.get("/api/v1/spaceweather/recommendations")
-        assert r.status_code == 200
-        d = r.json()
-        assert "optimal_score" in d
-        assert "recommended_frequencies" in d
-        # user_id now always present from auth
-        assert "user_id" in d
-
-    def test_alerts_evaluate_returns_alerts_list(self, client: Any) -> None:
-        """Alert evaluation returns a counted list."""
-        r = client.post("/api/v1/spaceweather/alerts/evaluate")
-        assert r.status_code == 200
-        d = r.json()
-        assert "alert_count" in d
-        assert "alerts" in d
-        assert isinstance(d["alerts"], list)
-        assert d["alert_count"] == len(d["alerts"])
-        for alert in d["alerts"]:
-            assert "level" in alert
-            assert "type" in alert
-            assert "message" in alert
-            assert alert["level"] in {"warning", "info"}
-
-    def test_hrv_correlation_returns_impact(self, client: Any) -> None:
-        """The HRV correlation returns an impact estimate and interpretation."""
-        r = client.get("/api/v1/spaceweather/alerts/hrv-correlation")
-        assert r.status_code == 200
-        d = r.json()
-        assert "hrv_impact_estimate" in d
-        assert "interpretation" in d
-        assert "schumann_quality" in d
-        assert d["interpretation"] in {"positive", "negative", "neutral"}
-        assert "note" in d  # must include experimental disclaimer
 
 
 # ─── REST API: CGM endpoints ───
@@ -687,14 +369,14 @@ class TestAPIWiring:
     """API wiring of the orchestrator subsystems."""
 
     def test_orchestrator_wires_spaceweather(self) -> None:
-        """api/v1/orchestrator.py _wire_subsystems should inject SpaceWeatherSimulator."""
+        """api/v1/orchestrator.py _wire_subsystems injects the space-weather provider."""
         from fluctara.api.v1.orchestrator import _wire_subsystems
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
         _wire_subsystems(orch)
         assert orch._spaceweather is not None
-        assert isinstance(orch._spaceweather, SpaceWeatherSimulator)
+        assert isinstance(orch._spaceweather, SpaceWeatherProvider)
 
     def test_orchestrator_wires_cgm(self) -> None:
         """api/v1/orchestrator.py _wire_subsystems should inject CGMReportBuilder."""
