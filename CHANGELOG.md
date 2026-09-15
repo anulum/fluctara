@@ -32,6 +32,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cohorts and `GET /api/v1/predictive/population` require the operator role; cohort names hold at
   most 128 characters, descriptions 2 000 and criteria 64 keys.
 
+### Fixed — CGM profile hours and report window (2026-09-15)
+
+- `GET /api/v2/cgm/agp` grouped readings by UTC hour, so for a person in Central European time
+  the ambulatory glucose profile was shifted by one or two hours. It now groups by the hour in
+  the IANA time zone `tz` (default `UTC`, daylight saving included, unknown zones 422) and names
+  the zone in `time_zone`.
+- `GET /api/v2/cgm/daily-report` labelled the last 288 readings with the server's local calendar
+  date. It now names the first and last reading used in `window_start` and `window_end` (UTC).
+
 ### Changed — CGM adaptation answers as a rule, not as advice (2026-09-15)
 
 - `GET /api/v1/cgm/adaptation` returned `optimal_session_window` ("post-meal 60–90 min",

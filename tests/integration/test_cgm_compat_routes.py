@@ -14,6 +14,7 @@ labelled, and without it the views report no readings. Pattern detection is 501.
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 from statistics import median, quantiles
 
 import pytest
@@ -115,7 +116,33 @@ class TestSimulatedStream:
         assert body["p75_curve"][hour] == round(q3, 2)
         assert body["sample_count"] == 288
         assert body["agp_window_days"] == round(287 * 300 / 86400.0, 2)
+        assert body["time_zone"] == "UTC"
         assert body["simulated"] is True
+
+    def test_agp_groups_readings_by_local_hour_across_daylight_saving(
+        self, client: TestClient
+    ) -> None:
+        """In Europe/Zurich a 07:30 UTC reading is hour 8 in winter and hour 9 in summer."""
+        winter = datetime(2026, 1, 15, 7, 30, tzinfo=UTC).timestamp()
+        summer = datetime(2026, 7, 15, 7, 30, tzinfo=UTC).timestamp()
+        session = cgm_module._session_for("test_user")
+        session["readings"] = [
+            {"timestamp": winter, "value_mg_dl": 100.0, "simulated": True},
+            {"timestamp": summer, "value_mg_dl": 140.0, "simulated": True},
+        ]
+        local = client.get("/api/v2/cgm/agp", params={"tz": "Europe/Zurich"}).json()
+        assert local["time_zone"] == "Europe/Zurich"
+        assert local["median_curve"][8] == 100.0
+        assert local["median_curve"][9] == 140.0
+        assert local["median_curve"][7] is None
+        utc = client.get("/api/v2/cgm/agp").json()
+        assert utc["median_curve"][7] == 120.0
+        assert utc["median_curve"][8] is None
+
+    @pytest.mark.parametrize("tz", ["Nowhere/City", "../etc/passwd", "", "Europe/" + "x" * 60])
+    def test_agp_refuses_an_unknown_time_zone(self, client: TestClient, tz: str) -> None:
+        """A time zone that is not an IANA name is refused with 422."""
+        assert client.get("/api/v2/cgm/agp", params={"tz": tz}).status_code == 422
 
     def test_agp_hours_with_one_or_no_reading(self, client: TestClient) -> None:
         """An hour with one reading has only a median; an hour with none is null."""
@@ -139,6 +166,22 @@ class TestSimulatedStream:
         assert report["samples"] == 288
         assert report["time_in_range_pct"] == round(100.0 * in_range / 288, 1)
         assert report["simulated"] is True
+        assert "date" not in report
+
+    def test_daily_report_names_the_window_of_the_readings_it_used(
+        self, client: TestClient
+    ) -> None:
+        """With more than 288 readings the window starts at the 288th from last, in UTC."""
+        start = datetime(2026, 9, 1, 0, 0, tzinfo=UTC).timestamp()
+        session = cgm_module._session_for("test_user")
+        session["readings"] = [
+            {"timestamp": start + i * 300, "value_mg_dl": 100.0 + i % 3, "simulated": True}
+            for i in range(300)
+        ]
+        report = client.get("/api/v2/cgm/daily-report").json()
+        assert report["samples"] == 288
+        assert report["window_start"] == "2026-09-01T01:00:00+00:00"
+        assert report["window_end"] == "2026-09-02T00:55:00+00:00"
 
     def test_patterns_are_not_implemented(self, client: TestClient) -> None:
         """Pattern detection answers 501 instead of fixed findings."""
@@ -183,6 +226,8 @@ class TestWithoutAStream:
         assert client.get("/api/v2/cgm/overlay").json()["points"] == []
         report = client.get("/api/v2/cgm/daily-report").json()
         assert report["samples"] == 0
+        assert report["window_start"] is None
+        assert report["window_end"] is None
         assert report["time_in_range_pct"] is None
         assert report["simulated"] is False
 

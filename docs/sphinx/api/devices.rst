@@ -384,7 +384,12 @@ by the caller or explicitly simulated.
      - ``GET /adaptation`` applies the protocol rule (pause below 70 mg/dL,
        shift to alpha above 180 mg/dL, otherwise continue) to
        ``glucose_mg_dl`` and optional ``trend`` from the caller, answering
-       ``source: caller_supplied``; without ``glucose_mg_dl`` it answers 501.
+       ``source: caller_supplied``, the reading's ``glucose_range``
+       (``below_range``, ``in_range``, ``above_range``), the rule's
+       ``protocol_action`` and ``recommendation``, and ``basis`` (the 70 and
+       180 mg/dL bounds come from the International Consensus on Time in
+       Range; the actions are this application's rule, not medical guidance);
+       without ``glucose_mg_dl`` it answers 501.
        ``POST /demo-readings`` returns a fixed demonstration day of 96 readings
        marked ``simulated: true``. ``POST /summary``, ``/hourly`` and
        ``/export/csv`` work on the readings in the request; each reading needs
@@ -398,10 +403,14 @@ by the caller or explicitly simulated.
        5-minute readings marked ``simulated: true``; ``POST /disconnect``
        discards them. Views of the stream say ``simulated: true``:
        ``statistics`` reports the glucose management indicator
-       (``gmi_percent`` = 3.31 + 0.02392 × mean mg/dL), ``agp`` computes each
-       hour's median and quartiles from the readings and reports the stream's
-       actual span in ``agp_window_days``, ``chart`` filters by ``hours``, and
-       ``daily-report`` reports ``time_in_range_pct: null`` without readings.
+       (``gmi_percent`` = 3.31 + 0.02392 × mean mg/dL); ``agp`` groups the
+       readings by their hour in the IANA time zone ``tz`` (default ``UTC``;
+       an unknown zone is 422), computes each hour's median and quartiles, and
+       reports ``time_zone`` and the stream's actual span in
+       ``agp_window_days``; ``chart`` filters by ``hours``; ``daily-report``
+       covers the last 288 readings, names their first and last UTC instants in
+       ``window_start`` and ``window_end``, and reports
+       ``time_in_range_pct: null`` without readings.
        ``GET /patterns`` answers 501.
    * - ``/api/v2/cgm-report``
      - ``GET /generate`` answers 501, because the account has no readings.

@@ -27,9 +27,11 @@ from __future__ import annotations
 
 import math
 import time
+from datetime import UTC, datetime
 from statistics import median, quantiles
 from threading import RLock
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -80,6 +82,19 @@ def _simulated_trace(now: float) -> list[dict[str, Any]]:
         }
         for i in range(samples)
     ]
+
+
+def _time_zone(name: str) -> ZoneInfo:
+    """Return the IANA time zone ``name``; an unknown or malformed name is a 422."""
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(422, f"Unknown time zone: {name}") from None
+
+
+def _utc_iso(timestamp: float) -> str:
+    """Format a Unix timestamp as an ISO 8601 UTC instant."""
+    return datetime.fromtimestamp(timestamp, UTC).isoformat()
 
 
 def _values(session: dict[str, Any]) -> list[float]:
@@ -197,15 +212,22 @@ def get_chart_data(
 
 @router.get("/agp")
 def get_ambulatory_glucose_profile(
+    tz: str = Query("UTC", max_length=64, description="IANA time zone of the hour axis"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Compute hourly median and quartile curves from the readings; an empty hour is null."""
+    """Compute hourly median and quartile curves from the readings; an empty hour is null.
+
+    An ambulatory glucose profile is read by local clock time, so readings are grouped by
+    their hour in ``tz`` (default UTC), including daylight-saving changes within the window;
+    the answer names the zone in ``time_zone``.
+    """
+    zone = _time_zone(tz)
     session = _session_for(user_id)
     with _LOCK:
         readings = list(session["readings"])
     by_hour: dict[int, list[float]] = {hour: [] for hour in range(24)}
     for reading in readings:
-        hour = time.gmtime(float(reading["timestamp"])).tm_hour
+        hour = datetime.fromtimestamp(float(reading["timestamp"]), zone).hour
         by_hour[hour].append(float(reading["value_mg_dl"]))
     median_curve: list[float | None] = []
     p25_curve: list[float | None] = []
@@ -227,6 +249,7 @@ def get_ambulatory_glucose_profile(
         )
         if readings
         else 0.0,
+        "time_zone": zone.key,
         "median_curve": median_curve,
         "p25_curve": p25_curve,
         "p75_curve": p75_curve,
@@ -249,13 +272,19 @@ def get_session_overlay(user_id: str = Depends(get_current_user_id)) -> dict[str
 
 @router.get("/daily-report")
 def get_daily_report(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Report the last 24 hours of readings; with none, time in range is null."""
+    """Report the last 288 readings (24 hours at 5 minutes); with none, time in range is null.
+
+    The report covers the readings, not a calendar date: ``window_start`` and ``window_end``
+    are the UTC instants of the first and last reading used, or null without readings.
+    """
     session = _session_for(user_id)
     with _LOCK:
-        values = _values(session)[-288:]
+        readings = list(session["readings"][-288:])
+    values = [float(r["value_mg_dl"]) for r in readings]
     in_range = sum(1 for v in values if TARGET_LOW <= v <= TARGET_HIGH)
     return {
-        "date": time.strftime("%Y-%m-%d"),
+        "window_start": _utc_iso(float(readings[0]["timestamp"])) if readings else None,
+        "window_end": _utc_iso(float(readings[-1]["timestamp"])) if readings else None,
         "samples": len(values),
         "time_in_range_pct": round(100.0 * in_range / len(values), 1) if values else None,
         "low_events": sum(1 for v in values if v < TARGET_LOW),
