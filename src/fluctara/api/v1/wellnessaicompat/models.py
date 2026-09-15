@@ -15,7 +15,9 @@ from pydantic import BaseModel, Field
 
 
 class DataRecordRequest(BaseModel):
-    user_id: str = Field("default_user")
+    """One wellness value 0–10 for a supported metric; ``user_id`` may only name the caller."""
+
+    user_id: str | None = None
     metric: str
     value: float = Field(..., ge=0.0, le=10.0)
     source: str = "user_input"
@@ -23,37 +25,49 @@ class DataRecordRequest(BaseModel):
 
 
 class BatchDataRequest(BaseModel):
-    user_id: str = "default_user"
-    data_points: list[dict[str, Any]]
+    """Up to 500 data points for the caller."""
+
+    user_id: str | None = None
+    data_points: list[dict[str, Any]] = Field(..., max_length=500)
 
 
 class PredictionRequest(BaseModel):
-    user_id: str = "default_user"
+    """Prediction types and the features they are scored from."""
+
+    user_id: str | None = None
     prediction_types: list[str]
     features: dict[str, float]
 
 
 class TrajectoryRequest(BaseModel):
-    user_id: str = "default_user"
+    """One prediction type, its features and 1–30 days ahead."""
+
+    user_id: str | None = None
     prediction_type: str
     features: dict[str, float]
     days_ahead: int = Field(7, ge=1, le=30)
 
 
 class RiskAssessmentRequest(BaseModel):
-    user_id: str = "default_user"
+    """One risk type and its indicators."""
+
+    user_id: str | None = None
     risk_type: str
     indicators: dict[str, float]
 
 
 class RiskMonitorRequest(BaseModel):
-    user_id: str = "default_user"
+    """Risk types to score together and their indicators."""
+
+    user_id: str | None = None
     risk_types: list[str] = Field(default_factory=lambda: ["burnout", "relapse"])
     indicators: dict[str, float]
 
 
 class RecommendationRequest(BaseModel):
-    user_id: str = "default_user"
+    """Current state, goals and 5–120 minutes of available time."""
+
+    user_id: str | None = None
     current_state: dict[str, float]
     goals: list[str]
     available_time: int = Field(30, ge=5, le=120)
@@ -61,11 +75,15 @@ class RecommendationRequest(BaseModel):
 
 
 class TrendAnalysisRequest(BaseModel):
-    user_id: str = "default_user"
+    """Metrics to compare and a 7–90 day window label."""
+
+    user_id: str | None = None
     metrics: list[str]
     window_days: int = Field(14, ge=7, le=90)
 
 
 class InsightRequest(BaseModel):
-    user_id: str = "default_user"
+    """Features for rule-based daily insights."""
+
+    user_id: str | None = None
     features: dict[str, float]

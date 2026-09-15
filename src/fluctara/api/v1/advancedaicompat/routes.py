@@ -12,8 +12,11 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
+
+from . import state as _state
 from .models import (
     AIModelProvider,
     APIKeyRequest,
@@ -44,6 +47,9 @@ from .state import (
     _user_patterns,
 )
 
+#: Most chat entries (user and coach) kept per account.
+MAX_CHAT_HISTORY = 200
+
 router = APIRouter(prefix="/api/v3/advanced-ai", tags=["advanced-ai"])
 
 
@@ -53,21 +59,26 @@ router = APIRouter(prefix="/api/v3/advanced-ai", tags=["advanced-ai"])
 
 
 @router.post("/biorhythm/set-birthdate")
-def set_birth_date(request: BirthDateRequest) -> dict[str, Any]:
+def set_birth_date(
+    request: BirthDateRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Store the caller's birth date for biorhythm cycles."""
+    user_id = require_same_account(request.user_id, caller)
     try:
         parsed = datetime.fromisoformat(request.birth_date).date()
     except ValueError as exc:
         raise HTTPException(400, f"Invalid date format: {exc}") from exc
     with _LOCK:
-        _birth_dates[request.user_id] = parsed
+        _birth_dates[user_id] = parsed
     return {
         "status": "success",
         "message": "Birth date set successfully",
-        "user_id": request.user_id,
+        "user_id": user_id,
     }
 
 
 def _require_birth(user_id: str) -> Any:
+    """Return the stored birth date, or 404 when the account has none."""
     with _LOCK:
         birth = _birth_dates.get(user_id)
     if birth is None:
@@ -76,7 +87,13 @@ def _require_birth(user_id: str) -> Any:
 
 
 @router.get("/biorhythm/{user_id}")
-def get_biorhythm(user_id: str, target_date: str | None = None) -> dict[str, Any]:
+def get_biorhythm(
+    user_id: str,
+    target_date: str | None = None,
+    caller: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return the caller's biorhythm cycles for a date (today by default)."""
+    require_same_account(user_id, caller)
     birth = _require_birth(user_id)
     if target_date is not None:
         try:
@@ -88,29 +105,26 @@ def get_biorhythm(user_id: str, target_date: str | None = None) -> dict[str, Any
     cycles = _biorhythm_cycles(birth, target)
     composite = sum(cycles.values()) / len(cycles)
 
-    # Late-bind _optimal_activities and _critical_days via package to allow
-    # monkeypatching in tests (test patches adv_module._optimal_activities).
-    import fluctara.api.v1.advancedaicompat as _pkg  # noqa: PLC0415
-
     return {
         "user_id": user_id,
         "date": target.isoformat(),
         "cycles": {k: round(v, 3) for k, v in cycles.items()},
         "composite": round(composite, 3),
         "critical_days": _critical_days(cycles),
-        "optimal_activities": _pkg._optimal_activities(cycles),
+        "optimal_activities": _state._optimal_activities(cycles),
     }
 
 
 @router.get("/biorhythm/{user_id}/forecast")
-def get_biorhythm_forecast(user_id: str, days: int = 7) -> dict[str, Any]:
+def get_biorhythm_forecast(
+    user_id: str, days: int = 7, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Return the caller's biorhythm cycles for the next ``days`` days (1–30)."""
+    require_same_account(user_id, caller)
     if not 1 <= days <= 30:
         raise HTTPException(400, "Days must be between 1 and 30")
     birth = _require_birth(user_id)
     today = datetime.now(UTC).date()
-    # Late-bind _optimal_activities via package to allow monkeypatching in tests.
-    import fluctara.api.v1.advancedaicompat as _pkg  # noqa: PLC0415
-
     forecast: list[dict[str, Any]] = []
     for offset in range(days):
         target = today + timedelta(days=offset)
@@ -122,7 +136,7 @@ def get_biorhythm_forecast(user_id: str, days: int = 7) -> dict[str, Any]:
                 "cycles": {k: round(v, 3) for k, v in cycles.items()},
                 "composite": round(composite, 3),
                 "critical_days": _critical_days(cycles),
-                "optimal_activities": _pkg._optimal_activities(cycles),
+                "optimal_activities": _state._optimal_activities(cycles),
             }
         )
     return {"user_id": user_id, "forecast_days": days, "forecast": forecast}
@@ -138,6 +152,7 @@ def _recommendation(
     bio: Any | None,
     preferred_goals: list[str] | None,
 ) -> dict[str, Any]:
+    """Pick a goal from preferences or biometrics and score it from the account's outcomes."""
     goal = "relaxation"
     if preferred_goals:
         goal = preferred_goals[0]
@@ -165,10 +180,14 @@ def _recommendation(
 
 
 @router.post("/recommend")
-def get_recommendation(request: RecommendationRequest) -> dict[str, Any]:
-    rec = _recommendation(request.user_id, request.current_biometrics, request.preferred_goals)
+def get_recommendation(
+    request: RecommendationRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Recommend a goal and protocol for the caller."""
+    user_id = require_same_account(request.user_id, caller)
+    rec = _recommendation(user_id, request.current_biometrics, request.preferred_goals)
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "recommendation": {
             "goal": rec["recommended_goal"],
             "protocol": rec["recommended_protocol"],
@@ -183,11 +202,13 @@ def get_recommendation(request: RecommendationRequest) -> dict[str, Any]:
 
 
 @router.post("/recommend/schedule")
-def get_schedule(request: ScheduleRecommendationRequest) -> dict[str, Any]:
-    # Late-bind _optimal_activities via package to allow monkeypatching in tests.
-    import fluctara.api.v1.advancedaicompat as _pkg  # noqa: PLC0415
-
-    birth = _birth_dates.get(request.user_id)
+def get_schedule(
+    request: ScheduleRecommendationRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Plan a goal per day for the caller from biorhythm cycles, or the requested goals."""
+    user_id = require_same_account(request.user_id, caller)
+    with _LOCK:
+        birth = _birth_dates.get(user_id)
     today = datetime.now(UTC).date()
     schedule: list[dict[str, Any]] = []
     optimal_hours = {
@@ -201,7 +222,7 @@ def get_schedule(request: ScheduleRecommendationRequest) -> dict[str, Any]:
         target = today + timedelta(days=offset)
         if birth is not None:
             cycles = _biorhythm_cycles(birth, target)
-            activities = _pkg._optimal_activities(cycles)
+            activities = _state._optimal_activities(cycles)
             critical = _critical_days(cycles)
             composite = sum(cycles.values()) / len(cycles)
         else:
@@ -225,7 +246,7 @@ def get_schedule(request: ScheduleRecommendationRequest) -> dict[str, Any]:
                 "critical_cycles": critical,
             }
         )
-    return {"user_id": request.user_id, "schedule": schedule}
+    return {"user_id": user_id, "schedule": schedule}
 
 
 # -----------------------------------------------------------------------------
@@ -234,7 +255,11 @@ def get_schedule(request: ScheduleRecommendationRequest) -> dict[str, Any]:
 
 
 @router.post("/protocol/generate")
-def generate_protocol(request: ProtocolGenerationRequest) -> dict[str, Any]:
+def generate_protocol(
+    request: ProtocolGenerationRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Build a template protocol for a goal, adjusted for high stress or low HRV."""
+    require_same_account(request.user_id, caller)
     goal = request.goal.lower()
     base_freq_map = {
         "focus": 150.0,
@@ -278,6 +303,7 @@ def generate_protocol(request: ProtocolGenerationRequest) -> dict[str, Any]:
 
 @router.post("/protocol/real-time-adjust")
 def real_time_adjust(request: RealTimeAdjustRequest) -> dict[str, Any]:
+    """Adjust a running protocol for stress, low HRV and the final ramp-down."""
     new_protocol = dict(request.current_protocol)
     bio = request.current_biometrics
     total_duration = request.current_protocol.get("session_duration", 900)
@@ -305,7 +331,11 @@ def real_time_adjust(request: RealTimeAdjustRequest) -> dict[str, Any]:
 
 
 @router.post("/learn/session")
-def record_session_outcome(request: SessionOutcomeRequest) -> dict[str, Any]:
+def record_session_outcome(
+    request: SessionOutcomeRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Record a session outcome for the caller's learned patterns."""
+    user_id = require_same_account(request.user_id, caller)
     entry = {
         "goal": request.goal,
         "protocol": request.protocol,
@@ -314,19 +344,23 @@ def record_session_outcome(request: SessionOutcomeRequest) -> dict[str, Any]:
         "biometrics": request.biometrics,
     }
     with _LOCK:
-        _session_outcomes.setdefault(request.user_id, []).append(entry)
-        patterns = _user_patterns.setdefault(request.user_id, {})
+        _session_outcomes.setdefault(user_id, []).append(entry)
+        patterns = _user_patterns.setdefault(user_id, {})
         goal_effectiveness = patterns.setdefault("goal_effectiveness", {})
         goal_effectiveness.setdefault(request.goal, []).append(request.effectiveness)
     return {
         "status": "recorded",
-        "user_id": request.user_id,
+        "user_id": user_id,
         "message": "Session outcome recorded for learning",
     }
 
 
 @router.get("/learn/patterns/{user_id}")
-def get_learned_patterns(user_id: str) -> dict[str, Any]:
+def get_learned_patterns(
+    user_id: str, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Return the caller's recorded outcomes per goal."""
+    require_same_account(user_id, caller)
     with _LOCK:
         patterns = dict(_user_patterns.get(user_id, {}))
         history_count = len(_session_outcomes.get(user_id, []))
@@ -344,7 +378,11 @@ def get_learned_patterns(user_id: str) -> dict[str, Any]:
 
 
 @router.post("/coach/chat")
-def chat_with_coach(request: ChatRequest) -> dict[str, Any]:
+def chat_with_coach(
+    request: ChatRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Answer with a template reply for the detected mood and keep the caller's history."""
+    user_id = require_same_account(request.user_id, caller)
     try:
         style = CoachingStyle(request.style.lower())
     except ValueError:
@@ -362,16 +400,18 @@ def chat_with_coach(request: ChatRequest) -> dict[str, Any]:
         "timestamp": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _chat_history.setdefault(request.user_id, []).append(entry)
-        _chat_history[request.user_id].append(
+        history = _chat_history.setdefault(user_id, [])
+        history.append(entry)
+        history.append(
             {
                 "role": "coach",
                 "message": reply["message"],
                 "timestamp": datetime.now(UTC).isoformat(),
             }
         )
+        del history[:-MAX_CHAT_HISTORY]
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "response": reply,
         "mood_detected": mood,
         "relevant_protocols": [f"{g}_default" for g in reply["suggestions"]],
@@ -381,6 +421,7 @@ def chat_with_coach(request: ChatRequest) -> dict[str, Any]:
 
 @router.get("/coach/styles")
 def list_coaching_styles() -> dict[str, Any]:
+    """List the coaching styles and their descriptions."""
     return {
         "styles": [
             {
@@ -394,10 +435,16 @@ def list_coaching_styles() -> dict[str, Any]:
 
 
 @router.get("/coach/history/{user_id}")
-def get_chat_history(user_id: str, limit: int = 20) -> dict[str, Any]:
+def get_chat_history(
+    user_id: str,
+    limit: int = Query(20, ge=1, le=MAX_CHAT_HISTORY),
+    caller: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return the caller's most recent chat entries."""
+    require_same_account(user_id, caller)
     with _LOCK:
         history = list(_chat_history.get(user_id, ()))
-    trimmed = history[-limit:] if limit > 0 else history
+    trimmed = history[-limit:]
     return {
         "user_id": user_id,
         "message_count": len(history),
@@ -411,7 +458,10 @@ def get_chat_history(user_id: str, limit: int = 20) -> dict[str, Any]:
 
 
 @router.post("/config/api-key")
-def set_api_key(request: APIKeyRequest) -> dict[str, Any]:
+def set_api_key(
+    request: APIKeyRequest, _operator: str = Depends(require_operator)
+) -> dict[str, Any]:
+    """Select the deployment-wide AI provider; operators only, the key is not stored."""
     try:
         provider = AIModelProvider(request.provider.lower())
     except ValueError as exc:
@@ -428,6 +478,7 @@ def set_api_key(request: APIKeyRequest) -> dict[str, Any]:
 
 @router.get("/status")
 def get_status() -> dict[str, Any]:
+    """Return the service features, provider and how many accounts hold state."""
     with _LOCK:
         provider = _config["provider"]
         users_with_biorhythm = len(_birth_dates)

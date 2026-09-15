@@ -139,3 +139,16 @@ State on 2026-09-15
      - 203, all reaching a mounted route
    * - Website requests
      - 2, both reaching a mounted route
+
+Account binding of compatibility routes
+---------------------------------------
+
+Compatibility routes keep the legacy wire shape, which names an account with
+``user_id`` in the path, query or body. The token is authoritative:
+``require_same_account`` (``api/v1/deps.py``) refuses a request that names
+another account with 403 and acts on the caller when no account is named. On
+2026-09-15 a scan of every registered route for a ``user_id`` parameter without
+the token dependency found ``advanced-ai``, ``wellness-ai`` and ``analytics``
+(v3) serving and changing any account's data; they are bound as above.
+``coach`` (v2/v3) and ``POST /api/v1/predictive/cohorts/{cohort_id}/members``
+are the remaining findings of that scan.

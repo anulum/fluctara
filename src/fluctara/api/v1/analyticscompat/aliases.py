@@ -12,7 +12,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import Query
+from fastapi import Depends, Query
+
+from fluctara.api.v1.deps import get_current_user_id, require_same_account
 
 from .models import TimeRange
 from .routes import (
@@ -31,21 +33,26 @@ from .state import _calc_metrics
 def user_metrics_alias(
     user_id: str,
     time_range: str = Query("month"),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return get_user_metrics(user_id, time_range)
+    """Alias of ``/metrics/{user_id}``."""
+    return get_user_metrics(user_id, time_range, caller)
 
 
 @router.get("/users/{user_id}/goals")
-def user_goals_alias(user_id: str) -> dict[str, Any]:
-    return get_goals(user_id, True)
+def user_goals_alias(user_id: str, caller: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Alias of ``/goals/{user_id}`` (active goals)."""
+    return get_goals(user_id, True, caller)
 
 
 @router.get("/users/{user_id}/insights")
 def user_insights_alias(
     user_id: str,
     include_dismissed: bool = Query(False),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return get_insights(user_id, include_dismissed)
+    """Alias of ``/insights/{user_id}``."""
+    return get_insights(user_id, include_dismissed, caller)
 
 
 @router.get("/users/{user_id}/sessions")
@@ -53,8 +60,10 @@ def user_sessions_alias(
     user_id: str,
     time_range: str = Query("month"),
     limit: int = Query(50, ge=1, le=500),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return get_session_history(user_id, time_range, limit)
+    """Alias of ``/sessions/history/{user_id}`` with 50 sessions by default."""
+    return get_session_history(user_id, time_range, limit, caller)
 
 
 @router.get("/users/{user_id}/export")
@@ -62,17 +71,26 @@ def user_export_alias(
     user_id: str,
     format: str = Query("json"),
     time_range: str = Query("month"),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return export_analytics(user_id, time_range, format)
+    """Alias of ``/export/{user_id}``."""
+    return export_analytics(user_id, time_range, format, caller)
 
 
 @router.get("/users/{user_id}/statistics")
-def user_statistics_alias(user_id: str) -> dict[str, Any]:
-    return get_metrics_summary(user_id)
+def user_statistics_alias(
+    user_id: str, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Alias of ``/metrics/{user_id}/summary``."""
+    return get_metrics_summary(user_id, caller)
 
 
 @router.get("/users/{user_id}/frequency-distribution")
-def user_frequency_distribution(user_id: str) -> dict[str, Any]:
+def user_frequency_distribution(
+    user_id: str, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Return the caller's average sessions per day and week this month and streaks."""
+    require_same_account(user_id, caller)
     metrics = _calc_metrics(user_id, TimeRange.MONTH)
     total = metrics["total_sessions"]
     return {

@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Compatibility routes act only on the signed-in account (2026-09-15)
+
+- `/api/v3/advanced-ai`, `/api/v3/wellness-ai` and `/api/v3/analytics` took the account from the
+  request's `user_id` (path or body) instead of the token, so any signed-in account could read and
+  change another account's coach chat history, birth date and learned patterns, wellness values and
+  dashboard, and session history, goals, insights and exports. A request naming another account is
+  now refused with 403; a request naming none acts on the caller. The data was held in process
+  memory only.
+- Selecting the advanced-ai provider (`POST /api/v3/advanced-ai/config/api-key`) changed a
+  process-wide setting for everyone and now requires the operator role.
+- Per-account stores are bounded: 200 chat entries, 10 000 wellness values, 10 000 analytics
+  sessions, goals and insights; a chat message holds at most 4 000 characters and a wellness batch
+  at most 500 points, validated as a whole before anything is stored.
+
 ### Fixed — EVS and biometrics state belongs to the signed-in account (2026-09-15)
 
 - `/api/v1/evs` kept one scorer and session clock, and `/api/v1/biometrics` one HRV buffer and
