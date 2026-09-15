@@ -136,7 +136,7 @@ as proof of provider-side deletion.
 Billing, Listening and Render Records
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The billing component ``CMP-BILLING`` (component manifest ``2026-09-15.1``)
+The billing component ``CMP-BILLING`` (component manifest ``2026-09-15.2``)
 reads one read-only snapshot of the billing database. Access and portability
 return:
 
@@ -161,10 +161,14 @@ reasons and receipts are decrypted through the validators used for delivery;
 unreadable or changed custody fails the component as retryable instead of being
 exported as absent.
 
-Fields named as credentials (``*_token``, ``*_secret``, ``*_sealed``, password
-and token hashes) are removed from rows and payloads. The ``ip_address``,
-``user_agent`` and ``url`` columns are also omitted; whether an access export
-should include them is an open owner decision.
+Only credentials and key material are removed from rows and payloads in every
+component: fields named ``*_token``, ``*_secret`` or ``*_sealed``, password and
+token hashes, lookup hashes, recovery codes, passkey public keys and challenges.
+Network values recorded about the subject are exported: the IP address stored
+with consent evidence and audit entries, the IP address and user agent columns
+of mail consents, request fingerprints and checkout URLs. The application
+component also exports the subject's audit entries, the same records ``/audit``
+returns; erasure retains them.
 
 Erasure removes no billing row. When the account has any, the component is
 ``retained`` with ``billing.owner_decision_required`` until the owner sets

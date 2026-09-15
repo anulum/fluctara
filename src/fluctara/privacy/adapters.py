@@ -67,6 +67,9 @@ from fluctara.privacy.rights import (
 from fluctara.privacy.sovereignty import personal_profile_export
 
 _READ_OPERATIONS = frozenset({RightsOperation.ACCESS, RightsOperation.PORTABILITY})
+# Only credentials and key material stay in their store. Network values recorded about the
+# subject, such as a consent's ``ip_address`` and ``user_agent``, a checkout ``url`` or a
+# request fingerprint, are the subject's personal data and are exported.
 _NO_VALUE_COLUMNS = frozenset(
     {
         "password_hash",
@@ -77,11 +80,6 @@ _NO_VALUE_COLUMNS = frozenset(
         "recovery_json",
         "public_key",
         "challenge",
-        "requested_ip_hash",
-        "user_agent_hash",
-        "ip_address",
-        "user_agent",
-        "url",
     }
 )
 
@@ -96,7 +94,7 @@ def _json_value(value: Any) -> Any:
 
 
 def _mapping_without_secrets(row: Mapping[str, Any]) -> dict[str, Any]:
-    """Copy one stored row without credential, network-trace or sealed columns."""
+    """Copy one stored row without credential, key-material or sealed columns."""
     return {
         key: _json_value(value)
         for key, value in row.items()
@@ -148,6 +146,7 @@ class SQLAlchemyRightsAdapter:
         Report,
         AnalyticsEvent,
         QuestionnaireResponseRecord,
+        AuditEntry,
     )
 
     _DELETE_ORDER = (

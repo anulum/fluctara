@@ -283,6 +283,9 @@ def test_billing_export_covers_admissions_renders_and_provider_state(
         "sub_subject"
     ]
     assert [row["intent_id"] for row in artifact["listening_admissions"]] == ["active-collision"]
+    assert [row["url"] for row in artifact["checkout_sessions"]] == [
+        "https://checkout.example.test/subject"
+    ]
     operations = {row["operation_id"]: row for row in artifact["resource_operations"]}
     assert list(operations) == sorted(operations)
     assert {row["intent"] for row in operations.values()} == {"waiting", "completed", "failed"}
@@ -588,6 +591,7 @@ def test_mail_adapter_exports_and_erases_through_the_mail_store(tmp_path: Path) 
         exported.artifact
     )
     assert "stranger@example.test" not in str(exported.artifact)
+    assert {"ip_address", "user_agent"} <= set(exported.artifact["mail_consents"][0])
     foreign = adapter.process(RightsOperation.ACCESS, FOREIGN, "job-f")
     assert isinstance(foreign.artifact, dict)
     assert set(foreign.artifact) == {"mail_consents"}

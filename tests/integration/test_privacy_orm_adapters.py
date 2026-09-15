@@ -53,6 +53,7 @@ from fluctara.privacy.adapters import (
     build_default_adapters,
     enabled_telemetry_processors,
 )
+from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.registry import COMPONENT_BY_ID, MANIFEST_VERSION, PURPOSE_REGISTRY_VERSION
 from fluctara.privacy.rights import (
     ComponentStatus,
@@ -132,6 +133,24 @@ def test_orm_export_follows_sessions_biometrics_and_hosted_groups(db: Session) -
     assert "biometric_records" not in quiet.artifact
     assert "group_sessions" not in quiet.artifact
     assert adapter.process(RightsOperation.ACCESS, "nobody", "job-c").artifact == {}
+
+
+def test_orm_export_includes_recorded_network_values_and_audit_metadata(db: Session) -> None:
+    """Consent evidence and audit entries are exported with the IP address recorded for them."""
+    _account(db, SUBJECT, sessions=0, samples=0)
+    _account(db, FOREIGN, sessions=0, samples=0)
+    consents = ORMPrivacyStore(db)
+    consents.record_consent(SUBJECT, "analytics", True, ip_address="203.0.113.7")
+    consents.record_consent(FOREIGN, "analytics", True, ip_address="198.51.100.4")
+
+    exported = SQLAlchemyRightsAdapter(db).process(RightsOperation.ACCESS, SUBJECT, "job-a")
+    assert isinstance(exported.artifact, dict)
+    assert [row["ip_address"] for row in exported.artifact["consent_records"]] == ["203.0.113.7"]
+    assert [
+        (row["action"], row["resource_id"], row["ip_address"])
+        for row in exported.artifact["audit_entries"]
+    ] == [("consent_recorded", "analytics", "203.0.113.7")]
+    assert "198.51.100.4" not in str(exported.artifact)
 
 
 def test_orm_export_includes_personal_context_and_erasure_removes_it(

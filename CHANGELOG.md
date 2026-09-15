@@ -12,7 +12,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   provider subscription state, all of which the billing database holds per account. They are
   exported now; worker settlement tokens and the audio itself are not. Unreadable encrypted
   render records fail the billing component instead of being exported as absent. The component
-  manifest is `2026-09-15.1`.
+  manifest is `2026-09-15.2`.
+- Exports dropped every `ip_address`, `user_agent`, `url`, `requested_ip_hash` and
+  `user_agent_hash` column, so consent evidence lost the IP address recorded with it and
+  checkout sessions lost their URL. These network values are exported now; only credentials and
+  key material are withheld. The application component also exports the subject's audit
+  entries, which `/audit` already returned.
 - Provider webhook events are matched only by identifiers the server or provider generated, so a
   client-chosen value such as a listening intent cannot select another customer's event.
 - Export reads use one read-only snapshot with fixed queries in a stable order, and webhook events
