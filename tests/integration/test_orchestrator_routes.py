@@ -81,6 +81,23 @@ def test_start_conflict_when_already_running() -> None:
     assert r.status_code == 409
 
 
+def test_start_refuses_a_device_type_the_catalogue_does_not_list() -> None:
+    """A device name outside the catalogue answers 422 and starts nothing."""
+    client = _fresh_client()
+    r = client.post("/api/v1/orchestrator/start", json={"goal": "relax", "device_type": "muse"})
+    assert r.status_code == 422
+    assert "Unknown device type: muse" in r.text
+    assert client.get("/api/v1/orchestrator/status").json()["session_id"] is None
+
+
+def test_start_without_a_device_manager_names_the_client_as_signal_source() -> None:
+    """A bare orchestrator reports the caller-supplied signal in start and status."""
+    client = _fresh_client()
+    started = client.post("/api/v1/orchestrator/start", json={"goal": "relax"}).json()
+    assert started["signal_source"] == "client_supplied"
+    assert client.get("/api/v1/orchestrator/status").json()["signal_source"] == "client_supplied"
+
+
 def _lazy_client() -> TestClient:
     # Unlike _fresh_client (which pre-sets a bare orchestrator), leave the
     # module singleton unset so the first route call drives the real lazy
@@ -123,6 +140,25 @@ def test_lazy_orchestrator_constructs_and_wires_subsystems() -> None:
     assert r.status_code == 200
     assert orch_mod._orchestrator is not None
     assert r.json()["state"] == "idle"
+
+
+def test_wired_orchestrator_names_the_synthetic_device_and_refuses_an_unconnectable_one() -> None:
+    """The wired orchestrator reports a synthetic signal and refuses an unreachable device (409)."""
+    client = _lazy_client()
+    refused = client.post(
+        "/api/v1/orchestrator/start", json={"goal": "relax", "device_type": "oura_ring"}
+    )
+    assert refused.status_code == 409
+    assert "cannot be connected by this server" in refused.json()["detail"]
+    status = client.get("/api/v1/orchestrator/status").json()
+    assert status["state"] == "idle"
+    assert status["session_id"] is None
+    started = client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
+    assert started.status_code == 200
+    assert started.json()["signal_source"] == "simulated_unqualified"
+    assert (
+        client.post("/api/v1/orchestrator/abort").json()["signal_source"] == "simulated_unqualified"
+    )
 
 
 def test_lazy_orchestrator_tolerates_every_subsystem_failing(

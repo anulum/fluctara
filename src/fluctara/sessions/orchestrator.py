@@ -8,6 +8,11 @@
 """State machine that orchestrates an end-to-end entrainment session.
 
 Lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING → COOLDOWN → COMPLETE
+
+Every session states where its signal comes from (``signal_source``): the catalogue
+integration status of the device the configured device manager connected
+(``simulated_unqualified`` for a synthetic device), or ``client_supplied`` when no device
+manager is configured and the caller feeds the data to :meth:`SessionOrchestrator.tick`.
 """
 
 from __future__ import annotations
@@ -60,6 +65,7 @@ class SessionOrchestrator:
         self._session_store = None
         self._outcome_tracker = None
         self._device_id: str | None = None
+        self._signal_source: str | None = None
         self._lazarus = None
         self._vibrana = None
         self._atlas = None
@@ -116,8 +122,11 @@ class SessionOrchestrator:
         Raises
         ------
         RuntimeError
-            If a session is already running.
+            If a session is already running, or the device manager cannot connect the device
+            (``DeviceNotIntegratedError``); a refused connection leaves the orchestrator idle
+            with no session.
         """
+        signal_source = self._signal_source_for(config.device_type)
         with self._lock:
             if self._state != SessionState.IDLE:
                 raise RuntimeError(f"Cannot start from state {self._state.value}")
@@ -129,16 +138,29 @@ class SessionOrchestrator:
             self._evs_scores = []
             self._baseline_powers = None
             self._protocol_id = None
+            self._signal_source = signal_source
 
         # Read once here: a live feed may fetch over the network, which must not stall ticks.
         conditions = self._spaceweather_conditions()
         with self._lock:
             self._spaceweather_at_start = conditions
 
-        self._connect_device(config.device_type)
+        try:
+            self._connect_device(config.device_type)
+        except Exception:
+            with self._lock:
+                self._session_id = None
+                self._config = None
+                self._start_time = None
+                self._signal_source = None
+            raise
         self._begin_baseline()
 
-        return {"session_id": self._session_id, "state": self._state.value}
+        return {
+            "session_id": self._session_id,
+            "state": self._state.value,
+            "signal_source": self._signal_source,
+        }
 
     def abort(self) -> dict[str, Any]:
         """Stop the active session and return its summary, or report idle."""
@@ -170,6 +192,7 @@ class SessionOrchestrator:
             return {
                 "session_id": self._session_id,
                 "state": self._state.value,
+                "signal_source": self._signal_source,
                 "protocol_id": self._protocol_id,
                 "elapsed_s": round(elapsed, 1),
                 "adaptation_count": self._adaptation_count,
@@ -185,18 +208,20 @@ class SessionOrchestrator:
 
     # -- State handlers --
 
+    def _signal_source_for(self, device_type: str) -> str:
+        """Name where the session's signal comes from, before any device is connected."""
+        if self._device_manager is None:
+            return "client_supplied"
+        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+
+        return DEVICE_CATALOG[DeviceType(device_type)].integration.value
+
     def _connect_device(self, device_type: str) -> None:
         if self._device_manager is None:
             return
-        try:
-            from fluctara.devices.catalog import DeviceType
+        from fluctara.devices.catalog import DeviceType
 
-            dt = DeviceType(device_type)
-        except ValueError:
-            from fluctara.devices.catalog import DeviceType
-
-            dt = DeviceType.SYNTHETIC_EEG
-        result = self._device_manager.connect(device_type=dt)
+        result = self._device_manager.connect(device_type=DeviceType(device_type))
         self._device_id = result.get("device_id")
 
     def _begin_baseline(self) -> None:
@@ -489,6 +514,7 @@ class SessionOrchestrator:
         return {
             "session_id": self._session_id,
             "state": SessionState.COMPLETE.value,
+            "signal_source": self._signal_source,
             "protocol_id": self._protocol_id,
             "goal": self._config.goal.value if self._config else "",
             "duration_s": round(elapsed, 1),
@@ -513,6 +539,7 @@ class SessionOrchestrator:
         with self._lock:
             self._state = SessionState.IDLE
             self._session_id = None
+            self._signal_source = None
 
     # -- Helpers --
 
@@ -549,6 +576,7 @@ class SessionOrchestrator:
             "timestamp": time.time(),
             "state": state.value,
             "session_id": self._session_id,
+            "signal_source": self._signal_source,
         }
         if evs_snapshot:
             event["evs_score"] = evs_snapshot.get("evs_score")

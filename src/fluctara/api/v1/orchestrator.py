@@ -12,9 +12,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from fluctara.sessions.models import SessionGoal, StartSessionRequest
+from fluctara.sessions.models import SessionGoal, StartSessionRequest, known_device_type
 from fluctara.sessions.orchestrator import SessionOrchestrator
 
 router = APIRouter(prefix="/api/v1/orchestrator", tags=["orchestrator"])
@@ -163,10 +163,20 @@ class StartRequest(BaseModel):
     target_duration_s: float = Field(600.0, ge=60.0, le=7200.0)
     cooldown_s: float = Field(30.0, ge=5.0, le=120.0)
 
+    @field_validator("device_type")
+    @classmethod
+    def _device_type_in_catalogue(cls, value: str) -> str:
+        return known_device_type(value)
+
 
 @router.post("/start")
 def start_session(req: StartRequest) -> Any:
-    """Start a session; 400 for an unknown goal, 409 while one is running."""
+    """Start a session and name its signal source.
+
+    422 for a device type the catalogue does not list, 400 for an unknown goal, 409 while a
+    session runs or when this server cannot connect the device. This router has no tick
+    route, so a session started here stays in baseline until it is aborted.
+    """
     orch = _lazy_orchestrator()
     try:
         goal = SessionGoal(req.goal)

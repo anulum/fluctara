@@ -26,7 +26,10 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import ValidationError
 
+from fluctara.devices.catalog import DeviceType
+from fluctara.devices.orchestrator import DeviceNotIntegratedError, DeviceOrchestrator
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
 from fluctara.sessions.orchestrator import SessionOrchestrator
 from tests.unit._optional import must
@@ -412,17 +415,65 @@ def test_graceful_without_any_subsystems() -> None:
     assert event is not None
 
 
-# -- Device fallback --
+# -- Device selection and signal source --
 
 
-def test_synthetic_device_fallback() -> None:
-    """An unknown device type still asks the device manager to connect."""
+@pytest.mark.parametrize("device_type", ["muse", "crown", "nonexistent_device", ""])
+def test_unknown_device_type_is_refused_before_a_session_exists(device_type: str) -> None:
+    """A device type the catalogue does not list is refused; nothing falls back to synthetic EEG."""
+    with pytest.raises(ValidationError, match=f"Unknown device type: {device_type}"):
+        _default_config(device_type=device_type)
+
+
+def test_signal_source_without_device_manager_is_client_supplied() -> None:
+    """Without a device manager every answer names the caller as the signal source."""
     orch = SessionOrchestrator()
+    started = orch.start(_default_config(baseline_duration_s=999))
+    assert started["signal_source"] == "client_supplied"
+    assert orch.status()["signal_source"] == "client_supplied"
+    assert must(orch.tick(_eeg_data()))["signal_source"] == "client_supplied"
+    assert orch.telemetry(1)[0]["signal_source"] == "client_supplied"
+    assert orch.abort()["signal_source"] == "client_supplied"
+    assert orch.status()["signal_source"] is None
+
+
+@pytest.mark.parametrize(
+    ("device_type", "source"),
+    [
+        ("synthetic_eeg", "simulated_unqualified"),
+        ("muse_2", "adapter_implemented_unqualified"),
+    ],
+)
+def test_signal_source_names_the_catalogue_status_of_the_connected_device(
+    device_type: str, source: str
+) -> None:
+    """With a device manager the session names the catalogue status of the device it connects."""
     dm = MagicMock()
-    dm.connect = MagicMock(return_value={"device_id": "test123"})
+    dm.connect = MagicMock(return_value={"device_id": "device-1"})
+    orch = SessionOrchestrator()
     orch.configure(device_manager=dm)
-    orch.start(_default_config(device_type="nonexistent_device"))
-    dm.connect.assert_called_once()
+    assert orch.start(_default_config(device_type=device_type))["signal_source"] == source
+    dm.connect.assert_called_once_with(device_type=DeviceType(device_type))
+    completed = orch.abort()
+    assert completed["signal_source"] == source
+    dm.disconnect.assert_called_once_with("device-1")
+
+
+def test_a_device_the_server_cannot_connect_leaves_no_session() -> None:
+    """A refused connection raises and leaves the orchestrator idle with no session to report."""
+    orch = SessionOrchestrator()
+    orch.configure(device_manager=DeviceOrchestrator())
+    with pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"):
+        orch.start(_default_config(device_type="oura_ring"))
+    status = orch.status()
+    assert status["state"] == "idle"
+    assert status["session_id"] is None
+    assert status["signal_source"] is None
+    assert status["elapsed_s"] == 0.0
+    assert orch.abort() == {"state": "idle"}
+    started = orch.start(_default_config(device_type="synthetic_eeg"))
+    assert started["signal_source"] == "simulated_unqualified"
+    assert orch.abort()["aborted"] is True
 
 
 # -- Thread safety --
@@ -690,10 +741,10 @@ def test_finalize_predictive_forecast() -> None:
 def test_finalize_gamification_xp() -> None:
     """Awarded experience points are included."""
     orch = SessionOrchestrator()
-    gam = MagicMock()
-    gam.award_session_xp = MagicMock(return_value={"xp": 120, "level_up": False})
-    summary = _run_full_session(orch, gamification=gam)
-    gam.award_session_xp.assert_called_once()
+    gamification_suite = MagicMock()
+    gamification_suite.award_session_xp = MagicMock(return_value={"xp": 120, "level_up": False})
+    summary = _run_full_session(orch, gamification=gamification_suite)
+    gamification_suite.award_session_xp.assert_called_once()
     assert "xp_awarded" in summary["insights"]
 
 
@@ -1045,10 +1096,14 @@ def test_finalize_subsystems_falsy_returns_omit_insights() -> None:
     wellness.assess_risk = MagicMock(return_value=None)
     predictive = MagicMock()
     predictive.forecast_outcome = MagicMock(return_value=None)
-    gam = MagicMock()
-    gam.award_session_xp = MagicMock(return_value=None)
+    gamification_suite = MagicMock()
+    gamification_suite.award_session_xp = MagicMock(return_value=None)
     summary = _run_full_session(
-        orch, sleep=sleep, wellnessai=wellness, predictive=predictive, gamification=gam
+        orch,
+        sleep=sleep,
+        wellnessai=wellness,
+        predictive=predictive,
+        gamification=gamification_suite,
     )
     insights = summary["insights"]
     assert "circadian_recommendation" not in insights
@@ -1066,14 +1121,14 @@ def test_finalize_subsystems_exceptions_suppressed() -> None:
     wellness.assess_risk = MagicMock(side_effect=RuntimeError("boom"))
     predictive = MagicMock()
     predictive.forecast_outcome = MagicMock(side_effect=RuntimeError("boom"))
-    gam = MagicMock()
-    gam.award_session_xp = MagicMock(side_effect=RuntimeError("boom"))
+    gamification_suite = MagicMock()
+    gamification_suite.award_session_xp = MagicMock(side_effect=RuntimeError("boom"))
     summary = _run_full_session(
         orch,
         sleep=sleep,
         wellnessai=wellness,
         predictive=predictive,
-        gamification=gam,
+        gamification=gamification_suite,
         spaceweather=_measured_spaceweather(None),
     )
     assert summary["state"] == "complete"

@@ -32,6 +32,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cohorts and `GET /api/v1/predictive/population` require the operator role; cohort names hold at
   most 128 characters, descriptions 2 000 and criteria 64 keys.
 
+### Fixed — Session orchestrator names its signal source (2026-09-15)
+
+- `/api/v1/orchestrator/start` and `/ws/orchestrator` turned a device type the catalogue does not
+  list (for example `muse` or `crown`) into the synthetic EEG device without saying so. Such a
+  device type is now refused: 422 over REST, an error frame over the WebSocket.
+- Start, status, every telemetry event and the session summary carry `signal_source`: the
+  catalogue integration status of the connected device (`simulated_unqualified` for synthetic
+  EEG) or `client_supplied` for data sent in WebSocket ticks.
+- A device the server cannot connect answered 409 but left a session identifier behind; the
+  orchestrator now stays idle with no session.
+- An invalid start field over the WebSocket (unknown device type, a non-positive or non-numeric
+  duration) closed the socket with an unhandled error; it now answers an error frame naming the
+  field and keeps the socket open.
+
 ### Fixed — EVS and biometrics state belongs to the signed-in account (2026-09-15)
 
 - `/api/v1/evs` kept one scorer and session clock, and `/api/v1/biometrics` one HRV buffer and
