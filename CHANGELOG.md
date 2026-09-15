@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — `/api/v2/eeg` no longer records generated EEG under a real device's name (2026-09-15)
+
+- Connecting any catalogued EEG type, such as `muse_2`, succeeded, and the session then reported
+  band powers, peak frequency and an entrainment ratio from a signal generated at the target
+  frequency, labelled with that device. Only the simulated source connects now; a physical EEG
+  type answers 501 and points to `/api/v1/devices`. Snapshots, summaries and the stop answer carry
+  `simulated: true` and state that the numbers describe the generator.
+- Without the Rust engine, band powers came from a curve centred on the target frequency and the
+  peak was the target itself. The Python path now computes the engine's Hann-windowed spectrum
+  and matches it to within 1e-9 relative. A target below 0.5 Hz maps to delta instead of alpha.
+- The device list states each EEG device's integration and whether it connects on this route.
+
 ### Fixed — FocusCalm, Apollo Neuro and standalone device routes no longer invent devices (2026-09-15)
 
 - `/api/v1/focuscalm` minted a "connected" headband on every request, returned fixed calibration

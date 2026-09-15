@@ -334,6 +334,33 @@ and the EmotiBit views answer 400, while recovery, sleep and activity return
 an empty list. Sessions, Terra users and EmotiBit devices of another account
 answer exactly like missing ones.
 
+``/api/v2/eeg`` — Simulated EEG sessions
+-----------------------------------------
+
+**Modules:** ``src/fluctara/api/v1/eeg.py``, ``src/fluctara/api/v1/eeg_compat.py``
+
+``GET /devices`` lists ``simulated`` first and then every catalogued EEG device
+with its ``integration`` and ``connects_here``. Only ``simulated`` (the
+catalogue's ``synthetic_eeg``) connects on this route; a physical EEG type
+answers 501 with this route's limit and the catalogue requirement, and an
+unknown type answers 400. Physical EEG connects through ``/api/v1/devices``
+and streams over ``/ws/devices``.
+
+A session generates a signal at its ``target_frequency`` (default 10 Hz) with
+a 10 Hz component and a harmonic, and analyses it with a Hann-windowed
+256-sample spectrum at 256 Hz. Band powers, peak frequency, dominant band and
+``entrainment_ratio`` therefore describe the generator, not a person; every
+snapshot, summary and stop answer carries ``simulated: true`` and that
+``basis``. Without the Rust engine the same spectrum is computed in Python and
+matches the engine to within 1e-9 relative. Earlier versions connected any
+catalogued EEG type, labelled the generated signal with that device's name,
+and without the engine reported band powers from a curve centred on the target
+and the target itself as the peak.
+
+The engine's beta band starts at 15 Hz, while ``GET /bands`` documents beta as
+13–30 Hz, so power between 13 and 15 Hz counts in no band. This is recorded as
+an open defect.
+
 Standalone device compatibility routes
 --------------------------------------
 
@@ -471,6 +498,8 @@ Source Files
      - ``src/fluctara/devices/provider_integration.py``
    * - Standalone device compatibility routes
      - ``src/fluctara/api/v1/focuscalmcompat.py``, ``apollocompat.py``, ``devicescompat.py``
+   * - Simulated EEG sessions
+     - ``src/fluctara/api/v1/eeg.py``, ``eeg_compat.py``
    * - Device WebSocket
      - ``src/fluctara/ws/devices.py``
    * - Device orchestrator
