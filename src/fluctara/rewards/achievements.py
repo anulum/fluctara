@@ -9,15 +9,25 @@
 
 Achievements are defined here, in code, and an account's earned identifiers are stored by
 the server. A client never reports the statistics an achievement is judged on; each
-``requirement`` names the server-side count it will be evaluated against.
+``requirement`` names the server-side count it is evaluated against.
+
+The server keeps the counts in :data:`SERVER_COUNTS` (completed sessions and the longest
+streak, see :mod:`fluctara.rewards.listening`). Requirements naming any other count (focus
+minutes, protocol variety, sleep sessions, connected devices, completed challenges, early
+sign-up) have no server-side count yet: programmes carry no focus, calm or sleep category,
+device connections and challenge progress are reported by clients, and sign-up order is
+not recorded. Those achievements are listed with ``evaluated`` false and cannot be earned.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any
+
+SERVER_COUNTS = frozenset({"sessions", "streak"})
+"""Requirement names the server counts: completed sessions and the longest streak in days."""
 
 
 class AchievementCategory(StrEnum):
@@ -73,9 +83,14 @@ class Achievement:
     requirement: dict[str, int | bool]
     hidden: bool = False
 
+    @property
+    def evaluated(self) -> bool:
+        """Whether every count in ``requirement`` is one the server keeps."""
+        return set(self.requirement) <= SERVER_COUNTS
+
     def to_dict(self) -> dict[str, Any]:
-        """Return the wire representation."""
-        return asdict(self)
+        """Return the wire representation, including ``evaluated``."""
+        return {**asdict(self), "evaluated": self.evaluated}
 
 
 ACHIEVEMENTS: tuple[Achievement, ...] = (
@@ -252,6 +267,21 @@ ACHIEVEMENTS: tuple[Achievement, ...] = (
 def achievement_catalogue(*, include_hidden: bool = False) -> list[dict[str, Any]]:
     """Return the catalogue, without hidden achievements unless ``include_hidden``."""
     return [a.to_dict() for a in ACHIEVEMENTS if include_hidden or not a.hidden]
+
+
+def newly_earned(earned_ids: Collection[str], counts: Mapping[str, int]) -> list[Achievement]:
+    """Return the evaluated achievements not in ``earned_ids`` whose thresholds ``counts`` meet.
+
+    ``counts`` maps each name in :data:`SERVER_COUNTS` to the account's current value.
+    """
+    earned = set(earned_ids)
+    return [
+        a
+        for a in ACHIEVEMENTS
+        if a.evaluated
+        and a.id not in earned
+        and all(counts[name] >= int(threshold) for name, threshold in a.requirement.items())
+    ]
 
 
 def achievements_for_account(earned_ids: Collection[str]) -> list[dict[str, Any]]:

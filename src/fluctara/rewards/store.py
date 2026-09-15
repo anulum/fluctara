@@ -11,9 +11,12 @@ Rows live in the shared ``GenericStore`` under the engine name ``"gamification"`
 the stored progress already carries. Entity types:
 
 ``progress`` (id and owner = account)
-    XP, coins, streaks, earned achievement ids and unlocked skill nodes. No request writes
-    XP, coins, streaks or achievements; a level stored by earlier versions is ignored and
-    derived from XP.
+    XP, coins, earned achievement ids, unlocked skill nodes and the listening state of
+    :mod:`fluctara.rewards.listening`. XP, coins, streaks, session counts and achievements
+    change only through :meth:`RewardsStore.award_listening`, from server-measured session
+    time; no request names an amount. A level or ``streak_days`` stored by earlier versions
+    is ignored: the level is derived from XP and the streaks from the active days. A
+    stored ``streak_best`` is ignored too, because earlier versions let clients raise it.
 ``leaderboard_entry`` (id and owner = account)
     The display name and opt-in time of an account that chose to appear on leaderboards.
 ``friend_request`` (owner = requester) and ``friend_request_received`` (owner = recipient)
@@ -37,11 +40,12 @@ import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.rewards.achievements import newly_earned
 from fluctara.rewards.challenges import (
     ChallengeMetric,
     ChallengeType,
@@ -52,6 +56,13 @@ from fluctara.rewards.challenges import (
 )
 from fluctara.rewards.leaderboard import Participant, normalise_display_name, ranked_rows
 from fluctara.rewards.levels import level_for_xp
+from fluctara.rewards.listening import (
+    Interval,
+    apply_listening,
+    current_streak,
+    longest_streak,
+    new_listening_state,
+)
 from fluctara.rewards.skill_trees import unlock_refusal
 
 MAX_PENDING_FRIEND_REQUESTS = 200
@@ -108,17 +119,23 @@ class RewardsStore(PersistentEngineMixin):
         """Return the stored progress of ``user_id``, or the empty record."""
         return self._load("progress", user_id) or self._default_progress(user_id)
 
-    @staticmethod
-    def _progress_view(record: dict[str, Any]) -> dict[str, Any]:
-        """Return the published progress, with the level derived from XP."""
+    def _progress_view(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Return the published progress, with the level and streaks derived now.
+
+        ``streak_days`` is the run of active UTC days ending today or yesterday;
+        ``streak_best`` the longest run the server recorded.
+        """
         xp = int(record.get("xp", 0))
+        listening = record.get("listening") or new_listening_state()
         return {
             "user_id": record["user_id"],
             "xp": xp,
             "level": level_for_xp(xp),
             "coins": int(record.get("coins", 0)),
-            "streak_days": int(record.get("streak_days", 0)),
-            "streak_best": int(record.get("streak_best", 0)),
+            "streak_days": current_streak(listening, self._now()),
+            "streak_best": longest_streak(listening),
+            "sessions_completed": int(listening["sessions_completed"]),
+            "listening_minutes": int(float(listening["listening_seconds"]) // 60),
             "achievements": list(record.get("achievements", [])),
             "skill_nodes_unlocked": list(record.get("skill_nodes_unlocked", [])),
         }
@@ -126,6 +143,82 @@ class RewardsStore(PersistentEngineMixin):
     def progress(self, user_id: str) -> dict[str, Any]:
         """Return the progress of ``user_id`` without creating a record."""
         return self._progress_view(self._progress_record(user_id))
+
+    def award_listening(
+        self,
+        user_id: str,
+        *,
+        receipt_id: str,
+        receipt_created_at: datetime,
+        intervals: list[Interval],
+    ) -> dict[str, Any]:
+        """Award ``user_id`` for the server-timed intervals of one session receipt.
+
+        The intervals come from
+        :func:`fluctara.rewards.listening.receipt_session_intervals`. Time already covered
+        earns nothing, so repeating an award is harmless. Achievements whose server counts
+        are met are earned in the same write, adding their XP and coins. Concurrent awards
+        for one account are serialised by :meth:`PersistentEngineMixin._mutate` within a
+        server process (production runs one); processes sharing a database are not
+        serialised against each other.
+
+        Returns
+        -------
+        dict
+            ``new_seconds``, ``xp`` and ``coins`` added (achievement rewards included),
+            ``session_counted``, ``achievements_earned`` (ids) and the resulting
+            ``progress``.
+
+        Raises
+        ------
+        ClaimWindowClosedError
+            If the receipt was created outside the claim window.
+        ListeningLimitError
+            If the account's covered intervals would exceed their bound.
+        """
+        now = self._now()
+        outcome: dict[str, Any] = {}
+
+        def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            state = record.setdefault("listening", new_listening_state())
+            award = apply_listening(
+                state,
+                receipt_id=receipt_id,
+                receipt_created_at=receipt_created_at,
+                intervals=intervals,
+                now=now,
+            )
+            earned = newly_earned(
+                record.get("achievements", []),
+                {
+                    "sessions": int(state["sessions_completed"]),
+                    "streak": longest_streak(state),
+                },
+            )
+            xp = award.xp + sum(a.xp_reward for a in earned)
+            coins = award.coins + sum(a.coin_reward for a in earned)
+            record["xp"] = int(record.get("xp", 0)) + xp
+            record["coins"] = int(record.get("coins", 0)) + coins
+            record["achievements"] = [*record.get("achievements", []), *(a.id for a in earned)]
+            record["updated_at"] = now.isoformat()
+            outcome.update(
+                new_seconds=award.new_seconds,
+                xp=xp,
+                coins=coins,
+                session_counted=award.session_counted,
+                achievements_earned=[a.id for a in earned],
+            )
+            return record
+
+        result = self._mutate(
+            "progress",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: self._default_progress(user_id),
+        )
+        # A default is always created and _apply never aborts, so a record is returned.
+        return {**outcome, "progress": self._progress_view(cast(dict[str, Any], result))}
 
     def unlock_skill_node(self, user_id: str, node_id: str) -> dict[str, Any]:
         """Unlock ``node_id`` for ``user_id`` when the unlock rule allows it.

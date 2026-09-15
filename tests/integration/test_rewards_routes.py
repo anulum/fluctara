@@ -176,6 +176,8 @@ class TestProgressAndLevels:
             "coins": 0,
             "streak_days": 0,
             "streak_best": 0,
+            "sessions_completed": 0,
+            "listening_minutes": 0,
             "achievements": [],
             "skill_nodes_unlocked": [],
         }

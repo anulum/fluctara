@@ -41,3 +41,10 @@ The isolated SQLite authority authenticates immutable receipt headers, every
 append-only event link, and the current event-count/head checkpoint. Raw
 waveforms, sample arrays, signal payloads, credentials, tokens and secrets are
 not accepted by the contract.
+
+Every event appended since 2026-09-16 also carries ``received_at``, the server
+time the append was accepted, bound into its authenticated link.
+``observed_at`` is the client's claim; ``received_at`` is the only time the
+server measured, and session awards read only it. Changing or removing a stored
+``received_at`` fails integrity verification. Events stored before the field
+existed have ``received_at: null`` and verify under the original link format.

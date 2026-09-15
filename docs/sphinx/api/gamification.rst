@@ -13,11 +13,11 @@ act on the account in the token. State is persisted by ``RewardsStore``
 Integrity rules
 ---------------
 
-- **No request awards anything.** XP, coins, streak days and earned
-  achievements are written only by the server. No route adds XP or coins,
-  extends a streak, evaluates achievements from client statistics, or accepts a
-  coin balance. Awarding them for completed sessions is not switched on yet, so
-  a new account stays at level 1 until it is.
+- **No request names an amount.** XP, coins, streak days, session counts and
+  earned achievements are written only by the server, from the server receive
+  times on a session's delivery receipt (see *Session awards* below). No route
+  adds XP or coins, extends a streak, evaluates achievements from client
+  statistics, or accepts a coin balance.
 - **No partner rewards or purchases.** There are no partner offers, vouchers or
   coin purchases. Partner rewards will exist only through a partner programme
   with signed agreements.
@@ -50,8 +50,10 @@ Progress & Levels
    * - GET
      - ``/progress``
      - The caller's ``xp``, ``level``, ``coins``, ``streak_days``,
-       ``streak_best``, earned ``achievements`` and ``skill_nodes_unlocked``.
-       Reading creates no record. The level is always derived from XP.
+       ``streak_best``, ``sessions_completed``, ``listening_minutes``, earned
+       ``achievements`` and ``skill_nodes_unlocked``. Reading creates no
+       record. The level is derived from XP and the streaks from the active
+       days.
    * - GET
      - ``/levels``
      - The level curve: for each of the 20 levels ``level``, ``xp_required``
@@ -64,6 +66,51 @@ Progress & Levels
 Levels are reached at 0, 100, 250, 500, 1000, 1750, 2750, 4000, 5500, 7500,
 10000, 13500, 18000, 23500, 30000, 38000, 47000, 57000, 68000 and 80000 XP
 (``src/fluctara/rewards/levels.py``).
+
+Session awards
+--------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 30 60
+
+   * - Method
+     - Path
+     - Description
+   * - POST
+     - ``/sessions/{history_id}/award``
+     - Award the caller for one of its session-history records. Returns
+       ``new_seconds``, ``xp`` and ``coins`` added (achievement rewards
+       included), ``session_counted``, ``achievements_earned`` and the
+       resulting ``progress``. 404 when the record or its receipt is not the
+       caller's; 409 when the receipt fails integrity verification, was
+       created more than 48 hours ago, or the account holds 2880 separate
+       covered intervals.
+
+How the time is measured (``src/fluctara/rewards/listening.py``):
+
+- Only the server's ``received_at`` on the receipt's observed ``delivered``
+  and ``stopped`` checkpoints from an executor or device count; the client's
+  ``observed_at`` does not. Per channel a ``delivered`` opens an interval and
+  the next ``stopped`` closes it; an interval never closed counts nothing.
+  Channels are merged, and the total is capped at the compiled session's
+  ``duration_ns``.
+- This is the time between two reports the server received, not proof of
+  listening. Time an earlier award already covered earns nothing again, so
+  repeated or overlapping sessions count once, and calling the route again
+  after more playback adds only the new time.
+- Each whole minute earns 10 XP and each 5 minutes one coin, up to 4 hours of
+  covered time per UTC day.
+- A session counts as completed once its own newly covered time reaches 60
+  seconds. A UTC day with at least 60 covered seconds is an active day;
+  ``streak_days`` is the run of active days ending today or yesterday,
+  ``streak_best`` the longest run.
+- Achievements whose requirement names ``sessions`` or ``streak`` are earned
+  in the same write. The others (focus minutes, protocol variety, sleep
+  sessions, connected devices, completed challenges, early sign-up) have no
+  server-side count yet and are listed with ``evaluated: false``.
+
+These numbers are product design values, not measurements of any effect.
 
 Achievements
 ------------
@@ -78,7 +125,7 @@ Achievements
    * - GET
      - ``/achievements/all``
      - The catalogue. ``include_hidden=true`` adds hidden achievements. Each
-       entry has its XP and coin reward and its ``requirement``.
+       entry has its XP and coin reward, its ``requirement`` and ``evaluated``.
    * - GET
      - ``/achievements/user``
      - The catalogue as the caller sees it, each entry flagged ``earned``; a

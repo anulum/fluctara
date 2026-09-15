@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import create_engine
@@ -24,6 +25,7 @@ from sqlalchemy.pool import StaticPool
 from fluctara.db.models import Base
 from fluctara.rewards import store as store_module
 from fluctara.rewards.challenges import ChallengeMetric, ChallengeType
+from fluctara.rewards.listening import CLAIM_WINDOW, ClaimWindowClosedError, Interval
 from fluctara.rewards.store import (
     MAX_PENDING_FRIEND_REQUESTS,
     ChallengeClosedError,
@@ -98,6 +100,8 @@ class TestProgress:
             "coins": 0,
             "streak_days": 0,
             "streak_best": 0,
+            "sessions_completed": 0,
+            "listening_minutes": 0,
             "achievements": [],
             "skill_nodes_unlocked": [],
         }
@@ -115,6 +119,95 @@ class TestProgress:
         assert view["coins"] == 0
         assert view["skill_nodes_unlocked"] == []
         assert view["level"] == 2
+
+
+class TestListeningAwards:
+    """Awards from server-timed session intervals."""
+
+    @staticmethod
+    def _minutes(start: float, end: float) -> Interval:
+        """Return the interval between two minute offsets from ``START``."""
+        return Interval(START + timedelta(minutes=start), START + timedelta(minutes=end))
+
+    def test_first_session_earns_time_and_the_first_achievement(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Ten minutes earn 100 XP and 2 coins plus First Step's 50 XP and 10 coins."""
+        clock.now = START + timedelta(minutes=10)
+        outcome = store.award_listening(
+            "u", receipt_id="r1", receipt_created_at=START, intervals=[self._minutes(0, 10)]
+        )
+        assert {k: v for k, v in outcome.items() if k != "progress"} == {
+            "new_seconds": 600.0,
+            "xp": 150,
+            "coins": 12,
+            "session_counted": True,
+            "achievements_earned": ["first_session"],
+        }
+        progress = store.progress("u")
+        assert progress == outcome["progress"]
+        assert (progress["xp"], progress["coins"], progress["level"]) == (150, 12, 2)
+        assert (progress["streak_days"], progress["streak_best"]) == (1, 1)
+        assert (progress["sessions_completed"], progress["listening_minutes"]) == (1, 10)
+        assert progress["achievements"] == ["first_session"]
+
+    def test_repeat_award_is_harmless(self, store: RewardsStore, clock: _Clock) -> None:
+        """Awarding the same intervals again adds nothing and earns no achievement twice."""
+        clock.now = START + timedelta(minutes=10)
+        kwargs: dict[str, Any] = {
+            "receipt_id": "r1",
+            "receipt_created_at": START,
+            "intervals": [self._minutes(0, 10)],
+        }
+        store.award_listening("u", **kwargs)
+        again = store.award_listening("u", **kwargs)
+        assert (again["xp"], again["coins"], again["achievements_earned"]) == (0, 0, [])
+        assert store.progress("u")["xp"] == 150
+
+    def test_three_days_earn_the_streak_achievement(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Sessions on three consecutive UTC days earn Three-Day Habit; a gap resets the streak."""
+        for day in range(3):
+            begin = START + timedelta(days=day)
+            clock.now = begin + timedelta(minutes=2)
+            outcome = store.award_listening(
+                "u",
+                receipt_id=f"r{day}",
+                receipt_created_at=begin,
+                intervals=[Interval(begin, begin + timedelta(minutes=2))],
+            )
+        assert outcome["achievements_earned"] == ["streak_3"]
+        assert store.progress("u")["streak_days"] == 3
+        clock.now = START + timedelta(days=5)
+        progress = store.progress("u")
+        assert (progress["streak_days"], progress["streak_best"]) == (0, 3)
+
+    def test_refused_award_writes_nothing(self, store: RewardsStore, clock: _Clock) -> None:
+        """A receipt outside the claim window leaves no record."""
+        clock.now = START + CLAIM_WINDOW + timedelta(minutes=1)
+        with pytest.raises(ClaimWindowClosedError):
+            store.award_listening(
+                "u", receipt_id="r1", receipt_created_at=START, intervals=[self._minutes(0, 5)]
+            )
+        assert store._load("progress", "u") is None
+
+    def test_legacy_streak_fields_are_not_trusted(self, store: RewardsStore, clock: _Clock) -> None:
+        """Stored ``streak_days`` and ``streak_best`` are ignored and earn no streak achievement."""
+        store._store(
+            "progress",
+            "old",
+            {"user_id": "old", "xp": 0, "streak_days": 40, "streak_best": 90},
+            user_id="old",
+        )
+        progress = store.progress("old")
+        assert (progress["streak_days"], progress["streak_best"]) == (0, 0)
+        clock.now = START + timedelta(minutes=2)
+        outcome = store.award_listening(
+            "old", receipt_id="r1", receipt_created_at=START, intervals=[self._minutes(0, 2)]
+        )
+        assert outcome["achievements_earned"] == ["first_session"]
+        assert outcome["progress"]["streak_best"] == 1
 
 
 class TestSkillUnlock:
@@ -307,7 +400,7 @@ class TestFriends:
         """Removing a friend leaves neither account related to the other."""
         store.request_friend("alice", "bob")
         store.request_friend("bob", "alice")
-        empty = {"friends": [], "requested": [], "incoming": []}
+        empty: dict[str, list[str]] = {"friends": [], "requested": [], "incoming": []}
         assert store.remove_friend("bob", "alice") == empty
         assert store.friends("alice") == empty
 

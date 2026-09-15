@@ -8,7 +8,10 @@
 """REST routes for rewards under ``/api/v1/gamification`` (the path the app calls).
 
 Progress, levels, achievements and skill trees are read from what the server holds; no
-route lets a client add XP, coins, streak days or achievements, or name a balance. The
+route lets a client add XP, coins, streak days or achievements, or name a balance. XP,
+coins, streaks, session counts and achievements are earned only through
+``POST /sessions/{history_id}/award``, from the server receive times on the session's
+delivery receipt (rules in :mod:`fluctara.rewards.listening`). The
 leaderboard lists only accounts that opted in with a display name and never publishes an
 account identifier. Friendship needs both accounts to ask. Challenges are created by
 operators; participants record their own progress, which earns no reward.
@@ -22,8 +25,11 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.v1.delivery import get_delivery_store
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import Session, get_db
+from fluctara.evidence.delivery import DeliveryReceiptStore
+from fluctara.history.store import HistoryNotFoundError, SessionHistoryStore
 from fluctara.rewards.achievements import (
     AchievementCategory,
     AchievementRarity,
@@ -39,6 +45,13 @@ from fluctara.rewards.challenges import (
     ChallengeType,
 )
 from fluctara.rewards.levels import level_thresholds
+from fluctara.rewards.listening import (
+    CLAIM_WINDOW,
+    ClaimWindowClosedError,
+    ListeningLimitError,
+    parse_server_time,
+    receipt_session_intervals,
+)
 from fluctara.rewards.skill_trees import SkillTree, tree_for_account
 from fluctara.rewards.store import (
     ChallengeClosedError,
@@ -55,6 +68,9 @@ router = APIRouter(
 
 UserId = Annotated[str, Depends(get_current_user_id)]
 ChallengeId = Annotated[str, Path(min_length=1, max_length=64)]
+HistoryId = Annotated[str, Path(min_length=1, max_length=128)]
+Database = Annotated[Session, Depends(get_db)]
+DeliveryStore = Annotated[DeliveryReceiptStore, Depends(get_delivery_store)]
 
 
 def _store(db: Session = Depends(get_db)) -> RewardsStore:
@@ -137,6 +153,53 @@ def get_summary(user_id: UserId, store: Store) -> dict[str, Any]:
         "progress": progress,
         "achievements_count": len(progress["achievements"]),
     }
+
+
+# --- Session awards ---
+
+
+@router.post("/sessions/{history_id}/award")
+def award_session(
+    history_id: HistoryId,
+    user_id: UserId,
+    store: Store,
+    db: Database,
+    delivery: DeliveryStore,
+) -> dict[str, Any]:
+    """Award the caller for the server-timed time of one of its recorded sessions.
+
+    The session is the caller's session-history record; its delivery receipt must verify.
+    Time is taken only from the receipt's server receive times and capped at the compiled
+    duration; time an earlier award covered earns nothing, so calling again after more
+    playback adds only the new time. 404 when the record or receipt is not the caller's,
+    409 when the receipt fails verification, is older than the claim window, or the
+    account's covered intervals are at their bound.
+    """
+    history = SessionHistoryStore(db)
+    try:
+        snapshot = history.snapshot(history.get(user_id, history_id))
+    except HistoryNotFoundError:
+        raise HTTPException(404, "Session history not found") from None
+    receipt = delivery.get_receipt(user_id, snapshot.receipt_id)
+    integrity = delivery.verify_integrity(user_id, snapshot.receipt_id)
+    if receipt is None or integrity is None:
+        raise HTTPException(404, "Delivery receipt not found")
+    if not integrity.valid:
+        raise HTTPException(409, "Delivery receipt integrity failed")
+    try:
+        return store.award_listening(
+            user_id,
+            receipt_id=snapshot.receipt_id,
+            receipt_created_at=parse_server_time(receipt["created_at"]),
+            intervals=receipt_session_intervals(receipt["events"], snapshot.result.duration_ns),
+        )
+    except ClaimWindowClosedError:
+        hours = int(CLAIM_WINDOW.total_seconds() // 3600)
+        raise HTTPException(
+            409, f"Sessions can be awarded within {hours} hours of starting them"
+        ) from None
+    except ListeningLimitError:
+        raise HTTPException(409, "Too many separate session intervals to award") from None
 
 
 # --- Achievements ---

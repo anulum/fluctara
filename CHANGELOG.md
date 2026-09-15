@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Sessions earn XP, coins, streaks and achievements from server-measured time (2026-09-16)
+
+- Nothing awarded XP, coins, streak days or achievements: the client award routes were removed
+  on 2026-09-15 and the session orchestrator had called a method that does not exist.
+  `POST /api/v1/gamification/sessions/{history_id}/award` now awards the caller for one of its
+  session-history records.
+- Delivery receipt events record `received_at`, the server time each checkpoint was accepted,
+  inside the authenticated event chain; changing or removing it fails verification, and events
+  stored earlier keep verifying. Awards read only these times: per channel from `delivered` to
+  the next `stopped`, channels merged, capped at the compiled session duration.
+- Time an earlier award covered earns nothing again, so repeating the call or overlapping
+  sessions cannot multiply rewards. 10 XP per whole minute and one coin per 5 minutes up to 4
+  hours a UTC day; a session counts once at 60 seconds of its own new time; a UTC day with 60
+  covered seconds is an active day, and `streak_days` is the run ending today or yesterday.
+  Receipts older than 48 hours earn nothing.
+- Progress adds `sessions_completed` and `listening_minutes`; `streak_days` is derived from the
+  active days instead of a stored number. Achievements for sessions and streaks are earned in
+  the same write; the others have no server-side count yet and carry `evaluated: false`.
+- The session screen reports natural playback end as a stop and requests the award after each
+  stop.
+
 ### Fixed — Wellness scores say what they are, and crisis risk is no longer scored (2026-09-15)
 
 - `/api/v1/wellnessai` and `/api/v3/wellness-ai` scored a "crisis risk" (up to `critical`, with
