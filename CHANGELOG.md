@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Health analytics words trends by direction and keeps platform totals to operators (2026-09-16)
+
+- `/api/v3/health-analytics` called every rising series `improving`, so a rising stress index or resting
+  heart rate read as improvement. Each category now carries a direction
+  (`fluctara.analytics.metric_categories`) and the wording comes from the shared predictive trend rule.
+- A forecast multiplied a per-reading slope by days and called it `slope_per_day`, and carried a
+  `confidence` of 0.3 + 0.03 per sample. It now fits recorded time in days, needs 3 readings spanning a
+  day (400 with the counts otherwise), returns per-day `predicted_values`, `method`, `samples_used`,
+  `span_days` and `forecast_from`, and no invented confidence.
+- A risk level was published as `critical` with nothing saying what produced it; the level now carries
+  `method` and a `basis` that names every threshold and weight and states they are product design values,
+  not clinical cut-offs.
+- `/status`, `/risk/distribution` and `/population/summary` served the counts and risk distribution of
+  every account on the platform to any signed-in caller; they now require the operator role, as the
+  equivalent predictive population route does.
+
 ### Security — Voice command history belongs to the account that spoke it (2026-09-16)
 
 - `/api/v1/voice` and `/api/v3/voice` kept one shared command log: `GET /history` served every

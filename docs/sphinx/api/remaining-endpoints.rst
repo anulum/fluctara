@@ -542,6 +542,42 @@ Cosmic & Space Weather
      - Measured estimated Kp and solar wind from NOAA SWPC, or why no
        measurement exists
 
+Health Analytics
+----------------
+
+**Module:** ``src/fluctara/api/v1/healthanalyticscompat.py`` **Prefix:**
+``/api/v3/health-analytics``
+
+Metrics an account records (``hrv``, ``resting_hr``, ``sleep_quality``,
+``stress``, ``focus``, ``coherence``, ``blood_pressure``,
+``oxygen_saturation``), their trends and forecasts, a rule-based risk level, and
+cohorts and interventions owned by their creator. A caller only ever reads and
+writes its own metrics, risk and forecasts; the ``{user_id}`` path segment is
+ignored.
+
+- **Direction decides the wording.** Each category carries a direction
+  (``src/fluctara/analytics/metric_categories.py``) and trends use the shared
+  rule in ``src/fluctara/predictive/trends.py``: a rising stress index or resting
+  heart rate is ``declining``, never ``improving``. The response carries both
+  ``direction`` (the wording) and ``metric_direction``.
+- **A forecast extrapolates recorded time.** ``slope_per_day`` is fitted against
+  the recording times in days, not against the position of a reading in the list.
+  A forecast needs at least 3 readings spanning at least a day; otherwise it
+  answers 400 and names how many readings over how many days it had. It carries
+  ``method``, ``samples_used``, ``span_days``, ``forecast_from`` and the per-day
+  ``predicted_values``; it has no confidence, because nothing here computes one.
+- **A risk level is a rule, not an assessment.** ``method`` is
+  ``fixed_weight_rule`` and ``basis`` states every threshold and weight and that
+  they are product design values, not clinical cut-offs.
+- **Platform-wide aggregates are operator-only.** ``/status``,
+  ``/risk/distribution`` and ``/population/summary`` report counts and the risk
+  distribution of every account, so they require the operator role (403
+  otherwise), as the predictive population route does.
+
+Cohort summaries and intervention effectiveness still read the metrics of
+whichever accounts their owner names; closing that needs a participant-consent
+model and is tracked as an open finding.
+
 Voice Commands
 ---------------
 

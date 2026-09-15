@@ -12,8 +12,16 @@ standalone application — predictive health metrics, risk assessment,
 cohort management, intervention tracking, forecasting, and population
 summary.
 
-Closed-form linear regression for trends and forecasts; risk scoring is
-rule-based on recent metric averages.
+Trends, forecasts and their wording come from the shared rules in
+:mod:`fluctara.predictive.trends`, over the category directions in
+:mod:`fluctara.analytics.metric_categories`: a rise in a metric where lower is
+better (stress, resting heart rate) reads as declining, never as improving, and a
+forecast extrapolates recorded time in days rather than the position of a reading
+in the list. The risk level is a fixed-weight rule published with its method and
+basis; it is not a clinical assessment.
+
+Platform-wide aggregates (``/status`` counts, ``/risk/distribution``,
+``/population/summary``) are operator-only, as on the predictive surface.
 
 **Authorisation (lead first):**
 - Per-user data (metrics, risk profile, forecasts) is confined to the bearer-
@@ -28,8 +36,7 @@ rule-based on recent metric averages.
   so the owner can infer a named user's derived health data (risk level, focus
   delta). Closing this needs a participant-consent / researcher-role model (a
   rebuild, like the enterprise surface), not request scoping; tracked in the E2E
-  ledger. ``population/summary``, ``risk/distribution`` and ``status`` likewise
-  expose platform-wide aggregate counts by the ported single-user design.
+  ledger.
 """
 
 from __future__ import annotations
@@ -43,12 +50,21 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.analytics.metric_categories import (
+    RISK_BASIS,
+    RISK_METHOD,
+    category_definition,
+)
 from fluctara.analytics.orm_compat_store import ORMHealthAnalyticsCompatStore
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import Session, get_db
+from fluctara.predictive.trends import (
+    MIN_FORECAST_READINGS,
+    forecast_summary,
+    trend_summary,
+)
 
 try:
-    from fluctara_engine import py_linear_slope as _rust_linear_slope
     from fluctara_engine import py_predict_linear as _rust_predict_linear
 
     _HAS_RUST = True
@@ -63,6 +79,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMHealthAnalyticsCompatStore:
 
 
 class MetricCategory(StrEnum):
+    """Categories a metric may be recorded under; each has a direction in CATEGORIES."""
+
     HRV = "hrv"
     RESTING_HR = "resting_hr"
     SLEEP_QUALITY = "sleep_quality"
@@ -211,36 +229,10 @@ def _classify_risk(store: ORMHealthAnalyticsCompatStore, user_id: str) -> dict[s
         "level": level.value,
         "risk_factors": risk_factors,
         "metric_averages": {k: round(v, 2) for k, v in avg.items()},
+        "method": RISK_METHOD,
+        "basis": RISK_BASIS,
         "assessed_at": datetime.now(UTC).isoformat(),
     }
-
-
-def _linear_trend(values: list[float]) -> tuple[float, str]:
-    """Return (slope, direction) for the value series.
-
-    Uses ``py_linear_slope`` from the Rust engine when available for
-    ~10x throughput on large series; falls back to pure-Python OLS.
-    """
-    if len(values) < 2:
-        return 0.0, "stable"
-    n = len(values)
-    xs = [float(i) for i in range(n)]
-    if _HAS_RUST:
-        # py_linear_slope(values) — x is the implicit 0..n-1 index.
-        slope = float(_rust_linear_slope(values))
-    else:
-        mean_x = sum(xs) / n
-        mean_y = sum(values) / n
-        numerator = sum((xs[i] - mean_x) * (values[i] - mean_y) for i in range(n))
-        denominator = sum((x - mean_x) ** 2 for x in xs) or 1.0
-        slope = numerator / denominator
-    if slope > 0.05:
-        direction = "improving"
-    elif slope < -0.05:
-        direction = "declining"
-    else:
-        direction = "stable"
-    return slope, direction
 
 
 # -----------------------------------------------------------------------------
@@ -250,9 +242,10 @@ def _linear_trend(values: list[float]) -> tuple[float, str]:
 
 @router.get("/status")
 def status_route(
-    user_id: str = Depends(get_current_user_id),
+    _operator: str = Depends(require_operator),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Report the service and platform-wide counts; operators only."""
     with _LOCK:
         total_users = store.users_with_metrics()
         total_metrics = store.total_metric_count()
@@ -328,14 +321,16 @@ def get_metric_trend(
     with _LOCK:
         metrics = [m for m in store.list_metrics(user_id) if m["category"] == parsed.value]
     values = [float(m["value"]) for m in metrics]
-    slope, direction = _linear_trend(values)
+    summary = trend_summary(category_definition(parsed.value), values)
     return {
         "user_id": user_id,
         "category": parsed.value,
         "sample_count": len(values),
         "mean": round(sum(values) / len(values), 2) if values else 0.0,
-        "slope": round(slope, 4),
-        "direction": direction,
+        "slope": summary["slope"],
+        "change_pct": summary["change_pct"],
+        "metric_direction": summary["direction"],
+        "direction": summary["trend"],
     }
 
 
@@ -361,9 +356,10 @@ def assess_risk(
 
 @router.get("/risk/distribution")
 def risk_distribution(
-    user_id: str = Depends(get_current_user_id),
+    _operator: str = Depends(require_operator),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Report how many accounts sit at each risk level; operators only."""
     with _LOCK:
         profiles = store.all_risk_profiles()
     distribution: dict[str, int] = {level.value: 0 for level in RiskLevel}
@@ -602,23 +598,32 @@ def generate_forecast(
     category = _parse_category(request.category)
     with _LOCK:
         user_metrics = [m for m in store.list_metrics(user_id) if m["category"] == category.value]
-    values = [float(m["value"]) for m in user_metrics]
-    if len(values) < 3:
+    if len(user_metrics) < MIN_FORECAST_READINGS:
         raise HTTPException(400, "Insufficient data for forecast")
-    slope, direction = _linear_trend(values)
-    current = values[-1]
-    predicted = current + slope * request.horizon_days
+    definition = category_definition(category.value)
+    summary = forecast_summary(definition, user_metrics, request.horizon_days)
+    if not summary["predicted_values"]:
+        raise HTTPException(
+            400,
+            f"Insufficient data for forecast: {summary['samples_used']} readings over "
+            f"{summary['span_days']:g} days",
+        )
     forecast_id = f"fc_{uuid.uuid4().hex[:12]}"
     forecast = {
         "forecast_id": forecast_id,
         "user_id": user_id,
         "category": category.value,
         "horizon_days": request.horizon_days,
-        "current_value": round(current, 2),
-        "predicted_value": round(predicted, 2),
-        "slope_per_day": round(slope, 4),
-        "direction": direction,
-        "confidence": round(min(1.0, 0.3 + len(values) * 0.03), 3),
+        "current_value": round(float(user_metrics[-1]["value"]), 2),
+        "predicted_value": summary["predicted_values"][-1],
+        "predicted_values": summary["predicted_values"],
+        "slope_per_day": summary["slope_per_day"],
+        "direction": summary["trend"],
+        "metric_direction": summary["direction"],
+        "method": summary["method"],
+        "samples_used": summary["samples_used"],
+        "span_days": summary["span_days"],
+        "forecast_from": summary["forecast_from"],
         "generated_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
@@ -647,9 +652,10 @@ def get_user_forecasts(
 
 @router.get("/population/summary")
 def population_summary(
-    user_id: str = Depends(get_current_user_id),
+    _operator: str = Depends(require_operator),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Report platform-wide metric and risk totals; operators only."""
     with _LOCK:
         total_users = store.users_with_metrics()
         total_metrics = store.total_metric_count()

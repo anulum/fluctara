@@ -38,6 +38,7 @@ from fastapi.testclient import TestClient
 from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 _ENGINE = "healthanalytics_compat"
@@ -84,13 +85,12 @@ def attacker() -> TestClient:
 # -----------------------------------------------------------------------------
 
 
-class TestAggregateRoutesRequireIdentity:
-    """`/status`, `/risk/distribution` and `/population/summary` reported
-    process-global counts and population risk statistics (total users, metric
-    counts, risk distribution, mean score) to any caller. Each now takes
-    `Depends(get_current_user_id)`; an anonymous request is refused before it can
-    read that tenant-wide state. These stay deliberately global for an
-    authenticated caller — the gate adds identity, not per-user scoping."""
+class TestAggregateRoutesAreOperatorOnly:
+    """`/status`, `/risk/distribution` and `/population/summary` report counts and the
+    risk distribution of every account on the platform. They served that to any caller,
+    then to any authenticated caller; they now require the operator role, as the
+    equivalent predictive population route does. An anonymous request is refused before
+    the role is even considered."""
 
     AGGREGATE_ROUTES = (
         "/api/v3/health-analytics/status",
@@ -108,8 +108,13 @@ class TestAggregateRoutesRequireIdentity:
         assert anon.get(route).status_code == 401
 
     @pytest.mark.parametrize("route", AGGREGATE_ROUTES)
-    def test_authenticated_is_200(self, owner: TestClient, route: str) -> None:
-        assert owner.get(route).status_code == 200
+    def test_authenticated_without_the_role_is_403(self, owner: TestClient, route: str) -> None:
+        assert owner.get(route).status_code == 403
+
+    @pytest.mark.parametrize("route", AGGREGATE_ROUTES)
+    def test_operator_is_200(self, route: str, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(OPERATOR_ENV, "platform_operator")
+        assert _as("platform_operator").get(route).status_code == 200
 
 
 def _create_cohort(client: TestClient) -> str:
