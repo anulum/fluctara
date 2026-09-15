@@ -4,6 +4,8 @@
 
 The biometrics API processes real-time physiological signals — HRV from R-R interval streams and EEG from raw voltage arrays — and exposes a closed-loop adaptation controller that adjusts entrainment parameters based on incoming metrics. All signal processing is delegated to the Rust `BiometricsAnalyzer` and `ClosedLoopController` via PyO3; endpoints return HTTP 503 when the Rust backend is unavailable.
 
+Every signed-in account has its own HRV buffer and closed-loop controller, held in server memory under the same bounds as the EVS scorer (1024 accounts, 30 minutes idle); one account's R-R intervals or loop commands never change another account's analysis or loop state.
+
 ## Endpoints
 
 | Method | Path                  | Request Model       | Description                                                                                                                                                                                   |
@@ -50,7 +52,7 @@ The `signal` array must contain between 64 and 65 536 floating-point voltage sam
 }
 ```
 
-Both arrays require a minimum length of 4.
+Each array holds 4 to 65 536 finite values.
 
 **AdaptationRequest:**
 

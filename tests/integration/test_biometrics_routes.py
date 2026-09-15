@@ -17,12 +17,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import fluctara.api.v1.biometrics as biometrics_module
+from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
+from fluctara.platform.account_state import AccountState
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
 
 @pytest.fixture
 def client() -> TestClient:
-    from fluctara.platform.auth import create_token
-    from fluctara.server import _AUTH_SECRET, create_app
-
+    """Return a client signed in as the ``test`` account."""
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
     c.headers["Authorization"] = f"Bearer {_tok}"
@@ -54,6 +58,7 @@ def _registered_paths(app: FastAPI) -> set[str]:
 
 
 def test_routes_registered(client: TestClient) -> None:
+    """The HRV, EEG and closed-loop routes are mounted."""
     routes = _registered_paths(cast(FastAPI, client.app))
     assert "/api/v1/biometrics/hrv/add" in routes
     assert "/api/v1/biometrics/hrv/analyze" in routes
@@ -62,6 +67,7 @@ def test_routes_registered(client: TestClient) -> None:
 
 
 def test_hrv_add_returns_buffer_len(client: TestClient) -> None:
+    """Adding an R-R interval reports the caller's buffer length."""
     resp = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 900.0})
     if resp.status_code == 503:
         pytest.skip("Rust engine not available")
@@ -70,6 +76,7 @@ def test_hrv_add_returns_buffer_len(client: TestClient) -> None:
 
 
 def test_hrv_analyze_insufficient(client: TestClient) -> None:
+    """Analysing a short buffer answers 200."""
     resp = client.get("/api/v1/biometrics/hrv/analyze")
     if resp.status_code == 503:
         pytest.skip("Rust engine not available")
@@ -77,6 +84,7 @@ def test_hrv_analyze_insufficient(client: TestClient) -> None:
 
 
 def test_eeg_band_powers(client: TestClient) -> None:
+    """Band powers of a 10 Hz sinusoid include alpha."""
     signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
     resp = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": signal})
     if resp.status_code == 503:
@@ -87,6 +95,7 @@ def test_eeg_band_powers(client: TestClient) -> None:
 
 
 def test_coherence_endpoint(client: TestClient) -> None:
+    """Identical signals have a coherence index above 0.5."""
     s = [math.sin(2.0 * math.pi * 5.0 * i / 128.0) for i in range(128)]
     resp = client.post(
         "/api/v1/biometrics/coherence",
@@ -99,6 +108,7 @@ def test_coherence_endpoint(client: TestClient) -> None:
 
 
 def test_loop_state_endpoint(client: TestClient) -> None:
+    """A new account's closed loop is idle."""
     resp = client.get("/api/v1/biometrics/loop/state")
     if resp.status_code == 503:
         pytest.skip("Rust engine not available")
@@ -107,6 +117,7 @@ def test_loop_state_endpoint(client: TestClient) -> None:
 
 
 def test_loop_start_endpoint(client: TestClient) -> None:
+    """Starting the closed loop answers 200."""
     resp = client.post("/api/v1/biometrics/loop/start")
     if resp.status_code == 503:
         pytest.skip("Rust engine not available")
@@ -114,11 +125,13 @@ def test_loop_start_endpoint(client: TestClient) -> None:
 
 
 def test_rr_validation_rejects_too_low(client: TestClient) -> None:
+    """An R-R interval below 200 ms is refused."""
     resp = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 50.0})
     assert resp.status_code == 422
 
 
 def test_eeg_validation_rejects_short(client: TestClient) -> None:
+    """An EEG segment shorter than 64 samples is refused."""
     resp = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": [1.0, 2.0]})
     assert resp.status_code == 422
 
@@ -192,15 +205,13 @@ def test_all_routes_503_without_rust(client: TestClient, monkeypatch: pytest.Mon
     """Every biometrics route answers 503 when the native engine is unavailable.
 
     Real fault injection, not a mock: flip the real feature flag
-    ``fluctara.biometrics.processing._HAS_RUST`` to False and clear the cached engine
-    singletons so the lazy accessors re-attempt construction, hit the engine's own
-    ``RuntimeError`` and return ``None`` — exactly a no-Rust deployment. This drives
-    the 503 handler on every route plus the except-return-None arm of both lazies,
-    with no fake objects in play.
+    ``fluctara.biometrics.processing._HAS_RUST`` to False and install empty per-account
+    registries with the production factories, so building the caller's analyzer and loop
+    hits the engine's own ``RuntimeError`` — exactly a no-Rust deployment.
     """
     monkeypatch.setattr("fluctara.biometrics.processing._HAS_RUST", False)
-    monkeypatch.setattr("fluctara.api.v1.biometrics._bio_engine", None)
-    monkeypatch.setattr("fluctara.api.v1.biometrics._loop_engine", None)
+    monkeypatch.setattr(biometrics_module, "analyzers", AccountState(BiometricsAnalyzer))
+    monkeypatch.setattr(biometrics_module, "loops", AccountState(ClosedLoopController))
 
     sig = [0.0] * 64
     pair = [0.0] * 4
@@ -220,3 +231,80 @@ def test_all_routes_503_without_rust(client: TestClient, monkeypatch: pytest.Mon
         resp = client.get(path) if method == "get" else client.post(path, json=payload)
         assert resp.status_code == 503, f"{path} should 503 without Rust, got {resp.status_code}"
         assert resp.json()["detail"] == "Rust engine not available"
+
+
+class _RecordingAnalyzer:
+    """Stand-in analyzer that keeps its own R-R buffer."""
+
+    def __init__(self) -> None:
+        """Start with an empty buffer."""
+        self.intervals: list[float] = []
+
+    def add_rr_interval(self, rr_ms: float) -> None:
+        """Buffer one interval."""
+        self.intervals.append(rr_ms)
+
+    def hrv_buffer_len(self) -> int:
+        """Return the number of buffered intervals."""
+        return len(self.intervals)
+
+    def analyze_hrv(self) -> dict[str, float] | None:
+        """Return the mean interval once three are buffered."""
+        if len(self.intervals) < 3:
+            return None
+        return {"mean_rr_ms": sum(self.intervals) / len(self.intervals)}
+
+
+class _RecordingLoop:
+    """Stand-in closed-loop controller with a started flag."""
+
+    def __init__(self) -> None:
+        """Start idle."""
+        self.session_state = "idle"
+
+    def start(self) -> None:
+        """Mark the loop running."""
+        self.session_state = "running"
+
+
+def test_accounts_do_not_share_hrv_buffer_or_loop(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One account's R-R intervals and loop start leave another account's state untouched."""
+    monkeypatch.setattr(
+        biometrics_module,
+        "analyzers",
+        AccountState(lambda: cast(BiometricsAnalyzer, _RecordingAnalyzer())),
+    )
+    monkeypatch.setattr(
+        biometrics_module,
+        "loops",
+        AccountState(lambda: cast(ClosedLoopController, _RecordingLoop())),
+    )
+    alice = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
+    bob = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
+    for rr in (800.0, 820.0, 840.0):
+        client.post("/api/v1/biometrics/hrv/add", headers=alice, json={"rr_ms": rr})
+    client.post("/api/v1/biometrics/loop/start", headers=alice)
+
+    assert client.get("/api/v1/biometrics/hrv/analyze", headers=bob).json() == {
+        "status": "insufficient_data",
+        "buffer_len": 0,
+    }
+    assert client.get("/api/v1/biometrics/loop/state", headers=bob).json() == {"state": "idle"}
+    assert client.get("/api/v1/biometrics/hrv/analyze", headers=alice).json() == {
+        "mean_rr_ms": 820.0
+    }
+    assert client.get("/api/v1/biometrics/loop/state", headers=alice).json() == {"state": "running"}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"hrv_signal": [0.0] * 65537, "eeg_signal": [0.0] * 4},
+        {"hrv_signal": [0.0] * 4, "eeg_signal": [0.0] * 65537},
+    ],
+)
+def test_coherence_series_are_bounded(client: TestClient, body: dict[str, list[float]]) -> None:
+    """A coherence series longer than 65 536 values is refused."""
+    assert client.post("/api/v1/biometrics/coherence", json=body).status_code == 422

@@ -16,6 +16,16 @@ For the mathematical formulation of the EVS metric (spectral SNR,
 grade thresholds, and the rolling window algorithm), see
 :doc:`../theory/evs`.
 
+Account state
+-------------
+
+Every signed-in account has its own scorer and session clock, created on the
+account's first request and held in server memory. Samples, targets and
+baselines sent by one account never change another account's snapshots or
+summary. Up to 1024 accounts are held; beyond that the account used longest
+ago is dropped, and an account idle for 30 minutes starts again from an empty
+scorer. The state is lost when the server restarts.
+
 REST Endpoints
 --------------
 
@@ -47,6 +57,11 @@ REST Endpoints
      - Finalize the baseline. Computes resting-state band powers and
        locks them for subsequent EVS computation.
    * - POST
+     - ``/baseline/stop``
+     - —
+     - Alias of ``/baseline/finalize`` returning ``status: ok`` with
+       ``baseline_powers``, or ``status: error`` without baseline samples.
+   * - POST
      - ``/session/start``
      - ``TargetRequest``
      - Start a scored EVS session at the given target frequency.
@@ -56,6 +71,10 @@ REST Endpoints
      - —
      - Stop the current session. Returns a summary including duration,
        average EVS, peak EVS, grade, and sample count.
+   * - GET
+     - ``/session/summary``
+     - —
+     - Return the current session summary without stopping the session.
    * - POST
      - ``/sample``
      - ``SampleRequest``
@@ -72,10 +91,16 @@ REST Endpoints
      - Retrieve the most recent EVS snapshot without submitting new
        data.
    * - GET
+     - ``/samples``
+     - —
+     - The same snapshots as ``/history``, under the key ``samples``.
+       Accepts ``n`` (1–10 000, default 50).
+   * - GET
      - ``/history``
      - —
      - Retrieve historical EVS snapshots. Accepts optional ``n`` query
-       parameter (default 50). Also returns the total snapshot count.
+       parameter (1–10 000, default 50). Also returns the total snapshot
+       count.
    * - POST
      - ``/reset``
      - —
@@ -110,6 +135,8 @@ Request Models
    {
      "voltages": [0.12, -0.05, 0.33, 0.21, -0.11]
    }
+
+``voltages`` holds at most 65 536 finite values per request.
 
 WebSocket
 ---------

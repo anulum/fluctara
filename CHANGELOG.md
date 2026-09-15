@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — EVS and biometrics state belongs to the signed-in account (2026-09-15)
+
+- `/api/v1/evs` kept one scorer and session clock, and `/api/v1/biometrics` one HRV buffer and
+  closed-loop controller, for the whole server process. Every signed-in account fed and read the
+  same state, so one person's EEG samples or R-R intervals changed another person's baseline,
+  snapshots, session summary and HRV analysis. Each account now has its own instances, held in
+  memory for up to 1024 accounts and 30 idle minutes.
+- `POST /api/v1/evs/samples` and `/baseline/sample` accept at most 65 536 voltages per request,
+  `GET /api/v1/evs/history` accepts `n` from 1 to 10 000, and coherence series are capped at
+  65 536 values; all were unbounded.
+- `GET /api/v1/evs/samples` always answered an empty list; it returns the recent snapshots.
+
 ### Security — Subscription checkout cannot redirect the payer off the app (2026-09-15)
 
 - `POST /api/v1/billing/checkout/session` passed the request's `success_url` and `cancel_url` to

@@ -6,6 +6,10 @@ The EVS API quantifies how effectively a user's brainwave activity locks to the 
 
 For the mathematical formulation of the EVS metric (spectral SNR, grade thresholds, and the rolling window algorithm), see [EVS — Entrainment Verification Score](../theory/evs.md).
 
+## Account state
+
+Every signed-in account has its own scorer and session clock, created on the account's first request and held in server memory. Samples, targets and baselines sent by one account never change another account's snapshots or summary. Up to 1024 accounts are held; beyond that the account used longest ago is dropped, and an account idle for 30 minutes starts again from an empty scorer. The state is lost when the server restarts.
+
 ## REST Endpoints
 
 | Method | Path                 | Request Model    | Description                                                                                                                  |
@@ -14,12 +18,15 @@ For the mathematical formulation of the EVS metric (spectral SNR, grade threshol
 | POST   | `/baseline/start`    | —                | Begin baseline collection. The engine accumulates voltage samples to establish resting-state spectral power.                 |
 | POST   | `/baseline/sample`   | `SamplesRequest` | Feed voltage samples into the baseline accumulator.                                                                          |
 | POST   | `/baseline/finalize` | —                | Finalize the baseline. Computes resting-state band powers and locks them for subsequent EVS computation.                     |
+| POST   | `/baseline/stop`     | —                | Alias of `/baseline/finalize` returning `{"status": "ok", "baseline_powers": …}`, or `status: error` without baseline samples. |
 | POST   | `/session/start`     | `TargetRequest`  | Start a scored EVS session at the given target frequency. Begins the session timer.                                          |
 | POST   | `/session/stop`      | —                | Stop the current session. Returns a summary including duration, average EVS, peak EVS, grade, and sample count.              |
+| GET    | `/session/summary`   | —                | Return the current session summary without stopping the session.                                                            |
 | POST   | `/sample`            | `SampleRequest`  | Feed a single voltage sample into the live scoring pipeline. Returns the latest snapshot if an update interval has elapsed.  |
 | POST   | `/samples`           | `SamplesRequest` | Feed a batch of voltage samples. Returns the last snapshot produced and the total number of samples processed.               |
 | GET    | `/snapshot`          | —                | Retrieve the most recent EVS snapshot without submitting new data.                                                           |
-| GET    | `/history`           | —                | Retrieve historical EVS snapshots. Accepts optional `n` query parameter (default 50). Also returns the total snapshot count. |
+| GET    | `/samples`           | —                | The same snapshots as `/history`, under the key `samples`. Accepts `n` (1–10 000, default 50).                                |
+| GET    | `/history`           | —                | Retrieve historical EVS snapshots. Accepts optional `n` query parameter (1–10 000, default 50). Also returns the total snapshot count. |
 | POST   | `/reset`             | —                | Reset the EVS engine: clear all buffers, baseline data, and session state.                                                   |
 
 ## Request Models
@@ -49,6 +56,8 @@ For the mathematical formulation of the EVS metric (spectral SNR, grade threshol
   "voltages": [0.12, -0.05, 0.33, 0.21, -0.11]
 }
 ```
+
+`voltages` holds at most 65 536 finite values per request.
 
 ## WebSocket
 
