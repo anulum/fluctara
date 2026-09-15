@@ -6,7 +6,12 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Coach Compat: In-Memory State & Computation Helpers
 """In-memory state stores, recommendation scoring, insight generation,
-and closed-form statistics helpers."""
+and closed-form statistics helpers.
+
+Every store is keyed by the signed-in account. The v2 and v3 session records have
+different shapes (v3 carries the EVS score the fingerprint is computed from), so they
+are kept apart.
+"""
 
 from __future__ import annotations
 
@@ -22,11 +27,28 @@ _LOCK = RLock()
 _profiles: dict[str, dict[str, Any]] = {}
 _sessions_by_user: dict[str, list[dict[str, Any]]] = {}
 _ratings_by_user: dict[str, list[dict[str, Any]]] = {}
+_v3_sessions_by_user: dict[str, list[dict[str, Any]]] = {}
 _MIN_SESSIONS_FOR_FINGERPRINT = 5
+
+#: Most records kept per account in each store; the oldest are dropped first.
+MAX_RECORDS_PER_ACCOUNT = 10_000
 
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _append_bounded(
+    store: dict[str, list[dict[str, Any]]], user_id: str, entry: dict[str, Any]
+) -> int:
+    """Append ``entry`` to the account's records, keep the most recent, return the count.
+
+    The caller holds ``_LOCK``.
+    """
+    records = store.setdefault(user_id, [])
+    records.append(entry)
+    del records[:-MAX_RECORDS_PER_ACCOUNT]
+    return len(records)
 
 
 def _get_profile(user_id: str) -> dict[str, Any]:

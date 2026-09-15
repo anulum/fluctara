@@ -195,7 +195,7 @@ Generate personalised protocol parameters based on user profiles, validate audio
 
 **Module:** `src/fluctara/api/v1/predictive.py` **Prefix:** `/api/v1/predictive`
 
-Longitudinal health metric tracking, risk assessment, cohort management, intervention lifecycle, and time-series forecasting. All endpoints are backed by the `ORMPredictiveHealthStore`.
+Longitudinal health metric tracking, risk assessment, cohort management, intervention lifecycle, and time-series forecasting. All endpoints are backed by the `ORMPredictiveHealthStore`. Cohort definitions and the population summary cover many accounts and require the operator role (`FLUCTARA_OPERATOR_USERS`); cohort membership is each account's own.
 
 ### REST Endpoints
 
@@ -206,11 +206,11 @@ Longitudinal health metric tracking, risk assessment, cohort management, interve
 | GET    | `/trends/{user_id}/{metric_type}`           | Query params           | Compute a trend analysis for a specific metric. `window` sets the lookback period in days (default 14). Returns slope, direction, and data points.           |
 | POST   | `/risk/{user_id}`                           | ---                    | Run risk assessment for a user based on their metric history. Returns risk scores and flags for each tracked domain.                                         |
 | GET    | `/risk/{user_id}`                           | ---                    | Retrieve the most recent risk profile for a user. 404 if no assessment has been run.                                                                         |
-| POST   | `/cohorts`                                  | `CohortRequest`        | Create a cohort for group-level analysis. Specify `name`, `description`, and optional `criteria` dict.                                                       |
-| GET    | `/cohorts`                                  | ---                    | List all cohorts.                                                                                                                                            |
-| GET    | `/cohorts/{cohort_id}`                      | ---                    | Retrieve a cohort with its member list. 404 if not found.                                                                                                    |
-| POST   | `/cohorts/{cohort_id}/members`              | `CohortMemberRequest`  | Add a user to a cohort. 404 if the cohort does not exist.                                                                                                    |
-| DELETE | `/cohorts/{cohort_id}/members/{user_id}`    | ---                    | Remove a user from a cohort. 404 if not found.                                                                                                               |
+| POST | `/cohorts` | `CohortRequest` | Operator role. Define an empty cohort: `name` (1–128 characters), `description` (at most 2 000) and optional `criteria` (at most 64 keys). |
+| GET | `/cohorts` | --- | Operator role. List every cohort with its member ids. |
+| GET | `/cohorts/{cohort_id}` | --- | Operator role. Retrieve a cohort with its member ids. 404 if not found. |
+| POST | `/cohorts/{cohort_id}/members` | `CohortMemberRequest` (optional) | Enrol the caller. A `user_id` naming another account is refused with 403, for operators too. Answers `cohort_id`, `name`, `description`, `member_count` and `is_member`, never other members' ids. 404 if the cohort does not exist. |
+| DELETE | `/cohorts/{cohort_id}/members` | --- | Withdraw the caller; answers like enrolment. 404 if the cohort does not exist. |
 | POST   | `/interventions`                            | `InterventionRequest`  | Create an intervention plan for a user. Specify `name` and optional `description`.                                                                           |
 | GET    | `/interventions`                            | Query params           | List interventions, optionally filtered by `user_id` and/or `status` (`"planned"`, `"active"`, `"completed"`, `"cancelled"`).                                |
 | GET    | `/interventions/{intervention_id}`          | ---                    | Retrieve an intervention by ID. 404 if not found.                                                                                                            |
@@ -218,7 +218,7 @@ Longitudinal health metric tracking, risk assessment, cohort management, interve
 | POST   | `/interventions/{intervention_id}/complete` | `EffectivenessRequest` | Mark an intervention as completed with an `effectiveness` score (0.0--1.0). 404 if not found.                                                                |
 | POST   | `/interventions/{intervention_id}/cancel`   | ---                    | Cancel an active or planned intervention. 404 if not found.                                                                                                  |
 | GET    | `/forecast/{user_id}/{metric_type}`         | Query params           | Generate a time-series forecast for a metric. `horizon_days` sets the prediction window (default 7). Returns predicted values with confidence intervals.     |
-| GET    | `/population`                               | ---                    | Population-level summary statistics across all users: metric distributions, risk breakdowns, intervention outcomes.                                          |
+| GET | `/population` | --- | Operator role. Account count, risk distribution, metric means and active interventions across every account. |
 
 ### Request Models
 

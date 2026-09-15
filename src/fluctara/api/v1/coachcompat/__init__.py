@@ -9,7 +9,7 @@
 
 ``registry.py`` imports ``router_v2`` and ``router_v3``.
 Test fixtures access ``_profiles``, ``_sessions_by_user``,
-``_ratings_by_user``, ``_get_profile``, and ``_band_for_hz``.
+``_ratings_by_user``, ``_v3_sessions_by_user``, ``_get_profile``, and ``_band_for_hz``.
 """
 
 from __future__ import annotations
@@ -18,7 +18,13 @@ from __future__ import annotations
 from .catalogues import _band_for_hz
 
 # Re-export state variables (used by test fixtures for state reset).
-from .state import _get_profile, _profiles, _ratings_by_user, _sessions_by_user
+from .state import (
+    _get_profile,
+    _profiles,
+    _ratings_by_user,
+    _sessions_by_user,
+    _v3_sessions_by_user,
+)
 
 # Re-export routers (used by LazyRouter in registry.py).
 from .v2_routes import router_v2
@@ -30,6 +36,7 @@ __all__ = [
     "_profiles",
     "_sessions_by_user",
     "_ratings_by_user",
+    "_v3_sessions_by_user",
     "_get_profile",
     "_band_for_hz",
 ]

@@ -18,6 +18,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Per-account stores are bounded: 200 chat entries, 10 000 wellness values, 10 000 analytics
   sessions, goals and insights; a chat message holds at most 4 000 characters and a wellness batch
   at most 500 points, validated as a whole before anything is stored.
+- `/api/v2/coach` took the account from the path or body the same way, so any signed-in account
+  could read and overwrite another account's coach preferences, statistics, insights, progress,
+  sessions and ratings; it is bound to the token as above. `/api/v3/coach` kept every account's
+  sessions under one shared key, so each account's fingerprint, insights and state mixed everyone's
+  sessions; each account now has its own. Coach stores hold at most 10 000 sessions and 10 000
+  ratings per account, stored text fields are length-bounded, and a refused preference update no
+  longer creates a profile.
+- `POST /api/v1/predictive/cohorts/{cohort_id}/members` enrolled whichever account the body named,
+  and cohort reads returned every member's account id to any signed-in account. A caller now enrols
+  and withdraws only itself (naming another account is refused with 403, for operators too), and the
+  answer carries the member count and the caller's own membership. Defining, listing and reading
+  cohorts and `GET /api/v1/predictive/population` require the operator role; cohort names hold at
+  most 128 characters, descriptions 2 000 and criteria 64 keys.
 
 ### Fixed — EVS and biometrics state belongs to the signed-in account (2026-09-15)
 

@@ -220,6 +220,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/deps.py,src/fluctara/api/v1/advancedaicompat/routes.py,src/fluctara/api/v1/advancedaicompat/models.py,src/fluctara/api/v1/wellnessaicompat/routes.py,src/fluctara/api/v1/wellnessaicompat/models.py,src/fluctara/api/v1/analyticscompat/routes.py,src/fluctara/api/v1/analyticscompat/aliases.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/coachcompat/models.py,src/fluctara/api/v1/coachcompat/state.py,src/fluctara/api/v1/coachcompat/v2_routes.py,src/fluctara/api/v1/coachcompat/v3_routes.py,src/fluctara/api/v1/predictive.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/commerce/purchase_access.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/config.py' \

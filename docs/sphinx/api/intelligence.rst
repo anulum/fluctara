@@ -377,7 +377,9 @@ Request Models
 
 Longitudinal health metric tracking, risk assessment, cohort management,
 intervention lifecycle, and time-series forecasting. All endpoints are
-backed by the ``ORMPredictiveHealthStore``.
+backed by the ``ORMPredictiveHealthStore``. Cohort definitions and the
+population summary cover many accounts and require the operator role
+(``FLUCTARA_OPERATOR_USERS``); cohort membership is each account's own.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -420,24 +422,30 @@ REST Endpoints
    * - POST
      - ``/cohorts``
      - ``CohortRequest``
-     - Create a cohort for group-level analysis. Specify ``name``,
-       ``description``, and optional ``criteria`` dict.
+     - Operator role. Define an empty cohort: ``name`` (1–128 characters),
+       ``description`` (at most 2 000) and optional ``criteria`` (at most
+       64 keys).
    * - GET
      - ``/cohorts``
      - ---
-     - List all cohorts.
+     - Operator role. List every cohort with its member ids.
    * - GET
      - ``/cohorts/{cohort_id}``
      - ---
-     - Retrieve a cohort with its member list. 404 if not found.
+     - Operator role. Retrieve a cohort with its member ids. 404 if not
+       found.
    * - POST
      - ``/cohorts/{cohort_id}/members``
-     - ``CohortMemberRequest``
-     - Add a user to a cohort. 404 if the cohort does not exist.
+     - ``CohortMemberRequest`` (optional)
+     - Enrol the caller. A ``user_id`` naming another account is refused
+       with 403, for operators too. Answers ``cohort_id``, ``name``,
+       ``description``, ``member_count`` and ``is_member``, never other
+       members' ids. 404 if the cohort does not exist.
    * - DELETE
-     - ``/cohorts/{cohort_id}/members/{user_id}``
+     - ``/cohorts/{cohort_id}/members``
      - ---
-     - Remove a user from a cohort. 404 if not found.
+     - Withdraw the caller; answers like enrolment. 404 if the cohort does
+       not exist.
    * - POST
      - ``/interventions``
      - ``InterventionRequest``
@@ -476,8 +484,8 @@ REST Endpoints
    * - GET
      - ``/population``
      - ---
-     - Population-level summary statistics across all users: metric
-       distributions, risk breakdowns, intervention outcomes.
+     - Operator role. Account count, risk distribution, metric means and
+       active interventions across every account.
 
 Request Models
 ^^^^^^^^^^^^^^

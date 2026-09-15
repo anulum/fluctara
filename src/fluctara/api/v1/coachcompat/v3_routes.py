@@ -7,32 +7,41 @@
 # Fluctara — Coach Compat: v3 Routes (add_tier3_endpoints.py contract)
 """Coach v3 route handlers: record, recommend, fingerprint, insights,
 plan, state — Thompson-sampling-like recommendation and brain
-fingerprint with closed-form maths."""
+fingerprint with closed-form maths.
+
+Every route except the stateless plan acts on the signed-in account's own v3 sessions.
+"""
 
 from __future__ import annotations
 
 import math
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from fluctara.api.v1.deps import get_current_user_id
 
 from .catalogues import _GOALS, _band_for_hz
 from .models import V3RecordSessionRequest
 from .state import (
     _LOCK,
     _MIN_SESSIONS_FOR_FINGERPRINT,
+    _append_bounded,
     _now_iso,
     _recommend_sessions,
-    _sessions_by_user,
+    _v3_sessions_by_user,
 )
 
 router_v3 = APIRouter(prefix="/api/v3/coach", tags=["coach-v3"])
 
 
 @router_v3.post("/record")
-def coach_v3_record(req: V3RecordSessionRequest) -> dict[str, Any]:
+def coach_v3_record(
+    req: V3RecordSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Record a v3 session for the caller; five sessions unlock the fingerprint."""
     band = _band_for_hz(req.frequency_hz)
-    user_id = "_v3_default"
     entry = {
         "user_id": user_id,
         "frequency_hz": req.frequency_hz,
@@ -46,8 +55,7 @@ def coach_v3_record(req: V3RecordSessionRequest) -> dict[str, Any]:
         "recorded_at": _now_iso(),
     }
     with _LOCK:
-        _sessions_by_user.setdefault(user_id, []).append(entry)
-        total = len(_sessions_by_user[user_id])
+        total = _append_bounded(_v3_sessions_by_user, user_id, entry)
         has_fingerprint = total >= _MIN_SESSIONS_FOR_FINGERPRINT
     return {
         "status": "recorded",
@@ -57,7 +65,11 @@ def coach_v3_record(req: V3RecordSessionRequest) -> dict[str, Any]:
 
 
 @router_v3.get("/recommend")
-def coach_v3_recommend(goal: str = Query("general")) -> dict[str, Any]:
+def coach_v3_recommend(
+    goal: str = Query("general"),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return the top protocol for a goal or one of its aliases; unknown goals are a 400."""
     if goal == "general":
         normalised_goal: str | None = None
     elif goal not in _GOALS:
@@ -73,7 +85,7 @@ def coach_v3_recommend(goal: str = Query("general")) -> dict[str, Any]:
             raise HTTPException(400, f"Unknown goal: {goal}")
     else:
         normalised_goal = goal
-    rec = _recommend_sessions("_v3_default", None, normalised_goal, 1)
+    rec = _recommend_sessions(user_id, None, normalised_goal, 1)
     top = rec["recommendations"][0] if rec["recommendations"] else {}
     return {
         "goal": goal,
@@ -86,9 +98,10 @@ def coach_v3_recommend(goal: str = Query("general")) -> dict[str, Any]:
 
 
 @router_v3.get("/fingerprint")
-def coach_v3_fingerprint() -> dict[str, Any]:
+def coach_v3_fingerprint(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller's best band and mean EVS once enough sessions are recorded."""
     with _LOCK:
-        sessions = list(_sessions_by_user.get("_v3_default", ()))
+        sessions = list(_v3_sessions_by_user.get(user_id, ()))
     if len(sessions) < _MIN_SESSIONS_FOR_FINGERPRINT:
         return {
             "status": "insufficient_data",
@@ -119,9 +132,10 @@ def coach_v3_fingerprint() -> dict[str, Any]:
 
 
 @router_v3.get("/insights")
-def coach_v3_insights() -> dict[str, Any]:
+def coach_v3_insights(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return rule-based insights from the caller's five most recent EVS scores."""
     with _LOCK:
-        sessions = list(_sessions_by_user.get("_v3_default", ()))
+        sessions = list(_v3_sessions_by_user.get(user_id, ()))
     if not sessions:
         insights = ["No sessions recorded yet."]
     else:
@@ -146,6 +160,7 @@ def coach_v3_insights() -> dict[str, Any]:
 
 @router_v3.get("/plan")
 def coach_v3_plan(goal: str = Query("general")) -> dict[str, Any]:
+    """Return a seven-day plan alternating the goal with a recovery goal."""
     primary = goal if goal in _GOALS else "relaxation"
     recovery = "relaxation" if primary != "relaxation" else "meditation"
     plan: list[dict[str, Any]] = []
@@ -171,9 +186,10 @@ def coach_v3_plan(goal: str = Query("general")) -> dict[str, Any]:
 
 
 @router_v3.get("/state")
-def coach_v3_state() -> dict[str, Any]:
+def coach_v3_state(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller's session count, last session, mean EVS and responsiveness."""
     with _LOCK:
-        sessions = list(_sessions_by_user.get("_v3_default", ()))
+        sessions = list(_v3_sessions_by_user.get(user_id, ()))
     total = len(sessions)
     last = sessions[-1] if sessions else None
     mean_evs = sum(float(s.get("evs_score", 0.0)) for s in sessions) / total if total else 0.0

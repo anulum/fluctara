@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Predictive Health Route Authorisation Tests
-"""Ownership authorisation for the /api/v1/predictive/interventions/* routes.
+"""Authorisation for the /api/v1/predictive/* routes.
 
 An intervention is a per-user clinical resource (it carries the owner's private
 plan name/description and its lifecycle). The by-id intervention routes
@@ -16,9 +16,10 @@ theirs, and drive its lifecycle (start/complete/cancel). These tests drive two
 real bearer tokens and confirm a non-owner is refused identically to a missing
 intervention (404, no existence oracle) while the owner acts normally.
 
-The cohort + population surface (a research construct with no owner) remains an
-architectural gap; its intended end-state is pinned by the ``xfail`` at the foot
-of this file.
+Cohorts had no owner either: any account could define one, read its member ids,
+enrol another account and read the population summary. Those routes now require
+the operator role, and membership is limited to the caller's own
+(``TestCohortConfinement``).
 """
 
 from __future__ import annotations
@@ -32,10 +33,14 @@ from fastapi.testclient import TestClient
 from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
+
+OPERATOR = "ops"
 
 
 def _client(db_url: str, user_id: str) -> TestClient:
+    """Initialise the database at ``db_url`` and return a client signed in as ``user_id``."""
     init_db(db_url)
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
@@ -43,6 +48,7 @@ def _client(db_url: str, user_id: str) -> TestClient:
 
 
 def _as(user_id: str) -> TestClient:
+    """Return a client signed in as ``user_id``."""
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
@@ -50,12 +56,14 @@ def _as(user_id: str) -> TestClient:
 
 @pytest.fixture(scope="module")
 def db_url(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """Return a file database URL private to this module."""
     db_path = tmp_path_factory.mktemp("predictive-authz") / "predictive.sqlite"
     return f"sqlite:///{db_path}"
 
 
 @pytest.fixture(scope="module")
 def alice(db_url: str) -> Iterator[TestClient]:
+    """Yield a client signed in as ``alice`` on the module database."""
     c = _client(db_url, "alice")
     try:
         yield c
@@ -64,7 +72,9 @@ def alice(db_url: str) -> Iterator[TestClient]:
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
+def reset_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Delete stored predictive records and configure ``OPERATOR`` as the only operator."""
+    monkeypatch.setenv(OPERATOR_ENV, OPERATOR)
     db = get_session()
     try:
         db.query(GenericStore).filter(GenericStore.engine == "predictive").delete()
@@ -74,6 +84,7 @@ def reset_state() -> None:
 
 
 def _make_intervention(caller: TestClient) -> dict[str, Any]:
+    """Create an intervention as ``caller`` and return it."""
     r = caller.post(
         "/api/v1/predictive/interventions",
         json={"name": "Alice's CBT plan", "description": "private clinical plan"},
@@ -83,13 +94,33 @@ def _make_intervention(caller: TestClient) -> dict[str, Any]:
     return body
 
 
+def _make_cohort(name: str = "high-risk") -> str:
+    """Define a cohort as the operator and return its id."""
+    r = _as(OPERATOR).post("/api/v1/predictive/cohorts", json={"name": name})
+    assert r.status_code == 200, r.text
+    cohort_id: str = r.json()["cohort_id"]
+    return cohort_id
+
+
+def _members(cohort_id: str) -> list[str]:
+    """Return a cohort's member ids as the operator sees them."""
+    members: list[str] = (
+        _as(OPERATOR).get(f"/api/v1/predictive/cohorts/{cohort_id}").json()["member_ids"]
+    )
+    return members
+
+
 class TestInterventionOwnerConfinement:
+    """A non-owner cannot read, list or drive another account's intervention."""
+
     def test_outsider_cannot_read_a_foreign_intervention(self, alice: TestClient) -> None:
+        """Another account's intervention is a 404."""
         iid = _make_intervention(alice)["intervention_id"]
         r = _as("bob").get(f"/api/v1/predictive/interventions/{iid}")
         assert r.status_code == 404
 
     def test_foreign_intervention_matches_a_genuinely_missing_one(self, alice: TestClient) -> None:
+        """A foreign id answers exactly like a missing one."""
         iid = _make_intervention(alice)["intervention_id"]
         bob = _as("bob")
         foreign = bob.get(f"/api/v1/predictive/interventions/{iid}")
@@ -100,6 +131,7 @@ class TestInterventionOwnerConfinement:
     def test_outsider_cannot_drive_a_foreign_intervention_lifecycle(
         self, alice: TestClient
     ) -> None:
+        """Start, complete and cancel of another account's intervention are 404s."""
         iid = _make_intervention(alice)["intervention_id"]
         bob = _as("bob")
         assert bob.post(f"/api/v1/predictive/interventions/{iid}/start").status_code == 404
@@ -115,19 +147,19 @@ class TestInterventionOwnerConfinement:
         assert alice.get(f"/api/v1/predictive/interventions/{iid}").json()["status"] == "proposed"
 
     def test_listing_is_scoped_to_the_caller(self, alice: TestClient) -> None:
+        """The listing holds only the caller's interventions, whatever ``?user_id=`` says."""
         _make_intervention(alice)
         bob = _as("bob")
-        # bob sees none of alice's; a forged ?user_id=alice cannot cross accounts.
         assert bob.get("/api/v1/predictive/interventions").json()["interventions"] == []
         assert (
             bob.get("/api/v1/predictive/interventions?user_id=alice").json()["interventions"] == []
         )
-        # alice sees exactly her own.
         alice_list = alice.get("/api/v1/predictive/interventions").json()["interventions"]
         assert len(alice_list) == 1
         assert alice_list[0]["user_id"] == "alice"
 
     def test_owner_reads_and_drives_own_intervention(self, alice: TestClient) -> None:
+        """The owner reads, starts and completes its intervention."""
         iid = _make_intervention(alice)["intervention_id"]
         assert alice.get(f"/api/v1/predictive/interventions/{iid}").status_code == 200
         assert (
@@ -142,12 +174,14 @@ class TestInterventionOwnerConfinement:
         )
 
     def test_owner_can_cancel_own_intervention(self, alice: TestClient) -> None:
+        """The owner cancels its intervention."""
         iid = _make_intervention(alice)["intervention_id"]
         r = alice.post(f"/api/v1/predictive/interventions/{iid}/cancel")
         assert r.status_code == 200
         assert r.json()["status"] == "cancelled"
 
     def test_unauthenticated_is_refused(self, alice: TestClient) -> None:
+        """Without a token an intervention read is a 401."""
         iid = _make_intervention(alice)["intervention_id"]
         anon = TestClient(create_app())
         assert anon.get(f"/api/v1/predictive/interventions/{iid}").status_code == 401
@@ -162,52 +196,93 @@ class TestFrontendAliasReadsTokenNotPath:
     """
 
     def test_metrics_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
+        """Naming another account in the metrics path returns the caller's metrics."""
         alice.post("/api/v1/predictive/metrics", json={"metric_type": "evs", "value": 50.0})
         bob = _as("bob")
-        # bob names alice in the path but only sees his own metrics (none).
         assert bob.get("/api/v1/predictive/metrics/alice").json()["metrics"] == []
         assert len(alice.get("/api/v1/predictive/metrics/alice").json()["metrics"]) == 1
 
     def test_forecast_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
+        """Naming another account in the forecast path forecasts for the caller."""
         bob = _as("bob")
         body = bob.get("/api/v1/predictive/forecast/alice/evs").json()
         assert body["user_id"] == "bob"
 
     def test_trend_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
+        """Naming another account in the trend path uses the caller's samples."""
         for value in (10.0, 20.0):
             alice.post("/api/v1/predictive/metrics", json={"metric_type": "evs", "value": value})
         bob = _as("bob")
-        # bob's token-scoped trend over alice's path id has no samples.
         assert bob.get("/api/v1/predictive/trends/alice/evs").json()["sample_size"] == 0
         assert alice.get("/api/v1/predictive/trends/alice/evs").json()["sample_size"] == 2
 
     def test_risk_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
-        alice.post("/api/v1/predictive/risk")  # assess + store alice's risk profile
+        """Naming another account in the risk path reads the caller's profile."""
+        alice.post("/api/v1/predictive/risk")
         bob = _as("bob")
-        # bob names alice in the path but reads his own (unassessed) risk, not hers.
         assert bob.get("/api/v1/predictive/risk/alice").json() is None
         assert "overall_risk" in alice.get("/api/v1/predictive/risk/alice").json()
 
 
-class TestCohortSurfaceConfirmedPending:
-    """The cohort/population surface is an operator-role architectural gap.
+class TestCohortConfinement:
+    """Cohort definitions and the population are operator-only; membership is self-only."""
 
-    A cohort has no owner: any authenticated caller can create one, read its
-    membership by id, and enrol an arbitrary ``user_id``. Gating this needs a
-    researcher/operator role. The ``xfail`` pins the intended end-state (an
-    outsider cannot enrol another account into a cohort) so it fails loudly the
-    moment a role model lands.
-    """
+    def test_non_operator_cannot_define_or_read_cohorts(self, alice: TestClient) -> None:
+        """Defining, listing and reading cohorts and the population are 403 for accounts."""
+        cohort_id = _make_cohort()
+        assert alice.post("/api/v1/predictive/cohorts", json={"name": "x"}).status_code == 403
+        assert alice.get("/api/v1/predictive/cohorts").status_code == 403
+        assert alice.get(f"/api/v1/predictive/cohorts/{cohort_id}").status_code == 403
+        assert alice.get("/api/v1/predictive/population").status_code == 403
+        listed = _as(OPERATOR).get("/api/v1/predictive/cohorts").json()["cohorts"]
+        assert [c["cohort_id"] for c in listed] == [cohort_id]
 
-    @pytest.mark.xfail(
-        reason="cohort membership needs a researcher/operator role — architectural, "
-        "tracked with the operator-surface BFLA work",
-        strict=True,
-    )
-    def test_outsider_should_not_enrol_an_arbitrary_user(self, alice: TestClient) -> None:
-        cohort = _as("bob").post("/api/v1/predictive/cohorts", json={"name": "high-risk"}).json()
+    def test_without_configured_operators_nobody_defines_cohorts(
+        self, alice: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With no operator configured the operator routes refuse everyone."""
+        monkeypatch.delenv(OPERATOR_ENV)
+        assert (
+            _as(OPERATOR).post("/api/v1/predictive/cohorts", json={"name": "x"}).status_code == 403
+        )
+        assert _as(OPERATOR).get("/api/v1/predictive/population").status_code == 403
+
+    def test_outsider_cannot_enrol_another_account(self, alice: TestClient) -> None:
+        """Naming another account as the member is a 403 and enrols nobody."""
+        cohort_id = _make_cohort()
         r = _as("bob").post(
-            f"/api/v1/predictive/cohorts/{cohort['cohort_id']}/members",
+            f"/api/v1/predictive/cohorts/{cohort_id}/members",
             json={"user_id": "alice"},
         )
-        assert r.status_code in (403, 404)
+        assert r.status_code == 403
+        assert _members(cohort_id) == []
+
+    def test_operator_cannot_enrol_another_account(self, alice: TestClient) -> None:
+        """The operator role does not enrol an account without that account's request."""
+        cohort_id = _make_cohort()
+        r = _as(OPERATOR).post(
+            f"/api/v1/predictive/cohorts/{cohort_id}/members",
+            json={"user_id": "alice"},
+        )
+        assert r.status_code == 403
+        assert _members(cohort_id) == []
+
+    def test_membership_answer_hides_other_members(self, alice: TestClient) -> None:
+        """Enrolling and withdrawing answer with a count, never with other members' ids."""
+        cohort_id = _make_cohort()
+        assert alice.post(f"/api/v1/predictive/cohorts/{cohort_id}/members").status_code == 200
+        bob = _as("bob")
+        joined = bob.post(f"/api/v1/predictive/cohorts/{cohort_id}/members")
+        assert joined.json()["member_count"] == 2
+        assert "alice" not in joined.text
+        left = bob.request("DELETE", f"/api/v1/predictive/cohorts/{cohort_id}/members")
+        assert left.json()["member_count"] == 1
+        assert "alice" not in left.text
+        assert _members(cohort_id) == ["alice"]
+
+    def test_withdrawal_removes_only_the_caller(self, alice: TestClient) -> None:
+        """A withdrawal by one account leaves another account's membership in place."""
+        cohort_id = _make_cohort()
+        alice.post(f"/api/v1/predictive/cohorts/{cohort_id}/members")
+        _as("bob").request("DELETE", f"/api/v1/predictive/cohorts/{cohort_id}/members")
+        assert _members(cohort_id) == ["alice"]
