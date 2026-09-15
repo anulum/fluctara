@@ -65,38 +65,42 @@ This page covers API endpoints for domains not detailed in their own reference p
 | GET    | `/regions`                         | List brain regions of interest                        |
 | GET    | `/info`                            | fNIRS system information                              |
 
-## Therapy Frameworks
+## Therapy
 
 **Module:** `src/fluctara/api/v1/therapy.py` **Prefix:** `/api/v1/therapy` — 24 endpoints
 
-Supports six evidence-based therapy frameworks: CBT (Cognitive Behavioural Therapy), ACT (Acceptance and Commitment Therapy), DBT (Dialectical Behaviour Therapy), MI (Motivational Interviewing), MBCT (Mindfulness-Based Cognitive Therapy), and SF (Solution-Focused Therapy).
+Scripted sessions, an exercise library, template content, questionnaires, a therapy profile and mood entries. Replies are templates and text analysis is word lists; nothing here is a language model or a therapist, and nothing diagnoses.
 
-| Method | Path                                        | Description                                    |
-|--------|---------------------------------------------|------------------------------------------------|
-| GET    | `/frameworks`                               | List available therapy frameworks              |
-| GET    | `/frameworks/{framework}`                   | Get framework details and techniques           |
-| POST   | `/interventions`                            | Create an intervention (`InterventionRequest`) |
-| GET    | `/interventions`                            | List interventions                             |
-| GET    | `/interventions/{intervention_id}`          | Get intervention details                       |
-| POST   | `/interventions/{intervention_id}/complete` | Mark intervention complete                     |
-| POST   | `/sessions`                                 | Create therapy session (`SessionRequest`)      |
-| GET    | `/sessions`                                 | List sessions                                  |
-| GET    | `/sessions/{session_id}`                    | Get session details                            |
-| POST   | `/sessions/{session_id}/notes`              | Add session notes (`NotesRequest`)             |
-| POST   | `/sessions/{session_id}/homework`           | Assign homework (`HomeworkRequest`)            |
-| POST   | `/treatment-plans`                          | Create treatment plan (`TreatmentPlanRequest`) |
-| GET    | `/treatment-plans`                          | List treatment plans                           |
-| GET    | `/treatment-plans/{plan_id}`                | Get plan details                               |
-| POST   | `/goals`                                    | Set therapy goal (`GoalRequest`)               |
-| GET    | `/goals/{user_id}`                          | List user's therapy goals                      |
-| PATCH  | `/goals/{goal_id}`                          | Update goal progress                           |
-| POST   | `/mood`                                     | Record mood entry (`MoodRequest`)              |
-| GET    | `/mood/{user_id}`                           | List mood entries                              |
-| GET    | `/mood/{user_id}/trends`                    | Mood trend analysis                            |
-| POST   | `/thought-records`                          | CBT thought record (`ThoughtRecordRequest`)    |
-| GET    | `/thought-records/{user_id}`                | List thought records                           |
-| POST   | `/exercises`                                | Assign exercise (`ExerciseRequest`)            |
-| GET    | `/exercises/{user_id}`                      | List assigned exercises                        |
+**Questionnaires** (`src/fluctara/wellness/questionnaires/`) are scored by their developers' published rules. PHQ-9 (Kroenke, Spitzer & Williams 2001) and GAD-7 (Spitzer et al. 2006) are offered with their original wording, which may be reproduced without permission. PHQ-9 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–19 moderately severe, 20–27 severe; any answer above zero on item 9 adds the `self_harm_thoughts_reported` flag and crisis contacts whatever the total. GAD-7 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–21 severe. PSS-10 (no permission obtained), the Insomnia Severity Index and WEMWBS (no commercial licence) are listed but not offered; their scoring rules are recorded (PSS-10 reverses items 4, 5, 7 and 8 and has no cut-offs; WEMWBS has no cut-offs) so results stored earlier are read correctly.
+
+**Crisis support** (`src/fluctara/wellness/crisis_support.py`) lists helplines checked on 2026-09-15 at their sources — Switzerland 143 and 147, Slovakia 0800 800 566, Germany TelefonSeelsorge, Austria 142, United Kingdom and Ireland Samaritans 116 123, United States 988 — emergency numbers (112 in the EU, 144 or 112 in Switzerland, 999 or 112 in the UK, 911 in the US) and the Find A Helpline directory. Self-harm language is recognised by a whole-word English phrase list that errs towards offering help.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/session/start` | Start a scripted session for the caller (`framework`, default `cbt`). |
+| POST | `/session/{session_id}/message` | Send `text` (1–4 000 characters) and receive the template reply. Self-harm language raises the crisis level and is answered with crisis contacts for the optional `region` (ISO 3166-1 alpha-2); the answer carries `crisis_support`. 404 for a session the caller does not own. |
+| POST | `/session/{session_id}/end` | End the caller's session. |
+| GET | `/session/{session_id}` | Return the caller's session. |
+| POST | `/analyze/text` | Word-list analysis of `text`: valence, arousal, tone, distortion cues (whole-word phrases) and `crisis_indicated`. |
+| POST | `/interventions/recommend` | Up to four exercises of a framework; a low state keeps only regulation exercises. |
+| GET | `/exercises` | The exercise library, optionally filtered by `framework`. |
+| GET | `/exercises/categories` | Exercise categories. |
+| GET | `/exercises/{exercise_id}` | One exercise. 404 when unknown. |
+| POST | `/content/affirmation` | A template affirmation. |
+| POST | `/content/journaling` | A template journaling prompt. |
+| POST | `/content/meditation` | A template meditation script (1–60 minutes). |
+| POST | `/content/reframe` | Reframe prompts for a thought (≤ 4 000 characters) and up to 16 named distortions. |
+| GET | `/assessments` | Every questionnaire: `id`, `name`, `full_name`, `construct`, `min`, `max`, `direction`, `available`, `unavailable_reason`. |
+| GET | `/assessments/{measure_id}` | The definition: instructions and items (where reproducible), options, reverse items, bands with their basis, safety items, sources and licence. 404 when unknown. |
+| POST | `/assessments/{measure_id}/score` | Score `responses` (one integer per item). 404 unknown, 409 when Fluctara may not use the instrument, 422 when the count or a value does not fit. The result has `score`, `band`, `severity`, `item_scores`, `safety_flags`, `bands_basis`, and `crisis_support` when a safety item is positive. |
+| GET | `/assessments/{measure_id}/progress` | The caller's results rescored from stored responses by the current rules, with `trend` and `excluded_records`. |
+| GET | `/profile` | The caller's therapy profile. |
+| PATCH | `/profile` | Replace supplied fields; lists hold at most 32 entries of 256 characters. |
+| POST | `/mood/entry` | Record mood, energy and anxiety (1–10) and sleep hours (0–24). |
+| GET | `/mood/entries` | The caller's latest entries (`limit` 1–365). |
+| GET | `/mood/summary` | Averages of the last `days` (1–365). |
+| GET | `/frameworks` | The therapeutic frameworks. |
+| GET | `/crisis-resources` | Verified helplines and emergency numbers (`region` optional), the Find A Helpline directory and `verified_on`. |
 
 ## Content Library
 

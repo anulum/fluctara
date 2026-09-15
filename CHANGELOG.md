@@ -5,6 +5,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Safety — Questionnaires follow their published scoring and self-harm language gets crisis contacts (2026-09-15)
+
+- `POST /api/v3/therapy/session/{id}/message` recognised suicide language, raised the crisis level
+  and still replied "I hear you. Let's explore that feeling together."; `/api/v1/therapy` replied
+  with US numbers only (988, Crisis Text Line). Both now answer with crisis contacts checked on
+  2026-09-15 at their sources — Switzerland 143 and 147, Slovakia 0800 800 566, Germany
+  TelefonSeelsorge, Austria 142, UK and Ireland Samaritans 116 123, US 988 — emergency numbers
+  (112 in the EU, 144 or 112 in Switzerland, 999 or 112 in the UK, 911 in the US) and the Find A
+  Helpline directory; an optional `region` selects the caller's numbers, and the response carries
+  them as `crisis_support`. `/crisis-resources` lists the same contacts.
+- The self-harm rule (`fluctara.wellness.crisis_support`) matches a wider English phrase list as
+  whole words; the v1 distortion matcher matched any word of a distortion's identifier, so "or" in
+  "work" flagged all-or-nothing thinking in almost every message. Distortion cues are now whole-word
+  phrases (`fluctara.wellness.distortion_cues`).
+- PHQ-9 answers of 15–19 were labelled "severe" on v3; they are moderately severe as published.
+  Any PHQ-9 answer above zero on item 9 (thoughts of self-harm) now returns a
+  `self_harm_thoughts_reported` flag and crisis contacts whatever the total.
+- Answers were not validated: v1 and v3 scored any integers (for example 100 per item, negatives,
+  or the wrong number of answers on v1). A response set must now answer every item with an allowed
+  value (422 on v1, 400 on v3).
+- PSS-10 was summed without reversing items 4, 5, 7 and 8, WEMWBS scores below 40 were labelled
+  "minimal" and 70 was the only "high" score, and the item wording of PSS-10, ISI and WEMWBS was
+  paraphrased. PSS-10 has no published cut-offs and WEMWBS none either. Their commercial use needs
+  permission (PSS-10) or a licence (ISI, WEMWBS) that Fluctara does not hold, so they are listed
+  with the reason and refused with 409; their scoring rules are recorded, and progress rescored
+  from stored responses reads earlier results correctly. The `PCL5` measure name without a measure
+  is removed.
+- Exercises carried unsourced "strong"/"moderate" evidence grades, shown in the app; they are
+  removed. Request text and lists on both surfaces are bounded (4 000 characters for messages and
+  thoughts, 32 profile entries of 256 characters), and a non-text affirmation seed no longer
+  causes a server error.
+- The legacy dashboard labelled template replies "Therapist", inserted messages unescaped and read
+  a session field the API does not return; it now says "Scripted reply", escapes every string and
+  reads the session id.
+
 ### Security — Rewards are written by the server, never awarded by a request (2026-09-15)
 
 - `/api/v1/gamification` let any signed-in account add itself unlimited XP and coins

@@ -115,7 +115,8 @@ Typed objects retain exact versions and distinguish present, missing and withdra
 | `protocols`          | 10+ protocol definitions (gamma, vagus, HRV, tinnitus, ANS, breath, chronotype, cross-modal, IAF, theta-gamma) |
 | `protocolgen`        | Dynamic protocol generation/synthesis engine                                                                   |
 | `sleep`              | Sleep stage analysis, sleep protocols                                                                          |
-| `therapy`            | 6 therapy frameworks: CBT, ACT, DBT, MI, MBCT, SF                                                              |
+| `therapy`            | Scripted sessions in 6 frameworks (CBT, ACT, DBT, MI, MBCT, SF), exercises, profiles, mood entries             |
+| `wellness`           | Questionnaire catalogue and scoring, verified crisis contacts, self-harm and distortion cue rules              |
 | `fnirs`              | fNIRS (near-infrared spectroscopy) signal processing                                                           |
 
 ## Intelligence & Analytics

@@ -14,11 +14,21 @@ journaling prompts, meditation scripts, cognitive reframing),
 standardised outcome assessments, user therapy profiles, mood
 tracking, framework catalogue, and crisis resources.
 
+**Safety (lead first):**
+- A message recognised as self-harm language by
+  :func:`fluctara.wellness.crisis_support.mentions_self_harm` sets crisis level
+  ``severe`` and is answered with crisis contacts, which the response also carries as
+  ``crisis_support`` (optional ``region``, ISO 3166-1 alpha-2). ``/crisis-resources``
+  lists the verified contacts.
+- PHQ-9 and GAD-7 are scored by :mod:`fluctara.wellness.questionnaires`: every item must
+  be answered with 0-3 (400 otherwise), bands follow the published ranges (PHQ-9 15-19 is
+  ``moderately_severe``), and a PHQ-9 with item 9 above zero carries ``safety_flags`` and
+  ``crisis_support``.
+
 **Caveats (lead first):**
-- Closed-form stub only — there is NO real LLM, NO clinical NLU,
-  NO emotional sentiment model, NO trained intervention recommender,
-  NO validated assessment scoring. Every "AI" response is a static
-  template or deterministic heuristic.
+- Closed-form stub only — there is NO language model, NO clinical NLU,
+  NO emotional sentiment model and NO trained intervention recommender.
+  Every response is a static template or deterministic heuristic.
 - THIS COMPAT MODULE IS NOT A THERAPEUTIC TOOL. It must NOT be
   deployed in any patient-facing or clinical context. The crisis
   resources endpoint is informational only and is NOT a substitute
@@ -52,14 +62,29 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.therapy.orm_compat_store import ORMTherapyCompatStore
+from fluctara.wellness.crisis_support import (
+    DIRECTORY,
+    crisis_reply,
+    crisis_support,
+    mentions_self_harm,
+)
+from fluctara.wellness.distortion_cues import DISTORTION_CUES, matches_cue
+from fluctara.wellness.questionnaires.catalogue import GAD7, PHQ9, Questionnaire
+from fluctara.wellness.questionnaires.scoring import ResponseError, score_responses
+
+MAX_TEXT = 4000
+"""Longest message, note or thought accepted."""
+
+ShortText = Annotated[str, StringConstraints(max_length=256)]
+Region = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 
 router = APIRouter(prefix="/api/v3/therapy", tags=["therapy"])
 
@@ -76,6 +101,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMTherapyCompatStore:
 # Contract-locked: standalone uses American "behavioral", "behavior",
 # "motivational" — these are part of the public framework ID surface.
 class TherapyFrameworkEnum(StrEnum):
+    """Framework identifiers of the compatibility wire."""
+
     CBT = "cognitive_behavioral_therapy"  # American — contract-locked
     ACT = "acceptance_commitment_therapy"
     DBT = "dialectical_behavior_therapy"  # American — contract-locked
@@ -85,6 +112,8 @@ class TherapyFrameworkEnum(StrEnum):
 
 
 class CrisisLevel(StrEnum):
+    """Crisis level a message suggests; ``severe`` is self-harm language."""
+
     NONE = "none"
     LOW = "low"
     MODERATE = "moderate"
@@ -93,6 +122,8 @@ class CrisisLevel(StrEnum):
 
 
 class SessionPhase(StrEnum):
+    """Stage of a compatibility session."""
+
     INTAKE = "intake"
     EXPLORATION = "exploration"
     INTERVENTION = "intervention"
@@ -276,98 +307,80 @@ _COGNITIVE_DISTORTIONS: dict[str, dict[str, Any]] = {
     "all_or_nothing": {
         "name": "All-or-Nothing Thinking",
         "description": "Seeing things in black and white categories.",
-        "keywords": ["always", "never", "everyone", "nothing"],
+        "keywords": list(DISTORTION_CUES["all_or_nothing"]),
     },
     "catastrophising": {
         "name": "Catastrophising",
         "description": "Expecting the worst possible outcome.",
-        "keywords": ["disaster", "ruined", "horrible"],
+        "keywords": list(DISTORTION_CUES["catastrophizing"]),
     },
     "mind_reading": {
         "name": "Mind Reading",
         "description": "Assuming what others are thinking without evidence.",
-        "keywords": ["they think", "she hates", "he doesn't"],
+        "keywords": list(DISTORTION_CUES["mind_reading"]),
     },
     "personalisation": {
         "name": "Personalisation",
         "description": "Taking responsibility for events outside your control.",
-        "keywords": ["my fault", "because of me"],
+        "keywords": list(DISTORTION_CUES["personalization"]),
     },
 }
 
 
+def _compat_assessment(questionnaire: Questionnaire) -> dict[str, Any]:
+    """Return a questionnaire in the compatibility wire shape.
+
+    ``thresholds`` maps each band but the last to its upper score; a score above them all is
+    in the last band.
+    """
+    return {
+        "id": questionnaire.id,
+        "name": f"{questionnaire.name} ({questionnaire.construct.title()})",
+        "measures": questionnaire.construct,
+        "questions": list(questionnaire.items),
+        "max_score": questionnaire.max_score,
+        "thresholds": {band.id: band.max_score for band in questionnaire.bands[:-1]},
+    }
+
+
+_QUESTIONNAIRES: dict[str, Questionnaire] = {PHQ9.id: PHQ9, GAD7.id: GAD7}
 _ASSESSMENTS: dict[str, dict[str, Any]] = {
-    "phq9": {
-        "id": "phq9",
-        "name": "PHQ-9 (Depression)",
-        "measures": "depression",
-        "questions": [
-            "Little interest or pleasure in doing things",
-            "Feeling down, depressed, or hopeless",
-            "Trouble falling/staying asleep, or sleeping too much",
-            "Feeling tired or having little energy",
-            "Poor appetite or overeating",
-            "Feeling bad about yourself",
-            "Trouble concentrating",
-            "Moving or speaking slowly / restless",
-            "Thoughts of self-harm",
-        ],
-        "max_score": 27,
-        "thresholds": {"minimal": 4, "mild": 9, "moderate": 14, "severe": 19},
-    },
-    "gad7": {
-        "id": "gad7",
-        "name": "GAD-7 (Anxiety)",
-        "measures": "anxiety",
-        "questions": [
-            "Feeling nervous, anxious, or on edge",
-            "Not being able to stop or control worrying",
-            "Worrying too much about different things",
-            "Trouble relaxing",
-            "Being so restless it's hard to sit still",
-            "Becoming easily annoyed",
-            "Feeling afraid as if something awful might happen",
-        ],
-        "max_score": 21,
-        "thresholds": {"minimal": 4, "mild": 9, "moderate": 14},
-    },
+    key: _compat_assessment(value) for key, value in _QUESTIONNAIRES.items()
 }
 
 
-_CRISIS_RESOURCES: dict[str, Any] = {
-    "resources": [
+def _crisis_resources() -> dict[str, Any]:
+    """Return the verified crisis contacts in the compatibility wire shape."""
+    support = crisis_support()
+    contacts = [
         {
-            "name": "National Suicide Prevention Lifeline",
-            "phone": "988",
-            "country": "US",
-            "available": "24/7",
-            "description": "Free, confidential support for people in distress",
-        },
-        {
-            "name": "Crisis Text Line",
-            "phone": "Text HOME to 741741",
-            "country": "US",
-            "available": "24/7",
-            "description": "Text-based crisis support",
-        },
-        {
-            "name": "International Association for Suicide Prevention",
-            "website": "https://www.iasp.info/resources/Crisis_Centres/",
-            "description": "Directory of crisis centres worldwide",
-        },
-    ],
-    "safety_plan_components": [
-        "Warning signs",
-        "Internal coping strategies",
-        "Social contacts for distraction",
-        "People to ask for help",
-        "Professionals to contact",
-        "Making the environment safe",
-    ],
-    "important_note": (
-        "If you or someone you know is in immediate danger, please call emergency services."
-    ),
-}
+            "name": contact["name"],
+            "phone": contact["contact"],
+            "country": contact["region"],
+            "available": contact["hours"],
+            "description": contact["cost"],
+            "source": contact["source"],
+        }
+        for contact in support["helplines"] + support["emergency"]
+    ]
+    directory = {
+        "name": DIRECTORY["name"],
+        "website": DIRECTORY["url"],
+        "description": DIRECTORY["description"],
+    }
+    return {
+        "resources": [*contacts, directory],
+        "safety_plan_components": [
+            "Warning signs",
+            "Internal coping strategies",
+            "Social contacts for distraction",
+            "People to ask for help",
+            "Professionals to contact",
+            "Making the environment safe",
+        ],
+        "important_note": support["note"],
+        "verified_on": support["verified_on"],
+    }
 
 
 # -----------------------------------------------------------------------------
@@ -405,70 +418,101 @@ def _new_message_id() -> str:
 
 
 class StartSessionRequest(BaseModel):
-    framework: str | None = "cognitive_behavioral_therapy"
+    """Framework a new session follows."""
+
+    framework: str | None = Field("cognitive_behavioral_therapy", max_length=64)
 
 
 class SendMessageRequest(BaseModel):
-    message: str = Field(..., min_length=1)
+    """A message; ``region`` selects the crisis contacts offered."""
+
+    message: str = Field(..., min_length=1, max_length=MAX_TEXT)
+    region: Region | None = None
 
 
 class EndSessionRequest(BaseModel):
-    notes: str | None = ""
+    """Closing notes."""
+
+    notes: str | None = Field("", max_length=MAX_TEXT)
 
 
 class EmotionalAnalysisRequest(BaseModel):
-    text: str = Field(..., min_length=1)
-    biometrics: dict[str, Any] | None = None
+    """Text to analyse, with optional biometrics echoed back."""
+
+    text: str = Field(..., min_length=1, max_length=MAX_TEXT)
+    biometrics: dict[str, Any] | None = Field(None, max_length=64)
 
 
 class InterventionRequest(BaseModel):
-    emotional_state: dict[str, Any]
-    framework: str | None = "cognitive_behavioral_therapy"
-    context: dict[str, Any] | None = None
+    """State and framework to recommend exercises for."""
+
+    emotional_state: dict[str, Any] = Field(max_length=64)
+    framework: str | None = Field("cognitive_behavioral_therapy", max_length=64)
+    context: dict[str, Any] | None = Field(None, max_length=64)
 
 
 class AffirmationRequest(BaseModel):
-    category: str = Field(..., min_length=1)
-    context: dict[str, Any] | None = None
+    """Affirmation category; ``context['seed']`` picks the template."""
+
+    category: str = Field(..., min_length=1, max_length=64)
+    context: dict[str, Any] | None = Field(None, max_length=16)
 
 
 class JournalingPromptRequest(BaseModel):
-    category: str = Field(..., min_length=1)
-    previous_entries: list[str] | None = None
+    """Prompt category and prompts already used."""
+
+    category: str = Field(..., min_length=1, max_length=64)
+    previous_entries: list[Annotated[str, StringConstraints(max_length=1000)]] | None = Field(
+        None, max_length=64
+    )
 
 
 class MeditationScriptRequest(BaseModel):
-    theme: str = Field(..., min_length=1)
-    duration_minutes: int = 10
-    user_name: str | None = None
+    """Meditation theme, length and the name to address."""
+
+    theme: str = Field(..., min_length=1, max_length=64)
+    duration_minutes: int = Field(10, ge=1, le=120)
+    user_name: str | None = Field(None, max_length=64)
 
 
 class CognitiveReframeRequest(BaseModel):
-    thought: str = Field(..., min_length=1)
-    distortions: list[str] = Field(default_factory=list)
+    """A thought and optional distortions to reframe."""
+
+    thought: str = Field(..., min_length=1, max_length=MAX_TEXT)
+    distortions: list[Annotated[str, StringConstraints(max_length=64)]] = Field(
+        default_factory=list, max_length=16
+    )
 
 
 class AssessmentResponseRequest(BaseModel):
-    responses: list[int] = Field(..., min_length=1)
+    """One answer per item, in item order; booleans and strings are refused."""
+
+    responses: list[StrictInt] = Field(..., min_length=1, max_length=64)
 
 
 class MoodEntryRequest(BaseModel):
+    """One mood entry."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     mood_rating: int = Field(..., ge=1, le=10)
     energy_rating: int | None = Field(None, ge=1, le=10)
     anxiety_rating: int | None = Field(None, ge=1, le=10)
-    notes: str | None = None
-    activities: list[str] | None = None
-    sleep_hours: float | None = None
+    notes: str | None = Field(None, max_length=MAX_TEXT)
+    activities: list[Annotated[str, StringConstraints(max_length=128)]] | None = Field(
+        None, max_length=32
+    )
+    sleep_hours: float | None = Field(None, ge=0, le=24)
 
 
 class UserProfileUpdate(BaseModel):
-    preferred_framework: str | None = None
-    presenting_concerns: list[str] | None = None
-    goals: list[str] | None = None
-    strengths: list[str] | None = None
-    coping_strategies: list[str] | None = None
-    triggers: list[str] | None = None
+    """Profile fields to replace; omitted fields are kept."""
+
+    preferred_framework: str | None = Field(None, max_length=64)
+    presenting_concerns: list[ShortText] | None = Field(None, max_length=32)
+    goals: list[ShortText] | None = Field(None, max_length=32)
+    strengths: list[ShortText] | None = Field(None, max_length=32)
+    coping_strategies: list[ShortText] | None = Field(None, max_length=32)
+    triggers: list[ShortText] | None = Field(None, max_length=32)
 
 
 # -----------------------------------------------------------------------------
@@ -577,17 +621,18 @@ def _heuristic_emotional_tone(text: str) -> str:
 
 
 def _detect_distortions(text: str) -> list[str]:
-    lowered = text.lower()
-    matched: list[str] = []
-    for dist_id, dist in _COGNITIVE_DISTORTIONS.items():
-        if any(kw in lowered for kw in dist["keywords"]):
-            matched.append(dist_id)
-    return matched
+    """Return the distortions whose cue phrases occur in ``text`` as whole words."""
+    return [
+        dist_id
+        for dist_id, dist in _COGNITIVE_DISTORTIONS.items()
+        if matches_cue(text, dist["keywords"])
+    ]
 
 
 def _heuristic_crisis_level(text: str) -> CrisisLevel:
+    """Return the crisis level a message suggests; self-harm language is ``severe``."""
     lowered = text.lower()
-    if any(p in lowered for p in ("suicide", "kill myself", "end it all")):
+    if mentions_self_harm(text):
         return CrisisLevel.SEVERE
     if any(p in lowered for p in ("hopeless", "worthless")):
         return CrisisLevel.HIGH
@@ -633,6 +678,7 @@ def _basic_session_view(session: dict[str, Any]) -> dict[str, Any]:
 def get_therapy_status(
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return the surface status and session and profile counts."""
     with _LOCK:
         return {
             "status": "operational",
@@ -655,6 +701,7 @@ def start_therapy_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Start a session for the caller."""
     framework = _parse_framework(request.framework)
     with _LOCK:
         profile = _load_or_create_profile(store, user_id)
@@ -680,6 +727,7 @@ def send_therapy_message(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Append a message and the template reply; self-harm language gets crisis contacts."""
     with _LOCK:
         session = _require_owned_session(store, session_id, user_id)
         if session["ended_at"] is not None:
@@ -696,10 +744,19 @@ def send_therapy_message(
             "detected_distortions": distortions,
             "suggested_interventions": [],
         }
+        if crisis is CrisisLevel.SEVERE:
+            reply = crisis_reply(request.region)
+        elif crisis is CrisisLevel.HIGH:
+            reply = (
+                "I hear how heavy this feels. If it ever becomes unbearable, you can talk to "
+                f"someone at any time: {DIRECTORY['url']}"
+            )
+        else:
+            reply = "I hear you. Let's explore that feeling together."
         assistant_msg = {
             "id": _new_message_id(),
             "role": "assistant",
-            "content": "I hear you. Let's explore that feeling together.",
+            "content": reply,
             "timestamp": _now_iso(),
             "emotional_tone": "supportive",
             "detected_distortions": [],
@@ -712,12 +769,15 @@ def send_therapy_message(
             session["crisis_level"] = crisis.value
         store.save_session(session)
         store.record_audit("therapy.session.message", user_id, "therapy_session", session_id)
-    return {
+    answer = {
         "session_id": session_id,
         "user_message": _serialise_message(user_msg),
         "assistant_message": _serialise_message(assistant_msg),
         "crisis_level": session["crisis_level"],
     }
+    if crisis is CrisisLevel.SEVERE:
+        answer["crisis_support"] = crisis_support(request.region)
+    return answer
 
 
 @router.post("/session/{session_id}/end")
@@ -727,6 +787,7 @@ def end_therapy_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """End the caller's open session."""
     with _LOCK:
         session = _require_owned_session(store, session_id, user_id)
         if session["ended_at"] is not None:
@@ -751,6 +812,7 @@ def get_therapy_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return the caller's session."""
     with _LOCK:
         session = _require_owned_session(store, session_id, user_id)
         return _basic_session_view(session)
@@ -764,6 +826,7 @@ def get_session_messages(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
+    """Return a page of the caller's session messages."""
     with _LOCK:
         session = _require_owned_session(store, session_id, user_id)
         slice_msgs = session["messages"][offset : offset + limit]
@@ -792,6 +855,7 @@ def _analyse_text_payload(text: str) -> dict[str, Any]:
 
 @router.post("/analyze/text")
 def analyze_emotional_text(request: EmotionalAnalysisRequest) -> dict[str, Any]:
+    """Return the word-list tone and distortion cues of a text."""
     analysis = _analyse_text_payload(request.text)
     if request.biometrics:
         analysis["biometrics"] = request.biometrics
@@ -800,6 +864,7 @@ def analyze_emotional_text(request: EmotionalAnalysisRequest) -> dict[str, Any]:
 
 @router.post("/analyze/biometric-fusion")
 def analyze_with_biometrics(request: EmotionalAnalysisRequest) -> dict[str, Any]:
+    """Return the word-list analysis with the supplied biometrics echoed back."""
     if not request.biometrics:
         raise HTTPException(400, "Biometric data required for this endpoint")
     analysis = _analyse_text_payload(request.text)
@@ -821,6 +886,7 @@ def recommend_interventions(
     request: InterventionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return exercises of a framework, or the first two when it has none."""
     framework = _parse_framework(request.framework)
     matches = [ex for ex in _EXERCISES if ex["framework"] == framework.value]
     if not matches:
@@ -840,6 +906,7 @@ def recommend_interventions(
 # to honour the contract intent.
 @router.get("/exercises/categories")
 def list_exercise_categories() -> dict[str, Any]:
+    """Return the exercise categories."""
     categories = sorted({ex["category"] for ex in _EXERCISES})
     return {"categories": categories, "total": len(categories)}
 
@@ -849,6 +916,7 @@ def list_exercises(
     framework: str | None = Query(None),
     category: str | None = Query(None),
 ) -> dict[str, Any]:
+    """Return exercises, optionally of one framework and category."""
     items = list(_EXERCISES)
     if framework:
         try:
@@ -867,6 +935,7 @@ def list_exercises(
 
 @router.get("/exercises/{exercise_id}")
 def get_exercise(exercise_id: str) -> dict[str, Any]:
+    """Return one exercise."""
     for ex in _EXERCISES:
         if ex["id"] == exercise_id:
             return ex
@@ -880,10 +949,12 @@ def get_exercise(exercise_id: str) -> dict[str, Any]:
 
 @router.post("/content/affirmation")
 def generate_affirmation(request: AffirmationRequest) -> dict[str, Any]:
+    """Return the template affirmation the context seed selects."""
     pool = _AFFIRMATION_TEMPLATES.get(request.category)
     if not pool:
         raise HTTPException(404, "Affirmation category not found")
-    pick_index = (sum(ord(c) for c in (request.context or {}).get("seed", "default"))) % len(pool)
+    seed = str((request.context or {}).get("seed", "default"))
+    pick_index = sum(ord(c) for c in seed) % len(pool)
     return {
         "category": request.category,
         "affirmation": pool[pick_index],
@@ -893,6 +964,7 @@ def generate_affirmation(request: AffirmationRequest) -> dict[str, Any]:
 
 @router.get("/content/affirmation/categories")
 def list_affirmation_categories() -> dict[str, Any]:
+    """Return the affirmation categories."""
     categories = list(_AFFIRMATION_TEMPLATES.keys())
     return {"categories": categories, "total": len(categories)}
 
@@ -901,6 +973,7 @@ def list_affirmation_categories() -> dict[str, Any]:
 def generate_journaling_prompt(
     request: JournalingPromptRequest,
 ) -> dict[str, Any]:
+    """Return the first prompt of a category not used before."""
     pool = _JOURNALING_PROMPTS.get(request.category)
     if not pool:
         raise HTTPException(404, "Journaling category not found")
@@ -911,6 +984,7 @@ def generate_journaling_prompt(
 
 @router.get("/content/journaling-prompt/categories")
 def list_journaling_categories() -> dict[str, Any]:
+    """Return the journaling categories."""
     categories = list(_JOURNALING_PROMPTS.keys())
     return {"categories": categories, "total": len(categories)}
 
@@ -919,6 +993,7 @@ def list_journaling_categories() -> dict[str, Any]:
 def generate_meditation_script(
     request: MeditationScriptRequest,
 ) -> dict[str, Any]:
+    """Return the meditation script of a theme."""
     script = _MEDITATION_SCRIPTS.get(request.theme)
     if not script:
         raise HTTPException(404, "Meditation theme not found")
@@ -935,6 +1010,7 @@ def generate_meditation_script(
 
 @router.get("/content/meditation-script/themes")
 def list_meditation_themes() -> dict[str, Any]:
+    """Return the meditation themes."""
     themes = list(_MEDITATION_SCRIPTS.keys())
     return {
         "themes": themes,
@@ -954,6 +1030,7 @@ def list_meditation_themes() -> dict[str, Any]:
 def generate_cognitive_reframe(
     request: CognitiveReframeRequest,
 ) -> dict[str, Any]:
+    """Return reframe questions for a thought and its distortions."""
     detected = request.distortions or _detect_distortions(request.thought)
     return {
         "original_thought": request.thought,
@@ -968,6 +1045,7 @@ def generate_cognitive_reframe(
 
 @router.get("/content/cognitive-distortions")
 def list_cognitive_distortions() -> dict[str, Any]:
+    """Return the distortions with their cue phrases."""
     distortions = [
         {
             "id": dist_id,
@@ -987,6 +1065,7 @@ def list_cognitive_distortions() -> dict[str, Any]:
 
 @router.get("/assessments")
 def list_assessments() -> dict[str, Any]:
+    """Return the questionnaires offered on this surface."""
     assessments = [
         {
             "id": m["id"],
@@ -1001,18 +1080,11 @@ def list_assessments() -> dict[str, Any]:
 
 @router.get("/assessments/{measure_id}")
 def get_assessment(measure_id: str) -> dict[str, Any]:
+    """Return one questionnaire in the compatibility shape."""
     measure = _ASSESSMENTS.get(measure_id)
     if measure is None:
         raise HTTPException(404, f"Assessment {measure_id} not found")
     return measure
-
-
-def _interpret_score(measure: dict[str, Any], score: int) -> str:
-    thresholds: dict[str, int] = measure["thresholds"]
-    for label, ceiling in thresholds.items():
-        if score <= ceiling:
-            return label
-    return "severe"
 
 
 @router.post("/assessments/{measure_id}/score")
@@ -1022,18 +1094,20 @@ def score_assessment(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    measure = _ASSESSMENTS.get(measure_id)
+    """Score and store the caller's answers by the questionnaire's published rules."""
+    measure = _QUESTIONNAIRES.get(measure_id)
     if measure is None:
         raise HTTPException(400, f"Assessment {measure_id} not found")
-    if len(request.responses) != len(measure["questions"]):
-        raise HTTPException(400, "Response count does not match assessment")
-    score = sum(request.responses)
-    severity = _interpret_score(measure, score)
-    record = {
+    try:
+        scored = score_responses(measure, request.responses)
+    except ResponseError as exc:
+        raise HTTPException(400, str(exc)) from None
+    record: dict[str, Any] = {
         "measure_id": measure_id,
         "user_id": user_id,
-        "score": score,
-        "severity": severity,
+        "score": scored["score"],
+        "severity": scored["band"],
+        "safety_flags": scored["safety_flags"],
         "timestamp": _now_iso(),
     }
     with _LOCK:
@@ -1041,6 +1115,8 @@ def score_assessment(
         profile.setdefault("assessment_history", []).append(record)
         store.save_profile(profile)
         store.record_audit("therapy.assessment.score", user_id, "therapy_assessment", measure_id)
+    if scored["safety_flags"]:
+        return {**record, "crisis_support": crisis_support()}
     return record
 
 
@@ -1052,6 +1128,7 @@ def get_assessment_progress(
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # Assessment history is private clinical data; serve the token user's own.
+    """Return the caller's stored results of a questionnaire."""
     del path_user_id
     with _LOCK:
         profile = store.get_profile(user_id)
@@ -1088,6 +1165,7 @@ def get_user_therapy_profile(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return the caller's profile summary."""
     del path_user_id
     with _LOCK:
         profile = _require_profile(store, user_id)
@@ -1116,6 +1194,7 @@ def update_user_therapy_profile(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Replace the supplied fields of the caller's profile."""
     del path_user_id
     with _LOCK:
         profile = _require_profile(store, user_id)
@@ -1132,6 +1211,7 @@ def get_user_session_history(
     store: ORMTherapyCompatStore = Depends(_engine),
     limit: int = Query(10, ge=1, le=100),
 ) -> dict[str, Any]:
+    """Return the caller's latest sessions."""
     del path_user_id
     with _LOCK:
         profile = _require_profile(store, user_id)
@@ -1168,6 +1248,7 @@ def create_mood_entry(
     user_id: str = Depends(get_current_user_id),
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Record a mood entry for the caller."""
     with _LOCK:
         profile = _load_or_create_profile(store, user_id)
         entry = {
@@ -1197,6 +1278,7 @@ def get_mood_entries(
     limit: int = Query(30, ge=1, le=365),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
+    """Return a page of the caller's mood entries, newest first."""
     del path_user_id
     with _LOCK:
         profile = store.get_profile(user_id)
@@ -1241,6 +1323,7 @@ def get_mood_summary(
     store: ORMTherapyCompatStore = Depends(_engine),
     days: int = Query(7, ge=1, le=90),
 ) -> dict[str, Any]:
+    """Return averages of the caller's recent mood entries."""
     del path_user_id
     with _LOCK:
         profile = store.get_profile(user_id)
@@ -1280,6 +1363,7 @@ def get_mood_summary(
 
 @router.get("/frameworks")
 def list_therapy_frameworks() -> dict[str, Any]:
+    """Return the framework catalogue."""
     return {
         "frameworks": _FRAMEWORKS_CATALOGUE,
         "total": len(_FRAMEWORKS_CATALOGUE),
@@ -1288,4 +1372,5 @@ def list_therapy_frameworks() -> dict[str, Any]:
 
 @router.get("/crisis-resources")
 def get_crisis_resources() -> dict[str, Any]:
-    return _CRISIS_RESOURCES
+    """Return the verified crisis contacts, the directory and safety-plan components."""
+    return _crisis_resources()

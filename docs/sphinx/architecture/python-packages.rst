@@ -268,7 +268,11 @@ Clinical & Protocols
    * - ``sleep``
      - Sleep stage analysis, sleep protocols
    * - ``therapy``
-     - 6 therapy frameworks: CBT, ACT, DBT, MI, MBCT, SF
+     - Scripted sessions in 6 frameworks (CBT, ACT, DBT, MI, MBCT, SF),
+       exercises, profiles, mood entries
+   * - ``wellness``
+     - Questionnaire catalogue and scoring, verified crisis contacts,
+       self-harm and distortion cue rules
    * - ``fnirs``
      - fNIRS (near-infrared spectroscopy) signal processing
 
