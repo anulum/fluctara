@@ -224,6 +224,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/sessions/models.py,src/fluctara/sessions/orchestrator.py,src/fluctara/api/v1/orchestrator.py,src/fluctara/ws/orchestrator.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/predictive/metrics.py,src/fluctara/predictive/trends.py,src/fluctara/predictive/health.py,src/fluctara/predictive/orm_store.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/commerce/purchase_access.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/config.py' \

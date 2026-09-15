@@ -22,17 +22,22 @@ the population summary require the operator role. Membership is the account's ow
 decision: a caller enrols or withdraws only itself (naming another account is a 403,
 for operators too, since no consent from that account is recorded), and the answer
 carries the member count and the caller's own membership, never other members' ids.
+
+Metrics are the registered ones (``fluctara.predictive.metrics``): recording, reading,
+trends and forecasts refuse any other metric type with 422. Trends and forecasts word each
+metric by its direction, and the risk level is a rule over trends whose ``basis`` says so.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
 from fluctara.db.deps import Session, get_db
+from fluctara.predictive.metrics import metric_catalogue, metric_definition
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 
 router = APIRouter(prefix="/api/v1/predictive", tags=["predictive"])
@@ -43,12 +48,18 @@ def _engine(db: Session = Depends(get_db)) -> ORMPredictiveHealthStore:
 
 
 class MetricRequest(BaseModel):
-    """One finite metric value with its type and an optional source label."""
+    """One finite value of a registered metric with an optional source label."""
 
     model_config = ConfigDict(allow_inf_nan=False)
     metric_type: str
     value: float
-    source: str = ""
+    source: str = Field("", max_length=64)
+
+    @field_validator("metric_type")
+    @classmethod
+    def _registered_metric(cls, value: str) -> str:
+        metric_definition(value)
+        return value
 
 
 class CohortRequest(BaseModel):
@@ -78,6 +89,15 @@ class EffectivenessRequest(BaseModel):
     effectiveness: float = Field(..., ge=0.0, le=1.0)
 
 
+def _registered_metric_or_422(metric_type: str) -> str:
+    """Return ``metric_type`` when it is registered; answer 422 naming the known types otherwise."""
+    try:
+        metric_definition(metric_type)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return metric_type
+
+
 def _membership_view(cohort: dict[str, Any], caller: str) -> dict[str, Any]:
     """Return what a member may see of ``cohort``: no other account's id."""
     members = cohort.get("member_ids", [])
@@ -94,16 +114,9 @@ def _membership_view(cohort: dict[str, Any], caller: str) -> dict[str, Any]:
 
 
 @router.get("/metrics")
-def list_metric_types(eng: ORMPredictiveHealthStore = Depends(_engine)) -> Any:
-    """List available metric types."""
-    return [
-        {"id": "evs", "name": "EVS Score", "unit": "score"},
-        {"id": "hrv_rmssd", "name": "HRV RMSSD", "unit": "ms"},
-        {"id": "hrv_coherence", "name": "HRV Coherence", "unit": "ratio"},
-        {"id": "sleep_score", "name": "Sleep Score", "unit": "score"},
-        {"id": "session_duration", "name": "Session Duration", "unit": "seconds"},
-        {"id": "adaptation_count", "name": "Adaptations", "unit": "count"},
-    ]
+def list_metric_types() -> Any:
+    """List the registered metrics with identifier, name, unit and direction."""
+    return metric_catalogue()
 
 
 @router.post("/metrics")
@@ -120,27 +133,29 @@ def record_metric(
 def get_metrics_for_user(
     path_user_id: str,
     metric_type: str | None = None,
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=1000),
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
-    """Return the caller's metrics, optionally of one type; the path id is ignored."""
+    """Return up to ``limit`` of the caller's readings, newest first; the path id is ignored."""
     # The SvelteKit frontend embeds the authenticated user id in the
     # URL; the handler discards it and reads identity from the JWT so
     # cross-user reads are not possible through this alias.
     del path_user_id
+    if metric_type is not None:
+        _registered_metric_or_422(metric_type)
     return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
 
 
 @router.get("/trends/{metric_type}")
 def compute_trend(
     metric_type: str,
-    window: int = 14,
+    window: int = Query(14, ge=2, le=365),
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
-    """Return the least-squares trend of the caller's last ``window`` values of a type."""
-    return eng.compute_trend(user_id, metric_type, window)
+    """Return the direction-aware trend of the caller's last ``window`` readings of a metric."""
+    return eng.compute_trend(user_id, _registered_metric_or_422(metric_type), window)
 
 
 # --- Risk ---
@@ -151,7 +166,7 @@ def assess_risk(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
-    """Assess and store the caller's risk profile from the recorded metrics."""
+    """Apply the trend rule to the caller's metrics and store the level with its ``basis``."""
     return eng.assess_risk(user_id)
 
 
@@ -311,40 +326,40 @@ def cancel_intervention(
 @router.get("/forecast/{metric_type}")
 def forecast(
     metric_type: str,
-    horizon_days: int = 7,
+    horizon_days: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
-    """Extrapolate the caller's last 30 values of a type linearly over ``horizon_days``."""
-    return eng.forecast(user_id, metric_type, horizon_days)
+    """Extrapolate the caller's last 30 readings of a metric against time over ``horizon_days``."""
+    return eng.forecast(user_id, _registered_metric_or_422(metric_type), horizon_days)
 
 
 @router.get("/forecast/{path_user_id}/{metric_type}")
 def forecast_for_user(
     path_user_id: str,
     metric_type: str,
-    horizon_days: int = 7,
+    horizon_days: int = Query(7, ge=1, le=90),
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
-    """Return the caller's forecast for a metric type; the path id is ignored."""
+    """Return the caller's forecast for a metric; the path id is ignored."""
     # Frontend URL carries the caller's user id; handler discards it
     # and reads identity from the JWT to prevent IDOR.
     del path_user_id
-    return eng.forecast(user_id, metric_type, horizon_days)
+    return eng.forecast(user_id, _registered_metric_or_422(metric_type), horizon_days)
 
 
 @router.get("/trends/{path_user_id}/{metric_type}")
 def trend_for_user(
     path_user_id: str,
     metric_type: str,
-    window: int = 14,
+    window: int = Query(14, ge=2, le=365),
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
-    """Return the caller's trend for a metric type; the path id is ignored."""
+    """Return the caller's trend for a metric; the path id is ignored."""
     del path_user_id
-    return eng.compute_trend(user_id, metric_type, window)
+    return eng.compute_trend(user_id, _registered_metric_or_422(metric_type), window)
 
 
 @router.get("/risk/{path_user_id}")

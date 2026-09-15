@@ -32,6 +32,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cohorts and `GET /api/v1/predictive/population` require the operator role; cohort names hold at
   most 128 characters, descriptions 2 000 and criteria 64 keys.
 
+### Fixed — Predictive health uses one metric vocabulary with each metric's direction (2026-09-15)
+
+- The `/api/v1/predictive/metrics` catalogue offered `evs`, `hrv_rmssd`, `hrv_coherence`,
+  `session_duration` and `adaptation_count`, while risk assessment and the population summary only
+  counted `hrv`, `evs_score`, `heart_rate`, `stress_index`, `mood_score`, `focus_score` and
+  `pain_level`; readings recorded under catalogue identifiers never reached either, and any string
+  was accepted as a metric type. One registry now defines eleven metrics with unit and direction;
+  any other metric type is refused with 422 when recording, reading, or asking for a trend or
+  forecast. Stored units come from the registry.
+- Trends treated every rise as improving, so falling stress or pain read as "declining" and raised
+  the risk level. Trends are now worded by direction (`improving`/`declining`, or `rising`/`falling`
+  for neutral metrics) from the fitted change as a percentage of the mean, with the continuous
+  monitor's thresholds (5 %, heart rate 3 %), instead of one absolute slope of 0.05 for every unit.
+- The risk rule counted a stable metric as 0.3 of a risk factor, so an account whose metrics were
+  all stable was "moderate". The level now follows the share of declining metrics with a
+  direction, and the answer states its `basis`, `declining_share` and `metrics_assessed`.
+- Forecasts extrapolated per reading while calling the steps days, and reported a `confidence`
+  that was only the number of readings divided by 30. They now fit against recording time in days,
+  need three readings spanning a day, and report `slope_per_day`, `samples_used`, `span_days`,
+  `forecast_from` and `method` instead of `confidence`.
+- Trends, forecasts, risk and the population summary read every stored reading instead of the
+  newest 100 rows across all types; reading metrics filters by type before the limit and returns
+  the newest first. `limit`, `window` and `horizon_days` are bounded, and `source` holds at most
+  64 characters.
+- The predictive API reference (md and rst) is rewritten from the code.
+
 ### Fixed — Simulated EmotiBit has no invented address (2026-09-15)
 
 - `GET /api/v2/emotibit/discover` listed the simulated EmotiBit with the private address

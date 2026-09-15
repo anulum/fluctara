@@ -370,55 +370,148 @@ Request Models
    }
 
 ``/api/v1/predictive`` — Predictive Health
---------------------------------------------
+------------------------------------------
 
 **Module:** ``src/fluctara/api/v1/predictive.py``
 **Prefix:** ``/api/v1/predictive``
 
-Longitudinal health metric tracking, risk assessment, cohort management,
-intervention lifecycle, and time-series forecasting. All endpoints are
-backed by the ``ORMPredictiveHealthStore``. Cohort definitions and the
+Readings of registered health metrics, their trends, a trend-based risk rule,
+per-day forecasts, interventions and research cohorts, stored by
+``ORMPredictiveHealthStore``. Every route acts on the signed-in account; the
+``/{path_user_id}`` aliases ignore the path id. Cohort definitions and the
 population summary cover many accounts and require the operator role
 (``FLUCTARA_OPERATOR_USERS``); cohort membership is each account's own.
+
+Metrics
+^^^^^^^
+
+The registry (``src/fluctara/predictive/metrics.py``) is the only vocabulary:
+any other ``metric_type`` is refused with 422 when recording, reading, or asking
+for a trend or forecast. Each metric's direction words its trends; it is not a
+clinical judgement of a value. Directions and thresholds follow the continuous
+monitor.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 30 20
+
+   * - ``metric_type``
+     - Unit
+     - Direction
+     - Significant change
+   * - ``evs_score``
+     - points
+     - higher is better
+     - 5 %
+   * - ``hrv_rmssd``
+     - ms
+     - higher is better
+     - 5 %
+   * - ``hrv_coherence``
+     - ratio
+     - higher is better
+     - 5 %
+   * - ``heart_rate``
+     - bpm
+     - lower is better
+     - 3 %
+   * - ``sleep_score``
+     - points
+     - higher is better
+     - 5 %
+   * - ``stress_index``
+     - points
+     - lower is better
+     - 5 %
+   * - ``mood_score``
+     - points
+     - higher is better
+     - 5 %
+   * - ``focus_score``
+     - points
+     - higher is better
+     - 5 %
+   * - ``pain_level``
+     - points
+     - lower is better
+     - 5 %
+   * - ``session_duration``
+     - seconds
+     - neutral
+     - 5 %
+   * - ``adaptation_count``
+     - count
+     - neutral
+     - 5 %
+
+**Trend** (``src/fluctara/predictive/trends.py``): a least-squares line through
+the last ``window`` readings in recorded order; ``change_pct`` is the fitted
+change across them as a percentage of their mean. At least the significant
+change is ``improving`` or ``declining`` (by direction) or
+``rising``/``falling`` (neutral); otherwise ``stable``. Fewer than two readings
+are ``stable`` with ``change_pct: null``.
+
+**Risk rule:** among metrics with a direction and at least two readings, the
+share whose trend over the last 14 readings is ``declining`` sets
+``overall_risk``: below 0.3 ``low``, from 0.3 ``moderate``, from 0.5 ``high``,
+from 0.8 ``critical``. The answer carries ``factors`` (declining metrics),
+``declining_share``, ``metrics_assessed`` and ``basis``, which states that this
+is a rule over recorded trends, not a clinical risk assessment.
+
+**Forecast:** a least-squares line through the last 30 readings against
+recording time in days, extrapolated to each day after the last reading. It
+needs 3 readings spanning at least one day, otherwise ``predicted_values`` is
+empty. There is no interval and no bound on the values.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 45 20 25
+   :widths: 10 30 20 40
 
    * - Method
      - Path
-     - Request Model
+     - Request
      - Description
+   * - GET
+     - ``/metrics``
+     - ---
+     - The registry: ``id``, ``name``, ``unit``, ``direction`` per metric.
    * - POST
      - ``/metrics``
      - ``MetricRequest``
-     - Record a health metric data point. Specify ``user_id``,
-       ``metric_type`` (e.g. ``"hrv_rmssd"``, ``"sleep_score"``,
-       ``"stress_index"``), ``value``, and optional ``source``.
+     - Record a reading for the caller: ``metric_type`` (registered), finite
+       ``value``, optional ``source`` (at most 64 characters). The answer
+       carries the registered ``unit`` and ``recorded_at``.
    * - GET
-     - ``/metrics/{user_id}``
-     - Query params
-     - Retrieve recorded metrics for a user. Filter by ``metric_type``
-       and control pagination with ``limit`` (default 100).
+     - ``/metrics/{path_user_id}``
+     - ``metric_type``, ``limit`` (1–1000,
+       default 100)
+     - The caller's readings, newest first; the type filter applies before the
+       limit.
    * - GET
-     - ``/trends/{user_id}/{metric_type}``
-     - Query params
-     - Compute a trend analysis for a specific metric. ``window``
-       sets the lookback period in days (default 14). Returns slope,
-       direction, and data points.
+     - ``/trends/{metric_type}`` and
+       ``/trends/{path_user_id}/{metric_type}``
+     - ``window`` (2–365, default 14)
+     - ``metric_type``, ``direction``, ``trend``, ``slope`` (per reading),
+       ``change_pct``, ``sample_size``.
    * - POST
-     - ``/risk/{user_id}``
+     - ``/risk``
      - ---
-     - Run risk assessment for a user based on their metric history.
-       Returns risk scores and flags for each tracked domain.
+     - Apply the risk rule to the caller and store the result with
+       ``assessed_at``.
    * - GET
-     - ``/risk/{user_id}``
+     - ``/risk`` and ``/risk/{path_user_id}``
      - ---
-     - Retrieve the most recent risk profile for a user. 404 if no
-       assessment has been run.
+     - The caller's stored result, or ``null`` before an assessment.
+   * - GET
+     - ``/forecast/{metric_type}`` and
+       ``/forecast/{path_user_id}/{metric_type}``
+     - ``horizon_days`` (1–90, default 7)
+     - ``predicted_values`` (one per day), ``trend``, ``slope_per_day``,
+       ``samples_used``, ``span_days``, ``forecast_from`` (UTC instant of the
+       last reading used, or ``null``), ``method``.
    * - POST
      - ``/cohorts``
      - ``CohortRequest``
@@ -449,43 +542,35 @@ REST Endpoints
    * - POST
      - ``/interventions``
      - ``InterventionRequest``
-     - Create an intervention plan for a user. Specify ``name`` and
-       optional ``description``.
+     - Propose an intervention owned by the caller (``name``, optional
+       ``description``); status ``proposed``.
    * - GET
      - ``/interventions``
-     - Query params
-     - List interventions, optionally filtered by ``user_id`` and/or
-       ``status`` (``"planned"``, ``"active"``, ``"completed"``,
-       ``"cancelled"``).
+     - ``status``
+     - The caller's interventions, optionally in one status (``proposed``,
+       ``active``, ``completed``, ``cancelled``).
    * - GET
      - ``/interventions/{intervention_id}``
      - ---
-     - Retrieve an intervention by ID. 404 if not found.
+     - One of the caller's interventions; a foreign or unknown id is 404.
    * - POST
      - ``/interventions/{intervention_id}/start``
      - ---
-     - Transition an intervention from planned to active. 404 if not
-       found.
+     - Mark it ``active``; foreign or unknown id 404.
    * - POST
      - ``/interventions/{intervention_id}/complete``
      - ``EffectivenessRequest``
-     - Mark an intervention as completed with an ``effectiveness``
-       score (0.0--1.0). 404 if not found.
+     - Mark it ``completed`` with ``effectiveness`` 0–1; foreign or unknown
+       id 404.
    * - POST
      - ``/interventions/{intervention_id}/cancel``
      - ---
-     - Cancel an active or planned intervention. 404 if not found.
-   * - GET
-     - ``/forecast/{user_id}/{metric_type}``
-     - Query params
-     - Generate a time-series forecast for a metric. ``horizon_days``
-       sets the prediction window (default 7). Returns predicted
-       values with confidence intervals.
+     - Mark it ``cancelled``; foreign or unknown id 404.
    * - GET
      - ``/population``
      - ---
-     - Operator role. Account count, risk distribution, metric means and
-       active interventions across every account.
+     - Operator role. Account count, risk distribution, the mean of each
+       registered metric and active interventions across every account.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -495,10 +580,9 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "metric_type": "hrv_rmssd",
      "value": 48.5,
-     "source": "oura"
+     "source": "chest strap"
    }
 
 **CohortRequest:**
@@ -507,8 +591,8 @@ Request Models
 
    {
      "name": "High Stress Cohort",
-     "description": "Users with stress index > 0.7 for 14+ days",
-     "criteria": {"stress_index_min": 0.7, "min_days": 14}
+     "description": "Accounts with stress index above 70 for 14 days",
+     "criteria": {"stress_index_min": 70, "min_days": 14}
    }
 
 **InterventionRequest:**
@@ -516,7 +600,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "name": "Evening Relaxation Protocol",
      "description": "4-week programme with daily 20-min alpha sessions"
    }
@@ -638,6 +721,10 @@ Source Files
      - ``src/fluctara/api/v1/predictive.py``
    * - Predictive ORM store
      - ``src/fluctara/predictive/orm_store.py``
+   * - Predictive metric registry
+     - ``src/fluctara/predictive/metrics.py``
+   * - Predictive trend rules
+     - ``src/fluctara/predictive/trends.py``
    * - Adaptive compatibility routes
      - ``src/fluctara/api/v1/adaptiveprotocolcompat.py``
    * - Adaptive compatibility service

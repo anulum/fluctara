@@ -197,7 +197,7 @@ class TestFrontendAliasReadsTokenNotPath:
 
     def test_metrics_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
         """Naming another account in the metrics path returns the caller's metrics."""
-        alice.post("/api/v1/predictive/metrics", json={"metric_type": "evs", "value": 50.0})
+        alice.post("/api/v1/predictive/metrics", json={"metric_type": "evs_score", "value": 50.0})
         bob = _as("bob")
         assert bob.get("/api/v1/predictive/metrics/alice").json()["metrics"] == []
         assert len(alice.get("/api/v1/predictive/metrics/alice").json()["metrics"]) == 1
@@ -205,16 +205,18 @@ class TestFrontendAliasReadsTokenNotPath:
     def test_forecast_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
         """Naming another account in the forecast path forecasts for the caller."""
         bob = _as("bob")
-        body = bob.get("/api/v1/predictive/forecast/alice/evs").json()
+        body = bob.get("/api/v1/predictive/forecast/alice/evs_score").json()
         assert body["user_id"] == "bob"
 
     def test_trend_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
         """Naming another account in the trend path uses the caller's samples."""
         for value in (10.0, 20.0):
-            alice.post("/api/v1/predictive/metrics", json={"metric_type": "evs", "value": value})
+            alice.post(
+                "/api/v1/predictive/metrics", json={"metric_type": "evs_score", "value": value}
+            )
         bob = _as("bob")
-        assert bob.get("/api/v1/predictive/trends/alice/evs").json()["sample_size"] == 0
-        assert alice.get("/api/v1/predictive/trends/alice/evs").json()["sample_size"] == 2
+        assert bob.get("/api/v1/predictive/trends/alice/evs_score").json()["sample_size"] == 0
+        assert alice.get("/api/v1/predictive/trends/alice/evs_score").json()["sample_size"] == 2
 
     def test_risk_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
         """Naming another account in the risk path reads the caller's profile."""

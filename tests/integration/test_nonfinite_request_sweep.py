@@ -35,6 +35,7 @@ INF = float("inf")
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Return a client signed in as the sweep account."""
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('sweep_user', _AUTH_SECRET)}"
     return c
@@ -62,18 +63,22 @@ CASES = [
     ("/api/v3/research-core/analysis/ttest", {"pre_data": [1.0, NAN], "post_data": [2.0, 3.0]}),
     ("/api/v1/temporal/ingest", {"channel": "hrv", "value": INF}),
     ("/api/v3/spatial/scene/create", {"scene_type": "dome", "frequency": NAN, "intensity": 0.5}),
-    ("/api/v1/predictive/metrics", {"metric_type": "hrv", "value": NAN, "source": "watch"}),
+    ("/api/v1/predictive/metrics", {"metric_type": "hrv_rmssd", "value": NAN, "source": "watch"}),
     ("/api/v1/gamification/challenges/c1/progress", {"value": INF}),
 ]
 
 
 class TestNonFiniteRequestSweepAre422:
+    """One representative request model per subsystem refuses non-finite numbers."""
+
     @pytest.mark.parametrize(("path", "payload"), CASES)
     def test_non_finite_is_422(
         self, client: TestClient, path: str, payload: dict[str, object]
     ) -> None:
+        """A NaN or infinite number in the request is a 422 finite-number error."""
         _assert_finite_422(_post(client, path, payload))
 
     def test_finite_temporal_ingest_succeeds(self, client: TestClient) -> None:
+        """A finite temporal value is accepted."""
         resp = client.post("/api/v1/temporal/ingest", json={"channel": "hrv", "value": 42.0})
         assert resp.status_code in (200, 201)

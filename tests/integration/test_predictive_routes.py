@@ -34,6 +34,8 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
+from fluctara.predictive.metrics import metric_catalogue
+from fluctara.predictive.trends import FORECAST_METHOD, RISK_BASIS
 from fluctara.server import _AUTH_SECRET, create_app
 
 OPERATOR = "pred-operator"
@@ -85,11 +87,59 @@ class TestMetrics:
     """Metric catalogue, recording and trends."""
 
     def test_metric_type_catalogue(self, app: FastAPI) -> None:
-        """The catalogue lists each type with an id, name and unit."""
+        """The catalogue is the metric registry with id, name, unit and direction."""
         types = _as().get("/api/v1/predictive/metrics").json()
-        ids = {t["id"] for t in types}
-        assert {"evs", "hrv_rmssd", "sleep_score"} <= ids
-        assert all({"id", "name", "unit"} == set(t) for t in types)
+        assert types == metric_catalogue()
+        assert all({"id", "name", "unit", "direction"} == set(t) for t in types)
+        assert {"evs_score", "hrv_rmssd", "stress_index", "session_duration"} <= {
+            t["id"] for t in types
+        }
+
+    @pytest.mark.parametrize("metric_type", ["evs", "hrv", "custom"])
+    def test_unregistered_metric_is_refused_everywhere(
+        self, app: FastAPI, metric_type: str
+    ) -> None:
+        """Recording, reading, trends and forecasts refuse an unregistered metric with 422."""
+        cm = _as()
+        recorded = cm.post(
+            "/api/v1/predictive/metrics", json={"metric_type": metric_type, "value": 1.0}
+        )
+        assert recorded.status_code == 422
+        assert "Unknown metric type" in recorded.text
+        for path in (
+            f"/api/v1/predictive/metrics/pred-user?metric_type={metric_type}",
+            f"/api/v1/predictive/trends/{metric_type}",
+            f"/api/v1/predictive/trends/pred-user/{metric_type}",
+            f"/api/v1/predictive/forecast/{metric_type}",
+            f"/api/v1/predictive/forecast/pred-user/{metric_type}",
+        ):
+            r = cm.get(path)
+            assert r.status_code == 422, path
+            assert "Known: evs_score" in r.json()["detail"]
+        assert cm.get("/api/v1/predictive/metrics/pred-user").json()["metrics"] == []
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/v1/predictive/metrics/pred-user?limit=0",
+            "/api/v1/predictive/metrics/pred-user?limit=1001",
+            "/api/v1/predictive/trends/hrv_rmssd?window=1",
+            "/api/v1/predictive/trends/hrv_rmssd?window=366",
+            "/api/v1/predictive/forecast/hrv_rmssd?horizon_days=0",
+            "/api/v1/predictive/forecast/hrv_rmssd?horizon_days=91",
+        ],
+    )
+    def test_query_bounds(self, app: FastAPI, path: str) -> None:
+        """Limits, windows and horizons outside their bounds are 422."""
+        assert _as().get(path).status_code == 422
+
+    def test_source_label_is_bounded(self, app: FastAPI) -> None:
+        """A source label longer than 64 characters is 422."""
+        r = _as().post(
+            "/api/v1/predictive/metrics",
+            json={"metric_type": "hrv_rmssd", "value": 1.0, "source": "s" * 65},
+        )
+        assert r.status_code == 422
 
     def test_record_metric_binds_caller_and_derives_unit(self, app: FastAPI) -> None:
         """A recorded metric belongs to the caller and carries its source."""
@@ -102,6 +152,7 @@ class TestMetrics:
         assert body["user_id"] == "alice"
         assert body["metric_type"] == "hrv_rmssd"
         assert body["value"] == 55.0
+        assert body["unit"] == "ms"
         assert body["source"] == "oura"
         assert "recorded_at" in body
 
@@ -113,6 +164,19 @@ class TestMetrics:
         assert body["metric_type"] == "hrv_rmssd"
         assert body["trend"] == "stable"
         assert body["slope"] == 0.0
+        assert body["direction"] == "higher_is_better"
+
+    def test_rising_stress_is_declining_over_the_api(self, app: FastAPI) -> None:
+        """Stress is lower-is-better, so a rise reads as declining."""
+        cm = _as("stressed")
+        for value in (40.0, 50.0, 60.0):
+            cm.post(
+                "/api/v1/predictive/metrics", json={"metric_type": "stress_index", "value": value}
+            )
+        body = cm.get("/api/v1/predictive/trends/stress_index").json()
+        assert body["trend"] == "declining"
+        assert body["direction"] == "lower_is_better"
+        assert body["change_pct"] == 40.0
 
 
 class TestRisk:
@@ -128,6 +192,8 @@ class TestRisk:
         stored = cm.get("/api/v1/predictive/risk").json()
         assert stored["user_id"] == "alice"
         assert "overall_risk" in stored
+        assert stored["basis"] == RISK_BASIS
+        assert stored["metrics_assessed"] == 0
 
 
 class TestCohorts:
@@ -231,6 +297,10 @@ class TestForecastAndPopulation:
         assert body["user_id"] == "alice"
         assert body["metric_type"] == "hrv_rmssd"
         assert body["horizon_days"] == 5
+        assert body["method"] == FORECAST_METHOD
+        assert body["predicted_values"] == []
+        assert body["forecast_from"] is None
+        assert "confidence" not in body
 
     def test_population_summary(self, app: FastAPI) -> None:
         """The operator summary counts accounts and the risk distribution."""
