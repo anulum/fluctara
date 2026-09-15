@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -31,6 +31,7 @@ from fluctara.config import (
     sentry_dsn,
 )
 from fluctara.db import field_seal
+from fluctara.db.field_seal import PHISealError, PHISealKeyUnset
 from fluctara.db.models import (
     AnalyticsEvent,
     AuditEntry,
@@ -67,9 +68,12 @@ from fluctara.privacy.rights import (
 from fluctara.privacy.sovereignty import personal_profile_export
 
 _READ_OPERATIONS = frozenset({RightsOperation.ACCESS, RightsOperation.PORTABILITY})
-# Only credentials and key material stay in their store. Network values recorded about the
-# subject, such as a consent's ``ip_address`` and ``user_agent``, a checkout ``url`` or a
-# request fingerprint, are the subject's personal data and are exported.
+# Credentials, key material and values that work as credentials stay in their store. A provider
+# checkout ``url`` embeds the checkout's client secret, and a rendered mail body that is still
+# queued or failed carries live verification, reset and unsubscribe links. Network values
+# recorded about the subject, such as a consent's ``ip_address`` and ``user_agent`` or a
+# request fingerprint, are the subject's personal data and are exported. The same names are
+# withheld as top-level columns and as keys nested in stored JSON.
 _NO_VALUE_COLUMNS = frozenset(
     {
         "password_hash",
@@ -80,6 +84,9 @@ _NO_VALUE_COLUMNS = frozenset(
         "recovery_json",
         "public_key",
         "challenge",
+        "url",
+        "text_body",
+        "html_body",
     }
 )
 
@@ -452,8 +459,9 @@ class SQLiteRightsAdapter:
 
     @staticmethod
     def _rows(conn: sqlite3.Connection, query: str, value: str) -> list[dict[str, Any]]:
-        """Run one fixed subject query and drop credential columns from every row."""
-        return [_mapping_without_secrets(dict(row)) for row in conn.execute(query, (value,))]
+        """Run one fixed subject query to completion, then drop credential columns from its rows."""
+        rows = conn.execute(query, (value,)).fetchall()
+        return [_mapping_without_secrets(dict(row)) for row in rows]
 
     @staticmethod
     def _delete(conn: sqlite3.Connection, statement: str, value: str) -> int:
@@ -744,7 +752,7 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
             "listening_admissions",
             "SELECT * FROM listening_admissions WHERE user_id=? ORDER BY rowid",
         ),
-        ("resource_windows", "SELECT * FROM resource_windows WHERE owner=?"),
+        ("resource_windows", "SELECT * FROM resource_windows WHERE owner=? ORDER BY rowid"),
         (
             "resource_operations",
             "SELECT operation_id, owner, intent, resource, request_sha256, policy, tier, "
@@ -761,11 +769,17 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         "invoices": ("invoice_id", "subscription_id"),
         "stripe_subscription_state": ("stripe_subscription_id", "event_id"),
     }
-    _QUEUE_QUERY = (
+    _QUEUE_PAGE_QUERY = (
         "SELECT o.*, q.request AS queued_request, q.failure AS queued_failure "
         "FROM resource_operations o JOIN resource_queue q USING(operation_id) "
-        "WHERE o.owner=? ORDER BY o.operation_id"
+        "WHERE o.owner=? AND o.operation_id>? ORDER BY o.operation_id LIMIT ?"
     )
+    _WEBHOOK_PAGE_QUERY = (
+        "SELECT rowid AS page_rowid, * FROM webhook_events WHERE rowid>? ORDER BY rowid LIMIT ?"
+    )
+    # Pages are read to completion before any row is parsed or decrypted, so on a
+    # rollback-journal database no statement keeps its shared lock while work happens.
+    _PAGE_ROWS = 256
     _QUEUE_COUNT_QUERY = (
         "SELECT COALESCE(SUM((q.request IS NOT NULL) + (q.failure IS NOT NULL)), 0) "
         "FROM resource_operations o JOIN resource_queue q USING(operation_id) WHERE o.owner=?"
@@ -793,11 +807,15 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         resource stores create when the billing store has not opened it yet, is read
         one statement at a time instead, because a snapshot there would hold its
         shared lock and stall render admission and webhook writes for the whole
-        export. Access and portability decrypt queued render requests, failure
-        reasons and result receipts through their custody validators, so unreadable
-        custody fails the component instead of being exported as absent. Erasure
-        counts that custody without decrypting it and retains every row pending the
-        owner's billing retention decision.
+        export; rows read by different statements there may come from different
+        moments, which affects only the completeness of that one export. Webhook
+        events and render custody are read in pages that finish before their rows
+        are processed. Access and portability decrypt queued render requests,
+        failure reasons and result receipts through their custody validators, so
+        unreadable custody fails the component instead of being exported as absent:
+        a missing key is a retryable failure, changed or corrupt custody is not and
+        needs operator review. Erasure counts that custody without decrypting it and
+        retains every row pending the owner's billing retention decision.
         """
         del job_id
         conn = self._connect()
@@ -832,7 +850,23 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
             if events:
                 artifact["webhook_events"] = events
             if operation in _READ_OPERATIONS:
-                artifact.update(self._render_custody(conn, tables, subject_id, artifact))
+                try:
+                    artifact.update(self._render_custody(conn, tables, subject_id, artifact))
+                except PHISealKeyUnset:
+                    return AdapterResult(
+                        ComponentStatus.FAILED,
+                        "billing.custody_key_unset",
+                        exception_code="custody.key_unset",
+                        retryable=True,
+                    )
+                except PHISealError:
+                    return AdapterResult(
+                        ComponentStatus.FAILED,
+                        "billing.custody_unreadable",
+                        exception_code="custody.unreadable",
+                        retryable=False,
+                        next_review_at="operator_custody_review",
+                    )
                 return AdapterResult(
                     ComponentStatus.COMPLETED,
                     "billing.exported",
@@ -857,20 +891,26 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
     def _webhook_events(
         conn: sqlite3.Connection, tables: set[str], identifiers: frozenset[str]
     ) -> list[dict[str, Any]]:
-        """Stream provider events and keep those whose payload names a subject identifier."""
+        """Page through provider events and keep those whose payload names a subject identifier."""
         if "webhook_events" not in tables:
             return []
         related: list[dict[str, Any]] = []
-        for event in conn.execute("SELECT * FROM webhook_events ORDER BY rowid"):
-            event_row = dict(event)
-            try:
-                payload = json.loads(str(event_row.pop("payload_json")))
-            except ValueError:
-                continue
-            if _contains_identifier(payload, identifiers):
-                clean_event = _mapping_without_secrets(event_row)
-                clean_event["payload"] = _value_without_secrets(payload)
-                related.append(clean_event)
+        after = 0
+        while page := conn.execute(
+            SQLiteBillingRightsAdapter._WEBHOOK_PAGE_QUERY,
+            (after, SQLiteBillingRightsAdapter._PAGE_ROWS),
+        ).fetchall():
+            for event in page:
+                event_row = dict(event)
+                after = int(event_row.pop("page_rowid"))
+                try:
+                    payload = json.loads(str(event_row.pop("payload_json")))
+                except ValueError:
+                    continue
+                if _contains_identifier(payload, identifiers):
+                    clean_event = _mapping_without_secrets(event_row)
+                    clean_event["payload"] = _value_without_secrets(payload)
+                    related.append(clean_event)
         return related
 
     @classmethod
@@ -890,7 +930,7 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         failures: list[dict[str, Any]] = []
         results: list[dict[str, Any]] = []
         if "resource_operations" in tables and "resource_queue" in tables:
-            for row in conn.execute(cls._QUEUE_QUERY, (subject_id,)):
+            for row in cls._queue_rows(conn, subject_id):
                 operation = ResourceOperation(
                     **{name: row[name] for name in ResourceOperation.__dataclass_fields__}
                 )
@@ -939,6 +979,16 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
             "render_results": results,
         }
         return {name: rows for name, rows in custody.items() if rows}
+
+    @classmethod
+    def _queue_rows(cls, conn: sqlite3.Connection, subject_id: str) -> Iterator[sqlite3.Row]:
+        """Yield the subject's queue rows from pages read to completion before use."""
+        after = ""
+        while page := conn.execute(
+            cls._QUEUE_PAGE_QUERY, (subject_id, after, cls._PAGE_ROWS)
+        ).fetchall():
+            after = str(page[-1]["operation_id"])
+            yield from page
 
     @classmethod
     def _render_custody_count(

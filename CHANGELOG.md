@@ -10,20 +10,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Access and portability exports left out listening start admissions, render operations and
   capacity windows, stored render requests, failure reasons, retained result receipts and the
   provider subscription state, all of which the billing database holds per account. They are
-  exported now; worker settlement tokens and the audio itself are not. Unreadable encrypted
-  render records fail the billing component instead of being exported as absent. The component
-  manifest is `2026-09-15.2`.
-- Exports dropped every `ip_address`, `user_agent`, `url`, `requested_ip_hash` and
-  `user_agent_hash` column, so consent evidence lost the IP address recorded with it and
-  checkout sessions lost their URL. These network values are exported now; only credentials and
-  key material are withheld. The application component also exports the subject's audit
-  entries, which `/audit` already returned.
+  exported now; worker settlement tokens and the audio itself are not. Encrypted render records
+  are never exported as absent: without the key the billing component fails as retryable, and
+  changed or corrupt records fail it without retry for operator review. The component manifest
+  is `2026-09-15.2`.
+- Exports dropped every `ip_address`, `user_agent`, `requested_ip_hash` and `user_agent_hash`
+  column, so consent evidence lost the IP address recorded with it. These network values are
+  exported now. The application component also exports the subject's audit entries, which
+  `/audit` already returned.
+- Exports included rendered mail bodies, and a queued or failed message still holds its live
+  verification, password-reset or unsubscribe link. Bodies are withheld; the subject, template,
+  status and body hash remain. Provider checkout URLs, which embed the checkout's client
+  secret, stay withheld, also where they appear inside stored provider payloads.
 - Provider webhook events are matched only by identifiers the server or provider generated, so a
   client-chosen value such as a listening intent cannot select another customer's event.
-- Export reads use a read-only connection with fixed queries in a stable order, and webhook events
-  are streamed instead of loaded at once. A write-ahead-log database is read in one snapshot; a
-  rollback-journal database is read statement by statement, because a snapshot there would keep
-  render admissions and webhook writes waiting for the whole export. Billing erasure still retains every row and no longer
+- Export reads use a read-only connection with fixed queries in a stable order. A write-ahead-log
+  database is read in one snapshot; a rollback-journal database is read statement by statement,
+  and webhook events and render records in pages that finish before any row is processed,
+  because a snapshot or a statement still being read there keeps render admissions and webhook
+  writes waiting. Billing erasure still retains every row and no longer
   needs the encryption key to count render records.
 - A test still read the body of the multichannel archive after that response became streamed; it
   now reads the streamed chunks.

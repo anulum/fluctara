@@ -32,7 +32,6 @@ from fluctara.billing.resource_queue import RenderFailure, ResourceQueue, reques
 from fluctara.billing.resource_results import ResourceResults
 from fluctara.billing.sqlite_store import SQLiteBillingStore
 from fluctara.billing.stripe_lifecycle import StripeSubscriptionState
-from fluctara.db.field_seal import PHISealCorruption, PHISealError
 from fluctara.mail.sqlite_store import SQLiteMailStore
 from fluctara.platform.auth_audit_store import AuthAuditStore
 from fluctara.platform.login_guard import LoginGuard
@@ -40,13 +39,14 @@ from fluctara.platform.membership import Tier
 from fluctara.platform.passkey_store import PasskeyStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
+from fluctara.privacy import adapters as privacy_adapters
 from fluctara.privacy.adapters import (
     SQLiteAuthRightsAdapter,
     SQLiteBillingRightsAdapter,
     SQLiteMailRightsAdapter,
 )
 from fluctara.privacy.registry import COMPONENT_BY_ID
-from fluctara.privacy.rights import ComponentStatus, RightsOperation
+from fluctara.privacy.rights import AdapterResult, ComponentStatus, RightsOperation
 from tests.unit._mail_outbox import record_sent_mail
 
 SUBJECT = "subject-a"
@@ -184,6 +184,7 @@ def billing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[st
                 "id": "evt_subject",
                 "data": {"object": {"id": "sub_subject", "status": "active"}},
                 "related": [{"invoice": "in_subject", "access_token": "must-not-export"}],
+                "url": "https://checkout.example.test/must-not-export",
                 "client_secret": "must-not-export",
             },
             action="recorded",
@@ -235,16 +236,16 @@ def billing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[st
         assert queue.record_failure(SUBJECT, failed, RenderFailure(422, "Attractor diverged"))
         ledger.release(SUBJECT, failed, worker=failed_worker)
         _admit(ledger, queue, FOREIGN, "foreign-render", 5.0)
-        yield {
-            "path": path,
-            "waiting": waiting,
-            "completed": completed,
-            "failed": failed,
-            "workers": (worker, failed_worker),
-        }
     finally:
         for opened in (results, queue, ledger, listening, store):
             opened.close()
+    yield {
+        "path": path,
+        "waiting": waiting,
+        "completed": completed,
+        "failed": failed,
+        "workers": (worker, failed_worker),
+    }
 
 
 def _billing_adapter(path: Path) -> SQLiteBillingRightsAdapter:
@@ -285,9 +286,8 @@ def test_billing_export_covers_admissions_renders_and_provider_state(
         "sub_subject"
     ]
     assert [row["intent_id"] for row in artifact["listening_admissions"]] == ["active-collision"]
-    assert [row["url"] for row in artifact["checkout_sessions"]] == [
-        "https://checkout.example.test/subject"
-    ]
+    assert [row["session_id"] for row in artifact["checkout_sessions"]] == ["cs_subject"]
+    assert "checkout.example.test" not in str(artifact)
     operations = {row["operation_id"]: row for row in artifact["resource_operations"]}
     assert list(operations) == sorted(operations)
     assert {row["intent"] for row in operations.values()} == {"waiting", "completed", "failed"}
@@ -336,12 +336,26 @@ def test_billing_erasure_retains_every_counted_row_without_decrypting(
     restricted = adapter.process(RightsOperation.RESTRICTION, SUBJECT, "job-c")
     assert restricted.status == ComponentStatus.COMPLETED
     assert restricted.record_count == exported.record_count
-    with pytest.raises(PHISealError):
-        adapter.process(RightsOperation.ACCESS, SUBJECT, "job-d")
+    keyless = adapter.process(RightsOperation.ACCESS, SUBJECT, "job-d")
+    assert keyless.status == ComponentStatus.FAILED
+    assert keyless.action_code == "billing.custody_key_unset"
+    assert keyless.exception_code == "custody.key_unset"
+    assert keyless.retryable is True
+    assert keyless.artifact is None
+
+
+def _assert_unreadable(result: AdapterResult) -> None:
+    """Require the non-retryable custody failure that routes an export to operator review."""
+    assert result.status == ComponentStatus.FAILED
+    assert result.action_code == "billing.custody_unreadable"
+    assert result.exception_code == "custody.unreadable"
+    assert result.retryable is False
+    assert result.next_review_at == "operator_custody_review"
+    assert result.artifact is None
 
 
 def test_billing_export_fails_on_unreadable_render_custody(billing: dict[str, Any]) -> None:
-    """Tampered queue, failure or result custody raises instead of exporting as absent."""
+    """Tampered custody fails the component for operator review instead of exporting as absent."""
     adapter = _billing_adapter(billing["path"])
     conn = sqlite3.connect(billing["path"])
     try:
@@ -355,8 +369,7 @@ def test_billing_export_fails_on_unreadable_render_custody(billing: dict[str, An
             ).fetchone()
             conn.execute(statement, (billing[operation_id],))
             conn.commit()
-            with pytest.raises(PHISealCorruption):
-                adapter.process(RightsOperation.ACCESS, SUBJECT, "job-a")
+            _assert_unreadable(adapter.process(RightsOperation.ACCESS, SUBJECT, "job-a"))
             assert adapter.process(RightsOperation.ERASURE, SUBJECT, "job-b").status == (
                 ComponentStatus.RETAINED
             )
@@ -367,49 +380,61 @@ def test_billing_export_fails_on_unreadable_render_custody(billing: dict[str, An
             conn.commit()
         conn.execute("UPDATE resource_results SET receipt='plaintext'")
         conn.commit()
-        with pytest.raises(PHISealCorruption):
-            adapter.process(RightsOperation.ACCESS, SUBJECT, "job-a")
+        _assert_unreadable(adapter.process(RightsOperation.ACCESS, SUBJECT, "job-a"))
     finally:
         conn.close()
 
 
+@pytest.mark.parametrize("hold", ["before-reads", "webhook-page", "queue-page"])
 @pytest.mark.parametrize("journal", ["wal", "delete"])
 def test_billing_export_never_holds_writers_out(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, journal: str
+    billing: dict[str, Any], monkeypatch: pytest.MonkeyPatch, journal: str, hold: str
 ) -> None:
     """A slow export leaves the billing database writable in either journal mode.
 
-    The resource ledger creates a rollback-journal database when the billing store has
-    not opened it yet; a snapshot there would hold its shared lock for the whole export.
+    The resource stores create a rollback-journal database when the billing store has not
+    opened it yet. There a snapshot, or a statement still being stepped, holds the shared
+    lock, so the export is held before its reads, while it parses a webhook page and while
+    it decrypts a queue page, and a concurrent write must still commit within 200 ms.
     """
-    path = tmp_path / "billing.db"
-    if journal == "wal":
-        SQLiteBillingStore(str(path)).close()
-    ledger = ResourceLedger(str(path))
+    path = billing["path"]
+    switch = sqlite3.connect(path)
     try:
-        ledger.technical_window(SUBJECT, now=NOW)
+        assert switch.execute(f"PRAGMA journal_mode={journal.upper()}").fetchone()[0] == journal
     finally:
-        ledger.close()
-    probe = sqlite3.connect(path)
-    try:
-        assert probe.execute("PRAGMA journal_mode").fetchone()[0] == journal
-    finally:
-        probe.close()
+        switch.close()
     held = threading.Event()
     release = threading.Event()
-    webhook_events = SQLiteBillingRightsAdapter._webhook_events
 
-    def slow_webhook_events(
-        conn: sqlite3.Connection, tables: set[str], identifiers: frozenset[str]
-    ) -> list[dict[str, Any]]:
-        """Hold the export inside its read until the competing write has finished."""
-        held.set()
-        assert release.wait(10)
-        return webhook_events(conn, tables, identifiers)
+    def holding(function: Any) -> Any:
+        """Wrap ``function`` so its first call waits until the competing write is done."""
 
-    monkeypatch.setattr(
-        SQLiteBillingRightsAdapter, "_webhook_events", staticmethod(slow_webhook_events)
-    )
+        def wrapper(*arguments: Any) -> Any:
+            """Signal the hold once, wait for release, then run the real function."""
+            if not held.is_set():
+                held.set()
+                assert release.wait(10)
+            return function(*arguments)
+
+        return wrapper
+
+    monkeypatch.setattr(SQLiteBillingRightsAdapter, "_PAGE_ROWS", 1)
+    if hold == "before-reads":
+        monkeypatch.setattr(
+            SQLiteBillingRightsAdapter,
+            "_webhook_events",
+            staticmethod(holding(SQLiteBillingRightsAdapter._webhook_events)),
+        )
+    elif hold == "webhook-page":
+        monkeypatch.setattr(
+            privacy_adapters,
+            "_contains_identifier",
+            holding(privacy_adapters._contains_identifier),
+        )
+    else:
+        monkeypatch.setattr(
+            ResourceQueue, "decode_failure", staticmethod(holding(ResourceQueue.decode_failure))
+        )
     with ThreadPoolExecutor(max_workers=1) as pool:
         export = pool.submit(
             _billing_adapter(path).process, RightsOperation.ACCESS, SUBJECT, "job-a"
@@ -425,8 +450,12 @@ def test_billing_export_never_holds_writers_out(
             writer.close()
             release.set()
         exported = export.result()
+    assert exported.status == ComponentStatus.COMPLETED
     assert isinstance(exported.artifact, dict)
-    assert [row["owner"] for row in exported.artifact["resource_windows"]] == [SUBJECT]
+    assert [event["payload"]["id"] for event in exported.artifact["webhook_events"]] == [
+        "evt_subject"
+    ]
+    assert len(exported.artifact["render_failures"]) == 1
 
 
 def test_billing_adapter_reads_partial_and_empty_billing_databases(
@@ -632,6 +661,27 @@ def test_mail_adapter_exports_and_erases_through_the_mail_store(tmp_path: Path) 
             }
         )
         store.mark_sent("outbox-subject", "<subject@fluctara.com>", "sent")
+        store.enqueue_message(
+            {
+                "id": "outbox-reset",
+                "user_id": SUBJECT,
+                "to_email": EMAIL,
+                "sender_role": "no-reply",
+                "from_email": "no-reply@fluctara.com",
+                "reply_to_email": "support@fluctara.com",
+                "template_key": "account.password_reset",
+                "template_version": 1,
+                "class": "security",
+                "locale": "en",
+                "subject": "Reset your password",
+                "text_body": "Reset at https://app.example.test/reset?token=live-reset-link",
+                "html_body": "<a href='https://app.example.test/reset?token=live-reset-link'>x</a>",
+                "body_hash": "reset-hash",
+                "metadata": {},
+                "idempotency_key": "reset",
+            }
+        )
+        store.mark_failed("outbox-reset", "rejected")
         store.record_consent(
             user_id=FOREIGN,
             email="quiet@example.test",
@@ -649,6 +699,13 @@ def test_mail_adapter_exports_and_erases_through_the_mail_store(tmp_path: Path) 
         exported.artifact
     )
     assert "stranger@example.test" not in str(exported.artifact)
+    reset = next(row for row in exported.artifact["mail_outbox"] if row["id"] == "outbox-reset")
+    assert (reset["status"], reset["subject"], reset["body_hash"]) == (
+        "failed",
+        "Reset your password",
+        "reset-hash",
+    )
+    assert "live-reset-link" not in str(exported.artifact)
     assert {"ip_address", "user_agent"} <= set(exported.artifact["mail_consents"][0])
     foreign = adapter.process(RightsOperation.ACCESS, FOREIGN, "job-f")
     assert isinstance(foreign.artifact, dict)

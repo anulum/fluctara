@@ -161,15 +161,22 @@ Access and portability return:
 The export does not copy retained audio. The owner recovers it with
 ``GET /api/v1/audio/operations/{operation_id}/result``. Requests, failure
 reasons and receipts are decrypted through the validators used for delivery;
-unreadable or changed custody fails the component as retryable instead of being
-exported as absent.
+they are never exported as absent. Without the encryption key the component
+fails as retryable (``billing.custody_key_unset``); changed or corrupt custody
+fails without retry (``billing.custody_unreadable``) and waits for operator
+review. Webhook events and render custody are read in pages that finish before
+any row is processed.
 
-Only credentials and key material are removed from rows and payloads in every
-component: fields named ``*_token``, ``*_secret`` or ``*_sealed``, password and
-token hashes, lookup hashes, recovery codes, passkey public keys and challenges.
-Network values recorded about the subject are exported: the IP address stored
-with consent evidence and audit entries, the IP address and user agent columns
-of mail consents, request fingerprints and checkout URLs. The application
+Credentials, key material and values that work as credentials are removed from
+rows and from keys nested in stored JSON in every component: fields named
+``*_token``, ``*_secret`` or ``*_sealed``, password and token hashes, lookup
+hashes, recovery codes, passkey public keys and challenges, provider checkout
+URLs (they embed the checkout's client secret) and rendered mail bodies (a
+queued or failed message still carries live verification, reset and unsubscribe
+links; its subject, template, status and body hash are exported). Network values
+recorded about the subject are exported: the IP address stored with consent
+evidence and audit entries, the IP address and user agent columns of mail
+consents, and request fingerprints. The application
 component also exports the subject's audit entries, the same records ``/audit``
 returns; erasure retains them.
 
