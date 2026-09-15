@@ -17,8 +17,11 @@ inside `_get_cgm` — contract covered by
 No glucose sensor is integrated. `/adaptation` applies its rule only to a
 reading the caller supplies and answers 501 without one; earlier versions drew a
 random glucose value and trend on every request and reported hypoglycaemia or
-hyperglycaemia from it. `/demo-readings` returns a fixed, labelled demonstration
-day. The summary, hourly profile and export work on the readings in the request.
+hyperglycaemia from it. The rule's thresholds are the consensus time-in-range
+bounds; its actions are this application's rule and are reported as such, with no
+detection claim and no session-timing advice. `/demo-readings` returns a fixed,
+labelled demonstration day. The summary, hourly profile and export work on the
+readings in the request.
 """
 
 from __future__ import annotations
@@ -42,6 +45,13 @@ if TYPE_CHECKING:
 
 
 cgm_router = APIRouter(prefix="/api/v1/cgm", tags=["cgm"])
+
+#: Where the adaptation thresholds come from and what the actions are not.
+ADAPTATION_BASIS = (
+    "70 and 180 mg/dL bound the target range of the International Consensus on Time in Range "
+    "(Battelino et al., Diabetes Care 2019;42:1593-1603). The protocol actions are this "
+    "application's rule, not medical guidance."
+)
 _cgm: CGMReportBuilder | None = None
 
 
@@ -83,7 +93,11 @@ async def cgm_adaptation(
     glucose_mg_dl: float | None = Query(None, gt=0, le=1000, description="Current reading"),
     trend: Literal["rising", "falling", "stable"] | None = Query(None),
 ) -> Any:
-    """Apply the glucose-based protocol rule to a supplied reading; 501 without one."""
+    """Apply the glucose-based protocol rule to a supplied reading; 501 without one.
+
+    The answer states the reading's position against the consensus target range and the
+    protocol action this application's rule takes for it, with ``basis`` naming both.
+    """
     from fluctara.devices.metabolic.cgm_reports import TARGET_HIGH, TARGET_LOW
 
     if glucose_mg_dl is None:
@@ -98,21 +112,24 @@ async def cgm_adaptation(
         "current_glucose_mg_dl": glucose_mg_dl,
         "trend": trend,
         "source": "caller_supplied",
+        "basis": ADAPTATION_BASIS,
     }
     if glucose_mg_dl < TARGET_LOW:
-        adaptation["recommendation"] = "Hypoglycaemia detected — pause entrainment, alert user"
+        adaptation["glucose_range"] = "below_range"
         adaptation["protocol_action"] = "pause"
-        adaptation["severity"] = "critical"
+        adaptation["recommendation"] = f"Below {TARGET_LOW:g} mg/dL: the rule pauses entrainment"
     elif glucose_mg_dl > TARGET_HIGH:
-        adaptation["recommendation"] = "Hyperglycaemia — shift to calming alpha protocols"
+        adaptation["glucose_range"] = "above_range"
         adaptation["protocol_action"] = "shift_alpha"
-        adaptation["severity"] = "warning"
+        adaptation["recommendation"] = (
+            f"Above {TARGET_HIGH:g} mg/dL: the rule shifts to alpha-band protocols"
+        )
     else:
-        adaptation["recommendation"] = "Glucose in range — standard entrainment"
+        adaptation["glucose_range"] = "in_range"
         adaptation["protocol_action"] = "continue"
-        adaptation["severity"] = "normal"
-    windows = {"falling": "post-meal 60–90 min", "stable": "anytime", "rising": "wait 30 min"}
-    adaptation["optimal_session_window"] = windows[trend] if trend else None
+        adaptation["recommendation"] = (
+            f"Within {TARGET_LOW:g}-{TARGET_HIGH:g} mg/dL: the rule continues the session"
+        )
     return adaptation
 
 

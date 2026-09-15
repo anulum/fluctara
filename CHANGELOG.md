@@ -32,6 +32,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cohorts and `GET /api/v1/predictive/population` require the operator role; cohort names hold at
   most 128 characters, descriptions 2 000 and criteria 64 keys.
 
+### Changed — CGM adaptation answers as a rule, not as advice (2026-09-15)
+
+- `GET /api/v1/cgm/adaptation` returned `optimal_session_window` ("post-meal 60–90 min",
+  "anytime", "wait 30 min") without any source, next to "Hypoglycaemia detected — pause
+  entrainment, alert user", a detection and an alert that do not exist. The window is removed;
+  `severity` is replaced by `glucose_range` (`below_range`, `in_range`, `above_range`), the
+  recommendation states the rule ("Below 70 mg/dL: the rule pauses entrainment"), and `basis`
+  names the International Consensus on Time in Range as the source of the 70 and 180 mg/dL
+  thresholds and the actions as this application's rule, not medical guidance.
+
 ### Fixed — Session orchestrator names its signal source (2026-09-15)
 
 - `/api/v1/orchestrator/start` and `/ws/orchestrator` turned a device type the catalogue does not

@@ -48,12 +48,44 @@ class TestAdaptation:
         assert "Dexcom" in body["requirement"]
 
     @pytest.mark.parametrize(
-        ("glucose", "trend", "severity", "action", "window"),
+        ("glucose", "trend", "glucose_range", "action", "recommendation"),
         [
-            (55.0, "falling", "critical", "pause", "post-meal 60–90 min"),
-            (210.0, "stable", "warning", "shift_alpha", "anytime"),
-            (105.0, "rising", "normal", "continue", "wait 30 min"),
-            (105.0, None, "normal", "continue", None),
+            (
+                55.0,
+                "falling",
+                "below_range",
+                "pause",
+                "Below 70 mg/dL: the rule pauses entrainment",
+            ),
+            (69.9, None, "below_range", "pause", "Below 70 mg/dL: the rule pauses entrainment"),
+            (
+                70.0,
+                "stable",
+                "in_range",
+                "continue",
+                "Within 70-180 mg/dL: the rule continues the session",
+            ),
+            (
+                180.0,
+                "rising",
+                "in_range",
+                "continue",
+                "Within 70-180 mg/dL: the rule continues the session",
+            ),
+            (
+                180.1,
+                "stable",
+                "above_range",
+                "shift_alpha",
+                "Above 180 mg/dL: the rule shifts to alpha-band protocols",
+            ),
+            (
+                105.0,
+                None,
+                "in_range",
+                "continue",
+                "Within 70-180 mg/dL: the rule continues the session",
+            ),
         ],
     )
     def test_rule_applies_to_the_supplied_reading(
@@ -61,11 +93,11 @@ class TestAdaptation:
         client: TestClient,
         glucose: float,
         trend: str | None,
-        severity: str,
+        glucose_range: str,
         action: str,
-        window: str | None,
+        recommendation: str,
     ) -> None:
-        """Each glucose band and trend maps to its action and session window."""
+        """Each position against the consensus range maps to the rule's action, with its basis."""
         params: dict[str, object] = {"glucose_mg_dl": glucose}
         if trend is not None:
             params["trend"] = trend
@@ -73,9 +105,13 @@ class TestAdaptation:
         assert body["current_glucose_mg_dl"] == glucose
         assert body["trend"] == trend
         assert body["source"] == "caller_supplied"
-        assert body["severity"] == severity
+        assert body["glucose_range"] == glucose_range
         assert body["protocol_action"] == action
-        assert body["optimal_session_window"] == window
+        assert body["recommendation"] == recommendation
+        assert "Battelino" in body["basis"]
+        assert "not medical guidance" in body["basis"]
+        assert "severity" not in body
+        assert "optimal_session_window" not in body
 
     @pytest.mark.parametrize(
         "params",

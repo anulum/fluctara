@@ -225,10 +225,9 @@ class TestCGMAPI:
         assert "current_glucose_mg_dl" in d
         assert "trend" in d
         assert "protocol_action" in d
-        assert "severity" in d
-        assert "optimal_session_window" in d
+        assert "basis" in d
         assert d["trend"] in {"rising", "falling", "stable"}
-        assert d["severity"] in {"critical", "warning", "normal"}
+        assert d["glucose_range"] in {"below_range", "above_range", "in_range"}
         assert d["protocol_action"] in {"pause", "shift_alpha", "continue"}
 
     def test_demo_readings_returns_24h(self, client: Any) -> None:

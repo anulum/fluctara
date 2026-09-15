@@ -408,8 +408,8 @@ def test_cgm_adaptation_shape_is_complete() -> None:
         "trend",
         "recommendation",
         "protocol_action",
-        "severity",
-        "optimal_session_window",
+        "glucose_range",
+        "basis",
     ):
         assert key in payload
 
