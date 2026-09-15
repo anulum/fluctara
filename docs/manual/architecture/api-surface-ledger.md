@@ -1,0 +1,72 @@
+# API surface ledger
+
+Every capability of Fluctara is moving into the web app (`fluctara-app`). A route the server mounts may only be retired once nothing depends on it, and until now nothing recorded who depends on which route. The API surface ledger does: one record for every lazy router registration and every route the server mounts outside the registry, each with its product area, its disposition and its consumers other than the app.
+
+- Vocabulary and checks: `src/fluctara/api/v1/surface_ledger.py`
+- Records: `src/fluctara/api/v1/surface_ledger_records.py`
+- Copy of the app's consumption snapshot: `src/fluctara/api/v1/app_api_consumption.json`
+
+## Who consumes a route
+
+**The app.** Use by the app is never written by hand. `fluctara-app` extracts every request it sends with the TypeScript checker and commits the result as `config/api-consumption.json` (`pnpm api:consumption`). The server keeps a byte-identical copy, because CI in one repository cannot read the other, and records the app commit it was taken from in `APP_CONSUMPTION_SOURCE_COMMIT`.
+
+The snapshot may over-state use but never under-state it. A part of a path it cannot resolve is written `{}` and stands for any characters, possibly none and possibly several segments; `ANY` stands for every method including a WebSocket upgrade.
+
+**The public website.** The site in `docs/site` posts purchase forms to `https://api.fluctara.com/api/v1/public-purchases/checkout` and links to `/api/v1/public-purchases/recover`. The ledger reads every HTML page for form actions and links on that origin, so a new call from the site is seen without a copy.
+
+**Everyone else** is named on the record: `payment_provider` (Polar webhooks), `operator` (operator-only routes, metrics), `platform_probe` (`/health`), `development` (schema pages outside production), `mail_link`, `website`.
+
+## When a request reaches a route
+
+A consumed operation reaches a mounted operation when the methods agree (or either side is `ANY`) and some concrete path matches both patterns. On the route side `{name}` is one non-empty segment and `{name:path}` one or more characters; on the consumed side `{}` is any characters. The check intersects the two patterns as automata instead of testing a sample path, because a sample would silently miss `/api/v1/audio/{}` reaching `/api/v1/audio/binaural/chaos`. A trailing-slash difference still reaches the route, since the server redirects it.
+
+Routes are flattened from the routers themselves, through nested `include_router` calls and mounts; the test suite checks that the flattened operations cover every operation in the OpenAPI schema, so a lost include prefix would fail.
+
+## Dispositions
+
+| Disposition | Meaning |
+|---|---|
+| `in_app` | The app reaches at least one operation of the registration. Derived, never chosen. |
+| `server_only` | A consumer outside the app needs it (website, payment provider, operator, probe). Names its consumers and reason. |
+| `port` | Real and wanted; needs a screen in the app. |
+| `finish_then_port` | Wanted, but fabricated, unfinished or unwired; made real first. |
+| `retire` | Replaced or not part of the product; names the reason. |
+| `owner_decision` | A product-scope question for the owner. |
+| `triage_pending` | Not examined yet. |
+
+Every disposition other than `in_app` and `triage_pending` needs a reason; `server_only` also needs a consumer.
+
+## What the tests enforce
+
+`tests/integration/test_surface_ledger_registry.py` builds the real application with every lazy router materialised and fails when:
+
+- a registration has no record, or a record names no registration (checked with an added unrecorded registration, so the gate is shown to see what never entered it);
+- a server-level route has no record, or a record that is not conditional is not mounted;
+- the app reaches a registration whose record is not `in_app`, or an `in_app` record is reached by nothing;
+- the website reaches a registration whose record does not name the website;
+- an app or website request reaches no mounted route;
+- two registrations mount the same operation;
+- the count of `triage_pending` records differs from `TRIAGE_PENDING_CEILING`, which is lowered as triage proceeds.
+
+`tests/unit/test_surface_ledger.py` calibrates the parsing, the website scan, route flattening and the pattern intersection on small fixtures.
+
+## Keeping the copy current
+
+```bash
+python tools/check_app_api_consumption.py              # compare with ../fluctara-app
+python tools/check_app_api_consumption.py --update     # copy, then record the app commit
+```
+
+The tool exits 1 when the copy differs from the app's snapshot and reports, without failing, when the sibling checkout is absent.
+
+## State on 2026-09-15
+
+| | Count |
+|---|---|
+| Registrations | 215 (200 REST, 15 WebSocket) |
+| `in_app` | 50 |
+| `server_only` | 3 (`purchase_access`, `purchase_pages`, `operations`) |
+| `triage_pending` | 162, including all 74 compatibility families |
+| Server-level routes | 8 (`/`, `/static`, `/health`, `/metrics`, and the four schema pages) |
+| App requests in the snapshot | 203, all reaching a mounted route |
+| Website requests | 2, both reaching a mounted route |

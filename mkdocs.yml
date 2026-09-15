@@ -109,6 +109,7 @@ nav:
     - "Database Layer": architecture/database.md
     - "Middleware Stack": architecture/middleware.md
     - "Lazy Router Registry": architecture/lazy-registry.md
+    - "API Surface Ledger": architecture/api-surface-ledger.md
     - "Granular Ambience": architecture/granular-ambience.md
     - "Native documentation contract": architecture/native-documentation.md
   - "API Reference":

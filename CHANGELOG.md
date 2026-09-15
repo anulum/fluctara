@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — API surface ledger (2026-09-15)
+
+- Every lazy router registration (215) and every route mounted outside the registry (8) now has a
+  record in `fluctara.api.v1.surface_ledger_records`: product area, disposition (`in_app`,
+  `server_only`, `port`, `finish_then_port`, `retire`, `owner_decision`, `triage_pending`),
+  consumers other than the app, and the reason for every decision. It is the basis for moving each
+  capability into the app and retiring what nothing uses.
+- Use by the app is derived, not declared: a copy of the app's consumption snapshot
+  (`app_api_consumption.json`, from `fluctara-app` commit `7e6c749`) is matched against the
+  flattened routes by intersecting path patterns, so an unresolved part of an app request can
+  never make a used route look unused. The public website's forms and links in `docs/site` are
+  read the same way.
+- Tests fail when a registration or server route has no record, when `in_app` disagrees with what
+  the app reaches, when the website reaches a record that does not name it, when an app or website
+  request reaches no mounted route, when two registrations mount the same operation, and when the
+  `triage_pending` count leaves its measured ceiling (162).
+- `tools/check_app_api_consumption.py` compares the copy with the sibling app checkout and updates
+  it on request.
+- The lazy-registry page listed 74 routers and startup figures from when the registry was
+  introduced; it now states the current 215 registrations and the budgets the startup tests
+  enforce.
+
 ### Documentation — Device claims match the catalogue (2026-09-15)
 
 - README, architecture notes, roadmap and the user guide claimed 30 or "30+" device integrations

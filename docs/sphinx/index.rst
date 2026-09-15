@@ -68,6 +68,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    architecture/database
    architecture/middleware
    architecture/lazy-registry
+   architecture/api-surface-ledger
    architecture/native-documentation
 
 .. toctree::
