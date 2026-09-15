@@ -271,7 +271,9 @@ class ResourceQueue:
                 continue
             operation = _projection(row)
             try:
-                request = self._entry(operation, row["request_sha256"], row["queued_request"])
+                request = self.decode_request(
+                    operation, row["request_sha256"], row["queued_request"]
+                )
                 work.append(QueuedWork(operation, request))
             except PHISealError as exc:
                 work.append(QueuedWork(operation, None, exc))
@@ -280,10 +282,31 @@ class ResourceQueue:
         return work
 
     @staticmethod
-    def _entry(
+    def decode_request(
         operation: ResourceOperation, admitted_sha256: str, stored: object
     ) -> dict[str, Any]:
-        """Decrypt and bind one entry to the exact admitted operation and digest."""
+        """Decrypt and bind one stored request to the exact admitted operation and digest.
+
+        Parameters
+        ----------
+        operation : ResourceOperation
+            Ledger receipt whose owner and operation ID the entry must name.
+        admitted_sha256 : str
+            Request digest recorded when the ledger admitted the operation.
+        stored : object
+            Value of ``resource_queue.request`` read on any connection.
+
+        Returns
+        -------
+        dict
+            The canonical request exactly as it was admitted.
+
+        Raises
+        ------
+        PHISealError
+            The key is unset, or the entry is plaintext, malformed, bound to other
+            custody or no longer matches its admitted digest.
+        """
         if not isinstance(stored, str) or not stored.startswith("phi1:"):
             raise PHISealCorruption("Queued render request is not encrypted")
         try:
@@ -389,13 +412,32 @@ class ResourceQueue:
             states[row["operation_id"]] = QueueState(
                 queued=queued,
                 ahead=int(row["ahead"]) if queued else None,
-                failure=self._failure(row["operation_id"], row["failure"]),
+                failure=self.decode_failure(row["operation_id"], row["failure"]),
             )
         return states
 
     @staticmethod
-    def _failure(operation_id: str, stored: object) -> RenderFailure | None:
-        """Decrypt one recorded failure reason bound to its operation."""
+    def decode_failure(operation_id: str, stored: object) -> RenderFailure | None:
+        """Decrypt one recorded failure reason bound to its operation.
+
+        Parameters
+        ----------
+        operation_id : str
+            Operation the stored reason must name.
+        stored : object
+            Value of ``resource_queue.failure`` read on any connection.
+
+        Returns
+        -------
+        RenderFailure or None
+            The public reason, or None when no failure was recorded.
+
+        Raises
+        ------
+        PHISealError
+            The key is unset, or the reason is plaintext, malformed or names
+            another operation.
+        """
         if stored is None:
             return None
         if not isinstance(stored, str) or not stored.startswith("phi1:"):

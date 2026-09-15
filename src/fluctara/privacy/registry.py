@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-07-30.1"
-MANIFEST_VERSION = "2026-08-11.1"
+MANIFEST_VERSION = "2026-09-15.1"
 
 
 class ProcessingAction(StrEnum):
@@ -366,7 +366,14 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
     ComponentDefinition(
         "CMP-BILLING",
         "CTX-PRODUCT",
-        ("checkout_subscription_invoice", "grants", "provider_webhooks"),
+        (
+            "checkout_subscription_invoice",
+            "grants",
+            "provider_webhooks",
+            "provider_subscription_state",
+            "listening_admissions",
+            "render_operations_requests_results",
+        ),
         "SQLiteBillingRightsAdapter",
         _STANDARD_RIGHTS - {"withdrawal"},
     ),

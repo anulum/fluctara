@@ -45,6 +45,23 @@ Receipts contain component status, controlled reason codes, schema/registry vers
 
 A reviewed legal hold may retain an affected live component and records the hold code and next review time in the receipt. Backups do not use legal holds: erasure records a subject tombstone, and every restore must reconcile those tombstones before restored data is made available. Device erasure removes local credentials and cached state; it may return `delayed` with `device.local_purge_provider_reconciliation_required` until a verified upstream provider-revocation contract exists. A local receipt must not be read as proof of provider-side deletion.
 
+### Billing, Listening and Render Records
+
+The billing component `CMP-BILLING` (component manifest `2026-09-15.1`) reads one read-only snapshot of the billing database. Access and portability return:
+
+- checkout sessions, subscriptions, invoices and the latest provider subscription state for the account;
+- grants recorded for the account email;
+- provider webhook events whose payload names the account ID, the account email, or a checkout session, subscription, invoice, provider subscription, provider customer or provider event identifier from the account's own billing rows. Values the client chooses, such as listening or render intents, never select events, so they cannot match another customer's event;
+- listening start admissions;
+- the render capacity window and every render operation, without the worker settlement token;
+- the stored request of each render that has not started, the recorded reason of each failed render, and the receipt of each retained render result: media type, SHA-256, size, chunk count and attachment headers.
+
+The export does not copy retained audio. The owner recovers it with `GET /api/v1/audio/operations/{operation_id}/result`. Requests, failure reasons and receipts are decrypted through the validators used for delivery; unreadable or changed custody fails the component as retryable instead of being exported as absent.
+
+Fields named as credentials (`*_token`, `*_secret`, `*_sealed`, password and token hashes) are removed from rows and payloads. The `ip_address`, `user_agent` and `url` columns are also omitted; whether an access export should include them is an open owner decision.
+
+Erasure removes no billing row. When the account has any, the component is `retained` with `billing.owner_decision_required` until the owner sets accounting and result retention. Its count equals the rows an export returns, and erasure does not need the encryption key.
+
 **AnonymizeRequest:**
 
 ``` json

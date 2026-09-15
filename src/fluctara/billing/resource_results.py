@@ -396,13 +396,35 @@ class ResourceResults:
         PHISealCorruption. The returned worker token is for reconciliation only.
         """
         with self._lock:
-            return self._read_receipt(self._db, owner, operation_id)
+            return self.read_receipt(self._db, owner, operation_id)
 
     @staticmethod
-    def _read_receipt(
+    def read_receipt(
         connection: sqlite3.Connection, owner: str, operation_id: str
     ) -> ResultReceipt:
-        """Validate one encrypted receipt on the supplied connection snapshot."""
+        """Validate one encrypted receipt on the supplied connection snapshot.
+
+        Parameters
+        ----------
+        connection : sqlite3.Connection
+            Any connection to the billing database; the caller owns its transaction.
+        owner : str
+            Account the receipt must belong to.
+        operation_id : str
+            Operation the receipt must name.
+
+        Returns
+        -------
+        ResultReceipt
+            Internal custody, including the worker token for reconciliation only.
+
+        Raises
+        ------
+        KeyError
+            No result is retained for this owner and operation.
+        PHISealCorruption
+            The receipt is plaintext, malformed or bound to other custody.
+        """
         row = connection.execute(
             "SELECT receipt FROM resource_results WHERE identity=?",
             (result_identity(owner, operation_id),),
@@ -537,7 +559,7 @@ class ResourceResults:
                     connection.execute("PRAGMA query_only=ON")
                     connection.execute("BEGIN")
                 with self._lock if not owns_connection else nullcontext():
-                    receipt = self._read_receipt(connection, owner, operation_id)
+                    receipt = self.read_receipt(connection, owner, operation_id)
                     identity = result_identity(owner, operation_id)
                     self._verify_content(connection, identity, receipt, storage)
                 storage.seek(0)
