@@ -8,77 +8,79 @@
 
 from __future__ import annotations
 
-from fluctara.voice.commands import VoiceCommandParser
+from fluctara.voice.commands import MAX_HISTORY_COMMANDS, VoiceCommandParser
+
+OWNER = "voice-owner"
 
 
 def test_process_start_session() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("start a session")
+    cmd = eng.process("start a session", OWNER)
     assert cmd.intent == "start_session"
     assert cmd.confidence == 1.0
 
 
 def test_process_start_typed_session() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("start a focus session")
+    cmd = eng.process("start a focus session", OWNER)
     assert cmd.intent == "start_session"
     assert cmd.params.get("session_type") == "focus"
 
 
 def test_process_stop_session() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("stop the session")
+    cmd = eng.process("stop the session", OWNER)
     assert cmd.intent == "stop_session"
 
 
 def test_process_pause() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("pause")
+    cmd = eng.process("pause", OWNER)
     assert cmd.intent == "pause"
 
 
 def test_process_volume_up() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("turn up the volume")
+    cmd = eng.process("turn up the volume", OWNER)
     assert cmd.intent == "volume_up"
 
 
 def test_process_set_volume() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("set volume to 75")
+    cmd = eng.process("set volume to 75", OWNER)
     assert cmd.intent == "set_volume"
     assert cmd.params.get("level") == "75"
 
 
 def test_process_set_frequency() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("set frequency to 10.5 hz")
+    cmd = eng.process("set frequency to 10.5 hz", OWNER)
     assert cmd.intent == "set_frequency"
     assert cmd.params.get("frequency_hz") == "10.5"
 
 
 def test_process_set_duration() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("set duration to 30 minutes")
+    cmd = eng.process("set duration to 30 minutes", OWNER)
     assert cmd.intent == "set_duration"
     assert cmd.params.get("duration_minutes") == "30"
 
 
 def test_process_show_dashboard() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("show the dashboard")
+    cmd = eng.process("show the dashboard", OWNER)
     assert cmd.intent == "show_dashboard"
 
 
 def test_process_status() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("what's the status")
+    cmd = eng.process("what's the status", OWNER)
     assert cmd.intent == "status"
 
 
 def test_process_unknown() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("quantum flux capacitor")
+    cmd = eng.process("quantum flux capacitor", OWNER)
     assert cmd.intent == "unknown"
     assert cmd.confidence == 0.0
 
@@ -92,25 +94,46 @@ def test_wake_word_detection() -> None:
 
 def test_wake_word_stripping() -> None:
     eng = VoiceCommandParser()
-    cmd = eng.process("fluctara, start a session")
+    cmd = eng.process("fluctara, start a session", OWNER)
     assert cmd.intent == "start_session"
 
 
 def test_get_history() -> None:
+    """An account reads back the commands it spoke, newest last."""
     eng = VoiceCommandParser()
-    eng.process("start a session")
-    eng.process("pause")
-    history = eng.get_history()
-    assert len(history) == 2
+    eng.process("start a session", OWNER)
+    eng.process("pause", OWNER)
+    history = eng.get_history(OWNER)
+    assert [h["raw_text"] for h in history] == ["start a session", "pause"]
+
+
+def test_history_is_per_account() -> None:
+    """One account never reads or clears another account's commands."""
+    eng = VoiceCommandParser()
+    eng.process("start a sleep session", OWNER)
+    assert eng.get_history("other") == []
+    assert eng.clear_history("other") == 0
+    assert len(eng.get_history(OWNER)) == 1
+
+
+def test_history_keeps_the_newest_commands_within_the_bound() -> None:
+    """Beyond the bound the oldest commands are dropped."""
+    eng = VoiceCommandParser()
+    for index in range(MAX_HISTORY_COMMANDS + 3):
+        eng.process(f"set volume to {index}", OWNER)
+    history = eng.get_history(OWNER, limit=MAX_HISTORY_COMMANDS)
+    assert len(history) == MAX_HISTORY_COMMANDS
+    assert history[0]["params"] == {"level": "3"}
 
 
 def test_clear_history() -> None:
+    """Clearing returns how many of the caller's own commands went."""
     eng = VoiceCommandParser()
-    eng.process("play")
-    eng.process("stop")
-    n = eng.clear_history()
+    eng.process("play", OWNER)
+    eng.process("stop", OWNER)
+    n = eng.clear_history(OWNER)
     assert n == 2
-    assert len(eng.get_history()) == 0
+    assert len(eng.get_history(OWNER)) == 0
 
 
 def test_list_intents() -> None:

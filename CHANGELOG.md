@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Voice command history belongs to the account that spoke it (2026-09-16)
+
+- `/api/v1/voice` and `/api/v3/voice` kept one shared command log: `GET /history` served every
+  account's spoken text to any signed-in caller, and `DELETE /history` deleted all of it for
+  everyone. The v1 log was persisted, so it accumulated across restarts. Each account now has its
+  own history, owned by it, which also carries the text into that account's personal-data export
+  and erasure; the rows the shared log left behind are never read again.
+- Bounds: command text is limited to 1000 characters, a history keeps the most recent 500 commands
+  per account, and the history limit is 1–200.
+- `/api/v3/voice/execute` answered `executed: true` although no route starts a session, changes
+  audio or reaches a device; it now answers `executed: false` with
+  `reason: parsed_only_no_action_performed`. `/api/v3/voice/status` reported the shared log's size
+  and now reports the caller's own. The compatibility routes use the same persisted parser as v1
+  instead of a process-wide one that was lost on restart.
+
 ### Added — Sessions earn XP, coins, streaks and achievements from server-measured time (2026-09-16)
 
 - Nothing awarded XP, coins, streak days or achievements: the client award routes were removed

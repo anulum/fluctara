@@ -299,18 +299,28 @@ def _strip_wake_word(text: str) -> str:
     return text.strip()
 
 
-_HISTORY_KEY = "global"
+MAX_HISTORY_COMMANDS = 500
+"""Most commands one account's history keeps; the oldest are dropped."""
+
+_LEGACY_SHARED_KEY = "global"
+"""History entity earlier versions wrote for every account together; never read."""
 
 
 class VoiceCommandParser(PersistentEngineMixin):
-    """Voice command parser with a persistent, process-wide command history.
+    """Voice command parser with a persistent command history per account.
 
     Pattern matching, wake-word detection and the intent/category catalogues are
-    stateless. The command history is a single shared log — the surface carries
-    no per-user account (see :mod:`fluctara.api.v1.voice`) — persisted as one
-    ``history`` entity (engine ``"voice"``) through
-    :class:`~fluctara.db.persistent.PersistentEngineMixin`, so it survives a
+    stateless. Each account's spoken text is its own ``history`` entity (engine
+    ``"voice"``), owned by that account, persisted through
+    :class:`~fluctara.db.persistent.PersistentEngineMixin` so it survives a
     restart; the ``db=None`` fallback keeps it in memory for tests and CLI use.
+    The owner column also puts the text into that account's personal-data export
+    and erasure.
+
+    Earlier versions kept one shared log under :data:`_LEGACY_SHARED_KEY` with no
+    owner, which served every account's command text to any caller and let any
+    caller delete all of it. Those rows are never read or written now; deleting
+    them is an owner decision, because the text in them cannot be attributed.
     """
 
     _engine_name = "voice"
@@ -318,7 +328,8 @@ class VoiceCommandParser(PersistentEngineMixin):
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)
 
-    def process(self, raw_text: str) -> VoiceCommand:
+    def process(self, raw_text: str, owner_id: str) -> VoiceCommand:
+        """Parse ``raw_text`` and append it to ``owner_id``'s own history."""
         stripped = _strip_wake_word(raw_text)
         intent, category, params, response, confidence = self._match(stripped)
         cmd = VoiceCommand(
@@ -333,10 +344,17 @@ class VoiceCommandParser(PersistentEngineMixin):
         )
 
         def _append(data: dict[str, Any]) -> dict[str, Any]:
-            data["commands"].append(asdict(cmd))
+            commands = [*data["commands"], asdict(cmd)]
+            data["commands"] = commands[-MAX_HISTORY_COMMANDS:]
             return data
 
-        self._mutate("history", _HISTORY_KEY, _append, create_default=lambda: {"commands": []})
+        self._mutate(
+            "history",
+            owner_id,
+            _append,
+            user_id=owner_id,
+            create_default=lambda: {"commands": []},
+        )
         return cmd
 
     def _match(self, text: str) -> tuple[str, str, dict[str, Any], str, float]:
@@ -375,18 +393,20 @@ class VoiceCommandParser(PersistentEngineMixin):
         lower = text.lower().strip()
         return any(lower.startswith(ww) for ww in WAKE_WORDS)
 
-    def get_history(self, limit: int = 50) -> list[dict[str, Any]]:
-        data = self._load("history", _HISTORY_KEY)
+    def get_history(self, owner_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return ``owner_id``'s most recent commands, newest last."""
+        data = self._load("history", owner_id)
         commands: list[dict[str, Any]] = data["commands"] if data else []
         return commands[-limit:]
 
-    def clear_history(self) -> int:
+    def clear_history(self, owner_id: str) -> int:
+        """Delete ``owner_id``'s own history and return how many commands went."""
         # Atomic read-count-then-reset under the per-key lock so a concurrent
         # ``process`` append cannot slip a command between the count and the wipe.
-        with self._key_lock("history", _HISTORY_KEY):
-            existing = self._authoritative_load("history", _HISTORY_KEY)
+        with self._key_lock("history", owner_id):
+            existing = self._authoritative_load("history", owner_id)
             n = len(existing["commands"]) if existing else 0
-            self._store("history", _HISTORY_KEY, {"commands": []})
+            self._store("history", owner_id, {"commands": []}, user_id=owner_id)
             return n
 
     def list_intents(self) -> list[dict[str, Any]]:

@@ -542,6 +542,61 @@ Cosmic & Space Weather
      - Measured estimated Kp and solar wind from NOAA SWPC, or why no
        measurement exists
 
+Voice Commands
+---------------
+
+**Module:** ``src/fluctara/api/v1/voice.py`` **Prefix:** ``/api/v1/voice`` ·
+compatibility prefix ``/api/v3/voice`` (``src/fluctara/api/v1/voicecompat.py``)
+
+Commands are matched against a catalogue of regular expressions
+(``src/fluctara/voice/commands.py``). Matching runs nothing: no route starts a
+session, changes audio or reaches a device, so ``/api/v3/voice/execute`` answers
+``executed: false`` with ``reason: parsed_only_no_action_performed`` and the
+client performs the intent itself. ``confidence`` is 1.0 when a catalogue pattern
+matched and 0.0 when none did; the parser scores nothing in between.
+
+**Each account's history is its own.** A parsed command is recorded against the
+account that sent it, served only to that account, cleared only by it, and
+carried into its personal-data export and erasure by the owner column. Earlier
+versions kept one shared log: every signed-in account could read the command text
+of all others and delete it for everyone. The rows that log left behind are never
+read again; deleting them is an owner decision, because the text in them cannot
+be attributed to an account. Command text is limited to 1000 characters and a
+history keeps the most recent 500 commands per account.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 25 65
+
+   * - Method
+     - Path
+     - Description
+   * - POST
+     - ``/command``
+     - Parse one command and record it in the caller's history
+   * - POST
+     - ``/detect-wake``
+     - Whether the text starts with a wake word
+   * - GET
+     - ``/history``
+     - The caller's own most recent commands (``limit`` 1-200, default 50)
+   * - DELETE
+     - ``/history``
+     - Delete the caller's own history; returns how many commands went
+   * - GET
+     - ``/intents``
+     - Intent catalogue
+   * - GET
+     - ``/categories``
+     - Category catalogue
+   * - GET
+     - ``/suggest``
+     - Example commands (POST alias for the legacy dashboard)
+
+The ``/api/v3/voice`` compatibility routes (``/status``, ``/parse``,
+``/execute``, ``/suggestions``, ``/history``) use the same parser and the same
+per-account history; ``/status`` reports the caller's own history size.
+
 Additional Domains
 -------------------
 

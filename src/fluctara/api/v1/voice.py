@@ -7,12 +7,14 @@
 # Fluctara — Voice
 """REST endpoints for voice command processing.
 
-The command history is a single shared, process-wide log persisted through the
-ORM ``GenericStore`` behind a request-scoped :class:`VoiceCommandParser`, so it
-survives a restart; pattern matching, wake-word detection and the intent /
-category / suggestion catalogues are stateless and served from a module-level
-db-less parser (the POST ``/suggest`` alias calls the GET handler directly, so
-that handler must not carry a request-scoped dependency).
+Each account's command history is its own log, owned by that account and
+persisted through the ORM ``GenericStore`` behind a request-scoped
+:class:`VoiceCommandParser`, so it survives a restart and is served, cleared and
+exported only to the account that spoke it. Pattern matching, wake-word
+detection and the intent / category / suggestion catalogues are stateless and
+served from a module-level db-less parser (the POST ``/suggest`` alias calls the
+GET handler directly, so that handler must not carry a request-scoped
+dependency).
 """
 
 from __future__ import annotations
@@ -20,10 +22,11 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import get_db
 from fluctara.voice.commands import VoiceCommandParser
 
@@ -42,14 +45,24 @@ def _suite(db: Session = Depends(get_db)) -> VoiceCommandParser:
     return VoiceCommandParser(db=db)
 
 
+MAX_COMMAND_CHARACTERS = 1000
+"""Longest command text accepted, so a history entry stays bounded."""
+
+
 class CommandRequest(BaseModel):
-    text: str
+    """One spoken or typed command."""
+
+    text: str = Field(min_length=1, max_length=MAX_COMMAND_CHARACTERS)
 
 
 @router.post("/command")
-def process_command(req: CommandRequest, suite: VoiceCommandParser = Depends(_suite)) -> Any:
-    cmd = suite.process(req.text)
-    return asdict(cmd)
+def process_command(
+    req: CommandRequest,
+    user_id: str = Depends(get_current_user_id),
+    suite: VoiceCommandParser = Depends(_suite),
+) -> Any:
+    """Parse one command and record it in the caller's own history."""
+    return asdict(suite.process(req.text, user_id))
 
 
 @router.post("/detect-wake")
@@ -58,14 +71,22 @@ def detect_wake_word(req: CommandRequest) -> Any:
 
 
 @router.get("/history")
-def command_history(limit: int = 50, suite: VoiceCommandParser = Depends(_suite)) -> Any:
-    return {"history": suite.get_history(limit)}
+def command_history(
+    limit: int = Query(50, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+    suite: VoiceCommandParser = Depends(_suite),
+) -> Any:
+    """Return the caller's own most recent commands."""
+    return {"history": suite.get_history(user_id, limit)}
 
 
 @router.delete("/history")
-def clear_history(suite: VoiceCommandParser = Depends(_suite)) -> Any:
-    n = suite.clear_history()
-    return {"cleared": n}
+def clear_history(
+    user_id: str = Depends(get_current_user_id),
+    suite: VoiceCommandParser = Depends(_suite),
+) -> Any:
+    """Delete the caller's own command history."""
+    return {"cleared": suite.clear_history(user_id)}
 
 
 @router.get("/intents")
