@@ -5,189 +5,208 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Wearable Integration Suite
-"""Tests for the wearable hardware integration engine.
+"""Tests for the hardware v2 wearable provider surface.
 
-Covers the five provider catalogue, OAuth token masking with the
-short-token guard, connect/disconnect/status transitions, the
-connection-required guard on Oura readiness, WHOOP recovery (both the
-moderate and optimal recommendation branches) and Apple Watch
-complications, standalone session start with the default sampling rate,
-and a connect-plus-status timing budget.
-
-The engine masks tokens and derives deterministic demo metrics by md5
-seed; it has no numerical kernel, so it carries no Rust path.
+Covers the provider list and its agreement with the device catalogue, the refusal of
+every operation that would need a provider integration (connect, Oura readiness, WHOOP
+recovery, Apple Watch complications, standalone sessions), the validation that still
+runs before a refusal, and the honest reporting of connection and session records stored
+by earlier versions. The suite has no numerical kernel, so it carries no Rust path.
 """
 
 from __future__ import annotations
 
-import time
-from typing import Any
-
 import pytest
 
-from fluctara.hardwarev2.wearables import DeviceConnection, WearableIntegrationSuite
-from tests.unit._perf_budget import perf_budget
+from fluctara.devices.catalog import DEVICE_CATALOG, IntegrationStatus
+from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
+from fluctara.hardwarev2.wearables import (
+    _PROVIDERS,
+    COMPLICATION_TYPES,
+    WearableIntegrationSuite,
+)
 
 
-class TestWearableIntegrationSuite:
-    def setup_method(self) -> Any:
-        self.engine = WearableIntegrationSuite()
-
-    def test_list_providers(self) -> None:
-        providers = self.engine.list_providers()
-        assert len(providers) == 5
-        names = {p["provider_id"] for p in providers}
-        assert "oura" in names
-        assert "whoop" in names
-        assert "apple_watch" in names
-
-    def test_connect(self) -> None:
-        conn = self.engine.connect("oura", "u1", "abcd1234efgh5678")
-        assert isinstance(conn, DeviceConnection)
-        assert conn.provider == "oura"
-        assert conn.status == "connected"
-        assert "****" in conn.access_token_masked
-
-    def test_connect_short_token(self) -> None:
-        conn = self.engine.connect("oura", "u1", "short")
-        assert conn.access_token_masked == "****"
-
-    def test_connect_unknown_provider(self) -> None:
-        with pytest.raises(ValueError, match="Unknown provider"):
-            self.engine.connect("fitbit", "u1", "token")
-
-    def test_disconnect(self) -> None:
-        self.engine.connect("oura", "u1", "abcd1234efgh5678")
-        assert self.engine.disconnect("oura", "u1") is True
-
-    def test_disconnect_not_connected(self) -> None:
-        assert self.engine.disconnect("oura", "u1") is False
-
-    def test_get_status_connected(self) -> None:
-        self.engine.connect("oura", "u1", "abcd1234efgh5678")
-        status = self.engine.get_status("oura", "u1")
-        assert status["provider"] == "oura"
-        assert status["status"] == "connected"
-
-    def test_get_status_not_connected(self) -> None:
-        status = self.engine.get_status("oura", "u1")
-        assert status["status"] == "not_connected"
-
-    def test_get_oura_readiness(self) -> None:
-        self.engine.connect("oura", "u1", "abcd1234efgh5678")
-        result = self.engine.get_oura_readiness("u1")
-        assert "readiness_score" in result
-        assert 65 <= result["readiness_score"] <= 95
-
-    def test_get_oura_readiness_not_connected(self) -> None:
-        with pytest.raises(PermissionError):
-            self.engine.get_oura_readiness("u1")
-
-    def test_get_whoop_recovery(self) -> None:
-        self.engine.connect("whoop", "u1", "abcd1234efgh5678")
-        result = self.engine.get_whoop_recovery("u1")
-        assert "recovery_score_pct" in result
-        assert result["recommendation"] in ("moderate", "optimal")
-
-    def test_get_whoop_recovery_not_connected(self) -> None:
-        with pytest.raises(PermissionError):
-            self.engine.get_whoop_recovery("u1")
-
-    def test_configure_complication(self) -> None:
-        self.engine.connect("apple_watch", "u1", "abcd1234efgh5678")
-        result = self.engine.configure_complication("u1", "hrv_gauge", "oura")
-        assert result["complication_type"] == "hrv_gauge"
-
-    def test_configure_complication_all_types(self) -> None:
-        self.engine.connect("apple_watch", "u1", "abcd1234efgh5678")
-        for ct in ["hrv_gauge", "readiness_ring", "strain_bar", "recovery_score", "sleep_quality"]:
-            result = self.engine.configure_complication("u1", ct, "oura")
-            assert result["complication_type"] == ct
-
-    def test_configure_complication_invalid_type(self) -> None:
-        self.engine.connect("apple_watch", "u1", "abcd1234efgh5678")
-        with pytest.raises(ValueError, match="complication_type"):
-            self.engine.configure_complication("u1", "invalid_type", "oura")
-
-    def test_configure_complication_not_connected(self) -> None:
-        with pytest.raises(PermissionError):
-            self.engine.configure_complication("u1", "hrv_gauge", "oura")
-
-    def test_start_standalone_session(self) -> None:
-        session = self.engine.start_standalone_session("u1", "apple_watch", {"sampling_hz": 10})
-        assert session["status"] == "active"
-        assert session["sampling_hz"] == 10
-
-    def test_start_standalone_session_default_hz(self) -> None:
-        session = self.engine.start_standalone_session("u1", "oura", {})
-        assert session["sampling_hz"] == 4
-
-    def test_get_session(self) -> None:
-        session = self.engine.start_standalone_session("u1", "oura", {})
-        fetched = self.engine.get_session(session["session_id"])
-        assert fetched is not None
-
-    def test_get_session_nonexistent(self) -> None:
-        assert self.engine.get_session("no-id") is None
-
-    def test_require_connection_disconnected(self) -> None:
-        self.engine.connect("oura", "u1", "abcd1234efgh5678")
-        self.engine.disconnect("oura", "u1")
-        with pytest.raises(PermissionError):
-            self.engine.get_oura_readiness("u1")
+def _legacy_connection(
+    suite: WearableIntegrationSuite, provider: str, user_id: str, status: str = "connected"
+) -> None:
+    """Store a connection row shaped like the ones earlier versions wrote."""
+    suite._store(
+        "connection",
+        f"{user_id}:{provider}",
+        {
+            "connection_id": "0123456789abcdef",
+            "provider": provider,
+            "user_id": user_id,
+            "access_token_masked": "abcd****5678",
+            "connected_at": "2026-04-01T10:00:00+00:00",
+            "status": status,
+        },
+        user_id=user_id,
+    )
 
 
-class TestHardwareV2SessionOwnership:
-    """The by-id session read scopes to its owner when a caller is supplied."""
-
-    def setup_method(self) -> Any:
-        self.engine = WearableIntegrationSuite()
-        self.session = self.engine.start_standalone_session("alice", "oura", {})
-        self.sid = self.session["session_id"]
-
-    def test_owner_reads_own_session(self) -> None:
-        assert self.engine.get_session(self.sid, user_id="alice") == self.session
-
-    def test_foreign_user_gets_nothing(self) -> None:
-        assert self.engine.get_session(self.sid, user_id="bob") is None
-
-    def test_unscoped_read_still_returns_session(self) -> None:
-        # user_id=None is the internal/unscoped path — behaviour unchanged.
-        assert self.engine.get_session(self.sid) == self.session
-
-    def test_missing_id_with_owner_is_none(self) -> None:
-        assert self.engine.get_session("no-such-id", user_id="alice") is None
+def _legacy_session(suite: WearableIntegrationSuite, session_id: str, user_id: str) -> None:
+    """Store a session row shaped like the ones earlier versions wrote."""
+    suite._store(
+        "session",
+        session_id,
+        {
+            "session_id": session_id,
+            "user_id": user_id,
+            "device_type": "polar_h10",
+            "config": {},
+            "started_at": "2026-04-01T10:00:00+00:00",
+            "status": "active",
+            "sampling_hz": 4,
+        },
+        user_id=user_id,
+    )
 
 
-class TestHardwareV2Workflow:
-    """Connection state transitions and both WHOOP recommendation branches."""
+class TestProviderList:
+    """The provider list states the catalogue's integration status, not invented accuracy."""
 
-    def test_connect_status_disconnect_status(self) -> None:
-        engine = WearableIntegrationSuite()
-        engine.connect("polar", "u9", "abcd1234efgh5678")
-        assert engine.get_status("polar", "u9")["status"] == "connected"
-        engine.disconnect("polar", "u9")
-        assert engine.get_status("polar", "u9")["status"] == "disconnected"
+    def test_lists_five_providers_without_accuracy_or_capability_claims(self) -> None:
+        """Every provider is listed with integration and requirement only."""
+        providers = WearableIntegrationSuite().list_providers()
+        assert {p["provider_id"] for p in providers} == {
+            "oura",
+            "whoop",
+            "apple_watch",
+            "garmin",
+            "polar",
+        }
+        for provider in providers:
+            assert set(provider) == {
+                "provider_id",
+                "name",
+                "features",
+                "auth_method",
+                "integration",
+                "requirement",
+            }
+            assert provider["integration"] == IntegrationStatus.NOT_INTEGRATED.value
 
-    def test_whoop_recovery_covers_both_recommendations(self) -> None:
-        engine = WearableIntegrationSuite()
-        recommendations = set()
-        for i in range(50):
-            uid = f"user-{i}"
-            engine.connect("whoop", uid, "abcd1234efgh5678")
-            recommendations.add(engine.get_whoop_recovery(uid)["recommendation"])
-        assert recommendations == {"moderate", "optimal"}
+    def test_every_provider_resolves_to_its_catalogue_path(self) -> None:
+        """Each provider's status and requirement are the catalogue path's own."""
+        for provider in _PROVIDERS.values():
+            path = provider.path()
+            assert path in DEVICE_CATALOG[provider.device_type].paths
+            assert path.transport is provider.transport
+            record = provider.to_dict()
+            assert record["integration"] == path.status.value
+            assert record["requirement"] == path.requirement
 
 
-class TestHardwareV2Performance:
-    """Connect and status checks sit on the device-pairing path; keep them cheap."""
+class TestRefusals:
+    """Operations that would need a provider integration are refused."""
 
-    def test_connect_and_status_budget(self) -> None:
-        engine = WearableIntegrationSuite()
-        start = time.perf_counter()
-        for i in range(10_000):
-            uid = f"u{i}"
-            engine.connect("oura", uid, "abcd1234efgh5678")
-            engine.get_status("oura", uid)
-        elapsed = time.perf_counter() - start
-        assert elapsed < perf_budget(3.0), f"connect+status too slow: {elapsed:.3f}s for 10k pairs"
+    def setup_method(self) -> None:
+        """Start each test from an empty in-memory suite."""
+        self.suite = WearableIntegrationSuite()
+
+    def test_connect_is_refused_and_stores_nothing(self) -> None:
+        """A client token neither connects nor reaches the store."""
+        with pytest.raises(ProviderIntegrationUnavailable) as refused:
+            self.suite.connect("oura", "u1", "SECRET-RAW-TOKEN-VALUE", "REFRESH-VALUE")
+        payload = refused.value.payload()
+        assert payload["provider"] == "oura"
+        assert payload["requirement"] == _PROVIDERS["oura"].path().requirement
+        assert "SECRET" not in str(payload)
+        assert "REFRESH" not in str(payload)
+        assert self.suite.get_status("oura", "u1")["status"] == "not_connected"
+
+    def test_connect_unknown_provider_is_value_error(self) -> None:
+        """An unknown provider is named before any refusal."""
+        with pytest.raises(ValueError, match="Unknown provider: fitbit"):
+            self.suite.connect("fitbit", "u1", "token")
+
+    @pytest.mark.parametrize(
+        ("method", "provider"),
+        [("get_oura_readiness", "oura"), ("get_whoop_recovery", "whoop")],
+    )
+    def test_provider_readings_are_refused_even_with_a_stored_connection(
+        self, method: str, provider: str
+    ) -> None:
+        """A stored connection does not turn into provider readings."""
+        _legacy_connection(self.suite, provider, "u1")
+        with pytest.raises(ProviderIntegrationUnavailable) as refused:
+            getattr(self.suite, method)("u1")
+        assert refused.value.provider == provider
+
+    def test_complication_type_is_validated_before_the_refusal(self) -> None:
+        """An unknown complication type is a ValueError listing the valid ones."""
+        with pytest.raises(ValueError, match="complication_type must be one of"):
+            self.suite.configure_complication("u1", "weather", "oura")
+
+    @pytest.mark.parametrize("complication_type", sorted(COMPLICATION_TYPES))
+    def test_valid_complication_is_refused(self, complication_type: str) -> None:
+        """Every valid complication type is refused; no watchOS app exists."""
+        with pytest.raises(ProviderIntegrationUnavailable) as refused:
+            self.suite.configure_complication("u1", complication_type, "oura")
+        assert refused.value.provider == "apple_watch"
+        assert "watchOS" in refused.value.requirement
+
+    def test_standalone_session_is_refused_and_stores_nothing(self) -> None:
+        """A standalone session is refused without echoing the client's device type."""
+        with pytest.raises(ProviderIntegrationUnavailable) as refused:
+            self.suite.start_standalone_session("u1", "<device-from-client>", {"sampling_hz": 10})
+        assert refused.value.provider == "standalone_recorder"
+        assert "<device-from-client>" not in str(refused.value.payload())
+
+
+class TestStoredRecords:
+    """Records written by earlier versions stay readable without being presented as live."""
+
+    def setup_method(self) -> None:
+        """Start each test from an empty in-memory suite."""
+        self.suite = WearableIntegrationSuite()
+
+    def test_status_without_a_connection(self) -> None:
+        """No stored row reports not_connected with the provider's integration."""
+        assert self.suite.get_status("garmin", "u1") == {
+            "provider": "garmin",
+            "user_id": "u1",
+            "status": "not_connected",
+            "integration": "not_integrated",
+            "requirement": _PROVIDERS["garmin"].path().requirement,
+        }
+
+    def test_status_of_unknown_provider_is_value_error(self) -> None:
+        """An unknown provider has no status."""
+        with pytest.raises(ValueError, match="Unknown provider: bogus"):
+            self.suite.get_status("bogus", "u1")
+
+    def test_stored_connected_row_is_reported_unverified(self) -> None:
+        """A row stored as connected is reported as unverified."""
+        _legacy_connection(self.suite, "oura", "u1")
+        status = self.suite.get_status("oura", "u1")
+        assert status["status"] == "unverified"
+        assert status["connection_id"] == "0123456789abcdef"
+        assert status["integration"] == "not_integrated"
+
+    def test_disconnect_marks_the_stored_row(self) -> None:
+        """Disconnect flips a stored row and reports a missing one."""
+        _legacy_connection(self.suite, "polar", "u9")
+        assert self.suite.disconnect("polar", "u9") is True
+        assert self.suite.get_status("polar", "u9")["status"] == "disconnected"
+        assert self.suite.disconnect("whoop", "u9") is False
+
+    def test_stored_session_is_reported_not_recording(self) -> None:
+        """A session stored as active is reported as not recording."""
+        _legacy_session(self.suite, "sess-1", "alice")
+        session = self.suite.get_session("sess-1")
+        assert session is not None
+        assert session["status"] == "not_recording"
+        assert session["recording"] is False
+        assert session["device_type"] == "polar_h10"
+
+    def test_session_read_is_owner_scoped(self) -> None:
+        """A foreign owner gets the same None as a missing id."""
+        _legacy_session(self.suite, "sess-1", "alice")
+        owned = self.suite.get_session("sess-1", user_id="alice")
+        assert owned is not None and owned["session_id"] == "sess-1"
+        assert self.suite.get_session("sess-1", user_id="bob") is None
+        assert self.suite.get_session("no-such-id", user_id="alice") is None
+        assert self.suite.get_session("no-such-id") is None

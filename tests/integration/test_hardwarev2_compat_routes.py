@@ -7,11 +7,9 @@
 # Fluctara — Hardware-v2 Compat Routes Tests
 """End-to-end contract tests for the ``/api/v3/hardware-v2`` standalone-compat routes.
 
-Real requests against ``create_app()`` and the live ORM-backed
-``WearableIntegrationSuite`` — no mocks; every status code and body field is
-pinned deterministically on an isolated per-test database. The v3 surface
-shares one store with ``/api/v1/hardwarev2``, so a wearable paired here is the
-same connection the v1 routes serve (pinned in
+Real requests against ``create_app()`` and the ORM-backed ``WearableIntegrationSuite`` —
+no mocks; every status code and body field is pinned on an isolated per-test database.
+The v3 surface shares one store with ``/api/v1/hardwarev2`` (pinned in
 ``test_hardwarev2_persistence.py``).
 """
 
@@ -28,6 +26,7 @@ from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
+from fluctara.hardwarev2.wearables import WearableIntegrationSuite
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -42,6 +41,7 @@ _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit
 
 
 def _override_get_db() -> Iterator[Any]:
+    """Yield a session on the isolated test database."""
     db = _TestSession()
     try:
         yield db
@@ -55,6 +55,7 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Return a client authenticated as ``test_user``."""
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
@@ -68,101 +69,124 @@ def _fresh_db() -> Iterator[None]:
     yield
 
 
-def _connect(client: TestClient, provider: str, token: str = "abcd1234efgh5678") -> None:
-    r = client.post(f"{_BASE}/connect", json={"provider": provider, "access_token": token})
-    assert r.status_code == 200, r.text
+def _legacy_connection(provider: str, user_id: str = "test_user") -> None:
+    """Store a connection row shaped like the ones earlier versions wrote."""
+    with _TestSession() as db:
+        WearableIntegrationSuite(db=db)._store(
+            "connection",
+            f"{user_id}:{provider}",
+            {
+                "connection_id": "0123456789abcdef",
+                "provider": provider,
+                "user_id": user_id,
+                "access_token_masked": "abcd****5678",
+                "connected_at": "2026-04-01T10:00:00+00:00",
+                "status": "connected",
+            },
+            user_id=user_id,
+        )
 
 
 class TestCatalogue:
+    """Root status and provider list state that nothing is integrated."""
+
     def test_root_status(self, client: TestClient) -> None:
+        """The service reports itself unavailable and not integrated."""
         r = client.get(f"{_BASE}/status")
         assert r.status_code == 200
         body = r.json()
         assert body["service"] == "Hardware Integration v2"
-        assert body["available"] is True
+        assert body["available"] is False
+        assert body["integration"] == "not_integrated"
         assert len(body["providers"]) == 5
 
     def test_providers(self, client: TestClient) -> None:
+        """Every provider carries the catalogue's integration status."""
         r = client.get(f"{_BASE}/providers")
         assert r.status_code == 200
-        ids = {p["provider_id"] for p in r.json()["providers"]}
-        assert ids == {"oura", "whoop", "apple_watch", "garmin", "polar"}
+        providers = r.json()["providers"]
+        assert {p["provider_id"] for p in providers} == {
+            "oura",
+            "whoop",
+            "apple_watch",
+            "garmin",
+            "polar",
+        }
+        assert all(p["integration"] == "not_integrated" for p in providers)
 
 
 class TestConnectionLifecycle:
-    def test_connect_binds_token_owner_and_masks(self, client: TestClient) -> None:
+    """Connections are refused; stored rows are reported and can be disconnected."""
+
+    def test_connect_is_refused_without_echoing_the_token(self, client: TestClient) -> None:
+        """A token is refused and never appears in the answer."""
         r = client.post(
             f"{_BASE}/connect",
             json={
                 "provider": "oura",
                 "user_id": "somebody-else",
-                "access_token": "abcd1234efgh5678",
+                "access_token": "SECRET-RAW-TOKEN-VALUE",
             },
         )
-        assert r.status_code == 200
-        body = r.json()
-        # The body's user_id is ignored; the connection binds the token owner.
-        assert body["user_id"] == "test_user"
-        assert body["provider"] == "oura"
-        assert body["access_token_masked"] == "abcd****5678"
-        assert body["status"] == "connected"
+        assert r.status_code == 501
+        assert r.json()["provider"] == "oura"
+        assert "SECRET" not in r.text
+        assert "somebody-else" not in r.text
 
     def test_connect_unknown_provider_is_404(self, client: TestClient) -> None:
+        """An unknown provider is 404 before the refusal."""
         r = client.post(f"{_BASE}/connect", json={"provider": "BOGUS", "access_token": "tok"})
         assert r.status_code == 404
         assert r.json() == {"detail": "Unknown provider: BOGUS"}
 
     def test_disconnect_without_connection_is_404(self, client: TestClient) -> None:
+        """Disconnecting nothing stored is 404."""
         r = client.delete(f"{_BASE}/disconnect/oura")
         assert r.status_code == 404
         assert r.json() == {"detail": "Connection not found"}
 
     def test_disconnect_flips_the_stored_status(self, client: TestClient) -> None:
-        _connect(client, "whoop")
+        """Disconnect marks a stored row disconnected."""
+        _legacy_connection("whoop")
         r = client.delete(f"{_BASE}/disconnect/whoop")
         assert r.status_code == 200
         assert r.json() == {"disconnected": True, "provider": "whoop"}
         assert client.get(f"{_BASE}/status/whoop").json()["status"] == "disconnected"
 
-    def test_provider_status_reflects_connection_state(self, client: TestClient) -> None:
+    def test_provider_status_reflects_stored_state(self, client: TestClient) -> None:
+        """Status is not_connected without a row and unverified for a stored one."""
         before = client.get(f"{_BASE}/status/oura")
         assert before.status_code == 200
-        assert before.json() == {
-            "provider": "oura",
-            "user_id": "test_user",
-            "status": "not_connected",
-        }
-        _connect(client, "oura")
-        assert client.get(f"{_BASE}/status/oura").json()["status"] == "connected"
+        assert before.json()["status"] == "not_connected"
+        assert before.json()["user_id"] == "test_user"
+        _legacy_connection("oura")
+        assert client.get(f"{_BASE}/status/oura").json()["status"] == "unverified"
+
+    def test_provider_status_of_unknown_provider_is_404(self, client: TestClient) -> None:
+        """An unknown provider has no status."""
+        assert client.get(f"{_BASE}/status/bogus").status_code == 404
 
 
-class TestConnectionGatedReads:
-    def test_oura_readiness_requires_a_live_connection(self, client: TestClient) -> None:
-        assert client.get(f"{_BASE}/oura/readiness").status_code == 403
-        _connect(client, "oura")
-        r = client.get(f"{_BASE}/oura/readiness")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["user_id"] == "test_user"
-        assert 65 <= body["readiness_score"] <= 94
+class TestProviderReadings:
+    """Provider readings are refused even for a stored connection."""
 
-    def test_whoop_recovery_requires_a_live_connection(self, client: TestClient) -> None:
-        assert client.get(f"{_BASE}/whoop/recovery").status_code == 403
-        _connect(client, "whoop")
-        r = client.get(f"{_BASE}/whoop/recovery")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["user_id"] == "test_user"
-        assert body["recommendation"] in ("moderate", "optimal")
+    @pytest.mark.parametrize(
+        ("path", "provider"), [("oura/readiness", "oura"), ("whoop/recovery", "whoop")]
+    )
+    def test_reading_is_refused(self, client: TestClient, path: str, provider: str) -> None:
+        """The reading answers 501 with and without a stored row."""
+        assert client.get(f"{_BASE}/{path}").status_code == 501
+        _legacy_connection(provider)
+        r = client.get(f"{_BASE}/{path}")
+        assert r.status_code == 501
+        assert r.json()["provider"] == provider
 
 
 class TestAppleWatchComplication:
-    def test_requires_apple_watch_connection(self, client: TestClient) -> None:
-        r = client.post(f"{_BASE}/apple-watch/complication", json={})
-        assert r.status_code == 403
+    """Complications are validated and then refused."""
 
     def test_invalid_complication_type_is_400(self, client: TestClient) -> None:
-        _connect(client, "apple_watch")
+        """An unknown complication type is 400."""
         r = client.post(
             f"{_BASE}/apple-watch/complication",
             json={"complication_type": "totally_invalid_type", "data_source": "oura"},
@@ -170,34 +194,30 @@ class TestAppleWatchComplication:
         assert r.status_code == 400
         assert "complication_type" in r.json()["detail"]
 
-    def test_valid_configuration_returns_static_slots(self, client: TestClient) -> None:
-        _connect(client, "apple_watch")
+    def test_valid_complication_is_refused(self, client: TestClient) -> None:
+        """A valid complication answers 501."""
         r = client.post(
             f"{_BASE}/apple-watch/complication",
             json={"complication_type": "hrv_gauge", "data_source": "oura"},
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["complication_type"] == "hrv_gauge"
-        assert body["watch_face_slot"] == "corner"
-        assert body["refresh_rate_minutes"] == 15
+        assert r.status_code == 501
+        assert r.json()["provider"] == "apple_watch"
 
 
 class TestStandaloneSession:
-    def test_start_then_fetch_round_trip(self, client: TestClient) -> None:
+    """Standalone sessions are refused."""
+
+    def test_start_is_refused(self, client: TestClient) -> None:
+        """Starting a session answers 501."""
         r = client.post(
             f"{_BASE}/standalone-session",
             json={"device_type": "polar_h10", "config": {"sampling_hz": 10}},
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["user_id"] == "test_user"
-        assert body["sampling_hz"] == 10
-        fetched = client.get(f"{_BASE}/standalone-session/{body['session_id']}")
-        assert fetched.status_code == 200
-        assert fetched.json() == body
+        assert r.status_code == 501
+        assert r.json()["provider"] == "standalone_recorder"
 
     def test_unknown_session_is_404(self, client: TestClient) -> None:
+        """A missing session is 404."""
         r = client.get(f"{_BASE}/standalone-session/nonexistent")
         assert r.status_code == 404
         assert r.json() == {"detail": "Session not found"}

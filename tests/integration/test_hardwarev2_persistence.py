@@ -5,20 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Wearable Connection Persistence Round-Trip Tests
-"""Restart-survival round-trip for the ORM-backed hardware-v2 wearable store.
+"""Stored hardware-v2 records across restarts and across the v1 and v3 surfaces.
 
-The point of Tier 4.1 wiring: wearable connections and standalone sessions
-written through the HTTP routes must land in the ORM ``GenericStore`` (engine
-``"hardwarev2"``) and be served back by a *different*
-``WearableIntegrationSuite`` on a *different* session bound to the same
-database — the situation after a process restart. The former module-global
-in-memory suites lost every pairing on restart, and the v1 and v3 routers each
-held their *own* singleton, so a wearable connected through one surface was
-invisible to the other; one shared store closes both gaps.
-
-A connection is one row keyed ``user:provider`` with the owner on the
-``user_id`` column and only the *masked* OAuth token in the payload; a session
-is one owner-scoped row per id.
+Earlier versions wrote one ``GenericStore`` row per ``user:provider`` connection (from any
+client token, keeping only its mask) and one owner-scoped row per standalone session.
+Nothing writes such rows any more, but existing ones must stay readable by their owner
+after a restart, be served identically by ``/api/v1/hardwarev2`` and
+``/api/v3/hardware-v2``, and be disconnectable, without ever being presented as a live
+connection or recording. Refused requests must leave the store untouched.
 """
 
 from __future__ import annotations
@@ -50,6 +44,7 @@ _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit
 
 
 def _override_get_db() -> Iterator[Any]:
+    """Yield a session on the isolated test database."""
     db = _TestSession()
     try:
         yield db
@@ -63,73 +58,121 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 @pytest.fixture(autouse=True)
 def _fresh_db() -> Iterator[None]:
+    """Each test starts from an empty store."""
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
 
 
 def _as(uid: str) -> TestClient:
+    """Return a client authenticated as ``uid``."""
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
     return c
 
 
-class TestRestartSurvival:
-    def test_connection_survives_a_restart(self) -> None:
-        alice = _as("alice-hw")
-        created = alice.post(
-            f"{_V1}/providers/oura/connect", json={"access_token": "abcd1234efgh5678"}
-        ).json()
+def _legacy_connection(provider: str, user_id: str) -> None:
+    """Store a connection row shaped like the ones earlier versions wrote."""
+    with _TestSession() as db:
+        WearableIntegrationSuite(db=db)._store(
+            "connection",
+            f"{user_id}:{provider}",
+            {
+                "connection_id": "0123456789abcdef",
+                "provider": provider,
+                "user_id": user_id,
+                "access_token_masked": "abcd****5678",
+                "connected_at": "2026-04-01T10:00:00+00:00",
+                "status": "connected",
+            },
+            user_id=user_id,
+        )
 
-        # "Restart": a brand-new suite on a brand-new session, same database.
+
+def _legacy_session(session_id: str, user_id: str) -> None:
+    """Store a session row shaped like the ones earlier versions wrote."""
+    with _TestSession() as db:
+        WearableIntegrationSuite(db=db)._store(
+            "session",
+            session_id,
+            {
+                "session_id": session_id,
+                "user_id": user_id,
+                "device_type": "polar_h10",
+                "config": {},
+                "started_at": "2026-04-01T10:00:00+00:00",
+                "status": "active",
+                "sampling_hz": 4,
+            },
+            user_id=user_id,
+        )
+
+
+def _hardwarev2_rows() -> int:
+    """Count every hardware-v2 row in the store."""
+    with _TestSession() as db:
+        return db.query(GenericStore).filter(GenericStore.engine == "hardwarev2").count()
+
+
+class TestRestartSurvival:
+    """Stored rows are read back by a new suite on a new session."""
+
+    def test_stored_connection_survives_a_restart_as_unverified(self) -> None:
+        """A stored connection is found after a restart and reported as unverified."""
+        _legacy_connection("oura", "alice-hw")
         with _TestSession() as fresh_db:
             status = WearableIntegrationSuite(db=fresh_db).get_status("oura", "alice-hw")
-        assert status["status"] == "connected"
-        assert status["connection_id"] == created["connection_id"]
+        assert status["status"] == "unverified"
+        assert status["connection_id"] == "0123456789abcdef"
         assert status["access_token_masked"] == "abcd****5678"
 
     def test_disconnect_survives_a_restart(self) -> None:
-        alice = _as("alice-hw")
-        alice.post(f"{_V1}/providers/whoop/connect", json={"access_token": "abcd1234efgh5678"})
-        alice.post(f"{_V1}/providers/whoop/disconnect")
-
+        """A disconnect through the route is seen by a new suite."""
+        _legacy_connection("whoop", "alice-hw")
+        _as("alice-hw").post(f"{_V1}/providers/whoop/disconnect")
         with _TestSession() as fresh_db:
             revived = WearableIntegrationSuite(db=fresh_db)
             assert revived.get_status("whoop", "alice-hw")["status"] == "disconnected"
-            # A dead pairing no longer authorises the gated read.
-            with pytest.raises(PermissionError):
-                revived.get_whoop_recovery("alice-hw")
 
-    def test_connection_gates_read_from_the_store_after_a_restart(self) -> None:
-        _as("alice-hw").post(
-            f"{_V1}/providers/oura/connect", json={"access_token": "abcd1234efgh5678"}
-        )
-        with _TestSession() as fresh_db:
-            readiness = WearableIntegrationSuite(db=fresh_db).get_oura_readiness("alice-hw")
-        assert readiness["user_id"] == "alice-hw"
-
-    def test_session_survives_a_restart_owner_scoped(self) -> None:
-        alice = _as("alice-hw")
-        sid = alice.post(f"{_V1}/standalone-session", json={"device_type": "polar_h10"}).json()[
-            "session_id"
-        ]
-
+    def test_stored_session_survives_a_restart_owner_scoped(self) -> None:
+        """A stored session is read by its owner only after a restart."""
+        _legacy_session("sess-alice", "alice-hw")
         with _TestSession() as fresh_db:
             revived = WearableIntegrationSuite(db=fresh_db)
-            owned = revived.get_session(sid, user_id="alice-hw")
-            assert owned is not None and owned["session_id"] == sid
+            owned = revived.get_session("sess-alice", user_id="alice-hw")
+            assert owned is not None and owned["status"] == "not_recording"
             # A foreign owner folds into the same None a missing id returns.
-            assert revived.get_session(sid, user_id="bob-hw") is None
+            assert revived.get_session("sess-alice", user_id="bob-hw") is None
 
 
-class TestStoreShape:
-    def test_reconnect_upserts_one_row_per_user_and_provider(self) -> None:
+class TestRefusalsWriteNothing:
+    """Refused requests leave the store unchanged."""
+
+    def test_refused_connects_and_sessions_store_no_rows(self) -> None:
+        """Connect on both surfaces and a standalone session add no row and keep no token."""
         alice = _as("alice-hw")
-        alice.post(f"{_V1}/providers/oura/connect", json={"access_token": "first000token00"})
-        second = alice.post(
-            f"{_V1}/providers/oura/connect", json={"access_token": "abcd1234efgh5678"}
-        ).json()
+        assert (
+            alice.post(
+                f"{_V1}/providers/oura/connect", json={"access_token": "SECRET-RAW-TOKEN-VALUE"}
+            ).status_code
+            == 501
+        )
+        assert (
+            alice.post(
+                f"{_V3}/connect",
+                json={"provider": "whoop", "access_token": "SECRET-RAW-TOKEN-VALUE"},
+            ).status_code
+            == 501
+        )
+        assert alice.post(f"{_V1}/standalone-session", json={"device_type": "x"}).status_code == 501
+        assert _hardwarev2_rows() == 0
 
+    def test_refused_connect_leaves_a_stored_row_unchanged(self) -> None:
+        """A refused reconnect does not replace or duplicate the stored row."""
+        _legacy_connection("oura", "alice-hw")
+        _as("alice-hw").post(
+            f"{_V1}/providers/oura/connect", json={"access_token": "SECRET-RAW-TOKEN-VALUE"}
+        )
         with _TestSession() as db:
             rows = (
                 db.query(GenericStore)
@@ -142,55 +185,28 @@ class TestStoreShape:
         assert len(rows) == 1
         assert rows[0].entity_id == "alice-hw:oura"
         assert rows[0].user_id == "alice-hw"
-        # The re-pairing replaced the record, not duplicated it.
-        assert second["access_token_masked"] == "abcd****5678"
-
-    def test_raw_token_never_reaches_the_store(self) -> None:
-        _as("alice-hw").post(
-            f"{_V1}/providers/oura/connect", json={"access_token": "SECRET-RAW-TOKEN-VALUE"}
-        )
-        with _TestSession() as db:
-            row = db.query(GenericStore).filter(GenericStore.engine == "hardwarev2").one()
-        assert "SECRET-RAW-TOKEN-VALUE" not in row.data_json
-        assert "SECR****ALUE" in row.data_json
-
-    def test_session_row_pins_its_owner_column(self) -> None:
-        sid = (
-            _as("alice-hw")
-            .post(f"{_V1}/standalone-session", json={"device_type": "x"})
-            .json()["session_id"]
-        )
-        with _TestSession() as db:
-            row = (
-                db.query(GenericStore)
-                .filter(
-                    GenericStore.engine == "hardwarev2",
-                    GenericStore.entity_type == "session",
-                    GenericStore.entity_id == sid,
-                )
-                .one()
-            )
-        assert row.user_id == "alice-hw"
+        assert "SECRET-RAW-TOKEN-VALUE" not in rows[0].data_json
+        assert "abcd****5678" in rows[0].data_json
 
 
 class TestUnifiedSurfaces:
-    """v1 and v3 previously held separate in-memory singletons; now one store."""
+    """v1 and v3 read and write the same store."""
 
-    def test_v3_pairing_is_visible_on_v1(self) -> None:
+    def test_stored_connection_is_reported_on_both_surfaces(self) -> None:
+        """Both surfaces report the stored connection as unverified."""
+        _legacy_connection("oura", "alice-hw")
         alice = _as("alice-hw")
-        alice.post(f"{_V3}/connect", json={"provider": "oura", "access_token": "abcd1234efgh5678"})
-        assert alice.get(f"{_V1}/status/oura").json()["status"] == "connected"
-        assert alice.get(f"{_V1}/oura/readiness").status_code == 200
+        assert alice.get(f"{_V1}/status/oura").json()["status"] == "unverified"
+        assert alice.get(f"{_V3}/status/oura").json()["status"] == "unverified"
 
-    def test_v1_session_is_served_by_v3(self) -> None:
-        alice = _as("alice-hw")
-        sid = alice.post(f"{_V1}/standalone-session", json={"device_type": "polar_h10"}).json()[
-            "session_id"
-        ]
-        assert alice.get(f"{_V3}/standalone-session/{sid}").status_code == 200
+    def test_v1_stored_session_is_served_by_v3(self) -> None:
+        """A stored session is served by the v3 route."""
+        _legacy_session("sess-alice", "alice-hw")
+        assert _as("alice-hw").get(f"{_V3}/standalone-session/sess-alice").status_code == 200
 
-    def test_v1_disconnect_gates_v3_reads(self) -> None:
+    def test_v3_disconnect_is_seen_by_v1(self) -> None:
+        """A v3 disconnect is reported by the v1 status route."""
+        _legacy_connection("whoop", "alice-hw")
         alice = _as("alice-hw")
-        alice.post(f"{_V3}/connect", json={"provider": "whoop", "access_token": "abcd1234efgh5678"})
-        alice.post(f"{_V1}/providers/whoop/disconnect")
-        assert alice.get(f"{_V3}/whoop/recovery").status_code == 403
+        assert alice.delete(f"{_V3}/disconnect/whoop").status_code == 200
+        assert alice.get(f"{_V1}/status/whoop").json()["status"] == "disconnected"

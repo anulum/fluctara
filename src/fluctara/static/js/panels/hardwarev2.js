@@ -1,98 +1,64 @@
+/**
+ * Wearables v2 panel: lists the hardware v2 providers with the integration status and
+ * requirement the server reports, and lets the signed-in account mark a connection stored
+ * by an earlier version as disconnected. No provider integration exists, so the panel
+ * offers no token entry and no provider readings.
+ */
 window.hardwarev2Panel = {
+    /** Load the provider list when the panel opens. */
     async activate() { await this.loadProviders(); },
+
+    /** Nothing to release when the panel closes. */
     deactivate() {},
 
+    /** Escape a value for interpolation into HTML. */
+    _escape(value) {
+        const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        return String(value ?? '').replace(/[&<>"']/g, ch => entities[ch]);
+    },
+
+    /** Render one provider card with its integration and any stored connection. */
+    _providerCard(provider, status) {
+        const esc = value => this._escape(value);
+        const stored = status && status.status !== 'not_connected' ? status.status : null;
+        const storedLine = stored
+            ? `<div class="text-sm" style="margin-top:2px">Stored connection: <span class="mono">${esc(stored)}</span></div>`
+            : '';
+        const disconnect = stored && stored !== 'disconnected'
+            ? `<div style="margin-top:8px"><button class="btn btn-sm btn-danger" onclick="hardwarev2Panel.disconnectDevice('${esc(provider.provider_id)}')">Disconnect</button></div>`
+            : '';
+        return `<div class="card">
+                <div class="flex-between">
+                    <h4>${esc(provider.name || provider.provider_id)}</h4>
+                    <span class="badge">${esc(provider.integration)}</span>
+                </div>
+                <div class="text-sm" style="margin-top:4px">${(provider.features || []).map(esc).join(' &middot; ')}</div>
+                <div class="text-sm text-muted" style="margin-top:2px">${esc(provider.requirement)}</div>
+                ${storedLine}
+                ${disconnect}
+            </div>`;
+    },
+
+    /** Load providers and the caller's stored connection for each. */
     async loadProviders() {
         try {
             const d = await api.get('/api/v1/hardwarev2/providers');
-            const el = document.getElementById('hw-providers');
-            el.innerHTML = (d.providers || []).map(p => `<div class="card">
-                <div class="flex-between">
-                    <h4>${p.name || p.provider_id}</h4>
-                    <span class="badge">${p.auth_method}</span>
-                </div>
-                <div class="text-sm" style="margin-top:4px">${(p.features || []).join(' &middot; ')}</div>
-                <div class="text-sm text-muted" style="margin-top:2px">Accuracy: <span class="mono">${p.accuracy}</span></div>
-                <div style="margin-top:8px">
-                    <button class="btn btn-sm btn-primary" onclick="hardwarev2Panel.connectDevice('${p.provider_id}')">Connect</button>
-                </div>
-            </div>`).join('');
+            const providers = d.providers || [];
+            const statuses = await Promise.all(providers.map(p =>
+                api.get(`/api/v1/hardwarev2/status/${encodeURIComponent(p.provider_id)}`).catch(() => null)
+            ));
+            document.getElementById('hw-providers').innerHTML =
+                providers.map((p, i) => this._providerCard(p, statuses[i])).join('')
+                || '<p class="text-muted">No providers listed</p>';
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    async connectDevice(provider) {
-        const token = document.getElementById('hw-token').value.trim();
-        if (!token) { toast('Access token required', 'warn'); return; }
-        try {
-            await api.post(`/api/v1/hardwarev2/providers/${provider}/connect`, { user_id: 'demo_user', access_token: token });
-            toast(`${provider} connected`, 'success');
-            await this.loadProviders();
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
+    /** Mark the caller's stored connection for a provider as disconnected. */
     async disconnectDevice(provider) {
         try {
-            await api.post(`/api/v1/hardwarev2/providers/${provider}/disconnect?user_id=demo_user`);
-            toast(`${provider} disconnected`, 'info');
+            await api.post(`/api/v1/hardwarev2/providers/${encodeURIComponent(provider)}/disconnect`);
+            toast(`${provider} marked disconnected`, 'info');
             await this.loadProviders();
         } catch (e) { toast(e.message, 'error'); }
     },
-
-    async loadOuraData() {
-        try {
-            const d = await api.get('/api/v1/hardwarev2/oura/readiness?user_id=demo_user');
-            document.getElementById('hw-oura').innerHTML = `<div class="card"><h4>Oura Readiness</h4>
-                <div class="grid-2 text-sm" style="margin-top:4px">
-                    <div><span class="text-muted">Score:</span> <span class="mono">${d.readiness_score ?? '--'}</span></div>
-                    <div><span class="text-muted">HRV:</span> <span class="mono">${d.hrv_balance ?? '--'}</span></div>
-                    <div><span class="text-muted">Recovery:</span> <span class="mono">${d.recovery_index ?? '--'}</span></div>
-                    <div><span class="text-muted">Sleep:</span> <span class="mono">${d.sleep_balance ?? '--'}</span></div>
-                </div>
-            </div>`;
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
-    async loadWhoopData() {
-        try {
-            const d = await api.get('/api/v1/hardwarev2/whoop/recovery?user_id=demo_user');
-            document.getElementById('hw-whoop').innerHTML = `<div class="card"><h4>WHOOP Recovery</h4>
-                <div class="grid-2 text-sm" style="margin-top:4px">
-                    <div><span class="text-muted">Score:</span> <span class="mono">${d.recovery_score_pct ?? '--'}%</span></div>
-                    <div><span class="text-muted">HRV:</span> <span class="mono">${d.hrv_ms ?? '--'} ms</span></div>
-                    <div><span class="text-muted">RHR:</span> <span class="mono">${d.resting_hr ?? '--'} bpm</span></div>
-                    <div><span class="text-muted">Strain:</span> <span class="mono">${d.strain_yesterday ?? '--'}</span></div>
-                </div>
-            </div>`;
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
-    async loadGarminData() {
-        try {
-            const d = await api.get('/api/v1/hardwarev2/garmin/body-battery?user_id=demo_user');
-            document.getElementById('hw-garmin').innerHTML = `<div class="card"><h4>Garmin Body Battery</h4>
-                <div class="grid-2 text-sm" style="margin-top:4px">
-                    <div><span class="text-muted">Level:</span> <span class="mono">${d.body_battery ?? '--'}</span></div>
-                    <div><span class="text-muted">Stress:</span> <span class="mono">${d.stress_level ?? '--'}</span></div>
-                    <div><span class="text-muted">Steps:</span> <span class="mono">${d.steps_today ?? '--'}</span></div>
-                    <div><span class="text-muted">Intensity:</span> <span class="mono">${d.intensity_minutes ?? '--'} min</span></div>
-                </div>
-            </div>`;
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
-    async loadAllData() {
-        await Promise.allSettled([
-            this.loadOuraData(),
-            this.loadWhoopData(),
-            this.loadGarminData(),
-        ]);
-    },
-
-    async syncAll() {
-        try {
-            const d = await api.post('/api/v1/hardwarev2/sync', { user_id: 'demo_user' });
-            toast(`Synced ${d.synced_providers ?? 0} providers`, 'success');
-            await this.loadAllData();
-        } catch (e) { toast(e.message, 'error'); }
-    }
 };

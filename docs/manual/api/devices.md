@@ -1,6 +1,6 @@
 # Devices & Hardware Integration
 
-This page documents both the core device-management API (`/api/v1/devices`) and the Hardware Integration v2 API (`/api/v1/hardwarev2`), which adds OAuth-based wearable provider connections, platform-specific features, and standalone recording sessions.
+This page documents the core device-management API (`/api/v1/devices`), the Hardware Integration v2 API (`/api/v1/hardwarev2` and its `/api/v3/hardware-v2` compatibility surface) and the wearable compatibility routes under `/api/v2`. The last two keep their request shapes but have no provider integration behind them; they say so and answer 501 where a provider would be needed.
 
 ## `/api/v1/devices` — Device Management
 
@@ -62,33 +62,36 @@ These profiles make calibrated browser execution possible; they do not qualify a
 
 ## `/api/v1/hardwarev2` — Hardware Integration v2
 
-**Module:** `src/fluctara/api/v1/hardwarev2.py` **Prefix:** `/api/v1/hardwarev2`
+**Module:** `src/fluctara/api/v1/hardwarev2.py` **Prefix:** `/api/v1/hardwarev2` **Service:** `src/fluctara/hardwarev2/wearables.py`
 
-Extends device management with OAuth-based wearable provider connections (Oura, WHOOP, Garmin, Polar, Apple Health), platform-specific features (Apple Watch complications), and standalone recording sessions for devices that operate without the full orchestrator.
+The same routes are served under `/api/v3/hardware-v2` by `src/fluctara/api/v1/hardwarev2compat.py`, with `POST /connect` (provider in the body), `DELETE /disconnect/{provider}` and a root `GET /status`. Both surfaces use one store and take the account from the token; a `user_id` in a body or query is ignored.
+
+No Oura, WHOOP, Garmin, Polar AccessLink or HealthKit client exists, and no watchOS app or standalone recorder. Earlier versions accepted any string as an access token, reported the provider as connected, returned readiness and recovery values derived from a hash of the user id and the date, and listed a fixed `accuracy` for each provider; none of that came from a device.
 
 ### REST Endpoints
 
-| Method | Path                               | Request Model              | Description                                                                                                                                                                               |
-|--------|------------------------------------|----------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/providers`                       | ---                        | List available hardware providers (Oura, WHOOP, Garmin, Polar, Apple Health, etc.) with their OAuth status and capabilities.                                                              |
-| POST   | `/providers/{provider}/connect`    | `ConnectRequest`           | Connect to a wearable provider using OAuth credentials. Requires `access_token`; `refresh_token` and `user_id` are optional. Returns connection details including sync status.            |
-| POST   | `/providers/{provider}/disconnect` | Query params               | Disconnect a provider for the given `user_id` (default `"default"`). Returns `{"disconnected": true}`. 404 if no active connection exists.                                                |
-| GET    | `/status/{provider}`               | Query params               | Check connection status for a specific provider and `user_id`. Returns sync timestamps, data freshness, and error state.                                                                  |
-| GET    | `/oura/readiness`                  | Query params               | Fetch the latest Oura readiness score for the given `user_id`. Requires an active Oura connection. 403 if not connected.                                                                  |
-| GET    | `/whoop/recovery`                  | Query params               | Fetch the latest WHOOP recovery score for the given `user_id`. Requires an active WHOOP connection. 403 if not connected.                                                                 |
-| POST   | `/apple-watch/complication`        | `ComplicationRequest`      | Configure an Apple Watch complication. Specify `complication_type` (e.g. `"hrv_gauge"`) and `data_source` (e.g. `"oura"`). Requires an active Apple Health connection.                    |
-| POST   | `/standalone-session`              | `StandaloneSessionRequest` | Start a standalone biometric recording session outside the orchestrator. Provide `device_type` (e.g. `"polar_h10"`) and optional `config` dict. Returns session metadata with session ID. |
-| GET    | `/standalone-session/{session_id}` | ---                        | Retrieve the status and data of a standalone session. 404 if the session does not exist.                                                                                                  |
+| Method | Path | Request Model | Description |
+|--------|------|---------------|-------------|
+| GET    | `/providers` | --- | The five providers with `name`, `features` (what the vendor offers), `auth_method`, and the device catalogue's `integration` and `requirement`. |
+| POST   | `/providers/{provider}/connect` | `ConnectRequest` | 501. The token is not verified, stored or echoed. An unknown provider is 404. |
+| POST   | `/providers/{provider}/disconnect` | --- | Marks a connection stored by an earlier version as `disconnected`; 404 if none is stored. |
+| GET    | `/status/{provider}` | --- | `not_connected`, or a stored connection with `status: unverified` (stored as connected, never checked) or `disconnected`; always with `integration` and `requirement`. An unknown provider is 404. |
+| GET    | `/oura/readiness` | --- | 501; no Oura data is read. |
+| GET    | `/whoop/recovery` | --- | 501; no WHOOP data is read. |
+| POST   | `/apple-watch/complication` | `ComplicationRequest` | 400 for a `complication_type` other than `hrv_gauge`, `readiness_ring`, `strain_bar`, `recovery_score` or `sleep_quality`; otherwise 501, because complications need a FLUCTARA watchOS app. |
+| POST   | `/standalone-session` | `StandaloneSessionRequest` | 501; nothing would record the session. Record devices through `/api/v1/devices`. |
+| GET    | `/standalone-session/{session_id}` | --- | A session stored by an earlier version, reported with `status: not_recording` and `recording: false`; another account's or a missing session is 404. |
+
+A 501 body has the form shown in the `/api/v2` section below, with `provider` set to the provider, `apple_watch` or `standalone_recorder`. The operator dashboard's Wearables v2 panel shows the same status and requirement per provider and offers only the disconnect of a stored connection.
 
 ### Request Models
 
-**ConnectRequest (hardwarev2):**
+**ConnectRequest (hardwarev2):** on `/api/v3/hardware-v2/connect` the body also carries `provider`.
 
 ``` json
 {
-  "user_id": "user_42",
-  "access_token": "oauth_access_token_here",
-  "refresh_token": "oauth_refresh_token_here"
+  "access_token": "provider_access_token",
+  "refresh_token": "provider_refresh_token"
 }
 ```
 
@@ -96,7 +99,6 @@ Extends device management with OAuth-based wearable provider connections (Oura, 
 
 ``` json
 {
-  "user_id": "user_42",
   "complication_type": "hrv_gauge",
   "data_source": "oura"
 }
@@ -106,7 +108,6 @@ Extends device management with OAuth-based wearable provider connections (Oura, 
 
 ``` json
 {
-  "user_id": "user_42",
   "device_type": "polar_h10",
   "config": {"sample_rate_hz": 130}
 }
@@ -188,5 +189,6 @@ The stream is managed by an internal listener queue (capacity 100). Disconnectin
 | Device WebSocket           | `src/fluctara/ws/devices.py`             |
 | Device orchestrator        | `src/fluctara/devices/orchestrator.py`   |
 | Device catalog             | `src/fluctara/devices/catalog.py`        |
-| Wearable integration suite | `src/fluctara/hardwarev2/wearables.py`   |
+| Wearable provider surface  | `src/fluctara/hardwarev2/wearables.py`   |
+| Hardware v3 compatibility routes | `src/fluctara/api/v1/hardwarev2compat.py` |
 | Hardware v2 ORM engine     | `src/fluctara/hardwarev2/orm_devices.py` |

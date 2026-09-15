@@ -314,7 +314,7 @@ Devices & Hardware
        EmotiBit, HeartMath, Lief, Spire, Apollo Neuro (biofeedback);
        Dexcom, FreeStyle Libre (CGM).
    * - ``hardwarev2``
-     - Hardware integration v2 (next-gen adapter framework)
+     - Hardware v2 provider listing and refusals; no provider integration
    * - ``mobile``
      - Mobile-specific optimisations and features
 

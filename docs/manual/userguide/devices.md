@@ -121,21 +121,17 @@ This enables full pipeline testing — EVS scoring, closed-loop adaptation, and 
 
 ## Hardware v2 Integration
 
-The v2 hardware API (`/api/v1/hardwarev2/`) provides cloud-connected wearable integrations:
+The v2 hardware API (`/api/v1/hardwarev2/`) lists Oura, WHOOP, Apple Watch, Garmin and Polar with what each would need. None of them is integrated: connecting, readiness, recovery, Apple Watch complications and standalone sessions answer 501 and name the missing application, agreement or app.
 
 ``` bash
-# List available cloud providers
-curl http://localhost:8000/api/v1/hardwarev2/providers
+# Providers with their integration status and requirement
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/hardwarev2/providers
 
-# Connect Oura Ring
-curl -X POST http://localhost:8000/api/v1/hardwarev2/providers/oura/connect
-
-# Get readiness score
-curl http://localhost:8000/api/v1/hardwarev2/oura/readiness
-
-# Get WHOOP recovery
-curl http://localhost:8000/api/v1/hardwarev2/whoop/recovery
+# Your stored connection for one provider, if an earlier version kept one
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/hardwarev2/status/oura
 ```
+
+See [Devices & Hardware Integration](../api/devices.md) for every route.
 
 ## Smartwatch Edge Nodes
 

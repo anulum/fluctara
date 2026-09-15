@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Hardware v2 routes no longer accept any token as a provider connection (2026-09-15)
+
+- `/api/v1/hardwarev2` and `/api/v3/hardware-v2` stored any string as an Oura, WHOOP, Garmin,
+  Polar or Apple Watch access token, reported the provider as connected, and returned readiness
+  and recovery values computed from a hash of the user id and the date. No provider client
+  exists. Connecting, Oura readiness, WHOOP recovery, Apple Watch complications and standalone
+  sessions now answer 501 with the provider and what the operator would need; a token is neither
+  stored nor echoed.
+- The provider list dropped its fixed `accuracy` figures and capability flags, which no
+  measurement or code backed, and states each provider's `integration` and `requirement` from the
+  device catalogue. The v3 root status reports `available: false`.
+- Connections and sessions stored by earlier versions stay readable by their owner and can still
+  be disconnected, but are reported as `unverified` and `not_recording` instead of connected and
+  active. An unknown provider in a status request is 404.
+- The operator dashboard's Wearables v2 panel no longer asks for a token or fetches readings; it
+  shows each provider's status and requirement and can disconnect a stored connection. The devices
+  panel lost a token-pairing prompt that nothing called and that posted to the same refused route.
+
 ### Fixed — Wearable compatibility routes no longer invent provider connections (2026-09-15)
 
 - `POST /api/v2/wearables/auth/callback` and `POST /api/v2/huawei/auth/callback` turned any

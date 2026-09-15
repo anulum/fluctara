@@ -7,18 +7,13 @@
 # Fluctara — Hardware Integration v2 Route Contract Tests
 """End-to-end contract tests for the ``/api/v1/hardwarev2`` route module.
 
-Drives the real hardware-integration HTTP surface through ``TestClient``
-against the live ORM-backed ``WearableIntegrationSuite`` (no mocks): the
-five-provider catalogue with exact records, the connect/disconnect/status
-lifecycle keyed to the bearer token (token masking, unknown provider -> 404,
-disconnect flips the stored status), the connection-gated Oura readiness /
-WHOOP recovery reads (no connection -> 403, disconnected -> 403, connected ->
-full metric record), the Apple-Watch complication configuration (gated 403,
-invalid type -> 400, valid -> exact static fields), the standalone session
-record incl. the ``sampling_hz`` config default/override, and the auth
-contract (no exempt prefix -> 401 anonymous). Cross-user session isolation
-lives in ``test_hardwarev2_authz.py``; this file pins the functional route
-contract.
+Drives the real HTTP surface through ``TestClient`` against the ORM-backed
+``WearableIntegrationSuite`` (no mocks): the provider list with the catalogue's
+integration status, the 501 refusal of connections, provider readings, Apple Watch
+complications and standalone sessions, the validation that still answers 404 or 400
+first, the reporting of connection and session rows stored by earlier versions, and the
+auth contract (anonymous -> 401). Cross-user isolation lives in
+``test_hardwarev2_authz.py``.
 """
 
 from __future__ import annotations
@@ -35,6 +30,7 @@ from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
+from fluctara.hardwarev2.wearables import WearableIntegrationSuite
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -47,6 +43,7 @@ _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit
 
 
 def _override_get_db() -> Iterator[Any]:
+    """Yield a session on the isolated test database."""
     db = _TestSession()
     try:
         yield db
@@ -60,6 +57,7 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
+    """Return the application bound to the isolated database."""
     return _app
 
 
@@ -72,20 +70,63 @@ def reset_engine() -> Iterator[None]:
 
 
 def _as(app: FastAPI, uid: str) -> TestClient:
+    """Return a client authenticated as ``uid``."""
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
     return c
 
 
-def _connect(client: TestClient, provider: str, token: str = "abcd1234efgh5678") -> None:
-    r = client.post(
-        f"/api/v1/hardwarev2/providers/{provider}/connect", json={"access_token": token}
-    )
-    assert r.status_code == 200, r.text
+def _legacy_connection(provider: str, user_id: str) -> None:
+    """Store a connection row shaped like the ones earlier versions wrote."""
+    with _TestSession() as db:
+        WearableIntegrationSuite(db=db)._store(
+            "connection",
+            f"{user_id}:{provider}",
+            {
+                "connection_id": "0123456789abcdef",
+                "provider": provider,
+                "user_id": user_id,
+                "access_token_masked": "abcd****5678",
+                "connected_at": "2026-04-01T10:00:00+00:00",
+                "status": "connected",
+            },
+            user_id=user_id,
+        )
+
+
+def _legacy_session(session_id: str, user_id: str) -> None:
+    """Store a session row shaped like the ones earlier versions wrote."""
+    with _TestSession() as db:
+        WearableIntegrationSuite(db=db)._store(
+            "session",
+            session_id,
+            {
+                "session_id": session_id,
+                "user_id": user_id,
+                "device_type": "polar_h10",
+                "config": {},
+                "started_at": "2026-04-01T10:00:00+00:00",
+                "status": "active",
+                "sampling_hz": 4,
+            },
+            user_id=user_id,
+        )
+
+
+def _assert_refused(response: Any, provider: str) -> None:
+    """Assert a 501 refusal body for ``provider``."""
+    assert response.status_code == 501, response.text
+    body = response.json()
+    assert body["provider"] == provider
+    assert body["integration"] == "not_integrated"
+    assert body["requirement"]
 
 
 class TestProviderCatalogue:
-    def test_lists_all_five_providers_with_exact_records(self, app: FastAPI) -> None:
+    """The provider list reports the catalogue's integration status."""
+
+    def test_lists_all_five_providers_with_integration(self, app: FastAPI) -> None:
+        """Every provider carries integration and requirement, and no accuracy."""
         alice = _as(app, "alice-hw")
         providers = {
             p["provider_id"]: p
@@ -93,37 +134,34 @@ class TestProviderCatalogue:
         }
         assert set(providers) == {"oura", "whoop", "apple_watch", "garmin", "polar"}
         oura = providers["oura"]
-        assert oura["name"] == "Oura Ring"
-        assert oura["features"] == ["hrv", "sleep", "readiness", "activity"]
-        assert oura["auth_method"] == "OAuth2"
-        assert oura["accuracy"] == 0.99
+        assert oura == {
+            "provider_id": "oura",
+            "name": "Oura Ring",
+            "features": ["hrv", "sleep", "readiness", "activity"],
+            "auth_method": "OAuth2",
+            "integration": "not_integrated",
+            "requirement": "Needs an Oura API application registered by the operator.",
+        }
         assert providers["apple_watch"]["auth_method"] == "HealthKit"
-        assert providers["apple_watch"]["extra_caps"] == {"complications": True}
+        assert "accuracy" not in providers["apple_watch"]
 
 
 class TestConnectionLifecycle:
-    def test_connect_masks_token_and_binds_caller(self, app: FastAPI) -> None:
+    """Connections are refused; stored rows are reported and can be disconnected."""
+
+    def test_connect_is_refused_without_storing_the_token(self, app: FastAPI) -> None:
+        """A token is refused, not echoed, and leaves the caller unconnected."""
         alice = _as(app, "alice-hw")
         r = alice.post(
             "/api/v1/hardwarev2/providers/oura/connect",
-            json={"access_token": "abcd1234efgh5678"},
+            json={"access_token": "SECRET-RAW-TOKEN-VALUE"},
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert len(body["connection_id"]) == 16
-        assert body["provider"] == "oura"
-        assert body["user_id"] == "alice-hw"
-        assert body["access_token_masked"] == "abcd****5678"
-        assert body["status"] == "connected"
-
-    def test_connect_short_token_is_fully_masked(self, app: FastAPI) -> None:
-        alice = _as(app, "alice-hw")
-        r = alice.post(
-            "/api/v1/hardwarev2/providers/polar/connect", json={"access_token": "tok123"}
-        )
-        assert r.json()["access_token_masked"] == "****"
+        _assert_refused(r, "oura")
+        assert "SECRET" not in r.text
+        assert alice.get("/api/v1/hardwarev2/status/oura").json()["status"] == "not_connected"
 
     def test_connect_unknown_provider_is_404(self, app: FastAPI) -> None:
+        """An unknown provider is 404 before the refusal."""
         alice = _as(app, "alice-hw")
         r = alice.post(
             "/api/v1/hardwarev2/providers/fitbit2000/connect", json={"access_token": "x"}
@@ -131,23 +169,32 @@ class TestConnectionLifecycle:
         assert r.status_code == 404
         assert r.json() == {"detail": "Unknown provider: fitbit2000"}
 
-    def test_status_reflects_connection_state(self, app: FastAPI) -> None:
+    def test_status_without_and_with_a_stored_connection(self, app: FastAPI) -> None:
+        """Status is not_connected without a row and unverified for a stored one."""
         alice = _as(app, "alice-hw")
-        before = alice.get("/api/v1/hardwarev2/status/oura")
-        assert before.status_code == 200
-        assert before.json() == {
+        assert alice.get("/api/v1/hardwarev2/status/oura").json() == {
             "provider": "oura",
             "user_id": "alice-hw",
             "status": "not_connected",
+            "integration": "not_integrated",
+            "requirement": "Needs an Oura API application registered by the operator.",
         }
-        _connect(alice, "oura")
+        _legacy_connection("oura", "alice-hw")
         after = alice.get("/api/v1/hardwarev2/status/oura").json()
-        assert after["status"] == "connected"
-        assert after["provider"] == "oura"
+        assert after["status"] == "unverified"
+        assert after["connection_id"] == "0123456789abcdef"
+
+    def test_status_of_unknown_provider_is_404(self, app: FastAPI) -> None:
+        """An unknown provider has no status."""
+        alice = _as(app, "alice-hw")
+        r = alice.get("/api/v1/hardwarev2/status/bogus")
+        assert r.status_code == 404
+        assert r.json() == {"detail": "Unknown provider: bogus"}
 
     def test_disconnect_flips_status_and_missing_is_404(self, app: FastAPI) -> None:
+        """Disconnect marks a stored row; nothing stored is 404."""
         alice = _as(app, "alice-hw")
-        _connect(alice, "whoop")
+        _legacy_connection("whoop", "alice-hw")
         r = alice.post("/api/v1/hardwarev2/providers/whoop/disconnect")
         assert r.status_code == 200
         assert r.json() == {"disconnected": True, "provider": "whoop"}
@@ -155,105 +202,76 @@ class TestConnectionLifecycle:
         assert alice.post("/api/v1/hardwarev2/providers/bogus/disconnect").status_code == 404
 
 
-class TestConnectionGatedReads:
-    def test_oura_readiness_requires_a_live_connection(self, app: FastAPI) -> None:
-        alice = _as(app, "alice-hw")
-        assert alice.get("/api/v1/hardwarev2/oura/readiness").status_code == 403
-        _connect(alice, "oura")
-        r = alice.get("/api/v1/hardwarev2/oura/readiness")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["user_id"] == "alice-hw"
-        assert 65 <= body["readiness_score"] <= 94
-        assert 55 <= body["resting_hr"] <= 69
-        assert set(body) == {
-            "user_id",
-            "date",
-            "readiness_score",
-            "hrv_balance",
-            "resting_hr",
-            "body_temperature_delta",
-            "recovery_index",
-            "sleep_balance",
-        }
-        # a disconnected provider no longer authorises the read
-        alice.post("/api/v1/hardwarev2/providers/oura/disconnect")
-        assert alice.get("/api/v1/hardwarev2/oura/readiness").status_code == 403
+class TestProviderReadings:
+    """Provider readings are refused even for a stored connection."""
 
-    def test_whoop_recovery_contract(self, app: FastAPI) -> None:
+    def test_oura_readiness_is_refused(self, app: FastAPI) -> None:
+        """Oura readiness answers 501 with and without a stored row."""
         alice = _as(app, "alice-hw")
-        assert alice.get("/api/v1/hardwarev2/whoop/recovery").status_code == 403
-        _connect(alice, "whoop")
-        body = alice.get("/api/v1/hardwarev2/whoop/recovery").json()
-        assert body["user_id"] == "alice-hw"
-        assert 40 <= body["recovery_score_pct"] <= 94
-        expected = "moderate" if body["recovery_score_pct"] < 67 else "optimal"
-        assert body["recommendation"] == expected
+        _assert_refused(alice.get("/api/v1/hardwarev2/oura/readiness"), "oura")
+        _legacy_connection("oura", "alice-hw")
+        _assert_refused(alice.get("/api/v1/hardwarev2/oura/readiness"), "oura")
+
+    def test_whoop_recovery_is_refused(self, app: FastAPI) -> None:
+        """WHOOP recovery answers 501 with and without a stored row."""
+        alice = _as(app, "alice-hw")
+        _assert_refused(alice.get("/api/v1/hardwarev2/whoop/recovery"), "whoop")
+        _legacy_connection("whoop", "alice-hw")
+        _assert_refused(alice.get("/api/v1/hardwarev2/whoop/recovery"), "whoop")
 
 
 class TestAppleWatchComplication:
-    def test_requires_apple_watch_connection(self, app: FastAPI) -> None:
-        alice = _as(app, "alice-hw")
-        r = alice.post("/api/v1/hardwarev2/apple-watch/complication", json={})
-        assert r.status_code == 403
+    """Complications are validated and then refused."""
 
     def test_invalid_complication_type_is_400(self, app: FastAPI) -> None:
+        """An unknown complication type is 400."""
         alice = _as(app, "alice-hw")
-        _connect(alice, "apple_watch")
         r = alice.post(
             "/api/v1/hardwarev2/apple-watch/complication",
             json={"complication_type": "weather"},
         )
         assert r.status_code == 400
+        assert "complication_type" in r.json()["detail"]
 
-    def test_valid_configuration_returns_static_slots(self, app: FastAPI) -> None:
+    def test_valid_complication_is_refused(self, app: FastAPI) -> None:
+        """A valid complication answers 501; no watchOS app exists."""
         alice = _as(app, "alice-hw")
-        _connect(alice, "apple_watch")
         r = alice.post(
             "/api/v1/hardwarev2/apple-watch/complication",
             json={"complication_type": "readiness_ring", "data_source": "oura"},
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["complication_type"] == "readiness_ring"
-        assert body["data_source"] == "oura"
-        assert body["watch_face_slot"] == "corner"
-        assert body["refresh_rate_minutes"] == 15
+        _assert_refused(r, "apple_watch")
 
 
 class TestStandaloneSession:
-    def test_start_returns_full_record_with_sampling_default(self, app: FastAPI) -> None:
-        alice = _as(app, "alice-hw")
-        r = alice.post("/api/v1/hardwarev2/standalone-session", json={"device_type": "polar_h10"})
-        assert r.status_code == 200
-        body = r.json()
-        assert len(body["session_id"]) == 16
-        assert body["user_id"] == "alice-hw"
-        assert body["device_type"] == "polar_h10"
-        assert body["status"] == "active"
-        assert body["sampling_hz"] == 4
+    """Standalone sessions are refused; stored ones are reported as not recording."""
 
-    def test_config_overrides_sampling_hz(self, app: FastAPI) -> None:
+    def test_start_is_refused(self, app: FastAPI) -> None:
+        """Starting a session answers 501."""
         alice = _as(app, "alice-hw")
         r = alice.post(
             "/api/v1/hardwarev2/standalone-session",
             json={"device_type": "polar_h10", "config": {"sampling_hz": 10}},
         )
-        assert r.json()["sampling_hz"] == 10
+        _assert_refused(r, "standalone_recorder")
 
-    def test_get_owned_and_missing(self, app: FastAPI) -> None:
+    def test_get_stored_and_missing(self, app: FastAPI) -> None:
+        """A stored session is returned as not recording; a missing one is 404."""
         alice = _as(app, "alice-hw")
-        sid = alice.post(
-            "/api/v1/hardwarev2/standalone-session", json={"device_type": "polar_h10"}
-        ).json()["session_id"]
-        got = alice.get(f"/api/v1/hardwarev2/standalone-session/{sid}")
+        _legacy_session("sess-alice", "alice-hw")
+        got = alice.get("/api/v1/hardwarev2/standalone-session/sess-alice")
         assert got.status_code == 200
-        assert got.json()["session_id"] == sid
+        assert got.json()["session_id"] == "sess-alice"
+        assert got.json()["status"] == "not_recording"
+        assert got.json()["recording"] is False
         assert alice.get("/api/v1/hardwarev2/standalone-session/nope").status_code == 404
 
 
 class TestAuthContract:
+    """Routes require a token."""
+
     def test_routes_require_a_token(self, app: FastAPI) -> None:
+        """Anonymous requests are 401."""
         anon = TestClient(app)
         assert anon.get("/api/v1/hardwarev2/providers").status_code == 401
         assert anon.get("/api/v1/hardwarev2/oura/readiness").status_code == 401
