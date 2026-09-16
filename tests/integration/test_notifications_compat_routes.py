@@ -20,6 +20,7 @@ import fluctara.api.v1.notificationscompat as notif_module
 from fluctara.db import engine as engine_mod
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -98,8 +99,13 @@ def _send(client: TestClient, _label: str = "alice") -> str:
 
 
 class TestStatus:
-    def test_status_shape(self, client: TestClient) -> None:
-        body = client.get("/api/v3/notifications/status").json()
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Template, notification, rule and escalation totals span every account."""
+        assert client.get("/api/v3/notifications/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "notify-operator")
+        body = _as("notify-operator").get("/api/v3/notifications/status").json()
         assert body["status"] == "healthy"
         assert body["engine"] == "Notification & Alerting"
         assert "in_app" in body["channels"]

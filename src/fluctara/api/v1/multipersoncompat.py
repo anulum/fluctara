@@ -47,7 +47,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import Session, get_db
 from fluctara.db.persistent import PersistentEngineMixin
 
@@ -294,7 +294,11 @@ class BiometricsUpdateRequest(BaseModel):
 
 
 @router.get("/status")
-def multiperson_status(db: Session = Depends(get_db)) -> dict[str, Any]:
+def multiperson_status(
+    _operator: str = Depends(require_operator),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Report how many rooms are active across the platform; operators only."""
     store = _get_store(db)
     with _LOCK:
         return {

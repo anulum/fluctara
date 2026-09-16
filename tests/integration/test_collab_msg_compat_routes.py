@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.collabmsgcompat as cm_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -103,8 +104,13 @@ def _send_message(
 
 
 class TestStatus:
-    def test_status_empty(self, client: TestClient) -> None:
-        body = client.get("/api/v3/collab-msg/status").json()
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Channel, message and presence counts span the platform."""
+        assert client.get("/api/v3/collab-msg/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "collab-operator")
+        body = _as("collab-operator").get("/api/v3/collab-msg/status").json()
         assert body["status"] == "operational"
         assert body["phase"] == 57
         assert body["total_channels"] == 0
@@ -112,7 +118,9 @@ class TestStatus:
         assert body["total_messages"] == 0
         assert body["online_users"] == 0
 
-    def test_status_counts_active_and_messages(self, client: TestClient) -> None:
+    def test_status_counts_active_and_messages(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         ch = _create_channel(client)
         _send_message(client, ch["id"])
         # Mark a second channel as archived to verify active_channels filter.
@@ -120,7 +128,8 @@ class TestStatus:
         client.post(f"/api/v3/collab-msg/channels/{ch2['id']}/archive")
         # Set the caller online to verify the online_users counter.
         client.post("/api/v3/collab-msg/presence", json={"status": "online"})
-        body = client.get("/api/v3/collab-msg/status").json()
+        monkeypatch.setenv(OPERATOR_ENV, "collab-operator")
+        body = _as("collab-operator").get("/api/v3/collab-msg/status").json()
         assert body["total_channels"] == 2
         assert body["active_channels"] == 1
         assert body["total_messages"] == 1

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.marketplacecompat as mp_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -80,18 +81,24 @@ def _publish(
 
 
 class TestStatus:
-    def test_status_empty(self, client: TestClient) -> None:
-        body = client.get("/api/v3/marketplace/status").json()
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Developer, plugin and install totals are business figures for operators."""
+        assert client.get("/api/v3/marketplace/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "market-operator")
+        body = _as("market-operator").get("/api/v3/marketplace/status").json()
         assert body["status"] == "healthy"
         assert body["engine"] == "Plugin Marketplace"
         assert body["total_developers"] == 0
         assert body["total_plugins"] == 0
         assert body["total_installs"] == 0
 
-    def test_status_with_data(self, client: TestClient) -> None:
+    def test_status_with_data(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         dev = _register_dev(client)
         _publish(client, dev)
-        body = client.get("/api/v3/marketplace/status").json()
+        monkeypatch.setenv(OPERATOR_ENV, "market-operator")
+        body = _as("market-operator").get("/api/v3/marketplace/status").json()
         assert body["total_developers"] == 1
         assert body["total_plugins"] == 1
 

@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Platform-wide counts are operator state everywhere (2026-09-16)
+
+- `/api/v3/collab-msg/status`, `/api/v3/marketplace/status`, `/api/v2/multiperson/status` and
+  `/api/v3/notifications/status` reported counts across every account — channels, messages, people
+  online, developers, plugins, installs, rooms, templates, notifications, rules and escalations — to
+  any signed-in caller. They now require the operator role, as the health-analytics, community, data
+  and tuning aggregates already do. Availability is answered for everyone by the public `/health`.
+
 ### Security — Community surfaces publish chosen names, not account identifiers (2026-09-16)
 
 - `/api/v3/community` challenge leaderboards listed every participant's account id with their progress to

@@ -54,7 +54,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/collab-msg", tags=["collab-msg"])
 
@@ -311,7 +311,13 @@ def _build_pref(
 
 
 @router.get("/status")
-def collab_status() -> dict[str, Any]:
+def collab_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report channel, message and presence counts across the platform; operators only.
+
+    Availability is answered for everyone by the public ``/health`` route; these counts
+    say how many channels exist, how many messages have been sent and how many people are
+    online, which is platform state rather than anything a member needs.
+    """
     with _LOCK:
         active = sum(1 for c in _channels.values() if not c["archived"])
         online = sum(1 for p in _presence.values() if p["status"] == PresenceStatus.ONLINE.value)
