@@ -25,6 +25,7 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 from fluctara.devices.neuro.synthetic import (
@@ -32,19 +33,6 @@ from fluctara.devices.neuro.synthetic import (
     SyntheticEEGConfig,
     SyntheticHRConfig,
 )
-
-
-class DeviceNotIntegratedError(RuntimeError):
-    """The device has no adapter this server process can use to reach it."""
-
-    def __init__(self, info: DeviceInfo) -> None:
-        """Name the device and every path's requirement without claiming a connection."""
-        requirements = " ".join(path.requirement for path in info.paths)
-        super().__init__(
-            f"{info.display_name} cannot be connected by this server "
-            f"({info.integration.value}). {requirements}".strip()
-        )
-        self.info = info
 
 
 @dataclass

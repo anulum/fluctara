@@ -22,7 +22,8 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
-from fluctara.devices.orchestrator import DeviceNotIntegratedError, DeviceOrchestrator
+from fluctara.devices.errors import DeviceNotIntegratedError
+from fluctara.devices.orchestrator import DeviceOrchestrator
 
 __all__ = [
     "DEVICE_CATALOG",

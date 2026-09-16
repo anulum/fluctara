@@ -29,7 +29,8 @@ import pytest
 from pydantic import ValidationError
 
 from fluctara.devices.catalog import DeviceType
-from fluctara.devices.orchestrator import DeviceNotIntegratedError, DeviceOrchestrator
+from fluctara.devices.errors import DeviceNotIntegratedError
+from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
 from fluctara.sessions.orchestrator import SessionOrchestrator
 from tests.unit._optional import must

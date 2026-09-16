@@ -82,60 +82,93 @@ class TestBiofeedbackInit:
 # ---------------------------------------------------------------------------
 class TestApolloNeuro:
     def test_init_state(self) -> None:
+        """A fresh adapter reports no connection, because none can exist."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
         a = ApolloNeuroAdapter(_make_info())
         assert a.is_connected is False
-        assert a.active_mode is None
 
-    def test_connect_disconnect(self) -> None:
+    def test_connect_is_refused_with_the_catalogue_requirement(self) -> None:
+        """Connecting refuses and names what a real connection would need."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
         a = ApolloNeuroAdapter(_make_info())
-        a.connect()
-        assert a.is_connected is True
-        a.disconnect()
+        with pytest.raises(ProviderIntegrationUnavailable) as refusal:
+            a.connect()
+        assert refusal.value.provider == "apollo_neuro"
+        assert refusal.value.requirement
         assert a.is_connected is False
-        assert a.active_mode is None
+        a.disconnect()  # closing nothing is not an error
+        assert a.is_connected is False
 
-    def test_start_mode_valid(self) -> None:
+    def test_modes_are_published_without_claiming_delivery(self) -> None:
+        """The mode catalogue is readable; delivering one is refused."""
         from fluctara.devices.biofeedback.apollo_neuro import (
             APOLLO_MODES,
             ApolloNeuroAdapter,
         )
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
         a = ApolloNeuroAdapter(_make_info())
-        for mode, label in APOLLO_MODES.items():
-            result = a.start_mode(mode, intensity=75)
-            assert result["mode"] == mode
-            assert result["intensity"] == 75
-            assert result["label"] == label
-            assert a.active_mode == mode
+        assert a.modes() == APOLLO_MODES
+        for mode in APOLLO_MODES:
+            with pytest.raises(ProviderIntegrationUnavailable):
+                a.start_mode(mode, intensity=75)
 
     def test_start_mode_invalid(self) -> None:
+        """An unknown mode is refused as unknown before the integration refusal."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
         a = ApolloNeuroAdapter(_make_info())
         with pytest.raises(ValueError, match="Unknown mode"):
             a.start_mode("nonexistent")
 
-    def test_stop_mode(self) -> None:
+    def test_stop_mode_is_harmless(self) -> None:
+        """Stopping is accepted and does nothing; no mode can be running."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
         a = ApolloNeuroAdapter(_make_info())
-        a.start_mode("energy")
-        assert a.active_mode == "energy"
         a.stop_mode()
-        assert a.active_mode is None
 
-    def test_disconnect_clears_mode(self) -> None:
-        from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
-        a = ApolloNeuroAdapter(_make_info())
-        a.connect()
-        a.start_mode("focus")
-        a.disconnect()
-        assert a.active_mode is None
+# ---------------------------------------------------------------------------
+# BrainFlow guard
+# ---------------------------------------------------------------------------
+class TestBrainFlowCatalogueGuard:
+    def test_a_device_without_a_local_board_is_refused(self) -> None:
+        """A device the catalogue gives no BrainFlow path is refused, not opened as synthetic.
+
+        BrainFlow reads board ``-1`` as its synthetic board, so opening one for a device whose
+        catalogue entry carries no board would stream generated samples under that device's name.
+        """
+        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+        from fluctara.devices.errors import DeviceNotIntegratedError
+        from fluctara.devices.neuro.focuscalm import FocusCalmAdapter
+
+        info = DEVICE_CATALOG[DeviceType.FOCUSCALM]
+        assert info.board_id == -1
+        assert info.server_connectable is False
+        adapter = FocusCalmAdapter(info)
+        with pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"):
+            adapter.connect()
+        assert adapter.is_connected is False
+
+    def test_a_catalogued_local_board_passes_the_guard(self) -> None:
+        """A device with a local BrainFlow path reaches the SDK check rather than the refusal."""
+        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+        from fluctara.devices.errors import DeviceNotIntegratedError
+        from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+
+        info = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
+        assert info.server_connectable is True
+        adapter = BrainFlowAdapter(info)
+        if HAS_BRAINFLOW:
+            pytest.skip("with the SDK present this opens a real board")
+        with pytest.raises(RuntimeError) as failure:
+            adapter.connect(serial_port="/dev/null")
+        assert not isinstance(failure.value, DeviceNotIntegratedError)
+        assert "brainflow" in str(failure.value)
 
 
 # ---------------------------------------------------------------------------
@@ -146,16 +179,16 @@ class TestEmotiBit:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
         e = EmotiBitAdapter(_make_info())
-        assert e.is_connected is False
+        assert e.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
         e = EmotiBitAdapter(_make_info())
-        e.connect()
-        assert e.is_connected is True
-        e.disconnect()
-        assert e.is_connected is False
+        e.open_session()
+        assert e.session_open is True
+        e.close_session()
+        assert e.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
@@ -334,16 +367,16 @@ class TestSpire:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
         s = SpireAdapter(_make_info())
-        assert s.is_connected is False
+        assert s.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
         s = SpireAdapter(_make_info())
-        s.connect()
-        assert s.is_connected is True
-        s.disconnect()
-        assert s.is_connected is False
+        s.open_session()
+        assert s.session_open is True
+        s.close_session()
+        assert s.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
@@ -426,11 +459,11 @@ class TestEmotiv:
         from fluctara.devices.neuro.emotiv import EmotivAdapter
 
         e = EmotivAdapter(_make_info())
-        assert e.is_connected is False
-        e.connect()
-        assert e.is_connected is True
-        e.disconnect()
-        assert e.is_connected is False
+        assert e.session_open is False
+        e.open_session()
+        assert e.session_open is True
+        e.close_session()
+        assert e.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.neuro.emotiv import EmotivAdapter
@@ -469,18 +502,18 @@ class TestMendi:
         from fluctara.devices.neuro.mendi import MendiAdapter
 
         m = MendiAdapter(_make_info())
-        assert m.is_connected is False
+        assert m.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter
 
         m = MendiAdapter(_make_info())
-        m.connect()
-        assert m.is_connected is True
-        m.connect(mac_address="AA:BB:CC:DD:EE:FF")
-        assert m.is_connected is True
-        m.disconnect()
-        assert m.is_connected is False
+        m.open_session()
+        assert m.session_open is True
+        m.open_session(mac_address="AA:BB:CC:DD:EE:FF")
+        assert m.session_open is True
+        m.close_session()
+        assert m.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter

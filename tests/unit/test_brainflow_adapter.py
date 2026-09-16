@@ -20,7 +20,21 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from fluctara.devices.catalog import DeviceCategory, DeviceInfo, DeviceType
+from fluctara.devices.catalog import (
+    DeviceCategory,
+    DeviceInfo,
+    DevicePath,
+    DeviceTransport,
+    DeviceType,
+    IntegrationStatus,
+)
+
+#: A local BrainFlow path, which is what the adapter requires before it opens a board.
+_LOCAL_PATH = DevicePath(
+    DeviceTransport.BRAINFLOW_LOCAL,
+    IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+    "Local installation with the device's dongle; pass its serial port.",
+)
 
 
 def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> DeviceInfo:
@@ -31,6 +45,7 @@ def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> De
         "sample_rate": 250,
         "eeg_channels": (1, 2, 3, 4),
         "display_name": "Test Device",
+        "paths": (_LOCAL_PATH,),
     }
     defaults.update(kw)
     return DeviceInfo(**defaults)

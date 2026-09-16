@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Device adapters refuse what they cannot reach (2026-09-16)
+
+- A BrainFlow adapter opened whatever board the catalogue entry carried, and an entry with no board
+  carries `-1`, which BrainFlow reads as its **synthetic board**. Connecting a FocusCalm — a headband
+  with no published protocol and no BrainFlow board — would therefore have streamed generated samples
+  under the headband's name. `BrainFlowAdapter.connect` now refuses unless the catalogue records a
+  local BrainFlow path for the device, and `FocusCalmAdapter` says so instead of claiming board 44.
+- `ApolloNeuroAdapter.connect` set a connected flag without touching Bluetooth, and `start_mode`
+  answered as if the band had begun to vibrate. Both refuse with what the catalogue requires; the mode
+  catalogue is still readable, because the product names those modes.
+- `EmotiBitAdapter`, `SpireAdapter`, `MendiAdapter` and `EmotivAdapter` are payload normalisers with no
+  transport of any kind, yet each had `connect()`, `disconnect()` and `is_connected`. They now open and
+  close a *session* — `open_session`, `close_session`, `session_open` — which says the normaliser is
+  ready and claims nothing about a device. The explicitly simulated EmotiBit path is unchanged.
+- `DeviceNotIntegratedError` moved to `fluctara.devices.errors` so an adapter can refuse without
+  importing the orchestrator that imports it.
+
 ### Fixed — One session and one closed loop per account (2026-09-16)
 
 - `/api/v1/orchestrator/*` and `/ws/orchestrator` shared a single process-wide orchestrator, and

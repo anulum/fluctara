@@ -165,6 +165,14 @@ No glucose sensor is integrated (Dexcom and FreeStyle Libre need operator applic
 
 Earlier versions generated a glucose trace on the first read of `/api/v2/cgm` even without a connection and served it as the account's data, drew the AGP curves from fixed sines, reported an estimated A1c from an unsourced formula, returned fixed "detected" patterns with made-up confidences, drew a random glucose value on every `/adaptation` request and reported hypoglycaemia or hyperglycaemia from it, and built `/api/v2/cgm-report/generate` from a synthetic trace labelled `dexcom_g7`.
 
+## The adapter layer refuses too
+
+The routes above refuse operations on devices the catalogue records as unreachable, and the adapter classes behind them refuse for themselves, so a future caller cannot reach hardware claims by going around a route.
+
+- A BrainFlow adapter opens a board only when the catalogue records a local BrainFlow path for that device. BrainFlow reads board `-1` as its synthetic board, so without the guard a device whose entry carries no board — FocusCalm, for one — would have streamed generated samples under its own name.
+- `ApolloNeuroAdapter` publishes the band's modes and refuses to connect or to deliver one: the band takes vibration patterns over a protocol it does not publish.
+- The EmotiBit, Spire, Mendi and Emotiv classes are payload normalisers, not transports: they turn a payload somebody else received into the field names the pipeline uses. They open a *session*, which says the normaliser is ready, and never a connection.
+
 ## Standalone device compatibility routes
 
 **Modules:** `src/fluctara/api/v1/focuscalmcompat.py`, `src/fluctara/api/v1/apollocompat.py`, `src/fluctara/api/v1/devicescompat.py`

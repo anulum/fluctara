@@ -85,7 +85,7 @@ def connect_device(
     capability_device_id = None
     if not synthetic:
         from fluctara.devices.catalog import DEVICE_CATALOG
-        from fluctara.devices.orchestrator import DeviceNotIntegratedError
+        from fluctara.devices.errors import DeviceNotIntegratedError
 
         info = DEVICE_CATALOG[dt]
         if not info.server_connectable:

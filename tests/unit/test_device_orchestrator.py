@@ -22,10 +22,10 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.devices.orchestrator import (
     DeviceConnection,
-    DeviceNotIntegratedError,
     DeviceOrchestrator,
 )
 from tests.unit._optional import must

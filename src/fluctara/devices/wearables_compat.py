@@ -1001,7 +1001,7 @@ class WearablesCompatibilityService:
     def emotibit_connect_simulated(self, user_id: str) -> dict[str, Any]:
         """Connect a simulated EmotiBit and generate its first snapshot."""
         adapter = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
-        adapter.connect()
+        adapter.open_session()
         adapter.start_stream(lambda _data: None)
         record = EmotiBitRecord(
             device_id=f"emotibit_{uuid.uuid4().hex[:8]}",
@@ -1017,7 +1017,7 @@ class WearablesCompatibilityService:
         """Disconnect the caller's EmotiBit, if any."""
         record = self._emotibit.get(user_id)
         if record is not None:
-            record.adapter.disconnect()
+            record.adapter.close_session()
             record.connected = False
             record.streaming = False
         return {"status": "disconnected"}
