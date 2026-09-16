@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -195,6 +196,28 @@ class TestLicenses:
     def test_get_license_not_found(self, client: TestClient) -> None:
         r = client.get("/api/v3/sdk/licenses/nope")
         assert r.status_code == 404
+
+    def test_the_secret_is_shown_once_and_stored_as_a_digest(self, client: TestClient) -> None:
+        """Nothing keeps the secret: the record holds a digest, and no route returns it."""
+        org_id = _register_org(client)
+        issued = _issue_license(client, org_id)
+        secret = issued["api_secret"]
+        record = sdk_module._licenses[issued["license_id"]]
+        assert "api_secret" not in record
+        assert record["api_secret_digest"] == hashlib.sha256(secret.encode()).hexdigest()
+        fetched = client.get(f"/api/v3/sdk/licenses/{issued['license_id']}").json()
+        assert "api_secret" not in fetched
+        assert "api_secret_digest" not in fetched
+        accepted = client.post(
+            "/api/v3/sdk/licenses/validate",
+            json={"api_key": issued["api_key"], "api_secret": secret},
+        ).json()
+        assert accepted["valid"] is True
+        refused = client.post(
+            "/api/v3/sdk/licenses/validate",
+            json={"api_key": issued["api_key"], "api_secret": "wrong"},
+        ).json()
+        assert refused["valid"] is False
 
     def test_validate_license_valid(self, client: TestClient) -> None:
         oid = _register_org(client)

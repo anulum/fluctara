@@ -39,9 +39,11 @@ license tier catalogue.
   standalone uses LicenseTier features (max_clinicians, max_patients,
   max_sessions_per_month) which the compat shim mirrors as a static
   table.
-- Newly-issued license api_key + api_secret are random hex strings
-  stored in plaintext; production deployments must NOT trust these
-  for authentication.
+- A licence's ``api_secret`` is shown once, when the licence is issued, and only its
+  SHA-256 digest is kept; validation hashes what the caller sends and compares the digests
+  with :func:`hmac.compare_digest`, so the stored state cannot be read back into a
+  credential and the comparison does not leak its progress through timing. The secret was
+  previously kept in plaintext and compared with ``==``.
 - Embed code and protocol templates are static placeholders.
 - Tests verify SHAPE only — they do NOT verify PHI security or
   white-label runtime fidelity.
@@ -60,6 +62,8 @@ contract exactly. Internal helpers and prose comments use British
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -414,7 +418,15 @@ def update_branding(
 # -----------------------------------------------------------------------------
 
 
-def _build_license_record(request: IssueLicenseRequest, tier: LicenseTier) -> dict[str, Any]:
+def _secret_digest(secret: str) -> str:
+    """Return the digest kept for a licence secret; the secret itself is never stored."""
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest()
+
+
+def _build_license_record(
+    request: IssueLicenseRequest, tier: LicenseTier, secret: str
+) -> dict[str, Any]:
+    """Build the stored licence record; ``secret`` is kept only as a digest."""
     license_id = f"lic_{uuid.uuid4().hex[:12]}"
     expires_at = (_now() + timedelta(days=request.duration_days)).isoformat()
     return {
@@ -423,7 +435,7 @@ def _build_license_record(request: IssueLicenseRequest, tier: LicenseTier) -> di
         "tier": tier.value,
         "status": LicenseStatus.ACTIVE.value,
         "api_key": f"sk_{secrets.token_hex(16)}",
-        "api_secret": secrets.token_hex(32),
+        "api_secret_digest": _secret_digest(secret),
         "issued_at": _now_iso(),
         "expires_at": expires_at,
         "domain_whitelist": list(request.domain_whitelist),
@@ -438,15 +450,16 @@ def _now() -> datetime:
 def issue_license(request: IssueLicenseRequest, http_request: Request) -> dict[str, Any]:
     owner: str = http_request.state.user_id
     tier = _parse_enum(request.tier, LicenseTier, "tier")
+    secret = secrets.token_hex(32)
     with _LOCK:
         _require_org(request.organization_id, owner)
-        record = _build_license_record(request, tier)
+        record = _build_license_record(request, tier, secret)
         _licenses[record["id"]] = record
     return {
         "status": "issued",
         "license_id": record["id"],
         "api_key": record["api_key"],
-        "api_secret": record["api_secret"],
+        "api_secret": secret,
         "tier": tier.value,
         "expires_at": record["expires_at"],
     }
@@ -457,16 +470,20 @@ def get_license(license_id: str, http_request: Request) -> dict[str, Any]:
     owner: str = http_request.state.user_id
     with _LOCK:
         lic = dict(_require_license(license_id, owner))
-    # Hide secret in GET response per standalone behaviour
-    lic.pop("api_secret", None)
+    # The secret is shown once at issuance; only its digest is kept, and the digest is
+    # not published either.
+    lic.pop("api_secret_digest", None)
     return lic
 
 
 @router.post("/licenses/validate")
 def validate_license(request: ValidateLicenseRequest) -> dict[str, Any]:
+    presented = _secret_digest(request.api_secret)
     with _LOCK:
         for lic in _licenses.values():
-            if lic["api_key"] == request.api_key and lic["api_secret"] == request.api_secret:
+            if hmac.compare_digest(str(lic["api_key"]), request.api_key) and hmac.compare_digest(
+                str(lic["api_secret_digest"]), presented
+            ):
                 if lic["status"] != LicenseStatus.ACTIVE.value:
                     return {"valid": False, "reason": "license not active"}
                 if datetime.fromisoformat(lic["expires_at"]) < _now():

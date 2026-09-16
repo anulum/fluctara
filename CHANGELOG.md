@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — SDK licence secrets are stored as a digest and compared in constant time (2026-09-16)
+
+- `POST /api/v3/sdk/licenses` kept the generated `api_secret` in the licence record in clear text.
+  Anyone who could read the licence store held every integrator's secret. The record now keeps only
+  `api_secret_digest`, a SHA-256 digest of the secret; the secret itself is returned once, in the
+  issuing response, and is never stored or served again.
+- `POST /api/v3/sdk/licenses/validate` compared the presented key and secret with `==`, whose
+  running time depends on how many leading characters match. Both comparisons now use
+  `hmac.compare_digest`, and the secret is compared as a digest.
+- `GET /api/v3/sdk/licenses/{license_id}` never carried the secret and still does not carry the
+  digest, so an integrator who loses the secret has to be issued a new licence. The licence store
+  lives in process memory, so no licence issued before this change survives to be migrated.
+
 ### Fixed — An accessibility audit that scored a hash, and platform counts on the last surfaces (2026-09-16)
 
 - `POST /api/v3/i18n/accessibility/wcag/audit` returned an accessibility score derived from the
