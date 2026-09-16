@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.protocols.schumann import SCHUMANN_HARMONICS_HZ
 
 router = APIRouter(prefix="/api/v2/phase14", tags=["phase14-compat"])
 
@@ -79,7 +80,7 @@ _SYNC_MODES: tuple[str, ...] = (
     "harmonic",
 )
 
-_SCHUMANN_HARMONICS: tuple[float, ...] = (7.83, 14.3, 20.8, 27.3, 33.8)
+_SCHUMANN_HARMONICS: tuple[float, ...] = SCHUMANN_HARMONICS_HZ
 _SOLFEGGIO: tuple[float, ...] = (174.0, 285.0, 396.0, 417.0, 528.0, 639.0, 741.0, 852.0, 963.0)
 _GOLDEN_RATIO = (1.0 + 5.0**0.5) / 2.0
 

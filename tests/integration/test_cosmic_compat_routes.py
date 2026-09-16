@@ -304,7 +304,8 @@ class TestFrequencies:
         body = client.get("/api/v3/cosmic/frequencies/schumann").json()
         assert body["frequency_hz"] == 7.83
         assert body["brainwave_band"] == "theta"
-        assert body["basis"] == "measured cavity resonance"
+        assert body["basis"].startswith("measured cavity resonance")
+        assert "7.6 and 8.0 Hz" in body["basis"]
         assert body["period_seconds"] is None
         assert "Schumann" in body["source"]
 

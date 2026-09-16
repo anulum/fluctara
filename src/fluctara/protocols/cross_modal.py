@@ -23,6 +23,8 @@ from typing import Any
 
 import numpy as np
 
+from fluctara.protocols.schumann import SCHUMANN_HARMONICS_HZ
+
 try:
     from fluctara_engine import (
         RustFrequencyTracker,
@@ -333,7 +335,8 @@ PATTERNS: dict[str, dict[str, Any]] = {
     },
 }
 
-SCHUMANN_HARMONICS = [7.83, 14.1, 20.3, 26.4, 32.5, 39.0, 45.0]
+#: The published modes, from the one module that holds them with their spread and source.
+SCHUMANN_HARMONICS = list(SCHUMANN_HARMONICS_HZ)
 SOLFEGGIO = {"ut": 396, "re": 417, "mi": 528, "fa": 639, "sol": 741, "la": 852}
 
 

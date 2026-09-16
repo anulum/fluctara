@@ -22,6 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from fluctara.cosmic.catalogue import PULSAR_TIMINGS
+from fluctara.protocols.schumann import SCHUMANN_SOURCE
+from fluctara.protocols.schumann import mode as schumann_mode
 
 #: Seconds in a Julian year, the unit the period sources use.
 _JULIAN_YEAR_S = 365.25 * 86_400.0
@@ -82,33 +84,24 @@ def _pulsar_reference(key: str, catalogue_key: str) -> FrequencyReference:
     )
 
 
-_SCHUMANN_SOURCE = (
-    "Schumann resonance modes of the Earth-ionosphere cavity, measured near 7.83, 14.3 and "
-    "20.8 Hz (Schumann 1952; Nickolaenko & Hayakawa, Resonances in the Earth-Ionosphere Cavity)"
-)
+def _schumann_reference(order: int, display_name: str) -> FrequencyReference:
+    """Build a reference for one Schumann mode from the module that holds them all."""
+    entry = schumann_mode(order)
+    assert entry is not None  # noqa: S101 — the five published modes are defined there
+    low, high = entry.published_range_hz
+    return FrequencyReference(
+        key="schumann" if order == 1 else f"schumann_mode_{order}",
+        display_name=display_name,
+        frequency_hz=entry.frequency_hz,
+        basis=f"measured cavity resonance; published peaks fall between {low} and {high} Hz",
+        source=SCHUMANN_SOURCE,
+    )
+
 
 REFERENCES: tuple[FrequencyReference, ...] = (
-    FrequencyReference(
-        key="schumann",
-        display_name="Schumann resonance, first mode",
-        frequency_hz=7.83,
-        basis="measured cavity resonance",
-        source=_SCHUMANN_SOURCE,
-    ),
-    FrequencyReference(
-        key="schumann_mode_2",
-        display_name="Schumann resonance, second mode",
-        frequency_hz=14.3,
-        basis="measured cavity resonance",
-        source=_SCHUMANN_SOURCE,
-    ),
-    FrequencyReference(
-        key="schumann_mode_3",
-        display_name="Schumann resonance, third mode",
-        frequency_hz=20.8,
-        basis="measured cavity resonance",
-        source=_SCHUMANN_SOURCE,
-    ),
+    _schumann_reference(1, "Schumann resonance, first mode"),
+    _schumann_reference(2, "Schumann resonance, second mode"),
+    _schumann_reference(3, "Schumann resonance, third mode"),
     _from_period(
         "earth_orbit",
         "Earth's orbital period",

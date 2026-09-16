@@ -31,8 +31,9 @@ from fluctara.learn.sources import (
     PANDI_PERUMAL_2007,
     SCHUMANN_1952,
 )
+from fluctara.protocols.schumann import SCHUMANN_FUNDAMENTAL_HZ as _SCHUMANN_FUNDAMENTAL_HZ
 
-SCHUMANN_FUNDAMENTAL_HZ = 7.83
+SCHUMANN_FUNDAMENTAL_HZ = _SCHUMANN_FUNDAMENTAL_HZ
 
 CIRCADIAN = Entry(
     topic=Topic.RHYTHM,

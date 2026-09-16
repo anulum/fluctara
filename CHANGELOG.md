@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — One cited set of Schumann resonance modes (2026-09-16)
+
+- Four modules carried their own list and they disagreed: `protocols/cross_modal.py` used 7.83, 14.1,
+  20.3, 26.4, 32.5, 39.0 and 45.0 Hz, `api/v1/scpn.py` and `api/v1/multiprotocolentrainmentcompat.py`
+  used 7.83, 14.3, 20.8, 27.3 and 33.8 Hz, and the Learn entry kept only the fundamental. Both sets
+  appear in print, because a measured peak moves with the station, the day-night cycle and solar
+  activity — what was wrong was holding two of them as if each were the value.
+- `fluctara/protocols/schumann.py` now holds the five published modes, each with the value commonly
+  quoted for it and the range published peaks fall in, and names its sources (Schumann 1952; Balser and
+  Wagner 1960; Nickolaenko and Hayakawa 2002). Every surface reads it, including the cosmic frequency
+  references, whose Schumann entries now carry the spread in their basis. The harmonics published by
+  `/api/v1/crossmodal` are the five cited modes; the two extra values, quoted by nothing we could
+  cite, are gone.
+
 ### Security — The authorization URL encodes every value (2026-09-16)
 
 - `OAuthClient.get_auth_url` interpolated the redirect URI, the scope string and the state straight
