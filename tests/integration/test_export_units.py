@@ -80,8 +80,6 @@ def test_personal_data_exports_and_reads_consume_no_unit(client: TestClient) -> 
 @pytest.mark.parametrize(
     ("path", "body", "params"),
     [
-        ("/api/v1/reporting/reports", {"report_type": "gdpr", "title": "Quarterly"}, {}),
-        ("/api/v3/reporting/reports", {"report_type": "compliance_gdpr", "title": "Quarterly"}, {}),
         ("/api/v2/cgm-report/generate-from-data", _readings(), {"format": "json"}),
         ("/api/v1/cgm/export/csv", {"readings": [{"value_mg_dl": 110, "timestamp": "t"}]}, {}),
         (
@@ -107,19 +105,31 @@ def test_each_successful_deliverable_export_settles_one_unit(
     assert _usage() == (0, 0, 2)
 
 
-def test_scheduled_report_runs_are_charged_and_refused_runs_are_not(client: TestClient) -> None:
-    """Running an enabled schedule charges one unit; a refused run releases its unit."""
+def test_report_requests_cost_nothing(client: TestClient) -> None:
+    """Report records carry no document, so neither a request nor a schedule run is charged."""
+    assert (
+        client.post(
+            "/api/v1/reporting/reports", json={"report_type": "gdpr", "title": "Quarterly"}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v3/reporting/reports",
+            json={"report_type": "compliance_gdpr", "title": "Quarterly"},
+        ).status_code
+        == 200
+    )
     template = client.get("/api/v3/reporting/templates").json()["templates"][0]["key"]
     schedule = client.post(
         "/api/v3/reporting/schedules",
         json={"template_key": template, "tenant_id": "tenant", "frequency": "monthly"},
     )
     assert schedule.status_code == 200, schedule.text
-    schedule_id = schedule.json()["schedule_id"]
-
-    assert client.post(f"/api/v3/reporting/schedules/{schedule_id}/run").status_code == 200
-    assert client.post("/api/v3/reporting/schedules/sch_missing/run").status_code == 400
-    assert _usage() == (0, 0, 1)
+    run = client.post(f"/api/v3/reporting/schedules/{schedule.json()['schedule_id']}/run")
+    assert run.status_code == 200
+    assert run.json()["content_status"] == "not_generated"
+    assert _usage() == (0, 0, 0)
 
 
 def test_a_failed_research_export_releases_its_unit(client: TestClient) -> None:
@@ -172,13 +182,21 @@ def test_an_exhausted_allowance_is_refused_before_the_export_runs(client: TestCl
             )
     finally:
         ledger.close()
-    before = client.get("/api/v1/reporting/reports").json()["reports"]
+    before = client.get("/api/v2/research-export/formats").json()
 
-    refused = client.post("/api/v1/reporting/reports", json={"report_type": "gdpr"})
+    refused = client.post(
+        "/api/v2/research-export/export",
+        json={
+            "format": "json",
+            "data_types": ["sessions"],
+            "deidentification_level": "full",
+            "data": {"sessions": []},
+        },
+    )
 
     assert refused.status_code == 429
     assert 0 < int(refused.headers["retry-after"]) <= 86_400
-    assert client.get("/api/v1/reporting/reports").json()["reports"] == before
+    assert client.get("/api/v2/research-export/formats").json() == before
 
 
 def test_unavailable_accounting_storage_refuses_with_503(
@@ -188,7 +206,7 @@ def test_unavailable_accounting_storage_refuses_with_503(
     blocker = tmp_path / "not-a-directory"
     blocker.write_text("file", encoding="utf-8")
     monkeypatch.setattr(export_accounting, "billing_db_path", lambda: str(blocker / "billing.db"))
-    refused = client.post("/api/v1/reporting/reports", json={"report_type": "gdpr"})
+    refused = client.post("/api/v1/cgm/export/csv", json={"readings": [{"value_mg_dl": 100}]})
     assert refused.status_code == 503
     assert refused.json()["detail"] == "Export accounting storage is unavailable"
 
@@ -199,14 +217,14 @@ def test_an_error_response_returned_by_a_handler_releases_the_unit(client: TestC
         {
             "type": "http",
             "method": "POST",
-            "path": "/api/v1/reporting/reports",
+            "path": "/api/v1/cgm/export/csv",
             "headers": [],
             "app": client.app,
             "state": {"user_id": OWNER},
         }
     )
     request.state.user_id = OWNER
-    admission: ExportAdmission = admit_export(request, "/api/v1/reporting/reports")
+    admission: ExportAdmission = admit_export(request, "/api/v1/cgm/export/csv")
     assert _usage() == (0, 1, 0)
     settle_export(admission, JSONResponse({"detail": "invalid"}, status_code=422))
     assert _usage() == (0, 0, 0)

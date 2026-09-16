@@ -29,6 +29,12 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
 
+NO_CONTENT_REASON = (
+    "No compliance rule is evaluated and no document is compiled here; the record is the "
+    "request. Personal-data exports live under /api/v1/privacy."
+)
+"""Why a report record carries no content."""
+
 
 class ORMReportStore(PersistentEngineMixin):
     """Persistent report store: reports, schedules, submissions (owner-scoped)."""
@@ -81,7 +87,7 @@ class ORMReportStore(PersistentEngineMixin):
     def available_types(self) -> list[str]:
         return ["summary", "compliance", "clinical", "operational"]
 
-    def generate_report(
+    def request_report(
         self,
         report_type: str,
         title: str = "",
@@ -90,6 +96,12 @@ class ORMReportStore(PersistentEngineMixin):
         *,
         owner: str,
     ) -> dict[str, Any]:
+        """Record one report request owned by ``owner``.
+
+        The record is the request, not a report: nothing compiles a document or evaluates
+        a compliance rule, so ``status`` is ``requested`` and ``content_status`` is
+        ``not_generated`` with :data:`NO_CONTENT_REASON`.
+        """
         rid = uuid.uuid4().hex[:16]
         data = {
             "report_id": rid,
@@ -97,7 +109,9 @@ class ORMReportStore(PersistentEngineMixin):
             "title": title or f"{report_type} report",
             "tenant_id": tenant_id,
             "metadata": metadata or {},
-            "status": "generated",
+            "status": "requested",
+            "content_status": "not_generated",
+            "content_reason": NO_CONTENT_REASON,
             "created_at": datetime.now(UTC).isoformat(),
         }
         self._store("report", rid, data, user_id=owner)

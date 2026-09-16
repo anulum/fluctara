@@ -26,11 +26,15 @@ submissions, dashboard, and templates.
   `templates/{key}`) carry no per-user state and are guarded by bearer
   authentication alone.
 
+**Nothing here evaluates compliance.** The templates name the checks such a report
+would contain; no check is run, so every check is reported ``not_evaluated`` with its
+reason, a report carries ``content_status`` ``not_generated``, and ``/checks/score``
+answers 501 rather than a number. No export unit is charged, because an export unit
+pays for a deliverable and there is none.
+
 **Caveats (lead first):**
-- Closed-form compliance check scoring; no real regulatory analysis.
 - In-memory state resets on restart.
-- Report "content" is a placeholder dict, not an actual document.
-- Schedule "runs" do not actually schedule jobs — they advance state.
+- Schedules do not run on their own; ``/schedules/{id}/run`` records a request now.
 """
 
 from __future__ import annotations
@@ -45,7 +49,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.export_accounting import charges_export_unit
 
 router = APIRouter(prefix="/api/v3/reporting", tags=["reporting-v3"])
 
@@ -60,7 +63,10 @@ class ReportType(StrEnum):
 
 
 class ReportStatus(StrEnum):
+    """Where a report record stands; ``requested`` carries no document."""
+
     DRAFT = "draft"
+    REQUESTED = "requested"
     GENERATED = "generated"
     DELIVERED = "delivered"
     EXPIRED = "expired"
@@ -205,7 +211,15 @@ def _parse_submission_status(value: str) -> SubmissionStatus:
         raise HTTPException(400, f"Invalid submission status: {value}") from exc
 
 
-def _run_checks(template_key: str) -> list[dict[str, Any]]:
+NOT_EVALUATED_REASON = (
+    "No compliance rule is evaluated here: the template names the checks such a report "
+    "would contain, and nothing inspects the deployment, the records or the controls."
+)
+"""Why every check is reported as not evaluated."""
+
+
+def _listed_checks(template_key: str) -> list[dict[str, Any]]:
+    """Return the template's checks, each reported as not evaluated."""
     template = _TEMPLATES.get(template_key)
     if template is None:
         return []
@@ -213,9 +227,8 @@ def _run_checks(template_key: str) -> list[dict[str, Any]]:
         {
             "check_id": f"chk_{uuid.uuid4().hex[:8]}",
             "name": name,
-            "status": "pass",
-            "score": 0.92,
-            "notes": "Deterministic stub — no real analysis performed.",
+            "status": "not_evaluated",
+            "reason": NOT_EVALUATED_REASON,
         }
         for name in template["checks"]
     ]
@@ -243,14 +256,13 @@ def reporting_status(user_id: str = Depends(get_current_user_id)) -> dict[str, A
 
 
 @router.post("/reports")
-@charges_export_unit("/api/v3/reporting/reports")
-def generate_report(
+def request_report(
     request: GenerateReportRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
-    """Generate a compliance report for the caller; charges one export unit on success."""
+    """Record a report request for the caller; no document is compiled and nothing is charged."""
     rt = _parse_report_type(request.report_type)
     report_id = f"rpt_{uuid.uuid4().hex[:12]}"
-    checks = _run_checks(request.template_key) if request.template_key else []
+    checks = _listed_checks(request.template_key) if request.template_key else []
     report = {
         "report_id": report_id,
         "report_type": rt.value,
@@ -262,7 +274,9 @@ def generate_report(
         "period_end": request.period_end,
         "created_by": request.created_by,
         "created_at": _now_iso(),
-        "status": ReportStatus.GENERATED.value,
+        "status": ReportStatus.REQUESTED.value,
+        "content_status": "not_generated",
+        "content_reason": NOT_EVALUATED_REASON,
         "checks": checks,
     }
     with _LOCK:
@@ -316,15 +330,22 @@ def expire_report(report_id: str, user_id: str = Depends(get_current_user_id)) -
 
 
 @router.post("/checks/run")
-def run_compliance_check(
+def list_compliance_checks(
     template_key: str = Query(...),
     tenant_id: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    checks = _run_checks(template_key)
+    """List the checks a template names, each reported as not evaluated."""
+    checks = _listed_checks(template_key)
     if not checks:
         raise HTTPException(404, "Template not found")
-    return {"checks": checks, "count": len(checks), "tenant_id": tenant_id}
+    return {
+        "checks": checks,
+        "count": len(checks),
+        "tenant_id": tenant_id,
+        "evaluated": False,
+        "reason": NOT_EVALUATED_REASON,
+    }
 
 
 @router.get("/checks/score")
@@ -332,15 +353,14 @@ def compliance_score(
     template_key: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    if template_key is not None:
-        template = _TEMPLATES.get(template_key)
-        if template is None:
-            raise HTTPException(404, "Template not found")
-        return {"template_key": template_key, "score": 0.92, "status": "compliant"}
-    return {
-        "overall_score": 0.9,
-        "per_template": {k: 0.9 + (i * 0.01) for i, k in enumerate(_TEMPLATES.keys())},
-    }
+    """Refuse a compliance score; nothing here evaluates compliance.
+
+    A number would be an invented regulatory claim, so the route answers 501 and names
+    what it would take to produce one.
+    """
+    if template_key is not None and template_key not in _TEMPLATES:
+        raise HTTPException(404, "Template not found")
+    raise HTTPException(501, NOT_EVALUATED_REASON)
 
 
 # -----------------------------------------------------------------------------
@@ -363,6 +383,7 @@ def create_schedule(
         "tenant_id": request.tenant_id,
         "region": request.region,
         "enabled": True,
+        "runs_automatically": False,
         "created_at": _now_iso(),
         "last_run_at": None,
     }
@@ -408,11 +429,11 @@ def toggle_schedule(
 
 
 @router.post("/schedules/{schedule_id}/run")
-@charges_export_unit("/api/v3/reporting/schedules/{schedule_id}/run")
 def run_schedule(schedule_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Run one of the caller's enabled schedules now.
+    """Record a report request from one of the caller's enabled schedules.
 
-    Charges one export unit when a report is produced.
+    No document is compiled and nothing is charged; the schedule's ``last_run_at`` moves
+    so the caller can see when it was last asked for.
     """
     with _LOCK:
         schedule = _owned_schedule(schedule_id, user_id)
@@ -434,8 +455,10 @@ def run_schedule(schedule_id: str, user_id: str = Depends(get_current_user_id)) 
         "period_end": None,
         "created_by": "scheduler",
         "created_at": _now_iso(),
-        "status": ReportStatus.GENERATED.value,
-        "checks": _run_checks(schedule["template_key"]),
+        "status": ReportStatus.REQUESTED.value,
+        "content_status": "not_generated",
+        "content_reason": NOT_EVALUATED_REASON,
+        "checks": _listed_checks(schedule["template_key"]),
     }
     with _LOCK:
         _reports[report_id] = report

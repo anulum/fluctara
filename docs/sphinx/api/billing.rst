@@ -276,12 +276,12 @@ fails, so a failed export costs nothing. An exhausted allowance answers ``429``
 with ``Retry-After`` until the window resets; unverifiable rights or storage
 answer ``503`` and the export does not run.
 
-Charged exports: ``POST /api/v1/reporting/reports``,
-``POST /api/v3/reporting/reports``,
-``POST /api/v3/reporting/schedules/{schedule_id}/run``,
-``POST /api/v2/research-export/export``,
+Charged exports: ``POST /api/v2/research-export/export``,
 ``POST /api/v2/cgm-report/generate-from-data`` and
-``POST /api/v1/cgm/export/csv``.
+``POST /api/v1/cgm/export/csv``. The reporting routes
+(``POST /api/v1/reporting/reports``, ``POST /api/v3/reporting/reports``,
+``POST /api/v3/reporting/schedules/{schedule_id}/run``) charged a unit until
+2026-09-16; they record a request and compile no document, so they are free.
 
 Never charged: a data subject's own personal-data exports
 (``GET /api/v1/data/export``, ``GET /api/v3/data/export``,

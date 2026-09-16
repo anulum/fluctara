@@ -90,29 +90,33 @@ class TestReports:
 
     def test_list_reports_tenant_filter_within_owner(self) -> None:
         eng = _eng()
-        eng.generate_report("summary", tenant_id="t1", owner="u1")
-        eng.generate_report("summary", tenant_id="t2", owner="u1")
+        eng.request_report("summary", tenant_id="t1", owner="u1")
+        eng.request_report("summary", tenant_id="t2", owner="u1")
         assert len(eng.list_reports("u1", tenant_id="t1")) == 1
         assert len(eng.list_reports("u1")) == 2
 
     def test_available_types(self) -> None:
         assert "summary" in _eng().available_types()
 
-    def test_generate_with_defaults(self) -> None:
-        report = _eng().generate_report("operational", owner="u1")
+    def test_request_with_defaults_carries_no_content(self) -> None:
+        """A request is recorded as a request; no document is compiled here."""
+        report = _eng().request_report("operational", owner="u1")
         assert report["title"] == "operational report"
-        assert report["status"] == "generated"
+        assert report["status"] == "requested"
+        assert report["content_status"] == "not_generated"
+        assert "no document is compiled" in report["content_reason"].lower()
 
-    def test_generate_with_tenant_and_title(self) -> None:
-        report = _eng().generate_report("clinical", title="Q1", tenant_id="t1", owner="u1")
+    def test_request_with_tenant_and_title(self) -> None:
+        """The title and tenant label are kept on the record."""
+        report = _eng().request_report("clinical", title="Q1", tenant_id="t1", owner="u1")
         assert report["title"] == "Q1"
         assert report["tenant_id"] == "t1"
 
-    def test_generate_owns_to_caller_not_tenant(self) -> None:
+    def test_request_owns_to_caller_not_tenant(self) -> None:
         # tenant_id is only a label; ownership is the caller, so a party naming
         # that tenant string does not gain read access.
         eng = _eng()
-        report = eng.generate_report("summary", tenant_id="acme", owner="u1")
+        report = eng.request_report("summary", tenant_id="acme", owner="u1")
         assert eng.get_report(report["report_id"], "u1") is not None
         assert eng.get_report(report["report_id"], "acme") is None
 
@@ -263,7 +267,7 @@ class TestDashboard:
 
     def test_metrics_tenant_filter(self) -> None:
         eng = _eng()
-        eng.generate_report("summary", tenant_id="t1", owner="u1")
+        eng.request_report("summary", tenant_id="t1", owner="u1")
         metrics = eng.dashboard_metrics("u1", tenant_id="t1")
         assert metrics["tenant_id"] == "t1"
         assert metrics["total_reports"] == 1

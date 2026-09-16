@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Compliance reports say that nothing was evaluated, and cost nothing (2026-09-16)
+
+- `/api/v3/reporting/checks/run` reported every GDPR, HIPAA and usage check as `pass` with a
+  score of 0.92, and `/api/v3/reporting/checks/score` returned a constant 0.92 (or 0.9 plus
+  0.01 per template) with the status `compliant`. Nothing inspects the deployment, the records
+  or the controls: checks are now listed as `not_evaluated` with the reason, and the score route
+  answers 501 instead of an invented regulatory claim.
+- Report records (v1 and v3) carry `status: requested`, `content_status: not_generated` and the
+  reason, because no document is compiled. `fluctara.reporting.suite`, which no route serves,
+  marked every rule `passed: true`; its checks are now unevaluated and its dashboard counts
+  listed and evaluated rules instead of a pass rate.
+- `POST /api/v1/reporting/reports`, `POST /api/v3/reporting/reports` and
+  `POST /api/v3/reporting/schedules/{schedule_id}/run` charged one export unit each for those
+  empty records. They charge nothing now; an export unit pays for a deliverable.
+- A schedule carries `runs_automatically: false`: nothing runs a schedule on its own.
+
 ### Fixed — Health analytics words trends by direction and keeps platform totals to operators (2026-09-16)
 
 - `/api/v3/health-analytics` called every rising series `improving`, so a rising stress index or resting

@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Reporting Suite
-"""Reporting and compliance: report generation, regulatory submissions, schedules, dashboards."""
+"""Reporting and compliance: report records, regulatory submissions, schedules, dashboards.
+
+Nothing here evaluates compliance: a report lists the rules its type names, each recorded
+as not evaluated (``passed`` is ``None``), and the dashboard counts what is listed rather
+than a pass rate. No REST route serves this module today; ``/api/v1/reporting`` is backed
+by :class:`~fluctara.reporting.orm_reports.ORMReportStore`.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +20,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+NOT_EVALUATED_REASON = "not evaluated: nothing inspects the deployment, the records or the controls"
+"""Why a listed rule carries no verdict."""
 
 
 class ReportType(StrEnum):
@@ -55,10 +64,12 @@ class SubmissionStatus(StrEnum):
 
 @dataclass
 class ComplianceCheck:
+    """One rule of a compliance report; ``passed`` is None while nothing evaluates it."""
+
     check_id: str
     report_id: str
     rule: str
-    passed: bool
+    passed: bool | None
     severity: str
     detail: str = ""
     checked_at: str = ""
@@ -104,14 +115,19 @@ class RegulatorySubmission:
 
 @dataclass
 class DashboardMetrics:
+    """Counts over the reports held; no check is evaluated, so none passes or fails."""
+
     total_reports: int
-    passing_checks: int
-    failing_checks: int
-    pass_rate: float
+    listed_checks: int
+    evaluated_checks: int
     pending_submissions: int
     active_schedules: int
+    reason: str = NOT_EVALUATED_REASON
     generated_at: str = ""
 
+
+NOT_EVALUATED_REASON = "not evaluated: nothing inspects the deployment, the records or the controls"
+"""Why a listed rule carries no verdict."""
 
 _COMPLIANCE_RULES: dict[str, list[dict[str, str]]] = {
     "soc2": [
@@ -162,9 +178,7 @@ class ReportingSuite:
     ) -> Report:
         rid = uuid.uuid4().hex[:16]
         title = title or f"{report_type.upper()} Compliance Report"
-        checks = self._run_checks(rid, report_type)
-        passed = sum(1 for c in checks if c["passed"])
-        total = len(checks)
+        checks = self._list_checks(rid, report_type)
 
         report = Report(
             report_id=rid,
@@ -174,10 +188,10 @@ class ReportingSuite:
             tenant_id=tenant_id,
             checks=checks,
             summary={
-                "total_checks": total,
-                "passed": passed,
-                "failed": total - passed,
-                "pass_rate": round(passed / total, 3) if total else 0.0,
+                "total_checks": len(checks),
+                "evaluated": 0,
+                "not_evaluated": len(checks),
+                "reason": NOT_EVALUATED_REASON,
             },
             created_at=datetime.now(UTC).isoformat(),
             completed_at=datetime.now(UTC).isoformat(),
@@ -186,22 +200,27 @@ class ReportingSuite:
         self._reports[rid] = report
         return report
 
-    def _run_checks(self, report_id: str, report_type: str) -> list[dict[str, Any]]:
-        rules = _COMPLIANCE_RULES.get(report_type, [])
-        results = []
-        for rule_def in rules:
-            # Deterministic stub: all checks pass except those missing config
-            check = ComplianceCheck(
-                check_id=uuid.uuid4().hex[:12],
-                report_id=report_id,
-                rule=rule_def["rule"],
-                passed=True,
-                severity=CheckSeverity.INFO.value,
-                detail=rule_def["description"],
-                checked_at=datetime.now(UTC).isoformat(),
+    def _list_checks(self, report_id: str, report_type: str) -> list[dict[str, Any]]:
+        """List the rules of ``report_type``, each recorded as not evaluated.
+
+        Nothing inspects the deployment, the records or the controls, so no rule is
+        marked passed or failed: ``passed`` is ``None`` and the detail states the rule
+        and that it was not evaluated.
+        """
+        return [
+            asdict(
+                ComplianceCheck(
+                    check_id=uuid.uuid4().hex[:12],
+                    report_id=report_id,
+                    rule=rule_def["rule"],
+                    passed=None,
+                    severity=CheckSeverity.INFO.value,
+                    detail=f"{rule_def['description']} — {NOT_EVALUATED_REASON}",
+                    checked_at=datetime.now(UTC).isoformat(),
+                )
             )
-            results.append(asdict(check))
-        return results
+            for rule_def in _COMPLIANCE_RULES.get(report_type, [])
+        ]
 
     def get_report(self, report_id: str) -> dict[str, Any] | None:
         r = self._reports.get(report_id)
@@ -305,10 +324,10 @@ class ReportingSuite:
         return asdict(s) if s else None
 
     def dashboard_metrics(self, tenant_id: str = "") -> dict[str, Any]:
+        """Count the reports, the rules they list and how many were evaluated (none)."""
         reports = [r for r in self._reports.values() if not tenant_id or r.tenant_id == tenant_id]
-        total_pass = sum(c.get("passed", False) for r in reports for c in r.checks)
-        total_fail = sum(not c.get("passed", True) for r in reports for c in r.checks)
-        total_checks = total_pass + total_fail
+        listed = sum(len(r.checks) for r in reports)
+        evaluated = sum(1 for r in reports for c in r.checks if c.get("passed") is not None)
         pending_subs = sum(
             1
             for s in self._submissions.values()
@@ -323,9 +342,8 @@ class ReportingSuite:
 
         m = DashboardMetrics(
             total_reports=len(reports),
-            passing_checks=total_pass,
-            failing_checks=total_fail,
-            pass_rate=round(total_pass / total_checks, 3) if total_checks else 0.0,
+            listed_checks=listed,
+            evaluated_checks=evaluated,
             pending_submissions=pending_subs,
             active_schedules=active_scheds,
             generated_at=datetime.now(UTC).isoformat(),
