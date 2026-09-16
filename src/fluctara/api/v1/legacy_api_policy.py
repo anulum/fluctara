@@ -646,7 +646,10 @@ _POLICY_ROWS = (
         "router",
         "/api/v3/community",
         30,
-        "5e2957007ccd1f26a32a21f6974e0cba7df2bf602f619b8eb71f7d97af74e86e",
+        # Re-pinned 2026-09-16: the leaderboard fix in 16a49171 renamed the path parameter
+        # of GET /challenges/user/{path_user_id} so the route binds the caller. Thirty
+        # routes still, and the hash is the one measured from the router after that change.
+        "d56ac4959d376440f5a1989613008a5a7f1aa29e6267ebdf86864510ab47232e",
     ),
     (
         "fluctara.api.v1.adaptiveprotocolcompat",
