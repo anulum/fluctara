@@ -406,18 +406,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, str]:
-        checks: dict[str, str] = {"api": "ok", "version": __version__}
-        try:
-            from fluctara.db.engine import get_engine
+        from fluctara.ops.service_health import service_health
 
-            engine = get_engine()
-            with engine.connect() as conn:
-                conn.execute(__import__("sqlalchemy").text("SELECT 1"))
-            checks["database"] = "ok"
-        except Exception:
-            checks["database"] = "unavailable"
-        checks["status"] = "ok" if checks.get("database") == "ok" else "degraded"
-        return checks
+        return service_health()
 
     if metrics is not None:
 

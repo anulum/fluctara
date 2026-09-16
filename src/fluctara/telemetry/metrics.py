@@ -120,6 +120,31 @@ class MetricsRegistry:
         self._requests.labels(method=method, route=route, status=str(status)).inc()
         self._latency.labels(method=method, route=route).observe(duration_s)
 
+    def snapshot(self) -> dict[str, float] | None:
+        """Return the recorded request totals, or ``None`` when nothing is recording.
+
+        The totals are read back from the registry's own samples, so they count exactly the
+        requests the middleware observed: ``requests`` is every completed request,
+        ``server_errors`` those answered with a 5xx status, and ``duration_sum`` with
+        ``duration_count`` are the histogram's accumulated seconds and observations.
+        """
+        if not self.enabled:
+            return None
+        totals = {"requests": 0.0, "server_errors": 0.0, "duration_sum": 0.0, "duration_count": 0.0}
+        # prometheus-client strips a trailing ``_total`` from a counter's name and appends it
+        # back on the sample, so the counter's samples carry the constant name unchanged.
+        for metric in self._registry.collect():
+            for sample in metric.samples:
+                if sample.name == REQUESTS_TOTAL:
+                    totals["requests"] += sample.value
+                    if sample.labels.get("status", "").startswith("5"):
+                        totals["server_errors"] += sample.value
+                elif sample.name == f"{REQUEST_DURATION}_sum":
+                    totals["duration_sum"] += sample.value
+                elif sample.name == f"{REQUEST_DURATION}_count":
+                    totals["duration_count"] += sample.value
+        return totals
+
     def exposition(self) -> tuple[bytes, str]:
         """Return the Prometheus exposition payload and its content type."""
         if not self.enabled:

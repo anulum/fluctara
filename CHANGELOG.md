@@ -5,6 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Monitoring and availability answers come from what is recorded (2026-09-16)
+
+- `GET /api/v2/monitoring/metrics` reported `total_requests`, `total_errors`, `requests_per_minute`,
+  `error_rate_percent`, `avg_response_time_ms`, `active_users` and `active_api_keys` from module
+  counters that nothing ever incremented, so an operator read zeros and a `healthy` status as if
+  they had been measured. The route now reads the Prometheus registry the HTTP middleware writes
+  into and reports the requests it observed, the 5xx count, the server-error rate and the mean
+  response time; the rate and the mean are `null` while nothing has been observed. When metrics are
+  not enabled for the process there is nothing to read and the route answers 501 with what an
+  operator would have to turn on. `active_users` and `active_api_keys` are gone — no such count
+  exists.
+- `GET /api/v2/monitoring/logs` paged an empty list that nothing ever appended to, which reads as
+  "no requests were served". It answers 501 and names where the records are: the process access log.
+- `GET /api/v2/monitoring/health` returned a hardcoded `healthy` and version `1.0.0`. It now returns
+  the service's own health answer — the API line, a `SELECT 1` against the database and the running
+  version — shared with the public `/health` route through `fluctara.ops.service_health`.
+- The feature-availability aliases (`/api/v3/status`, `/api/v3/phases-36-40/status`,
+  `/api/v3/phase6a…6d/status`, `/api/v3/phase13/status`) answered `available: true` with a
+  hand-written feature list for every capability they named, including voice biomarkers, a digital
+  twin, bone conduction and Garmin, Whoop and Apple Watch integration — none of which this
+  deployment can perform. Each alias now reports the route prefixes it stands for and whether they
+  are mounted in the running application, and the wearable alias reports each device's integration
+  status and requirement from the device catalogue. `/api/v3/status` reports the measured service
+  health. No route claims a feature is available any more.
+
 ### Security — SDK licence secrets are stored as a digest and compared in constant time (2026-09-16)
 
 - `POST /api/v3/sdk/licenses` kept the generated `api_secret` in the licence record in clear text.

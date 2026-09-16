@@ -4,21 +4,24 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Feature Availability Status Compat Routes Tests
-"""Integration tests for the /api/v3 feature-availability status alias compat
-routes (``featurestatuscompat``).
-
-Relocated from the dissolved test_batch_a_compat_routes.py bucket, which was the
-sole cover of the global-status, phases-36-40, phase6a-d and phase13 aliases.
-"""
+# Fluctara — Feature Availability Alias Tests
+"""Integration tests for the short feature-availability alias routes."""
 
 from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_ALIASES = (
+    "/api/v3/phase6a/status",
+    "/api/v3/phase6b/status",
+    "/api/v3/phase6c/status",
+    "/api/v3/phase6d/status",
+)
 
 
 @pytest.fixture(scope="module")
@@ -28,35 +31,72 @@ def client() -> TestClient:
     return c
 
 
-class TestFeatureStatusAliases:
-    def test_global_status(self, client: TestClient) -> None:
-        r = client.get("/api/v3/status")
-        assert r.status_code == 200
-        assert r.json()["available"] is True
+class TestServiceStatus:
+    def test_status_reports_the_measured_service_health(self, client: TestClient) -> None:
+        from fluctara import __version__
 
-    def test_phases_36_40(self, client: TestClient) -> None:
-        r = client.get("/api/v3/phases-36-40/status")
-        assert r.status_code == 200
-        body = r.json()
-        for phase in (
-            "phase_36_clinical_protocols",
-            "phase_37_ai_voice",
-            "phase_38_immersive",
-            "phase_39_advanced_sleep",
-            "phase_40_clinical_expansion",
-        ):
-            assert phase in body
-            assert body[phase]["available"] is True
+        body = client.get("/api/v3/status").json()
+        assert body["service"] == "fluctara"
+        assert body["version"] == __version__
+        assert body["api"] == "ok"
+        assert body["status"] in {"ok", "degraded"}
+        assert body["uptime_seconds"] >= 0
 
-    def test_phase6_aliases(self, client: TestClient) -> None:
-        for sub in ("phase6a", "phase6b", "phase6c", "phase6d"):
-            r = client.get(f"/api/v3/{sub}/status")
-            assert r.status_code == 200
-            assert r.json()["available"] is True
 
-    def test_phase13_status(self, client: TestClient) -> None:
-        r = client.get("/api/v3/phase13/status")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["available"] is True
-        assert "Garmin" in body["features"]
+class TestSurfaceAliases:
+    @pytest.mark.parametrize("path", _ALIASES)
+    def test_alias_reports_mount_state_of_its_prefixes(self, client: TestClient, path: str) -> None:
+        body = client.get(path).json()
+        assert body["basis"] == "route_mount"
+        assert body["surfaces"]
+        for surface in body["surfaces"]:
+            assert surface["prefix"].startswith("/api/")
+            assert isinstance(surface["mounted"], bool)
+
+    def test_mount_state_is_read_from_the_running_router(self, client: TestClient) -> None:
+        body = client.get("/api/v3/phase6a/status").json()
+        prefixes = {s["prefix"]: s["mounted"] for s in body["surfaces"]}
+        assert prefixes["/api/v2/eeg"] is True
+
+    def test_an_unmounted_prefix_is_reported_as_absent(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import fluctara.api.v1.featurestatuscompat as module
+
+        monkeypatch.setitem(module._SURFACES, "eeg", ("/api/v9/not-served",))
+        body = client.get("/api/v3/phase6a/status").json()
+        assert body["surfaces"] == [{"prefix": "/api/v9/not-served", "mounted": False}]
+
+    def test_grouped_alias_covers_every_named_group(self, client: TestClient) -> None:
+        body = client.get("/api/v3/phases-36-40/status").json()
+        assert set(body) == {
+            "clinical_protocols",
+            "ai_voice",
+            "immersive",
+            "sleep",
+            "clinical_expansion",
+        }
+        assert body["clinical_protocols"]["surfaces"][0]["mounted"] is True
+
+
+class TestWearableStatus:
+    def test_devices_carry_their_catalogue_status_and_requirement(self, client: TestClient) -> None:
+        body = client.get("/api/v3/phase13/status").json()
+        assert body["basis"] == "route_mount + device_catalogue"
+        devices = {entry["device"]: entry for entry in body["devices"]}
+        assert set(devices) == {
+            "garmin",
+            "whoop_band",
+            "apple_watch",
+            "focuscalm",
+            "apollo_neuro",
+        }
+        garmin = devices["garmin"]
+        assert garmin["integration"] == DEVICE_CATALOG[DeviceType.GARMIN].integration.value
+        assert garmin["display_name"] == DEVICE_CATALOG[DeviceType.GARMIN].display_name
+        assert garmin["requirement"]
+
+    def test_no_route_claims_a_feature_is_available(self, client: TestClient) -> None:
+        # The old aliases answered ``available: true`` for capabilities nothing had built.
+        for path in (*_ALIASES, "/api/v3/phase13/status", "/api/v3/phases-36-40/status"):
+            assert "available" not in client.get(path).text
