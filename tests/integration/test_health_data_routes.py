@@ -394,3 +394,135 @@ class TestLimits:
         )
         assert second.status_code == 409
         assert "consent records" in second.json()["detail"]
+
+
+class TestMoodJournalProjection:
+    """Entries the mood journal owns are shown in the tracker without being copied."""
+
+    @staticmethod
+    def _log_mood(client: TestClient, account: str, **body: Any) -> Any:
+        """Record one mood-journal entry for the account."""
+        return client.post(
+            "/api/v1/therapy/mood/entry",
+            json={"score": 7, "energy": 6, "anxiety": 3, "sleep_hours": 7.5, **body},
+            headers=_as(client, account),
+        )
+
+    def test_a_journal_entry_appears_as_observations(self, app_client: TestClient) -> None:
+        """One entry becomes mood, energy, anxiety and hours slept, each marked as projected."""
+        assert self._log_mood(app_client, "journal").status_code == 200
+        body = app_client.get(
+            "/api/v1/health-data/observations", headers=_as(app_client, "journal")
+        ).json()
+        projected = [r for r in body["observations"] if r.get("projected_from")]
+        assert {r["type"] for r in projected} == {"mood", "energy", "anxiety", "sleep_duration"}
+        mood = next(r for r in projected if r["type"] == "mood")
+        assert mood["value"] == 7.0
+        assert mood["provenance"] == "self_report"
+        assert mood["source"] == "mood_journal"
+        assert mood["projected_from"]["route"] == "/api/v1/therapy/mood/entries"
+
+    def test_a_projection_is_not_stored(self, app_client: TestClient) -> None:
+        """Nothing is written: the tracker's own store still holds only what was entered there."""
+        self._log_mood(app_client, "not_stored")
+        _record(app_client, "not_stored", type="focus", started_at=_moment(1), value=8.0)
+        listed = app_client.get(
+            "/api/v1/health-data/observations", headers=_as(app_client, "not_stored")
+        ).json()["observations"]
+        stored = [r for r in listed if not r.get("projected_from")]
+        assert [r["type"] for r in stored] == ["focus"]
+
+    def test_a_projected_entry_is_removed_where_it_lives(self, app_client: TestClient) -> None:
+        """Deleting it in the tracker refuses and names the journal, rather than pretending."""
+        self._log_mood(app_client, "journal_delete")
+        listed = app_client.get(
+            "/api/v1/health-data/observations", headers=_as(app_client, "journal_delete")
+        ).json()["observations"]
+        projected = next(r for r in listed if r.get("projected_from"))
+        answer = app_client.delete(
+            f"/api/v1/health-data/observations/{projected['id']}",
+            headers=_as(app_client, "journal_delete"),
+        )
+        assert answer.status_code == 409
+        assert answer.json()["detail"]["remove_at"] == "/api/v1/therapy/mood/entries"
+
+    def test_a_projected_entry_can_be_read_by_its_owner_only(self, app_client: TestClient) -> None:
+        """Reading one by id works for its owner and is a plain 404 for anyone else."""
+        self._log_mood(app_client, "journal_read")
+        listed = app_client.get(
+            "/api/v1/health-data/observations", headers=_as(app_client, "journal_read")
+        ).json()["observations"]
+        projected = next(r for r in listed if r.get("projected_from"))
+        assert (
+            app_client.get(
+                f"/api/v1/health-data/observations/{projected['id']}",
+                headers=_as(app_client, "journal_read"),
+            ).status_code
+            == 200
+        )
+        assert (
+            app_client.get(
+                f"/api/v1/health-data/observations/{projected['id']}",
+                headers=_as(app_client, "journal_stranger"),
+            ).status_code
+            == 404
+        )
+
+    def test_a_trend_counts_journal_entries_and_says_how_many(self, app_client: TestClient) -> None:
+        """Journal entries take part in a trend, and the answer says how many came from there."""
+        for score in (4, 6, 8):
+            self._log_mood(app_client, "journal_trend", score=score)
+        _record(app_client, "journal_trend", type="mood", started_at=_moment(1), value=9.0)
+        body = app_client.get(
+            "/api/v1/health-data/trends/mood", headers=_as(app_client, "journal_trend")
+        ).json()
+        assert body["sample_size"] == 4
+        assert body["projected_entries"] == 3
+        assert body["trend"] in {"improving", "declining", "stable"}
+
+    def test_today_shows_journal_entries_in_the_callers_day(self, app_client: TestClient) -> None:
+        """A journal entry made now is part of today wherever the caller is."""
+        self._log_mood(app_client, "journal_today")
+        body = app_client.get(
+            "/api/v1/health-data/today",
+            params={"time_zone": "UTC"},
+            headers=_as(app_client, "journal_today"),
+        ).json()
+        assert "mood" in body["by_type"]
+        assert any(r.get("projected_from") for r in body["by_type"]["mood"])
+
+    def test_a_window_excludes_a_journal_entry_outside_it(self, app_client: TestClient) -> None:
+        """A projection is filtered by the same window as a stored observation."""
+        self._log_mood(app_client, "journal_window")
+        future_window = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()
+        body = app_client.get(
+            "/api/v1/health-data/observations",
+            params={"since": future_window},
+            headers=_as(app_client, "journal_window"),
+        ).json()
+        assert body["observations"] == []
+        past = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+        recent = app_client.get(
+            "/api/v1/health-data/observations",
+            params={"since": past, "until": datetime.now(UTC).isoformat()},
+            headers=_as(app_client, "journal_window"),
+        ).json()
+        assert any(r.get("projected_from") for r in recent["observations"])
+
+    def test_an_unknown_id_is_not_found_among_projections(self, app_client: TestClient) -> None:
+        """With journal entries present, an id belonging to neither is still a plain 404."""
+        self._log_mood(app_client, "journal_missing")
+        assert (
+            app_client.get(
+                "/api/v1/health-data/observations/obs_missing",
+                headers=_as(app_client, "journal_missing"),
+            ).status_code
+            == 404
+        )
+        assert (
+            app_client.delete(
+                "/api/v1/health-data/observations/obs_missing",
+                headers=_as(app_client, "journal_missing"),
+            ).status_code
+            == 404
+        )

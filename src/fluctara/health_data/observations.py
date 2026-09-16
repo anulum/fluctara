@@ -154,6 +154,7 @@ _TYPES: tuple[ObservationType, ...] = (
     ObservationType(
         "respiratory_rate", ObservationKind.MEASURE, "Respiratory rate", "breaths/min", 4.0, 60.0
     ),
+    ObservationType("sleep_duration", ObservationKind.MEASURE, "Hours slept", "hours", 0.0, 24.0),
     # Spans of time.
     ObservationType("sleep_session", ObservationKind.INTERVAL, "Sleep", "seconds"),
     ObservationType("activity_session", ObservationKind.INTERVAL, "Activity", "seconds"),

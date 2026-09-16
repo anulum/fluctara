@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — The tracker shows the mood journal without copying it (2026-09-16)
+
+- A person who already used the mood journal does not have to enter their mood twice. Journal
+  entries are projected on read into observations of the types they carry — mood, energy, anxiety and
+  hours slept — marked with `projected_from`, which names the record that owns them and the route
+  where they can be changed. Nothing is written into the observation store, so there is never a second
+  version of the same afternoon, and editing the entry in the journal changes what the tracker shows.
+- Deleting a projected entry through the tracker answers **409** naming the journal instead of
+  pretending to delete it. A trend reports `projected_entries` so a reader knows how much of the
+  sample came from elsewhere.
+
 ### Changed — Provider clients address only what the provider publishes (2026-09-16)
 
 - Three cloud clients called endpoints their provider never published. **Garmin**: the

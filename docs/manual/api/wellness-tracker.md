@@ -26,10 +26,14 @@ Measured types are readings of metrics the product already defines — the 0–1
 | GET | `/observations/{id}` | One observation of the caller; a foreign id is the same 404 a missing one gives. |
 | DELETE | `/observations/{id}` | Delete one of the caller's observations. |
 | GET | `/today` | Today's observations grouped by type. **`time_zone` is required** (IANA name): the day runs from local midnight to local midnight, so an evening entry belongs to the evening's day wherever the caller is. 400 for a zone this system does not know — there is no fall back to the server's. |
-| GET | `/trends/{type}` | The trend of one type over the caller's own records: `improving`/`declining` for a type with a direction, `rising`/`falling` for a neutral one, `stable` below its significant change, `insufficient_data` below two readings. `basis` names what the answer rests on. 409 for a type that carries no value (a meal), 400 for one we do not keep. |
+| GET | `/trends/{type}` | The trend of one type over the caller's own records, including projected entries (`projected_entries` says how many): `improving`/`declining` for a type with a direction, `rising`/`falling` for a neutral one, `stable` below its significant change, `insufficient_data` below two readings. `basis` names what the answer rests on. 409 for a type that carries no value (a meal), 400 for one we do not keep. |
 | POST | `/consents` | Record a consent to import from one source, naming the observation types it covers. |
 | GET | `/consents` | Every consent the caller holds, granted or withdrawn, oldest first. |
 | DELETE | `/consents/{id}` | Withdraw one consent. The answer states plainly that this **stops further imports and deletes nothing**, reports how many observations the account still holds, and names the erasure route. |
+
+## Records the tracker shows but does not own
+
+A person who already used the mood journal does not have to enter their mood twice. Journal entries are **projected** on read: each entry appears as observations of the types it carries (mood, energy, anxiety, hours slept), timed at the entry, marked with `projected_from` naming the record that owns them and the route where they can be changed or removed. Nothing is copied into the observation store, so editing an entry in the journal changes what the tracker shows, and deleting a projected entry through `DELETE /observations/{id}` answers **409** naming `/api/v1/therapy/mood/entries` rather than pretending to delete it. A trend reports `projected_entries` so a reader knows how much of it came from elsewhere.
 
 ## Consent and erasure
 

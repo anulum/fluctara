@@ -243,3 +243,83 @@ class TestConsentRules:
         active = new_consent(consent_id="c2", source="oura", scope=["mood"], granted_at=_moment(4))
         assert find_consent([withdrawn, active], "oura", "mood") is active
         assert find_consent([withdrawn], "oura", "mood") is None
+
+
+class TestProjections:
+    """Records the tracker does not own are shown without being copied."""
+
+    def test_one_entry_becomes_the_fields_it_carries(self) -> None:
+        """Each field of a mood entry becomes its own observation, timed at the entry."""
+        from fluctara.health_data.projections import mood_entries_as_observations
+
+        projected = mood_entries_as_observations(
+            [
+                {
+                    "id": "m1",
+                    "score": 7,
+                    "energy": 6,
+                    "anxiety": 3,
+                    "sleep_hours": 7.5,
+                    "timestamp": "2026-09-16T08:30:00+02:00",
+                }
+            ]
+        )
+        assert [record["type"] for record in projected] == [
+            "mood",
+            "energy",
+            "anxiety",
+            "sleep_duration",
+        ]
+        assert all(record["started_at"] == "2026-09-16T08:30:00+02:00" for record in projected)
+        assert all(record["provenance"] == "self_report" for record in projected)
+        assert all(record["source"] == "mood_journal" for record in projected)
+
+    def test_a_missing_field_yields_nothing_for_it(self) -> None:
+        """An entry without a field produces no observation of that type, and none invented."""
+        from fluctara.health_data.projections import mood_entries_as_observations
+
+        projected = mood_entries_as_observations(
+            [{"id": "m1", "score": 5, "timestamp": "2026-09-16T08:30:00+02:00"}]
+        )
+        assert [record["type"] for record in projected] == ["mood"]
+
+    def test_an_entry_without_an_identity_or_a_moment_is_skipped(self) -> None:
+        """A record we cannot place in time, or name, is not shown at all."""
+        from fluctara.health_data.projections import mood_entries_as_observations
+
+        assert (
+            mood_entries_as_observations([{"score": 5, "timestamp": "2026-09-16T08:30:00+02:00"}])
+            == []
+        )
+        assert mood_entries_as_observations([{"id": "m1", "score": 5}]) == []
+
+    def test_a_field_we_do_not_record_is_skipped(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A projection of a type this service does not keep produces nothing."""
+        from fluctara.health_data import projections
+
+        monkeypatch.setattr(projections, "MOOD_FIELDS", (("score", "not_a_type"),))
+        assert (
+            projections.mood_entries_as_observations(
+                [{"id": "m1", "score": 5, "timestamp": "2026-09-16T08:30:00+02:00"}]
+            )
+            == []
+        )
+
+    def test_a_projection_names_where_its_original_lives(self) -> None:
+        """A stored observation is not projected and names no other route."""
+        from fluctara.health_data.projections import (
+            is_projected,
+            mood_entries_as_observations,
+            owning_route,
+        )
+
+        projected = mood_entries_as_observations(
+            [{"id": "m1", "score": 5, "timestamp": "2026-09-16T08:30:00+02:00"}]
+        )[0]
+        assert is_projected(projected)
+        assert owning_route(projected) == "/api/v1/therapy/mood/entries"
+
+        stored = _build()
+        assert not is_projected(stored)
+        assert owning_route(stored) == ""
+        assert owning_route({"projected_from": "not a mapping"}) == ""

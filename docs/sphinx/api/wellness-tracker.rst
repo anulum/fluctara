@@ -68,6 +68,17 @@ Endpoints
      - ``/consents/{id}``
      - Withdraw one consent: it stops further imports and deletes nothing, and the answer says so and names the erasure route.
 
+Records the tracker shows but does not own
+------------------------------------------
+
+A person who already used the mood journal does not have to enter their mood twice. Journal
+entries are projected on read: each entry appears as observations of the types it carries,
+timed at the entry, marked with ``projected_from`` naming the record that owns them and the
+route where they can be changed or removed. Nothing is copied into the observation store, so
+editing an entry in the journal changes what the tracker shows, and deleting a projected entry
+answers 409 naming ``/api/v1/therapy/mood/entries``. A trend reports ``projected_entries`` so a
+reader knows how much of it came from elsewhere.
+
 Consent and erasure
 -------------------
 

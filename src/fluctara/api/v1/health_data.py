@@ -41,6 +41,12 @@ from fluctara.health_data.observations import (
     ObservationRefused,
     direction_of,
 )
+from fluctara.health_data.projections import (
+    MOOD_JOURNAL_ROUTE,
+    is_projected,
+    mood_entries_as_observations,
+    owning_route,
+)
 from fluctara.health_data.store import (
     MAX_CONSENTS_PER_ACCOUNT,
     MAX_OBSERVATIONS_PER_ACCOUNT,
@@ -49,6 +55,7 @@ from fluctara.health_data.store import (
     ObservationLimitReached,
 )
 from fluctara.predictive.trends import classify_trend, fitted_change_pct
+from fluctara.therapy.suite import TherapySuite
 
 router = APIRouter(
     prefix="/api/v1/health-data",
@@ -73,7 +80,46 @@ def _store(db: Session = Depends(get_db)) -> HealthDataStore:
     return HealthDataStore(db=db)
 
 
+def _therapy(db: Session = Depends(get_db)) -> TherapySuite:
+    """Return the therapy suite, which owns the caller's mood-journal entries."""
+    return TherapySuite(db=db)
+
+
 Store = Annotated[HealthDataStore, Depends(_store)]
+Therapy = Annotated[TherapySuite, Depends(_therapy)]
+
+#: Most mood-journal entries read for a projection; one entry becomes up to four observations.
+MOOD_PROJECTION_LIMIT = 365
+
+
+def _projected(therapy: TherapySuite, user_id: str) -> list[dict[str, Any]]:
+    """Return the caller's mood-journal entries seen as observations, copying nothing."""
+    return mood_entries_as_observations(therapy.get_mood_entries(user_id, MOOD_PROJECTION_LIMIT))
+
+
+def _merge(
+    stored: list[dict[str, Any]],
+    projected: list[dict[str, Any]],
+    *,
+    types: list[str] | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Return stored and projected observations together, newest first, within the filters."""
+    wanted = set(types) if types else None
+    selected = list(stored)
+    for record in projected:
+        if wanted is not None and record["type"] not in wanted:
+            continue
+        started = str(record["started_at"])
+        if since is not None and started < since:
+            continue
+        if until is not None and started > until:
+            continue
+        selected.append(record)
+    selected.sort(key=lambda record: str(record["started_at"]), reverse=True)
+    return selected[:limit]
 
 
 class _Body(BaseModel):
@@ -159,39 +205,70 @@ def record_observation(request: SelfReportRequest, user_id: UserId, store: Store
 def list_observations(
     user_id: UserId,
     store: Store,
+    therapy: Therapy,
     type: Annotated[list[str] | None, Query()] = None,
     since: Annotated[str | None, Query(max_length=64)] = None,
     until: Annotated[str | None, Query(max_length=64)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 100,
 ) -> dict[str, Any]:
-    """Return the caller's observations, newest first, filtered by type and window."""
-    records = store.list_observations(user_id, types=type, since=since, until=until, limit=limit)
+    """Return the caller's observations, newest first, filtered by type and window.
+
+    Mood-journal entries appear here too, projected on read and marked with where they live;
+    they are not copied into this store, so editing one in the journal changes what is shown.
+    """
+    records = _merge(
+        store.list_observations(user_id, types=type, since=since, until=until, limit=limit),
+        _projected(therapy, user_id),
+        types=type,
+        since=since,
+        until=until,
+        limit=limit,
+    )
     return {"observations": records, "count": len(records)}
 
 
 @router.get("/observations/{observation_id}")
-def get_observation(observation_id: ObservationId, user_id: UserId, store: Store) -> dict[str, Any]:
+def get_observation(
+    observation_id: ObservationId, user_id: UserId, store: Store, therapy: Therapy
+) -> dict[str, Any]:
     """Return one of the caller's observations; 404 when the caller holds no such record."""
     record = store.get_observation(user_id, observation_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Observation not found")
-    return record
+    if record is not None:
+        return record
+    for projected in _projected(therapy, user_id):
+        if projected["id"] == observation_id:
+            return projected
+    raise HTTPException(status_code=404, detail="Observation not found")
 
 
 @router.delete("/observations/{observation_id}")
 def delete_observation(
-    observation_id: ObservationId, user_id: UserId, store: Store
+    observation_id: ObservationId, user_id: UserId, store: Store, therapy: Therapy
 ) -> dict[str, Any]:
-    """Delete one of the caller's observations; 404 when the caller holds no such record."""
-    if not store.delete_observation(user_id, observation_id):
-        raise HTTPException(status_code=404, detail="Observation not found")
-    return {"deleted": True, "observation_id": observation_id}
+    """Delete one of the caller's observations.
+
+    A projected entry belongs to the record that owns it, so deleting it here would be a lie:
+    the answer is 409 naming where it can be removed. 404 when the caller holds no such record.
+    """
+    if store.delete_observation(user_id, observation_id):
+        return {"deleted": True, "observation_id": observation_id}
+    for projected in _projected(therapy, user_id):
+        if projected["id"] == observation_id:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "detail": "this entry belongs to the mood journal",
+                    "remove_at": owning_route(projected) or MOOD_JOURNAL_ROUTE,
+                },
+            )
+    raise HTTPException(status_code=404, detail="Observation not found")
 
 
 @router.get("/today")
 def observations_today(
     user_id: UserId,
     store: Store,
+    therapy: Therapy,
     time_zone: Annotated[str, Query(min_length=1, max_length=64)],
 ) -> dict[str, Any]:
     """Return the caller's observations of today, in the time zone the caller names.
@@ -203,8 +280,14 @@ def observations_today(
     now_local = datetime.now(UTC).astimezone(zone)
     day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
     day_end = day_start + timedelta(days=1)
-    records = store.list_observations(
-        user_id,
+    records = _merge(
+        store.list_observations(
+            user_id,
+            since=day_start.isoformat(),
+            until=day_end.isoformat(),
+            limit=MAX_PAGE,
+        ),
+        _projected(therapy, user_id),
         since=day_start.isoformat(),
         until=day_end.isoformat(),
         limit=MAX_PAGE,
@@ -226,6 +309,7 @@ def observation_trend(
     type_id: TypeId,
     user_id: UserId,
     store: Store,
+    therapy: Therapy,
     since: Annotated[str | None, Query(max_length=64)] = None,
 ) -> dict[str, Any]:
     """Return the trend of one observation type over the caller's own records.
@@ -242,7 +326,13 @@ def observation_trend(
             status_code=409,
             detail=f"{type_id} carries no metric to trend; it records what happened, not a value",
         )
-    records = store.list_observations(user_id, types=[type_id], since=since, limit=MAX_PAGE)
+    records = _merge(
+        store.list_observations(user_id, types=[type_id], since=since, limit=MAX_PAGE),
+        _projected(therapy, user_id),
+        types=[type_id],
+        since=since,
+        limit=MAX_PAGE,
+    )
     values = [float(r["value"]) for r in reversed(records) if r.get("value") is not None]
     change_pct = fitted_change_pct(values)
     return {
@@ -256,6 +346,7 @@ def observation_trend(
         ),
         "change_pct": None if change_pct is None else round(change_pct, 2),
         "sample_size": len(values),
+        "projected_entries": sum(1 for record in records if is_projected(record)),
         "basis": TREND_BASIS,
     }
 
