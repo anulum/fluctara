@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — The regulatory surfaces state the rules, not progress we have not made (2026-09-16)
+
+- `/api/v3/clinical-cert/roadmap` published phases with statuses: preclinical "complete", FDA
+  510(k) "in progress", and a `current_phase` of `fda_510k`. No submission exists. The roadmap now
+  lists the steps of a certification route with the standard or article behind each, and every
+  regulatory answer carries `regulatory_status`: no submission, no clearance, no CE marking, and
+  the medical-device question undetermined.
+- The 510(k) checklist marked items complete (device description, substantial equivalence,
+  biocompatibility, labelling); it now lists what a submission contains, with no completion state.
+  The EU answer marked every requirement `applicable: true`, deciding a classification nobody had
+  assessed; it now lists what Regulation (EU) 2017/745 requires with the article that says so.
+- `/regulatory/gap-analysis/{region}` returned three gaps with severities, effort in weeks and a
+  readiness score of 0.62 — all fixed values. It answers 501. The v1 compliance-gap calculator
+  compares only the items the caller reports against the submission contents, and says so.
+- Reimbursement was computed from invented rates (85, 110, 130 US dollars) and payer multipliers
+  and published as money; the v1 store returned a flat 0.0. Codes are published without rates and
+  a calculation answers 501 with what a real one needs. The certification roadmap's cost estimates
+  (250 000 to 500 000 US dollars), its 18 to 24 month timeline and its recommended device class are
+  gone.
+- All of this reference content is now in one module, `fluctara.clinicalcert.reference`, shared by
+  the v1 and v3 surfaces, with its sources named.
+
 ### Fixed — The clinical study routes read one questionnaire catalogue, and refuse what we may not use (2026-09-16)
 
 - `/api/v3/clinical` carried its own copy of PHQ-9, GAD-7 and the Pittsburgh Sleep Quality Index with

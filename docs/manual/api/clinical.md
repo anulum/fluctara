@@ -38,18 +38,22 @@ Tracks session outcomes, protocol compliance, and FHIR-compatible observation ex
 
 **Module:** `src/fluctara/api/v1/clinicalcert.py` **Prefix:** `/api/v1/clinicalcert`
 
-ORM-backed endpoints for managing regulatory submissions (FDA 510(k), CE marking), clinical trial administration, and insurance reimbursement code lookup.
+ORM-backed endpoints for regulatory submission records, clinical trial administration, and procedure-code lookup.
+
+**Fluctara has made no regulatory submission, holds no FDA clearance and no CE marking, and is offered as a wellness product rather than a medical device**; whether any part of it is a medical device under Regulation (EU) 2017/745 depends on its intended purpose and has not been determined (MDCG 2019-11 decides it). Every regulatory answer carries that statement as `regulatory_status`. The reference content — the steps of a certification route, the contents of a 510(k) submission and the Regulation's requirements — lives in `src/fluctara/clinicalcert/reference.py` with the standard or article behind each item, and is shared with `/api/v3/clinical-cert`.
+
+**No amount of money is stated.** The procedure codes are published without rates, and a reimbursement calculation answers 501: an amount depends on the payer's contracted rate, or Medicare's Physician Fee Schedule for the year and locality, and Fluctara holds neither. CPT descriptors are copyrighted by the American Medical Association; the wording here is a short paraphrase and reproducing the official descriptors needs a licence.
 
 ### Endpoints
 
 | Method | Path                                      | Request Model              | Description                                                                                                      |
 |--------|-------------------------------------------|----------------------------|------------------------------------------------------------------------------------------------------------------|
-| GET    | `/roadmap`                                | —                          | Return the full certification roadmap with milestones and completion status.                                     |
+| GET    | `/roadmap`                                | —                          | The steps of a certification route with the standards and articles behind them, plus `regulatory_status`. No cost, timeline, device class or progress is stated. |
 | POST   | `/regulatory/submissions`                 | `CreateSubmissionRequest`  | Create a new regulatory submission record for a given region, device class, and submission type.                 |
 | GET    | `/regulatory/submissions/{submission_id}` | —                          | Retrieve a submission by ID. Returns 404 if not found.                                                           |
-| GET    | `/regulatory/510k/checklist`              | —                          | Return the FDA 510(k) submission checklist with item status.                                                     |
+| GET    | `/regulatory/510k/checklist`              | —                          | What a 510(k) submission contains. No item carries a completion state; nothing here tracks the product's own progress. |
 | GET    | `/regulatory/ce/requirements`             | —                          | Return CE marking requirements for EU MDR compliance.                                                            |
-| POST   | `/regulatory/compliance-gap`              | `ComplianceGapRequest`     | Assess compliance gaps by comparing completed items against the full regulatory requirement set.                 |
+| POST   | `/regulatory/compliance-gap`              | `ComplianceGapRequest`     | Compare the items the caller reports as complete against the 510(k) contents and name the rest. Nothing is inspected, scored or estimated. |
 | POST   | `/trials`                                 | `CreateTrialRequest`       | Register a new clinical trial with template, sponsor, PI, and site list.                                         |
 | GET    | `/trials`                                 | —                          | List all registered trials.                                                                                      |
 | GET    | `/trials/{trial_id}`                      | —                          | Retrieve a single trial by ID. Returns 404 if not found.                                                         |
@@ -58,7 +62,7 @@ ORM-backed endpoints for managing regulatory submissions (FDA 510(k), CE marking
 | GET    | `/trials/{trial_id}/metrics`              | —                          | Retrieve aggregated trial metrics (enrollment, completion, adverse event rates). Returns 404 if trial not found. |
 | GET    | `/insurance/codes`                        | —                          | List all supported insurance/reimbursement codes.                                                                |
 | GET    | `/insurance/codes/{service_type}`         | —                          | List insurance codes filtered by service type category.                                                          |
-| POST   | `/insurance/reimbursement`                | `ReimbursementRequest`     | Calculate expected reimbursement for a given code, unit count, and payer.                                        |
+| POST   | `/insurance/reimbursement`                | `ReimbursementRequest`     | Answers with `amount: null` and the reason: no fee schedule is loaded.                                           |
 
 ### Request Models
 

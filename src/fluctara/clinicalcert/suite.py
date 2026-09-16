@@ -18,6 +18,12 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.clinicalcert.reference import (
+    NO_FEE_SCHEDULE,
+    REGULATORY_STATUS,
+    certification_route,
+)
+
 
 class RegulatoryRegion(StrEnum):
     FDA_USA = "fda_usa"
@@ -424,21 +430,15 @@ class InsuranceCodeLibrary:
         return [asdict(_INSURANCE_CODES[cid]) for cid in code_ids if cid in _INSURANCE_CODES]
 
     def calculate_reimbursement(self, code: str, units: float, payer: str) -> dict[str, Any]:
-        ic = _INSURANCE_CODES.get(code)
-        if not ic:
+        """Refuse an amount; the rates and coverage fractions here are not a fee schedule.
+
+        The method used to multiply a hard-coded rate by a hard-coded coverage fraction and
+        publish a gross charge, an estimated reimbursement and a patient responsibility.
+        """
+        if code not in _INSURANCE_CODES:
             return {"error": "unknown code"}
-        coverage = ic.payer_coverage.get(payer, 0.0)
-        gross = ic.rate * units
-        reimbursed = round(gross * coverage, 2)
-        return {
-            "code": code,
-            "units": units,
-            "payer": payer,
-            "gross_charge": round(gross, 2),
-            "coverage_rate": coverage,
-            "estimated_reimbursement": reimbursed,
-            "patient_responsibility": round(gross - reimbursed, 2),
-        }
+        del units, payer
+        return {"code": code, "amount": None, "reason": NO_FEE_SCHEDULE}
 
     def get_all_codes(self) -> list[dict[str, Any]]:
         return [asdict(ic) for ic in _INSURANCE_CODES.values()]
@@ -453,14 +453,16 @@ class ClinicalCertificationSuite:
         self.insurance = InsuranceCodeLibrary()
 
     def get_certification_roadmap(self) -> dict[str, Any]:
-        total_min = sum(p["estimated_cost_usd"] for p in _CERTIFICATION_ROADMAP_PHASES)
+        """Return the certification route with the rules behind each step.
+
+        The roadmap used to carry a cost of 250 000 to 500 000 US dollars, a baseline
+        estimate summed from per-phase figures, an 18 to 24 month timeline and a
+        recommended device class. Nobody costed, scheduled or classified anything; what a
+        route involves is knowable, what it will cost this product is not.
+        """
         return {
-            "timeline_months": "18-24",
-            "total_estimated_cost_usd_range": "250000-500000",
-            "baseline_estimate_usd": total_min,
-            "phases": _CERTIFICATION_ROADMAP_PHASES,
-            "recommended_device_class": DeviceClass.CLASS_II.value,
-            "primary_pathway": "FDA 510(k) + CE MDR Technical File",
+            "phases": certification_route(),
+            "regulatory_status": REGULATORY_STATUS,
         }
 
 

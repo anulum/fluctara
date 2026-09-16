@@ -76,8 +76,17 @@ Clinical Certification
 **Prefix:** ``/api/v1/clinicalcert``
 
 ORM-backed endpoints for managing regulatory submissions (FDA 510(k),
-CE marking), clinical trial administration, and insurance reimbursement
-code lookup.
+CE marking), clinical trial administration, and procedure-code lookup.
+
+**Fluctara has made no regulatory submission, holds no FDA clearance and no CE
+marking**, and is offered as a wellness product rather than a medical device;
+whether any part of it is a medical device under Regulation (EU) 2017/745 depends
+on its intended purpose and has not been determined. Every regulatory answer
+carries that statement as ``regulatory_status``, and the reference content lives
+in ``src/fluctara/clinicalcert/reference.py`` with the standard or article behind
+each item. No amount of money is stated: procedure codes are published without
+rates and a reimbursement calculation answers 501, because an amount depends on a
+payer contract or the Physician Fee Schedule for the year and locality.
 
 Endpoints
 ~~~~~~~~~

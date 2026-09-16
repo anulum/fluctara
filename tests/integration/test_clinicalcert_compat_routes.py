@@ -33,11 +33,13 @@ def reset_state() -> None:
 
 
 class TestRoadmapRegulatory:
-    def test_roadmap(self, client: TestClient) -> None:
-        r = client.get("/api/v3/clinical-cert/roadmap")
-        body = r.json()
-        assert "roadmap" in body
-        assert body["current_phase"] == "fda_510k"
+    def test_roadmap_claims_no_progress(self, client: TestClient) -> None:
+        """The roadmap lists steps and rules; it no longer claims a phase is under way."""
+        body = client.get("/api/v3/clinical-cert/roadmap").json()
+        assert [step["step"] for step in body["roadmap"]][0] == "regulatory_strategy"
+        assert "no regulatory submission" in body["regulatory_status"]
+        assert "current_phase" not in body
+        assert all("status" not in step for step in body["roadmap"])
 
     def test_510k_checklist(self, client: TestClient) -> None:
         r = client.get("/api/v3/clinical-cert/regulatory/fda/510k-checklist")
@@ -47,11 +49,11 @@ class TestRoadmapRegulatory:
         r = client.get("/api/v3/clinical-cert/regulatory/eu/ce-requirements")
         assert len(r.json()["requirements"]) >= 5
 
-    def test_gap_analysis(self, client: TestClient) -> None:
+    def test_gap_analysis_is_refused(self, client: TestClient) -> None:
+        """Nothing inspects the product, so no gaps, effort or readiness are published."""
         r = client.get("/api/v3/clinical-cert/regulatory/gap-analysis/fda")
-        body = r.json()
-        assert body["region"] == "fda"
-        assert "gaps" in body
+        assert r.status_code == 501
+        assert "No gap analysis is performed" in r.json()["detail"]
 
     def test_gap_analysis_invalid_region(self, client: TestClient) -> None:
         r = client.get("/api/v3/clinical-cert/regulatory/gap-analysis/BOGUS")
@@ -237,20 +239,20 @@ class TestInsurance:
         r = client.get("/api/v3/clinical-cert/insurance/codes?service_type=nonexistent")
         assert r.json()["codes"] == []
 
-    def test_calculate_medicare(self, client: TestClient) -> None:
+    def test_calculate_is_refused_without_a_fee_schedule(self, client: TestClient) -> None:
+        """An amount would be invented, so the route refuses and says why."""
         r = client.post(
             "/api/v3/clinical-cert/insurance/calculate",
             json={"code": "90901", "units": 2, "payer": "medicare"},
         )
-        body = r.json()
-        assert body["reimbursement"] == 170.0
+        assert r.status_code == 501
+        assert "No fee schedule" in r.json()["detail"]
 
-    def test_calculate_commercial(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/clinical-cert/insurance/calculate",
-            json={"code": "90901", "units": 1, "payer": "commercial"},
-        )
-        assert r.json()["reimbursement"] == 97.75
+    def test_codes_are_published_without_rates(self, client: TestClient) -> None:
+        """A code carries what it is for; the money it earns is not ours to state."""
+        codes = client.get("/api/v3/clinical-cert/insurance/codes").json()["codes"]
+        assert {code["code"] for code in codes} == {"90901", "90875"}
+        assert all("rate" not in code for code in codes)
 
     def test_calculate_unknown_code(self, client: TestClient) -> None:
         r = client.post(
@@ -259,12 +261,13 @@ class TestInsurance:
         )
         assert r.status_code == 404
 
-    def test_calculate_unknown_payer(self, client: TestClient) -> None:
+    def test_calculate_unknown_payer_is_refused_too(self, client: TestClient) -> None:
+        """A payer nobody has a contract with changes nothing: still no amount."""
         r = client.post(
             "/api/v3/clinical-cert/insurance/calculate",
             json={"code": "90901", "units": 1, "payer": "unknown_payer"},
         )
-        assert r.json()["multiplier"] == 1.0
+        assert r.status_code == 501
 
 
 class TestStatus:

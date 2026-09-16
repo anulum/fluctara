@@ -157,13 +157,13 @@ def test_insurance_get_applicable_codes() -> None:
     assert mgr.get_applicable_codes("nonexistent") == []
 
 
-def test_insurance_calculate_reimbursement() -> None:
+def test_insurance_calculate_reimbursement_is_refused() -> None:
+    """No fee schedule is loaded, so no amount is stated."""
     mgr = InsuranceCodeLibrary()
     result = mgr.calculate_reimbursement("90901", units=4, payer="medicare")
-    assert result["gross_charge"] == 180.0
-    assert result["coverage_rate"] == 0.80
-    assert result["estimated_reimbursement"] == 144.0
-    assert result["patient_responsibility"] == 36.0
+    assert result["amount"] is None
+    assert "No fee schedule" in result["reason"]
+    assert not {"gross_charge", "estimated_reimbursement"} & set(result)
 
 
 def test_insurance_unknown_code() -> None:
@@ -179,12 +179,17 @@ def test_insurance_get_all_codes() -> None:
 
 
 def test_certification_manager_roadmap() -> None:
+    """The route lists its steps and their rules, and no cost, timeline or class."""
     mgr = ClinicalCertificationSuite()
     roadmap = mgr.get_certification_roadmap()
     assert len(roadmap["phases"]) == 5
-    assert roadmap["recommended_device_class"] == "class_ii"
-    assert roadmap["baseline_estimate_usd"] == 450000
-    assert "18-24" in roadmap["timeline_months"]
+    assert "no regulatory submission" in roadmap["regulatory_status"]
+    assert not {
+        "recommended_device_class",
+        "baseline_estimate_usd",
+        "timeline_months",
+        "total_estimated_cost_usd_range",
+    } & set(roadmap)
 
 
 def test_certification_manager_subengines() -> None:

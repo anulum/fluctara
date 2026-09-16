@@ -87,12 +87,21 @@ class TestInsuranceCodes:
 
 class TestRegulatoryHelpers:
     def test_static_helpers(self) -> None:
+        """Reference content comes with its sources; nothing claims progress or money."""
         eng = _eng()
-        assert eng.get_roadmap()["status"] == "in_progress"
-        assert eng.get_510k_checklist() == []
-        assert eng.get_ce_requirements() == []
-        gap = eng.assess_compliance_gap(["item1", "item2"])
-        assert gap["completed"] == 2
+        roadmap = eng.get_roadmap()
+        assert [phase["step"] for phase in roadmap["phases"]][0] == "regulatory_strategy"
+        assert "no regulatory submission" in roadmap["regulatory_status"]
+        assert "status" not in roadmap
+        checklist = eng.get_510k_checklist()
+        assert {"item": "Indications for use statement"} in checklist
+        assert all("complete" not in entry for entry in checklist)
+        requirements = eng.get_ce_requirements()
+        assert any("Article 27" in entry["source"] for entry in requirements)
+        gap = eng.assess_compliance_gap(["Indications for use statement", ""])
+        assert gap["reported_complete"] == ["indications for use statement"]
+        assert "Indications for use statement" not in gap["outstanding"]
+        assert gap["total"] == len(checklist)
         reimbursement = eng.calculate_reimbursement("CPT-001", 3.0, "medicare")
-        assert reimbursement["units"] == 3.0
-        assert reimbursement["payer"] == "medicare"
+        assert reimbursement["amount"] is None
+        assert "No fee schedule" in reimbursement["reason"]
