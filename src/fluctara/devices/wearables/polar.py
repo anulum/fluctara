@@ -13,6 +13,7 @@ from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -30,9 +31,9 @@ class PolarAdapter(WearableAdapter):
 class PolarCloudClient(OAuthClient):
     """Polar AccessLink API for historical HR/HRV/sleep/activity data."""
 
-    AUTH_URL = "https://flow.polar.com/oauth2/authorization"
-    TOKEN_URL = "https://polarremote.com/v2/oauth2/token"
-    API_BASE = "https://www.polaraccesslink.com/v3"
+    AUTH_URL = PROVIDER_ENDPOINTS["polar"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["polar"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["polar"].api_base
     ENV_PREFIX = "POLAR"
 
     async def get_daily_activity(self, date_str: str) -> dict[str, Any]:

@@ -13,6 +13,7 @@ from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -26,9 +27,11 @@ class WHOOPAdapter(WearableAdapter):
 
 
 class WhoopCloudClient(OAuthClient):
-    AUTH_URL = "https://api.prod.whoop.com/oauth/oauth2/auth"
-    TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token"
-    API_BASE = "https://api.prod.whoop.com/developer/v1/"
+    """WHOOP data API, version 2; version 1 is retired and its webhooks removed."""
+
+    AUTH_URL = PROVIDER_ENDPOINTS["whoop"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["whoop"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["whoop"].api_base
     ENV_PREFIX = "WHOOP"
 
     async def get_recovery(self) -> dict[str, Any]:

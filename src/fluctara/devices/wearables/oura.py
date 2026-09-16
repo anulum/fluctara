@@ -13,6 +13,7 @@ from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -26,9 +27,9 @@ class OuraAdapter(WearableAdapter):
 
 
 class OuraCloudClient(OAuthClient):
-    AUTH_URL = "https://cloud.ouraring.com/oauth/authorize"
-    TOKEN_URL = "https://api.ouraring.com/oauth/token"
-    API_BASE = "https://api.ouraring.com/v2/usercollection/"
+    AUTH_URL = PROVIDER_ENDPOINTS["oura"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["oura"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["oura"].api_base
     ENV_PREFIX = "OURA"
 
     async def get_readiness(self, start_date: str, end_date: str) -> dict[str, Any]:

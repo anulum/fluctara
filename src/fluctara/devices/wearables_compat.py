@@ -329,12 +329,14 @@ class WearableConnectionRecord:
     simulated: bool
     auth_state: str
     connected_at: datetime = field(default_factory=_now)
+    simulated_scopes: list[str] = field(default_factory=list)
 
     @property
     def connected(self) -> bool:
         """Report whether a simulated connection is active."""
-        # Only simulated connections exist: no provider OAuth exchange is integrated.
-        return self.auth_state == "simulated" and self.client.is_authenticated
+        # Only simulated connections exist: no provider OAuth exchange is integrated, so a
+        # connection is the record's own simulated state and never a provider session.
+        return self.auth_state == "simulated" and self.simulated
 
 
 @dataclass
@@ -575,12 +577,9 @@ class WearablesCompatibilityService:
     def wearable_connect_simulated(self, user_id: str, provider: str) -> dict[str, Any]:
         """Connect a simulated Garmin or WHOOP account with placeholder credentials."""
         record = self._ensure_wearable_record(user_id, provider)
-        record.client.credentials = OAuthCredentials(
-            access_token=f"simulated_{provider}_{uuid.uuid4().hex[:8]}",
-            refresh_token=f"simulated_refresh_{uuid.uuid4().hex[:8]}",
-            expires_at=time.time() + 86400 * 365,
-            scopes=self._wearable_scope_list(provider),
-        )
+        # The simulation lives on the record. A client with no published interface to call
+        # holds no credentials, and writing one onto it would make it look connected.
+        record.simulated_scopes = self._wearable_scope_list(provider)
         record.simulated = True
         record.auth_state = "simulated"
         record.connected_at = _now()

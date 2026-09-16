@@ -12,12 +12,13 @@ from __future__ import annotations
 from typing import Any
 
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 
 
 class WithingsClient(OAuthClient):
-    AUTH_URL = "https://account.withings.com/oauth2_user/authorize2"
-    TOKEN_URL = "https://wbsapi.withings.net/v2/oauth2"
-    API_BASE = "https://wbsapi.withings.net"
+    AUTH_URL = PROVIDER_ENDPOINTS["withings"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["withings"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["withings"].api_base
     ENV_PREFIX = "WITHINGS"
 
     async def get_measure(self, start_ts: int, end_ts: int, meas_type: int = 1) -> dict[str, Any]:

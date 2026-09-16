@@ -12,6 +12,7 @@ transport — the vendor clouds cannot be reached in CI.
 
 from __future__ import annotations
 
+import pathlib
 import sys
 import time
 from typing import Any
@@ -51,126 +52,41 @@ def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
 
 
 class TestLibreLinkClient:
-    def test_init_defaults(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("LIBRE_EMAIL", raising=False)
-        monkeypatch.delenv("LIBRE_PASSWORD", raising=False)
+    """Abbott publishes no interface for LibreView, so every operation refuses."""
+
+    def test_it_holds_no_credentials_and_asks_for_none(self) -> None:
+        """The client keeps no LibreView email or password; it has nothing to sign in to."""
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
-        c = LibreLinkClient()
-        assert c._email == ""
-        assert c._password == ""
-        assert c.is_authenticated is False
-
-    def test_init_with_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LIBRE_EMAIL", "test@example.com")
-        monkeypatch.setenv("LIBRE_PASSWORD", "pass123")
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        c = LibreLinkClient()
-        assert c._email == "test@example.com"
-        assert c._password == "pass123"
-
-    def test_is_authenticated_with_token(self) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        c = LibreLinkClient()
-        c._token = "some_token"
-        assert c.is_authenticated is True
+        client = LibreLinkClient()
+        assert client.is_authenticated is False
+        assert not hasattr(client, "_email")
+        assert not hasattr(client, "_password")
 
     @pytest.mark.asyncio
-    async def test_login_success(self) -> None:
+    async def test_every_operation_refuses_with_the_reason(self) -> None:
+        """Signing in, listing connections and reading glucose all refuse and say why."""
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200,
-            {"data": {"authTicket": {"token": "abc123"}}},
+        client = LibreLinkClient()
+        for call in (client.login(), client.get_connections(), client.get_glucose_graph()):
+            with pytest.raises(ProviderIntegrationUnavailable) as refusal:
+                await call
+            assert refusal.value.provider == "freestyle_libre"
+            assert "reverse engineering" in refusal.value.requirement
+
+    def test_no_private_endpoint_is_called(self) -> None:
+        """No LibreView address is used; the module only names the one it stopped calling."""
+        from fluctara.devices.metabolic import freestyle_libre
+
+        source = pathlib.Path(freestyle_libre.__file__).read_text(encoding="utf-8")
+        code = "\n".join(
+            line for line in source.splitlines() if not line.strip().startswith(("#", '"""', "*"))
         )
-
-        c = LibreLinkClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.login()
-        assert result is True
-        assert c._token == "abc123"
-
-    @pytest.mark.asyncio
-    async def test_login_failure_status(self) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(401, {})
-        mock_resp.status = 401
-
-        c = LibreLinkClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.login()
-        assert result is False
-
-    @pytest.mark.asyncio
-    async def test_login_no_token_in_response(self) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": {}})
-
-        c = LibreLinkClient()
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.login()
-        assert result is False
-
-    @pytest.mark.asyncio
-    async def test_get_connections(self) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"patientId": "p1"}]})
-
-        c = LibreLinkClient()
-        c._token = "tok"
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_connections()
-        assert result == [{"patientId": "p1"}]
-
-    @pytest.mark.asyncio
-    async def test_get_glucose_history(self) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200,
-            {"data": {"graphData": [{"value": 120}]}},
-        )
-
-        c = LibreLinkClient()
-        c._token = "tok"
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_glucose_history("patient123")
-        assert result == [{"value": 120}]
-
-
-class TestLibreLinkClientWithoutAiohttp:
-    """Each network method raises RuntimeError when aiohttp is unavailable."""
-
-    @pytest.mark.asyncio
-    async def test_login_requires_aiohttp(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        monkeypatch.setitem(sys.modules, "aiohttp", None)
-        with pytest.raises(RuntimeError, match="aiohttp required"):
-            await LibreLinkClient().login()
-
-    @pytest.mark.asyncio
-    async def test_get_connections_requires_aiohttp(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        monkeypatch.setitem(sys.modules, "aiohttp", None)
-        with pytest.raises(RuntimeError, match="aiohttp required"):
-            await LibreLinkClient().get_connections()
-
-    @pytest.mark.asyncio
-    async def test_get_glucose_history_requires_aiohttp(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
-
-        monkeypatch.setitem(sys.modules, "aiohttp", None)
-        with pytest.raises(RuntimeError, match="aiohttp required"):
-            await LibreLinkClient().get_glucose_history("patient123")
+        called = [line for line in code.splitlines() if "libreview" in line and "=" in line]
+        assert called == []
+        assert not hasattr(freestyle_libre.LibreLinkClient, "API_BASE")
 
 
 # ===================================================================

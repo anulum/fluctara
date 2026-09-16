@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Provider clients address only what the provider publishes (2026-09-16)
+
+- Three cloud clients called endpoints their provider never published. **Garmin**: the
+  `connect.garmin.com/modern/proxy` URLs the Connect website uses for itself; Garmin's documented
+  route is the Health API of the Connect Developer Program, which admits organisations and pushes to
+  registered callbacks. **Eight Sleep**: the private endpoints of the mobile application. **Abbott
+  FreeStyle Libre**: the LibreLinkUp application's endpoints, which Abbott does not document and whose
+  licence forbids the reverse engineering that made them known — and reaching them would have meant
+  holding a person's LibreView email and password. All three now refuse every operation and name what
+  a real integration would need.
+- `fluctara/devices/provider_endpoints.py` records, for each provider, the documented authorization,
+  token and API base URLs, what access requires (developer credentials, partner approval, or nothing
+  published), and where that was read. Checked at each provider's own documentation on 2026-09-16.
+- **WHOOP was calling a retired API version**: `developer/v1` is retired and its webhooks removed. The
+  client reads the documented `developer/v2` base from the reference module, as Oura, Fitbit, Polar,
+  Withings and Dexcom now do for their verified addresses.
+- Withings' two documented departures from plain OAuth 2.0 — a comma-separated scope and an `action`
+  field on the token request — are recorded with the entry; the generic client does not yet implement
+  them, so that provider still needs work before it can exchange a code.
+- A simulated wearable connection is now the record's own state rather than credentials written onto a
+  client, so a client that cannot reach anything never looks connected.
+
 ### Added — The personal wellness tracker records what a person observes (2026-09-16)
 
 - `/api/v1/health-data` is the first slice of the wellness hub the owner approved: a person's own

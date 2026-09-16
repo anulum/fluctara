@@ -592,12 +592,14 @@ class TestAppleWatch:
 # OAuthClient subclasses (EightSleep, Fitbit, Garmin, Huawei, Samsung, Withings)
 # ---------------------------------------------------------------------------
 class TestOAuthClients:
-    def test_eightsleep_attrs(self) -> None:
+    def test_eightsleep_publishes_no_endpoint_to_call(self) -> None:
+        """Eight Sleep documents no API, so the client holds no address and refuses."""
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
-        c = EightSleepClient()
-        assert c.ENV_PREFIX == "EIGHTSLEEP"
-        assert "8slp.net" in c.API_BASE
+        client = EightSleepClient()
+        assert client.ENV_PREFIX == "EIGHTSLEEP"
+        assert not hasattr(client, "API_BASE")
+        assert client.is_authenticated is False
 
     def test_fitbit_attrs_and_auth_url(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
