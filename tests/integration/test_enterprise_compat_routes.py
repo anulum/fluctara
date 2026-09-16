@@ -24,21 +24,16 @@ def client() -> TestClient:
 
 
 class TestEnterpriseStatus:
-    def test_status_shape(self, client: TestClient) -> None:
+    def test_status_claims_no_features(self, client: TestClient) -> None:
+        """Nothing stands behind this path, so nothing is listed as a feature."""
         r = client.get("/api/v3/enterprise/status")
         assert r.status_code == 200
         body = r.json()
-        assert body["phase"] == 25
         assert body["name"] == "Enterprise & Telehealth"
-        assert body["status"] == "active"
-        assert body["organizations"] == 0
-        assert body["providers"] == 0
-        features = body["features"]
-        assert "hipaa_compliance" in features
-        assert "ehr_integration" in features
-        assert "telehealth" in features
-        assert "provider_dashboard" in features
-        assert len(features) == 4
+        assert body["status"] == "not_implemented"
+        assert (body["organizations"], body["providers"]) == (0, 0)
+        assert body["features"] == []
+        assert "no organisation or provider record exists" in body["reason"]
 
     def test_status_idempotent(self, client: TestClient) -> None:
         a = client.get("/api/v3/enterprise/status").json()

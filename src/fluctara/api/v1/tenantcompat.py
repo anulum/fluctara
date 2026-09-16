@@ -41,7 +41,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/tenant", tags=["multi-tenant"])
 
@@ -231,7 +231,12 @@ class AddDomainRequest(BaseModel):
 
 
 @router.get("/status")
-def get_tenant_status() -> dict[str, Any]:
+def get_tenant_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report tenants and members across the platform; operators only.
+
+    A tenant count is platform state: how many organisations exist and how many people
+    they hold is nobody's business but the operator's.
+    """
     with _LOCK:
         return {
             "status": "healthy",

@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.tenantcompat as tenant_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -42,6 +43,13 @@ def owner() -> TestClient:
 @pytest.fixture
 def attacker() -> TestClient:
     return _client("attacker-user")
+
+
+def _as(user_id: str) -> TestClient:
+    """Return a client authenticated as ``user_id``."""
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
 
 
 @pytest.fixture(autouse=True)
@@ -84,13 +92,14 @@ class TestListScoping:
         assert owned in owner_list and others not in owner_list
         assert others in attacker_list and owned not in attacker_list
 
-    def test_status_counts_are_global_but_leak_no_ids(
-        self, owner: TestClient, attacker: TestClient
+    def test_status_counts_are_operator_only(
+        self, owner: TestClient, attacker: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # /status is an aggregate health count (no per-tenant detail), so a
-        # global total is acceptable and discloses nothing identifying.
+        """A tenant total is platform state: a member account cannot read it."""
         _create(owner)
-        body = attacker.get("/api/v3/tenant/status").json()
+        assert attacker.get("/api/v3/tenant/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "tenant-platform-operator")
+        body = _as("tenant-platform-operator").get("/api/v3/tenant/status").json()
         assert body["total_tenants"] == 1
         assert "tenants" not in body
 

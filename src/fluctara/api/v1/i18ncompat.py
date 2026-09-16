@@ -299,7 +299,7 @@ _languages: dict[str, dict[str, Any]] = {}
 _namespaces: list[dict[str, Any]] = []
 _translations: dict[str, dict[str, dict[str, Any]]] = {}  # lang -> key -> entry
 _profiles: dict[str, dict[str, Any]] = {}
-_wcag_audits: dict[str, dict[str, Any]] = {}
+
 _aria_configs: dict[str, dict[str, Any]] = {}
 _shortcuts: dict[str, dict[str, Any]] = {}
 _user_prefs: dict[str, dict[str, Any]] = {}
@@ -312,7 +312,6 @@ def _seed() -> None:
     _namespaces.extend(dict(ns) for ns in _SEED_NAMESPACES)
     _translations.clear()
     _profiles.clear()
-    _wcag_audits.clear()
     _aria_configs.clear()
     _shortcuts.clear()
     for s in _SEED_SHORTCUTS:
@@ -374,12 +373,6 @@ def _parse_wcag_level(value: str) -> WCAGLevel:
         return WCAGLevel(value)
     except ValueError as exc:
         raise HTTPException(400, "Invalid WCAG level") from exc
-
-
-def _hash_score(seed: str) -> float:
-    """Deterministic 0-100 score from a seed string (NOT a real audit)."""
-    h = sum(ord(c) for c in seed)
-    return 60.0 + (h % 41)  # 60..100
 
 
 def _interpolate(template: str, variables: dict[str, str] | None) -> str:
@@ -560,15 +553,22 @@ class KeyboardShortcutUpdateRequest(BaseModel):
 
 
 @router.get("/status")
-def get_status() -> dict[str, Any]:
+def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report the catalogue's size and the caller's own accessibility profiles.
+
+    The profile count used to span every account, telling a caller how many other people
+    had made one. ``wcag_audits`` is zero because no audit is performed at all: see
+    :func:`run_wcag_audit`.
+    """
     with _LOCK:
         return {
             "status": "operational",
-            "phase": 45,
             "languages": len(_languages),
             "translations": sum(len(t) for t in _translations.values()),
-            "accessibility_profiles": len(_profiles),
-            "wcag_audits": len(_wcag_audits),
+            "accessibility_profiles": sum(
+                1 for profile in _profiles.values() if profile["user_id"] == user_id
+            ),
+            "wcag_audits": 0,  # no audit is produced; see run_wcag_audit
         }
 
 
@@ -849,35 +849,32 @@ def get_color_blind_modes() -> dict[str, Any]:
 
 @router.post("/accessibility/wcag/audit")
 def run_wcag_audit(request: WCAGAuditRequest) -> dict[str, Any]:
-    level = _parse_wcag_level(request.level)
-    score = _hash_score(request.page_url)
-    failed = max(0, int((100 - score) / 10))
-    warnings = max(0, int((100 - score) / 20))
-    audit_id = f"audit_{uuid.uuid4().hex[:12]}"
-    audit: dict[str, Any] = {
-        "id": audit_id,
-        "page_url": request.page_url,
-        "level": level.value,
-        "score": score,
-        "passed": 20 - failed - warnings,
-        "failed": failed,
-        "warnings": warnings,
-        "issues": [{"id": f"i{i}", "rule": "1.1.1", "severity": "error"} for i in range(failed)],
-        "recommendations": ["Add alt text to images", "Increase contrast"],
-        "timestamp": _now_iso(),
-    }
-    with _LOCK:
-        _wcag_audits[audit_id] = audit
-    return {**audit, "score": round(score, 1)}
+    """Refuse an accessibility audit; nothing here fetches or inspects a page.
+
+    The answer used to be a score derived from the characters of the URL, with a count of
+    failures and warnings scaled from that number, a list of issues all labelled rule
+    1.1.1, and two fixed recommendations. No page was ever loaded. An accessibility audit
+    means rendering the page and checking it against the success criteria, which needs a
+    browser and the page itself.
+    """
+    _parse_wcag_level(request.level)
+    raise HTTPException(
+        501,
+        "No accessibility audit is performed: nothing here fetches or renders the page, so "
+        "no success criterion is checked. A score would be a number about a page nobody "
+        "looked at.",
+    )
 
 
 @router.get("/accessibility/wcag/audits/{audit_id}")
 def get_wcag_audit(audit_id: str) -> dict[str, Any]:
-    with _LOCK:
-        audit = _wcag_audits.get(audit_id)
-        if audit is None:
-            raise HTTPException(404, "Audit not found")
-        return {**audit, "score": round(float(audit["score"]), 1)}
+    """Answer that the audit is not found, because no audit is ever produced.
+
+    The path stays for the clients that call it; :func:`run_wcag_audit` explains why there
+    is nothing to read.
+    """
+    del audit_id
+    raise HTTPException(404, "Audit not found")
 
 
 @router.get("/accessibility/wcag/criteria")

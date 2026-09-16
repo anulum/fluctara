@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.tenantcompat as tenant_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -21,6 +22,13 @@ from fluctara.server import _AUTH_SECRET, create_app
 def client() -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+def _as(user_id: str) -> TestClient:
+    """Return a client authenticated as ``user_id``."""
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
@@ -53,8 +61,13 @@ def _create_tenant(
 
 
 class TestStatus:
-    def test_status_shape(self, client: TestClient) -> None:
-        body = client.get("/api/v3/tenant/status").json()
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """How many organisations exist on the platform is operator state."""
+        assert client.get("/api/v3/tenant/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "tenant-operator")
+        body = _as("tenant-operator").get("/api/v3/tenant/status").json()
         assert body["status"] == "healthy"
         assert "professional" in body["supported_tiers"]
         assert body["total_tenants"] == 0

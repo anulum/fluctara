@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — An accessibility audit that scored a hash, and platform counts on the last surfaces (2026-09-16)
+
+- `POST /api/v3/i18n/accessibility/wcag/audit` returned an accessibility score derived from the
+  characters of the URL, with failure and warning counts scaled from that number, issues all
+  labelled rule 1.1.1 and two fixed recommendations. No page was ever fetched. It answers 501 and
+  says what an audit would need; the audit store and its reader are gone, so a stored audit cannot
+  be read back either.
+- `/api/v3/enterprise/status` listed `hipaa_compliance`, `ehr_integration`, `telehealth` and
+  `provider_dashboard` as features beside zero organisations and zero providers. There is no
+  enterprise surface behind that path: the status says `not_implemented`, the feature list is empty
+  and the reason is stated.
+- `/api/v3/tenant/status` counted every organisation and member on the platform for any signed-in
+  caller and is operator-only. `/api/v3/i18n/status` and `/api/v3/localization/status` counted every
+  account's accessibility profiles; they report the catalogue and the caller's own.
+
 ### Fixed — Cloud sync counts one rating per account and keeps its totals to operators (2026-09-16)
 
 - `/api/v3/cloud/protocols/rate` let the same account rate a protocol again and again, each

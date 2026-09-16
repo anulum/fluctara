@@ -42,10 +42,15 @@ def reset_state() -> None:
 
 
 class TestStatusAndCatalogue:
-    def test_status(self, client: TestClient) -> None:
+    def test_status_reports_the_catalogue_and_the_callers_own_profile(
+        self, client: TestClient
+    ) -> None:
+        """``profiles_active`` counted every account's profile; the caller sees its own."""
         body = client.get("/api/v3/localization/status").json()
         assert body["available"] is True
-        assert body["phase"] == 30
+        assert body["languages"] > 0
+        assert body["profile_set"] is False
+        assert "profiles_active" not in body
 
     def test_languages(self, client: TestClient) -> None:
         body = client.get("/api/v3/localization/languages").json()
