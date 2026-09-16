@@ -116,6 +116,7 @@ nav:
     - "Authentication & User Management": api/authentication.md
     - "Audio Generation": api/audio.md
     - "Biometrics & Closed-Loop Control": api/biometrics.md
+    - "Personal Wellness Tracker": api/wellness-tracker.md
     - "Clinical Outcomes, Certification & Validation": api/clinical.md
     - "Clinical Protocols": api/protocols.md
     - "Entrainment Sessions": api/entrainment.md

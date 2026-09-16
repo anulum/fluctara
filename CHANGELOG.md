@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — The personal wellness tracker records what a person observes (2026-09-16)
+
+- `/api/v1/health-data` is the first slice of the wellness hub the owner approved: a person's own
+  record of ratings, readings, sleep, meals and supplements. Every observation carries **where it came
+  from** (`provenance`: entered, a device, a connected application, or measured during a session) and
+  **what permits keeping it** (`consent_basis`), because a number is read differently depending on
+  which of those it is.
+- Measured types are readings of metrics the product already defines — the 0–10 self-ratings and the
+  device metrics — so a trend over tracker data is worded by the same direction rules as everywhere
+  else, and rising stress reads as `declining`. No second catalogue of metrics was added.
+- `GET /today` needs the caller's IANA time zone and cuts the day at local midnight; an unknown zone is
+  refused rather than quietly answered with the server's day. Moments without an offset, values outside
+  a type's bounds, intervals that end before they start or last more than a day, and anything timed in
+  the future are all refused with the reason.
+- Importing from a source needs an active consent covering that source and type, and a record a source
+  sends twice is recognised by its dedupe key and kept once. Withdrawing a consent stops further
+  imports and says plainly that it deletes nothing, naming the erasure route. Tracker rows are owned by
+  the account in the shared store, so the rights pipeline exports and erases them with everything else;
+  integration tests hold that for both operations.
+- Bounded per account: 50 000 observations, 200 consent records, 500 observations per response.
+- The connectors that would import from Oura, WHOOP, Google Health, Huawei or Garmin are not here; no
+  route claims a connected source until one exists.
+
 ### Fixed — The legacy biofeedback page reads a route that exists (2026-09-16)
 
 - `static/js/biofeedback.js` polled `/api/v1/biometrics/snapshot` every two seconds. There is no such
