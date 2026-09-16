@@ -28,6 +28,7 @@ import fluctara.api.v1.spatialcompat as spat
 import fluctara.api.v1.webxrcompat as wxr
 import fluctara.api.v1.xrcompat as xr
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -167,8 +168,13 @@ class TestXREyeTrackingIsolation:
 
 
 class TestXRStaticAndRooms:
-    def test_status(self, client: TestClient) -> None:
-        assert client.get("/api/v3/xr/status", headers=ALICE).status_code == 200
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Counts of sessions and rooms across the platform are operator state."""
+        assert client.get("/api/v3/xr/status", headers=ALICE).status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "xr-operator")
+        assert client.get("/api/v3/xr/status", headers=_auth("xr-operator")).status_code == 200
 
     def test_list_environments(self, client: TestClient) -> None:
         r = client.get("/api/v3/xr/environments", headers=ALICE)
@@ -363,7 +369,9 @@ class TestWebXRSessionIsolation:
 
 
 class TestWebXRStaticAndRooms:
-    def test_status_counts_only_active(self, client: TestClient) -> None:
+    def test_status_counts_only_active(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         running = client.post(
             "/api/v3/webxr/session/create", json={"environment": "calm_room"}, headers=ALICE
         ).json()["session_id"]
@@ -372,7 +380,9 @@ class TestWebXRStaticAndRooms:
         ).json()["session_id"]
         client.post(f"/api/v3/webxr/session/{stopped}/start", headers=ALICE)
         client.post(f"/api/v3/webxr/session/{stopped}/stop", headers=ALICE)
-        r = client.get("/api/v3/webxr/status", headers=ALICE)
+        assert client.get("/api/v3/webxr/status", headers=ALICE).status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "xr-operator")
+        r = client.get("/api/v3/webxr/status", headers=_auth("xr-operator"))
         assert r.status_code == 200
         assert r.json()["active_sessions"] == 1
         assert running  # the running session is the one counted

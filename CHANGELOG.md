@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed — Platform-wide counts are operator state everywhere (2026-09-16)
 
+- `/api/v3/webxr/status`, `/api/v3/xr/status` and `/api/v3/content/status` join them: they reported how
+  many immersive sessions and rooms run across the platform, and how often the whole catalogue had been
+  played, to any signed-in caller.
+
 - `/api/v3/collab-msg/status`, `/api/v3/marketplace/status`, `/api/v2/multiperson/status` and
   `/api/v3/notifications/status` reported counts across every account — channels, messages, people
   online, developers, plugins, installs, rooms, templates, notifications, rules and escalations — to
