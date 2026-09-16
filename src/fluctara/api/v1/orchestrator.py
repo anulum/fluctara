@@ -5,138 +5,25 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Orchestrator
-"""REST endpoints for autonomous session orchestrator."""
+"""REST routes for the session orchestrator, one session per account.
+
+Every route acts on the caller's own orchestrator (:mod:`fluctara.sessions.registry`), so a
+session, its telemetry and its abort belong to the account that started it. A session started
+here is the same session the WebSocket handler sees for that account.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.sessions.models import SessionGoal, StartSessionRequest, known_device_type
-from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.sessions.registry import orchestrator_for
 
 router = APIRouter(prefix="/api/v1/orchestrator", tags=["orchestrator"])
-
-_orchestrator: SessionOrchestrator | None = None
-
-
-def _lazy_orchestrator() -> SessionOrchestrator:
-    global _orchestrator
-    if _orchestrator is None:
-        _orchestrator = SessionOrchestrator()
-        _wire_subsystems(_orchestrator)
-    return _orchestrator
-
-
-def _wire_subsystems(orch: SessionOrchestrator) -> None:
-    """Inject all available subsystems into the orchestrator."""
-    kwargs: dict[str, Any] = {}
-
-    # Core pipeline engines
-    try:
-        from fluctara.evs.scorer import EVSScorer
-
-        kwargs["evs"] = EVSScorer()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.biometrics.processing import BiometricsAnalyzer
-
-        kwargs["bio"] = BiometricsAnalyzer()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.closedloop.provider import get_coordinator
-
-        # Share the process-wide coordinator so REST /closedloop/status reflects
-        # the orchestrated session's adaptations.
-        kwargs["coordinator"] = get_coordinator()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.intelligence.recommender import ProtocolRecommender
-
-        kwargs["recommender"] = ProtocolRecommender()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
-        kwargs["device_manager"] = DeviceOrchestrator()
-    except Exception:
-        pass
-
-    # Healing + visualization subsystems
-    try:
-        from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
-
-        kwargs["lazarus"] = CoherenceHealingSimulator()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
-
-        kwargs["vibrana"] = SacredGeometryVisualizer()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.atlas.body_atlas import BodyAtlas
-
-        kwargs["atlas"] = BodyAtlas()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.temporal.analyzer import TemporalAnalyzer
-
-        kwargs["temporal"] = TemporalAnalyzer()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.sleep.suite import SleepSuite
-
-        kwargs["sleep"] = SleepSuite()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.predictive.health import PredictiveHealth
-
-        kwargs["predictive"] = PredictiveHealth()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.voiceai.suite import VoiceAI
-
-        kwargs["voiceai"] = VoiceAI()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.spaceweather.provider import SpaceWeatherProvider
-
-        kwargs["spaceweather"] = SpaceWeatherProvider()
-    except Exception:
-        pass
-
-    try:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
-
-        kwargs["cgm"] = CGMReportBuilder()
-    except Exception:
-        pass
-
-    orch.configure(**kwargs)
 
 
 class StartRequest(BaseModel):
@@ -155,15 +42,20 @@ class StartRequest(BaseModel):
         return known_device_type(value)
 
 
-@router.post("/start")
-def start_session(req: StartRequest) -> Any:
-    """Start a session and name its signal source.
+class TickRequest(BaseModel):
+    """One sample of the caller's own signal, as the WebSocket ``tick`` action carries it."""
 
-    422 for a device type the catalogue does not list, 400 for an unknown goal, 409 while a
-    session runs or when this server cannot connect the device. This router has no tick
-    route, so a session started here stays in baseline until it is aborted.
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/start")
+def start_session(req: StartRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Start a session for the caller and name its signal source.
+
+    422 for a device type the catalogue does not list, 400 for an unknown goal, 409 while the
+    caller's own session runs or when this server cannot connect the device.
     """
-    orch = _lazy_orchestrator()
+    orch = orchestrator_for(user_id)
     try:
         goal = SessionGoal(req.goal)
     except ValueError:
@@ -182,19 +74,32 @@ def start_session(req: StartRequest) -> Any:
         raise HTTPException(409, str(exc)) from None
 
 
+@router.post("/tick")
+def tick_session(req: TickRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Advance the caller's session with one sample and return what the tick produced.
+
+    A tick outside a running session returns the current state and nothing else.
+    """
+    orch = orchestrator_for(user_id)
+    event = orch.tick(req.data)
+    if event:
+        return event
+    return {"state": orch.state.value}
+
+
 @router.post("/abort")
-def abort_session() -> Any:
-    """Abort the running session."""
-    return _lazy_orchestrator().abort()
+def abort_session(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Abort the caller's running session."""
+    return orchestrator_for(user_id).abort()
 
 
 @router.get("/status")
-def get_status() -> Any:
-    """Return the session status."""
-    return _lazy_orchestrator().status()
+def get_status(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the status of the caller's session."""
+    return orchestrator_for(user_id).status()
 
 
 @router.get("/telemetry")
-def get_telemetry(n: int = 50) -> Any:
-    """Return the last ``n`` telemetry events."""
-    return {"events": _lazy_orchestrator().telemetry(n)}
+def get_telemetry(n: int = 50, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the last ``n`` telemetry events of the caller's session."""
+    return {"events": orchestrator_for(user_id).telemetry(n)}

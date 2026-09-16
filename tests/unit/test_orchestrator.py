@@ -438,24 +438,32 @@ def test_signal_source_without_device_manager_is_client_supplied() -> None:
 
 
 @pytest.mark.parametrize(
-    ("device_type", "source"),
+    ("device_type", "integration"),
     [
         ("synthetic_eeg", "simulated_unqualified"),
         ("muse_2", "adapter_implemented_unqualified"),
     ],
 )
-def test_signal_source_names_the_catalogue_status_of_the_connected_device(
-    device_type: str, source: str
+def test_a_connected_device_is_named_apart_from_the_signal(
+    device_type: str, integration: str
 ) -> None:
-    """With a device manager the session names the catalogue status of the device it connects."""
+    """The connected device's catalogue status is reported; the samples are still the caller's.
+
+    Connecting a device registers it and refuses one this server cannot reach, but every
+    sample the orchestrator scores arrives in a tick from the caller, so the session must not
+    claim the device as its signal.
+    """
     dm = MagicMock()
     dm.connect = MagicMock(return_value={"device_id": "device-1"})
     orch = SessionOrchestrator()
     orch.configure(device_manager=dm)
-    assert orch.start(_default_config(device_type=device_type))["signal_source"] == source
+    started = orch.start(_default_config(device_type=device_type))
+    assert started["signal_source"] == "client_supplied"
+    assert started["device_integration"] == integration
     dm.connect.assert_called_once_with(device_type=DeviceType(device_type))
     completed = orch.abort()
-    assert completed["signal_source"] == source
+    assert completed["signal_source"] == "client_supplied"
+    assert completed["device_integration"] == integration
     dm.disconnect.assert_called_once_with("device-1")
 
 
@@ -469,11 +477,34 @@ def test_a_device_the_server_cannot_connect_leaves_no_session() -> None:
     assert status["state"] == "idle"
     assert status["session_id"] is None
     assert status["signal_source"] is None
+    assert status["device_integration"] is None
     assert status["elapsed_s"] == 0.0
     assert orch.abort() == {"state": "idle"}
     started = orch.start(_default_config(device_type="synthetic_eeg"))
-    assert started["signal_source"] == "simulated_unqualified"
+    assert started["signal_source"] == "client_supplied"
+    assert started["device_integration"] == "simulated_unqualified"
     assert orch.abort()["aborted"] is True
+
+
+def test_status_reports_the_mean_and_peak_of_the_scores_so_far() -> None:
+    """Once scores exist, status reports their mean and their highest, not zeros."""
+    evs = _mock_evs()
+    returned = [{"evs_score": 40.0}, {"evs_score": 70.0}]
+    evs.add_sample = MagicMock(side_effect=lambda *_a, **_k: returned[min(1, len(returned) - 1)])
+    orch = SessionOrchestrator()
+    orch.configure(evs=evs, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())  # baseline ends, adapting begins
+    orch.tick(_eeg_data())  # first score recorded
+    returned.pop()  # the next tick scores lower
+    orch.tick(_eeg_data())  # second score recorded
+    scores = orch._evs_scores
+    assert len(scores) == 2
+    status = orch.status()
+    assert status["evs_avg"] == round(sum(scores) / len(scores), 1)
+    assert status["evs_peak"] == round(max(scores), 1)
+    assert status["evs_avg"] != status["evs_peak"]
 
 
 # -- Thread safety --
@@ -697,35 +728,27 @@ def test_finalize_merges_internal_and_recommender_insights() -> None:
 def test_finalize_atlas_chakra_insights() -> None:
     """Atlas layer names are included for layers that map."""
     orch = SessionOrchestrator()
+    # The summary used to list every one of the sixteen layers of the atlas as a "chakra
+    # activation" whatever happened in the session; nothing measured an activation.
     atlas = MagicMock()
     atlas.scpn_layer_to_chakra = MagicMock(
         side_effect=lambda layer: {"name": f"chakra_{layer}"} if layer <= 7 else None
     )
     summary = _run_full_session(orch, atlas=atlas)
-    assert "chakra_activations" in summary["insights"]
-    assert len(summary["insights"]["chakra_activations"]) == 7
+    assert "chakra_activations" not in summary["insights"]
+    atlas.scpn_layer_to_chakra.assert_not_called()
 
 
-def test_finalize_sleep_circadian() -> None:
-    """A circadian recommendation is included when available."""
-    orch = SessionOrchestrator()
-    sleep = MagicMock()
-    sleep.circadian_recommend = MagicMock(
-        return_value={"optimal_time": "22:00", "chronotype": "moderate_evening"}
-    )
-    summary = _run_full_session(orch, sleep=sleep)
-    sleep.circadian_recommend.assert_called_once_with("default")
-    assert "circadian_recommendation" in summary["insights"]
+def test_finalize_makes_no_circadian_or_forecast_claim() -> None:
+    """Neither a circadian recommendation nor a forecast is claimed by a session summary.
 
-
-def test_finalize_predictive_forecast() -> None:
-    """The predicted next EVS is included."""
-    orch = SessionOrchestrator()
-    predictive = MagicMock()
-    predictive.forecast_outcome = MagicMock(return_value={"predicted_evs": 65.0})
-    summary = _run_full_session(orch, predictive=predictive)
-    predictive.forecast_outcome.assert_called_once()
-    assert "predicted_next_evs" in summary["insights"]
+    The circadian recommendation was asked for the literal account ``default`` — one shared
+    answer for everybody — and the forecast called a method that does not exist, so the
+    swallowed AttributeError meant the key was never produced at all.
+    """
+    summary = _run_full_session(SessionOrchestrator(account_id="account-a"))
+    assert "circadian_recommendation" not in summary["insights"]
+    assert "predicted_next_evs" not in summary["insights"]
 
 
 def test_finalize_spaceweather_snapshot() -> None:
@@ -758,13 +781,13 @@ def test_each_session_reads_its_own_start_conditions() -> None:
     assert "spaceweather" not in second["insights"]
 
 
-def test_finalize_cgm_availability() -> None:
-    """The summary notes that CGM is available."""
+def test_finalize_claims_no_cgm_state() -> None:
+    """A wired CGM builder alone says nothing about glucose in the summary."""
     from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
     orch = SessionOrchestrator()
     summary = _run_full_session(orch, cgm=CGMReportBuilder())
-    assert summary["insights"].get("cgm_available") is True
+    assert "cgm_available" not in summary["insights"]
 
 
 def test_finalize_lazarus_end_session() -> None:
@@ -783,8 +806,8 @@ def test_finalize_lazarus_end_session() -> None:
 
 
 def test_protocol_voiceai_digital_twin() -> None:
-    """A digital twin's recommended protocol is used."""
-    orch = SessionOrchestrator()
+    """The account's own digital twin names the protocol, and it is asked about that account."""
+    orch = SessionOrchestrator(account_id="account-a")
     voiceai = MagicMock()
     voiceai.get_twin = MagicMock(return_value={"recommended_protocol": "mood_uplift"})
     orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
@@ -792,6 +815,44 @@ def test_protocol_voiceai_digital_twin() -> None:
     time.sleep(0.02)
     orch.tick(_eeg_data())
     assert orch._protocol_id == "mood_uplift"
+    voiceai.get_twin.assert_called_once_with("account-a")
+
+
+def test_protocol_falls_through_when_the_twin_names_nothing() -> None:
+    """A twin without a recommended protocol leaves the choice to the goal map."""
+    orch = SessionOrchestrator(account_id="account-a")
+    voiceai = MagicMock()
+    voiceai.get_twin = MagicMock(return_value={"mood": "calm"})
+    orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "instant_calm"
+
+
+def test_protocol_survives_a_twin_lookup_that_fails() -> None:
+    """A twin lookup that raises does not stop the session from choosing a protocol."""
+    orch = SessionOrchestrator(account_id="account-a")
+    voiceai = MagicMock()
+    voiceai.get_twin = MagicMock(side_effect=RuntimeError("twin store unavailable"))
+    orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "instant_calm"
+
+
+def test_protocol_ignores_a_twin_when_no_account_owns_the_session() -> None:
+    """Without an account there is no twin to ask; the goal map decides instead."""
+    orch = SessionOrchestrator()
+    voiceai = MagicMock()
+    voiceai.get_twin = MagicMock(return_value={"recommended_protocol": "mood_uplift"})
+    orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "instant_calm"
+    voiceai.get_twin.assert_not_called()
 
 
 def test_protocol_ignores_a_measured_storm() -> None:
@@ -820,10 +881,10 @@ def test_protocol_explicit_overrides_everything() -> None:
     assert orch._protocol_id == "my_custom"
 
 
-# -- All 19 subsystem slots --
+# -- Every subsystem slot --
 
 
-def test_all_19_subsystem_slots() -> None:
+def test_every_subsystem_slot_exists_and_starts_empty() -> None:
     """Every subsystem slot exists on a new orchestrator."""
     orch = SessionOrchestrator()
     expected = [
@@ -839,8 +900,6 @@ def test_all_19_subsystem_slots() -> None:
         "_vibrana",
         "_atlas",
         "_temporal",
-        "_sleep",
-        "_predictive",
         "_voiceai",
         "_spaceweather",
         "_cgm",
@@ -866,8 +925,6 @@ def test_configure_sets_all_subsystems() -> None:
         "vibrana": MagicMock(),
         "atlas": MagicMock(),
         "temporal": MagicMock(),
-        "sleep": MagicMock(),
-        "predictive": MagicMock(),
         "voiceai": MagicMock(),
         "spaceweather": MagicMock(),
         "cgm": MagicMock(),

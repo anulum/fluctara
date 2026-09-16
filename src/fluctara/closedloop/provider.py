@@ -5,32 +5,49 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Closed-loop coordinator provider
-"""Process-wide ClosedLoopCoordinator shared by every surface.
+"""One closed-loop coordinator per account, shared by every surface that account uses.
 
-The REST routes, the WebSocket handler and the session orchestrator each used to
-hold their own ClosedLoopCoordinator, so GET /closedloop/status (the REST one)
-never reflected adaptations made over the WebSocket or inside an orchestrated
-session. They now resolve the coordinator through this single provider — the same
-pattern as platform.user_store_provider — so the adaptation state is one source of
-truth across all three.
+The coordinator holds live adaptation state: what the loop is doing now, and the events it
+produced. It used to be a single process-wide instance, so every signed-in account drove the
+same loop — one person's ingested heart-rate and EEG changed another person's adaptation, and
+``GET /api/v1/closedloop/status`` answered with whatever the last caller had started.
+
+Each account now has its own coordinator, created on first use and bounded the same way the
+other live signal state is: the least recently used account is evicted beyond the cap, and an
+account idle past the limit is dropped. The REST routes, the WebSocket handler and the session
+orchestrator resolve the same instance for one account, so a session started over the socket is
+the session the REST status describes.
 """
 
 from __future__ import annotations
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.platform.account_state import AccountState
 
-_coordinator: ClosedLoopCoordinator | None = None
-
-
-def get_coordinator() -> ClosedLoopCoordinator:
-    """Return the process-wide coordinator, creating it on first use."""
-    global _coordinator
-    if _coordinator is None:
-        _coordinator = ClosedLoopCoordinator()
-    return _coordinator
+_coordinators: AccountState[ClosedLoopCoordinator] = AccountState(ClosedLoopCoordinator)
 
 
-def set_coordinator(coordinator: ClosedLoopCoordinator | None) -> None:
-    """Install (or clear) the shared coordinator — used by tests for isolation."""
-    global _coordinator
-    _coordinator = coordinator
+def get_coordinator(account_id: str) -> ClosedLoopCoordinator:
+    """Return the account's coordinator, creating it on first use."""
+    return _coordinators.get(account_id)
+
+
+def discard_coordinator(account_id: str) -> None:
+    """Forget the account's coordinator, if it holds one."""
+    _coordinators.discard(account_id)
+
+
+def set_coordinator(account_id: str, coordinator: ClosedLoopCoordinator | None) -> None:
+    """Install a coordinator for one account, or drop it when ``coordinator`` is ``None``.
+
+    Tests use this to hold a coordinator they can inspect; nothing in the application calls it.
+    """
+    if coordinator is None:
+        _coordinators.discard(account_id)
+        return
+    _coordinators.set(account_id, coordinator)
+
+
+def reset_coordinators() -> None:
+    """Drop every account's coordinator; used by tests for isolation."""
+    _coordinators.clear()

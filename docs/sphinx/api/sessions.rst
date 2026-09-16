@@ -86,19 +86,22 @@ Request Models
 
 The orchestrator is a state machine for one entrainment session: ``idle`` →
 ``baseline`` → ``adapting`` → ``entraining`` → ``cooldown`` → ``complete``,
-advanced by data ticks. The REST router and the WebSocket each hold **one
-orchestrator per server process, shared by every signed-in account**;
-per-account sessions are not implemented. The REST router has **no tick
-route**, so a session started over REST stays in ``baseline`` until it is
-aborted; sessions advance only through ``/ws/orchestrator``, which is a
-separate orchestrator instance.
+advanced by data ticks. **Each account has its own orchestrator**
+(``fluctara.sessions.registry``), created on first use and bounded like the
+other live signal state; the REST router and the WebSocket resolve the same
+instance for one account, so a session started on either surface is the session
+the other describes, and no account can see or abort another's. Both surfaces
+accept ticks.
 
-Every session names where its signal comes from in ``signal_source``: the
-catalogue integration status of the device the REST orchestrator connected
-(``simulated_unqualified`` for ``synthetic_eeg``,
+Every session names where its signal comes from in ``signal_source``, and it is
+always ``client_supplied``: each sample the orchestrator scores arrives in a
+tick from the caller. Connecting a device registers it and refuses one this
+server cannot reach, but nothing here reads samples from it; the catalogue
+integration status of the connected device is reported separately as
+``device_integration`` (``simulated_unqualified`` for ``synthetic_eeg``,
 ``adapter_implemented_unqualified`` for a device with an unqualified local
-adapter), or ``client_supplied`` when the data arrives in WebSocket ticks. No
-device type falls back to a synthetic signal.
+adapter, ``None`` when no device manager is configured). No device type falls
+back to a synthetic signal.
 
 REST Endpoints
 ^^^^^^^^^^^^^^

@@ -45,17 +45,18 @@ CRUD endpoints for session records. Each session stores its protocol binding, du
 
 **Module:** `src/fluctara/api/v1/orchestrator.py` **Prefix:** `/api/v1/orchestrator`
 
-The orchestrator is a state machine for one entrainment session: `idle` → `baseline` → `adapting` → `entraining` → `cooldown` → `complete`, advanced by data ticks. The REST router and the WebSocket each hold **one orchestrator per server process, shared by every signed-in account**; per-account sessions are not implemented. The REST router has **no tick route**, so a session started over REST stays in `baseline` until it is aborted; sessions advance only through `/ws/orchestrator`, which is a separate orchestrator instance.
+The orchestrator is a state machine for one entrainment session: `idle` → `baseline` → `adapting` → `entraining` → `cooldown` → `complete`, advanced by data ticks. **Each account has its own orchestrator** (`fluctara.sessions.registry`), created on first use and bounded like the other live signal state; the REST router and the WebSocket resolve the same instance for one account, so a session started on either surface is the session the other describes, and no account can see or abort another's. Both surfaces accept ticks.
 
-Every session names where its signal comes from in `signal_source`: the catalogue integration status of the device the REST orchestrator connected (`simulated_unqualified` for `synthetic_eeg`, `adapter_implemented_unqualified` for a device with an unqualified local adapter), or `client_supplied` when the data arrives in WebSocket ticks. No device type falls back to a synthetic signal.
+Every session names where its signal comes from in `signal_source`, and it is always `client_supplied`: each sample the orchestrator scores arrives in a tick from the caller. Connecting a device registers it and refuses one this server cannot reach, but nothing here reads samples from it; the catalogue integration status of the connected device is reported separately as `device_integration` (`simulated_unqualified` for `synthetic_eeg`, `adapter_implemented_unqualified` for a device with an unqualified local adapter, `null` when no device manager is configured). No device type falls back to a synthetic signal.
 
 ### REST Endpoints
 
 | Method | Path | Request Model | Description |
 |---|---|---|---|
-| POST | `/start` | `StartRequest` | Start a session. Fields: `goal` (`relax` default, `focus`, `sleep`, `meditate`, `custom`); `protocol_id` (optional override); `device_type` — a catalogue device type (default `synthetic_eeg`); `baseline_duration_s` 10–120 (30); `target_duration_s` 60–7200 (600); `cooldown_s` 5–120 (30). Returns `session_id`, `state` (`baseline`) and `signal_source`. 422 for a device type the catalogue does not list; 400 for an unknown goal; 409 while a session runs or when this server cannot connect the device (the message names the device's integration status), leaving no session behind. |
+| POST | `/start` | `StartRequest` | Start a session. Fields: `goal` (`relax` default, `focus`, `sleep`, `meditate`, `custom`); `protocol_id` (optional override); `device_type` — a catalogue device type (default `synthetic_eeg`); `baseline_duration_s` 10–120 (30); `target_duration_s` 60–7200 (600); `cooldown_s` 5–120 (30). Returns `session_id`, `state` (`baseline`), `signal_source` and `device_integration`. 422 for a device type the catalogue does not list; 400 for an unknown goal; 409 while a session runs or when this server cannot connect the device (the message names the device's integration status), leaving no session behind. |
+| POST | `/tick` | `TickRequest` | Advance the caller's session with one sample. `data` carries the same fields as the WebSocket `tick` action. Returns the telemetry event the tick produced, the summary when cooldown ends, or `{"state": "idle"}` without a running session. |
 | POST | `/abort` | --- | Abort the running session and return its summary (`session_id`, `state` `complete`, `signal_source`, `protocol_id`, `goal`, `duration_s`, `baseline_powers`, `evs_grade`, `evs_avg`, `evs_peak`, `adaptation_count`, `telemetry_count`, `recommendations`, `insights`, `aborted`), or `{"state": "idle"}` without a session. |
-| GET | `/status` | --- | `session_id`, `state`, `signal_source`, `protocol_id`, `elapsed_s`, `adaptation_count`, `telemetry_count`, `evs_avg`, `evs_peak`. |
+| GET | `/status` | --- | `session_id`, `state`, `signal_source`, `device_integration`, `protocol_id`, `elapsed_s`, `adaptation_count`, `telemetry_count`, `evs_avg`, `evs_peak`. |
 | GET | `/telemetry` | `n` (default 50) | The last `n` telemetry events: `timestamp`, `state`, `session_id`, `signal_source`, and when present `evs_score`, `evs_snapshot`, `adaptation`, `lazarus`, `vibrana`, `spaceweather`, `cgm`. At most 2 000 events are kept. |
 
 ### Request Models
@@ -76,7 +77,7 @@ Every session names where its signal comes from in `signal_source`: the catalogu
 
 **Module:** `src/fluctara/ws/orchestrator.py`
 
-Authenticated socket (bearer token in the query) with the same actions as the REST router plus `tick`. This orchestrator has no device manager: `device_type` is validated against the catalogue but no device is connected, the signal is what the client sends, and `signal_source` is `client_supplied`.
+Authenticated socket (bearer token in the query) with the same actions as the REST router. It resolves the account's own orchestrator, so the session it starts is the one REST `/status` describes for that account.
 
 ### Connection
 

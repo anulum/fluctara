@@ -13,29 +13,49 @@ from fastapi.testclient import TestClient
 
 from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
-from fluctara.closedloop.provider import set_coordinator
+from fluctara.closedloop.provider import reset_coordinators, set_coordinator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def _fresh_client() -> TestClient:
-    set_coordinator(ClosedLoopCoordinator())
+def _fresh_client(account: str = "test") -> TestClient:
+    reset_coordinators()
+    set_coordinator(account, ClosedLoopCoordinator())
     c = TestClient(create_app())
-    _tok = create_token("test", _AUTH_SECRET)
-    c.headers["Authorization"] = f"Bearer {_tok}"
+    c.headers["Authorization"] = f"Bearer {create_token(account, _AUTH_SECRET)}"
     return c
 
 
-def test_rest_and_ws_share_one_coordinator() -> None:
-    # The provider gives REST, WS and the orchestrator a single coordinator, so
-    # /closedloop/status reflects adaptations made on any surface.
-    import fluctara.api.v1.closedloop as rest_closedloop
-    import fluctara.ws.closedloop as ws_closedloop
+def test_every_surface_uses_the_accounts_own_coordinator() -> None:
+    # One account's loop is one instance across REST, the socket and its orchestrator, and it
+    # is never another account's.
+    from fluctara.closedloop.provider import get_coordinator
+    from fluctara.sessions.registry import orchestrator_for, reset
+
+    reset_coordinators()
+    reset()
+    mine = get_coordinator("account-a")
+    assert get_coordinator("account-a") is mine
+    assert get_coordinator("account-b") is not mine
+    assert orchestrator_for("account-a")._coordinator is mine
+
+
+def test_one_accounts_loop_is_invisible_to_another() -> None:
+    """Starting and stopping a loop touches only the caller's own state."""
     from fluctara.closedloop.provider import get_coordinator
 
-    set_coordinator(None)
-    assert rest_closedloop._lazy_coordinator() is ws_closedloop._lazy_coordinator()
-    assert rest_closedloop._lazy_coordinator() is get_coordinator()
+    reset_coordinators()
+    alice = TestClient(create_app())
+    alice.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
+    mallory = TestClient(create_app())
+    mallory.headers["Authorization"] = f"Bearer {create_token('mallory', _AUTH_SECRET)}"
+
+    get_coordinator("alice").start()
+    assert alice.get("/api/v1/closedloop/status").json()["running"] is True
+    assert mallory.get("/api/v1/closedloop/status").json()["running"] is False
+
+    mallory.post("/api/v1/closedloop/stop")
+    assert alice.get("/api/v1/closedloop/status").json()["running"] is True
 
 
 @pytest.mark.skipif(
@@ -86,7 +106,8 @@ def test_post_stop() -> None:
 
 def test_status_reports_frequency_adjustments_from_shared_coordinator() -> None:
     coordinator = ClosedLoopCoordinator(base_frequency=10.0)
-    set_coordinator(coordinator)
+    reset_coordinators()
+    set_coordinator("test", coordinator)
     client = TestClient(create_app())
     token = create_token("test", _AUTH_SECRET)
     client.headers["Authorization"] = f"Bearer {token}"

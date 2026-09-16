@@ -115,6 +115,44 @@ def test_factory_failure_stores_nothing() -> None:
     assert len(state) == 0
 
 
+def test_a_given_factory_builds_this_accounts_instance() -> None:
+    """A factory passed to ``get`` replaces the default for that one creation."""
+    state, built = _counter_state(_Clock())
+    made = state.get("alice", lambda: [7])
+    assert made == [7]
+    assert built == []
+    # Once held, the instance is returned and no factory runs again.
+    assert state.get("alice", lambda: [9]) is made
+
+
+def test_set_holds_an_instance_and_replaces_the_previous_one() -> None:
+    """``set`` installs an instance for an account, evicting at the cap like ``get``."""
+    clock = _Clock()
+    state, _ = _counter_state(clock, max_accounts=2)
+    first: list[int] = [1]
+    state.set("alice", first)
+    assert state.get("alice") is first
+    second: list[int] = [2]
+    state.set("alice", second)
+    assert state.get("alice") is second
+    assert len(state) == 1
+
+    state.set("bob", [3])
+    clock.now += 1.0
+    state.set("carol", [4])
+    assert len(state) == 2
+    assert state.get("alice") == []  # evicted as least recently used, rebuilt empty
+
+
+def test_clear_forgets_every_account() -> None:
+    """``clear`` drops every held instance."""
+    state, _ = _counter_state(_Clock())
+    state.get("alice")
+    state.get("bob")
+    state.clear()
+    assert len(state) == 0
+
+
 def test_discard_forgets_one_account() -> None:
     """Discarding an account removes only that account; discarding an unknown one is a no-op."""
     state, _ = _counter_state(_Clock())

@@ -95,6 +95,7 @@ def test_ws_start() -> None:
         assert resp["state"] == "baseline"
         assert "session_id" in resp
         assert resp["signal_source"] == "client_supplied"
+        assert resp["device_integration"] == "simulated_unqualified"
 
 
 def test_ws_start_rejects_a_second_active_session() -> None:

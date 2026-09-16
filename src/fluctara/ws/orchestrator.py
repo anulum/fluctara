@@ -13,7 +13,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
-from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.sessions.registry import orchestrator_for
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -26,28 +26,18 @@ def _first_problem(exc: ValidationError) -> str:
     return f"{field}: {error['msg']}"
 
 
-_orchestrator: SessionOrchestrator | None = None
-
-
-def _lazy_orchestrator() -> SessionOrchestrator:
-    global _orchestrator
-    if _orchestrator is None:
-        _orchestrator = SessionOrchestrator()
-    return _orchestrator
-
-
 @router.websocket("/ws/orchestrator")
 async def orchestrator_stream(ws: WebSocket) -> None:
-    """Run start, abort, status, telemetry and tick actions on the shared orchestrator.
+    """Run start, abort, status, telemetry and tick actions on the caller's own orchestrator.
 
-    This orchestrator has no device manager: the signal is what the client sends in
-    ``tick`` frames, and every session reports ``signal_source`` ``client_supplied``. An
-    invalid start field or an unknown goal answers an error frame and keeps the socket open.
+    The session belongs to the account that opened the socket; no other account can see or
+    abort it. An invalid start field or an unknown goal answers an error frame and keeps the
+    socket open.
     """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    orch = _lazy_orchestrator()
+    orch = orchestrator_for(user_id)
 
     try:
         while True:

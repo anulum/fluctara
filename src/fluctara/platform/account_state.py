@@ -59,8 +59,11 @@ class AccountState(Generic[T]):
         self._entries: OrderedDict[str, tuple[T, float]] = OrderedDict()
         self._lock = threading.Lock()
 
-    def get(self, account_id: str) -> T:
-        """Return the account's instance, creating it with the factory on first use.
+    def get(self, account_id: str, factory: Callable[[], T] | None = None) -> T:
+        """Return the account's instance, creating it on first use.
+
+        ``factory`` builds this account's instance instead of the default one, which lets a
+        caller pass a builder that needs the account it is building for.
 
         A factory exception (for example a missing compiled engine) propagates and stores
         nothing.
@@ -70,7 +73,7 @@ class AccountState(Generic[T]):
             self._expire(now)
             entry = self._entries.get(account_id)
             if entry is None:
-                instance = self._factory()
+                instance = (factory or self._factory)()
                 if len(self._entries) >= self._max_accounts:
                     self._entries.popitem(last=False)
             else:
@@ -79,10 +82,25 @@ class AccountState(Generic[T]):
             self._entries.move_to_end(account_id)
             return instance
 
+    def set(self, account_id: str, instance: T) -> None:
+        """Hold ``instance`` for the account, replacing whatever it held before."""
+        now = self._clock()
+        with self._lock:
+            self._expire(now)
+            if account_id not in self._entries and len(self._entries) >= self._max_accounts:
+                self._entries.popitem(last=False)
+            self._entries[account_id] = (instance, now)
+            self._entries.move_to_end(account_id)
+
     def discard(self, account_id: str) -> None:
         """Forget the account's instance, if any."""
         with self._lock:
             self._entries.pop(account_id, None)
+
+    def clear(self) -> None:
+        """Forget every account's instance."""
+        with self._lock:
+            self._entries.clear()
 
     def __len__(self) -> int:
         """Return the number of accounts currently holding an instance."""

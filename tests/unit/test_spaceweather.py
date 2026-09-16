@@ -368,28 +368,26 @@ class TestAPIWiring:
     """API wiring of the orchestrator subsystems."""
 
     def test_orchestrator_wires_spaceweather(self) -> None:
-        """api/v1/orchestrator.py _wire_subsystems injects the space-weather provider."""
-        from fluctara.api.v1.orchestrator import _wire_subsystems
-        from fluctara.sessions.orchestrator import SessionOrchestrator
+        """The account's orchestrator is wired with the space-weather provider."""
+        from fluctara.sessions.registry import orchestrator_for, reset
 
-        orch = SessionOrchestrator()
-        _wire_subsystems(orch)
-        assert orch._spaceweather is not None
+        reset()
+        orch = orchestrator_for("account-a")
         assert isinstance(orch._spaceweather, SpaceWeatherProvider)
+        reset()
 
     def test_orchestrator_wires_cgm(self) -> None:
-        """api/v1/orchestrator.py _wire_subsystems should inject CGMReportBuilder."""
-        from fluctara.api.v1.orchestrator import _wire_subsystems
+        """The account's orchestrator is wired with the CGM report builder."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
-        from fluctara.sessions.orchestrator import SessionOrchestrator
+        from fluctara.sessions.registry import orchestrator_for, reset
 
-        orch = SessionOrchestrator()
-        _wire_subsystems(orch)
-        assert orch._cgm is not None
+        reset()
+        orch = orchestrator_for("account-a")
         assert isinstance(orch._cgm, CGMReportBuilder)
+        reset()
 
-    def test_all_19_subsystem_slots_exist(self) -> None:
-        """Orchestrator must have all 19 subsystem slots."""
+    def test_every_subsystem_slot_exists(self) -> None:
+        """Every subsystem slot exists on a new orchestrator."""
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
@@ -406,8 +404,6 @@ class TestAPIWiring:
             "_vibrana",
             "_atlas",
             "_temporal",
-            "_sleep",
-            "_predictive",
             "_voiceai",
             "_spaceweather",
             "_cgm",

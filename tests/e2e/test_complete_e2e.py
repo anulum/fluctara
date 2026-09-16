@@ -1509,15 +1509,16 @@ class TestRouteCompleteness:
     def test_orchestrator_api_auto_wires(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Verify /orchestrator/status creates a fully wired orchestrator."""
-        import fluctara.api.v1.orchestrator as orchestrator_module
+        """Verify /orchestrator/status builds the caller's fully wired orchestrator."""
+        import fluctara.sessions.registry as registry
 
-        # Earlier suites may leave an unwired orchestrator in the module global; start
-        # from none so the route builds and wires its own, and restore it afterwards.
-        monkeypatch.setattr(orchestrator_module, "_orchestrator", None)
+        # Earlier suites may hold an unwired orchestrator for this account; start from none
+        # so the route builds and wires its own.
+        registry.reset()
         r = client.get("/api/v1/orchestrator/status")
         assert r.status_code == 200
-        wired = orchestrator_module._orchestrator
+        assert len(registry._orchestrators) == 1
+        wired = registry.orchestrator_for("test")
         assert wired is not None
         assert wired._lazarus is not None, "Lazarus not wired"
         assert wired._vibrana is not None, "Vibrana not wired"

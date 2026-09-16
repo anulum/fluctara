@@ -5,6 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — One session and one closed loop per account (2026-09-16)
+
+- `/api/v1/orchestrator/*` and `/ws/orchestrator` shared a single process-wide orchestrator, and
+  `/api/v1/closedloop/*` and `/ws/closedloop` a single coordinator. Any signed-in caller could read
+  another account's session status and telemetry, abort their session, and start or stop their
+  adaptation loop; only one session could exist at a time for the whole deployment, and the REST
+  orchestrator routes carried no authentication of their own. Both are held per account now
+  (`fluctara.sessions.registry`, `fluctara.closedloop.provider`), bounded like the other live signal
+  state, and every surface an account uses resolves that account's own instance.
+- `POST /api/v1/orchestrator/tick` is new. A session started over REST could not leave baseline,
+  because only the socket could feed it. A tick outside a running session answers the current state
+  and changes nothing.
+- The session summary claimed three things nothing produced: every one of the sixteen atlas layers
+  was listed as a `chakra_activation` whatever happened in the session; the circadian recommendation
+  was asked for the literal account `default`, one answer shared by everybody; and the forecast
+  called a method that does not exist, so the swallowed `AttributeError` meant `predicted_next_evs`
+  was never produced at all. All three are gone, and `cgm_available: true` with it. The digital twin
+  that can name a protocol is asked about the account whose session it is, and skipped when no
+  account owns the session.
+- A session no longer names a device as its signal. Every sample the orchestrator scores arrives in
+  a tick from the caller; connecting a device registers it and refuses one this server cannot reach,
+  but nothing here reads samples from it. `signal_source` is `client_supplied`, and the catalogue
+  status of the connected device is reported beside it as `device_integration`.
+
 ### Changed — Customer-facing URLs follow the app origin (2026-09-16)
 
 - `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL`, `…_PURCHASE_DOWNLOAD_URL` and `…_CHECKOUT_SUCCESS_URL`
