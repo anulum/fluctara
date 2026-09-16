@@ -542,6 +542,30 @@ Cosmic & Space Weather
      - Measured estimated Kp and solar wind from NOAA SWPC, or why no
        measurement exists
 
+Research Data Collection
+-------------------------
+
+**Module:** ``src/fluctara/api/v1/datacompat.py`` **Prefix:** ``/api/v3/data``
+
+Research consents, self-reported outcomes, an export of the caller's own records,
+and a delete.
+
+**This is not the privacy record of truth.** Everything here lives in the server
+process: it is lost on restart, it is not in the purpose registry, and it is not
+in the personal-data export or the erasure pipeline. Every answer carries
+``storage_note`` saying that, the consent routes name ``/api/v1/privacy/consent``
+as the registered record, and ``DELETE /user/{id}`` reports
+``scope: data_collection_records_in_this_process`` with
+``account_erasure_route: /api/v1/privacy/rights/jobs``; it used to answer a bare
+``deleted: true`` under the heading "GDPR-compliant deletion of all user-linked
+data".
+
+``/status``, ``/statistics`` and ``/population/statistics`` count across every
+account that recorded here, so they require the operator role. The population
+answer no longer carries ``avg_session_duration: 0.0`` or an empty
+``most_used_protocols``: nothing here records a session or a protocol. Outcomes
+are bounded per account and their context maps are flat and bounded.
+
 Protocol Tuning, Blueprints, Scripts and Typed Requests
 --------------------------------------------------------
 

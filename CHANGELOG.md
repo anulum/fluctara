@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Research data collection says where it is kept, and stops calling a clear an erasure (2026-09-16)
+
+- `DELETE /api/v3/data/user/{id}` was documented as "GDPR-compliant deletion of all user-linked
+  data" and answered `deleted: true`, while it only dropped consents and outcomes from process
+  memory. It now reports its scope and names `/api/v1/privacy/rights/jobs`, which erases an account's
+  data with a receipt.
+- Consents recorded here are not in the purpose registry and do not survive a restart. Every answer
+  carries `storage_note` saying so and pointing at `/api/v1/privacy/consent`.
+- `/status`, `/statistics` and `/population/statistics` counted every account's records for any
+  signed-in caller; they now require the operator role. The population answer no longer carries an
+  `avg_session_duration` of 0.0 or an empty `most_used_protocols`, because nothing here records a
+  session or a protocol.
+- Outcomes are bounded per account (10 000) and their context maps are flat and bounded.
+
 ### Fixed — The AI-named routes say what they compute, and their stores are bounded (2026-09-16)
 
 - `/api/v3/ai` reported a "predicted achievement" that added two points per past session, an "optimal

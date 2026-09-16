@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.datacompat as data_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 _E = "/api/v3/data"
@@ -136,26 +137,32 @@ class TestDeletionConfinement:
 
 
 class TestAggregateExposesNoRows:
-    def test_statistics_are_counts_only(self, app_client: TestClient) -> None:
+    def test_statistics_are_counts_only(
+        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Even for an operator the answer carries counts, never a row or an account id."""
         _seed(app_client, "alice", 2.0, "alice private crisis")
         _seed(app_client, "bob", 9.0, "bob note")
-        r = app_client.get(f"{_E}/statistics", headers=_auth("mallory"))
+        monkeypatch.setenv(OPERATOR_ENV, "data-platform-operator")
+        r = app_client.get(f"{_E}/statistics", headers=_auth("data-platform-operator"))
         assert r.status_code == 200
         body = r.json()
-        # aggregate counts only — no per-account rows, no context, no user ids
-        assert body["total_users"] == 2
+        assert body["accounts_with_outcomes"] == 2
         assert body["total_outcomes"] == 2
         assert set(body.keys()) == {
-            "total_users",
+            "accounts_with_outcomes",
             "total_outcomes",
             "measurement_distribution",
+            "storage_note",
         }
+        assert "alice" not in r.text
+        assert "private crisis" not in r.text
 
 
-class TestAggregatesRequireIdentity:
-    """`/status`, `/statistics` and `/population/statistics` returned process-global
-    counts (users with consent, total outcomes) to any caller. Each now requires
-    identity; a token-less request is refused before it can read that state."""
+class TestAggregatesAreOperatorOnly:
+    """`/status`, `/statistics` and `/population/statistics` report counts across every
+    account that recorded here. They served that to any caller, then to any authenticated
+    caller; they now require the operator role."""
 
     @pytest.mark.parametrize(
         "path",
@@ -168,5 +175,15 @@ class TestAggregatesRequireIdentity:
         "path",
         [f"{_E}/status", f"{_E}/statistics", f"{_E}/population/statistics"],
     )
-    def test_authenticated_is_200(self, app_client: TestClient, path: str) -> None:
-        assert app_client.get(path, headers=_auth("someone")).status_code == 200
+    def test_authenticated_without_the_role_is_403(self, app_client: TestClient, path: str) -> None:
+        assert app_client.get(path, headers=_auth("someone")).status_code == 403
+
+    @pytest.mark.parametrize(
+        "path",
+        [f"{_E}/status", f"{_E}/statistics", f"{_E}/population/statistics"],
+    )
+    def test_operator_is_200(
+        self, app_client: TestClient, path: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(OPERATOR_ENV, "data-platform-operator")
+        assert app_client.get(path, headers=_auth("data-platform-operator")).status_code == 200
