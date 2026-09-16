@@ -45,7 +45,9 @@ class TestAIContentGenerate:
         assert body["user_id"] == "test_user"
         assert body["intent"] == "relaxation"
         assert len(body["segments"]) >= 2  # opening + closing at minimum
-        assert body["detected_state"] == "unknown"  # no biometrics
+        assert body["method"] == "template_library"
+        assert "not clinical criteria" in body["state_basis"]
+        assert body["reported_state"] == "unknown"  # no biometrics
         assert "content_id" in body
 
     def test_generate_with_biometrics_stressed(self, client: TestClient) -> None:
@@ -59,7 +61,7 @@ class TestAIContentGenerate:
             },
         )
         assert r.status_code == 200
-        assert r.json()["detected_state"] == "stressed"
+        assert r.json()["reported_state"] == "stressed"
 
     def test_generate_without_breathing(self, client: TestClient) -> None:
         r = client.post(
@@ -145,7 +147,7 @@ class TestAIContentBiometricStateDetection:
                 "biometric_context": bio,
             },
         )
-        state: str = r.json()["detected_state"]
+        state: str = r.json()["reported_state"]
         return state
 
     def test_unknown_no_bio_context(self, client: TestClient) -> None:
@@ -154,7 +156,7 @@ class TestAIContentBiometricStateDetection:
             "/api/v5/ai-content/generate",
             json={"user_id": "u", "intent": "relaxation", "duration_minutes": 10},
         )
-        assert r.json()["detected_state"] == "unknown"
+        assert r.json()["reported_state"] == "unknown"
 
     def test_empty_bio_context_is_alert(self, client: TestClient) -> None:
         """Empty dict creates all-None BiometricContext → 'alert' (fallthrough)."""
@@ -240,7 +242,8 @@ class TestAIContentAdapt:
             },
         )
         body = r.json()
-        assert body["recommendation"].startswith("Stress detected")
+        assert body["recommendation"].startswith("Reported stress index above 60")
+        assert body["applied"] is False
         assert body["audio_adjustment"]["action"] == "deepen_relaxation"
         assert body["next_segment_script"] is not None  # stressed state
 
@@ -312,7 +315,7 @@ class TestAIContentDynamicMix:
             },
         )
         body = r.json()
-        assert body["detected_state"] == "stressed"
+        assert body["reported_state"] == "stressed"
         assert body["layer_weights"]["nature"] == 0.4
 
     def test_mix_focused(self, client: TestClient) -> None:
@@ -493,3 +496,41 @@ class TestAIContentCatalogues:
         body = r.json()
         assert "stressed" in body["states"]
         assert body["detection_criteria"]["stressed"] == "stress_index > 70"
+
+
+class TestBounds:
+    """Generated scripts, open sessions and caller-supplied maps are bounded."""
+
+    def test_generated_scripts_are_bounded(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Beyond the bound a further script is refused with 409."""
+        monkeypatch.setattr(ai_module, "MAX_CONTENT", 1)
+        body = {"intent": "relaxation", "duration_minutes": 20}
+        assert client.post("/api/v5/ai-content/generate", json=body).status_code == 200
+        assert client.post("/api/v5/ai-content/generate", json=body).status_code == 409
+
+    def test_open_sessions_are_bounded(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Beyond the bound a further session start is refused with 409."""
+        monkeypatch.setattr(ai_module, "MAX_SESSIONS", 1)
+        content_id = client.post(
+            "/api/v5/ai-content/generate",
+            json={"intent": "focus", "duration_minutes": 20},
+        ).json()["content_id"]
+        start = {"content_id": content_id}
+        assert client.post("/api/v5/ai-content/session/start", json=start).status_code == 200
+        assert client.post("/api/v5/ai-content/session/start", json=start).status_code == 409
+
+    def test_preferences_are_flat_and_bounded(self, client: TestClient) -> None:
+        """A nested preference map is refused before it is stored."""
+        refused = client.post(
+            "/api/v5/ai-content/generate",
+            json={
+                "intent": "relaxation",
+                "duration_minutes": 20,
+                "user_preferences": {"voice": {"name": "calm"}},
+            },
+        )
+        assert refused.status_code == 422

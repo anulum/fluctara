@@ -542,6 +542,47 @@ Cosmic & Space Weather
      - Measured estimated Kp and solar wind from NOAA SWPC, or why no
        measurement exists
 
+Protocol Tuning, Blueprints, Scripts and Typed Requests
+--------------------------------------------------------
+
+**Modules:** ``aicompat.py`` (``/api/v3/ai``), ``aigencompat.py``
+(``/api/v3/ai-gen``), ``aicontentcompat.py`` (``/api/v5/ai-content``),
+``naturallanguagecompat.py`` (``/api/v2/natural-language``)
+
+Nothing in these four families learns, predicts or generates. They are catalogues
+and rules, and each answer states which:
+
+- **``/api/v3/ai``** nudges a protocol towards the catalogue default for the
+  chosen goal, weighted by an achievement score computed from the biometrics the
+  client sends (``method: catalogue_default_blend``, with the weights and the
+  achievement basis in every answer). ``POST /predict/outcome`` predicts nothing:
+  it scores what was sent and reports the caller's own past scores.
+  ``GET /predict/timing/{user}/{goal}`` returns catalogue hours, identical for
+  every account (``personalised: false``). The account profile reports
+  achievement per goal — not the EEG-band "responsiveness", hard-coded
+  preferences, peak hours, "adaptation rate" or "plateau threshold" it used to.
+  ``GET /analytics/model-stats`` is operator-only and publishes counts; there is
+  no model, and the simulated Q-learning statistics are gone.
+- **``/api/v3/ai-gen``** lays a goal's stage catalogue over the requested
+  duration (``method: stage_catalogue``). Outcomes are the caller's own
+  one-to-five ratings: ``GET /outcomes/efficacy`` returns
+  ``mean_rating_by_goal``, not "efficacy", and the recommendation names the
+  best-rated goal with no confidence. Templates belong to the account that
+  created them.
+- **``/api/v5/ai-content``** assembles scripts from a written template library
+  (``method: template_library``). The state labels (``stressed``, ``flow``, …)
+  are threshold rules over the values the client reports, published with
+  ``state_basis``, and an adaptation answer says ``applied: false`` because the
+  client applies it.
+- **``/api/v2/natural-language``** matches keywords: ``confidence`` is 1.0 or 0.0
+  and ``matched`` says which. A reply states what the text was understood to ask
+  for and carries ``performed: false``; it no longer answers "Starting a focus
+  session." while nothing starts.
+
+Every store here is per-account process state, bounded per account (sessions,
+blueprints, templates, outcomes, scripts, conversations, and the free text and
+context maps they carry) and lost on restart.
+
 Health Analytics
 ----------------
 

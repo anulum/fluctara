@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.aicompat as ai_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -256,7 +257,8 @@ class TestAIRecommendations:
         assert r.status_code == 200
         body = r.json()
         assert body["session_count_for_goal"] == 0
-        assert body["expected_achievement"] == 50.0
+        assert body["mean_achievement_so_far"] is None
+        assert body["method"] == "catalogue_default_blend"
 
     def test_recommendations_experienced_user(self, client: TestClient) -> None:
         # Run 2 full sessions to build history
@@ -276,7 +278,7 @@ class TestAIRecommendations:
         )
         body = r.json()
         assert body["session_count_for_goal"] == 2
-        assert body["expected_achievement"] > 0
+        assert body["mean_achievement_so_far"] > 0
 
     def test_recommendations_invalid_goal(self, client: TestClient) -> None:
         r = client.post(
@@ -294,17 +296,27 @@ class TestAIRecommendations:
 
 
 class TestAIPrediction:
-    def test_predict_outcome_new_user(self, client: TestClient) -> None:
+    def test_no_outcome_is_predicted(self, client: TestClient) -> None:
+        """Nothing is fitted to a person's sessions, so nothing is predicted."""
         r = client.post(
             "/api/v3/ai/predict/outcome",
             json={"user_id": "u", "goal": "focus"},
         )
         assert r.status_code == 200
         body = r.json()
-        assert body["factors"]["history_length"] == 0
-        assert body["recommendations"][0] == "Start with 20 minutes"
+        assert body["predicted"] is None
+        assert (
+            "not fitted" in body["prediction_reason"]
+            or "nothing here is fitted" in (body["prediction_reason"])
+        )
+        assert body["history"] == {
+            "session_count": 0,
+            "mean_achievement": None,
+            "best_achievement": None,
+        }
 
-    def test_predict_outcome_with_biometrics(self, client: TestClient) -> None:
+    def test_supplied_biometrics_are_scored_and_labelled(self, client: TestClient) -> None:
+        """The score is of what the client sent, and the answer says so."""
         r = client.post(
             "/api/v3/ai/predict/outcome",
             json={
@@ -314,9 +326,12 @@ class TestAIPrediction:
             },
         )
         assert r.status_code == 200
-        assert r.json()["factors"]["baseline_from_biometrics"] > 0
+        body = r.json()
+        assert body["achievement_now"] > 0
+        assert "what the client sent" in body["achievement_basis"]
 
-    def test_predict_outcome_with_history(self, client: TestClient) -> None:
+    def test_history_reports_the_accounts_own_scores(self, client: TestClient) -> None:
+        """Past sessions are counted and summarised, and buy no predicted improvement."""
         for _ in range(3):
             start = client.post(
                 "/api/v3/ai/session/start",
@@ -326,13 +341,13 @@ class TestAIPrediction:
                 "/api/v3/ai/session/end",
                 json={"session_id": start.json()["session_id"], "final_biometrics": _BIO_BASE},
             )
-        r = client.post(
+        body = client.post(
             "/api/v3/ai/predict/outcome",
             json={"user_id": "pu", "goal": "focus"},
-        )
-        body = r.json()
-        assert body["recommendations"][0].startswith("Aim for")
-        assert body["factors"]["history_length"] == 3
+        ).json()
+        assert body["history"]["session_count"] == 3
+        assert body["history"]["mean_achievement"] > 0
+        assert body["predicted"] is None
 
     def test_predict_outcome_invalid_goal(self, client: TestClient) -> None:
         r = client.post(
@@ -341,20 +356,21 @@ class TestAIPrediction:
         )
         assert r.status_code == 400
 
-    def test_predict_timing_focus(self, client: TestClient) -> None:
+    def test_suggested_hours_are_design_values(self, client: TestClient) -> None:
+        """The hours are the catalogue's, the same for everyone, and say so."""
         r = client.get("/api/v3/ai/predict/timing/u/focus")
         assert r.status_code == 200
         body = r.json()
-        assert 9 in body["optimal_hours"]
-        assert body["circadian_phase"] == "morning"
+        assert 9 in body["suggested_hours"]
+        assert body["personalised"] is False
+        assert body["method"] == "design_values"
+        assert "confidence" not in body
 
-    def test_predict_timing_relaxation(self, client: TestClient) -> None:
-        r = client.get("/api/v3/ai/predict/timing/u/relaxation")
-        body = r.json()
-        assert 18 in body["optimal_hours"]
-        assert body["circadian_phase"] == "evening"
-        # relaxation has no entry in avoid_hours_map → empty list
-        assert body["avoid_hours"] == []
+    def test_suggested_hours_without_hours_to_avoid(self, client: TestClient) -> None:
+        """A goal with no hours to avoid reports an empty list."""
+        body = client.get("/api/v3/ai/predict/timing/u/relaxation").json()
+        assert 18 in body["suggested_hours"]
+        assert body["hours_to_avoid"] == []
 
     def test_predict_timing_invalid_goal(self, client: TestClient) -> None:
         r = client.get("/api/v3/ai/predict/timing/u/BOGUS")
@@ -405,12 +421,13 @@ class TestAIProfile:
         assert body["session_count"] == 1
         assert body["average_rating"] == 5.0
 
-    def test_detailed_profile_new(self, client: TestClient) -> None:
-        r = client.get("/api/v3/ai/profile/newbie/detailed")
-        body = r.json()
-        assert body["performance"]["average_achievement"] == 0.0
-        assert body["performance"]["best_achievement"] == 0.0
-        assert body["performance"]["consistency_score"] == 0.0
+    def test_detailed_profile_new_reports_nothing_invented(self, client: TestClient) -> None:
+        """A new account has no scores, and no preferences or peak hours it never set."""
+        body = client.get("/api/v3/ai/profile/newbie/detailed").json()
+        assert body["performance"]["mean_achievement"] is None
+        assert body["performance"]["best_achievement"] is None
+        assert body["mean_achievement_by_goal"] == {}
+        assert not {"responsiveness", "preferences", "timing", "learning"} & set(body)
 
     def test_detailed_profile_with_history(self, client: TestClient) -> None:
         for goal in ("focus", "relaxation", "meditation", "energy"):
@@ -425,17 +442,19 @@ class TestAIProfile:
                     "final_biometrics": _BIO_BASE,
                 },
             )
-        r = client.get("/api/v3/ai/profile/varied/detailed")
-        body = r.json()
-        assert body["responsiveness"]["alpha"] > 0
-        assert body["responsiveness"]["beta"] > 0
-        assert body["responsiveness"]["theta"] > 0
-        assert body["responsiveness"]["gamma"] > 0
+        body = client.get("/api/v3/ai/profile/varied/detailed").json()
+        assert set(body["mean_achievement_by_goal"]) == {
+            "focus",
+            "relaxation",
+            "meditation",
+            "energy",
+        }
         assert body["performance"]["best_achievement"] > 0
-        assert 0.0 <= body["performance"]["consistency_score"] <= 1.0
+        assert body["performance"]["worst_achievement"] > 0
+        assert "what the client sent" in body["achievement_basis"]
 
-    def test_detailed_profile_single_session_consistency_zero(self, client: TestClient) -> None:
-        """Single session → consistency_score == 0.0 branch."""
+    def test_detailed_profile_with_one_session(self, client: TestClient) -> None:
+        """One session gives the same value as mean, best and worst."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "one", "goal": "focus"},
@@ -444,8 +463,10 @@ class TestAIProfile:
             "/api/v3/ai/session/end",
             json={"session_id": start.json()["session_id"], "final_biometrics": _BIO_BASE},
         )
-        r = client.get("/api/v3/ai/profile/one/detailed")
-        assert r.json()["performance"]["consistency_score"] == 0.0
+        performance = client.get("/api/v3/ai/profile/one/detailed").json()["performance"]
+        assert performance["session_count"] == 1
+        assert performance["mean_achievement"] == performance["best_achievement"]
+        assert performance["worst_achievement"] == performance["best_achievement"]
 
 
 class TestAIProtocol:
@@ -503,17 +524,23 @@ class TestAIProtocol:
         assert r.status_code == 400
 
 
-class TestAIModelStats:
-    def test_model_stats_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/ai/analytics/model-stats")
-        assert r.status_code == 200
-        body = r.json()
+class TestTuningStatistics:
+    def test_statistics_are_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Fleet-wide counts are operator state, and no model statistics exist."""
+        assert client.get("/api/v3/ai/analytics/model-stats").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "ai-operator")
+        body = _as("ai-operator").get("/api/v3/ai/analytics/model-stats").json()
         assert body["total_users"] == 0
         assert body["total_sessions"] == 0
-        for goal_stats in body["per_goal"].values():
-            assert goal_stats["q_table_size"] == 0
+        assert body["method"] == "catalogue_default_blend"
+        assert not {"per_goal", "q_table_size", "exploration_rate"} & set(body)
 
-    def test_model_stats_after_sessions(self, client: TestClient) -> None:
+    def test_statistics_count_sessions_per_goal(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Ended sessions are counted per goal for the operator."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "u", "goal": "focus"},
@@ -522,10 +549,10 @@ class TestAIModelStats:
             "/api/v3/ai/session/end",
             json={"session_id": start.json()["session_id"], "final_biometrics": _BIO_BASE},
         )
-        r = client.get("/api/v3/ai/analytics/model-stats")
-        body = r.json()
+        monkeypatch.setenv(OPERATOR_ENV, "ai-operator")
+        body = _as("ai-operator").get("/api/v3/ai/analytics/model-stats").json()
         assert body["total_sessions"] == 1
-        assert body["per_goal"]["focus"]["total_sessions"] == 1
+        assert body["sessions_per_goal"]["focus"] == 1
 
 
 class TestAIAchievementScoring:
@@ -536,3 +563,30 @@ class TestAIAchievementScoring:
         for goal in ai_module.OptimizationGoal:
             score = ai_module._achievement_score(bio, goal)
             assert 0.0 <= score <= 100.0
+
+
+class TestBounds:
+    """Open sessions and stored history are bounded."""
+
+    def test_open_sessions_are_bounded(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Beyond the bound a further session start is refused with 409."""
+        monkeypatch.setattr(ai_module, "MAX_ACTIVE_SESSIONS", 1)
+        assert client.post("/api/v3/ai/session/start", json={"goal": "focus"}).status_code == 200
+        assert client.post("/api/v3/ai/session/start", json={"goal": "focus"}).status_code == 409
+
+    def test_goal_history_keeps_the_newest_scores(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Beyond the bound the oldest achievement scores are dropped."""
+        monkeypatch.setattr(ai_module, "MAX_GOAL_HISTORY", 2)
+        for _ in range(3):
+            start = client.post("/api/v3/ai/session/start", json={"goal": "focus"})
+            client.post(
+                "/api/v3/ai/session/end",
+                json={"session_id": start.json()["session_id"], "final_biometrics": _BIO_BASE},
+            )
+        profile = client.get("/api/v3/ai/profile/self").json()
+        assert profile["session_count"] == 3
+        assert len(profile["goal_history"]["focus"]) == 2

@@ -5,13 +5,18 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — AI Protocol Optimization Standalone Compatibility (Batch C)
-"""Standalone-compatible /api/v3/ai/* routes.
+"""Compatibility routes for protocol tuning under ``/api/v3/ai``.
 
-Ports the 13 routes exposed by `add_phase17_endpoints.py` in the CCW
-standalone application. The compat layer keeps deterministic in-memory
-state for optimisation sessions, user profiles, and simulated Q-learning
-statistics. All scoring is closed-form — no sklearn or reinforcement-
-learning dependency at the route layer.
+Nothing here learns. A session nudges the caller's protocol towards the catalogue
+default for the chosen goal, weighted by an achievement score computed from the
+biometrics the client sends; that is the whole method, and every answer states it
+(:data:`TUNING_METHOD`, :data:`TUNING_BASIS`). The routes do not predict how a future
+session will go, do not know when a person is at their best, and keep no model: the
+earlier "predicted achievement", "optimal hours", "adaptation rate", "plateau
+threshold" and simulated Q-learning statistics were invented numbers and are gone.
+
+Sessions and profiles are per-account process state, bounded by
+:data:`MAX_ACTIVE_SESSIONS` and :data:`MAX_GOAL_HISTORY`, and lost on restart.
 
 Optimisation sessions (`_sessions`, keyed by a server-generated session id)
 and profiles (`_profiles`, keyed by the account id) are per-account.
@@ -37,9 +42,32 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/ai", tags=["ai-v3"])
+
+MAX_ACTIVE_SESSIONS = 20
+"""Most optimisation sessions one account may hold open."""
+
+MAX_GOAL_HISTORY = 500
+"""Most achievement scores kept per goal for one account."""
+
+TUNING_METHOD = "catalogue_default_blend"
+"""How an adjusted protocol is produced."""
+
+TUNING_BASIS = (
+    "Each parameter moves from the client's current value towards the catalogue default "
+    "for the goal by a weight of 0.3 to 0.8, larger when the achievement score computed "
+    "from the supplied biometrics is lower. The catalogue defaults and the weights are "
+    "product design values; nothing here is fitted to data or measures an effect."
+)
+"""What the tuning is, and what it is not."""
+
+ACHIEVEMENT_BASIS = (
+    "Mean of the supplied biometric values the goal names, capped at 100. It scores what "
+    "the client sent, not what the person experienced."
+)
+"""What an achievement score is computed from."""
 
 
 class OptimizationGoal(StrEnum):
@@ -318,6 +346,12 @@ def start_session(
                 )
     bio = request.initial_biometrics or BiometricInput.model_construct()
     _ensure_profile(user_id)
+    with _LOCK:
+        open_sessions = sum(1 for s in _sessions.values() if s["user_id"] == user_id)
+    if open_sessions >= MAX_ACTIVE_SESSIONS:
+        raise HTTPException(
+            409, f"At most {MAX_ACTIVE_SESSIONS} optimisation sessions may be open at once"
+        )
     entry = {
         "session_id": session_id,
         "user_id": user_id,
@@ -335,6 +369,9 @@ def start_session(
         "goal": goal.value,
         "initial_protocol": protocol,
         "initial_achievement": round(_achievement_score(bio, goal), 2),
+        "achievement_basis": ACHIEVEMENT_BASIS,
+        "method": TUNING_METHOD,
+        "basis": TUNING_BASIS,
     }
 
 
@@ -357,6 +394,9 @@ def update_session(
         "adjusted_protocol": optimised,
         "changes": _describe_changes(current_protocol, optimised),
         "achievement": round(achievement, 2),
+        "achievement_basis": ACHIEVEMENT_BASIS,
+        "method": TUNING_METHOD,
+        "basis": TUNING_BASIS,
         "adjustments": session["adjustments"],
     }
 
@@ -376,7 +416,10 @@ def end_session(
     with _LOCK:
         profile["session_count"] += 1
         profile["last_session_at"] = time.time()
-        profile["goal_history"].setdefault(goal.value, []).append(round(achievement, 2))
+        history = profile["goal_history"].setdefault(goal.value, [])
+        history.append(round(achievement, 2))
+        del history[:-MAX_GOAL_HISTORY]
+        del profile["ratings"][:-MAX_GOAL_HISTORY]
         if request.user_rating is not None:
             profile["ratings"].append(float(request.user_rating))
     return {
@@ -418,14 +461,16 @@ def recommendations(
     goal = _parse_goal(request.goal)
     profile = _ensure_profile(user_id)
     history = profile["goal_history"].get(goal.value, [])
-    avg_achievement = sum(history) / len(history) if history else 50.0
+    avg_achievement = sum(history) / len(history) if history else 0.0
     return {
         "user_id": user_id,
         "goal": goal.value,
         "recommended_protocol": _default_protocol(goal),
-        "expected_achievement": round(avg_achievement, 2),
+        "mean_achievement_so_far": round(avg_achievement, 2) if history else None,
         "session_count_for_goal": len(history),
         "description": _GOAL_DESCRIPTIONS[goal],
+        "method": TUNING_METHOD,
+        "basis": TUNING_BASIS,
     }
 
 
@@ -444,48 +489,55 @@ def list_goals() -> dict[str, Any]:
 
 
 @router.post("/predict/outcome")
-def predict_outcome(
+def outcome_so_far(
     request: PredictionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Score the supplied biometrics and report the caller's own history for the goal.
+
+    Nothing predicts a future session: the earlier answer added two points per past
+    session, called the sum a predicted achievement, offered an "optimal duration" from a
+    curve fitted to nothing, and carried a confidence that counted sessions. What is left
+    is measured or recorded: the score of what the client sent and the caller's own past
+    scores for this goal.
+    """
     goal = _parse_goal(request.goal)
     bio = request.current_biometrics or BiometricInput.model_construct()
-    baseline = _achievement_score(bio, goal)
-    profile = _ensure_profile(user_id)
-    history = profile["goal_history"].get(goal.value, [])
-    learning_boost = min(20.0, len(history) * 2.0)
-    predicted = min(100.0, baseline + learning_boost)
-    # Optimal duration based on goal: sigmoid-blended 15..45 min
-    optimal = 15.0 + (1.0 - math.exp(-len(history) / 5.0)) * 30.0
+    achievement = _achievement_score(bio, goal)
+    history = _ensure_profile(user_id)["goal_history"].get(goal.value, [])
     return {
         "user_id": user_id,
         "goal": goal.value,
-        "predicted_achievement": round(predicted, 2),
-        "predicted_duration_optimal": round(optimal, 1),
-        "predicted_duration_minimum": round(optimal * 0.5, 1),
-        "confidence": round(min(1.0, 0.4 + len(history) * 0.05), 3),
-        "factors": {
-            "baseline_from_biometrics": round(baseline, 2),
-            "learning_boost": round(learning_boost, 2),
-            "history_length": len(history),
+        "achievement_now": round(achievement, 2),
+        "achievement_basis": ACHIEVEMENT_BASIS,
+        "history": {
+            "session_count": len(history),
+            "mean_achievement": round(sum(history) / len(history), 2) if history else None,
+            "best_achievement": round(max(history), 2) if history else None,
         },
-        "recommendations": [
-            f"Aim for {round(optimal, 1)} minutes" if len(history) > 0 else "Start with 20 minutes",
-        ],
+        "predicted": None,
+        "prediction_reason": (
+            "No session outcome is predicted: nothing here is fitted to a person's sessions "
+            "or validated against them."
+        ),
     }
 
 
 @router.get("/predict/timing/{path_user_id}/{goal}")
-def predict_timing(
+def suggested_hours(
     path_user_id: str,
     goal: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the catalogue's suggested hours for a goal, the same for everyone.
+
+    These are product design values, not a reading of the caller's rhythm: nothing here
+    records when a person actually practises or how it went at that hour. The earlier
+    answer presented them as a personal prediction with a confidence.
+    """
     del path_user_id
     parsed_goal = _parse_goal(goal)
-    profile = _ensure_profile(user_id)
-    history = profile["goal_history"].get(parsed_goal.value, [])
-    # Deterministic optimal hours by goal
+    # Suggested hours by goal
     optimal_hours_map: dict[OptimizationGoal, list[int]] = {
         OptimizationGoal.FOCUS: [9, 10, 11, 14],
         OptimizationGoal.RELAXATION: [18, 19, 20, 21],
@@ -505,11 +557,14 @@ def predict_timing(
     return {
         "user_id": user_id,
         "goal": parsed_goal.value,
-        "optimal_hours": optimal_hours_map[parsed_goal],
-        "optimal_days": ["monday", "tuesday", "wednesday", "thursday", "friday"],
-        "avoid_hours": avoid_hours_map.get(parsed_goal, []),
-        "circadian_phase": "morning" if parsed_goal == OptimizationGoal.FOCUS else "evening",
-        "confidence": round(min(1.0, 0.3 + len(history) * 0.05), 3),
+        "suggested_hours": optimal_hours_map[parsed_goal],
+        "hours_to_avoid": avoid_hours_map.get(parsed_goal, []),
+        "personalised": False,
+        "method": "design_values",
+        "basis": (
+            "Hours chosen when the catalogue was written, identical for every account. "
+            "Nothing records when this account practises or how a session went at an hour."
+        ),
     }
 
 
@@ -535,46 +590,29 @@ def get_detailed_profile(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's own achievement scores per goal, and nothing else.
+
+    The earlier answer reported EEG-band "responsiveness" (it was the mean achievement of
+    four goals), hard-coded preferences and peak hours the account never set, an
+    "adaptation rate" of sessions times 0.05 and a constant "plateau threshold". None of
+    it was recorded or measured, so none of it is published.
+    """
     del path_user_id
     profile = _ensure_profile(user_id)
     history = profile["goal_history"]
-
-    def _avg(values: list[float]) -> float:
-        return round(sum(values) / len(values), 2) if values else 0.0
-
-    alpha_score = _avg(history.get("relaxation", []))
-    theta_score = _avg(history.get("meditation", []))
-    beta_score = _avg(history.get("focus", []))
-    gamma_score = _avg(history.get("energy", []))
-    all_scores = [s for scores in history.values() for s in scores]
+    all_scores = [score for scores in history.values() for score in scores]
     return {
         "user_id": user_id,
-        "responsiveness": {
-            "alpha": alpha_score,
-            "theta": theta_score,
-            "beta": beta_score,
-            "gamma": gamma_score,
+        "session_count": profile["session_count"],
+        "mean_achievement_by_goal": {
+            goal: round(sum(scores) / len(scores), 2) for goal, scores in history.items() if scores
         },
-        "preferences": {
-            "modalities": ["audio", "visual"],
-            "intensity": 0.7,
-            "session_length": 25,
-        },
-        "timing": {
-            "peak_focus_hours": [9, 10, 11],
-            "peak_relaxation_hours": [18, 19, 20],
-        },
-        "learning": {
-            "adaptation_rate": round(min(1.0, profile["session_count"] * 0.05), 3),
-            "plateau_threshold": 0.85,
-        },
+        "achievement_basis": ACHIEVEMENT_BASIS,
         "performance": {
-            "average_achievement": _avg(all_scores),
-            "best_achievement": round(max(all_scores), 2) if all_scores else 0.0,
-            "consistency_score": round(
-                1.0 - (max(all_scores) - min(all_scores)) / 100.0 if len(all_scores) > 1 else 0.0,
-                3,
-            ),
+            "session_count": len(all_scores),
+            "mean_achievement": round(sum(all_scores) / len(all_scores), 2) if all_scores else None,
+            "best_achievement": round(max(all_scores), 2) if all_scores else None,
+            "worst_achievement": round(min(all_scores), 2) if all_scores else None,
         },
     }
 
@@ -600,22 +638,24 @@ def optimise_protocol_route(request: ProtocolOptimizeRequest) -> dict[str, Any]:
 
 
 @router.get("/analytics/model-stats")
-def model_stats() -> dict[str, Any]:
+def tuning_statistics(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report how much tuning the whole platform has done; operators only.
+
+    There is no model: the earlier answer published a "q_table_size", an "exploration
+    rate" and a "learning rate" for a Q-learning agent that does not exist, and served
+    fleet-wide account and session counts to any signed-in caller.
+    """
     with _LOCK:
         total_sessions = sum(p["session_count"] for p in _profiles.values())
         total_users = len(_profiles)
-    # Simulated Q-learning stats per goal
-    stats: dict[str, dict[str, Any]] = {}
-    for goal in OptimizationGoal:
-        goal_sessions = sum(len(p["goal_history"].get(goal.value, [])) for p in _profiles.values())
-        stats[goal.value] = {
-            "q_table_size": goal_sessions * 4,
-            "exploration_rate": round(max(0.05, 0.3 - goal_sessions * 0.01), 3),
-            "learning_rate": 0.1,
-            "total_sessions": goal_sessions,
+        per_goal = {
+            goal.value: sum(len(p["goal_history"].get(goal.value, [])) for p in _profiles.values())
+            for goal in OptimizationGoal
         }
     return {
         "total_users": total_users,
         "total_sessions": total_sessions,
-        "per_goal": stats,
+        "sessions_per_goal": per_goal,
+        "method": TUNING_METHOD,
+        "basis": TUNING_BASIS,
     }

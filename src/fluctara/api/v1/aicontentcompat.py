@@ -5,13 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — AI Content Generation Standalone Compatibility (Batch C)
-"""Standalone-compatible /api/v5/ai-content/* routes.
+"""Compatibility routes for guided-session scripts under ``/api/v5/ai-content``.
 
-Ports the 8 routes exposed by `ai_content_generator.py` in the CCW
-standalone application. The compat layer keeps an in-memory content
-store and active session table, and generates meditation-style scripts
-deterministically from a curated template library — no LLM dependency at
-the route layer.
+A script is assembled from a written template library: an opening, a breathing pattern,
+a visualisation theme and a closing, chosen by the intent and the requested duration. No
+model writes anything, and the routes say so (:data:`SCRIPT_METHOD`).
+
+The biometric labels (``stressed``, ``anxious``, ``flow`` and the rest) are threshold
+rules over the values the client sends, stated with :data:`STATE_BASIS` wherever a label
+is published; they are product design thresholds, not clinical criteria, and the wording
+now reports what was sent rather than announcing what the person feels.
+
+Content and sessions are per-account process state, bounded by :data:`MAX_CONTENT` and
+:data:`MAX_SESSIONS`, and lost on restart.
 
 Generated content and active sessions are stamped with the caller's
 account id at creation. Every route that resolves a content or session by
@@ -29,7 +35,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -37,6 +43,24 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v5/ai-content", tags=["ai-content"])
+
+MAX_CONTENT = 500
+"""Most generated scripts one account may hold."""
+
+MAX_SESSIONS = 20
+"""Most sessions one account may hold open."""
+
+SCRIPT_METHOD = "template_library"
+"""How a script is produced: written segments assembled by intent and duration."""
+
+STATE_BASIS = (
+    "Threshold rule over the values the client sent: stress index above 70 stressed, "
+    "coherence above 0.8 flow, HRV below 30 anxious, alpha power above 60 relaxed, theta "
+    "power above 60 drowsy, gamma power above 50 focused, relaxation index above 60 calm, "
+    "otherwise alert, and unknown without values. Product design thresholds, not clinical "
+    "criteria, and the values are reported by the client, not measured here."
+)
+"""What a state label is derived from."""
 
 
 class SessionIntent(StrEnum):
@@ -117,7 +141,13 @@ _content_store: dict[str, dict[str, Any]] = {}
 _active_sessions: dict[str, dict[str, Any]] = {}
 
 
+PreferenceValue = bool | int | float | Annotated[str, Field(max_length=256)]
+"""A flat preference or feedback value; nested structures are not stored."""
+
+
 class BiometricContext(BaseModel):
+    """Values the client reports; nothing here measures them."""
+
     heart_rate: float | None = Field(None, ge=30.0, le=200.0)
     hrv: float | None = Field(None, ge=0.0, le=300.0)
     coherence: float | None = Field(None, ge=0.0, le=1.0)
@@ -130,15 +160,18 @@ class BiometricContext(BaseModel):
 
 
 class ContentGenerationRequest(BaseModel):
+    """One script request."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     intent: SessionIntent
     content_type: ContentType = ContentType.GUIDED_MEDITATION
     duration_minutes: float = Field(20.0, ge=5.0, le=120.0)
     biometric_context: BiometricContext | None = None
-    user_preferences: dict[str, Any] | None = None
+    user_preferences: Annotated[dict[str, PreferenceValue], Field(max_length=32)] | None = None
     include_breathing: bool = True
     include_visualization: bool = True
-    voice_style: str = "calm"
-    pacing: str = "moderate"
+    voice_style: str = Field("calm", max_length=64)
+    pacing: str = Field("moderate", max_length=64)
 
 
 class RealTimeAdaptation(BaseModel):
@@ -159,7 +192,10 @@ class SessionStartQuery(BaseModel):
 
 
 class SessionCompleteBody(BaseModel):
-    feedback: dict[str, Any] | None = None
+    """What the caller says about the session that just ended."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    feedback: Annotated[dict[str, PreferenceValue], Field(max_length=32)] | None = None
 
 
 def _detect_state(bio: BiometricContext | None) -> BiometricState:
@@ -306,19 +342,11 @@ def generate_content(
     audio_parameters = _audio_parameters(request.intent)
     audio_parameters["voice_style"] = request.voice_style
     audio_parameters["pacing"] = request.pacing
-    adaptation_hooks = [
-        {
-            "segment_index": i,
-            "trigger_conditions": {
-                "coherence_below": 0.4,
-                "stress_above": 60.0,
-                "drowsiness_above": 70.0,
-            },
-            "adaptation_type": "content_shift",
-        }
-        for i, seg in enumerate(segments)
-        if seg.get("adaptation_point")
-    ]
+    adaptation_points = [i for i, seg in enumerate(segments) if seg.get("adaptation_point")]
+    with _LOCK:
+        held = sum(1 for c in _content_store.values() if c["user_id"] == user_id)
+    if held >= MAX_CONTENT:
+        raise HTTPException(409, f"At most {MAX_CONTENT} generated scripts may be held")
     content = {
         "content_id": content_id,
         "user_id": user_id,
@@ -335,10 +363,12 @@ def generate_content(
         "visualization_prompts": (
             _visualization_prompts(request.intent) if request.include_visualization else None
         ),
-        "adaptation_hooks": adaptation_hooks,
+        "adaptation_points": adaptation_points,
         "estimated_duration_minutes": request.duration_minutes,
         "generated_at": datetime.now(UTC).isoformat(),
-        "detected_state": state.value,
+        "reported_state": state.value,
+        "state_basis": STATE_BASIS,
+        "method": SCRIPT_METHOD,
     }
     with _LOCK:
         _content_store[content_id] = content
@@ -352,8 +382,7 @@ def adapt_in_realtime(
 ) -> dict[str, Any]:
     session = _owned_session(request.session_id, user_id)
     state = _detect_state(request.biometric_context)
-    adapted_parameters: dict[str, Any] = {}
-    recommendation = "Continue with current content"
+    recommendation = "No change suggested for the reported values."
     audio_adjustment: dict[str, Any] | None = None
     bio = request.biometric_context
     if bio.stress_index is not None and bio.stress_index > 60:
@@ -363,10 +392,12 @@ def adapt_in_realtime(
             "volume_adjustment": -0.1,
             "add_nature_sounds": True,
         }
-        recommendation = "Stress detected - deepening relaxation frequencies"
+        recommendation = (
+            "Reported stress index above 60; suggesting a slower beat and lower volume."
+        )
     elif bio.coherence is not None and bio.coherence > 0.7:
         audio_adjustment = {"action": "maintain_flow", "keep_current": True}
-        recommendation = "High coherence - maintaining current state"
+        recommendation = "Reported coherence above 0.7; suggesting no change."
     breathing_adjustment: dict[str, Any] | None = None
     if bio.breath_rate is not None and bio.breath_rate > 16:
         breathing_adjustment = {
@@ -387,12 +418,13 @@ def adapt_in_realtime(
         )
     return {
         "session_id": request.session_id,
-        "adapted_parameters": adapted_parameters,
         "next_segment_script": next_segment_script,
         "breathing_adjustment": breathing_adjustment,
         "audio_adjustment": audio_adjustment,
         "recommendation": recommendation,
-        "detected_state": state.value,
+        "applied": False,
+        "reported_state": state.value,
+        "state_basis": STATE_BASIS,
     }
 
 
@@ -422,9 +454,8 @@ def dynamic_mix(request: DynamicMixRequest) -> dict[str, Any]:
     if coherence is not None and coherence > 0.7:
         volume_adjustments["master"] = 0.9
     reasoning = (
-        f"State detected: {state.value}. "
-        f"Optimizing for {request.intent.value} with "
-        f"{frequencies['binaural']}Hz binaural and {frequencies['carrier']}Hz carrier."
+        f"Reported state {state.value}; the catalogue entry for {request.intent.value} is "
+        f"{frequencies['binaural']} Hz beat on a {frequencies['carrier']} Hz carrier."
     )
     return {
         "recommended_carrier": frequencies["carrier"],
@@ -433,7 +464,13 @@ def dynamic_mix(request: DynamicMixRequest) -> dict[str, Any]:
         "volume_adjustments": volume_adjustments,
         "layer_weights": layer_weights,
         "reasoning": reasoning,
-        "detected_state": state.value,
+        "reported_state": state.value,
+        "state_basis": STATE_BASIS,
+        "method": "frequency_catalogue",
+        "basis": (
+            "Carrier, beat and layer weights are catalogue design values per intent, "
+            "adjusted by the threshold rule above; none is fitted to the person."
+        ),
     }
 
 
@@ -449,6 +486,9 @@ def start_session(
 ) -> dict[str, Any]:
     with _LOCK:
         content = _owned_content(payload.content_id, user_id)
+        open_sessions = sum(1 for s in _active_sessions.values() if s["user_id"] == user_id)
+        if open_sessions >= MAX_SESSIONS:
+            raise HTTPException(409, f"At most {MAX_SESSIONS} sessions may be open at once")
         session_id = uuid.uuid4().hex[:16]
         _active_sessions[session_id] = {
             "content_id": payload.content_id,

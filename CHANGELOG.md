@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — The AI-named routes say what they compute, and their stores are bounded (2026-09-16)
+
+- `/api/v3/ai` reported a "predicted achievement" that added two points per past session, an "optimal
+  duration" from a curve fitted to nothing, invented optimal and avoid hours with a confidence, an
+  account profile of EEG-band "responsiveness" (it was the mean achievement of four goals), hard-coded
+  preferences and peak hours, an "adaptation rate" of sessions × 0.05 and a constant "plateau
+  threshold", and fleet-wide simulated Q-learning statistics to any signed-in caller. What is left is
+  measured or recorded: the score of the supplied biometrics with its basis, the caller's own past
+  scores, catalogue hours marked `personalised: false`, and operator-only platform counts.
+- `/api/v3/ai-gen` published mean self-ratings as `efficacy_by_goal` with a confidence of 0.3 plus 0.05
+  per outcome, and stage "adaptive conditions" nothing acts on. It now returns `mean_rating_by_goal`
+  with its basis, no confidence, and stages without invented adaptivity. Templates were an ownerless
+  shared catalogue any account could add to and read; each belongs to its creator.
+- `/api/v5/ai-content` announced "Stress detected" and "Optimizing for …" from client-sent values and
+  returned an always-empty `adapted_parameters`. State labels are published as threshold rules over
+  reported values with their basis, adaptations say `applied: false`, and the empty field is gone.
+- `/api/v2/natural-language` answered "Starting a focus session." with a confidence of 0.85 while
+  nothing started. It now answers what it understood, with `performed: false` and a confidence of 1.0
+  or 0.0 from whether a keyword matched.
+- Every store in these families is bounded per account (sessions, blueprints, templates, outcomes,
+  scripts, conversations) and the free text, context and metric maps they carry are bounded too.
+
 ### Fixed — Compliance reports say that nothing was evaluated, and cost nothing (2026-09-16)
 
 - `/api/v3/reporting/checks/run` reported every GDPR, HIPAA and usage check as `pass` with a
