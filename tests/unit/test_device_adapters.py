@@ -985,3 +985,69 @@ class TestOAuthClientAsync:
             await c._refresh()
 
         assert c.credentials.refresh_token == "new_ref"
+
+
+# ---------------------------------------------------------------------------
+# Heart-rate delivery: every R-R interval reaches the pipeline
+# ---------------------------------------------------------------------------
+class TestHeartRateDelivery:
+    @staticmethod
+    def _packet(hr: int, *rr_raw: int) -> bytes:
+        flags = 0x10 if rr_raw else 0x00
+        body = bytearray([flags, hr])
+        for value in rr_raw:
+            body += bytes([value & 0xFF, (value >> 8) & 0xFF])
+        return bytes(body)
+
+    @staticmethod
+    def _adapters() -> list[Any]:
+        from fluctara.devices.biofeedback.lief import LiefAdapter
+        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
+        from fluctara.devices.wearables.oura import OuraAdapter
+        from fluctara.devices.wearables.polar import PolarAdapter
+        from fluctara.devices.wearables.whoop import WHOOPAdapter
+
+        return [PolarAdapter, WHOOPAdapter, OuraAdapter, GenericHRAdapter, LiefAdapter]
+
+    def test_every_interval_in_one_packet_is_delivered(self) -> None:
+        """A packet carrying three intervals yields three payloads from every heart-rate adapter.
+
+        Keeping only the last interval of a packet shortens the beat-to-beat series that every
+        HRV measure is computed from, and nothing downstream could tell the samples were lost.
+        """
+        for adapter_class in self._adapters():
+            adapter = adapter_class(_make_info())
+            received: list[dict[str, Any]] = []
+            adapter.start_stream(received.append)
+            adapter._on_notification(None, self._packet(72, 1024, 512, 1536))
+            assert [round(p["hr_rr_ms"]) for p in received] == [1000, 500, 1500], adapter_class
+            assert {p["hr_bpm"] for p in received} == {72}
+
+    def test_a_packet_without_intervals_still_reports_the_rate(self) -> None:
+        """Without R-R data one payload carries the heart rate and no interval."""
+        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
+
+        adapter = GenericHRAdapter(_make_info())
+        received: list[dict[str, Any]] = []
+        adapter.start_stream(received.append)
+        adapter._on_notification(None, self._packet(64))
+        assert received == [{"hr_bpm": 64}]
+
+    def test_extra_fields_ride_on_every_payload(self) -> None:
+        """A device's own reading, such as coherence, is carried on each interval."""
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+
+        adapter = HeartMathAdapter(_make_info())
+        adapter._coherence = 3.5
+        received: list[dict[str, Any]] = []
+        adapter.start_stream(received.append)
+        adapter._on_notification(None, self._packet(80, 1024, 512))
+        assert len(received) == 2
+        assert all(payload["coherence"] == 3.5 for payload in received)
+
+    def test_nothing_is_delivered_without_a_listener(self) -> None:
+        """A notification before any stream started is dropped without error."""
+        from fluctara.devices.wearables.whoop import WHOOPAdapter
+
+        adapter = WHOOPAdapter(_make_info())
+        adapter._on_notification(None, self._packet(70, 1024))

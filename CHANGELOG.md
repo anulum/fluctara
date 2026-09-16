@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Every R-R interval in a heart-rate packet reaches the pipeline (2026-09-16)
+
+- A Bluetooth Heart Rate Measurement packet carries as many R-R intervals as fit in it, and each one
+  is a separate beat-to-beat measurement. Every adapter looped over them and assigned
+  `payload["hr_rr_ms"]` each time, so only the **last** interval of a packet survived and the rest
+  were dropped without a trace. HRV is computed from those intervals, so a resting series measured at
+  one packet per second lost roughly half its samples — and no downstream check could see it.
+- `WearableAdapter.deliver_hr_notification` now delivers one payload per interval, carrying the heart
+  rate and any device-specific field (HeartMath's coherence) on each, and one payload without an
+  interval when the packet has none. Polar, WHOOP, Oura, the generic heart-rate adapter, Lief and
+  HeartMath all use it.
+
 ### Fixed — Device adapters refuse what they cannot reach (2026-09-16)
 
 - A BrainFlow adapter opened whatever board the catalogue entry carried, and an entry with no board

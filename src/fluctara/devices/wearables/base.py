@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Base
-"""Base class for wearable device adapters."""
+"""Base class for wearable device adapters.
+
+A Bluetooth heart-rate notification carries as many R-R intervals as fit in the packet, and each
+one is a separate beat-to-beat measurement. :meth:`WearableAdapter.deliver_hr_notification`
+delivers one payload per interval so none is dropped; HRV is computed from the intervals, so
+keeping only the last of a packet silently shortens the series every measure rests on.
+"""
 
 from __future__ import annotations
 
@@ -40,6 +46,27 @@ class WearableAdapter:
     def stop_stream(self) -> None:
         self._stop_event.set()
         self._callback = None
+
+    def deliver_hr_notification(self, data: bytes, **extra: Any) -> None:
+        """Deliver one payload per R-R interval in the packet, or one without any.
+
+        Parameters
+        ----------
+        data:
+            The raw Heart Rate Measurement characteristic value.
+        extra:
+            Fields to add to every payload, such as a device's own coherence reading.
+        """
+        if self._callback is None:
+            return
+        parsed = self.parse_hr_notification(data)
+        base: dict[str, Any] = {"hr_bpm": parsed["hr_bpm"], **extra}
+        intervals = parsed["rr_intervals_ms"]
+        if not intervals:
+            self._callback(dict(base))
+            return
+        for interval in intervals:
+            self._callback({**base, "hr_rr_ms": interval})
 
     @staticmethod
     def parse_hr_notification(data: bytes) -> dict[str, Any]:
