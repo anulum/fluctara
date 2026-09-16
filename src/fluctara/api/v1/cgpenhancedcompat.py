@@ -31,6 +31,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
+
 router = APIRouter(prefix="/api/v2/cgp-enhanced", tags=["cgp-enhanced"])
 
 
@@ -280,16 +282,10 @@ class DailyForecastRequest(BaseModel):
 
 @router.get("/status")
 def get_cgp_enhanced_status() -> dict[str, Any]:
+    """Return the catalogues this surface serves and what its readings are."""
     return {
         "service": "cgp_enhanced_interpretations",
-        "status": "operational",
-        "version": "1.0.0",
-        "features": [
-            "transit_interpretations",
-            "retrograde_info",
-            "ccw_recommendations",
-            "daily_forecasts",
-        ],
+        "disclaimer": TRADITION_DISCLAIMER,
         "planets_supported": [p.value for p in Planet],
         "aspects_supported": [a.value for a in TransitAspect],
         "ccw_recommendations": [r.value for r in CCWRecommendation],
@@ -300,6 +296,7 @@ def get_cgp_enhanced_status() -> dict[str, Any]:
 def get_transit_interpretation(
     transit_planet: str, natal_planet: str, aspect: str
 ) -> dict[str, Any]:
+    """Return the traditional reading of one transit aspect, with its keywords."""
     t_planet = _parse_planet(transit_planet)
     n_planet = _parse_planet(natal_planet)
     asp = _parse_aspect(aspect)
@@ -311,7 +308,6 @@ def get_transit_interpretation(
         "natal_planet": n_planet.value,
         "aspect": asp.value,
         "aspect_nature": aspect_props["nature"],
-        "intensity": "moderate",
         "summary": (
             f"{t_planet.value.title()} {asp.value} natal "
             f"{n_planet.value.title()} — "
@@ -320,25 +316,32 @@ def get_transit_interpretation(
         ),
         "keywords": (list(aspect_props["keywords"]) + list(t_meaning["keywords"][:2])),
         "ccw_recommendation": _aspect_to_recommendation(asp).value,
+        "disclaimer": TRADITION_DISCLAIMER,
     }
 
 
 @router.get("/retrograde/{planet}")
 def get_retrograde_info(planet: str) -> dict[str, Any]:
+    """Return the traditional retrograde reading of one planet; 404 when there is none."""
     p = _parse_planet(planet)
     info = _RETROGRADE_INFO.get(p.value)
     if info is None:
         raise HTTPException(404, f"No retrograde info for {planet}")
-    return {"planet": p.value, **info}
+    return {"planet": p.value, **info, "disclaimer": TRADITION_DISCLAIMER}
 
 
 @router.get("/retrogrades")
 def get_all_retrograde_info() -> dict[str, Any]:
-    return {p: dict(info) for p, info in _RETROGRADE_INFO.items()}
+    """Return every planet's traditional retrograde reading."""
+    return {
+        "retrogrades": {p: dict(info) for p, info in _RETROGRADE_INFO.items()},
+        "disclaimer": TRADITION_DISCLAIMER,
+    }
 
 
 @router.post("/daily-forecast")
 def generate_daily_forecast(request: DailyForecastRequest) -> dict[str, Any]:
+    """Summarise the transits the caller supplied and the practice they suggest by tradition."""
     valid_retrogrades: list[str] = []
     if request.current_retrogrades is not None:
         valid_retrogrades = [
@@ -357,6 +360,7 @@ def generate_daily_forecast(request: DailyForecastRequest) -> dict[str, Any]:
             else CCWRecommendation.BALANCING.value
         ),
         "session_count_recommended": min(transit_count + 1, 5),
+        "disclaimer": TRADITION_DISCLAIMER,
     }
 
 
@@ -364,6 +368,7 @@ def generate_daily_forecast(request: DailyForecastRequest) -> dict[str, Any]:
 def get_ccw_session_for_transit(
     transit_planet: str, natal_planet: str, aspect: str
 ) -> dict[str, Any]:
+    """Return the session this aspect suggests by tradition, with its entrainment frequency."""
     t_planet = _parse_planet(transit_planet)
     n_planet = _parse_planet(natal_planet)
     asp = _parse_aspect(aspect)
@@ -380,19 +385,23 @@ def get_ccw_session_for_transit(
         "session_intent": (
             f"Align with {asp.value} energy between {t_planet.value} and {n_planet.value}."
         ),
+        "disclaimer": TRADITION_DISCLAIMER,
     }
 
 
 @router.get("/ccw-frequencies")
 def get_all_ccw_frequencies() -> dict[str, Any]:
+    """Return the entrainment frequency and preset offered for each recommendation."""
     return {k: dict(v) for k, v in _CCW_TRANSIT_FREQUENCIES.items()}
 
 
 @router.get("/aspect-properties")
 def get_aspect_properties() -> dict[str, Any]:
+    """Return the traditional nature and keywords of each aspect."""
     return {k: dict(v) for k, v in _ASPECT_PROPERTIES.items()}
 
 
 @router.get("/planet-meanings")
 def get_planet_meanings() -> dict[str, Any]:
+    """Return the traditional domain and keywords of each planet."""
     return {k: dict(v) for k, v in _PLANET_MEANINGS.items()}

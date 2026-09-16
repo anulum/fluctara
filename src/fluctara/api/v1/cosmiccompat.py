@@ -22,9 +22,8 @@ stars, pulsars, alignments, frequency mappings, and zodiac positions.
   beyond shape parity. The standalone bundles a `_DISCLAIMER` string
   about cultural-tradition vs evidence-based science; this compat
   shim adopts the same caveat.
-- Frequency mappings derive from a fixed table — they are NOT
-  computed from real pulsar rotation periods or stellar oscillation
-  modes.
+- Frequency references come from :mod:`fluctara.cosmic.frequencies`: each one is a measured
+  resonance or one divided out of a documented period, and carries that period and its source.
 - Tests pin the shared positions to the catalogue; the catalogue's own tests pin it to SIMBAD.
 - The fluctara `/api/v1/cosmic/*` router uses CosmicGeometry and AstrologyCalculator; this
   shim uses only the catalogue.
@@ -44,17 +43,16 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from fluctara.cosmic.catalogue import ALL_BODIES, PULSAR_TIMINGS
+from fluctara.cosmic.frequencies import frequency_map
+from fluctara.cosmic.frequencies import reference as frequency_reference
 from fluctara.cosmic.geometry import EquatorialCoord, equatorial_to_ecliptic
+from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
 
 router = APIRouter(prefix="/api/v3/cosmic", tags=["cosmic-geometry"])
 router_v1 = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic-geometry"])
 
 
-_DISCLAIMER = (
-    "Experimental/entertainment. Astrological interpretations are "
-    "cultural tradition, not evidence-based science. Do not use for "
-    "clinical decisions."
-)
+_DISCLAIMER = TRADITION_DISCLAIMER
 
 
 # -----------------------------------------------------------------------------
@@ -412,22 +410,8 @@ def _classify_band(frequency_hz: float) -> str:
 
 
 def _frequency_mappings() -> dict[str, float]:
-    """Static frequency table — closed-form stub, NOT real cosmic data."""
-    return {
-        "schumann": 7.83,
-        "schumann_2nd": 14.3,
-        "schumann_3rd": 20.8,
-        "schumann_delta": 2.5,
-        "earth_orbit": 0.000_000_031,
-        "moon_orbit": 0.000_000_000_4,
-        "galactic_year": 0.000_000_000_001,
-        "crab_pulsar": _PULSARS["crab_pulsar"]["frequency_hz"],
-        "vela_pulsar": _PULSARS["vela_pulsar"]["frequency_hz"],
-        "millisecond_psr": _PULSARS["millisecond_psr_b1937"]["frequency_hz"],
-        "sirius_orbit": 0.0001,
-        "andromeda_radial": 0.05,
-        "gamma_resonance": 40.0,
-    }
+    """Return the documented frequency references, each measured or derived from a period."""
+    return frequency_map()
 
 
 # -----------------------------------------------------------------------------
@@ -795,16 +779,18 @@ def get_cosmic_frequencies() -> dict[str, Any]:
 @router.get("/frequencies/{body_name}")
 @router_v1.get("/frequencies/{body_name}")
 def get_body_frequency(body_name: str) -> dict[str, Any]:
-    """One fixed frequency mapping; 404 when unknown."""
-    mappings = _frequency_mappings()
-    lower = body_name.lower()
-    if lower not in mappings:
+    """One documented frequency reference with its basis and source; 404 when unknown."""
+    ref = frequency_reference(body_name)
+    if ref is None:
         raise HTTPException(404, f"No frequency mapping for: {body_name}")
-    freq = mappings[lower]
     return {
         "body": body_name,
-        "frequency_hz": freq,
-        "brainwave_band": _classify_band(freq),
+        "display_name": ref.display_name,
+        "frequency_hz": ref.frequency_hz,
+        "brainwave_band": _classify_band(ref.frequency_hz),
+        "basis": ref.basis,
+        "period_seconds": ref.period_seconds,
+        "source": ref.source,
     }
 
 

@@ -27,7 +27,8 @@ class TestStatus:
     def test_status_shape(self, client: TestClient) -> None:
         body = client.get("/api/v2/cgp-enhanced/status").json()
         assert body["service"] == "cgp_enhanced_interpretations"
-        assert body["status"] == "operational"
+        assert "cultural tradition" in body["disclaimer"]
+        assert "status" not in body
         assert "sun" in body["planets_supported"]
         assert "trine" in body["aspects_supported"]
         assert "deep_meditation" in body["ccw_recommendations"]
@@ -99,10 +100,11 @@ class TestRetrograde:
 
     def test_all_retrogrades(self, client: TestClient) -> None:
         body = client.get("/api/v2/cgp-enhanced/retrogrades").json()
-        assert "mercury" in body
-        assert "saturn" in body
+        assert "mercury" in body["retrogrades"]
+        assert "saturn" in body["retrogrades"]
         # Sun should NOT be in the retrograde catalogue
-        assert "sun" not in body
+        assert "sun" not in body["retrogrades"]
+        assert "cultural tradition" in body["disclaimer"]
 
 
 class TestDailyForecast:

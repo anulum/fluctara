@@ -29,13 +29,10 @@ from fluctara.cosmic.sky import (
     lunation_calendar,
     sky_snapshot,
 )
+from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
 from fluctara.cosmic.transits import compute_transits
 
-DISCLAIMER = (
-    "Experimental. Positions are astronomy; signs, houses, aspects, dignities and their "
-    "meanings are cultural tradition, not evidence-based science. Do not use for clinical "
-    "decisions."
-)
+DISCLAIMER = TRADITION_DISCLAIMER
 EARLIEST_MOMENT = datetime(1000, 1, 1, tzinfo=UTC)
 LATEST_MOMENT = datetime(2999, 12, 31, 23, 59, 59, tzinfo=UTC)
 MAX_LUNATION_DAYS = 366

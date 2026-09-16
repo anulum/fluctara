@@ -293,13 +293,43 @@ class TestFrequencies:
         assert body["frequency_hz"] > 600
         assert body["brainwave_band"] == "audible"
 
-    def test_get_body_frequency_delta(self, client: TestClient) -> None:
-        body = client.get("/api/v3/cosmic/frequencies/schumann_delta").json()
-        assert body["brainwave_band"] == "delta"
+    def test_a_derived_frequency_carries_its_period_and_source(self, client: TestClient) -> None:
+        body = client.get("/api/v3/cosmic/frequencies/moon_orbit").json()
+        assert body["basis"] == "one divided by the documented period"
+        assert body["period_seconds"] == pytest.approx(27.321661 * 86_400.0)
+        assert body["frequency_hz"] == pytest.approx(1.0 / body["period_seconds"])
+        assert "sidereal month" in body["source"].lower()
 
-    def test_get_body_frequency_gamma(self, client: TestClient) -> None:
-        body = client.get("/api/v3/cosmic/frequencies/gamma_resonance").json()
-        assert body["brainwave_band"] == "gamma"
+    def test_a_measured_resonance_names_what_measured_it(self, client: TestClient) -> None:
+        body = client.get("/api/v3/cosmic/frequencies/schumann").json()
+        assert body["frequency_hz"] == 7.83
+        assert body["brainwave_band"] == "theta"
+        assert body["basis"] == "measured cavity resonance"
+        assert body["period_seconds"] is None
+        assert "Schumann" in body["source"]
+
+    def test_band_classification_covers_the_whole_range(self) -> None:
+        # The reference set no longer lands in every band, but the classifier still has to
+        # answer for any frequency a pulsar table or an entrainment preset hands it.
+        from fluctara.api.v1.cosmiccompat import _classify_band
+
+        assert _classify_band(0.2) == "sub_delta"
+        assert _classify_band(2.5) == "delta"
+        assert _classify_band(7.83) == "theta"
+        assert _classify_band(10.0) == "alpha"
+        assert _classify_band(29.947) == "beta"
+        assert _classify_band(40.0) == "gamma"
+        assert _classify_band(716.356) == "audible"
+
+    def test_unsourced_entries_are_gone(self, client: TestClient) -> None:
+        # These carried numbers nothing could source: a Sirius "orbit" five orders of magnitude
+        # off the binary period, a radial velocity reported as a frequency, and a brainwave
+        # target that is not a cosmic phenomenon at all.
+        mappings = client.get("/api/v3/cosmic/frequencies").json()["all_mappings"]
+        assert "sirius_orbit" not in mappings
+        assert "andromeda_radial" not in mappings
+        assert "gamma_resonance" not in mappings
+        assert "schumann_delta" not in mappings
 
     def test_get_body_frequency_not_found(self, client: TestClient) -> None:
         r = client.get("/api/v3/cosmic/frequencies/nonexistent")

@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Cosmic frequencies carry their source, and every astrological reading says what it is (2026-09-16)
+
+- The cosmic frequency table was a hand-typed list. Three of its numbers were wrong by orders of
+  magnitude — the Moon's orbital frequency by three (4e-10 Hz against 4.24e-7 Hz), the galactic year
+  by four (1e-12 Hz against 1.41e-16 Hz) — and three had no referent at all: a "Sirius orbit" of
+  1e-4 Hz, five orders away from the 50.13-year binary period; an "Andromeda radial" figure that is
+  a velocity, not a frequency; and a 40 Hz "gamma resonance" that is a brainwave target, not a
+  cosmic phenomenon. `fluctara.cosmic.frequencies` now holds each reference with its basis, the
+  period it was divided out of and the source that documents that period; the unsourced entries and
+  the undocumented `schumann_delta` are gone, and the Schumann modes are keyed `schumann`,
+  `schumann_mode_2` and `schumann_mode_3`. `GET /api/v3/cosmic/frequencies/{body}` returns the
+  basis, the period and the source alongside the frequency.
+- `/api/v2/cgp-enhanced/*` returned transit interpretations, retrograde readings, daily forecasts
+  and session recommendations with no statement of what they are. Every one of those responses now
+  carries the same sentence the other astrological surfaces carry: positions are astronomy, the
+  meanings are cultural tradition, not evidence-based science, and not for clinical decisions. The
+  sentence lives in `fluctara.cosmic.tradition` and the three routers that had their own copy now
+  read it from there.
+- `/api/v2/cgp-enhanced/status` reported `status: operational` and `version: 1.0.0` as literals and
+  listed its own features; it returns the catalogues it serves and the disclaimer. The transit
+  reading no longer reports a fixed `intensity: moderate` — nothing measured an intensity.
+
 ### Fixed — An empty register is not compliance, and uncounted usage is not zero (2026-09-16)
 
 - `GET /api/v3/global/compliance/{region_id}/check` answered `compliance_percent: 100.0` and

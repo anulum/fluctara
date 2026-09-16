@@ -38,11 +38,9 @@ from fluctara.cosmic.sonification import (
     compile_sonification,
     sonification_schema_bundle,
 )
+from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
 
-_DISCLAIMER = (
-    "Experimental/entertainment. Astrological interpretations are cultural tradition, "
-    "not evidence-based science. Do not use for clinical decisions."
-)
+_DISCLAIMER = TRADITION_DISCLAIMER
 
 router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic (experimental)"])
 UserId = Annotated[str, Depends(get_current_user_id)]
