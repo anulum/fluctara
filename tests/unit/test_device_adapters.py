@@ -589,12 +589,15 @@ class TestOAuthClients:
         assert c.ENV_PREFIX == "HUAWEI_HEALTH"
         assert "huawei.com" in c.API_BASE
 
-    def test_samsung_attrs(self) -> None:
-        from fluctara.devices.wearables.samsung import SamsungHealthClient
+    def test_samsung_declares_no_server_endpoints(self) -> None:
+        """Samsung publishes no cloud interface, so the client carries no API base."""
+        from fluctara.devices.wearables.samsung import ACCESS_PATH, SamsungHealthClient
 
         c = SamsungHealthClient()
         assert c.ENV_PREFIX == "SAMSUNG_HEALTH"
-        assert "samsunghealth.com" in c.API_BASE
+        assert not hasattr(c, "API_BASE")
+        assert not hasattr(c, "AUTH_URL")
+        assert ACCESS_PATH == "android_health_data_sdk"
 
     def test_withings_attrs(self) -> None:
         from fluctara.devices.wearables.withings import WithingsClient

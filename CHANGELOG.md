@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — The Samsung Health client no longer names endpoints Samsung does not publish (2026-09-16)
+
+- `devices/wearables/samsung.py` declared OAuth endpoints under `account.samsung.com` and an API base
+  of `data.samsunghealth.com/api`, and fetched steps, sleep and heart rate from it. That host is in no
+  Samsung documentation: Samsung Health data reaches an application only through the Android Health
+  Data SDK, used by an app whose package name and keystore SHA-256 are registered after a partner
+  request (checked 2026-09-16 at developer.samsung.com/health/data/overview.html and /process.html).
+- The client keeps its place as the named home of the Samsung path in the device catalogue and refuses
+  every read with the catalogue requirement, so nothing presents the integration as closer than it is.
+
 ### Fixed — Research data collection says where it is kept, and stops calling a clear an erasure (2026-09-16)
 
 - `DELETE /api/v3/data/user/{id}` was documented as "GDPR-compliant deletion of all user-linked

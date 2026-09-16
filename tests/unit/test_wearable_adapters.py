@@ -644,44 +644,16 @@ class TestHuaweiHealthClient:
 
 
 class TestSamsungHealthClient:
-    @pytest.mark.asyncio
-    async def test_get_steps(self) -> None:
-        from fluctara.devices.wearables.samsung import SamsungHealthClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"steps": 8500})
-
-        c = SamsungHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_steps("2024-01-15")
-        assert result == {"steps": 8500}
+    """Samsung Health data reaches an app through an Android SDK, never through a server."""
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self) -> None:
+    @pytest.mark.parametrize("operation", ["get_steps", "get_sleep", "get_heart_rate"])
+    async def test_every_read_refuses_with_the_real_requirement(self, operation: str) -> None:
+        """Each read raises the provider refusal naming what the catalogue requires."""
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.samsung import SamsungHealthClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": "good"})
-
-        c = SamsungHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep("2024-01-15")
-        assert result == {"sleep": "good"}
-
-    @pytest.mark.asyncio
-    async def test_get_heart_rate(self) -> None:
-        from fluctara.devices.wearables.samsung import SamsungHealthClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr_avg": 70})
-
-        c = SamsungHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_heart_rate("2024-01-15")
-        assert result == {"hr_avg": 70}
+        client = SamsungHealthClient()
+        with pytest.raises(ProviderIntegrationUnavailable) as refusal:
+            await getattr(client, operation)("2024-01-15")
+        assert "approved Android app" in str(refusal.value)
