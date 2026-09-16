@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Eight more health stores seal their rows at rest (2026-09-16)
+
+- At-rest sealing is opt-in per store, so a store is unsealed until somebody remembers — and an audit
+  of every persistent store showed that most of the ones holding health data never opted in.
+  `predictive` (HRV, heart rate, sleep scores), `sleep`, `therapy` (mood entries and therapy
+  sessions), `wellnessai`, `fnirs` (brain signals), `hardwarev2` (device readings), `temporal` (a
+  person's own signal history) and `voiceai` now seal like the clinical and analytics stores already
+  did. Sealing is transparent on read, so existing plaintext rows keep working and new writes are
+  ciphertext.
+- A test walks every persistent store and fails when a named health engine stops sealing, or when a
+  store starts sealing without being named — so the classification is checked rather than remembered.
+- **Still unsealed and awaiting a decision:** about forty engines that hold personal but not strictly
+  clinical data — what someone said to the voice assistant, their community messages, their
+  purchases, their sessions. Extending sealing there is a deployment question, because a production
+  instance without `FLUCTARA_PHI_ENCRYPTION_KEY` would begin failing those writes closed.
+
 ### Security — Tracker observations are sealed at rest (2026-09-16)
 
 - The tracker's rows hold heart rate, sleep, mood and the supplements someone takes, and they were

@@ -620,6 +620,10 @@ class WellnessAI(PersistentEngineMixin):
 
     _engine_name = "wellnessai"
 
+    _seal_at_rest = True
+
+    """These rows describe a person's body or mind; they are sealed at rest."""
+
     def __init__(self, db: Session | None = None) -> None:
         """Bind to ``db``, or keep state in memory when no session is given."""
         self._init_persistent(db)

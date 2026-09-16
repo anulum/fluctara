@@ -153,6 +153,10 @@ class WearableIntegrationSuite(PersistentEngineMixin):
 
     _engine_name = "hardwarev2"
 
+    _seal_at_rest = True
+
+    """These rows hold readings from a person's body; they are sealed at rest."""
+
     def __init__(self, db: Session | None = None) -> None:
         """Bind the suite to a database session, or to the in-memory store."""
         self._init_persistent(db)

@@ -39,6 +39,10 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
 
     _engine_name = "predictive"
 
+    _seal_at_rest = True
+
+    """These rows describe a person's body or mind; they are sealed at rest."""
+
     def __init__(self, db: Session | None = None):
         """Bind the store to ``db``, or to the default persistence when ``None``."""
         self._init_persistent(db)
