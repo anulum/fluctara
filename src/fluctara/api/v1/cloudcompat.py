@@ -12,18 +12,24 @@ Mirrors the contract surface of CCW Standalone
 backup catalogue, protocol sharing/browsing/rating, and community
 insights aggregator.
 
+**Authorisation.** The acting account is always the bearer-token subject. ``/login``
+opens a cloud session for that account and nothing else — it takes no identity from the
+request — and backups, shares and ratings are recorded against it. The module docstring
+claimed for a while that login accepted any user id without validation and that sharing
+enforced no ownership; neither has been true since the account-binding work, and saying so
+invited the next reader to trust a hole that was not there or to leave one that was.
+
 **Caveats (lead first):**
-- Closed-form stubs only — there is NO real cloud backend, NO encrypted
-  storage, NO network sync. All state lives in module-level dicts
-  guarded by `threading.RLock` and resets on restart.
-- "Login" accepts any non-empty user_id and stores it in memory; there
-  is NO password or token validation.
-- Backups are stored in-memory only — they are NOT durable.
-- Protocol sharing has NO moderation, NO abuse detection, NO ownership
-  enforcement. Anyone can rate any protocol and the rating is naively
-  averaged.
-- Tests verify SHAPE only (key set, types, status codes, pagination
-  bounds). They do NOT verify cloud durability or encryption.
+- Closed-form stubs only — there is NO real cloud backend, NO encrypted storage, NO
+  network sync. All state lives in module-level dicts guarded by `threading.RLock` and
+  resets on restart. ``encrypt`` on a backup records what the caller asked for; nothing
+  here encrypts anything.
+- Backups are stored in-memory only — they are NOT durable, and they are not in the
+  personal-data export or the erasure pipeline.
+- Protocol sharing has NO moderation and NO abuse detection. An account rates a protocol
+  once: a second rating replaces its first, so nobody can move an average by repeating.
+- ``/insights`` counts shared protocols and open sessions across the platform, so it is
+  operator-only.
 """
 
 from __future__ import annotations
@@ -36,7 +42,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/cloud", tags=["cloud-sync"])
 
@@ -47,7 +53,9 @@ router = APIRouter(prefix="/api/v3/cloud", tags=["cloud-sync"])
 
 
 class CloudLoginRequest(BaseModel):
-    email: str | None = None
+    """What the client sends to open a cloud session; the account comes from the token."""
+
+    email: str | None = Field(None, max_length=320)
 
 
 class BackupRequest(BaseModel):
@@ -66,9 +74,11 @@ class ShareProtocolRequest(BaseModel):
 
 
 class RateProtocolRequest(BaseModel):
-    protocol_id: str
+    """One account's rating of a shared protocol; rating again replaces it."""
+
+    protocol_id: str = Field(min_length=1, max_length=64)
     rating: int = Field(..., ge=1, le=5)
-    review: str | None = None
+    review: str | None = Field(None, max_length=2000)
 
 
 # -----------------------------------------------------------------------------
@@ -76,11 +86,13 @@ class RateProtocolRequest(BaseModel):
 # -----------------------------------------------------------------------------
 
 _LOCK = RLock()
-# Per-account cloud sessions keyed by the bearer-token subject: a user is
-# "logged in" iff its id is present, mapping to the email it logged in with.
-# A single process-global session would let one caller's /login evict another's
-# and misattribute every backup to whoever logged in last.
-_sessions: dict[str, str | None] = {}
+# Per-account cloud sessions keyed by the bearer-token subject: an account is
+# "logged in" iff its id is present, mapping to when it opened the session. A single
+# process-global session would let one caller's /login evict another's and misattribute
+# every backup to whoever logged in last. The email the caller sends is echoed back and
+# not stored: nothing here needs it, and storing it would put an address in process
+# memory that no export or erasure can reach.
+_sessions: dict[str, str] = {}
 _backups: list[dict[str, Any]] = []
 _protocols: dict[str, dict[str, Any]] = {}
 _ratings: dict[str, list[dict[str, Any]]] = {}
@@ -113,13 +125,14 @@ def cloud_login(
     request: CloudLoginRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    opened_at = _now_iso()
     with _LOCK:
-        _sessions[user_id] = request.email
+        _sessions[user_id] = opened_at
     return {
         "success": True,
         "user_id": user_id,
         "email": request.email,
-        "logged_in_at": _now_iso(),
+        "logged_in_at": opened_at,
     }
 
 
@@ -237,8 +250,11 @@ def rate_protocol(
             "review": request.review,
             "rated_at": _now_iso(),
         }
-        _ratings[request.protocol_id].append(rating_entry)
         ratings = _ratings[request.protocol_id]
+        # One rating per account: a second rating replaces the first, so repeating cannot
+        # move the average.
+        ratings[:] = [entry for entry in ratings if entry["rater"] != user_id]
+        ratings.append(rating_entry)
         avg_rating = sum(r["rating"] for r in ratings) / len(ratings)
     return {
         "protocol_id": request.protocol_id,
@@ -249,7 +265,8 @@ def rate_protocol(
 
 
 @router.get("/insights")
-def get_community_insights() -> dict[str, Any]:
+def get_community_insights(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report shared protocols, ratings and open sessions platform-wide; operators only."""
     with _LOCK:
         total_protocols = len(_protocols)
         public_count = sum(1 for p in _protocols.values() if p["privacy"] == "public")

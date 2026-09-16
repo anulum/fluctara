@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Cloud sync counts one rating per account and keeps its totals to operators (2026-09-16)
+
+- `/api/v3/cloud/protocols/rate` let the same account rate a protocol again and again, each
+  rating pulling the average; an account now has one rating per protocol and a second replaces
+  the first.
+- `/api/v3/cloud/insights` reported shared protocols, ratings and how many accounts had a cloud
+  session open to any signed-in caller; it requires the operator role.
+- The login route stored the email address the client sent in process memory, where no export or
+  erasure could reach it. The session records when it opened; the email is echoed back and not
+  kept.
+- The module docstring claimed that login accepted any user id without validation and that sharing
+  enforced no ownership. Neither had been true since the account-binding work; the description now
+  matches the code, and the caveats that are still true stay.
+
 ### Fixed — The regulatory surfaces state the rules, not progress we have not made (2026-09-16)
 
 - `/api/v3/clinical-cert/roadmap` published phases with statuses: preclinical "complete", FDA

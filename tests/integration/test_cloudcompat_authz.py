@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.cloudcompat as cloud_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -161,11 +162,17 @@ class TestBrowseDoesNotLeakOwner:
 
 
 class TestActiveUsersCountsSessions:
-    def test_active_users_reflects_all_logged_in_accounts(self, app_client: TestClient) -> None:
+    def test_active_users_reflects_all_logged_in_accounts(
+        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The count spans accounts, so an operator reads it; members are refused."""
         alice, bob = _as(app_client, "alice"), _as(app_client, "bob")
-        assert bob.get("/api/v3/cloud/insights").json()["active_users"] == 0
+        assert bob.get("/api/v3/cloud/insights").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "cloud-platform-operator")
+        operator = _as(app_client, "cloud-platform-operator")
+        assert operator.get("/api/v3/cloud/insights").json()["active_users"] == 0
         alice.post("/api/v3/cloud/login", json={})
         bob.post("/api/v3/cloud/login", json={})
-        assert alice.get("/api/v3/cloud/insights").json()["active_users"] == 2
+        assert operator.get("/api/v3/cloud/insights").json()["active_users"] == 2
         bob.post("/api/v3/cloud/logout")
-        assert alice.get("/api/v3/cloud/insights").json()["active_users"] == 1
+        assert operator.get("/api/v3/cloud/insights").json()["active_users"] == 1
