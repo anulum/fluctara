@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — The legacy biofeedback page reads a route that exists (2026-09-16)
+
+- `static/js/biofeedback.js` polled `/api/v1/biometrics/snapshot` every two seconds. There is no such
+  route, so the page answered `Offline` for ever and none of its four cards ever filled. It now reads
+  `/api/v1/biometrics/hrv/analyze`, which computes HRV from the caller's own buffered R-R intervals,
+  and shows RMSSD, the coherence score, the stress index and the autonomic state — the fields that
+  answer actually carries. The former `Stress` and `EEG dominant band` cards named values the page had
+  no way to obtain; the EEG card is replaced by the autonomic state, which the same answer provides.
+- While the buffer is too short the page says so and names how many intervals it holds; when the read
+  fails — a deployment without the compiled engine answers 503 — it says that instead of leaving stale
+  values on screen. A contract test parses the panel and checks every call and every field against the
+  live route, as the space-weather panel's test does.
+
 ### Fixed — One cited set of Schumann resonance modes (2026-09-16)
 
 - Four modules carried their own list and they disagreed: `protocols/cross_modal.py` used 7.83, 14.1,
