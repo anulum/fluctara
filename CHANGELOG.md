@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — An empty register is not compliance, and uncounted usage is not zero (2026-09-16)
+
+- `GET /api/v3/global/compliance/{region_id}/check` answered `compliance_percent: 100.0` and
+  `is_compliant: true` for a region with no recorded requirement at all, so a region nobody had
+  configured read as fully compliant. The answer now reports `satisfied_percent` and
+  `mandatory_requirements_met` as `null` when nothing is recorded, and carries a `basis` saying
+  what the answer rests on: requirements an operator recorded and evidence an operator attached —
+  nothing audits the deployment or certifies a framework.
+- `POST /api/v3/global/partners/{partner_id}/certify` recorded a certification with no author. The
+  record and the response now name the operator who declared it.
+- `GET /api/v3/global/status` reported `status: healthy` and `version: 1.0.0` as literals; it now
+  reports the measured service health and the running version.
+- `GET /api/v3/tenant/tenants/{tenant_id}/usage` reported `sessions: 0`, `patients: 0` and
+  `api_calls: 0` against tier limits, which a tenant would read as measured consumption. Nothing in
+  this service attributes those to a tenant, so they are named under `not_measured` with the reason;
+  the member count, which is counted, stays in `usage`.
+
 ### Fixed — Monitoring and availability answers come from what is recorded (2026-09-16)
 
 - `GET /api/v2/monitoring/metrics` reported `total_requests`, `total_errors`, `requests_per_minute`,

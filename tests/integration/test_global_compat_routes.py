@@ -53,8 +53,13 @@ def _register_region(client: TestClient, region: str = "eu-west") -> str:
 
 class TestStatus:
     def test_status_shape(self, client: TestClient) -> None:
+        from fluctara import __version__
+
         body = client.get("/api/v3/global/status").json()
-        assert body["status"] == "healthy"
+        assert body["service"] == "global-expansion"
+        assert body["status"] in {"ok", "degraded"}
+        assert body["version"] == __version__
+        assert body["api"] == "ok"
         assert "eu-west" in body["supported_regions"]
         assert "gdpr" in body["supported_frameworks"]
         assert body["total_regions"] == 0
@@ -236,12 +241,17 @@ class TestCompliance:
         r = client.post("/api/v3/global/compliance/nope/satisfy", json={})
         assert r.status_code == 404
 
-    def test_check_compliance_empty(self, client: TestClient) -> None:
+    def test_a_region_with_no_recorded_requirement_is_unknown_not_compliant(
+        self, client: TestClient
+    ) -> None:
         rid = _register_region(client)
         body = client.get(f"/api/v3/global/compliance/{rid}/check").json()
         assert body["total_requirements"] == 0
-        assert body["compliance_percent"] == 100.0
-        assert body["is_compliant"] is True
+        assert body["satisfied_percent"] is None
+        assert body["mandatory_requirements_met"] is None
+        assert "audits" in body["basis"]
+        assert "is_compliant" not in body
+        assert "compliance_percent" not in body
 
     def test_check_compliance_partial(self, client: TestClient) -> None:
         rid = _register_region(client)
@@ -267,8 +277,19 @@ class TestCompliance:
         body = client.get(f"/api/v3/global/compliance/{rid}/check").json()
         assert body["total_requirements"] == 2
         assert body["satisfied"] == 1
-        assert body["compliance_percent"] == 50.0
-        assert body["is_compliant"] is True  # only mandatory matters
+        assert body["satisfied_percent"] == 50.0
+        assert body["mandatory_requirements_met"] is True  # only mandatory ones can be open
+
+    def test_an_open_mandatory_requirement_is_reported(self, client: TestClient) -> None:
+        rid = _register_region(client)
+        cid = client.post(
+            "/api/v3/global/compliance",
+            json={"region_id": rid, "framework": "gdpr", "description": "x", "mandatory": True},
+        ).json()["id"]
+        body = client.get(f"/api/v3/global/compliance/{rid}/check").json()
+        assert body["mandatory_unsatisfied"] == [cid]
+        assert body["mandatory_requirements_met"] is False
+        assert body["satisfied_percent"] == 0.0
 
 
 class TestResidency:

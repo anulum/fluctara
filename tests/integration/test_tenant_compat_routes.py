@@ -352,6 +352,23 @@ class TestUsageAndAudit:
         assert body["limits"]["sessions"] == 500
         assert body["usage"]["members"] == 0
 
+    def test_uncounted_usage_is_named_not_answered_with_zero(self, client: TestClient) -> None:
+        tid = _create_tenant(client)
+        body = client.get(f"/api/v3/tenant/tenants/{tid}/usage").json()
+        assert set(body["not_measured"]) == {"sessions", "patients", "api_calls"}
+        assert all("not attributed" in reason for reason in body["not_measured"].values())
+        assert "sessions" not in body["usage"]
+
+    def test_member_usage_counts_the_members_that_were_added(self, client: TestClient) -> None:
+        tid = _create_tenant(client)
+        added = client.post(
+            f"/api/v3/tenant/tenants/{tid}/members",
+            json={"email": "usage@x.test", "display_name": "Usage", "role": "staff"},
+        )
+        assert added.status_code == 200, added.text
+        body = client.get(f"/api/v3/tenant/tenants/{tid}/usage").json()
+        assert body["usage"]["members"] == 1
+
     def test_usage_with_period(self, client: TestClient) -> None:
         tid = _create_tenant(client)
         body = client.get(
