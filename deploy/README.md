@@ -17,8 +17,16 @@
 Add these records at your registrar:
 
 ```
+app.fluctara.com    A    <server-ip>
 api.fluctara.com    A    <server-ip>
 ```
+
+`app.fluctara.com` serves the app and proxies `/api/` and `/ws/` to the same
+backend process (`fluctara-app/operations/nginx/app.fluctara.com.conf`), so the
+app, its API and the customer-facing purchase routes share one origin. The
+`api.fluctara.com` host stays while providers still call the URLs registered on
+it; customer-facing defaults (access links, download tickets, the checkout
+confirmation) follow `FLUCTARA_APP_BASE_URL` and therefore the app host.
 
 ## Step 3: Run Setup Script
 

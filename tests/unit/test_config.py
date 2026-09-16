@@ -103,11 +103,11 @@ def test_commerce_provider_and_customer_urls_are_centralized(
     assert commerce_polar_webhook_secret() is None
     assert (
         commerce_purchase_access_url()
-        == "https://api.fluctara.com/api/v1/public-purchases/access-link/"
+        == "https://app.fluctara.com/api/v1/public-purchases/access-link/"
     )
     assert "{CHECKOUT_ID}" in commerce_checkout_success_url()
     assert commerce_checkout_return_url() == "https://fluctara.com/programmes/"
-    assert commerce_purchase_download_url().startswith("https://api.fluctara.com/")
+    assert commerce_purchase_download_url().startswith("https://app.fluctara.com/")
 
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", "polar-token")
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", "polar-secret")

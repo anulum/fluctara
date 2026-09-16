@@ -327,20 +327,27 @@ def app_base_url() -> str:
 
 
 def commerce_purchase_download_url() -> str:
-    """Return the API directory that serves bounded guest file tickets."""
+    """Return the API directory that serves bounded guest file tickets.
+
+    The default is on the app origin, which serves the API on the same host, so a customer
+    follows one host from purchase to download.
+    """
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL",
-        "https://api.fluctara.com/api/v1/public-purchases/downloads/",
+        f"{app_base_url()}/api/v1/public-purchases/downloads/",
     )
 
 
 def commerce_purchase_access_url() -> str:
-    """Return the customer-facing directory used for emailed access tokens."""
+    """Return the customer-facing directory used for emailed access tokens.
+
+    The default is on the app origin, which serves this route on the same host.
+    """
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL",
-        "https://api.fluctara.com/api/v1/public-purchases/access-link/",
+        f"{app_base_url()}/api/v1/public-purchases/access-link/",
     )
 
 
@@ -369,11 +376,14 @@ def commerce_object_storage_config() -> dict[str, str | int] | None:
 
 
 def commerce_checkout_success_url() -> str:
-    """Return the fixed informational redirect after the selected Polar checkout."""
+    """Return the fixed informational redirect after the selected Polar checkout.
+
+    The default is on the app origin, which serves the confirmation page on the same host.
+    """
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
-        "https://api.fluctara.com/api/v1/public-purchases/confirmation?checkout_id={CHECKOUT_ID}",
+        f"{app_base_url()}/api/v1/public-purchases/confirmation?checkout_id={{CHECKOUT_ID}}",
     )
 
 

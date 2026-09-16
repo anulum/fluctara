@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Customer-facing URLs follow the app origin (2026-09-16)
+
+- `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL`, `…_PURCHASE_DOWNLOAD_URL` and `…_CHECKOUT_SUCCESS_URL`
+  defaulted to `https://api.fluctara.com/...`. They now derive from `FLUCTARA_APP_BASE_URL`, which
+  serves the app and the API on one host, so an emailed access link, a download ticket and the
+  checkout confirmation all stay on the origin the customer already sees. An explicit environment
+  value still wins, and the routes behind the paths are unchanged.
+- `deploy/README.md` records the app host and what it proxies, and why the api host stays while
+  providers still call the URLs registered on it.
+
 ### Fixed — Cosmic frequencies carry their source, and every astrological reading says what it is (2026-09-16)
 
 - The cosmic frequency table was a hand-typed list. Three of its numbers were wrong by orders of

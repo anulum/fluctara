@@ -24,6 +24,7 @@ from fluctara.billing.provider_contracts import DEFAULT_POLAR_RETURN_URL, DEFAUL
 from fluctara.billing.stripe_provider import DEFAULT_STRIPE_CANCEL_URL, DEFAULT_STRIPE_SUCCESS_URL
 from fluctara.config import (
     DEFAULT_CORS_ORIGINS,
+    app_base_url,
     commerce_checkout_return_url,
     commerce_checkout_success_url,
     commerce_purchase_access_url,
@@ -55,7 +56,7 @@ def _served_by_api(url: str) -> bool:
 
 def test_emailed_access_link_reaches_the_exchange_route() -> None:
     """An emailed link (directory plus token) is handled by the access-link exchange."""
-    assert urlsplit(commerce_purchase_access_url()).netloc == "api.fluctara.com"
+    assert urlsplit(commerce_purchase_access_url()).netloc == urlsplit(app_base_url()).netloc
     assert _served_by_api(commerce_purchase_access_url() + _TOKEN)
 
 
@@ -68,8 +69,19 @@ def test_checkout_success_redirect_reaches_the_confirmation_page() -> None:
     """Polar's success redirect lands on the confirmation page with the checkout placeholder."""
     url = commerce_checkout_success_url()
     assert "{CHECKOUT_ID}" in url
-    assert urlsplit(url).netloc == "api.fluctara.com"
+    assert urlsplit(url).netloc == urlsplit(app_base_url()).netloc
     assert _served_by_api(url)
+
+
+def test_customer_urls_follow_the_configured_app_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every customer-facing default moves with the app origin, so one host serves the journey."""
+    monkeypatch.setenv("FLUCTARA_APP_BASE_URL", "https://app.example.test/")
+    for url in (
+        commerce_purchase_access_url(),
+        commerce_purchase_download_url(),
+        commerce_checkout_success_url(),
+    ):
+        assert url.startswith("https://app.example.test/api/v1/public-purchases/")
 
 
 def test_checkout_return_url_is_a_built_website_page() -> None:
