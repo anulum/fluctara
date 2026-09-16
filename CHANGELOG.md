@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — The authorization URL encodes every value (2026-09-16)
+
+- `OAuthClient.get_auth_url` interpolated the redirect URI, the scope string and the state straight
+  into the query string. Any value containing a reserved character produced a malformed
+  authorization request, and a value containing `&` added parameters of its own — including a second
+  `redirect_uri`, which some authorization servers read as the last one given. The URL is now built
+  with `urlencode`, and an empty state is omitted rather than sent empty. No provider sign-in is wired
+  yet; this is the client the provider work will build on.
+
 ### Fixed — Every R-R interval in a heart-rate packet reaches the pipeline (2026-09-16)
 
 - A Bluetooth Heart Rate Measurement packet carries as many R-R intervals as fit in it, and each one

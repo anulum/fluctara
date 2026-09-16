@@ -13,6 +13,7 @@ import sys
 import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -763,11 +764,50 @@ class TestOAuthClient:
 
         c = TestClient()
         url = c.get_auth_url("http://localhost/cb", "read write", "state123")
-        assert "response_type=code" in url
-        assert "client_id=cid" in url
-        assert "redirect_uri=http://localhost/cb" in url
-        assert "scope=read write" in url
-        assert "state=state123" in url
+        query = parse_qs(urlsplit(url).query)
+        assert urlsplit(url)._replace(query="").geturl() == "https://example.com/auth"
+        assert query["response_type"] == ["code"]
+        assert query["client_id"] == ["cid"]
+        assert query["redirect_uri"] == ["http://localhost/cb"]
+        assert query["scope"] == ["read write"]
+        assert query["state"] == ["state123"]
+
+    def test_auth_url_encodes_every_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A value carrying reserved characters is encoded, not spliced into the query.
+
+        An unencoded state or redirect URI containing ``&`` would add parameters of its own to
+        the authorization request — a second ``redirect_uri`` among them, which some
+        authorization servers read as the last one given.
+        """
+        monkeypatch.setenv("TEST_CLIENT_ID", "cid")
+        from fluctara.devices.oauth import OAuthClient
+
+        class TestClient(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            ENV_PREFIX = "TEST"
+
+        url = TestClient().get_auth_url(
+            "https://app.example.test/cb?next=/session",
+            "heartrate sleep",
+            "abc&redirect_uri=https://attacker.example.test",
+        )
+        query = parse_qs(urlsplit(url).query)
+        assert query["redirect_uri"] == ["https://app.example.test/cb?next=/session"]
+        assert query["scope"] == ["heartrate sleep"]
+        assert query["state"] == ["abc&redirect_uri=https://attacker.example.test"]
+        assert "attacker.example.test" not in urlsplit(url).query.split("state=")[0]
+
+    def test_auth_url_omits_an_empty_state(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """No state means no state parameter, rather than an empty one."""
+        monkeypatch.setenv("TEST_CLIENT_ID", "cid")
+        from fluctara.devices.oauth import OAuthClient
+
+        class TestClient(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            ENV_PREFIX = "TEST"
+
+        query = parse_qs(urlsplit(TestClient().get_auth_url("http://localhost/cb", "read")).query)
+        assert "state" not in query
 
     def test_not_authenticated_by_default(self) -> None:
         from fluctara.devices.oauth import OAuthClient

@@ -5,7 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Oauth
-"""Shared OAuth2 client for cloud wearable APIs."""
+"""Shared OAuth2 client for cloud wearable APIs.
+
+The authorization URL is built with proper percent-encoding. Interpolating a redirect URI, a
+scope list or a state value straight into the query string produces a malformed request for
+any value containing a reserved character, and a value carrying ``&`` would add parameters of
+its own to the authorization request — including a second ``redirect_uri``, which some
+authorization servers read as the last one given.
+"""
 
 from __future__ import annotations
 
@@ -13,10 +20,13 @@ import os
 import time
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import quote, urlencode
 
 
 @dataclass
 class OAuthCredentials:
+    """One vendor's tokens and when the access token stops being valid."""
+
     access_token: str = ""
     refresh_token: str = ""
     expires_at: float = 0.0
@@ -24,6 +34,7 @@ class OAuthCredentials:
 
     @property
     def is_expired(self) -> bool:
+        """Report whether the access token has reached its expiry."""
         return time.time() >= self.expires_at
 
 
@@ -40,24 +51,46 @@ class OAuthClient:
     ENV_PREFIX: str = ""
 
     def __init__(self) -> None:
+        """Read this vendor's credentials from the environment; hold no tokens yet."""
         self._client_id = os.environ.get(f"{self.ENV_PREFIX}_CLIENT_ID", "")
         self._client_secret = os.environ.get(f"{self.ENV_PREFIX}_CLIENT_SECRET", "")
         self.credentials = OAuthCredentials()
 
     @property
     def is_authenticated(self) -> bool:
+        """Report whether an unexpired access token is held."""
         return bool(self.credentials.access_token) and not self.credentials.is_expired
 
     def get_auth_url(self, redirect_uri: str, scopes: str, state: str = "") -> str:
-        return (
-            f"{self.AUTH_URL}?response_type=code"
-            f"&client_id={self._client_id}"
-            f"&redirect_uri={redirect_uri}"
-            f"&scope={scopes}"
-            f"&state={state}"
-        )
+        """Return the authorization URL for this vendor, with every value encoded.
+
+        Parameters
+        ----------
+        redirect_uri:
+            Where the authorization server sends the caller back.
+        scopes:
+            The vendor's scope string, space-separated as the specification writes it.
+        state:
+            Opaque value echoed back to the redirect URI; omitted from the URL when empty.
+        """
+        query: dict[str, str] = {
+            "response_type": "code",
+            "client_id": self._client_id,
+            "redirect_uri": redirect_uri,
+            "scope": scopes,
+        }
+        if state:
+            query["state"] = state
+        return f"{self.AUTH_URL}?{urlencode(query, quote_via=quote)}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> OAuthCredentials:
+        """Exchange an authorization code for credentials and keep them.
+
+        Raises
+        ------
+        RuntimeError
+            If ``aiohttp`` is not installed.
+        """
         try:
             import aiohttp
         except ImportError as exc:
@@ -86,6 +119,13 @@ class OAuthClient:
             return self.credentials
 
     async def api_get(self, endpoint: str) -> dict[str, Any]:
+        """Read ``endpoint`` under the vendor's API base, refreshing the token when it expired.
+
+        Raises
+        ------
+        RuntimeError
+            If ``aiohttp`` is not installed, or the token expired with no refresh token.
+        """
         try:
             import aiohttp
         except ImportError as exc:
@@ -106,6 +146,13 @@ class OAuthClient:
             return result
 
     async def _refresh(self) -> None:
+        """Exchange the refresh token for a new access token.
+
+        Raises
+        ------
+        RuntimeError
+            If no refresh token is held, or ``aiohttp`` is not installed.
+        """
         if not self.credentials.refresh_token:
             raise RuntimeError("No refresh token")
 
