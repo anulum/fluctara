@@ -542,6 +542,36 @@ Cosmic & Space Weather
      - Measured estimated Kp and solar wind from NOAA SWPC, or why no
        measurement exists
 
+Community
+----------
+
+**Module:** ``src/fluctara/api/v1/communitycompat.py`` **Prefix:**
+``/api/v3/community``
+
+Community profiles, a follow graph, a protocol marketplace, group sessions with
+chat, and community challenges. Everything is process state and is lost on
+restart.
+
+- **No account identifier is published.** A challenge leaderboard carried every
+  participant's account id with their progress to any signed-in caller; rows now
+  carry the participant's community display name, their self-reported progress
+  and ``is_you`` for the caller, highest progress first. A challenge names its
+  creator by display name.
+- **``/challenges/user/{id}`` answers for the caller**, ignoring the path
+  segment: which challenges an account takes part in is its own business.
+- **Names come from the profile, not the request.** The routes still accept the
+  standalone client's ``user_name``, ``creator_name`` and ``host_name`` fields
+  and ignore them, so nobody can post in chat, share a protocol or host a session
+  under another person's name. Someone without a profile appears as ``Member``.
+- **Challenge progress is self-reported** and every view says so through
+  ``progress_source``; it is bounded at 1 000 000, and chat keeps the most recent
+  1000 messages per session.
+- **``/status``** counts profiles, protocols, sessions and challenges across the
+  platform, so it requires the operator role.
+
+Community profiles remain public to signed-in callers by design: a profile exists
+only once its owner creates one.
+
 Research Data Collection
 -------------------------
 

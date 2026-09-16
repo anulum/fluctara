@@ -13,11 +13,23 @@ protocol marketplace (share/browse/download/like/rate), group
 sessions (create/join/leave/start/end + chat), and community
 challenges (CRUD + join + progress).
 
+**Names and identifiers.** A person appears under the display name on their community
+profile, taken from the server, never from the request: the routes still accept the
+standalone client's ``user_name`` / ``creator_name`` / ``host_name`` fields but ignore
+them, so nobody can post, share or host under another person's name. Someone without a
+profile appears as :data:`ANONYMOUS_NAME`. **No surface publishes an account identifier:**
+challenge leaderboards carried every participant's account id with their progress to any
+signed-in caller and now carry display names with ``is_you``; ``/challenges/user/{id}``
+ignores the path id and answers for the caller, so nobody can ask which challenges another
+account joined. ``/status`` counts across the whole platform, so it is operator-only.
+
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real social graph backend,
   NO content moderation, NO marketplace search index, NO expert
   vetting, NO chat fan-out, NO challenge anti-cheat. All filtering
   and ranking is in-memory list comprehension.
+- Challenge progress is whatever a participant reports; every view says so through
+  ``progress_source``.
 - All state is in-memory and process-local. Restart wipes profiles,
   followers, marketplace protocols, sessions, chat messages,
   challenges, and challenge progress.
@@ -27,8 +39,8 @@ challenges (CRUD + join + progress).
   NO weighted averaging, NO outlier rejection.
 - Group sessions support synchronous chat history but there is NO
   real-time delivery, NO presence, NO moderation tools.
-- Challenge "leaderboard" is just the participants dict serialised
-  in insertion order with their current progress value.
+- Challenge "leaderboard" is the participants' self-reported progress, highest first,
+  under their display names.
 - Tests verify SHAPE only — they do NOT verify privacy, moderation,
   ranking quality, or anti-abuse properties.
 """
@@ -39,14 +51,26 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/community", tags=["community"])
+
+ANONYMOUS_NAME = "Member"
+"""How a participant without a community profile is named."""
+
+MAX_CHAT_MESSAGES = 1000
+"""Most chat messages kept per group session; the oldest are dropped."""
+
+MAX_CHALLENGE_PROGRESS = 1_000_000
+"""Largest self-reported challenge progress accepted."""
+
+PROGRESS_SOURCE = "self_reported"
+"""Where challenge progress comes from."""
 
 
 # -----------------------------------------------------------------------------
@@ -177,10 +201,32 @@ def _session_view(session: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _challenge_view(challenge: dict[str, Any]) -> dict[str, Any]:
+def _display_name(user_id: str) -> str:
+    """Return the account's community display name, or :data:`ANONYMOUS_NAME`."""
+    profile = _profiles.get(user_id)
+    return str(profile["display_name"]) if profile else ANONYMOUS_NAME
+
+
+def _challenge_view(challenge: dict[str, Any], caller_id: str) -> dict[str, Any]:
+    """Return one challenge as ``caller_id`` sees it.
+
+    The leaderboard carries display names and never an account identifier; the caller's
+    own row is flagged, so a client can highlight it without being told who the others are.
+    """
+    rows = sorted(
+        (
+            {
+                "display_name": _display_name(uid),
+                "progress": prog,
+                "is_you": uid == caller_id,
+            }
+            for uid, prog in challenge["participants"].items()
+        ),
+        key=lambda row: (-float(row["progress"]), str(row["display_name"])),
+    )
     return {
         "challenge_id": challenge["challenge_id"],
-        "creator_id": challenge["creator_id"],
+        "creator_name": _display_name(challenge["creator_id"]),
         "title": challenge["title"],
         "description": challenge["description"],
         "challenge_type": challenge["challenge_type"],
@@ -189,9 +235,10 @@ def _challenge_view(challenge: dict[str, Any]) -> dict[str, Any]:
         "end_date": challenge["end_date"],
         "participant_count": len(challenge["participants"]),
         "rewards": challenge["rewards"],
-        "leaderboard": [
-            {"user_id": uid, "progress": prog} for uid, prog in challenge["participants"].items()
-        ],
+        "joined": caller_id in challenge["participants"],
+        "your_progress": challenge["participants"].get(caller_id),
+        "progress_source": PROGRESS_SOURCE,
+        "leaderboard": rows,
     }
 
 
@@ -242,21 +289,32 @@ def _parse_session_mode(value: str) -> SessionMode:
 # -----------------------------------------------------------------------------
 
 
+Specialty = Annotated[str, Field(min_length=1, max_length=64)]
+"""One declared specialty on a community profile."""
+
+
 class ProfileCreateRequest(BaseModel):
+    """A community profile the caller creates for itself."""
+
     display_name: str = Field(..., min_length=1, max_length=50)
-    bio: str | None = ""
-    specialties: list[str] | None = None
+    bio: str | None = Field("", max_length=1000)
+    specialties: Annotated[list[Specialty], Field(max_length=16)] | None = None
 
 
 class ProfileUpdateRequest(BaseModel):
-    display_name: str | None = None
-    bio: str | None = None
-    avatar_url: str | None = None
-    specialties: list[str] | None = None
+    """Fields of the caller's own profile to change."""
+
+    display_name: str | None = Field(None, min_length=1, max_length=50)
+    bio: str | None = Field(None, max_length=1000)
+    avatar_url: str | None = Field(None, max_length=500)
+    specialties: Annotated[list[Specialty], Field(max_length=16)] | None = None
 
 
 class ShareProtocolRequest(BaseModel):
-    creator_name: str = Field(..., min_length=1)
+    """A protocol shared to the marketplace; the creator is the caller."""
+
+    creator_name: str = Field("", max_length=100)
+    """Accepted for contract parity and ignored: the name comes from the caller's profile."""
     name: str = Field(..., min_length=1, max_length=100)
     description: str = Field(..., min_length=10, max_length=500)
     goal: str
@@ -271,7 +329,10 @@ class RateProtocolRequest(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
-    host_name: str = Field(..., min_length=1)
+    """A group session the caller hosts."""
+
+    host_name: str = Field("", max_length=100)
+    """Accepted for contract parity and ignored: the host name comes from the profile."""
     title: str = Field(..., min_length=1, max_length=100)
     description: str = Field("", max_length=500)
     mode: str = "synchronized"
@@ -283,11 +344,18 @@ class CreateSessionRequest(BaseModel):
 
 
 class JoinSessionRequest(BaseModel):
-    user_name: str = Field(..., min_length=1)
+    """Join a group session; the participant name comes from the caller's profile."""
+
+    user_name: str = Field("", max_length=100)
+    """Accepted for contract parity and ignored."""
 
 
 class ChatMessageRequest(BaseModel):
-    user_name: str = Field(..., min_length=1)
+    """One chat message in a group session the caller has joined."""
+
+    user_name: str = Field("", max_length=100)
+    """Accepted for contract parity and ignored: the sender name comes from the profile."""
+
     content: str = Field(..., min_length=1, max_length=500)
 
 
@@ -446,7 +514,7 @@ def share_protocol(
     protocol: dict[str, Any] = {
         "protocol_id": protocol_id,
         "creator_id": user_id,
-        "creator_name": request.creator_name,
+        "creator_name": _display_name(user_id),
         "name": request.name,
         "description": request.description,
         "goal": request.goal,
@@ -599,13 +667,13 @@ def create_group_session(
     session = {
         "session_id": session_id,
         "host_id": user_id,
-        "host_name": request.host_name,
+        "host_name": _display_name(user_id),
         "title": request.title,
         "description": request.description,
         "mode": mode.value,
         "protocol": request.protocol,
         "max_participants": request.max_participants,
-        "participants": {user_id: request.host_name},
+        "participants": {user_id: _display_name(user_id)},
         "status": "scheduled" if scheduled_iso else "active",
         "scheduled_time": scheduled_iso,
         "started_at": None,
@@ -655,7 +723,7 @@ def join_session(
             raise HTTPException(400, "Cannot join session (full or not available)")
         if len(session["participants"]) >= session["max_participants"]:
             raise HTTPException(400, "Cannot join session (full or not available)")
-        session["participants"][user_id] = request.user_name
+        session["participants"][user_id] = _display_name(user_id)
     return {"status": "joined", "session": _session_view(session)}
 
 
@@ -716,12 +784,14 @@ def send_chat_message(
         message = {
             "message_id": _new_message_id(),
             "user_id": user_id,
-            "user_name": request.user_name,
+            "user_name": _display_name(user_id),
             "content": request.content,
             "timestamp": _now_iso(),
             "message_type": "text",
         }
-        _session_chat.setdefault(session_id, []).append(message)
+        messages = _session_chat.setdefault(session_id, [])
+        messages.append(message)
+        del messages[:-MAX_CHAT_MESSAGES]
     return {
         "status": "sent",
         "message": {
@@ -796,34 +866,51 @@ def create_challenge(
     }
     with _LOCK:
         _challenges[challenge_id] = challenge
-    return {"status": "created", "challenge": _challenge_view(challenge)}
+    return {"status": "created", "challenge": _challenge_view(challenge, user_id)}
 
 
 # Static /challenges/active and /challenges/user/{user_id} registered
 # BEFORE dynamic /challenges/{challenge_id} so the literals match first.
 @router.get("/challenges/active")
-def list_active_challenges() -> dict[str, Any]:
+def list_active_challenges(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List the open challenges as the caller sees them."""
     with _LOCK:
         items = [c for c in _challenges.values() if c["status"] == "active"]
-    return {"challenges": [_challenge_view(c) for c in items], "count": len(items)}
+        return {
+            "challenges": [_challenge_view(c, user_id) for c in items],
+            "count": len(items),
+        }
 
 
-@router.get("/challenges/user/{user_id}")
-def get_user_challenges(user_id: str) -> dict[str, Any]:
+@router.get("/challenges/user/{path_user_id}")
+def get_user_challenges(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """List the challenges the caller joined.
+
+    The path segment is ignored: which challenges an account takes part in is its own
+    business, and answering for a named account would tell any caller who is in what.
+    """
+    del path_user_id
     with _LOCK:
         items = [c for c in _challenges.values() if user_id in c["participants"]]
-    return {
-        "user_id": user_id,
-        "challenges": [_challenge_view(c) for c in items],
-        "count": len(items),
-    }
+        return {
+            "user_id": user_id,
+            "challenges": [_challenge_view(c, user_id) for c in items],
+            "count": len(items),
+        }
 
 
 @router.get("/challenges/{challenge_id}")
-def get_challenge(challenge_id: str) -> dict[str, Any]:
+def get_challenge(
+    challenge_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return one challenge as the caller sees it."""
     with _LOCK:
         challenge = _require_challenge(challenge_id)
-        return _challenge_view(challenge)
+        return _challenge_view(challenge, user_id)
 
 
 @router.post("/challenges/{challenge_id}/join")
@@ -847,14 +934,15 @@ def update_challenge_progress(
     progress: int = Body(..., embed=True),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    if progress < 0:
+    """Record the caller's own self-reported progress on a challenge it joined."""
+    if progress < 0 or progress > MAX_CHALLENGE_PROGRESS:
         raise HTTPException(400, "Cannot update progress")
     with _LOCK:
         challenge = _require_challenge(challenge_id)
         if user_id not in challenge["participants"]:
             raise HTTPException(400, "Cannot update progress")
         challenge["participants"][user_id] = progress
-    return {"status": "updated", "progress": progress}
+    return {"status": "updated", "progress": progress, "progress_source": PROGRESS_SOURCE}
 
 
 # -----------------------------------------------------------------------------
@@ -863,10 +951,10 @@ def update_challenge_progress(
 
 
 @router.get("/status")
-def get_phase22_status() -> dict[str, Any]:
+def get_community_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report platform-wide community counts; operators only."""
     with _LOCK:
         return {
-            "phase": 22,
             "name": "Social & Community",
             "status": "active",
             "stats": {

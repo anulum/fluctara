@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Community surfaces publish chosen names, not account identifiers (2026-09-16)
+
+- `/api/v3/community` challenge leaderboards listed every participant's account id with their progress to
+  any signed-in caller, in the challenge view, the active list and the per-user list. Rows now carry the
+  participant's community display name, their self-reported progress and `is_you`; a challenge names its
+  creator by display name.
+- `GET /api/v3/community/challenges/user/{id}` answered for whichever account the path named, telling any
+  caller which challenges someone takes part in. It answers for the caller and ignores the path segment.
+- Chat messages, shared protocols and hosted sessions carried a display name taken from the request body,
+  so a caller could appear under someone else's name. The name now comes from the caller's community
+  profile; the request fields are accepted for contract parity and ignored, and an account without a
+  profile appears as `Member`.
+- `/api/v3/community/status` counts across the whole platform and is operator-only. Challenge progress is
+  bounded and labelled `self_reported`, chat keeps the most recent 1000 messages per session, and profile
+  text fields are bounded.
+
 ### Fixed — The Samsung Health client no longer names endpoints Samsung does not publish (2026-09-16)
 
 - `devices/wearables/samsung.py` declared OAuth endpoints under `account.samsung.com` and an API base
