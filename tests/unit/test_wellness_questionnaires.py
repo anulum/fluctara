@@ -15,6 +15,7 @@ from fluctara.wellness.questionnaires.catalogue import (
     GAD7,
     ISI,
     PHQ9,
+    PSQI,
     PSS10,
     QUESTIONNAIRES,
     WEMWBS,
@@ -35,7 +36,14 @@ class TestCatalogue:
 
     def test_identifiers_and_lookup(self) -> None:
         """Every questionnaire is found by id; an unknown id raises KeyError."""
-        assert [q.id for q in QUESTIONNAIRES] == ["phq9", "gad7", "pss10", "isi", "wemwbs"]
+        assert [q.id for q in QUESTIONNAIRES] == [
+            "phq9",
+            "gad7",
+            "pss10",
+            "isi",
+            "wemwbs",
+            "psqi",
+        ]
         assert questionnaire("gad7") is GAD7
         with pytest.raises(KeyError):
             questionnaire("pcl5")
@@ -46,6 +54,8 @@ class TestCatalogue:
         assert (GAD7.min_score, GAD7.max_score) == (0, 21)
         assert (PSS10.min_score, PSS10.max_score) == (0, 40)
         assert (ISI.min_score, ISI.max_score) == (0, 28)
+        # Nineteen questions produce the seven scored components of the PSQI global score.
+        assert (PSQI.min_score, PSQI.max_score) == (0, 21)
         assert (WEMWBS.min_score, WEMWBS.max_score) == (14, 70)
 
     def test_bands_cover_the_whole_range_without_gaps(self) -> None:
@@ -71,7 +81,7 @@ class TestCatalogue:
             assert len(measure.items) == measure.item_count
             assert measure.instructions
             assert "No permission required" in measure.licence
-        for measure in (PSS10, ISI, WEMWBS):
+        for measure in (PSS10, ISI, WEMWBS, PSQI):
             assert not measure.available
             assert measure.unavailable_reason
             assert measure.items == ()

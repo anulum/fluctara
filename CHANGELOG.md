@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — The clinical study routes read one questionnaire catalogue, and refuse what we may not use (2026-09-16)
+
+- `/api/v3/clinical` carried its own copy of PHQ-9, GAD-7 and the Pittsburgh Sleep Quality Index with
+  hand-written cut-offs. The instruments now come from `fluctara.wellness.questionnaires.catalogue`, so
+  bands, sources, licence and availability match the questionnaire surface instead of drifting from it.
+- The PSQI is owned by the University of Pittsburgh: free for non-commercial research and education,
+  licensed to commercial entities for a fee (checked 2026-09-16 at sleep.pitt.edu/psqi). It is now
+  listed as unavailable with that licence, and naming it as a study outcome, recording an assessment
+  against it or asking for a score answers 409 — as the therapy surface already does for PSS-10, the
+  Insomnia Severity Index and WEMWBS.
+- PHQ-9's lowest band is published as `minimal`, the name its authors use, instead of `none`.
+
 ### Changed — Platform-wide counts are operator state everywhere (2026-09-16)
 
 - `/api/v3/webxr/status`, `/api/v3/xr/status` and `/api/v3/content/status` join them: they reported how

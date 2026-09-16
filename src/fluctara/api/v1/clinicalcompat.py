@@ -17,8 +17,15 @@ and dashboard.
 - Closed-form Cohen's d, independent/paired t-test, responder-rate,
   and normal-approx sample-size calculator. Accurate for basic cases;
   NOT a substitute for peer-reviewed statistical software.
-- 3 built-in instruments (PHQ-9, GAD-7, PSQI) with static scoring
-  rules, not clinical-grade implementations.
+- The instruments (PHQ-9, GAD-7, PSQI) are read from the shared
+  questionnaire catalogue (:mod:`fluctara.wellness.questionnaires.catalogue`),
+  so their bands, sources, licence and availability match the
+  questionnaire surface. An instrument Fluctara holds no licence for is
+  published as unavailable and refused with 409 when a study names it as
+  an outcome or an assessment is recorded against it — the Pittsburgh
+  Sleep Quality Index is licensed by the University of Pittsburgh for
+  commercial use. Scoring here is a plain sum of the responses the caller
+  sends; no item validation is performed on this compatibility surface.
 - Compliance tracking is in-memory flag-flip; no real regulatory
   workflow.
 - Randomisation endpoint returns metadata only; no actual allocation.
@@ -38,6 +45,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.wellness.questionnaires.catalogue import questionnaire
 
 router = APIRouter(prefix="/api/v3/clinical", tags=["clinical-v3"])
 
@@ -60,53 +68,68 @@ class RandomizationType(StrEnum):
     MINIMIZATION = "minimization"
 
 
+_CATALOGUE_IDS: dict[str, str] = {"PHQ9": "phq9", "GAD7": "gad7", "PSQI": "psqi"}
+"""Instrument identifier on this wire, and the questionnaire it names in the catalogue."""
+
+_MCID: dict[str, float] = {"PHQ9": 5.0, "GAD7": 4.0, "PSQI": 3.0}
+"""Minimal clinically important difference in points, from each instrument's literature."""
+
+_QUESTION_COUNTS: dict[str, int] = {"PHQ9": 9, "GAD7": 7, "PSQI": 19}
+"""Questions each instrument asks; the PSQI's nineteen produce seven scored components."""
+
+_ADMINISTRATION_MINUTES: dict[str, int] = {"PHQ9": 5, "GAD7": 3, "PSQI": 10}
+"""Typical time to complete, as the instruments' authors report."""
+
+_DOMAINS: dict[str, str] = {"PHQ9": "depression", "GAD7": "anxiety", "PSQI": "sleep"}
+"""Clinical domain each instrument measures."""
+
+
+def _instrument_record(wire_id: str) -> dict[str, Any]:
+    """Return one instrument as the routes publish it, from the shared catalogue.
+
+    Scoring bands, sources, licence and availability come from
+    :mod:`fluctara.wellness.questionnaires.catalogue`, so this surface cannot drift from
+    the questionnaire surface: an instrument Fluctara may not use is listed here as
+    unavailable with the same reason.
+    """
+    definition = questionnaire(_CATALOGUE_IDS[wire_id])
+    lowest = definition.options[0].value * definition.item_count
+    highest = definition.options[-1].value * definition.item_count
+    return {
+        "instrument_id": wire_id,
+        "name": definition.full_name,
+        "abbreviation": definition.name,
+        "domain": _DOMAINS[wire_id],
+        "scoring_method": "sum",
+        "score_range": [lowest, highest],
+        "clinical_cutoffs": {band.id: band.max_score for band in definition.bands},
+        "bands_basis": definition.bands_basis,
+        "mcid": _MCID[wire_id],
+        "administration_time_minutes": _ADMINISTRATION_MINUTES[wire_id],
+        "items": _QUESTION_COUNTS[wire_id],
+        "scored_items": definition.item_count,
+        "validation_references": list(definition.sources),
+        "licence": definition.licence,
+        "licence_source": definition.licence_source,
+        "available": definition.available,
+        "unavailable_reason": definition.unavailable_reason,
+    }
+
+
 _INSTRUMENTS: dict[str, dict[str, Any]] = {
-    "PHQ9": {
-        "instrument_id": "PHQ9",
-        "name": "Patient Health Questionnaire-9",
-        "abbreviation": "PHQ-9",
-        "domain": "depression",
-        "scoring_method": "sum",
-        "score_range": [0, 27],
-        "clinical_cutoffs": {
-            "none": 4,
-            "mild": 9,
-            "moderate": 14,
-            "moderately_severe": 19,
-            "severe": 27,
-        },
-        "mcid": 5.0,
-        "administration_time_minutes": 5,
-        "items": 9,
-        "validation_references": ["Kroenke et al., 2001"],
-    },
-    "GAD7": {
-        "instrument_id": "GAD7",
-        "name": "Generalized Anxiety Disorder-7",
-        "abbreviation": "GAD-7",
-        "domain": "anxiety",
-        "scoring_method": "sum",
-        "score_range": [0, 21],
-        "clinical_cutoffs": {"none": 4, "mild": 9, "moderate": 14, "severe": 21},
-        "mcid": 4.0,
-        "administration_time_minutes": 3,
-        "items": 7,
-        "validation_references": ["Spitzer et al., 2006"],
-    },
-    "PSQI": {
-        "instrument_id": "PSQI",
-        "name": "Pittsburgh Sleep Quality Index",
-        "abbreviation": "PSQI",
-        "domain": "sleep",
-        "scoring_method": "sum",
-        "score_range": [0, 21],
-        "clinical_cutoffs": {"good": 5, "poor": 21},
-        "mcid": 3.0,
-        "administration_time_minutes": 10,
-        "items": 19,
-        "validation_references": ["Buysse et al., 1989"],
-    },
+    wire_id: _instrument_record(wire_id) for wire_id in _CATALOGUE_IDS
 }
+"""Every instrument this surface names, built from the shared questionnaire catalogue."""
+
+
+def _require_available_instrument(wire_id: str) -> dict[str, Any]:
+    """Return the instrument, refusing an unknown one (400) or an unlicensed one (409)."""
+    instrument = _INSTRUMENTS.get(wire_id)
+    if instrument is None:
+        raise HTTPException(400, f"Unknown instrument: {wire_id}")
+    if not instrument["available"]:
+        raise HTTPException(409, instrument["unavailable_reason"])
+    return instrument
 
 
 class StudyCreateRequest(BaseModel):
@@ -300,8 +323,9 @@ def create_study(
         randomization = RandomizationType(request.randomization.lower())
     except ValueError as exc:
         raise HTTPException(400, f"Invalid randomization: {request.randomization}") from exc
-    if request.primary_outcome not in _INSTRUMENTS:
-        raise HTTPException(400, f"Unknown instrument: {request.primary_outcome}")
+    _require_available_instrument(request.primary_outcome)
+    for secondary in request.secondary_outcomes or []:
+        _require_available_instrument(str(secondary))
     study_id = f"cs_{uuid.uuid4().hex[:12]}"
     study = {
         "study_id": study_id,
@@ -476,8 +500,7 @@ def record_assessment(
         participant = _owned_participant(request.participant_id, user_id)
     if participant is None:
         raise HTTPException(400, "Participant not found")
-    if request.instrument_id not in _INSTRUMENTS:
-        raise HTTPException(400, f"Unknown instrument: {request.instrument_id}")
+    _require_available_instrument(request.instrument_id)
     score = sum(request.responses)
     with _LOCK:
         participant["visits_completed"] += 1
@@ -521,9 +544,7 @@ def score_instrument(
     responses: list[int] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    instrument = _INSTRUMENTS.get(instrument_id)
-    if instrument is None:
-        raise HTTPException(400, "Unknown instrument")
+    instrument = _require_available_instrument(instrument_id)
     score = sum(responses)
     cutoffs = instrument["clinical_cutoffs"]
     category = "unknown"

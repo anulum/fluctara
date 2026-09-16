@@ -366,7 +366,45 @@ WEMWBS = Questionnaire(
     unavailable_reason="Fluctara does not hold a commercial licence for WEMWBS.",
 )
 
-QUESTIONNAIRES: tuple[Questionnaire, ...] = (PHQ9, GAD7, PSS10, ISI, WEMWBS)
+PSQI = Questionnaire(
+    id="psqi",
+    name="PSQI",
+    full_name="Pittsburgh Sleep Quality Index",
+    construct="sleep quality",
+    instructions=None,
+    items=(),
+    item_count=7,
+    options=tuple(ResponseOption(v, str(v)) for v in range(4)),
+    reverse_items=(),
+    direction=ScoreDirection.MORE_SEVERE,
+    bands=(
+        Band("good_sleep_quality", "Good sleep quality", 0, 5),
+        Band("poor_sleep_quality", "Poor sleep quality", 6, 21),
+    ),
+    bands_basis=(
+        "Nineteen self-rated questions produce seven component scores of 0 to 3; the seven "
+        "components are what is scored here, and the global score is their sum. Buysse et al. "
+        "(1989) report a global score above 5 as the cut-off between poor and good sleepers."
+    ),
+    safety_items=(),
+    sources=(
+        "Buysse DJ, Reynolds CF, Monk TH, Berman SR, Kupfer DJ. The Pittsburgh Sleep Quality "
+        "Index: a new instrument for psychiatric practice and research. Psychiatry Res. "
+        "1989;28(2):193-213.",
+    ),
+    licence=(
+        "Owned by the University of Pittsburgh: free for non-commercial research and education, "
+        "licensed to commercial entities for a fee through the Office of Technology Management; "
+        "the form may not be modified without written permission."
+    ),
+    licence_source="https://www.sleep.pitt.edu/psqi",
+    available=False,
+    unavailable_reason=(
+        "Fluctara does not hold a commercial licence for the Pittsburgh Sleep Quality Index."
+    ),
+)
+
+QUESTIONNAIRES: tuple[Questionnaire, ...] = (PHQ9, GAD7, PSS10, ISI, WEMWBS, PSQI)
 """Every known questionnaire, available ones first."""
 
 

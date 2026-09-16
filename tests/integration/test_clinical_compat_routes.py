@@ -244,8 +244,39 @@ class TestInstruments:
         assert r.json()["category"] in ("moderate", "moderately_severe", "severe")
 
     def test_score_minimal(self, client: TestClient) -> None:
+        """A zero total falls in the catalogue's lowest band, named as Kroenke names it."""
         r = client.post("/api/v3/clinical/instruments/PHQ9/score", json=[0] * 9)
-        assert r.json()["category"] == "none"
+        assert r.json()["category"] == "minimal"
+
+    def test_an_unlicensed_instrument_is_refused(self, client: TestClient) -> None:
+        """The PSQI is listed with its licence and cannot be scored or studied."""
+        listed = client.get("/api/v3/clinical/instruments/PSQI").json()
+        assert listed["available"] is False
+        assert "University of Pittsburgh" in listed["licence"]
+        assert listed["items"] == 19
+        assert listed["scored_items"] == 7
+        scored = client.post("/api/v3/clinical/instruments/PSQI/score", json=[1] * 7)
+        assert scored.status_code == 409
+        assert "commercial licence" in scored.json()["detail"]
+        study = client.post(
+            "/api/v3/clinical/studies/create",
+            json={"name": "Sleep", "description": "x", "primary_outcome": "PSQI"},
+        )
+        assert study.status_code == 409
+
+    def test_an_unlicensed_secondary_outcome_is_refused(self, client: TestClient) -> None:
+        """A study may not name an unlicensed instrument as a secondary outcome either."""
+        study = client.post(
+            "/api/v3/clinical/studies/create",
+            json={
+                "name": "Mood and sleep",
+                "description": "x",
+                "primary_outcome": "PHQ9",
+                "secondary_outcomes": ["PSQI"],
+            },
+        )
+        assert study.status_code == 409
+        assert "commercial licence" in study.json()["detail"]
 
     def test_score_unknown_instrument(self, client: TestClient) -> None:
         r = client.post("/api/v3/clinical/instruments/NONEXISTENT/score", json=[1, 2])
@@ -460,7 +491,7 @@ class TestStatistics:
         body = r.json()
         assert body["interpretation"] in ("small", "medium", "negligible")
 
-    def test_ttest_independent(self, client: TestClient) -> None:
+    def test_independent_t_test(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/t-test",
             json={
@@ -472,7 +503,7 @@ class TestStatistics:
         body = r.json()
         assert body["significant"] is True
 
-    def test_ttest_paired(self, client: TestClient) -> None:
+    def test_paired_t_test(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/t-test",
             json={
@@ -483,7 +514,7 @@ class TestStatistics:
         )
         assert r.json()["mean_difference"] > 0
 
-    def test_ttest_paired_unequal(self, client: TestClient) -> None:
+    def test_paired_t_test_unequal(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/t-test",
             json={
@@ -494,7 +525,7 @@ class TestStatistics:
         )
         assert r.status_code == 400
 
-    def test_ttest_zero_se(self, client: TestClient) -> None:
+    def test_t_test_zero_standard_error(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/t-test",
             json={
@@ -505,7 +536,7 @@ class TestStatistics:
         )
         assert r.json()["t_statistic"] == 0.0
 
-    def test_ttest_paired_zero_var(self, client: TestClient) -> None:
+    def test_paired_t_test_zero_variance(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/t-test",
             json={
@@ -516,7 +547,7 @@ class TestStatistics:
         )
         assert r.json()["t_statistic"] == 0.0
 
-    def test_ttest_p_value_is_exact_student_t(self, client: TestClient) -> None:
+    def test_t_test_p_value_is_exact_student_t(self, client: TestClient) -> None:
         """The p-value is the exact Student-t tail, not the former sigmoid.
 
         t=1.0 on df=8 → two-tailed p=0.3466 (scipy). The old
