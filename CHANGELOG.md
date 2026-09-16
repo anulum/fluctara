@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Tracker observations are sealed at rest (2026-09-16)
+
+- The tracker's rows hold heart rate, sleep, mood and the supplements someone takes, and they were
+  being written as plaintext JSON while the other protected stores seal theirs. `HealthDataStore` now
+  seals its payloads with the same AES-GCM field sealing (`fluctara.db.field_seal`), so a stolen
+  database file yields ciphertext, and a production deployment without `FLUCTARA_PHI_ENCRYPTION_KEY`
+  fails the write instead of storing a health record in the clear.
+- Tests assert the stored column is ciphertext with a key configured, that reads still return the
+  note and the value, and that a production write without a key raises rather than persisting.
+
 ### Added — The tracker shows the mood journal without copying it (2026-09-16)
 
 - A person who already used the mood journal does not have to enter their mood twice. Journal

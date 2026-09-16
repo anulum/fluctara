@@ -104,3 +104,44 @@ def test_erasure_removes_one_accounts_tracker_data_only(db: Session) -> None:
     assert len(_rows(db, OTHER)) == 1
     assert HealthDataStore(db=db).count_observations(OTHER) == 1
     assert HealthDataStore(db=db).count_observations(SUBJECT) == 0
+
+
+def test_observations_are_sealed_at_rest(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With a key configured, the stored payload is ciphertext and reads still work.
+
+    These rows hold heart rate, sleep and mood. A stolen database file must yield ciphertext,
+    not somebody's health record.
+    """
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "tracker-test-key")
+    store = HealthDataStore(db=db)
+    recorded = store.record_self_report(
+        SUBJECT, type_id="mood", started_at=_moment(1), value=7.0, note="a private note"
+    )
+    db.commit()
+
+    row = db.execute(
+        select(GenericStore).where(
+            GenericStore.engine == "health_data", GenericStore.entity_id == recorded["id"]
+        )
+    ).scalar_one()
+    assert row.data_json.startswith("phi1:")
+    assert "a private note" not in row.data_json
+    assert "mood" not in row.data_json
+
+    read_back = HealthDataStore(db=db).get_observation(SUBJECT, recorded["id"])
+    assert read_back is not None
+    assert read_back["note"] == "a private note"
+    assert read_back["value"] == 7.0
+
+
+def test_a_production_write_without_the_key_fails_closed(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In production, a missing key stops the write rather than storing health data in the clear."""
+    from fluctara.db.field_seal import PHISealKeyUnset
+
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "1")
+    store = HealthDataStore(db=db)
+    with pytest.raises(PHISealKeyUnset):
+        store.record_self_report(SUBJECT, type_id="mood", started_at=_moment(1), value=7.0)

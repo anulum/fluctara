@@ -9,7 +9,10 @@
 
 Rows live in the shared ``GenericStore`` under the engine name ``health_data``, owned by the
 account they belong to, so the privacy pipeline exports and erases them with everything else
-that account holds. Two entity types:
+that account holds. What they hold — heart rate, sleep, mood, the supplements someone takes —
+is health information, so the payload is sealed at rest with the other protected stores
+(:mod:`fluctara.db.field_seal`): a production deployment without the key fails the write rather
+than storing it in the clear. Two entity types:
 
 ``observation`` (owner = account)
     One recorded observation, built and validated by
@@ -66,9 +69,11 @@ class ConsentMissing(Exception):
 
 
 class HealthDataStore(PersistentEngineMixin):
-    """The observations and consents of every account."""
+    """The observations and consents of every account, sealed at rest."""
 
     _engine_name = "health_data"
+    _seal_at_rest = True
+    """These rows are a person's health record; a stolen database file must yield ciphertext."""
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind to ``db``, or keep state in memory when no session is given."""
