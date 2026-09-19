@@ -30,6 +30,28 @@ def test_store_exposes_path_and_closes_connection(tmp_path: Path) -> None:
     store.close()
 
 
+def test_grant_lookup_observes_external_committed_revocation(tmp_path: Path) -> None:
+    """A live store reads committed grant changes instead of a startup snapshot."""
+    path = tmp_path / "billing.db"
+    store = SQLiteBillingStore(str(path))
+    store.upsert_grants(
+        [
+            {
+                "email": "grant@example.test",
+                "tier": "PRO",
+                "reason": "operator",
+                "expires_at": None,
+                "created_at": "2026-09-19T00:00:00+00:00",
+            }
+        ]
+    )
+    assert store.get_grant("grant@example.test") is not None
+    with sqlite3.connect(path) as db:
+        assert db.execute("DELETE FROM grants WHERE email=?", ("grant@example.test",)).rowcount == 1
+    assert store.get_grant("grant@example.test") is None
+    store.close()
+
+
 def test_complete_checkout_false_for_missing_pending_session(tmp_path: Path) -> None:
     """Completing a checkout that does not exist changes nothing."""
     store = SQLiteBillingStore(str(tmp_path / "billing.db"))

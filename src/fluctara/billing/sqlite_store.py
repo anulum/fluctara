@@ -321,6 +321,10 @@ class SQLiteBillingStore:
         rows = self._fetch_all("SELECT * FROM grants", ())
         return {str(row["email"]): row for row in rows}
 
+    def get_grant(self, email: str) -> dict[str, Any] | None:
+        """Read one persisted grant so revocations are visible to a running resolver."""
+        return self._fetch_one("SELECT * FROM grants WHERE email = ?", (email,))
+
     def record_webhook_event(
         self,
         *,

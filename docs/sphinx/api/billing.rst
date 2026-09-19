@@ -343,3 +343,11 @@ Environment Variables
        Defaults to ``billing@fluctara.com``.
    * - ``FLUCTARA_MAIL_BILLING_REPLY_TO``
      - Optional reply-to override for billing notices.
+
+Grant eligibility reads the persisted row for the verified account address on
+each request. A committed database revocation is visible to a running billing
+worker on its next entitlement read. Remove a grant from both its configuration
+source and the persisted grants table: removing only configuration leaves the
+durable row active, while removing only the row allows startup to seed it again.
+The operator role is separate and must be removed and checked independently.
+A request already in progress may have resolved rights before revocation commits.

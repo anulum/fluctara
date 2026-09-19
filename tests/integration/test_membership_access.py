@@ -122,7 +122,8 @@ def test_enterprise_allowlist_uses_existing_server_owner(
 def test_independent_grant_survives_provider_failure(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A real grant remains valid during a loopback provider outage; others get 503."""
+    """A grant survives provider outage, but a live revocation restores 503 refusal."""
+    import sqlite3
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
 
@@ -158,6 +159,10 @@ def test_independent_grant_survives_provider_failure(
         result = client.get(BASE).json()
         assert result["tier"] == "ENTERPRISE"
         assert result["listening"]["valid_until"] is None
+        monkeypatch.delenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS")
+        with sqlite3.connect(tmp_path / "billing.db") as db:
+            assert db.execute("DELETE FROM grants WHERE email = ?", (user.email,)).rowcount == 1
+        assert client.get(BASE).status_code == 503
     finally:
         user_store_provider.reset_user_store()
         server.shutdown()
@@ -194,5 +199,61 @@ def test_grant_requires_verified_account_email(
         assert client.get(BASE).json()["tier"] == "FREE"
         with sqlite3.connect(tmp_path / "billing.db") as db:
             assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
+    finally:
+        user_store_provider.reset_user_store()
+
+
+def test_persisted_grant_revocation_reaches_running_membership_api(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deleting an operator grant removes rights without waiting for a worker restart."""
+    import sqlite3
+
+    from fluctara.platform import user_store_provider
+
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "grant@example.test")
+    user_store_provider.reset_user_store()
+    try:
+        user = user_store_provider.get_user_store().create_user(
+            "grant@example.test", "Grant", "test"
+        )
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        assert billing._engine is not None and billing._engine.granted_access_count == 1
+        client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+        assert client.get(BASE).json()["tier"] == "ENTERPRISE"
+        monkeypatch.delenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS")
+        with sqlite3.connect(tmp_path / "billing.db") as db:
+            assert db.execute("DELETE FROM grants WHERE email = ?", (user.email,)).rowcount == 1
+            assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
+        assert billing._engine.granted_access_count == 0
+        assert client.get(BASE).json()["tier"] == "FREE"
+        assert client.get("/api/v1/billing/tier").json()["tier"] == "FREE"
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        assert client.get(BASE).json()["tier"] == "FREE"
+    finally:
+        user_store_provider.reset_user_store()
+
+
+def test_expired_persisted_grant_does_not_supply_membership(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stored but expired grant stays visible for audit, not entitlement."""
+    from fluctara.platform import user_store_provider
+
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv(
+        "FLUCTARA_BILLING_GRANTED_ACCESS",
+        '{"grant@example.test":{"tier":"ENTERPRISE","expires_at":"2000-01-01T00:00:00Z"}}',
+    )
+    user_store_provider.reset_user_store()
+    try:
+        user = user_store_provider.get_user_store().create_user(
+            "grant@example.test", "Grant", "test"
+        )
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        assert billing._engine is not None and billing._engine.granted_access_count == 1
+        client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+        assert client.get(BASE).json()["tier"] == "FREE"
     finally:
         user_store_provider.reset_user_store()

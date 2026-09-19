@@ -140,9 +140,6 @@ class SubscriptionBilling:
             self._store.upsert_grants(
                 {**asdict(grant), "created_at": now} for grant in configured_grants.values()
             )
-        self._granted_access = {
-            email: grant_from_record(record) for email, record in self._store.list_grants().items()
-        }
 
     def _polar(self) -> PolarProvider:
         """Build a Polar adapter from the credentials currently configured.
@@ -200,8 +197,8 @@ class SubscriptionBilling:
 
     @property
     def granted_access_count(self) -> int:
-        """Number of configured email grants, without exposing the addresses."""
-        return len(self._granted_access)
+        """Number of persisted email grants, reflecting committed revocations."""
+        return len(self._store.list_grants())
 
     def verify_webhook_signature(
         self, raw_body: bytes, sig_header: str | None, *, now: float | None = None
@@ -460,7 +457,10 @@ class SubscriptionBilling:
         return listening_policy(self, user_id).tier
 
     def get_access_grant(self, user_id: str) -> dict[str, Any] | None:
-        """Return the account's unexpired operator grant, independently of payment.
+        """Read the account's unexpired operator grant independently of payment.
+
+        The stored row is read on every call so a committed revocation is visible
+        without rebuilding the billing engine.
 
         Parameters
         ----------
@@ -472,8 +472,6 @@ class SubscriptionBilling:
         dict or None
             Subscription-shaped grant, or None when missing or expired.
         """
-        if not self._granted_access:
-            return None
         from fluctara.platform.user_store_provider import get_user_store
 
         user = get_user_store().get_user(user_id)
@@ -482,8 +480,11 @@ class SubscriptionBilling:
         email = normalise_email(user.email)
         if email is None:
             return None
-        grant = self._granted_access.get(email)
-        if grant is None or grant_is_expired(grant.expires_at):
+        record = self._store.get_grant(email)
+        if record is None:
+            return None
+        grant = grant_from_record(record)
+        if grant_is_expired(grant.expires_at):
             return None
         now = datetime.now(UTC).isoformat()
         grant_id = hashlib.sha256(email.encode()).hexdigest()[:16]
