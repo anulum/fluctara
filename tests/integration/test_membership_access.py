@@ -257,3 +257,69 @@ def test_expired_persisted_grant_does_not_supply_membership(
         assert client.get(BASE).json()["tier"] == "FREE"
     finally:
         user_store_provider.reset_user_store()
+
+
+def test_invalid_configured_expiry_cannot_create_lifetime_membership(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A malformed explicit expiry must not become an indefinite operator grant."""
+    import sqlite3
+
+    from fluctara.platform import user_store_provider
+
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "grant@example.test")
+    monkeypatch.setenv(
+        "FLUCTARA_BILLING_GRANTED_ACCESS",
+        '{"grant@example.test":{"tier":"ENTERPRISE","expires_at":12345}}',
+    )
+    user_store_provider.reset_user_store()
+    try:
+        user = user_store_provider.get_user_store().create_user(
+            "grant@example.test", "Grant", "test"
+        )
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+        assert client.get(BASE).json()["tier"] == "FREE"
+        assert client.get("/api/v1/billing/tier").json()["tier"] == "FREE"
+        with sqlite3.connect(tmp_path / "billing.db") as db:
+            assert db.execute("SELECT COUNT(*) FROM grants").fetchone() == (0,)
+    finally:
+        user_store_provider.reset_user_store()
+
+
+def test_corrupt_persisted_expiry_cannot_create_lifetime_membership(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A malformed stored expiry is withheld by both public membership views."""
+    import sqlite3
+
+    from fluctara.platform import user_store_provider
+
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "grant@example.test")
+    user_store_provider.reset_user_store()
+    try:
+        user = user_store_provider.get_user_store().create_user(
+            "grant@example.test", "Grant", "test"
+        )
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+        assert client.get(BASE).json()["tier"] == "ENTERPRISE"
+        with sqlite3.connect(tmp_path / "billing.db") as db:
+            assert (
+                db.execute(
+                    "UPDATE grants SET expires_at = ? WHERE email = ?",
+                    (b"invalid", user.email),
+                ).rowcount
+                == 1
+            )
+        assert client.get(BASE).json()["tier"] == "FREE"
+        assert client.get("/api/v1/billing/tier").json()["tier"] == "FREE"
+        with sqlite3.connect(tmp_path / "billing.db") as db:
+            assert db.execute(
+                "SELECT expires_at FROM grants WHERE email = ?", (user.email,)
+            ).fetchone() == (b"invalid",)
+            assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
+    finally:
+        user_store_provider.reset_user_store()

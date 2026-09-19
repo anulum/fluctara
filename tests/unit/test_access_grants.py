@@ -112,8 +112,19 @@ class TestLoadConfiguredGrants:
         assert grants["rich@example.test"].tier == "PREMIUM"
         assert len(grants) == 2
 
-    def test_a_non_string_expiry_is_treated_as_no_expiry(self) -> None:
-        raw = json.dumps({"a@b.c": {"tier": "PRO", "expires_at": 12345}})
+    @pytest.mark.parametrize("expiry", [12345, {"at": "now"}, ""])
+    def test_a_present_invalid_expiry_cannot_create_a_lifetime_grant(self, expiry: object) -> None:
+        raw = json.dumps({"a@b.c": {"tier": "PRO", "expires_at": expiry}})
+        assert load_configured_grants({GRANTED_ACCESS_JSON_ENV: raw}) == {}
+        assert (
+            load_configured_grants(
+                {GRANTED_ACCESS_EMAILS_ENV: "a@b.c", GRANTED_ACCESS_JSON_ENV: raw}
+            )
+            == {}
+        )
+
+    def test_explicit_null_expiry_remains_a_lifetime_grant(self) -> None:
+        raw = json.dumps({"a@b.c": {"tier": "PRO", "expires_at": None}})
         assert load_configured_grants({GRANTED_ACCESS_JSON_ENV: raw})["a@b.c"].expires_at is None
 
     def test_an_entry_without_a_usable_address_is_dropped(self) -> None:
@@ -171,16 +182,21 @@ class TestGrantFromRecord:
             expires_at="2030-01-01T00:00:00+00:00",
         )
 
-    @pytest.mark.parametrize("expires_at", [None, 12345, {"at": "now"}])
-    def test_a_non_string_expiry_reads_as_no_expiry(self, expires_at: object) -> None:
-        record = {"email": "a@b.c", "tier": "PRO", "reason": "r", "expires_at": expires_at}
+    def test_a_null_expiry_reads_as_lifetime(self) -> None:
+        record = {"email": "a@b.c", "tier": "PRO", "reason": "r", "expires_at": None}
         assert grant_from_record(record).expires_at is None
+
+    @pytest.mark.parametrize("expires_at", [12345, {"at": "now"}, b"invalid"])
+    def test_a_corrupt_expiry_cannot_read_as_lifetime(self, expires_at: object) -> None:
+        record = {"email": "a@b.c", "tier": "PRO", "reason": "r", "expires_at": expires_at}
+        with pytest.raises(ValueError, match="Grant expiry has an invalid type"):
+            grant_from_record(record)
 
 
 class TestGrantIsExpired:
     def test_a_grant_without_an_expiry_never_expires(self) -> None:
         assert grant_is_expired(None) is False
-        assert grant_is_expired("") is False
+        assert grant_is_expired("") is True
 
     def test_a_future_expiry_is_still_valid(self) -> None:
         future = (datetime.now(UTC) + timedelta(days=1)).isoformat()

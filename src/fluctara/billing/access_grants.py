@@ -138,7 +138,11 @@ def load_configured_grants(environ: dict[str, str] | None = None) -> dict[str, G
             tier = parse_tier(str(value.get("tier", default_tier))).name
             reason = str(value.get("reason", reason))
             raw_expires_at = value.get("expires_at")
-            expires_at = raw_expires_at if isinstance(raw_expires_at, str) else None
+            if raw_expires_at is not None:
+                if not isinstance(raw_expires_at, str) or not raw_expires_at.strip():
+                    grants.pop(normalized, None)
+                    return
+                expires_at = raw_expires_at
         grants[normalized] = GrantedAccess(
             email=normalized,
             tier=tier,
@@ -172,11 +176,13 @@ def grant_from_record(record: dict[str, Any]) -> GrantedAccess:
         The grant the row describes.
     """
     expires_at = record.get("expires_at")
+    if expires_at is not None and not isinstance(expires_at, str):
+        raise ValueError("Grant expiry has an invalid type")
     return GrantedAccess(
         email=str(record["email"]),
         tier=str(record["tier"]),
         reason=str(record["reason"]),
-        expires_at=expires_at if isinstance(expires_at, str) else None,
+        expires_at=expires_at,
     )
 
 
@@ -196,7 +202,7 @@ def grant_is_expired(expires_at: str | None) -> bool:
     bool
         True when the grant must no longer be honoured.
     """
-    if not expires_at:
+    if expires_at is None:
         return False
     try:
         value = expires_at.replace("Z", "+00:00")

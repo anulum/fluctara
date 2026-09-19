@@ -483,7 +483,10 @@ class SubscriptionBilling:
         record = self._store.get_grant(email)
         if record is None:
             return None
-        grant = grant_from_record(record)
+        try:
+            grant = grant_from_record(record)
+        except ValueError:
+            return None
         if grant_is_expired(grant.expires_at):
             return None
         now = datetime.now(UTC).isoformat()
