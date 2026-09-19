@@ -229,3 +229,53 @@ def test_owner_can_page_and_revoke_older_keys(
         owner.post(f"{ROOT}/tenants/{tenant_id}/keys/{older['key_id']}/revoke").status_code == 200
     )
     assert _resolve(client, str(older["service_key"]), tenant_id, ["1"]).status_code == 401
+
+
+def test_management_refusals_and_exact_secret_matching(
+    contract_app: tuple[TestClient, Path],
+) -> None:
+    """Management refusals and secret mismatches never expose key metadata."""
+    client, _ = contract_app
+    owner = _account(client, "refusal-owner")
+    stranger = _account(client, "refusal-stranger")
+    tenant_id = _tenant(owner)
+    issued = _issue(owner, tenant_id)
+    key_id = str(issued["key_id"])
+    raw = str(issued["service_key"])
+    key_route = f"{ROOT}/tenants/{tenant_id}/keys"
+
+    unsupported = owner.post(
+        key_route, json={"label": "unknown scope", "scopes": ["connector.write"]}
+    )
+    assert unsupported.status_code == 422
+    assert stranger.post(f"{key_route}/{key_id}/revoke").status_code == 404
+    assert owner.post(f"{key_route}/{'0' * 32}/revoke").status_code == 404
+    assert owner.get(key_route, params={"before": "0" * 32}).status_code == 400
+    assert owner.get(key_route, params={"limit": 101}).status_code == 422
+    assert (
+        _resolve(client, raw[:-1] + ("A" if raw[-1] != "A" else "B"), tenant_id, ["1"]).status_code
+        == 401
+    )
+    assert (
+        _resolve(client, f"fls1.{'0' * 32}.{raw.rsplit('.', 1)[1]}", tenant_id, ["1"]).status_code
+        == 401
+    )
+
+
+def test_minute_window_resets_after_a_rate_refusal(
+    contract_app: tuple[TestClient, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The persisted allowance opens again in the next real time window."""
+    client, _ = contract_app
+    owner = _account(client, "window-owner")
+    tenant_id = _tenant(owner)
+    issued = _issue(owner, tenant_id, rate=1)
+    raw = str(issued["service_key"])
+    assert _resolve(client, raw, tenant_id, ["1"]).status_code == 200
+    assert _resolve(client, raw, tenant_id, ["1"]).status_code == 429
+    monkeypatch.setattr(service_keys, "time", types.SimpleNamespace(time=lambda: 1_789_828_860.0))
+    assert _resolve(client, raw, tenant_id, ["1"]).status_code == 200
+    with get_session() as db:
+        record = db.get(IntegrationServiceKeyRecord, str(issued["key_id"]))
+        assert record is not None
+        assert record.window_count == 1
