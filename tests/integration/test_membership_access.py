@@ -203,6 +203,36 @@ def test_grant_requires_verified_account_email(
         user_store_provider.reset_user_store()
 
 
+def test_verified_lifetime_grant_does_not_confer_operator_role(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A granted caller needs a separate operator identity for deployment telemetry."""
+    from fluctara.platform import user_store_provider
+
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "owner@example.test")
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "existing-operator")
+    user_store_provider.reset_user_store()
+    try:
+        owner = user_store_provider.get_user_store().create_user(
+            "owner@example.test", "Owner", "test", email_verified=True
+        )
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        client.headers["Authorization"] = f"Bearer {create_token(owner.id, _AUTH_SECRET)}"
+        assert client.get(BASE).json()["tier"] == "ENTERPRISE"
+        assert client.get("/api/v2/monitoring/metrics").status_code == 403
+
+        monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", f"existing-operator,{owner.id}")
+        assert client.get(BASE).json()["tier"] == "ENTERPRISE"
+        assert client.get("/api/v2/monitoring/metrics").status_code == 501
+
+        monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "existing-operator")
+        assert client.get(BASE).json()["tier"] == "ENTERPRISE"
+        assert client.get("/api/v2/monitoring/metrics").status_code == 403
+    finally:
+        user_store_provider.reset_user_store()
+
+
 def test_persisted_grant_revocation_reaches_running_membership_api(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
