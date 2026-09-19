@@ -31,6 +31,7 @@ from fluctara.evidence.graph import (
     EvidenceIntegrityError,
     EvidenceRevisionConflict,
 )
+from fluctara.inspection.evidence import EvidenceInspection, project_evidence_graph
 
 router = APIRouter(prefix="/api/v1/evidence-graphs", tags=["evidence-graphs"])
 
@@ -209,6 +210,27 @@ async def get_evidence_graph(
     if graph is None:
         raise HTTPException(404, "Evidence graph not found")
     return graph
+
+
+@router.get("/{graph_id}/inspection", response_model=EvidenceInspection)
+async def inspect_evidence_graph(
+    graph_id: str,
+    expected_revision: int = Query(ge=1),
+    user_id: str = Depends(get_current_user_id),
+    store: EvidenceGraphStore = Depends(get_evidence_graph_store),
+) -> EvidenceInspection:
+    """Read one owner-scoped current revision as redacted, non-causal relations."""
+    try:
+        source = store.get_graph(user_id, graph_id)
+        if source is None:
+            raise HTTPException(404, "Evidence graph not found")
+        if source["graph"]["revision"] != expected_revision:
+            raise HTTPException(409, "Evidence graph revision changed; reload before inspection")
+        return project_evidence_graph(source)
+    except EvidenceIntegrityError as exc:
+        raise HTTPException(503, "Evidence graph integrity unavailable") from exc
+    except ValueError as exc:
+        raise HTTPException(503, "Evidence graph inspection unavailable") from exc
 
 
 @router.get("/{graph_id}/history")

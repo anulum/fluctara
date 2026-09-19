@@ -43,6 +43,9 @@ All routes require an authenticated owner:
 - ``GET /api/v1/evidence-graphs`` queries latest graphs by object kind, object
   ID, object state or relation type.
 - ``GET /api/v1/evidence-graphs/{graph_id}`` returns the latest revision.
+- ``GET /api/v1/evidence-graphs/{graph_id}/inspection?expected_revision=N``
+  returns a read-only, redacted projection of the exact current owned revision;
+  a changed revision returns ``409``.
 - ``GET /api/v1/evidence-graphs/{graph_id}/history`` returns every revision.
 - ``GET /api/v1/evidence-graphs/{graph_id}/export`` returns pseudonymous
   portable history.
@@ -54,6 +57,19 @@ Foreign and absent graph IDs both return ``404``. Idempotency or stale revision
 conflicts return ``409``. Stored integrity failure returns ``503`` and no graph
 payload.
 
+Read-only inspector
+-------------------
+
+The ``fluctara.evidence-inspection.v1`` projection sorts stable graph-local
+IDs and returns at most 256 nodes and 512 direct relations. It copies no
+subject reference, raw metadata, chain MAC or private values. Explicit
+``missing`` and ``withdrawn`` states remain visible; the canonical graph
+contract refuses genuinely unresolved relation endpoints. Cycles require no
+traversal. The app's ``/maps`` table view paginates 25 relations, supports
+keyboard focus and never writes or promotes claims. Graph status is the latest
+recorded revision state, not a live validation of every external source.
+Relationships remain non-causal.
+
 Python contract
 ---------------
 
@@ -64,6 +80,12 @@ Python authority
 ----------------
 
 .. automodule:: fluctara.evidence.graph
+   :members:
+
+Inspector projection
+--------------------
+
+.. automodule:: fluctara.inspection.evidence
    :members:
 
 HTTP router
