@@ -9,9 +9,10 @@
 from __future__ import annotations
 
 import os
+from typing import Any
 
 from alembic import context
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, event, pool
 
 from fluctara.db.models import Base
 
@@ -43,7 +44,24 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    """Run revisions on the selected database with SQLite FK checks enabled.
+
+    The pragma is connection-local and must be set before Alembic begins its
+    migration transaction. Other SQLAlchemy dialects retain their native
+    constraint behaviour.
+    """
     connectable = create_engine(db_url, poolclass=pool.NullPool)
+    if connectable.dialect.name == "sqlite":
+
+        @event.listens_for(connectable, "connect")
+        def enable_sqlite_foreign_keys(dbapi_connection: Any, _record: Any) -> None:
+            """Apply the runtime's foreign-key enforcement before migrations run."""
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("PRAGMA foreign_keys=ON")
+            finally:
+                cursor.close()
+
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
