@@ -386,7 +386,7 @@ class UserStore:
         return [_row_to_user(r) for r in rows]
 
     def close(self) -> None:
-        # Only this thread's connection is reachable through the thread-local.
+        """Close this thread's connection and the in-memory keeper, if present."""
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             conn.close()
