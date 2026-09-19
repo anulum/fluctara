@@ -132,6 +132,10 @@ class DeployHarness:
             self.stub_bin / "curl",
             f'echo "curl $*" >> "{self.call_log}"\necho \'{HEALTH_JSON}\'\n',
         )
+        _write_stub(
+            self.stub_bin / "ssh",
+            '[[ "$1" == "-T" && "$2" == "root@fixture" ]] || exit 64\nshift 2\nexec bash -c "$1"\n',
+        )
 
     def commit_upstream(self, rel_path: str, content: str) -> None:
         target = self.origin / rel_path
@@ -140,7 +144,7 @@ class DeployHarness:
         _git(self.origin, "add", "-A")
         _git(self.origin, "commit", "--quiet", "-m", f"update {rel_path}")
 
-    def run(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    def _environment(self, extra_env: dict[str, str] | None = None) -> dict[str, str]:
         env = os.environ.copy()
         env["PATH"] = f"{self.stub_bin}:{env['PATH']}"
         env.update(
@@ -154,9 +158,36 @@ class DeployHarness:
             }
         )
         env.update(extra_env or {})
+        return env
+
+    def run(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["bash", str(UPDATE_SH)],
-            env=env,
+            env=self._environment(extra_env),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def bootstrap(
+        self, selected: str, *, dirty_operator: bool = False
+    ) -> subprocess.CompletedProcess[str]:
+        operator = self.tmp / "operator"
+        _git(self.tmp, "clone", "--quiet", str(self.origin), str(operator))
+        if dirty_operator:
+            (operator / "deploy" / "update.sh").write_text("exit 91\n")
+        command = (
+            "set -euo pipefail; "
+            f"release_sha={selected}; "
+            "remote_sha=$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}'); "
+            '[[ "${remote_sha}" == "${release_sha}" ]]; '
+            'git show "${release_sha}:deploy/update.sh" | '
+            'ssh -T root@fixture "FLUCTARA_RELEASE_SHA=${release_sha} bash -s"'
+        )
+        return subprocess.run(
+            ["bash", "-c", command],
+            cwd=operator,
+            env=self._environment(),
             capture_output=True,
             text=True,
             timeout=60,
@@ -231,6 +262,41 @@ def test_untracked_source_refuses_before_backup(tmp_path: Path) -> None:
     result = harness.run()
     assert result.returncode != 0
     assert "checkout must be clean" in result.stderr
+    assert harness.calls == ""
+
+
+def test_pinned_git_object_bootstraps_checkout_without_new_updater(tmp_path: Path) -> None:
+    """The first guarded update executes the selected object, not the stale checkout copy."""
+    harness = DeployHarness(tmp_path, split=True)
+    assert not (harness.checkout / "deploy" / "update.sh").exists()
+    harness.commit_upstream("deploy/update.sh", UPDATE_SH.read_text(encoding="utf-8"))
+    selected = harness.origin_head()
+
+    result = harness.bootstrap(selected, dirty_operator=True)
+
+    assert result.returncode == 0, result.stderr
+    assert harness.head() == selected
+    assert "fluctara ops sqlite-backup" in harness.calls
+    assert "systemctl restart fluctara" in harness.calls
+    assert (
+        (harness.checkout / "deploy" / "update.sh")
+        .read_text(encoding="utf-8")
+        .startswith("#!/usr/bin/env bash")
+    )
+
+
+def test_pinned_git_object_refuses_later_remote_tip_before_backup(tmp_path: Path) -> None:
+    """The selected command refuses a newer remote main before contacting production."""
+    harness = DeployHarness(tmp_path, split=True)
+    harness.commit_upstream("deploy/update.sh", UPDATE_SH.read_text(encoding="utf-8"))
+    selected = harness.origin_head()
+    harness.commit_upstream("README.md", "later unreviewed tip\n")
+
+    result = harness.bootstrap(selected)
+
+    assert result.returncode != 0
+    assert "=== Fluctara Update ===" not in result.stdout
+    assert harness.head() != harness.origin_head()
     assert harness.calls == ""
 
 
