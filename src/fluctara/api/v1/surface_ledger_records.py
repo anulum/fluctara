@@ -111,6 +111,15 @@ REGISTRATION_RECORDS: tuple[_R, ...] = (
     _R("fluctara.api.v1.cosmiccompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.cosmiccompat", "router_v1", _A.INSIGHT, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.sdkcompat", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
+    _R(
+        "fluctara.api.v1.integration_contracts",
+        "router",
+        _A.BUSINESS_AND_PLATFORM,
+        _D.SERVER_ONLY,
+        frozenset({_C.DEVELOPMENT}),
+        "Owner-managed service contract and local consumer fixtures; "
+        "no external connector is active.",
+    ),
     _R("fluctara.api.v1.collabmsgcompat", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.i18ncompat", "router", _A.PLATFORM, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.therapycompat", "router", _A.WELLNESS, _D.TRIAGE_PENDING),

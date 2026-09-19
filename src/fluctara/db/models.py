@@ -122,6 +122,7 @@ from fluctara.db.orm.evidence_findings import (
     EvidenceFindingRevisionRecord,
 )
 from fluctara.db.orm.studio import StudioProjectRecord, StudioRevisionRecord
+from fluctara.db.orm.integration_identity import IntegrationServiceKeyRecord
 
 __all__ = [
     "Base",
@@ -196,4 +197,5 @@ __all__ = [
     "EvidenceFindingRevisionRecord",
     "StudioProjectRecord",
     "StudioRevisionRecord",
+    "IntegrationServiceKeyRecord",
 ]

@@ -134,6 +134,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/cosmic-lab
    api/learn
    api/sdk
+   api/integration-contracts
    api/i18n
    api/websockets
    api/remaining-endpoints

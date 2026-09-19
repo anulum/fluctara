@@ -1,12 +1,12 @@
 # White-Label SDK & Developer Portal
 
-This page covers two API groups: the white-label SDK suite for clinician platforms, and the developer portal for API key management, usage tracking, and sandbox testing.
+This page describes the legacy white-label SDK suite and developer portal code. These are compatibility/in-memory surfaces, not an active third-party clinical integration or a durable service credential authority. For the separate tenant-bound, hash-only service-key contract, see [Service Integration Contracts](integration-contracts.md). A service key from that contract does not authenticate these SDK routes, and an SDK key does not authenticate the service contract.
 
 ## SDK Suite
 
 **Module:** `src/fluctara/api/v1/sdk.py` **Prefix:** `/api/v1/sdk`
 
-The SDK suite enables third-party organizations to embed Fluctara capabilities into their own clinical or wellness platforms. Supports tiered licensing, clinician/patient management, and embeddable widgets.
+The SDK suite models tiered licensing, clinician/patient management and embeddable widgets, but its route state is in memory and does not establish a production integration, clinician credential, PHI custody or qualified clinical use.
 
 ### License Tiers
 
