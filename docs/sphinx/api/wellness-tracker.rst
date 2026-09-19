@@ -98,9 +98,21 @@ Limits
 At most 50 000 observations and 200 consent records per account, and 500 observations
 per response.
 
-Not here yet
-------------
+Connector core — not a live provider connection
+-----------------------------------------------
 
-The import path exists in the store and is exercised by tests; the connectors that call
-it arrive with the connector slice, which needs the provider access the owner is
-applying for. No route claims a connected source until one exists.
+``health_data/connectors/core.py`` keeps per-account provider credentials and an
+incremental cursor in a sealed GenericStore engine. Its internal bind needs active
+source consent. The bounded sync runner rechecks consent, sends each row through
+the tracker's validated/de-duplicating import, and advances the cursor only after
+a page succeeds. A failed page can be replayed. Status, receipts and rights export
+do not disclose bearer or cursor tokens. Local disconnect removes local
+credentials, but does not revoke upstream OAuth access, withdraw consent or
+erase imported observations. A provider-specific worker must serialize sync
+per account/provider across processes; this core does not provide a distributed
+lease or claim cross-process exactly-once import.
+
+The framework is exercised against a fake provider and real SQLite. Provider
+OAuth callbacks, refresh, upstream revocation, a vendor sandbox or real-account
+sync and app connection UI remain unimplemented. No route claims a connected
+source until these provider-specific requirements are met.

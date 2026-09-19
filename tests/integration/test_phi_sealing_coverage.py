@@ -32,6 +32,7 @@ HEALTH_ENGINES = frozenset(
         "fnirs",
         "hardwarev2",
         "health_data",
+        "health_connectors",
         "healthanalytics_compat",
         "predictive",
         "scip_compat",

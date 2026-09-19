@@ -1,0 +1,286 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Provider-independent health connector core
+"""Sealed credential custody and bounded, resumable, consent-checked import.
+
+This does not authenticate to a provider or claim that one is connected. A provider adapter
+must supply its documented API, OAuth callback/refresh and external revocation; only then
+may a public route expose a connection. Every imported row goes through the existing
+``HealthDataStore`` validation and de-duplication pipeline.
+
+The provider-specific worker must serialize sync for each account/provider across
+processes. This core checks live connection versions and cursors, but does not install a
+distributed lease or claim cross-process exactly-once import.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Protocol
+from uuid import uuid4
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.devices.provider_endpoints import ProviderAccess, endpoints
+from fluctara.health_data.consent import is_active, normalise_source
+from fluctara.health_data.store import HealthDataStore
+
+MAX_PAGE_RECORDS = 500
+MAX_PAGES_PER_RUN = 20
+MAX_CURSOR_CHARS = 512
+
+
+class ConnectorRefused(ValueError):
+    """A local connection or sync cannot proceed without a required invariant."""
+
+
+@dataclass(frozen=True)
+class ImportRecord:
+    """One provider observation, before the existing tracker validates it."""
+
+    type_id: str
+    source_record_id: str
+    started_at: str
+    value: float | None = None
+    ended_at: str | None = None
+
+
+@dataclass(frozen=True)
+class SyncPage:
+    """One bounded provider page and the cursor to persist after all its rows."""
+
+    records: tuple[ImportRecord, ...]
+    next_cursor: str | None
+    has_more: bool
+
+
+class ProviderAdapter(Protocol):
+    """Provider-specific read implementation, kept outside this core."""
+
+    provider: str
+
+    def fetch_page(self, access_token: str, cursor: str | None) -> SyncPage:
+        """Fetch one page using only documented provider endpoints."""
+
+
+@dataclass(frozen=True)
+class SyncReceipt:
+    """Token-free result of one bounded incremental run."""
+
+    provider: str
+    processed: int
+    pages: int
+    has_more: bool
+
+
+class ConnectorAccountStore(PersistentEngineMixin):
+    """Owner-scoped credentials and cursor, AES-GCM sealed with the existing PHI key."""
+
+    _engine_name = "health_connectors"
+    _seal_at_rest = True
+
+    def __init__(self, db: Session) -> None:
+        self._init_persistent(db)
+
+    @staticmethod
+    def _id(user_id: str, provider: str) -> str:
+        return f"{user_id}:{provider}"
+
+    def status(self, user_id: str, provider: str) -> dict[str, str | bool] | None:
+        """Return non-secret metadata only, even to the account holder."""
+        state = self._load_owned("connection", self._id(user_id, provider), user_id)
+        if state is None:
+            return None
+        return {
+            "provider": str(state["provider"]),
+            "consent_id": str(state["consent_id"]),
+            "has_cursor": state.get("cursor_token") is not None,
+            "connected_at": str(state["connected_at"]),
+        }
+
+    def _credentials(self, user_id: str, provider: str) -> dict[str, str | None] | None:
+        """Internal read; never return this mapping from a public route or a receipt."""
+        return self._load_owned("connection", self._id(user_id, provider), user_id)
+
+    def bind(
+        self,
+        user_id: str,
+        provider: str,
+        *,
+        consent_id: str,
+        access_token: str,
+        refresh_token: str = "",
+        expires_at: str | None = None,
+    ) -> dict[str, str | bool]:
+        """Keep a token only after provider OAuth and the account's own active consent.
+
+        This internal method must be called by a qualified provider adapter, not by a route
+        accepting a caller-supplied bearer token as evidence of provider access.
+        """
+        provider = normalise_source(provider)
+        entry = endpoints(provider)
+        if entry is None or entry.access is ProviderAccess.NO_PUBLIC_API:
+            raise ConnectorRefused("provider has no published connector access")
+        if entry.access is ProviderAccess.PARTNER_APPROVAL:
+            raise ConnectorRefused("provider partnership is required")
+        if not access_token or len(access_token) > 8192 or len(refresh_token) > 8192:
+            raise ConnectorRefused("provider credentials are missing or oversized")
+        if expires_at is not None:
+            try:
+                expiry = datetime.fromisoformat(expires_at)
+            except ValueError:
+                raise ConnectorRefused("credential expiry must be an offset-aware moment") from None
+            if expiry.tzinfo is None or expiry <= datetime.now(UTC):
+                raise ConnectorRefused("provider credential is already expired")
+        consent = next(
+            (
+                item
+                for item in HealthDataStore(self._db).list_consents(user_id)
+                if item["id"] == consent_id
+            ),
+            None,
+        )
+        if consent is None or not is_active(consent) or consent["source"] != provider:
+            raise ConnectorRefused("active consent for this provider is required")
+        state: dict[str, str | None] = {
+            "user_id": user_id,
+            "provider": provider,
+            "consent_id": consent_id,
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "expires_at": expires_at,
+            "cursor_token": None,
+            "binding_id": uuid4().hex,
+            "connected_at": datetime.now(UTC).isoformat(),
+        }
+        identity = self._id(user_id, provider)
+        with self._key_lock("connection", identity):
+            self._store("connection", identity, state, user_id=user_id)
+        status = self.status(user_id, provider)
+        if status is None:
+            raise ConnectorRefused("connection changed during bind")
+        return status
+
+    def advance(
+        self,
+        user_id: str,
+        provider: str,
+        *,
+        expected: str | None,
+        expected_binding: str,
+        cursor: str | None,
+    ) -> None:
+        """Keep progress only when this connection still has the expected cursor."""
+
+        def update(state: dict[str, str | None]) -> dict[str, str | None]:
+            if (
+                state.get("user_id") != user_id
+                or state.get("cursor_token") != expected
+                or state.get("binding_id") != expected_binding
+            ):
+                raise ConnectorRefused("connection changed during sync")
+            return {**state, "cursor_token": cursor}
+
+        if self._mutate("connection", self._id(user_id, provider), update) is None:
+            raise ConnectorRefused("connection was removed during sync")
+
+    def disconnect_local(self, user_id: str, provider: str) -> bool:
+        """Delete local credentials/cursor, not prior observations or provider OAuth grant."""
+        identity = self._id(user_id, provider)
+        with self._key_lock("connection", identity):
+            return self._delete_owned("connection", identity, user_id)
+
+
+def sync_incremental(
+    user_id: str,
+    adapter: ProviderAdapter,
+    *,
+    connections: ConnectorAccountStore,
+    observations: HealthDataStore,
+) -> SyncReceipt:
+    """Import a bounded number of pages, advancing only after each page is committed.
+
+    A failed page leaves its cursor unchanged. Earlier observations in that page may have
+    committed, but re-fetching them is safe via the tracker's source-record de-duplication.
+    """
+    provider = normalise_source(adapter.provider)
+    state = connections._credentials(user_id, provider)
+    if state is None:
+        raise ConnectorRefused("no local connection for this account and provider")
+    consent_id = str(state["consent_id"])
+    binding_id = str(state["binding_id"])
+    consent = next(
+        (item for item in observations.list_consents(user_id) if item["id"] == consent_id),
+        None,
+    )
+    if consent is None or not is_active(consent) or consent["source"] != provider:
+        raise ConnectorRefused("connection consent has been withdrawn")
+    expiry_text = state.get("expires_at")
+    if expiry_text and datetime.fromisoformat(expiry_text) <= datetime.now(UTC):
+        raise ConnectorRefused("provider credential expired; reauthorization required")
+    cursor = state.get("cursor_token")
+    processed = 0
+    pages = 0
+    more = False
+    for _ in range(MAX_PAGES_PER_RUN):
+        try:
+            page = adapter.fetch_page(str(state["access_token"]), cursor)
+        except Exception:
+            # A provider/HTTP exception may contain a credential-bearing request URL.
+            raise ConnectorRefused("provider fetch failed") from None
+        live = connections._credentials(user_id, provider)
+        current_consent = next(
+            (item for item in observations.list_consents(user_id) if item["id"] == consent_id),
+            None,
+        )
+        if (
+            live is None
+            or live.get("consent_id") != consent_id
+            or live.get("cursor_token") != cursor
+            or live.get("binding_id") != binding_id
+            or current_consent is None
+            or not is_active(current_consent)
+        ):
+            raise ConnectorRefused("connection or consent changed during sync")
+        if len(page.records) > MAX_PAGE_RECORDS:
+            raise ConnectorRefused("provider page exceeds the import bound")
+        if page.next_cursor is not None and len(page.next_cursor) > MAX_CURSOR_CHARS:
+            raise ConnectorRefused("provider cursor exceeds the storage bound")
+        if page.has_more and (not page.next_cursor or page.next_cursor == cursor):
+            raise ConnectorRefused("provider page does not advance its cursor")
+        if page.records and (not page.next_cursor or page.next_cursor == cursor):
+            raise ConnectorRefused("provider page has no advancing resume cursor")
+        for row in page.records:
+            if not row.source_record_id or row.type_id not in consent["scope"]:
+                raise ConnectorRefused("provider row is outside consent or lacks a source id")
+        for row in page.records:
+            observations.import_observation(
+                user_id,
+                type_id=row.type_id,
+                source=provider,
+                source_record_id=row.source_record_id,
+                started_at=row.started_at,
+                value=row.value,
+                ended_at=row.ended_at,
+            )
+            processed += 1
+        next_cursor = page.next_cursor if page.next_cursor is not None else cursor
+        connections.advance(
+            user_id,
+            provider,
+            expected=cursor,
+            expected_binding=binding_id,
+            cursor=next_cursor,
+        )
+        cursor = next_cursor
+        pages += 1
+        more = page.has_more
+        if not more:
+            break
+    return SyncReceipt(provider, processed, pages, more)

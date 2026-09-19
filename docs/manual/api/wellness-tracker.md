@@ -45,6 +45,8 @@ Tracker rows live in the shared store owned by the account, so the rights pipeli
 
 At most 50 000 observations and 200 consent records per account, and 500 observations per response. A device that syncs every heartbeat cannot fill the store on one person's behalf.
 
-## Not here yet
+## Connector core — not yet a live provider connection
 
-The import path exists in the store and is exercised by tests; the connectors that call it — Oura, WHOOP, Google Health, Huawei, Garmin — arrive with the connector slice, which needs the provider access the owner is applying for. No route claims a connected source until one exists.
+`health_data/connectors/core.py` holds per-account provider credentials and an incremental cursor in a sealed GenericStore engine. An internal bind requires a published provider access route and that account's active source consent. A bounded sync runner checks that consent again, feeds each row through the existing validated/de-duplicating import method, and advances its cursor only after a page succeeds. A failed page can be replayed. Status and receipts expose no bearer or cursor token; the rights export strips these keys. Local disconnect removes local credentials but **does not revoke an OAuth grant at the provider, withdraw consent, or erase imported observations**; those are separate operations. Tests exercise this framework using a fake provider and real SQLite, not a vendor sandbox. Provider-specific workers must also serialize one account/provider sync across processes; this core does not claim a distributed lease or exactly-once concurrency.
+
+No Oura, WHOOP, Google Health, Huawei or Garmin route claims a live account sync yet. Provider OAuth callbacks, token refresh, upstream revocation and real-account qualification still require the provider-specific work and approved access recorded in `devices/provider_endpoints.py`. No connection is presented as available in the app until that work is complete.
