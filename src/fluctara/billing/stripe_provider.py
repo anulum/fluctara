@@ -5,12 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Stripe Provider Transport
-"""Stripe checkout transport, retained as the fallback when only Stripe is configured.
+"""Stripe transport retained for legacy subscriptions and future fallback qualification.
 
 Owns the secret key and the calls the engine needs: open a checkout whose
 session and subscription both carry the account and the local checkout id, and
 schedule a cancellation at the provider. The Stripe SDK is imported at call time
 so an installation without it still starts and simply refuses Stripe calls.
+New checkout admission is currently disabled in SubscriptionBilling until the
+secondary provider completes end-to-end qualification.
 """
 
 from __future__ import annotations

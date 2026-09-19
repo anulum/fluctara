@@ -7,11 +7,12 @@
 # Fluctara — Subscription Billing
 """Subscription billing: subscription management, checkout sessions, invoices.
 
-Operates in two modes:
+Selects one configured provider for existing subscription lifecycle operations:
 - Demo mode (default): generates test checkout URLs
 - Polar mode: creates real Polar checkout sessions and reconciles entitlement
   from Polar Customer State by external customer ID
-- Stripe mode: legacy fallback when only Stripe is configured
+- Stripe mode: legacy lifecycle when only Stripe is configured; new checkouts
+  remain disabled until the secondary provider is qualified
 """
 
 from __future__ import annotations
