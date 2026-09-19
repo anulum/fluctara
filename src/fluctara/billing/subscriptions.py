@@ -477,7 +477,7 @@ class SubscriptionBilling:
         from fluctara.platform.user_store_provider import get_user_store
 
         user = get_user_store().get_user(user_id)
-        if user is None:
+        if user is None or not user.email_verified_at:
             return None
         email = normalise_email(user.email)
         if email is None:

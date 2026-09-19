@@ -163,3 +163,36 @@ def test_independent_grant_survives_provider_failure(
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_grant_requires_verified_account_email(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unverified address cannot claim a persisted grant through membership APIs."""
+    import sqlite3
+
+    from fluctara.platform import user_store_provider
+
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "grant@example.test")
+    user_store_provider.reset_user_store()
+    try:
+        users = user_store_provider.get_user_store()
+        claimant = users.create_user("grant@example.test", "Claimant", "test", email_verified=False)
+        stranger = users.create_user("stranger@example.test", "Stranger", "test")
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        client.headers["Authorization"] = f"Bearer {create_token(claimant.id, _AUTH_SECRET)}"
+        assert client.get(BASE).json()["tier"] == "FREE"
+        assert client.get("/api/v1/billing/tier").json()["tier"] == "FREE"
+
+        assert users.mark_email_verified(claimant.id) is not None
+        monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
+        granted = client.get(BASE).json()
+        assert granted["tier"] == "ENTERPRISE"
+        assert granted["listening"]["valid_until"] is None
+        client.headers["Authorization"] = f"Bearer {create_token(stranger.id, _AUTH_SECRET)}"
+        assert client.get(BASE).json()["tier"] == "FREE"
+        with sqlite3.connect(tmp_path / "billing.db") as db:
+            assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
+    finally:
+        user_store_provider.reset_user_store()
