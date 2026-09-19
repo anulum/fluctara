@@ -72,6 +72,7 @@ class TestV1Questionnaires:
             "pss10": False,
             "isi": False,
             "wemwbs": False,
+            "psqi": False,
         }
         wemwbs = next(m for m in measures if m["id"] == "wemwbs")
         assert "licence" in wemwbs["unavailable_reason"]

@@ -113,7 +113,7 @@ def test_committed_runtime_sbom_is_current_and_complete() -> None:
     assert report.ok
     assert report.errors == ()
     assert report.packages == 79
-    assert report.direct_dependencies == 31
+    assert report.direct_dependencies == 32
 
 
 def test_valid_fixture_and_check_command(

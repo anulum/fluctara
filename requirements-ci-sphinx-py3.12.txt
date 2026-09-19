@@ -2036,7 +2036,9 @@ sentry-sdk==2.69.2 \
 setuptools==84.0.0 \
     --hash=sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670 \
     --hash=sha256:f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73
-    # via brainflow
+    # via
+    #   fluctara (pyproject.toml)
+    #   brainflow
 sgp4==2.27 \
     --hash=sha256:00de539ce409011e2671031c3ab2f46d4dba17ca96c7db68d593851613bd68df \
     --hash=sha256:06d37247c6985739b707b8b39b6b83e06e8af783b2531e31965501ba983985f9 \

@@ -139,24 +139,29 @@ class UserStore:
     def __init__(self, db_path: str | Path = ":memory:"):
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
+        self._local = threading.local()
         if self._in_memory:
-            # Single shared connection for in-memory DBs (test/dev).
-            self._shared_conn = sqlite3.connect(":memory:", check_same_thread=False)
-            self._shared_conn.row_factory = sqlite3.Row
-            _ensure_users_schema(self._shared_conn)
+            # Keep one named in-memory database alive, but never share a cursor
+            # or connection across concurrent request threads.
+            self._memory_uri = f"file:fluctara-users-{uuid.uuid4().hex}?mode=memory&cache=shared"
+            self._keeper_conn = sqlite3.connect(self._memory_uri, uri=True)
+            self._keeper_conn.row_factory = sqlite3.Row
+            _ensure_users_schema(self._keeper_conn)
         else:
-            self._local = threading.local()
             ensure_sqlite_parent(self._db_path)
             self._get_conn()
 
     def _get_conn(self) -> sqlite3.Connection:
-        if self._in_memory:
-            return self._shared_conn
         conn = getattr(self._local, "conn", None)
         if conn is None:
-            conn = sqlite3.connect(self._db_path)
+            conn = (
+                sqlite3.connect(self._memory_uri, uri=True)
+                if self._in_memory
+                else sqlite3.connect(self._db_path)
+            )
             conn.row_factory = sqlite3.Row
-            _ensure_users_schema(conn)
+            if not self._in_memory:
+                _ensure_users_schema(conn)
             self._local.conn = conn
         return conn
 
@@ -381,12 +386,10 @@ class UserStore:
         return [_row_to_user(r) for r in rows]
 
     def close(self) -> None:
-        if self._in_memory:
-            self._shared_conn.close()
-            return
-        # File store: only this thread's connection is reachable via the
-        # thread-local; other threads close their own on teardown.
+        # Only this thread's connection is reachable through the thread-local.
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             conn.close()
             self._local.conn = None
+        if self._in_memory:
+            self._keeper_conn.close()

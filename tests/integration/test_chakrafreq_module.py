@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import time
+from statistics import median
 
 import pytest
 from fastapi.testclient import TestClient
@@ -186,11 +187,14 @@ def test_module_performance_budget(client: TestClient) -> None:
     for path in probes:
         client.get(path)
     for path in probes:
-        start = time.perf_counter()
-        response = client.get(path)
-        elapsed = time.perf_counter() - start
-        assert response.status_code == 200
-        assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"
+        elapsed_samples = []
+        for _ in range(3):
+            start = time.perf_counter()
+            response = client.get(path)
+            elapsed_samples.append(time.perf_counter() - start)
+            assert response.status_code == 200
+        elapsed = median(elapsed_samples)
+        assert elapsed < budget_s, f"{path} median took {elapsed:.2f}s"
 
 
 # ---------------------------------------------------------------------------

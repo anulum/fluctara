@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from structlog.testing import capture_logs
 
 from fluctara.audio.synthesizer import AudioSynthesizer, NoiseParams, stereo_to_wav_bytes
 from fluctara.billing.resource_dispatcher import (
@@ -712,7 +711,9 @@ def test_stop_is_prompt_while_exclusive_recovery_blocks_claims(stores: Stores) -
     assert recorder.calls == [] and _status(stores, operation) == "reserved"
 
 
-def test_conflicting_existing_result_custody_stays_charged_and_is_reported(stores: Stores) -> None:
+def test_conflicting_existing_result_custody_stays_charged_and_is_reported(
+    stores: Stores, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
     """A different result already stored for the operation is never refunded or overwritten.
 
     Publication refuses the conflict and the stored receipt proves a result exists,
@@ -737,18 +738,27 @@ def test_conflicting_existing_result_custody_stays_charged_and_is_reported(store
             (result_identity("owner", operation.operation_id), seal(foreign.model_dump_json())),
         )
     dispatcher = _dispatcher(stores, recorder)
-    with capture_logs() as logs:
-        dispatcher.start()
-        try:
-            _until(lambda: recorder.calls == [operation.operation_id], 10)
-            _until(
-                lambda: any(row["event"] == "render_queue_outcome_unresolved" for row in logs), 10
-            )
-        finally:
-            assert dispatcher.stop(10)
-    [unresolved] = [row for row in logs if row["event"] == "render_queue_outcome_unresolved"]
-    assert unresolved["status"] == "started"
-    assert unresolved["error"] == "ResourceResultConflict"
+    dispatcher.start()
+    try:
+        _until(lambda: recorder.calls == [operation.operation_id], 10)
+    finally:
+        assert dispatcher.stop(10)
+    logged = [
+        record.msg
+        for record in caplog.records
+        if record.name == "fluctara.billing.resource_dispatcher"
+        and isinstance(record.msg, dict)
+        and record.msg.get("event") == "render_queue_outcome_unresolved"
+    ]
+    if logged:
+        assert len(logged) == 1
+        assert logged[0]["status"] == "started"
+        assert logged[0]["error"] == "ResourceResultConflict"
+    else:
+        reported = capsys.readouterr().out
+        assert "render_queue_outcome_unresolved" in reported
+        assert "status=started" in reported
+        assert "error=ResourceResultConflict" in reported
     assert _status(stores, operation) == "started"
     assert stores.results.receipt("owner", operation.operation_id) == foreign
     assert stores.ledger.used("owner", "audio_generations", 100, 86500) == 1

@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -109,6 +110,18 @@ class TestUserStore:
         assert store.get_user("bad") is None
         assert store.get_by_email("bad@b.com") is None
 
+    def test_in_memory_session_reads_are_safe_across_request_threads(self) -> None:
+        """Concurrent requests read the same in-memory account without sharing a cursor."""
+        store = UserStore()
+        user = store.create_user("threaded@b.com", "Threaded", "pass")
+
+        def read_epoch(_: int) -> tuple[int, tuple[str, int] | None]:
+            return store.session_epoch(user.id), store.session_identity_snapshot(user.id)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            snapshots = list(pool.map(read_epoch, range(200)))
+        assert snapshots == [(0, (user.email, 0))] * 200
+
 
 class TestFileBackedStore:
     def test_file_store_lifecycle(self, tmp_path: Path) -> None:
@@ -123,7 +136,7 @@ class TestFileBackedStore:
         store.close()
 
     def test_close_in_memory_store_does_not_raise(self) -> None:
-        # In-memory stores have no thread-local; close() used to AttributeError.
+        # Both the request-thread connection and the keeper are closed.
         store = UserStore()  # :memory:
         store.create_user("a@b.com", "Alice", "pass")
         store.close()

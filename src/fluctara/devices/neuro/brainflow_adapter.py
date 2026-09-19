@@ -14,22 +14,42 @@ BrainFlow's synthetic board and stream generated samples under that device's nam
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from collections.abc import Callable
+from importlib.resources import files as resource_files
+from importlib.resources.abc import Traversable
 from uuid import uuid4
 
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.errors import DeviceNotIntegratedError
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+
 try:
+    import brainflow.board_shim as board_shim
     from brainflow.board_shim import BoardShim, BrainFlowInputParams
 
     HAS_BRAINFLOW = True
 except ImportError:
     HAS_BRAINFLOW = False
 
-from fluctara.contracts.frames import SignalFrame
-from fluctara.devices.catalog import DeviceInfo
-from fluctara.devices.errors import DeviceNotIntegratedError
-from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+
+def _brainflow_package_files(_module: str) -> Traversable:
+    """Resolve BrainFlow's native libraries from its package on Python 3.11."""
+    return resource_files("brainflow")
+
+
+if HAS_BRAINFLOW and sys.version_info < (3, 12):
+    # BrainFlow 5.23 passes a module name to files(); Python 3.11 accepts only
+    # packages, then BrainFlow falls back to pkg_resources (removed in
+    # setuptools 82). Keep the workaround scoped to its three DLL loaders.
+    import brainflow.data_filter as data_filter
+    import brainflow.ml_model as ml_model
+
+    for _module in (board_shim, data_filter, ml_model):
+        _module.files = _brainflow_package_files
 
 FrameSink = Callable[[SignalFrame], None]
 
@@ -88,13 +108,9 @@ class BrainFlowAdapter:
             self._board = BoardShim(self._info.board_id, self._params)
             self._board.prepare_session()
         except ImportError as exc:
-            # brainflow lazily imports pkg_resources in its DLL-loader
-            # singletons (BoardControllerDLL.__init__, reached from
-            # prepare_session, and BoardShim.__init__) and setuptools >= 81
-            # no longer ships it, so an importable brainflow can still be
-            # unusable — degrade to the same contract as "not installed"
-            # instead of leaking the import crash. BrainFlowError from a real
-            # device failure keeps propagating.
+            # An importable BrainFlow can still fail while loading native
+            # libraries. Keep the adapter fail-closed without hiding genuine
+            # BrainFlowError device failures.
             self._board = None
             raise RuntimeError(f"brainflow unusable in this environment: {exc}") from exc
         self._session += 1

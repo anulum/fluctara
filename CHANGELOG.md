@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — CI contract alignment (2026-09-20)
+
+- Kept Stripe-only new checkout fail-closed while exercising signed event ordering
+  against a persisted pending session; aligned the questionnaire and ORM schema
+  inventory tests with their current public and database contracts.
+- Kept current setuptools and added a Python 3.11 resource-resolution shim for
+  BrainFlow's native loaders; regenerated the hash-locked CI and runtime SBOM inputs.
+- Isolated in-memory account SQLite connections by request thread, made the
+  dispatcher log assertion observe its real worker-thread output, and measured
+  the median of repeated route latency probes to avoid a single runner pause.
+
 ### Changed — Dependency and CI toolchain refresh (2026-09-20)
 
 - Regenerated the hash-locked Python CI environments for supported Python 3.11–3.13,

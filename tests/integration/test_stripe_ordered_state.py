@@ -4,13 +4,16 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Legacy Stripe mode follows the provider's order
+# Fluctara — Stripe event ordering for a persisted pending session
 """Signed Stripe events in every order through the real routes, billing store and mail outbox.
 
-Only the Stripe SDK module is replaced, to capture checkout creation and cancellation
-calls; signatures, event handling, SQLite state, rights resolution and notices are real.
+Only the Stripe SDK module is replaced, to capture cancellation calls;
+signatures, event handling, SQLite state, rights resolution and notices are real.
 Event payloads use the installed SDK's field names (see ``tests/unit/stripe_event_support``);
 they are not Stripe test-mode receipts.
+
+New Stripe checkout remains disabled. A persisted pending session seeds only the
+event-ordering setup; the route must still refuse creating one.
 """
 
 from __future__ import annotations
@@ -22,16 +25,18 @@ import sqlite3
 import sys
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing as billing_mod
-from fluctara.billing.subscriptions import SubscriptionBilling
+from fluctara.billing.subscriptions import CheckoutSession, SubscriptionBilling
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
@@ -62,12 +67,28 @@ class StripeAccount:
     billing_db: Path
 
     def checkout(self) -> str:
-        """Open a checkout through the real route and return the local checkout id."""
+        """Refuse a new Stripe checkout, then seed a pending persisted session."""
         response = self.client.post("/api/v1/billing/checkout/session", json={"tier": "PREMIUM"})
-        assert response.status_code == 200, response.text
-        kwargs = self.stripe.checkout.Session.create.call_args.kwargs
-        assert kwargs["client_reference_id"] == response.json()["session_id"]
-        return str(response.json()["session_id"])
+        assert response.status_code == 503, response.text
+        assert response.json()["detail"] == (
+            "New checkout requires Polar; Stripe fallback is unavailable"
+        )
+        self.stripe.checkout.Session.create.assert_not_called()
+        session_id = uuid4().hex[:16]
+        persisted = CheckoutSession(
+            session_id=session_id,
+            user_id=self.user_id,
+            tier="PREMIUM",
+            interval="monthly",
+            amount_cents=999,
+            currency="usd",
+            status="pending",
+            created_at=datetime.now(UTC).isoformat(),
+        )
+        engine = billing_mod._engine
+        assert engine is not None
+        engine._store.upsert_checkout_session(asdict(persisted))
+        return session_id
 
     def deliver(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Send one event with a valid Stripe signature."""
@@ -173,7 +194,7 @@ def test_a_subscription_deleted_before_its_checkout_completes_never_grants_acces
         "ended",
     )
     assert account.tier() == "FREE"
-    assert account.notices() == ["billing.checkout_created", "billing.subscription_ended"]
+    assert account.notices() == ["billing.subscription_ended"]
 
 
 def test_deletion_ends_access_at_once_and_nothing_older_or_later_revives_it(
@@ -197,7 +218,6 @@ def test_deletion_ends_access_at_once_and_nothing_older_or_later_revives_it(
     assert account.tier() == "FREE"
     assert account.stored_subscription()["status"] == "ended"
     assert account.notices() == [
-        "billing.checkout_created",
         "billing.subscription_active",
         "billing.subscription_ended",
     ]
@@ -215,7 +235,7 @@ def test_cancellation_is_scheduled_at_stripe_and_the_provider_drives_every_notic
     account.stripe.Subscription.modify.assert_called_once_with(
         "sub_ordered", cancel_at_period_end=True
     )
-    assert account.notices() == ["billing.checkout_created", "billing.subscription_active"]
+    assert account.notices() == ["billing.subscription_active"]
 
     scheduled = account.subscription_event(
         "customer.subscription.updated", 200, cancel_at_period_end=True, canceled_at=190
@@ -238,7 +258,6 @@ def test_cancellation_is_scheduled_at_stripe_and_the_provider_drives_every_notic
     assert stored["current_period_end"] > subscription_period_iso(PERIOD_END)
     assert account.tier() == "PREMIUM"
     assert account.notices() == [
-        "billing.checkout_created",
         "billing.subscription_active",
         "billing.subscription_cancelled",
         "billing.subscription_resumed",
