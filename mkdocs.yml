@@ -128,6 +128,7 @@ nav:
     - "Capability Discovery": api/capabilities.md
     - "Active Sensing": api/active_sensing.md
     - "Adapter Replay Conformance": api/device_conformance.md
+    - "Acquisition Provenance and Quality": api/acquisition.md
     - "Privacy-Sovereign Edge Runtime": api/edge_runtime.md
     - "Smartwatch Edge Sync": api/edge_sync.md
     - "Qualification Registry": api/qualification.md
