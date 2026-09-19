@@ -31,6 +31,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refreshed locks, with the runtime SBOM generator updated to the current
   local uv and CycloneDX tool versions. No production deployment is changed
   by this maintenance.
+- Aligned the GitHub Pages deployment action with its verified v5.0.1 commit.
 
 ### Security — Eight more health stores seal their rows at rest (2026-09-16)
 
