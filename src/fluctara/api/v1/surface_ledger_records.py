@@ -183,6 +183,15 @@ REGISTRATION_RECORDS: tuple[_R, ...] = (
         "Operator-only signals, incidents, dashboard and reconciliation; every route requires "
         "the operator role.",
     ),
+    _R(
+        "fluctara.api.v1.grant_authority",
+        "router",
+        _A.ACCOUNT_AND_COMMERCE,
+        _D.SERVER_ONLY,
+        frozenset({_C.OPERATOR}),
+        "Operator-only preview, idempotent mutation and readback of verified account-bound "
+        "product grants; no operator-role authority is conferred.",
+    ),
     _R("fluctara.api.v1.protocol_packages", "router", _A.PRACTICE, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.devices", "router", _A.DEVICES, _D.IN_APP),
     _R("fluctara.api.v1.protocols", "router", _A.PRACTICE, _D.IN_APP),

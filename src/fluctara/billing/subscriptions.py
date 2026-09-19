@@ -36,6 +36,7 @@ from fluctara.billing.access_grants import (
     load_configured_grants,
     normalise_email,
 )
+from fluctara.billing.grant_authority_store import GrantAction, GrantAuthorityStore, GrantConflict
 from fluctara.billing.polar_provider import PolarProvider, load_polar_products
 from fluctara.billing.provider_contracts import (
     DEFAULT_POLAR_API_BASE,
@@ -476,8 +477,10 @@ class SubscriptionBilling:
         email = normalise_email(user.email)
         if email is None:
             return None
-        record = self._store.get_grant(email)
+        record = self._store.get_bound_grant(email)
         if record is None:
+            return None
+        if record["bound_user_id"] not in (None, user_id):
             return None
         try:
             grant = grant_from_record(record)
@@ -521,9 +524,51 @@ class SubscriptionBilling:
         if old_email in load_configured_grants():
             return False, False
         if self._store.get_grant(old_email) is None:
+            if self._store.get_grant(new_email) is not None:
+                transferred = self._store.transfer_grant(old_email, new_email, change_id)
+                return transferred, transferred
             return True, False
         transferred = self.transfer_access_grant(old_email, new_email, change_id)
         return transferred, transferred
+
+    def revoke_access_grant_transition(
+        self,
+        old_email: str,
+        new_email: str,
+        change_id: str,
+        target_user_id: str,
+        operator_user_id: str,
+    ) -> bool:
+        """Retire an old-address grant instead of transferring it after identity proof."""
+        if old_email in load_configured_grants() or self._store.get_grant(new_email) is not None:
+            return False
+        authority = GrantAuthorityStore(self._store)
+        operation_id = f"email_change_revoke_{change_id}"
+        prior = authority.read_action(operation_id)
+        if prior is not None:
+            return (
+                prior["action"] == "revoke"
+                and prior["target_user_id"] == target_user_id
+                and prior["email"] == old_email
+                and self._store.get_grant(old_email) is None
+            )
+        action = GrantAction(
+            operation_id=operation_id,
+            action="revoke",
+            target_user_id=target_user_id,
+            email=old_email,
+            tier="FREE",
+            reason="verified email change: retire old grant",
+            operator_user_id=operator_user_id,
+            preview_sha256=hashlib.sha256(
+                f"email-change-revoke:{change_id}:{old_email}".encode()
+            ).hexdigest(),
+        )
+        try:
+            authority.apply(action)
+        except GrantConflict:
+            return False
+        return self._store.get_grant(old_email) is None
 
     def handle_webhook(
         self,

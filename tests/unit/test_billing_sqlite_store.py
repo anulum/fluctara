@@ -221,7 +221,11 @@ def test_a_version_one_database_gains_ordered_state_and_grant_retirements(tmp_pa
         ).fetchone() == (BILLING_SCHEMA_VERSION,)
         assert db.execute("SELECT COUNT(*) FROM stripe_subscription_state").fetchone() == (0,)
         assert db.execute("SELECT COUNT(*) FROM grant_retirements").fetchone() == (0,)
-    assert BILLING_SCHEMA_VERSION == 3
+    assert BILLING_SCHEMA_VERSION == 4
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM grant_bindings").fetchone() == (0,)
+        assert db.execute("SELECT COUNT(*) FROM grant_revocations").fetchone() == (0,)
+        assert db.execute("SELECT COUNT(*) FROM grant_actions").fetchone() == (0,)
 
 
 def test_a_failed_state_write_rolls_back(tmp_path: Path) -> None:

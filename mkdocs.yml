@@ -192,6 +192,7 @@ nav:
     - "Direct-download Public Storefront": operations/public-storefront.md
     - "Evidence-store migration": operations/evidence-store-migration.md
     - "Operational observability and reconciliation": operations/observability-reconciliation.md
+    - "Product-grant operator recovery": operations/product-grants.md
     - "Public reliability and correction ledger": operations/public-reliability-ledger.md
     - "Disaster recovery and provider exit": operations/disaster-recovery.md
     - "Audio render capacity and result storage": operations/audio-render-capacity.md

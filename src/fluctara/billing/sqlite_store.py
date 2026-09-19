@@ -20,8 +20,8 @@ from typing import Any
 
 from fluctara.billing.stripe_lifecycle import StripeSubscriptionState
 
-#: 2 adds provider-ordered Stripe subscription state (additive; version 1 files upgrade in place).
-BILLING_SCHEMA_VERSION = 3
+#: 4 adds account-bound grant actions (additive; older files upgrade in place).
+BILLING_SCHEMA_VERSION = 4
 
 
 class SQLiteBillingStore:
@@ -307,6 +307,10 @@ class SQLiteBillingStore:
                 str(row["old_email"])
                 for row in self._conn.execute("SELECT old_email FROM grant_retirements")
             }
+            retired.update(
+                str(row["email"])
+                for row in self._conn.execute("SELECT email FROM grant_revocations")
+            )
             self._conn.executemany(
                 """
                 INSERT INTO grants (email, tier, reason, expires_at, created_at)
@@ -359,6 +363,14 @@ class SQLiteBillingStore:
                     "VALUES (?, ?, ?, ?, ?)",
                     (new_email, old["tier"], old["reason"], old["expires_at"], old["created_at"]),
                 )
+                binding = self._conn.execute(
+                    "SELECT user_id, created_at FROM grant_bindings WHERE email = ?", (old_email,)
+                ).fetchone()
+                if binding is not None:
+                    self._conn.execute(
+                        "INSERT INTO grant_bindings (email, user_id, created_at) VALUES (?, ?, ?)",
+                        (new_email, binding["user_id"], binding["created_at"]),
+                    )
                 self._conn.execute("DELETE FROM grants WHERE email = ?", (old_email,))
                 self._conn.execute(
                     "INSERT INTO grant_retirements (old_email, new_email, change_id, created_at) "
@@ -379,6 +391,15 @@ class SQLiteBillingStore:
     def get_grant(self, email: str) -> dict[str, Any] | None:
         """Read one persisted grant so revocations are visible to a running resolver."""
         return self._fetch_one("SELECT * FROM grants WHERE email = ?", (email,))
+
+    def get_bound_grant(self, email: str) -> dict[str, Any] | None:
+        """Read one grant and its optional account binding in one SQLite snapshot."""
+        return self._fetch_one(
+            "SELECT grants.*, grant_bindings.user_id AS bound_user_id "
+            "FROM grants LEFT JOIN grant_bindings ON grant_bindings.email = grants.email "
+            "WHERE grants.email = ?",
+            (email,),
+        )
 
     def record_webhook_event(
         self,
@@ -483,6 +504,32 @@ class SQLiteBillingStore:
                     old_email TEXT PRIMARY KEY,
                     new_email TEXT NOT NULL,
                     change_id TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS grant_bindings (
+                    email TEXT PRIMARY KEY REFERENCES grants(email) ON DELETE CASCADE
+                        ON UPDATE CASCADE,
+                    user_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS grant_revocations (
+                    email TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    operation_id TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS grant_actions (
+                    operation_id TEXT PRIMARY KEY,
+                    action TEXT NOT NULL CHECK (action IN ('apply', 'revoke')),
+                    target_user_id TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    tier TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    operator_user_id TEXT NOT NULL,
+                    preview_sha256 TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
 

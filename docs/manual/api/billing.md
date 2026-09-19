@@ -12,6 +12,20 @@ It operates in three modes:
 
 In Polar mode, a successful customer-state read with no recognised active subscription (including an absent customer) does not reactivate a retained local subscription. Only an independent valid access grant may provide rights in that case. Local billing records remain historical evidence and are not deleted. Provider failures remain unavailable rather than being interpreted as Free; effective policy can still honour an independent valid grant.
 
+## Operator product grants
+
+The separate `/api/v1/operations/grants` authority manages lifetime product access for an existing **verified** account. It never grants an operator role and does not remove the selected tier's normal limits. Every route requires a current operator session; cookie mutations require the usual CSRF header. The operator cannot change their own grant. The account is selected by its user ID, not a submitted email address.
+
+| Method | Path | Effect |
+|---|---|---|
+| POST | `/preview` | Validate one `apply` or `revoke` intent and return a state-bound `preview_sha256` without changing rights. |
+| POST | `/apply` | Apply that preview with a unique `operation_id` (16–128 URL-safe characters); an exact replay returns its receipt without repeating the mutation. |
+| GET | `/actions/{operation_id}` | Read the durable operation receipt and current account-bound grant status. |
+
+For `apply`, send `target_user_id`, `action: "apply"`, a `tier` of `PREMIUM`, `PRO` or `ENTERPRISE`, and a printable 3–200-character `reason`. The grant has no expiry. For `revoke`, use `action: "revoke"`, omit `tier`, and give a reason. Send the same fields plus the preview digest and operation ID to `/apply`. A stale preview or conflicting existing grant returns 409. The response identifies the account and SHA-256 of its canonical email, but never returns the address. `grant_active` is a current readback, not proof of the target's authenticated production session.
+
+Newly applied grants are bound to the exact user ID as well as the verified address; a later account change cannot transfer them by matching the old address. A grant source in `FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS` or `FLUCTARA_BILLING_GRANTED_ACCESS` must be removed before revocation. The revocation tombstone prevents an accidentally restored old configuration from re-seeding access after restart. A deliberate later operator apply can re-grant the same account. A confirmed verified email change still suspends product access and follows the separate independent transfer approval described in [authentication](authentication.md); this API cannot bypass that hold. See the [operator recovery runbook](../operations/product-grants.md) before touching a real account.
+
 ## Tiers and pricing
 
 The supported tier identifiers are FREE, PREMIUM, PRO and ENTERPRISE. Effective access comes from current subscription/grant policy and the availability gate for each feature; a tier name alone is not evidence of clinical qualification, regulatory compliance or an integration being available. Use the checkout response and the provider checkout to verify the amount, currency and interval before payment. This API reference does not define a separate price catalogue.

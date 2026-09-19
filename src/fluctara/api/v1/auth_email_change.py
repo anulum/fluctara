@@ -155,7 +155,13 @@ def confirm_email_change_route(
 def _approver_and_transition(request: Request, target_user_id: str) -> tuple[str, str]:
     """Resolve a distinct active operator and the target's committed change id."""
     approver = _authenticated_user_id(request)
-    if approver == target_user_id or not is_operator(approver):
+    approver_user = get_user_store().get_user(approver)
+    if (
+        approver == target_user_id
+        or not is_operator(approver)
+        or approver_user is None
+        or not approver_user.email_verified_at
+    ):
         raise HTTPException(403, "Independent operator approval required") from None
     transition = get_user_store().pending_email_change(target_user_id)
     if transition is None:
@@ -201,3 +207,34 @@ def approve_product_grant(body: EmailChangeApproval, request: Request) -> dict[s
         raise HTTPException(409, "Product-grant approval could not be applied") from None
     _audit_event(request, "email_change_grant_approved", "success", user_id=body.target_user_id)
     return {"grant_approved": True, "grant_transferred": transferred}
+
+
+@router.post("/approve-grant-revoke")
+def approve_product_grant_revocation(
+    body: EmailChangeApproval, request: Request
+) -> dict[str, bool]:
+    """Retire an old-address grant and release its hold without transferring it."""
+    approver, change_id = _approver_and_transition(request, body.target_user_id)
+    users = get_user_store()
+    transition = users.pending_email_change(body.target_user_id)
+    if transition is None or transition.id != change_id:
+        raise HTTPException(409, "Identity transition changed") from None
+    if not _get_engine().revoke_access_grant_transition(
+        transition.old_email,
+        transition.new_email,
+        transition.id,
+        body.target_user_id,
+        approver,
+    ):
+        raise HTTPException(
+            409, "Old grant source or new-address grant requires resolution"
+        ) from None
+    if not users.approve_email_change_authority(
+        user_id=body.target_user_id,
+        approver_user_id=approver,
+        change_id=change_id,
+        authority="grant",
+    ):
+        raise HTTPException(409, "Product-grant revocation approval could not be applied") from None
+    _audit_event(request, "email_change_grant_revoked", "success", user_id=body.target_user_id)
+    return {"grant_approved": True, "grant_revoked": True}
