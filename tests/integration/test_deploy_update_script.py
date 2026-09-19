@@ -89,6 +89,7 @@ class DeployHarness:
     def _seed_origin(self) -> None:
         _git(self.tmp, "init", "--quiet", "--initial-branch=main", str(self.origin))
         files = {
+            ".gitignore": "app/\n.venv/\n",
             "pyproject.toml": "[project]\nname = 'fluctara'\n",
             "alembic.ini": "[alembic]\n",
             "README.md": "base\n",
@@ -149,6 +150,7 @@ class DeployHarness:
                 "FLUCTARA_BACKUP_BASE": str(self.tmp / "backups"),
                 "FLUCTARA_STAGING_BASE": str(self.tmp / "staging"),
                 "FLUCTARA_HEALTH_TIMEOUT": "4",
+                "FLUCTARA_RELEASE_SHA": self.origin_head(),
             }
         )
         env.update(extra_env or {})
@@ -193,6 +195,43 @@ def test_split_layout_docs_change_skips_rust_and_migrations(tmp_path: Path) -> N
     assert "systemctl restart fluctara" in calls
     assert "Rust source unchanged" in result.stdout
     assert "Migrations unchanged" in result.stdout
+
+
+def test_missing_release_sha_refuses_before_backup(tmp_path: Path) -> None:
+    harness = DeployHarness(tmp_path, split=True)
+    result = harness.run({"FLUCTARA_RELEASE_SHA": ""})
+    assert result.returncode != 0
+    assert "FLUCTARA_RELEASE_SHA must be" in result.stderr
+    assert harness.calls == ""
+
+
+def test_wrong_remote_tip_refuses_before_backup(tmp_path: Path) -> None:
+    harness = DeployHarness(tmp_path, split=True)
+    selected = harness.origin_head()
+    harness.commit_upstream("README.md", "later unreviewed tip\n")
+    result = harness.run({"FLUCTARA_RELEASE_SHA": selected})
+    assert result.returncode != 0
+    assert "origin/main tip differs" in result.stderr
+    assert harness.head() == selected
+    assert harness.calls == ""
+
+
+def test_dirty_checkout_refuses_before_backup(tmp_path: Path) -> None:
+    harness = DeployHarness(tmp_path, split=True)
+    (harness.checkout / "README.md").write_text("local overlay\n")
+    result = harness.run()
+    assert result.returncode != 0
+    assert "checkout must be clean" in result.stderr
+    assert harness.calls == ""
+
+
+def test_untracked_source_refuses_before_backup(tmp_path: Path) -> None:
+    harness = DeployHarness(tmp_path, split=True)
+    (harness.checkout / "untracked.py").write_text("print('overlay')\n")
+    result = harness.run()
+    assert result.returncode != 0
+    assert "checkout must be clean" in result.stderr
+    assert harness.calls == ""
 
 
 def test_split_layout_rust_and_migration_change_runs_full_path(tmp_path: Path) -> None:

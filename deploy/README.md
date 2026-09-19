@@ -73,7 +73,7 @@ npm run build
 
 ```bash
 ssh root@<server-ip>
-bash /opt/fluctara/deploy/update.sh   # always the copy inside the git checkout
+FLUCTARA_RELEASE_SHA=<full-green-CI-backend-sha> bash /opt/fluctara/deploy/update.sh
 ```
 
 The script is layout-robust: `FLUCTARA_APP_DIR` (default `/opt/fluctara/app`)
@@ -81,10 +81,15 @@ holds the venv and runtime databases, while the git checkout is derived from it
 at runtime — it may be the same directory (as `setup.sh` provisions) or an
 ancestor (the current prod box keeps the checkout at `/opt/fluctara` with the
 venv in `/opt/fluctara/app`). Run the copy inside the git checkout; a stale
-copy under a non-checkout directory will not receive fixes.
+copy under a non-checkout directory will not receive fixes. Set the full
+40-character lowercase commit SHA whose exact hosted CI run is green; the
+script does not verify CI itself. It requires a clean `main` checkout, fetches
+`origin/main`, refuses a different tip or non-fast-forward, and deploys only
+the selected object. Ignore runtime-only files in the local checkout's
+`.git/info/exclude` if needed; do not hide unreviewed source changes.
 
 The update creates a pre-deploy SQLite backup under
-`/var/backups/fluctara/predeploy/`, pulls (fast-forward only) and reinstalls
+`/var/backups/fluctara/predeploy/`, fast-forwards to the selected SHA and reinstalls
 the app into the venv, rebuilds the Rust extension only when `fluctara-rs/`
 changed, rehearses Alembic migration against restored staging copies under
 `/var/backups/fluctara/staging/` and runs the live migration only when the
