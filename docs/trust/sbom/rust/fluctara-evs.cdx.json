@@ -2,9 +2,9 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.3",
   "version": 1,
-  "serialNumber": "urn:uuid:364ddece-1dba-49a1-92cc-7a0c1142ee35",
+  "serialNumber": "urn:uuid:5b1a5060-472a-448a-8cf5-617ea9ec83f0",
   "metadata": {
-    "timestamp": "2026-07-12T21:07:53.773733144Z",
+    "timestamp": "2026-09-19T22:49:33.429019511Z",
     "tools": [
       {
         "vendor": "CycloneDX",
@@ -59,16 +59,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.0",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.1",
       "author": "Josh Stone <cuviper@gmail.com>",
       "name": "autocfg",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "description": "Automatic cfg for Rust compiler features",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
+          "content": "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
         }
       ],
       "licenses": [
@@ -76,7 +76,7 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/autocfg@1.5.0",
+      "purl": "pkg:cargo/autocfg@1.5.1",
       "externalReferences": [
         {
           "type": "documentation",
@@ -200,7 +200,7 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.0"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.1"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16"
@@ -214,7 +214,7 @@
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#num-traits@0.2.19",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.0",
+        "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.1",
         "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16"
       ]
     }

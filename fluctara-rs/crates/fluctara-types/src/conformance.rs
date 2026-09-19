@@ -314,7 +314,7 @@ fn sort_json(value: Value) -> Value {
 }
 
 fn digest(value: &str) -> String {
-    format!("sha256:{:x}", Sha256::digest(value.as_bytes()))
+    format!("sha256:{}", hex::encode(Sha256::digest(value.as_bytes())))
 }
 
 fn validate_id(value: &str, field: &str) -> Result<(), ConformanceError> {

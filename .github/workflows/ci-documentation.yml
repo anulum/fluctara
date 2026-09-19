@@ -23,10 +23,10 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.12.14"
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
         with:
-          toolchain: stable
+          toolchain: 1.98.1
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - name: Enforce measured native documentation ceilings
         run: python tools/documentation_audit.py
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.12.14"
       - run: pip install --require-hashes -r requirements-ci-docs-py3.12.txt
       - name: Refuse a manual that could publish the internal lane
         # docs/ also holds docs/internal/, which is never tracked and never
@@ -85,7 +85,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.12.14"
       # Autodoc imports the package, so the runtime and documentation tiers are pinned
       # together; the native extension is optional at import and is not built here.
       - run: pip install --require-hashes -r requirements-ci-sphinx-py3.12.txt

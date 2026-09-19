@@ -32,7 +32,7 @@ fn audio_sha256(channels: &[Vec<f32>]) -> String {
             hasher.update(channel[frame].to_le_bytes());
         }
     }
-    format!("{:x}", hasher.finalize())
+    hex::encode(hasher.finalize())
 }
 
 fn configuration_sha256(config: &QualityConfig) -> String {
@@ -70,7 +70,7 @@ fn configuration_sha256(config: &QualityConfig) -> String {
         }
         None => hasher.update([0]),
     }
-    format!("{:x}", hasher.finalize())
+    hex::encode(hasher.finalize())
 }
 
 fn violation(metric: &str, observed: impl ToString, limit: impl ToString) -> QualityViolation {

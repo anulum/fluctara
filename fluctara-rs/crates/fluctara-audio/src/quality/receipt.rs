@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use super::contracts::{QUALITY_ALGORITHM, QUALITY_REPORT_SCHEMA, QualityReport};
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 pub(super) fn quality_report_payload(report: &QualityReport) -> Result<Vec<u8>, String> {

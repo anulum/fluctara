@@ -17,7 +17,7 @@ as the CI SBOMs' source of truth.
 
 ```bash
 # Install the pinned generators inside this project's virtual environment:
-.venv/bin/python -m pip install "uv==0.12.6" "cyclonedx-bom==7.3.1"
+.venv/bin/python -m pip install "uv==0.12.17" "cyclonedx-bom==7.4.0"
 
 # Generate both Python artefacts, then validate their full parity:
 .venv/bin/python tools/runtime_sbom.py generate

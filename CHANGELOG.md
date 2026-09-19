@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Dependency and CI toolchain refresh (2026-09-20)
+
+- Regenerated the hash-locked Python CI environments for supported Python 3.11–3.13,
+  browser, documentation, Sphinx and typing lanes from the current compatible
+  dependency graph. Kept the governed generated-file headers and aligned the
+  installed development environment with the Python 3.12 CI lock.
+- Updated the compatible Rust workspace lock, pinned the CI Rust toolchain to
+  1.98.1 and its Cargo audit installer to 0.22.2; pinned the CI Python patch
+  releases for all supported interpreters; and aligned the Ruff pre-commit
+  hook with the Python lock. The SHA-2 0.11 change uses explicit lowercase
+  hex encoding to retain existing digest contracts.
+- Regenerated the committed Python runtime and per-crate Rust SBOMs from the
+  refreshed locks, with the runtime SBOM generator updated to the current
+  local uv and CycloneDX tool versions. No production deployment is changed
+  by this maintenance.
+
 ### Security — Eight more health stores seal their rows at rest (2026-09-16)
 
 - At-rest sealing is opt-in per store, so a store is unsealed until somebody remembers — and an audit

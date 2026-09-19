@@ -2,9 +2,9 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.3",
   "version": 1,
-  "serialNumber": "urn:uuid:df842cee-1802-497d-b94f-b3062c830f95",
+  "serialNumber": "urn:uuid:1d41fa99-cce3-407e-bc97-9a71eb1d6d4c",
   "metadata": {
-    "timestamp": "2026-07-12T21:07:53.750482068Z",
+    "timestamp": "2026-09-19T22:49:33.421949883Z",
     "tools": [
       {
         "vendor": "CycloneDX",
@@ -45,16 +45,16 @@
   "components": [
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.0",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.1",
       "author": "Josh Stone <cuviper@gmail.com>",
       "name": "autocfg",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "description": "Automatic cfg for Rust compiler features",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
+          "content": "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
         }
       ],
       "licenses": [
@@ -62,7 +62,7 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/autocfg@1.5.0",
+      "purl": "pkg:cargo/autocfg@1.5.1",
       "externalReferences": [
         {
           "type": "documentation",
@@ -180,7 +180,7 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.0"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.1"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16"
@@ -194,7 +194,7 @@
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#num-traits@0.2.19",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.0",
+        "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.1",
         "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16"
       ]
     }

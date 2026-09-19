@@ -127,7 +127,7 @@ fn pcm_digest(left: &[f32], right: &[f32]) -> String {
         hasher.update(left_sample.to_le_bytes());
         hasher.update(right_sample.to_le_bytes());
     }
-    format!("{:x}", hasher.finalize())
+    hex::encode(hasher.finalize())
 }
 
 /// Render phase-continuous, linearly interpolated stereo sinusoids.

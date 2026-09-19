@@ -1002,7 +1002,7 @@ fn digest_without_keys<T: Serialize>(
     let canonical = canonical_value(value);
     let bytes =
         serde_json::to_vec(&canonical).map_err(|_| ProgrammePassportError::Serialization)?;
-    Ok(format!("{:x}", Sha256::digest(bytes)))
+    Ok(hex::encode(Sha256::digest(bytes)))
 }
 
 fn canonical_value(value: Value) -> Value {

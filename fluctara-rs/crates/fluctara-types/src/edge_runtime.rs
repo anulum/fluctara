@@ -260,7 +260,7 @@ fn digest_without<T: Serialize>(
     object.remove(omitted);
     let bytes =
         serde_json::to_vec(&payload).map_err(|_| EdgeRuntimeContractError::Serialization)?;
-    Ok(format!("{:x}", Sha256::digest(bytes)))
+    Ok(hex::encode(Sha256::digest(bytes)))
 }
 
 fn require_schema(actual: &str, expected: &str) -> Result<(), EdgeRuntimeContractError> {

@@ -84,7 +84,7 @@ dev = [
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
     "pytest-timeout>=2.3",  # per-test --timeout=30 in CI and tools/preflight.py
-    "ruff>=0.16.0",
+    "ruff>=0.16.8",
     "mypy==2.3.1",  # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "boto3-stubs[s3]>=1.43.0,<2",  # typed private object-delivery boundary
     "bandit==1.9.4",  # fleet-standard pin; security static-analysis (P3 baseline)
@@ -119,7 +119,7 @@ postgres = [
     "psycopg[binary]>=3.3.4",
 ]
 rust = [
-    "maturin==1.14.1",  # fleet-standard pin; keep in lockstep with the ci.yml python-with-rust job
+    "maturin==1.15.0",  # keep the Rust FFI builder in lockstep with the CI Python locks
 ]
 hdf5 = [
     "h5py>=3.16.0",

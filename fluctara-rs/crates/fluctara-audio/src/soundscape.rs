@@ -1263,7 +1263,7 @@ pub(crate) fn samples_sha256(samples: &[f32]) -> String {
     for sample in samples {
         hasher.update(sample.to_bits().to_le_bytes());
     }
-    format!("{:x}", hasher.finalize())
+    hex::encode(hasher.finalize())
 }
 
 fn channels_sha256(channels: &[Vec<f32>]) -> String {
@@ -1275,7 +1275,7 @@ fn channels_sha256(channels: &[Vec<f32>]) -> String {
             hasher.update(sample.to_bits().to_le_bytes());
         }
     }
-    format!("{:x}", hasher.finalize())
+    hex::encode(hasher.finalize())
 }
 
 pub(crate) fn canonical_sha256<T: Serialize>(value: &T) -> Result<String, String> {
@@ -1286,7 +1286,7 @@ pub(crate) fn canonical_sha256<T: Serialize>(value: &T) -> Result<String, String
         .map_err(|error| format!("canonical_serialization_failed:{error}"))?;
     let mut hasher = Sha256::new();
     hasher.update(bytes);
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hex::encode(hasher.finalize()))
 }
 
 fn canonicalize(value: &mut serde_json::Value) {

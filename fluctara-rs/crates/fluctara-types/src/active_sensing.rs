@@ -542,7 +542,10 @@ pub fn active_sensing_digest<T: Serialize>(
     value: &T,
 ) -> Result<String, ActiveSensingContractError> {
     let canonical = canonical_active_sensing_json(value)?;
-    Ok(format!("sha256:{:x}", Sha256::digest(canonical.as_bytes())))
+    Ok(format!(
+        "sha256:{}",
+        hex::encode(Sha256::digest(canonical.as_bytes()))
+    ))
 }
 
 fn validate_binding(binding: &ActiveSensingBinding) -> Result<(), ActiveSensingContractError> {

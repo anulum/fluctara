@@ -553,7 +553,7 @@ fn canonical_digest<T: Serialize>(value: &T) -> Result<String, ProtocolPackageEr
         serde_json::to_value(value).map_err(|_| ProtocolPackageError::Serialization)?;
     let bytes =
         serde_json::to_vec(&canonical_value).map_err(|_| ProtocolPackageError::Serialization)?;
-    Ok(format!("{:x}", Sha256::digest(bytes)))
+    Ok(hex::encode(Sha256::digest(bytes)))
 }
 
 fn invalid<T>(message: &str) -> Result<T, ProtocolPackageError> {

@@ -9,6 +9,7 @@ description = "Shared types, errors, and configuration for Fluctara"
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+hex = { workspace = true }
 thiserror = { workspace = true }
 log = "0.4"
 

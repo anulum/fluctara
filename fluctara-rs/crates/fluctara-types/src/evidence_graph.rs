@@ -313,7 +313,10 @@ pub fn canonical_evidence_graph_json(
 /// Return the canonical revision SHA-256 identifier.
 pub fn evidence_graph_digest(graph: &EvidenceGraphRevision) -> Result<String, EvidenceGraphError> {
     let canonical = canonical_evidence_graph_json(graph)?;
-    Ok(format!("sha256:{:x}", Sha256::digest(canonical.as_bytes())))
+    Ok(format!(
+        "sha256:{}",
+        hex::encode(Sha256::digest(canonical.as_bytes()))
+    ))
 }
 
 fn sort_json(value: Value) -> Value {

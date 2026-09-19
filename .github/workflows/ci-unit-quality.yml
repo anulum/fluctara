@@ -21,7 +21,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13"]
+        include:
+          - python-version: "3.11.16"
+            lock-python: "3.11"
+          - python-version: "3.13.15"
+            lock-python: "3.13"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -38,7 +42,7 @@ jobs:
       #   uv pip compile pyproject.toml --extra dev --extra all --extra rust \
       #     --generate-hashes --prerelease=if-necessary --python-version 3.1X \
       #     -o requirements-ci-py3.1X.txt
-      - run: pip install --require-hashes -r requirements-ci-py${{ matrix.python-version }}.txt
+      - run: pip install --require-hashes -r requirements-ci-py${{ matrix.lock-python }}.txt
       - run: pip install -e . --no-deps
       - run: pytest tests/ --tb=short -q --timeout=30
         # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
@@ -49,7 +53,7 @@ jobs:
         # lockfiles) and runs for real in the dedicated browser-smoke job.
         timeout-minutes: 90
       - name: Enforce exact public catalogue publication coverage
-        if: ${{ matrix.python-version == '3.11' }}
+        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-public-catalogue-coverage/.coverage
         run: |
@@ -63,7 +67,7 @@ jobs:
             --include='tools/public_catalogue_site.py,tools/public_offer_skus.py,tools/public_purchase_controls.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact figure safety-envelope coverage
-        if: ${{ matrix.python-version == '3.11' }}
+        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-figure-sweep-coverage/.coverage
         run: |
@@ -75,7 +79,7 @@ jobs:
             --include='tools/sweep_figures.py,src/fluctara/cymatics/parameter_space.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact paid audiovisual pipeline coverage
-        if: ${{ matrix.python-version == '3.11' }}
+        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-offer-videos-coverage/.coverage
         run: |
@@ -95,7 +99,7 @@ jobs:
             --include='src/fluctara/audiovisual/programme_video_*.py,tools/offer_video_catalogue.py,tools/build_offer_videos.py,tools/verify_offer_video_release.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact paid-asset projection and custody coverage
-        if: ${{ matrix.python-version == '3.11' }}
+        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-paid-assets-coverage/.coverage
         run: |
@@ -110,7 +114,7 @@ jobs:
             --include='tools/export_offer_skus.py,tools/stage_release_custody.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact portable recovery coverage
-        if: ${{ matrix.python-version == '3.11' }}
+        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-recovery-coverage/.coverage
         run: |
@@ -134,7 +138,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.12.14"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install -e . --no-deps
       - name: Enforce exact production storefront activation coverage
@@ -178,7 +182,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.12.14"
       - name: Install the media contract tools
         run: |
           sudo apt-get update
@@ -214,6 +218,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
         with:
-          toolchain: stable
+          toolchain: 1.98.1
           components: clippy, rustfmt
       - run: cargo test --all
