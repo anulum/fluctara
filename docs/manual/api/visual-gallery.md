@@ -1,0 +1,7 @@
+# Visual capability gallery
+
+`GET /api/v1/visual/catalogue` returns the server-owned `fluctara.visual-gallery.v1` discovery contract. Its `figures`, `schemes` and `modulations` lists project the production visual vocabulary; `implementation_version` identifies the running backend. A figure's `render_path` describes where its implementation exists, while `sale_state` separately controls whether it may be delivered. Only `deliverable` has `export_allowed: true`. This read-only response never starts a stimulus, performs checkout, or grants file rights.
+
+`proposed_figures` lists requested views that have no verified gallery renderer. They have an `unavailable_reason` but no preview, playback or export endpoint. `GET /api/v1/visual/previews/{figure_id}.svg` serves only known figures as deterministic, motionless SVGs; unknown and proposed IDs return 404. Signal samples use declared example tones, field samples use one instant of the production field renderer, and entrainment gets a non-flashing static alternative. A still image is not a calibration, measurement or display qualification.
+
+The browser gallery is `/visuals`. It refuses an unknown wire schema or sale-state/export mismatch, and offers no playback, export or checkout controls. A rollback to the previous gallery does not change the server's sale gates. Billing remains separate: Polar is the primary live payment provider; Stripe is a secondary fallback, and neither changes visual qualification or consent rules.

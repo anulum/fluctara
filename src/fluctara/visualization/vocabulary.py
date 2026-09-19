@@ -75,6 +75,14 @@ class SaleState(StrEnum):
     CONTRACT_CONFLICT = "contract_conflict"
 
 
+class FigureCategory(StrEnum):
+    """Whether a figure depicts a signal, an artistic field or a visual stimulus."""
+
+    SIGNAL = "signal"
+    ARTISTIC = "artistic"
+    STIMULUS = "stimulus"
+
+
 @dataclass(frozen=True)
 class Figure:
     """A shape the player can draw, and what stands behind it."""
@@ -83,10 +91,21 @@ class Figure:
     title: str
     render_path: RenderPath
     sale_state: SaleState
+    category: FigureCategory
     #: The implementation that produces it. Several figures share one — closing
     #: a gap is per implementation, not per name.
     implementation: str
     note: str
+
+
+@dataclass(frozen=True)
+class ProposedFigure:
+    """A requested view with no verified gallery renderer or preview."""
+
+    name: str
+    title: str
+    category: FigureCategory
+    unavailable_reason: str
 
 
 @dataclass(frozen=True)
@@ -128,6 +147,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Lissajous",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.SIGNAL,
         implementation="lissajous",
         note=(
             "Left channel on X, right on Y. For a binaural pair the figure "
@@ -140,6 +160,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Oscilloscope",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.SIGNAL,
         implementation="oscilloscope",
         note="Both channels as separate traces against time.",
     ),
@@ -148,6 +169,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Spectrum",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.SIGNAL,
         implementation="spectrum",
         note="Magnitude against frequency, taken from the audio itself.",
     ),
@@ -156,6 +178,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Chladni",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.CONSENT_GATED,
+        category=FigureCategory.ARTISTIC,
         implementation="chladni",
         note=(
             "The plate's nodal lines for a mode pair. Advancing the phase "
@@ -173,6 +196,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Faraday",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.ARTISTIC,
         implementation="faraday",
         note="A driven fluid surface, as a Bessel profile with angular order three.",
     ),
@@ -181,6 +205,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Membrane",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.ARTISTIC,
         implementation="membrane",
         note=(
             "The drumhead eigenmode J_m(k r) cos(m theta), k the n-th zero of "
@@ -192,6 +217,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Concentric",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.CONSENT_GATED,
+        category=FigureCategory.ARTISTIC,
         implementation="membrane",
         note=(
             "The same membrane at angular order zero, where it answers with "
@@ -208,6 +234,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Spiral R",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.ARTISTIC,
         implementation="spiral",
         note="A wound phase field, right-handed.",
     ),
@@ -216,6 +243,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Spiral L",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.ARTISTIC,
         implementation="spiral",
         note="The same field with the handedness flipped. It costs nothing beyond spiral-right.",
     ),
@@ -224,6 +252,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Double spiral",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.DELIVERABLE,
+        category=FigureCategory.ARTISTIC,
         implementation="double-spiral",
         note=(
             "Two spirals of different angular order turning against each other. "
@@ -236,6 +265,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Tunnel",
         render_path=RenderPath.SERVER,
         sale_state=SaleState.CONSENT_GATED,
+        category=FigureCategory.ARTISTIC,
         implementation="tunnel",
         note=(
             "A logarithmic radial phase, so the rings compress toward the centre "
@@ -252,6 +282,7 @@ FIGURES: tuple[Figure, ...] = (
         title="Entrainment",
         render_path=RenderPath.BROWSER,
         sale_state=SaleState.CONTRACT_CONFLICT,
+        category=FigureCategory.STIMULUS,
         implementation="entrainment",
         note=(
             "Not a figure: a full field of colour flashed at a rate. "
@@ -266,6 +297,40 @@ FIGURES: tuple[Figure, ...] = (
             "plays on the site and is not sold, and the envelope stays closed "
             "at the type level rather than behind a flag someone could set."
         ),
+    ),
+)
+
+
+PROPOSED_FIGURES: tuple[ProposedFigure, ...] = (
+    ProposedFigure(
+        "spectrogram",
+        "Spectrogram",
+        FigureCategory.SIGNAL,
+        "No verified time-frequency renderer is connected to this gallery.",
+    ),
+    ProposedFigure(
+        "stereo-phase",
+        "Stereo phase",
+        FigureCategory.SIGNAL,
+        "Lissajous exists, but a measured stereo-phase view is not verified.",
+    ),
+    ProposedFigure(
+        "mandala",
+        "Mandala",
+        FigureCategory.ARTISTIC,
+        "No verified mandala renderer is connected to this gallery.",
+    ),
+    ProposedFigure(
+        "fractal",
+        "Fractal",
+        FigureCategory.ARTISTIC,
+        "No verified fractal renderer is connected to this gallery.",
+    ),
+    ProposedFigure(
+        "particles",
+        "Particles",
+        FigureCategory.ARTISTIC,
+        "No verified particle renderer is connected to this gallery.",
     ),
 )
 

@@ -165,6 +165,7 @@ nav:
     - "Accountable Claim Lifecycle": api/claim-lifecycle.md
     - "Mail Preferences": api/mail.md
     - "Billing & Subscriptions": api/billing.md
+    - "Visual Capability Gallery": api/visual-gallery.md
     - "Membership Access and Navigation": api/membership-access.md
     - "Space Weather & HRV Correlation": api/spaceweather.md
     - "COSMIC Ephemeris": api/cosmic-ephemeris.md
