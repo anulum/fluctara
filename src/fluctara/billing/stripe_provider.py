@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Stripe Provider Transport
-"""Stripe transport retained for legacy subscriptions and future fallback qualification.
+"""Stripe transport reserved for future fallback qualification.
 
 Owns the secret key and the calls the engine needs: open a checkout whose
 session and subscription both carry the account and the local checkout id, and

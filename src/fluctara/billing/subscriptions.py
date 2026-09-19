@@ -7,12 +7,12 @@
 # Fluctara — Subscription Billing
 """Subscription billing: subscription management, checkout sessions, invoices.
 
-Selects one configured provider for existing subscription lifecycle operations:
+Selects one configured provider for subscription lifecycle operations:
 - Demo mode (default): generates test checkout URLs
 - Polar mode: creates real Polar checkout sessions and reconciles entitlement
   from Polar Customer State by external customer ID
-- Stripe mode: legacy lifecycle when only Stripe is configured; new checkouts
-  remain disabled until the secondary provider is qualified
+- Stripe mode: preparatory secondary lifecycle when only Stripe is configured;
+  new checkouts are refused until the fallback is qualified
 """
 
 from __future__ import annotations
@@ -420,7 +420,7 @@ class SubscriptionBilling:
         """Cancel the account's subscription at the active provider.
 
         Polar revokes at once. Stripe schedules the end at the period end before the local
-        row is marked, so a refused provider call leaves both unchanged. Demo and legacy
+        row is marked, so a refused provider call leaves both unchanged. Demo and
         rows without a Stripe id are scheduled locally.
         """
         if self.provider == "polar":

@@ -659,7 +659,7 @@ def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatc
 
 
 class TestBillingStripeCheckoutPolicy:
-    """Retain legacy Stripe configuration without admitting new checkouts."""
+    """Reserve Stripe configuration without admitting new checkouts."""
 
     def test_live_mode_checkout_refuses_unqualified_stripe(self) -> None:
         """A configured Stripe adapter cannot create a new checkout."""
