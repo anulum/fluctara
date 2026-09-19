@@ -80,6 +80,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/studio-projects
    api/biometrics
    api/wellness-tracker
+   api/audio-schedule
    api/clinical
    api/protocols
    api/entrainment

@@ -237,6 +237,8 @@ REGISTRATION_RECORDS: tuple[_R, ...] = (
     _R("fluctara.api.v1.mobile", "router", _A.DEVICES, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.therapy", "router", _A.WELLNESS, _D.IN_APP),
     _R("fluctara.api.v1.fnirs", "router", _A.DEVICES, _D.TRIAGE_PENDING),
+    _R("fluctara.api.v1.health_data", "router", _A.WELLNESS, _D.IN_APP),
+    _R("fluctara.api.v1.schedule", "router", _A.WELLNESS, _D.IN_APP),
     _R("fluctara.api.v1.rewards", "router", _A.WELLNESS, _D.IN_APP),
     _R("fluctara.api.v1.clinicalvalidation", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.wellnessai", "router", _A.WELLNESS, _D.TRIAGE_PENDING),

@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Personal audio schedule
+"""Generate a repeatable weekly plan from the account's explicit preferences.
+
+Observation signals only shorten optional slots; they never assert a medical state. No
+audio plays automatically and calendar reminders only work after the user imports the file.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.scheduling.schedule_rules import DEFAULT_RULES, RULES, applied_rules
+
+GOALS = frozenset({"focus", "wind_down"})
+
+
+class SchedulePreferences(BaseModel):
+    """Account-owned inputs. All times are local wall times in ``time_zone``."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    time_zone: str = Field(max_length=64)
+    wake_time: time
+    sleep_time: time
+    quiet_start: time
+    quiet_end: time
+    goals: list[str] = Field(default_factory=lambda: ["focus", "wind_down"], min_length=1)
+    meq_score: int | None = Field(default=None, ge=16, le=86)
+    reminder_minutes: int = Field(default=10, ge=0, le=60)
+    rules: dict[str, bool] = Field(default_factory=lambda: dict(DEFAULT_RULES))
+
+    @field_validator("time_zone")
+    @classmethod
+    def valid_zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("unknown IANA time zone") from exc
+        return value
+
+    @field_validator("wake_time", "sleep_time", "quiet_start", "quiet_end")
+    @classmethod
+    def minute_precision(cls, value: time) -> time:
+        if value.second or value.microsecond or value.tzinfo is not None:
+            raise ValueError("use local HH:MM time without seconds or offset")
+        return value
+
+    @field_validator("goals")
+    @classmethod
+    def valid_goals(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)) or not set(value) <= GOALS:
+            raise ValueError("goals must be unique and supported")
+        return value
+
+    @field_validator("rules")
+    @classmethod
+    def valid_rules(cls, value: dict[str, bool]) -> dict[str, bool]:
+        if set(value) != set(RULES):
+            raise ValueError("provide each named rule once")
+        return value
+
+
+class AudioScheduleStore(PersistentEngineMixin):
+    """One sealed preference record per owner, covered by generic export/erasure."""
+
+    _engine_name = "audio_schedule"
+    _seal_at_rest = True
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
+
+    def get(self, user_id: str) -> SchedulePreferences | None:
+        record = self._load_owned("preferences", user_id, user_id)
+        return SchedulePreferences.model_validate(record) if record else None
+
+    def save(self, user_id: str, preferences: SchedulePreferences) -> SchedulePreferences:
+        self._store("preferences", user_id, preferences.model_dump(mode="json"), user_id=user_id)
+        return preferences
+
+    def delete(self, user_id: str) -> bool:
+        return self._delete_owned("preferences", user_id, user_id)
+
+
+def _local(day: date, clock: time, zone: ZoneInfo) -> datetime | None:
+    candidate = datetime.combine(day, clock, tzinfo=zone)
+    # Skip a non-existent wall time at a DST jump; never silently move a reminder.
+    if candidate.astimezone(UTC).astimezone(zone).replace(tzinfo=None) != datetime.combine(
+        day, clock
+    ):
+        return None
+    return candidate
+
+
+def _exists(moment: datetime, zone: ZoneInfo) -> bool:
+    """Whether a shifted slot still names an actual local wall time."""
+    return moment.astimezone(UTC).astimezone(zone).replace(tzinfo=None) == moment.replace(
+        tzinfo=None
+    )
+
+
+def _overlaps_quiet(
+    start: datetime, end: datetime, prefs: SchedulePreferences, zone: ZoneInfo
+) -> bool:
+    for offset in (-1, 0, 1):
+        day = start.date() + timedelta(days=offset)
+        quiet_start = _local(day, prefs.quiet_start, zone)
+        quiet_end_day = day + timedelta(days=prefs.quiet_end <= prefs.quiet_start)
+        quiet_end = _local(quiet_end_day, prefs.quiet_end, zone)
+        if quiet_start and quiet_end and start < quiet_end and end > quiet_start:
+            return True
+    return False
+
+
+def _declining_hrv(records: list[dict[str, Any]]) -> bool | None:
+    values = [
+        float(r["value"])
+        for r in records
+        if r.get("type") == "hrv_rmssd" and r.get("value") is not None
+    ]
+    if len(values) < 6:
+        return None
+    recent, earlier = values[:3], values[3:6]
+    baseline = sum(earlier) / 3
+    return baseline > 0 and (sum(recent) / 3) < baseline * 0.85
+
+
+def build_week(
+    prefs: SchedulePreferences,
+    monday: date,
+    observations: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Return seven local days; callers pass only the owner's recent observations."""
+    zone = ZoneInfo(prefs.time_zone)
+    hrv_declining = _declining_hrv(observations)
+    steps = [
+        float(r["value"])
+        for r in observations
+        if r.get("type") == "steps" and r.get("value") is not None
+    ]
+    high_activity = max(steps[:7], default=0) >= 15_000 if steps else None
+    shorten = (prefs.rules["hrv_caution"] and hrv_declining is True) or (
+        prefs.rules["activity_caution"] and high_activity is True
+    )
+    slots: list[dict[str, Any]] = []
+    for index in range(7):
+        day = monday + timedelta(days=index)
+        wake = _local(day, prefs.wake_time, zone)
+        sleep_day = day + timedelta(days=prefs.sleep_time <= prefs.wake_time)
+        sleep = _local(sleep_day, prefs.sleep_time, zone)
+        if wake is None or sleep is None:
+            continue
+        for goal in prefs.goals:
+            if not prefs.rules[goal]:
+                continue
+            duration = (15 if shorten else 25) if goal == "focus" else (10 if shorten else 20)
+            if goal == "focus":
+                # MEQ shifts are an explicit planning preference, not an inferred peak.
+                offset = 1 if prefs.meq_score is not None and prefs.meq_score >= 59 else 2
+                if prefs.meq_score is not None and prefs.meq_score <= 41:
+                    offset = 4
+                start = wake + timedelta(hours=offset)
+                end = start + timedelta(minutes=duration)
+            else:
+                end = sleep - timedelta(minutes=30)
+                start = end - timedelta(minutes=duration)
+            if (
+                not _exists(start, zone)
+                or not _exists(end, zone)
+                or start < wake
+                or end > sleep
+                or (prefs.rules["quiet_hours"] and _overlaps_quiet(start, end, prefs, zone))
+            ):
+                continue
+            slots.append(
+                {
+                    "id": f"{day.isoformat()}:{goal}",
+                    "goal": goal,
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "remind_at": (start - timedelta(minutes=prefs.reminder_minutes)).isoformat(),
+                    "basis": "usual wake time + MEQ preference"
+                    if goal == "focus"
+                    else "usual sleep time",
+                    "shortened": bool(shorten),
+                }
+            )
+    slots.sort(key=lambda item: item["start"])
+    return {
+        "week_start": monday.isoformat(),
+        "time_zone": prefs.time_zone,
+        "slots": slots,
+        "rules": applied_rules(
+            prefs.rules, {"hrv_caution": hrv_declining, "activity_caution": high_activity}
+        ),
+        "signals": {"hrv_declining": hrv_declining, "high_activity": high_activity},
+        "disclaimer": (
+            "Personal planning only; readings do not establish cause, diagnosis or benefit."
+        ),
+        "reminder_delivery": (
+            "Export and import the calendar file to receive reminders from your calendar app."
+        ),
+        "evaluation_route": "/experiments",
+    }

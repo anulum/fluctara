@@ -808,6 +808,41 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/health-data/observations",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/health-data/observations/{}",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health-data/today",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health-data/trends/{}",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health-data/types",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/i18n/languages",
       "sources": [
@@ -1174,6 +1209,34 @@
     {
       "method": "GET",
       "path": "/api/v1/qualification/claims/{}",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/schedule/preferences",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/schedule/preferences",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/schedule/preferences",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/schedule/week",
       "sources": [
         "src/lib/api.ts"
       ]

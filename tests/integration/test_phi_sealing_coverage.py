@@ -25,6 +25,7 @@ from fluctara.db.persistent import PersistentEngineMixin
 #: Engines whose rows describe a person's body or mind. Sealing is not optional for them.
 HEALTH_ENGINES = frozenset(
     {
+        "audio_schedule",
         "clinicalcore_compat",
         "consumer_output_compatibility",
         "enterprise_suite",
