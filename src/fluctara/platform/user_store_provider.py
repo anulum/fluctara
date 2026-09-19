@@ -54,7 +54,9 @@ def get_refresh_store() -> RefreshTokenStore:
     """Return the process-wide refresh-token store (shares the auth database)."""
     global _refresh_store
     if _refresh_store is None:
-        _refresh_store = RefreshTokenStore(db_path=_resolve_db_path())
+        _refresh_store = RefreshTokenStore(
+            db_path=_resolve_db_path(), epoch_resolver=get_user_store().session_epoch
+        )
     return _refresh_store
 
 

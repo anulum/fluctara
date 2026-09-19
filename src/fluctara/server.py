@@ -70,6 +70,7 @@ _AUTH_RATE_LIMIT_PATHS = (
     "/api/v1/auth/register",
     "/api/v1/auth/password-reset",
     "/api/v1/auth/email/resend-verification",
+    "/api/v1/auth/email/change",
     "/api/v1/auth/passkeys/authentication",
     "/api/v1/auth/passkeys/registration",
 )
@@ -383,6 +384,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     )
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
+    from fluctara.middleware.ws_epoch import WebSocketEpochGuard
+
+    app.add_middleware(WebSocketEpochGuard)
 
     # Prometheus metrics: only imported and wired when enabled and the SDK is
     # present, so the default request path — and every test — is unchanged and

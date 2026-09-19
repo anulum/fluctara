@@ -18,7 +18,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
@@ -27,6 +27,9 @@ from fluctara.platform.passkey_records import (
     rotate_passkey_security_epoch,
 )
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+
+if TYPE_CHECKING:
+    from fluctara.platform.email_change_records import ConfirmedEmailChange, IssuedEmailChange
 
 _CREATE_USERS = """
 CREATE TABLE IF NOT EXISTS users (
@@ -78,6 +81,8 @@ _EMAIL_NORMALISATION_USER_VERSION = 1
 
 def _ensure_users_schema(conn: sqlite3.Connection) -> None:
     """Create or migrate the users table without locking out legacy users."""
+    from fluctara.platform.email_change_records import ensure_email_change_schema
+
     conn.execute(_CREATE_USERS)
     columns = {
         str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
@@ -93,6 +98,7 @@ def _ensure_users_schema(conn: sqlite3.Connection) -> None:
             """
         )
     _migrate_email_normalisation(conn)
+    ensure_email_change_schema(conn)
     conn.commit()
 
 
@@ -163,13 +169,18 @@ class UserStore:
         email_verified: bool = True,
     ) -> User:
         """Create a user, defaulting to verified for migration-safe compatibility."""
+        from fluctara.platform.email_change_records import email_is_reserved
+
         email = normalise_email(email)
         now = datetime.now(UTC).isoformat()
         uid = uuid.uuid4().hex[:16]
         pw_hash = hash_password(password)
         email_verified_at = now if email_verified else None
         conn = self._get_conn()
+        conn.execute("BEGIN IMMEDIATE")
         try:
+            if email_is_reserved(conn, email):
+                raise ValueError("Email is unavailable")
             conn.execute(
                 "INSERT INTO users ("
                 "id, email, display_name, password_hash, created_at, email_verified_at"
@@ -178,7 +189,11 @@ class UserStore:
             )
             conn.commit()
         except sqlite3.IntegrityError as exc:
+            conn.rollback()
             raise ValueError(f"Email already exists: {email}") from exc
+        except Exception:
+            conn.rollback()
+            raise
         row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
         return _row_to_user(cast(sqlite3.Row, row))
 
@@ -251,6 +266,95 @@ class UserStore:
             "SELECT email_verified_at FROM users WHERE id = ?", (user_id,)
         ).fetchone()
         return bool(row and row["email_verified_at"])
+
+    def session_epoch(self, user_id: str) -> int:
+        """Return the committed account epoch used to invalidate old sessions."""
+        row = (
+            self._get_conn()
+            .execute("SELECT security_epoch FROM users WHERE id = ?", (user_id,))
+            .fetchone()
+        )
+        if row is None:
+            return 0
+        value = row["security_epoch"]
+        if not isinstance(value, int) or value < 0:
+            raise RuntimeError("Account security epoch is invalid")
+        return value
+
+    def session_identity_snapshot(self, user_id: str) -> tuple[str, int] | None:
+        """Read the current email and epoch from one committed account row."""
+        row = (
+            self._get_conn()
+            .execute("SELECT email, security_epoch FROM users WHERE id = ?", (user_id,))
+            .fetchone()
+        )
+        if row is None:
+            return None
+        epoch = row["security_epoch"]
+        if not isinstance(epoch, int) or epoch < 0:
+            raise RuntimeError("Account security epoch is invalid")
+        return str(row["email"]), epoch
+
+    def has_operator_suspension(self, user_id: str) -> bool:
+        """Fail closed when the account's operator approval is on hold."""
+        row = (
+            self._get_conn()
+            .execute("SELECT operator_suspended FROM users WHERE id = ?", (user_id,))
+            .fetchone()
+        )
+        return bool(row and row["operator_suspended"])
+
+    def has_grant_suspension(self, user_id: str) -> bool:
+        """Whether direct product grants must be withheld from this account."""
+        row = (
+            self._get_conn()
+            .execute("SELECT grant_suspended FROM users WHERE id = ?", (user_id,))
+            .fetchone()
+        )
+        return bool(row and row["grant_suspended"])
+
+    def request_email_change(self, user_id: str, new_email: str) -> IssuedEmailChange | None:
+        """Replace an account's pending new-address proof."""
+        from fluctara.platform.email_change_records import issue_email_change
+
+        return issue_email_change(self._get_conn(), user_id=user_id, new_email=new_email)
+
+    def confirm_email_change(
+        self, user_id: str, new_email: str, raw_token: str
+    ) -> ConfirmedEmailChange | None:
+        """Apply a verified email transition and all auth holds atomically."""
+        from fluctara.platform.email_change_records import confirm_email_change
+
+        return confirm_email_change(
+            self._get_conn(), user_id=user_id, new_email=new_email, raw_token=raw_token
+        )
+
+    def pending_email_change(self, user_id: str) -> ConfirmedEmailChange | None:
+        """Read the committed identity transition awaiting independent approvals."""
+        from fluctara.platform.email_change_records import pending_email_change
+
+        return pending_email_change(self._get_conn(), user_id)
+
+    def approve_email_change_authority(
+        self,
+        *,
+        user_id: str,
+        approver_user_id: str,
+        change_id: str,
+        authority: Literal["grant", "operator"],
+    ) -> bool:
+        """Record one non-self approval and release only its matching hold."""
+        if authority not in {"grant", "operator"}:
+            raise ValueError("Unknown email-change authority")
+        from fluctara.platform.email_change_records import approve_email_change_authority
+
+        return approve_email_change_authority(
+            self._get_conn(),
+            user_id=user_id,
+            approver_user_id=approver_user_id,
+            change_id=change_id,
+            authority=authority,
+        )
 
     def verify_password(self, email: str, password: str) -> User | None:
         conn = self._get_conn()

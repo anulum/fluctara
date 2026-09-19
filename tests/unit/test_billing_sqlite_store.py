@@ -204,8 +204,8 @@ def test_a_state_recorded_before_completion_applies_when_the_checkout_completes(
     store.close()
 
 
-def test_a_version_one_database_gains_the_ordered_state_table(tmp_path: Path) -> None:
-    """A version 1 billing database upgrades in place to version 2."""
+def test_a_version_one_database_gains_ordered_state_and_grant_retirements(tmp_path: Path) -> None:
+    """A version 1 billing database upgrades in place without losing either ledger."""
     path = tmp_path / "billing.db"
     with sqlite3.connect(path) as db:
         db.execute(
@@ -220,7 +220,8 @@ def test_a_version_one_database_gains_the_ordered_state_table(tmp_path: Path) ->
             "SELECT version FROM schema_version WHERE component = 'billing'"
         ).fetchone() == (BILLING_SCHEMA_VERSION,)
         assert db.execute("SELECT COUNT(*) FROM stripe_subscription_state").fetchone() == (0,)
-    assert BILLING_SCHEMA_VERSION == 2
+        assert db.execute("SELECT COUNT(*) FROM grant_retirements").fetchone() == (0,)
+    assert BILLING_SCHEMA_VERSION == 3
 
 
 def test_a_failed_state_write_rolls_back(tmp_path: Path) -> None:

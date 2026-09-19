@@ -126,6 +126,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         result = verify_token(token, self._secret, expected_type="access")
         if result is None:
             return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
+        from fluctara.platform.user_store_provider import get_user_store
+
+        store = get_user_store()
+        if result["epoch"] != store.session_epoch(result["user_id"]):
+            return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
 
         # CSRF (double-submit): a cookie-authenticated mutating request must echo the
         # readable CSRF cookie in the X-CSRF-Token header. SameSite=Strict already
@@ -140,7 +145,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         uid = result["user_id"]
         request.state.user_id = uid
         request.state.auth_via = via
-        request.state.tier = "enterprise" if uid in _ENTERPRISE_IDS else "free"
+        request.state.tier = (
+            "enterprise"
+            if uid in _ENTERPRISE_IDS and not store.has_grant_suspension(uid)
+            else "free"
+        )
         # Operator role for function-level authorisation on operator-shaped
         # routes (monitoring telemetry, tenant-global operator config). Read
         # by the require_operator dependency.

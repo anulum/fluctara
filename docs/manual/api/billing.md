@@ -159,6 +159,8 @@ configuration and verify it independently. A request already in progress may
 have resolved rights before the removal commits. This is an operator procedure,
 not a customer-facing revocation endpoint.
 
+Changing a verified account email is different from revocation: the account's direct grant is withheld immediately. After a distinct operator verifies the new identity, the old address must first be removed from both configured grant sources; the `/api/v1/auth/email/change/approve-grant` operation then transfers any persisted old-address grant and releases the account hold. Its billing transaction also records a durable old-address retirement, so a stale configuration cannot re-seed the old grant after restart. Approval of an account with no old grant releases the hold without creating an entitlement. The old address remains reserved against registration. This procedure does not alter Polar or Stripe subscription records.
+
 For JSON grants, an omitted or explicit `null` `expires_at` means no expiry.
 A present malformed, blank, or non-string expiry never creates a lifetime grant;
 an invalid configured entry is skipped, and a corrupt stored expiry is withheld

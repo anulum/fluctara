@@ -93,6 +93,48 @@ def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
     )
 
 
+def ensure_email_change_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed purpose-specific new-address proof and token-free old-address notice."""
+    _ensure_no_reply_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-account-email-change-confirmation",
+            "key": "account.email_change_confirmation",
+            "message_class": "account",
+            "locale": "en",
+            "subject_template": "Confirm your new Fluctara email address",
+            "text_template": "Confirm your new address at {verification_url}",
+            "html_template": None,
+            "required_variables": ["verification_url"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+    store.upsert_template(
+        {
+            "id": "template-account-email-change-notice",
+            "key": "account.email_change_notice",
+            "message_class": "account",
+            "locale": "en",
+            "subject_template": "Fluctara email change requested",
+            "text_template": (
+                "A change of your Fluctara account email was requested. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
 def ensure_billing_checkout_created_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the checkout-created billing sender and template idempotently.
 

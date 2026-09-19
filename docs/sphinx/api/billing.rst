@@ -351,6 +351,17 @@ source and the persisted grants table: removing only configuration leaves the
 durable row active, while removing only the row allows startup to seed it again.
 The operator role is separate and must be removed and checked independently.
 A request already in progress may have resolved rights before revocation commits.
+
+Changing a verified account email is different from revocation: the direct
+grant is withheld immediately. After a distinct operator verifies the new
+identity, remove the old address from both configured grant sources; then
+``/api/v1/auth/email/change/approve-grant`` transfers any persisted grant
+and releases the account hold. A durable old-address retirement prevents
+stale configuration from re-seeding the source grant after restart. Approval
+without an old grant releases the hold but creates no entitlement. The old
+address stays reserved against registration. Polar and Stripe subscription
+records are not changed by this procedure.
+
 For JSON grants, an omitted or explicit ``null`` ``expires_at`` means no expiry.
 A present malformed, blank, or non-string expiry never creates a lifetime grant;
 an invalid configured entry is skipped, and a corrupt stored expiry is withheld

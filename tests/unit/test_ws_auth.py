@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -25,6 +26,7 @@ class _FakeWS:
         self.query_params = {"token": query_token} if query_token is not None else {}
         self.accepted = False
         self.close_code: int | None = None
+        self.state = SimpleNamespace()
 
     async def accept(self) -> None:
         self.accepted = True
@@ -51,6 +53,8 @@ class TestWSAuthTokenType:
         ws = _FakeWS(query_token=token)
         assert self._authenticate(monkeypatch, ws) == "wsuser"
         assert ws.accepted is True
+        assert ws.state.user_id == "wsuser"
+        assert ws.state.security_epoch == 0
 
     def test_access_token_via_cookie_is_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
         token = create_token("wsuser", self._SECRET, token_type="access")

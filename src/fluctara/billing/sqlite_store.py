@@ -21,7 +21,7 @@ from typing import Any
 from fluctara.billing.stripe_lifecycle import StripeSubscriptionState
 
 #: 2 adds provider-ordered Stripe subscription state (additive; version 1 files upgrade in place).
-BILLING_SCHEMA_VERSION = 2
+BILLING_SCHEMA_VERSION = 3
 
 
 class SQLiteBillingStore:
@@ -301,8 +301,12 @@ class SQLiteBillingStore:
         )
 
     def upsert_grants(self, grants: Iterable[Mapping[str, object]]) -> None:
-        """Persist configured granted-access entitlements."""
+        """Persist configured grants except addresses retired by an identity transfer."""
         with self._lock:
+            retired = {
+                str(row["old_email"])
+                for row in self._conn.execute("SELECT old_email FROM grant_retirements")
+            }
             self._conn.executemany(
                 """
                 INSERT INTO grants (email, tier, reason, expires_at, created_at)
@@ -312,9 +316,60 @@ class SQLiteBillingStore:
                     reason = excluded.reason,
                     expires_at = excluded.expires_at
                 """,
-                list(grants),
+                [grant for grant in grants if str(grant["email"]) not in retired],
             )
             self._conn.commit()
+
+    def transfer_grant(self, old_email: str, new_email: str, change_id: str) -> bool:
+        """Retire an old grant and move it once, with restart-safe source tombstone."""
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                retired = self._conn.execute(
+                    "SELECT change_id, new_email FROM grant_retirements WHERE old_email = ?",
+                    (old_email,),
+                ).fetchone()
+                if retired is not None:
+                    valid = (
+                        retired["change_id"] == change_id
+                        and retired["new_email"] == new_email
+                        and self._conn.execute(
+                            "SELECT 1 FROM grants WHERE email = ?", (old_email,)
+                        ).fetchone()
+                        is None
+                        and self._conn.execute(
+                            "SELECT 1 FROM grants WHERE email = ?", (new_email,)
+                        ).fetchone()
+                        is not None
+                    )
+                    self._conn.rollback()
+                    return valid
+                old = self._conn.execute(
+                    "SELECT tier, reason, expires_at, created_at FROM grants WHERE email = ?",
+                    (old_email,),
+                ).fetchone()
+                new = self._conn.execute(
+                    "SELECT 1 FROM grants WHERE email = ?", (new_email,)
+                ).fetchone()
+                if old is None or new is not None:
+                    self._conn.rollback()
+                    return False
+                self._conn.execute(
+                    "INSERT INTO grants (email, tier, reason, expires_at, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (new_email, old["tier"], old["reason"], old["expires_at"], old["created_at"]),
+                )
+                self._conn.execute("DELETE FROM grants WHERE email = ?", (old_email,))
+                self._conn.execute(
+                    "INSERT INTO grant_retirements (old_email, new_email, change_id, created_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (old_email, new_email, change_id, datetime.now(UTC).isoformat()),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return True
 
     def list_grants(self) -> dict[str, dict[str, Any]]:
         """Return persisted grants keyed by normalized email."""
@@ -421,6 +476,13 @@ class SQLiteBillingStore:
                     tier TEXT NOT NULL,
                     reason TEXT NOT NULL,
                     expires_at TEXT,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS grant_retirements (
+                    old_email TEXT PRIMARY KEY,
+                    new_email TEXT NOT NULL,
+                    change_id TEXT NOT NULL UNIQUE,
                     created_at TEXT NOT NULL
                 );
 

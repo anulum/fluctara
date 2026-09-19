@@ -19,6 +19,7 @@ from typing import cast
 from fastapi import WebSocket, status
 
 from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
+from fluctara.platform.user_store_provider import get_user_store
 
 
 def _ws_secret() -> str:
@@ -40,9 +41,11 @@ async def authenticate_ws(ws: WebSocket) -> str | None:
     # Only a full ``access`` session may open a socket — reject an ``mfa``
     # password-step challenge or any other typed token.
     result = verify_token(token, secret, expected_type="access")
-    if result is None:
+    if result is None or result["epoch"] != get_user_store().session_epoch(result["user_id"]):
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return None
 
+    ws.state.user_id = result["user_id"]
+    ws.state.security_epoch = result["epoch"]
     await ws.accept()
     return cast(str, result["user_id"])

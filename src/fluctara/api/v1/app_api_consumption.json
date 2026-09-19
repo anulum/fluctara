@@ -95,6 +95,27 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/email/change/confirm",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/auth/email/change/confirm{}",
+      "sources": [
+        "src/lib/session-transition.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/email/change/request",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/auth/email/resend-verification",
       "sources": [
         "src/lib/api.ts"

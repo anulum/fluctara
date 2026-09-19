@@ -25,6 +25,7 @@ from fluctara.api.v1.surface_ledger import SurfaceDisposition as _D
 REGISTRATION_RECORDS: tuple[_R, ...] = (
     _R("fluctara.api.v1.auth", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
     _R("fluctara.api.v1.auth_passkeys", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
+    _R("fluctara.api.v1.auth_email_change", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
     _R("fluctara.api.v1.audio", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.workspace_references", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.studio_projects", "router", _A.PRACTICE, _D.IN_APP),

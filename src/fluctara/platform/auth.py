@@ -70,6 +70,7 @@ def create_token(
     secret: str,
     ttl_s: int = 86400,
     token_type: str = "access",
+    security_epoch: int = 0,
 ) -> str:
     """Mint an Ed25519 token, or a legacy HMAC token before activation.
 
@@ -83,6 +84,8 @@ def create_token(
         Lifetime in seconds from the current wall-clock time.
     token_type
         Exact purpose claim, normally ``access`` or ``mfa``.
+    security_epoch
+        Account identity epoch; old tokens fail after a verified identity change.
 
     Returns
     -------
@@ -100,7 +103,14 @@ def create_token(
     """
     from fluctara.platform.token_signing import load_token_signing_settings, sign_payload
 
-    payload = {"sub": user_id, "exp": int(time.time()) + ttl_s, "typ": token_type}
+    if security_epoch < 0:
+        raise ValueError("security_epoch must not be negative")
+    payload = {
+        "sub": user_id,
+        "exp": int(time.time()) + ttl_s,
+        "typ": token_type,
+        "epoch": security_epoch,
+    }
     settings = load_token_signing_settings()
     if settings.signing_enabled:
         return sign_payload(payload, settings)
@@ -204,7 +214,10 @@ def verify_token(
     if is_v2 and not isinstance(typ, str):
         return None
     typ_str = typ if isinstance(typ, str) else "access"
+    epoch = payload.get("epoch", 0)
+    if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
+        return None
     # A token minted for a different purpose must not satisfy a typed request.
     if expected_type is not None and typ_str != expected_type:
         return None
-    return {"user_id": sub, "exp": exp, "typ": typ_str}
+    return {"user_id": sub, "exp": exp, "typ": typ_str, "epoch": epoch}

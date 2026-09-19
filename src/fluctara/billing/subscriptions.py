@@ -469,8 +469,9 @@ class SubscriptionBilling:
         """
         from fluctara.platform.user_store_provider import get_user_store
 
-        user = get_user_store().get_user(user_id)
-        if user is None or not user.email_verified_at:
+        user_store = get_user_store()
+        user = user_store.get_user(user_id)
+        if user is None or not user.email_verified_at or user_store.has_grant_suspension(user_id):
             return None
         email = normalise_email(user.email)
         if email is None:
@@ -501,6 +502,28 @@ class SubscriptionBilling:
             "source": "granted_access",
             "metadata": {"email": email, "reason": grant.reason},
         }
+
+    def transfer_access_grant(self, old_email: str, new_email: str, change_id: str) -> bool:
+        """Move an old direct grant only after its config source is retired."""
+        if old_email in load_configured_grants():
+            return False
+        if not self._store.transfer_grant(old_email, new_email, change_id):
+            return False
+        return (
+            self._store.get_grant(old_email) is None
+            and self._store.get_grant(new_email) is not None
+        )
+
+    def approve_access_grant_transition(
+        self, old_email: str, new_email: str, change_id: str
+    ) -> tuple[bool, bool]:
+        """Approve an identity transition, transferring a direct grant only if present."""
+        if old_email in load_configured_grants():
+            return False, False
+        if self._store.get_grant(old_email) is None:
+            return True, False
+        transferred = self.transfer_access_grant(old_email, new_email, change_id)
+        return transferred, transferred
 
     def handle_webhook(
         self,
