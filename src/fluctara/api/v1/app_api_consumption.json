@@ -381,6 +381,13 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/biometrics/observation/replay",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/body-profile/revisions",
       "sources": [
@@ -831,6 +838,27 @@
     {
       "method": "GET",
       "path": "/api/v1/genus/tests",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health-data/consents",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/health-data/consents/{}",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health-data/observations",
       "sources": [
         "src/lib/api.ts"
       ]

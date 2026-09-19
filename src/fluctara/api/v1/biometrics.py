@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.biometrics.observation_replay import ObservationReplay, replay_observation_fixture
 from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
 from fluctara.platform.account_state import AccountState
 
@@ -28,6 +29,20 @@ MAX_SIGNAL_SAMPLES = 65536
 
 analyzers: AccountState[BiometricsAnalyzer] = AccountState(BiometricsAnalyzer)
 loops: AccountState[ClosedLoopController] = AccountState(ClosedLoopController)
+
+
+@router.get("/observation/replay", response_model=ObservationReplay)
+def observation_replay(user_id: str = Depends(get_current_user_id)) -> ObservationReplay:
+    """Replay fixed non-human EDF samples through the real acquisition monitor.
+
+    No live device, personal subject, persistence or EEG spectral inference is
+    involved. Authentication is still required to keep the workspace private.
+    """
+    del user_id
+    try:
+        return replay_observation_fixture()
+    except (OSError, RuntimeError, ValueError, NotImplementedError) as exc:
+        raise HTTPException(503, "Observation replay unavailable") from exc
 
 
 def _analyzer(user_id: str) -> BiometricsAnalyzer:
