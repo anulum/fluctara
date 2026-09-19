@@ -16,6 +16,9 @@ RULES: dict[str, str] = {
     "wind_down": "Your usual sleep time; a wind-down slot ends before it.",
     "focus": "Your usual wake time and optional MEQ preference; this only places a focus slot.",
     "hrv_caution": "Optional personal HRV trend; a marked decline shortens slots, not a diagnosis.",
+    "rhr_caution": (
+        "Optional personal resting-heart-rate trend; a marked rise shortens slots, not a diagnosis."
+    ),
     "activity_caution": (
         "Optional recent step counts; high activity shortens slots, not a diagnosis."
     ),
@@ -26,6 +29,7 @@ DEFAULT_RULES: dict[str, bool] = {
     "wind_down": True,
     "focus": True,
     "hrv_caution": False,
+    "rhr_caution": False,
     "activity_caution": False,
 }
 

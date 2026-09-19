@@ -14,7 +14,7 @@ A person's own wellness record: the ratings they enter, the readings a connected
 | `started_at`, `ended_at`, `recorded_at` | When it happened and when it reached us, ISO 8601 **with a time zone offset**; a moment without one is refused, because it cannot be placed in a day. |
 | `source`, `source_record_id`, `dedupe_key` | Which source produced it and the source's own identifier, so a resynchronisation is recognised and kept once. |
 
-Measured types are readings of metrics the product already defines — the 0–10 self-ratings of `fluctara.wellness.self_ratings` and the device metrics of `fluctara.predictive.metrics` — so a trend over tracker data is worded by the same direction rules as everywhere else: rising stress reads as `declining`.
+Measured types are readings of metrics the product already defines — the 0–10 self-ratings of `fluctara.wellness.self_ratings`, device metrics of `fluctara.predictive.metrics`, and `resting_hr` from `fluctara.analytics.metric_categories`. The last is explicitly a resting-heart-rate reading, separate from an arbitrary `heart_rate` sample; its direction is lower-is-better. A trend over tracker data uses those shared direction rules: rising stress reads as `declining`.
 
 ## Endpoints
 

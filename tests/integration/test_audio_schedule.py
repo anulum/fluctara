@@ -45,6 +45,7 @@ def _prefs(**overrides: Any) -> dict[str, Any]:
             "focus": True,
             "wind_down": True,
             "hrv_caution": False,
+            "rhr_caution": False,
             "activity_caution": False,
         },
         **overrides,
@@ -120,6 +121,24 @@ def test_rules_validation_quiet_hours_and_signal_opt_in() -> None:
     assert plan["signals"]["hrv_declining"] is True
     assert all(slot["shortened"] for slot in plan["slots"])
 
+    prefs["rules"]["hrv_caution"] = False
+    prefs["rules"]["rhr_caution"] = True
+    assert client.put(f"{route}/preferences", json=prefs, headers=headers).status_code == 200
+    for index, value in enumerate([75, 75, 75, 60, 60, 60]):
+        answer = client.post(
+            "/api/v1/health-data/observations",
+            json={
+                "type": "resting_hr",
+                "started_at": (now - timedelta(days=index + 1, hours=1)).isoformat(),
+                "value": value,
+            },
+            headers=headers,
+        )
+        assert answer.status_code == 201
+    plan = client.get(f"{route}/week", headers=headers).json()
+    assert plan["signals"]["rhr_rising"] is True
+    assert all(slot["shortened"] for slot in plan["slots"])
+
 
 def test_week_rejects_bad_dates_and_requires_auth() -> None:
     client = TestClient(create_app())
@@ -187,3 +206,20 @@ def test_spring_clock_jump_omits_nonexistent_local_slot() -> None:
     plan = build_week(preferences, date(2026, 3, 23), [])
     assert len(plan["slots"]) == 6
     assert all(slot["id"] != "2026-03-29:focus" for slot in plan["slots"])
+
+
+def test_burst_readings_on_one_day_do_not_create_a_trend() -> None:
+    prefs = _prefs()
+    prefs["rules"]["hrv_caution"] = True
+    preferences = SchedulePreferences.model_validate(prefs)
+    observations = [
+        {
+            "type": "hrv_rmssd",
+            "started_at": datetime(2026, 9, 18, hour, tzinfo=UTC).isoformat(),
+            "value": 40 if hour > 12 else 60,
+        }
+        for hour in (8, 9, 10, 16, 17, 18)
+    ]
+    plan = build_week(preferences, date(2026, 9, 14), observations)
+    assert plan["signals"]["hrv_declining"] is None
+    assert all(not slot["shortened"] for slot in plan["slots"])

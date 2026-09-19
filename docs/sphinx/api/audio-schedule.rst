@@ -13,9 +13,11 @@ All routes require authentication and act on the caller's account only.
 The preference record names an IANA time zone, usual wake and sleep times, quiet
 hours, selected goals (focus and/or wind-down), optional MEQ score, reminder lead
 time, and every named switchable rule. The weekly response includes each slot's
-timing basis, the enabled rules and signal availability. HRV and step-count caution
-rules default off and can only shorten slots when the caller's recent observations
-support them. Quiet-hour conflicts omit a slot. Nonexistent local times during a
+timing basis, the enabled rules and signal availability. HRV, resting-heart-rate
+and step-count caution rules default off and can only shorten slots when the
+caller's recent observations support them. Resting heart rate is a separate
+``resting_hr`` tracker type, not inferred from arbitrary heart-rate readings.
+Quiet-hour conflicts omit a slot. Nonexistent local times during a
 daylight-saving jump are skipped.
 
 The app exports iCalendar ``VALARM`` entries; reminders are delivered by the user's

@@ -21,7 +21,8 @@ the consent record that allows it. A value a person types is permitted by the ac
 it, and says so.
 
 **what it is a reading of** — a measured observation names a metric this service already
-defines, in :mod:`fluctara.predictive.metrics` for device metrics and
+defines, in :mod:`fluctara.predictive.metrics` for device metrics,
+:mod:`fluctara.analytics.metric_categories` for resting heart rate and
 :mod:`fluctara.wellness.self_ratings` for the 0–10 self-ratings, so a trend over tracker data
 is worded by the same direction rules as everywhere else. This module adds no second
 catalogue of metrics; it adds the kinds of observation those catalogues do not describe — an
@@ -40,6 +41,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
+from fluctara.analytics.metric_categories import CATEGORIES
 from fluctara.predictive.metrics import METRICS, MetricDefinition, MetricDirection
 from fluctara.wellness.self_ratings import SCALE_MAX, SCALE_MIN, SELF_RATINGS
 
@@ -146,6 +148,15 @@ _TYPES: tuple[ObservationType, ...] = (
     # Device and application metrics this service already defines.
     _metric_type("hrv_rmssd", 0.0, 500.0),
     _metric_type("heart_rate", 20.0, 250.0),
+    ObservationType(
+        "resting_hr",
+        ObservationKind.MEASURE,
+        "Resting heart rate",
+        "bpm",
+        20.0,
+        250.0,
+        CATEGORIES["resting_hr"],
+    ),
     _metric_type("sleep_score", 0.0, 100.0),
     # Readings no existing registry describes; their bounds are the plausible human range,
     # wide enough not to reject an athlete or a child and narrow enough to catch a unit error.

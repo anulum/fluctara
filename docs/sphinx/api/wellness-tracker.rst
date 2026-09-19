@@ -23,9 +23,11 @@ offset**, and a moment without one is refused, because it cannot be placed in a 
 recognised and kept once.
 
 Measured types are readings of metrics the product already defines — the 0–10
-self-ratings of :mod:`fluctara.wellness.self_ratings` and the device metrics of
-:mod:`fluctara.predictive.metrics` — so a trend over tracker data is worded by the same
-direction rules as everywhere else: rising stress reads as ``declining``.
+self-ratings of :mod:`fluctara.wellness.self_ratings`, device metrics of
+:mod:`fluctara.predictive.metrics`, and ``resting_hr`` from
+:mod:`fluctara.analytics.metric_categories`. The last is explicitly a resting
+heart-rate reading, separate from an arbitrary ``heart_rate`` sample; its
+direction is lower-is-better. Trends use the shared direction rules.
 
 Endpoints
 ---------

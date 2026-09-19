@@ -83,7 +83,11 @@ class AudioScheduleStore(PersistentEngineMixin):
 
     def get(self, user_id: str) -> SchedulePreferences | None:
         record = self._load_owned("preferences", user_id, user_id)
-        return SchedulePreferences.model_validate(record) if record else None
+        if record is None:
+            return None
+        # Older local preference rows predate newly introduced opt-in rules.
+        record = {**record, "rules": {**DEFAULT_RULES, **record.get("rules", {})}}
+        return SchedulePreferences.model_validate(record)
 
     def save(self, user_id: str, preferences: SchedulePreferences) -> SchedulePreferences:
         self._store("preferences", user_id, preferences.model_dump(mode="json"), user_id=user_id)
@@ -123,17 +127,39 @@ def _overlaps_quiet(
     return False
 
 
-def _declining_hrv(records: list[dict[str, Any]]) -> bool | None:
-    values = [
-        float(r["value"])
-        for r in records
-        if r.get("type") == "hrv_rmssd" and r.get("value") is not None
-    ]
+def _daily_values(records: list[dict[str, Any]], type_id: str, zone: ZoneInfo) -> list[float]:
+    """Use at most one reading per local day so burst imports cannot mimic a trend."""
+    seen: set[date] = set()
+    values: list[float] = []
+    for record in sorted(
+        records,
+        key=lambda item: datetime.fromisoformat(str(item["started_at"])),
+        reverse=True,
+    ):
+        if record.get("type") != type_id or record.get("value") is None:
+            continue
+        day = datetime.fromisoformat(str(record["started_at"])).astimezone(zone).date()
+        if day not in seen:
+            seen.add(day)
+            values.append(float(record["value"]))
+    return values
+
+
+def _declining_hrv(records: list[dict[str, Any]], zone: ZoneInfo) -> bool | None:
+    values = _daily_values(records, "hrv_rmssd", zone)
     if len(values) < 6:
         return None
     recent, earlier = values[:3], values[3:6]
     baseline = sum(earlier) / 3
     return baseline > 0 and (sum(recent) / 3) < baseline * 0.85
+
+
+def _rising_rhr(records: list[dict[str, Any]], zone: ZoneInfo) -> bool | None:
+    values = _daily_values(records, "resting_hr", zone)
+    if len(values) < 6:
+        return None
+    baseline = sum(values[3:6]) / 3
+    return baseline > 0 and (sum(values[:3]) / 3) > baseline * 1.1
 
 
 def build_week(
@@ -143,15 +169,14 @@ def build_week(
 ) -> dict[str, Any]:
     """Return seven local days; callers pass only the owner's recent observations."""
     zone = ZoneInfo(prefs.time_zone)
-    hrv_declining = _declining_hrv(observations)
-    steps = [
-        float(r["value"])
-        for r in observations
-        if r.get("type") == "steps" and r.get("value") is not None
-    ]
+    hrv_declining = _declining_hrv(observations, zone)
+    rhr_rising = _rising_rhr(observations, zone)
+    steps = _daily_values(observations, "steps", zone)
     high_activity = max(steps[:7], default=0) >= 15_000 if steps else None
-    shorten = (prefs.rules["hrv_caution"] and hrv_declining is True) or (
-        prefs.rules["activity_caution"] and high_activity is True
+    shorten = (
+        (prefs.rules["hrv_caution"] and hrv_declining is True)
+        or (prefs.rules["rhr_caution"] and rhr_rising is True)
+        or (prefs.rules["activity_caution"] and high_activity is True)
     )
     slots: list[dict[str, Any]] = []
     for index in range(7):
@@ -202,9 +227,18 @@ def build_week(
         "time_zone": prefs.time_zone,
         "slots": slots,
         "rules": applied_rules(
-            prefs.rules, {"hrv_caution": hrv_declining, "activity_caution": high_activity}
+            prefs.rules,
+            {
+                "hrv_caution": hrv_declining,
+                "rhr_caution": rhr_rising,
+                "activity_caution": high_activity,
+            },
         ),
-        "signals": {"hrv_declining": hrv_declining, "high_activity": high_activity},
+        "signals": {
+            "hrv_declining": hrv_declining,
+            "rhr_rising": rhr_rising,
+            "high_activity": high_activity,
+        },
         "disclaimer": (
             "Personal planning only; readings do not establish cause, diagnosis or benefit."
         ),

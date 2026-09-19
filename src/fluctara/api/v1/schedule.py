@@ -62,7 +62,7 @@ def week(
     observations = [
         record
         for record in HealthDataStore(db).list_observations(
-            user_id, types=["hrv_rmssd", "steps"], limit=500
+            user_id, types=["hrv_rmssd", "resting_hr", "steps"], limit=500
         )
         if datetime.fromisoformat(str(record["started_at"])).astimezone(UTC) >= cutoff
     ]
