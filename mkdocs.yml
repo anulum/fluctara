@@ -129,6 +129,7 @@ nav:
     - "Active Sensing": api/active_sensing.md
     - "Adapter Replay Conformance": api/device_conformance.md
     - "Acquisition Provenance and Quality": api/acquisition.md
+    - "Embeddable Regulation SDK": api/embed.md
     - "Privacy-Sovereign Edge Runtime": api/edge_runtime.md
     - "Smartwatch Edge Sync": api/edge_sync.md
     - "Qualification Registry": api/qualification.md
