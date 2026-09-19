@@ -34,6 +34,8 @@ def create_stream_token(
     bit_depth: int,
     amplitude_scale: float,
     ttl_s: int,
+    user_id: str | None = None,
+    admission_id: str | None = None,
 ) -> str:
     """Sign a stream token binding the render parameters and an expiry."""
     payload = {
@@ -44,6 +46,9 @@ def create_stream_token(
         "amp": amplitude_scale,
         "exp": int(time.time()) + ttl_s,
     }
+    if user_id is not None:
+        payload["uid"] = user_id
+        payload["admission"] = admission_id
     payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
     sig = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
     return f"{payload_b64}.{sig}"
@@ -74,7 +79,7 @@ def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
     if payload.get("exp", 0) < time.time():
         return None
     try:
-        return {
+        result = {
             "protocol_id": str(payload["pid"]),
             "duration_s": None if payload["dur"] is None else float(payload["dur"]),
             "sample_rate": int(payload["sr"]),
@@ -82,5 +87,14 @@ def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
             "amplitude_scale": float(payload["amp"]),
             "exp": int(payload["exp"]),
         }
+        if "uid" in payload:
+            if not isinstance(payload["uid"], str) or not payload["uid"]:
+                return None
+            admission = payload.get("admission")
+            if admission is not None and (not isinstance(admission, str) or not admission):
+                return None
+            result["user_id"] = payload["uid"]
+            result["admission_id"] = admission
+        return result
     except (KeyError, TypeError, ValueError):
         return None

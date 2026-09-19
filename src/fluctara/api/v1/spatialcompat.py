@@ -101,11 +101,15 @@ class GeometryRequest(BaseModel):
 
 @router.get("/status")
 def spatial_status() -> dict[str, Any]:
+    """Report what the scene catalogue offers.
+
+    The answer used to carry ``scene_count``, the number of scenes every account held,
+    which told a caller nothing it needed and something about everyone else. The geometry
+    types and palettes are catalogue data a client does need.
+    """
     return {
         "service": "Spatial Visual",
-        "phase": 6,
         "available": True,
-        "scene_count": len(_SCENES),
         "geometry_types": list(_GEOMETRY_TYPES),
         "palettes": list(_PALETTES.keys()),
     }

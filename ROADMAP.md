@@ -8,7 +8,7 @@
 - 16-layer SCPN physics engine (Rust)
 - 16 Rust crates (152 modules, 610 tests): audio, physics, signal, EVS, SSGF, consciousness, closed-loop, protocols, analytics, stochastic computing, WASM, LLM
 - FastAPI server: 176 REST routers (2,091 operations), 15 WebSocket routers (25 endpoints)
-- 30 device integrations (EEG, HRV, fNIRS, CGM, wearables, biofeedback, haptics)
+- Device catalogue of 30 types with BrainFlow, LSL and replay adapters (per-device integration status added 2026-09-15; four types connect locally, unqualified)
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)
 - 10,712 tests (10,102 Python + 610 Rust test functions), 96% coverage gate
 - Sphinx documentation (56 pages)
@@ -38,12 +38,19 @@ Delivered:
 - Production PostgreSQL support for the ORM layer
 - Redis-backed cross-worker WebSocket fan-out
 - Embeddable biometric-regulation SDK with raw-EEG stream observation
+- Performance benchmarks for every Rust crate that can carry one — 13 of 16.
+  The WebAssembly and Python binding crates are `cdylib` only, so a Criterion
+  benchmark cannot link against them, and the work they marshal lives in crates
+  that are benchmarked; the ONNX crate has no inference to measure until the
+  integration below lands. Coverage and results are recorded under
+  `docs/manual/benchmarks/`, which the documentation build renders.
 
 Remaining:
 
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring
-- Performance benchmarks for all Rust crates
-- MkDocs migration (ecosystem consistency)
+- MkDocs migration (ecosystem consistency) — the manual is converted, builds
+  under `mkdocs build --strict` and is gated in CI; the reStructuredText tree it
+  came from is retained until the conversion is accepted, and goes with that
 - Auth hardening: browser passkey portal controls and OpenBao key storage
   (server-side WebAuthn registration/passwordless/second-factor ceremonies implemented)
 

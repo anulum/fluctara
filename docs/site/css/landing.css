@@ -1,5 +1,40 @@
 /* Fluctara public landing — app-first editorial surface */
 
+/* Preview shelf belongs to the landing renderer, including its paused-sale state. */
+.catalogue-feature-empty {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1.12fr) minmax(280px, 0.88fr);
+  gap: 40px;
+  align-items: center;
+  max-width: none;
+  min-height: 0;
+  min-width: 0;
+}
+.catalogue-feature-empty > * { min-width: 0; }
+.release-preview-copy h3 { max-width: 590px; }
+.release-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--border-subtle);
+  background: var(--border-subtle);
+}
+.release-preview div { min-height: 96px; padding: 18px; background: var(--bg-secondary); }
+.release-preview dt {
+  color: var(--text-secondary);
+  font: 0.64rem/1.4 'Courier New', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.release-preview dd { margin-top: 8px; font-size: 0.78rem; line-height: 1.45; }
+
+@media (max-width: 768px) {
+  .catalogue-feature-empty { grid-column: auto; grid-template-columns: 1fr; width: 100%; gap: 24px; padding: 24px; }
+  .release-preview { grid-template-columns: 1fr; }
+  .release-preview dd { overflow-wrap: anywhere; }
+}
+
 body.landing-page {
   --landing-warm: #ffbd72;
   --landing-warm-soft: rgba(255, 189, 114, 0.12);
@@ -31,45 +66,6 @@ body.landing-page {
 
 .landing-page p {
   text-wrap: pretty;
-}
-
-.landing-page .landing-nav {
-  height: 74px;
-  border-bottom: 1px solid transparent;
-}
-
-.landing-page .landing-nav.nav-scrolled {
-  border-bottom-color: var(--border-faint);
-  box-shadow: none;
-}
-
-.landing-page .nav-links {
-  gap: clamp(10px, 1.55vw, 24px);
-}
-
-.landing-page .nav-links a {
-  color: var(--text-secondary);
-  font-size: 0.76rem;
-  letter-spacing: 0.035em;
-}
-
-.landing-page .nav-links a.nav-app-link {
-  padding-inline: 16px;
-  border-color: var(--accent-cyan);
-  border-radius: 0;
-  background: var(--accent-cyan);
-  color: var(--on-accent);
-  font-weight: 720;
-}
-
-.landing-page .nav-links a.nav-app-link:hover {
-  border-color: var(--accent-cyan-hover);
-  background: var(--accent-cyan-hover);
-  color: var(--on-accent);
-}
-
-.landing-page .theme-toggle {
-  border-radius: 0;
 }
 
 .landing-page .landing-hero {
@@ -993,14 +989,6 @@ body.landing-page {
     gap: 42px;
   }
 
-  .landing-page .nav-links {
-    gap: 11px;
-  }
-
-  .landing-page .nav-links a {
-    font-size: 0.7rem;
-  }
-
   .signal-stack li {
     grid-template-columns: 36px minmax(180px, 0.8fr) minmax(240px, 1.2fr);
   }
@@ -1102,39 +1090,6 @@ body.landing-page {
 }
 
 @media (max-width: 768px) {
-  .landing-page .landing-nav {
-    height: 64px;
-  }
-
-  .landing-page .hamburger {
-    position: relative;
-    z-index: 102;
-  }
-
-  .landing-page .nav-links.open {
-    gap: 0;
-    padding-top: 78px;
-    background: var(--bg-primary);
-  }
-
-  .landing-page .nav-links a {
-    width: 100%;
-    justify-content: flex-start;
-    border-bottom: 1px solid var(--border-faint);
-    font-size: 0.86rem;
-  }
-
-  .landing-page .nav-links a.nav-app-link {
-    width: calc(100% - 48px);
-    justify-content: center;
-    margin: 20px 24px;
-    border-bottom: 1px solid var(--accent-cyan);
-  }
-
-  .landing-page .nav-links li:last-child {
-    padding-inline: 24px;
-  }
-
   .landing-page section {
     padding-block: 82px;
   }

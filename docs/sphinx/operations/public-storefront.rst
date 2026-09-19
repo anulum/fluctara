@@ -125,7 +125,11 @@ Activation sequence
    event journal.
 8. Set ``FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL`` to the API-hosted one-use
    exchange directory
-   ``https://api.fluctara.com/api/v1/public-purchases/access-link/``. The bearer
+   ``https://api.fluctara.com/api/v1/public-purchases/access-link/`` (also the
+   code default), and keep ``FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL`` on a page
+   that exists — by default the API confirmation page
+   ``https://api.fluctara.com/api/v1/public-purchases/confirmation``. Earlier
+   defaults pointed both at website pages that were never built. The bearer
    is immediately exchanged for a 30-minute ``HttpOnly``, ``Secure``,
    ``SameSite=Strict`` vault cookie and removed from the browser URL. Ensure both
    nginx and application access logs redact or suppress the bearer path.

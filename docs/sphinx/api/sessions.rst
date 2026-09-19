@@ -84,16 +84,31 @@ Request Models
 **Module:** ``src/fluctara/api/v1/orchestrator.py``
 **Prefix:** ``/api/v1/orchestrator``
 
-The orchestrator manages the end-to-end lifecycle of a live entrainment
-session. It coordinates device connections, protocol selection, baseline
-measurement, active entrainment with closed-loop feedback, and cooldown.
+The orchestrator is a state machine for one entrainment session: ``idle`` →
+``baseline`` → ``adapting`` → ``entraining`` → ``cooldown`` → ``complete``,
+advanced by data ticks. **Each account has its own orchestrator**
+(``fluctara.sessions.registry``), created on first use and bounded like the
+other live signal state; the REST router and the WebSocket resolve the same
+instance for one account, so a session started on either surface is the session
+the other describes, and no account can see or abort another's. Both surfaces
+accept ticks.
+
+Every session names where its signal comes from in ``signal_source``, and it is
+always ``client_supplied``: each sample the orchestrator scores arrives in a
+tick from the caller. Connecting a device registers it and refuses one this
+server cannot reach, but nothing here reads samples from it; the catalogue
+integration status of the connected device is reported separately as
+``device_integration`` (``simulated_unqualified`` for ``synthetic_eeg``,
+``adapter_implemented_unqualified`` for a device with an unqualified local
+adapter, ``None`` when no device manager is configured). No device type falls
+back to a synthetic signal.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 25 20 45
+   :widths: 10 20 15 55
 
    * - Method
      - Path
@@ -102,37 +117,38 @@ REST Endpoints
    * - POST
      - ``/start``
      - ``StartRequest``
-     - Start a new orchestrated session. Parameters:
-
-       - ``goal`` — session objective (``"relax"``, ``"focus"``,
-         ``"sleep"``, ``"meditate"``, ``"flow"``).
-       - ``protocol_id`` — explicit protocol override (optional).
-       - ``device_type`` — input device (default ``"synthetic_eeg"``).
-       - ``baseline_duration_s`` — baseline capture length (10--120 s,
-         default 30).
-       - ``target_duration_s`` — main entrainment duration (60--7200 s,
-         default 600).
-       - ``cooldown_s`` — cooldown phase length (5--120 s, default 30).
-
-       Returns session metadata. 400 for unknown goals; 409 if a session
-       is already running.
+     - Start a session. Fields: ``goal`` (``relax`` default, ``focus``,
+       ``sleep``, ``meditate``, ``custom``); ``protocol_id`` (optional
+       override); ``device_type`` — a catalogue device type (default
+       ``synthetic_eeg``); ``baseline_duration_s`` 10–120 (30);
+       ``target_duration_s`` 60–7200 (600); ``cooldown_s`` 5–120 (30).
+       Returns ``session_id``, ``state`` (``baseline``) and
+       ``signal_source``. 422 for a device type the catalogue does not
+       list; 400 for an unknown goal; 409 while a session runs or when this
+       server cannot connect the device (the message names the device's
+       integration status), leaving no session behind.
    * - POST
      - ``/abort``
      - ---
-     - Abort the currently running session immediately. Returns the
-       partial session summary.
+     - Abort the running session and return its summary (``session_id``,
+       ``state`` ``complete``, ``signal_source``, ``protocol_id``,
+       ``goal``, ``duration_s``, ``baseline_powers``, ``evs_grade``,
+       ``evs_avg``, ``evs_peak``, ``adaptation_count``,
+       ``telemetry_count``, ``recommendations``, ``insights``,
+       ``aborted``), or ``{"state": "idle"}`` without a session.
    * - GET
      - ``/status``
      - ---
-     - Return current orchestrator state: session phase (``idle``,
-       ``baseline``, ``active``, ``cooldown``), elapsed time, protocol
-       in use, and device connection status.
+     - ``session_id``, ``state``, ``signal_source``, ``protocol_id``,
+       ``elapsed_s``, ``adaptation_count``, ``telemetry_count``,
+       ``evs_avg``, ``evs_peak``.
    * - GET
      - ``/telemetry``
-     - Query params
-     - Fetch the most recent ``n`` telemetry events (default 50). Each
-       event includes a timestamp, event type, and associated data
-       (biometric readings, phase transitions, adaptation actions).
+     - ``n`` (default 50)
+     - The last ``n`` telemetry events: ``timestamp``, ``state``,
+       ``session_id``, ``signal_source``, and when present ``evs_score``,
+       ``evs_snapshot``, ``adaptation``, ``lazarus``, ``vibrana``,
+       ``spaceweather``, ``cgm``. At most 2 000 events are kept.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -143,7 +159,7 @@ Request Models
 
    {
      "goal": "focus",
-     "device_type": "muse_2",
+     "device_type": "synthetic_eeg",
      "baseline_duration_s": 45.0,
      "target_duration_s": 1200.0,
      "cooldown_s": 60.0
@@ -154,23 +170,25 @@ WebSocket ``/ws/orchestrator``
 
 **Module:** ``src/fluctara/ws/orchestrator.py``
 
-Full-duplex WebSocket for real-time orchestrator control and telemetry
-streaming. Supports all REST actions plus a ``tick`` command for
-advancing the session loop.
+Authenticated socket (bearer token in the query) with the same actions as the
+REST router plus ``tick``. This orchestrator has no device manager:
+``device_type`` is validated against the catalogue but no device is
+connected, the signal is what the client sends, and ``signal_source`` is
+``client_supplied``.
 
 Connection
 ^^^^^^^^^^
 
 .. code-block:: text
 
-   ws://host:port/ws/orchestrator
+   wss://host/ws/orchestrator?token=<access token>
 
 Actions
 ^^^^^^^
 
 .. list-table::
    :header-rows: 1
-   :widths: 15 35 50
+   :widths: 15 40 45
 
    * - Action
      - Parameters
@@ -178,37 +196,42 @@ Actions
    * - ``start``
      - ``goal``, ``protocol_id``, ``device_type``,
        ``baseline_duration_s``, ``target_duration_s``, ``cooldown_s``
-       (all optional except ``goal``)
-     - ``{"type": "session_started", ...}`` with session metadata.
-       Error frame on unknown goal or if a session is already running.
+       (all optional; durations must be above 0)
+     - ``{"type": "session_started", "session_id", "state",
+       "signal_source"}``. An error frame ``{"type": "error", "msg"}`` for
+       an unknown goal, an invalid field
+       (``"device_type: Value error, Unknown device type: muse"``) or a
+       running session; the socket stays open.
    * - ``abort``
      - ---
-     - ``{"type": "session_aborted", ...}`` with partial summary.
+     - ``{"type": "session_aborted", ...}`` with the summary described for
+       REST ``/abort``.
    * - ``status``
      - ---
-     - ``{"type": "status", ...}`` with current orchestrator state.
+     - ``{"type": "status", ...}`` with the REST ``/status`` fields.
    * - ``telemetry``
      - ``n`` (default 50)
      - ``{"type": "telemetry", "events": [...]}``
    * - ``tick``
-     - ``data`` (biometric sample dict)
-     - ``{"type": "tick_result", ...}`` with the adaptation action or
-       current state. This drives the closed-loop: the client sends a
-       biometric data frame, the orchestrator computes the next action.
+     - ``data``: ``eeg_channels`` (list of channels, each a list of
+       voltages; the first channel is scored), ``hr_rr_ms`` (one R-R
+       interval), ``cgm_readings`` (list of ``{value_mg_dl, timestamp,
+       device}``)
+     - ``{"type": "tick_result", ...}`` with the telemetry event for the
+       tick, the summary when cooldown ends, or
+       ``{"type": "tick_result", "state": "idle"}`` without a session.
 
 Example Session
 ^^^^^^^^^^^^^^^
 
 .. code-block:: text
 
-   >>> {"action": "start", "goal": "relax", "device_type": "synthetic_eeg"}
-   <<< {"type": "session_started", "session_id": "...", "phase": "baseline"}
-   >>> {"action": "tick", "data": {"eeg_alpha_power": 0.3, "hr_bpm": 72}}
-   <<< {"type": "tick_result", "state": "baseline", "progress": 0.45}
-   >>> {"action": "status"}
-   <<< {"type": "status", "phase": "active", "elapsed_s": 42.0, ...}
+   >>> {"action": "start", "goal": "relax", "baseline_duration_s": 10}
+   <<< {"type": "session_started", "session_id": "…", "state": "baseline", "signal_source": "client_supplied"}
+   >>> {"action": "tick", "data": {"eeg_channels": [[0.5, 0.6, 0.7]]}}
+   <<< {"type": "tick_result", "timestamp": 1789496000.1, "state": "baseline", "session_id": "…", "signal_source": "client_supplied"}
    >>> {"action": "abort"}
-   <<< {"type": "session_aborted", "duration_s": 42.0, ...}
+   <<< {"type": "session_aborted", "state": "complete", "signal_source": "client_supplied", "aborted": true, …}
 
 Source Files
 ------------

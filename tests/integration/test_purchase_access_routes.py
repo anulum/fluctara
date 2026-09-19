@@ -201,6 +201,8 @@ def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHar
             201,
             json={
                 "id": "polar-checkout-one",
+                "amount": 4900,
+                "discount_amount": 0,
                 "url": "https://sandbox.polar.sh/checkout/polar_c_one",
                 "status": "open",
                 "expires_at": (NOW + timedelta(hours=1)).isoformat(),
@@ -1211,3 +1213,71 @@ def test_fulfilment_retries_if_store_projection_violates_state_contract(
     )
     result = fulfilment.receive_webhook(MERCHANT, body, headers)
     assert result.state.value == "retry"
+
+
+def test_guest_checkout_rejects_ambiguous_provider_map(
+    routes: RouteHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fluctara.db.deps import get_db
+
+    app = routes.client.app
+    assert isinstance(app, FastAPI)
+    monkeypatch.delitem(app.dependency_overrides, purchase_api._fulfilment)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: routes.db)
+    monkeypatch.setitem(app.dependency_overrides, purchase_api._provider, lambda: routes.provider)
+    monkeypatch.setenv(
+        "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON",
+        json.dumps({SKU_ID: "polar-product-one", "other-sku": "polar-product-one"}),
+    )
+    response = routes.client.post("/api/v1/public-purchases/checkout", data=_form_data())
+    assert response.status_code == 503
+    assert "Polar product mapping is invalid" in response.text
+    assert routes.db.query(CommerceCheckoutRecord).count() == 0
+    assert routes.db.query(CommerceOrderRecord).count() == 0
+    assert routes.mail.list_outbox(status="queued") == []
+
+
+def test_guest_checkout_does_not_redirect_to_a_wrong_price(
+    routes: RouteHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def transport(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "sandbox-api.polar.sh"
+        return httpx.Response(
+            201,
+            json={
+                "id": "wrong-price-checkout",
+                "url": "https://sandbox.polar.sh/checkout/polar_c_wrong_price",
+                "expires_at": (NOW + timedelta(hours=1)).isoformat(),
+                "product_id": "polar-product-one",
+                "currency": "chf",
+                "amount": 4800,
+                "discount_amount": 0,
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(transport)) as http:
+        provider = PolarSandboxProvider(
+            access_token="test-token",
+            webhook_secret=SECRET,
+            success_url="https://fluctara.com/success",
+            return_url="https://fluctara.com/programmes",
+            client=http,
+        )
+        fulfilment = CommerceFulfilment(
+            routes.db,
+            store=routes.store,
+            provider=provider,
+            product_map={SKU_ID: "polar-product-one"},
+            purchase_access=routes.access,
+            now=lambda: NOW,
+        )
+        app = routes.client.app
+        assert isinstance(app, FastAPI)
+        monkeypatch.setitem(app.dependency_overrides, purchase_api._fulfilment, lambda: fulfilment)
+        response = routes.client.post("/api/v1/public-purchases/checkout", data=_form_data())
+        assert response.status_code == 503
+        assert "location" not in response.headers
+        assert "polar_c_wrong_price" not in response.text
+        assert routes.db.query(CommerceCheckoutRecord).count() == 0
+        assert routes.db.query(CommerceEntitlementRecord).count() == 0
+        assert routes.mail.list_outbox(status="queued") == []

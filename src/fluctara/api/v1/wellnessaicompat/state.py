@@ -7,8 +7,9 @@
 # Fluctara — Wellness AI Compat: In-Memory State & Computation Helpers
 """In-memory state stores and closed-form computation helpers.
 
-All predictions and risk scores are deterministic closed-form
-heuristics — not real ML or clinical models.
+Predictions and burnout/relapse risk scores are fixed-weight rules over the values a client
+supplies (:mod:`fluctara.wellness.fixed_weight_rules`); every result carries ``method`` and
+``basis``. Crisis risk is refused with crisis contacts.
 """
 
 from __future__ import annotations
@@ -18,6 +19,13 @@ from threading import RLock
 from typing import Any
 
 from fastapi import HTTPException
+
+from fluctara.wellness.fixed_weight_rules import (
+    BASIS,
+    CRISIS_RISK_TYPE,
+    METHOD,
+    crisis_risk_refusal,
+)
 
 from .catalogues import (
     _INTERVENTION_LIBRARY,
@@ -37,18 +45,22 @@ _user_data: dict[str, list[dict[str, Any]]] = {}
 
 
 def _now_iso() -> str:
+    """Return the current UTC time in ISO-8601."""
     return datetime.now(UTC).isoformat()
 
 
 def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]:
-    """Weighted linear predictor with optional Rust acceleration.
+    """Score one fixed-weight prediction rule, with optional Rust acceleration.
 
-    Uses ``py_predict_linear`` from the Rust engine when available;
-    falls back to pure-Python weighted sum.
+    Uses ``py_predict_linear`` from the Rust engine when available; falls back to the
+    pure-Python weighted sum.
+
+    Raises
+    ------
+    KeyError
+        If ``prediction_type`` has no weights.
     """
-    weights_map = _PREDICTION_WEIGHTS.get(prediction_type)
-    if weights_map is None:
-        return {"prediction_type": prediction_type, "value": 5.0, "confidence": 0.3}
+    weights_map = _PREDICTION_WEIGHTS[prediction_type]
     if _HAS_RUST:
         w_vec = list(weights_map.values())
         f_vec = [features.get(k, 5.0) for k in weights_map]
@@ -63,12 +75,21 @@ def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]
     return {
         "prediction_type": prediction_type,
         "value": round(clamped, 2),
-        "confidence": round(min(1.0, 0.5 + len(features) * 0.05), 3),
+        "method": METHOD,
+        "basis": BASIS,
     }
 
 
 def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]:
-    """Weighted risk scorer with optional Rust acceleration."""
+    """Score one fixed-weight risk rule, with optional Rust acceleration.
+
+    Raises
+    ------
+    HTTPException
+        400 with crisis contacts for crisis risk, which is never scored; 400 for an unknown type.
+    """
+    if risk_type == CRISIS_RISK_TYPE:
+        raise HTTPException(400, crisis_risk_refusal())
     weights_map = _RISK_WEIGHTS.get(risk_type)
     if weights_map is None:
         raise HTTPException(400, f"Unknown risk type: {risk_type}")
@@ -100,6 +121,8 @@ def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]
                 key=lambda item: -abs(weights_map[item[0]]),
             )
         ][:3],
+        "method": METHOD,
+        "basis": BASIS,
         "assessed_at": _now_iso(),
     }
 
@@ -107,6 +130,7 @@ def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]
 def _collect_recommendations(
     current_state: dict[str, float], goals: list[str], available_time: int
 ) -> list[dict[str, Any]]:
+    """Return interventions for the goals that fit the time, ranked by a fixed rule."""
     matches: list[dict[str, Any]] = []
     for category, items in _INTERVENTION_LIBRARY.items():
         for item in items:

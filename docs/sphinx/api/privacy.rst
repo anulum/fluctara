@@ -133,6 +133,60 @@ credentials and cached state; it may return ``delayed`` with
 upstream provider-revocation contract exists. A local receipt must not be read
 as proof of provider-side deletion.
 
+Billing, Listening and Render Records
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The billing component ``CMP-BILLING`` (component manifest ``2026-09-15.2``)
+reads the billing database on a read-only connection. In write-ahead-log mode
+all reads share one snapshot; a rollback-journal database, which the render
+stores create before the billing store has opened it, is read statement by
+statement so an export never holds render admissions or webhook writes waiting.
+Access and portability return:
+
+- checkout sessions, subscriptions, invoices and the latest provider
+  subscription state for the account;
+- grants recorded for the account email;
+- provider webhook events whose payload names the account ID, the account
+  email, or a checkout session, subscription, invoice, provider subscription,
+  provider customer or provider event identifier from the account's own billing
+  rows. Values the client chooses, such as listening or render intents, never
+  select events, so they cannot match another customer's event;
+- listening start admissions;
+- the render capacity window and every render operation, without the worker
+  settlement token;
+- the stored request of each render that has not started, the recorded reason
+  of each failed render, and the receipt of each retained render result: media
+  type, SHA-256, size, chunk count and attachment headers.
+
+The export does not copy retained audio. The owner recovers it with
+``GET /api/v1/audio/operations/{operation_id}/result``. Requests, failure
+reasons and receipts are decrypted through the validators used for delivery;
+they are never exported as absent. Without the encryption key the component
+fails as retryable (``billing.custody_key_unset``); changed or corrupt custody
+fails without retry (``billing.custody_unreadable``) and waits for operator
+review. Webhook events and render custody are read in pages that finish before
+any row is processed.
+
+Credentials, key material and values that work as credentials are removed from
+rows and from keys nested in stored JSON in every component: fields named
+``*_token``, ``*_secret`` or ``*_sealed``, password and token hashes, lookup
+hashes, recovery codes, passkey public keys and challenges, provider checkout
+URLs (they embed the checkout's client secret) and rendered mail bodies (a
+queued or failed message still carries live verification, reset and unsubscribe
+links; its subject, template, status and body hash are exported). Network values
+recorded about the subject are exported: the IP address stored with consent
+evidence and audit entries, the IP address and user agent columns of mail
+consents, and request fingerprints. Because these names are withheld wherever
+they occur, a ``url``, ``text_body`` or ``html_body`` key that the subject stored
+in their own data (for example in a generic record) is also left out of the
+export. The application component also exports the subject's audit entries, the
+same records ``/audit`` returns; erasure retains them.
+
+Erasure removes no billing row. When the account has any, the component is
+``retained`` with ``billing.owner_decision_required`` until the owner sets
+accounting and result retention. Its count equals the rows an export returns,
+and erasure does not need the encryption key.
+
 **AnonymizeRequest:**
 
 .. code-block:: json

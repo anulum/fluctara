@@ -11,7 +11,7 @@ These are accepted, tracked, and owner-gated — not silently absent:
 
 | # | Gap | Severity | Status |
 | --- | --- | --- | --- |
-| G1 | **Compat-surface mock-PHI in process memory.** `therapycompat`, `healthanalyticscompat`, `clinicalcorecompat` (plus smaller stores in devices/clinical/apollo/cgm-report compat) hold clinical-shaped data in unencrypted in-process dicts — no persistence, no encryption at rest, no audit trail, lost on restart. | High for real-PHI use; the platform is NOT cleared for real patient data (see README disclaimer) | Architectural capstone pending owner design decision |
+| G1 | **Compat-surface mock-PHI in process memory.** `therapycompat`, `healthanalyticscompat`, `clinicalcorecompat` (plus smaller stores in clinical compat and the per-account simulated CGM stream) hold clinical-shaped data in unencrypted in-process dicts — no persistence, no encryption at rest, no audit trail, lost on restart. | High for real-PHI use; the platform is NOT cleared for real patient data (see README disclaimer) | Architectural capstone pending owner design decision |
 | G2 | **Complete API schema is public.** GitHub Pages of this private repo serves `fluctara.com/openapi.json` — the full route map and model schemas republish on every push. Discloses the feature map, not data. | Medium (IP/recon) | Owner decision pending (keep / curated subset / drop) |
 | G3 | **Cross-tenant authorisation (BOLA)** on per-object compat surfaces keyed by a caller-supplied id — an *authenticated* caller acting on another tenant's object. The global `AuthMiddleware` authenticates every non-exempt route (so none of these are anonymously reachable — verified), but it does NOT check ownership. Confirmed + fixed: `partnerscompat` (any authed caller could rotate another partner's API key — owner-scoped 2026-07-13), `collabmsgcompat GET /presence/{user_id}` (channel-scoped 2026-07-13). Marketplace `helpful` vote-stuffing (abuse-control, not BOLA) remediated 2026-07-13: the native route dedups one vote per user per review (token-bound voter, `review_vote` claim entity, voters never serialised) and a shared per-IP rate limit throttles BOTH the native and the contract-locked compat vote routes at transport level. NOT gaps: tenant-global operator config (`globalcompat`, `notificationscompat` templates/escalation) is authenticated-by-design and shared; `webxr`/`hub` rooms are intentionally shared among authenticated holders of the opaque id (documented contract); compat `collections` mirror body-attribution by contract while the native route binds the curator from the token. | Medium (authenticated BOLA only) | Confirmed per-object surfaces owner-scoped; identity-only surfaces need no further gate |
 | G4 | `scipcompat` is an intentionally PHI-insecure contract shim (documented in its module docstring). | High if misused | Do not deploy for real patient data; inherited caveat |
@@ -53,7 +53,7 @@ trusted-proxy awareness;
 Controls: owner-scoped reads/writes (foreign or unknown ids are
 indistinguishable 404s), per-caller namespaces for caller-chosen ids (keyed
 `(user_id, resource_id)` — kills squatting and existence oracles), OAuth
-callbacks return no token material. Regression-pinned by dedicated authz
+callbacks are refused with 501 and create no token. Regression-pinned by dedicated authz
 suites per module. Residual: G3 candidates above.
 
 ### A3 — Webhook forger / machine ingress
@@ -85,15 +85,17 @@ live mail). Residual: single-host deployment — availability is best-effort
 
 ### A7 — Malicious or careless contributor
 Controls: trunk-based with local gate chain (`tools/preflight.py` mirrors
-CI: pre-commit, ruff, mypy src-strict, bandit, pytest, cargo
+CI: pre-commit, ruff, mypy src-strict, bandit, pytest including the TestClient
+end-to-end files, the real-browser smoke with skips treated as failures, cargo
 fmt/clippy/test), pre-commit-audit rules (SPDX headers, no unreasoned
 suppressions, no credentials in diffs), commit-time fabrication gate for
 digests/CVEs/pins.
 
 ## Out of scope
 Frontend repo, user-device security, third-party device-cloud breaches
-(Terra/Dexcom/…: we hold OAuth tokens server-side and strip them from
-response bodies; their upstream compromise is their perimeter).
+(no device-cloud client is wired today: OAuth callbacks are refused with 501,
+no provider token is exchanged or held, and Dexcom credentials are never
+accepted; Terra reaches the server only through signed inbound webhooks).
 
 ## Review cadence
 Re-review on: any new ingress (webhook/OAuth provider), any change to auth

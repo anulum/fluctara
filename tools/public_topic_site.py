@@ -164,7 +164,7 @@ def render(page: TopicPage) -> str:
    </div>
   </div>
 """
-        + footer(1)
+        + footer(1, canonical)
     )
 
 

@@ -80,6 +80,9 @@ class ReferenceFrame(StrEnum):
     ICRS = "icrs"
     GALACTIC_IAU1958 = "galactic_iau1958"
     TOPOCENTRIC_APPARENT = "topocentric_apparent"
+    HELIOCENTRIC_MEAN_ECLIPTIC_J2000 = "heliocentric_mean_ecliptic_j2000"
+    GEOCENTRIC_MEAN_ECLIPTIC_OF_DATE = "geocentric_mean_ecliptic_of_date"
+    GEOCENTRIC_APPARENT_ECLIPTIC_OF_DATE = "geocentric_apparent_ecliptic_of_date"
 
 
 class CoordinateKind(StrEnum):
@@ -87,6 +90,7 @@ class CoordinateKind(StrEnum):
 
     EQUATORIAL = "equatorial"
     LONGITUDE_LATITUDE = "longitude_latitude"
+    ECLIPTIC_LONGITUDE = "ecliptic_longitude"
 
 
 class TimeScale(StrEnum):
@@ -226,11 +230,23 @@ class CosmicCoordinate(BaseModel):
                 raise ValueError("equatorial coordinates require right ascension and declination")
             if self.longitude_degrees is not None or self.latitude_degrees is not None:
                 raise ValueError("equatorial coordinates cannot carry longitude/latitude axes")
-        else:
+        elif self.kind == CoordinateKind.LONGITUDE_LATITUDE:
             if self.longitude_degrees is None or self.latitude_degrees is None:
                 raise ValueError("longitude/latitude coordinates require both angular axes")
             if self.right_ascension_hours is not None or self.declination_degrees is not None:
                 raise ValueError("longitude/latitude coordinates cannot carry equatorial axes")
+        else:
+            if self.frame != ReferenceFrame.GEOCENTRIC_APPARENT_ECLIPTIC_OF_DATE:
+                raise ValueError("longitude-only coordinates require an apparent geocentric frame")
+            if self.longitude_degrees is None or any(
+                axis is not None
+                for axis in (
+                    self.latitude_degrees,
+                    self.right_ascension_hours,
+                    self.declination_degrees,
+                )
+            ):
+                raise ValueError("longitude-only coordinates cannot invent other angular axes")
         if self.frame == ReferenceFrame.TOPOCENTRIC_APPARENT and self.observer is None:
             raise ValueError("topocentric coordinates require an observer")
         if self.frame != ReferenceFrame.TOPOCENTRIC_APPARENT and self.observer is not None:
@@ -488,19 +504,45 @@ _MAPPING_SOURCE = CosmicSource(
     notes="Assigned design values; not measured emission frequencies or evidence of entrainment.",
 )
 
-_EPHEMERIS_UNAVAILABLE_SOURCE = CosmicSource(
-    source_id="fluctara.ephemeris.unconfigured.v1",
+_EPHEMERIS_SPK_SOURCE = CosmicSource(
+    source_id="fluctara.ephemeris.jpl-spk.v1",
     layer=CosmicDataLayer.COMPUTED_EPHEMERIS,
     kind=CosmicSourceKind.EPHEMERIS,
-    label="Unconfigured verified ephemeris provider",
+    label="JPL development ephemeris (SPK) observed through Skyfield",
     version="1",
-    source_uri=None,
-    licence="unknown",
-    attribution="No provider configured",
-    provenance_status=ProvenanceStatus.UNVERIFIED,
+    source_uri="https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de421.bsp",
+    licence="Not stated by the provider",
+    attribution="NASA/JPL Solar System Dynamics; Skyfield (MIT licence)",
+    provenance_status=ProvenanceStatus.VERIFIED,
     retrieved_at=None,
     offline_snapshot=False,
-    notes="CGP/VSOP87 constants remain blocked pending verified source and intended use.",
+    notes=(
+        "Serves positions only where the operator has installed the file. Apparent geocentric "
+        "longitudes of date agree with JPL Horizons within 1.8 arcseconds over 1900-2052. "
+        "Positions are computed per request; the responses carry the ephemeris record."
+    ),
+)
+
+_EPHEMERIS_APPROXIMATE_SOURCE = CosmicSource(
+    source_id="fluctara.ephemeris.approximate.v1",
+    layer=CosmicDataLayer.COMPUTED_EPHEMERIS,
+    kind=CosmicSourceKind.EPHEMERIS,
+    label="Fluctara approximate ephemeris",
+    version="1",
+    source_uri="https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+    licence="AGPL-3.0-or-later (implementation); published element tables",
+    attribution=(
+        "JPL approximate Keplerian elements (Standish); Meeus, Astronomical Algorithms, ch. 47; "
+        "JPL Horizons osculating elements for Pluto and Chiron"
+    ),
+    provenance_status=ProvenanceStatus.VERIFIED,
+    retrieved_at=None,
+    offline_snapshot=True,
+    notes=(
+        "Serves positions when no JPL file is installed or a moment lies outside it. Worst "
+        "residual against JPL Horizons over 1800-2200 is 0.37 degrees (Saturn). Positions are "
+        "computed per request; the responses carry the ephemeris record."
+    ),
 )
 
 _SPACE_WEATHER_UNAVAILABLE_SOURCE = CosmicSource(
@@ -666,27 +708,22 @@ class InterpretationSourceAdapter:
 
 
 class UnavailableSourceAdapter:
-    """Emit honest unavailable states instead of fabricated live provider values."""
+    """Emit honest unavailable states instead of fabricated live provider values.
 
-    sources = (_EPHEMERIS_UNAVAILABLE_SOURCE, _SPACE_WEATHER_UNAVAILABLE_SOURCE)
+    The computed-ephemeris layer used to appear here as blocked. Its two sources are now
+    registered, and its positions are computed per request by the sky, natal and lunation
+    routes, which return the ephemeris record themselves; the static store holds no ephemeris
+    records because a record needs an observation instant.
+    """
+
+    sources = (_SPACE_WEATHER_UNAVAILABLE_SOURCE,)
 
     def adapt(self) -> list[CosmicRecord]:
-        """Return explicit blocked ephemeris and unconfigured space-weather records."""
-        ephemeris_reason = "Verified ephemeris constants and intended computation are not approved."
+        """Return the explicit unconfigured space-weather record."""
         weather_reason = (
             "No licensed and attributable measured space-weather provider is configured."
         )
         return [
-            CosmicRecord(
-                record_id="availability:ephemeris:unconfigured:v1",
-                subject_id="ephemeris-provider",
-                layer=CosmicDataLayer.COMPUTED_EPHEMERIS,
-                source_id=_EPHEMERIS_UNAVAILABLE_SOURCE.source_id,
-                time=CosmicTimeContext(epoch="unavailable", time_scale=TimeScale.NOT_APPLICABLE),
-                astronomical_data={"status": "unavailable"},
-                freshness=_unavailable_freshness(ephemeris_reason),
-                provenance_note=ephemeris_reason,
-            ),
             CosmicRecord(
                 record_id="availability:space-weather:unconfigured:v1",
                 subject_id="space-weather-provider",
@@ -715,6 +752,8 @@ def build_cosmic_record_store(bodies: Iterable[CatalogueBody]) -> CosmicRecordSt
             _CATALOGUE_SOURCE,
             _CULTURAL_SOURCE,
             _MAPPING_SOURCE,
+            _EPHEMERIS_SPK_SOURCE,
+            _EPHEMERIS_APPROXIMATE_SOURCE,
             *unavailable_adapter.sources,
         ),
         records=records,

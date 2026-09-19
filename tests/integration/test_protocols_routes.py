@@ -12,18 +12,17 @@ The pre-built audio-template CRUD and per-caller template-session lifecycle are
 pinned in ``tests/integration/test_protocol_template_audio_routes.py`` and
 ``tests/integration/test_protocol_session_authz.py`` (which also cover the generic
 ``/sessions`` owner scoping). This file pins the *residual* surface those leave
-uncovered (no mocks; the routes run the real numpy audio engine / iaf / theta-gamma
-/ ans / breath modules): the four audio generators (gamma/vagus/hrv/tinnitus), the
-``/types`` and ``/info/{type}`` catalogues, the IAF estimator (with and without a
+uncovered (no mocks; the routes run the real iaf / theta-gamma / ans / breath
+modules): the ``/types`` and ``/info/{type}`` catalogues, the IAF estimator (with and without a
 valid cognitive state) and EEG detector, theta-gamma PAC + mode catalogue, the ANS
 selector + catalogue, the breath pacer + pattern catalogue, the template error
 branches (unknown category / template / template-session / template-audio → 404),
-and the auth contract (non-exempt prefix -> 401 anonymous).
+and the auth contract (non-exempt prefix -> 401 anonymous). The four queued audio
+generators are pinned in ``tests/integration/test_protocol_generator_audio_routes.py``.
 
-Honest ceiling (finding): ``POST /templates/{id}/audio`` line 288 — the manual
-``bit_depth not in (16, 24, 32)`` 422 guard — is unreachable through the API, because
-``TemplateAudioRequest.bit_depth`` is a ``Literal[16, 24, 32]`` and Pydantic rejects
-any other value with a 422 before the handler runs. Pinned to the reachable maximum.
+The template audio route is a queued generator pinned in
+``tests/integration/test_protocol_template_audio_routes.py``; its former manual
+``bit_depth`` guard, unreachable behind the ``Literal[16, 24, 32]`` field, is gone.
 """
 
 from __future__ import annotations
@@ -82,33 +81,6 @@ def _as(user_id: str = "pr-user") -> TestClient:
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
-
-
-class TestAudioGenerators:
-    def test_gamma_generate_shape(self, app: FastAPI) -> None:
-        # The gamma protocol is binaural: two channels with per-channel peaks.
-        body = _as().post(f"{_BASE}/gamma/generate", json={"duration_s": 1.0}).json()
-        assert body["duration_s"] == 1.0
-        assert body["samples"] > 0
-        assert body["channels"] == 2
-        assert {"samples", "duration_s", "channels", "peak_l", "peak_r", "rust_accelerated"} <= set(
-            body
-        )
-
-    def test_vagus_generate(self, app: FastAPI) -> None:
-        body = _as().post(f"{_BASE}/vagus/generate", json={"duration_s": 1.0}).json()
-        assert body["duration_s"] == 1.0
-        assert body["samples"] > 0
-
-    def test_hrv_generate(self, app: FastAPI) -> None:
-        body = _as().post(f"{_BASE}/hrv/generate", json={"duration_s": 1.0}).json()
-        assert body["duration_s"] == 1.0
-        assert body["samples"] > 0
-
-    def test_tinnitus_generate(self, app: FastAPI) -> None:
-        body = _as().post(f"{_BASE}/tinnitus/generate", json={"duration_s": 1.0}).json()
-        assert body["duration_s"] == 1.0
-        assert body["samples"] > 0
 
 
 class TestReferenceCatalogues:
@@ -328,7 +300,3 @@ class TestNonFiniteRequestNumericsAre422:
     def test_non_finite_signal_element_is_422(self) -> None:
         # A NaN inside the list[float] signal is rejected element-wise.
         assert self._post_nonfinite("/theta-gamma/pac", {"signal": [0.1, self.NAN, 0.2]}) == 422
-
-    def test_finite_request_still_succeeds(self) -> None:
-        body = _as().post(f"{_BASE}/gamma/generate", json={"carrier_frequency": 250.0}).json()
-        assert body["samples"] > 0

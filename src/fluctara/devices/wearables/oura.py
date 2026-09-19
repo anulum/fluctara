@@ -13,6 +13,7 @@ from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -21,19 +22,14 @@ class OuraAdapter(WearableAdapter):
         super().__init__(device_info)
 
     def _on_notification(self, _sender: Any, data: bytes) -> None:
-        if self._callback is None:
-            return
-        parsed = self.parse_hr_notification(data)
-        payload = {"hr_bpm": parsed["hr_bpm"]}
-        for rr in parsed["rr_intervals_ms"]:
-            payload["hr_rr_ms"] = rr
-        self._callback(payload)
+        """Deliver every R-R interval the packet carries."""
+        self.deliver_hr_notification(data)
 
 
 class OuraCloudClient(OAuthClient):
-    AUTH_URL = "https://cloud.ouraring.com/oauth/authorize"
-    TOKEN_URL = "https://api.ouraring.com/oauth/token"
-    API_BASE = "https://api.ouraring.com/v2/usercollection/"
+    AUTH_URL = PROVIDER_ENDPOINTS["oura"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["oura"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["oura"].api_base
     ENV_PREFIX = "OURA"
 
     async def get_readiness(self, start_date: str, end_date: str) -> dict[str, Any]:

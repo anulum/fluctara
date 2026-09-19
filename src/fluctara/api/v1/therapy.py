@@ -5,7 +5,18 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Therapy
-"""REST endpoints for the AI therapy suite.
+"""REST endpoints for the therapy suite: scripted sessions, exercises, questionnaires, mood.
+
+**Safety (lead first):**
+- Replies are templates, not a language model. A message that mentions self-harm is answered
+  with crisis contacts and carries ``crisis_support``; a caller may pass ``region`` (ISO
+  3166-1 alpha-2) to get that region's numbers. ``/crisis-resources`` lists every verified
+  contact (:mod:`fluctara.wellness.crisis_support`).
+- Questionnaires are scored by their developers' published rules
+  (:mod:`fluctara.wellness.questionnaires`): a response set must answer every item with an
+  allowed value (422 otherwise); an instrument Fluctara holds no licence or permission for
+  is refused with 409; a PHQ-9 with item 9 above zero carries ``safety_flags`` and
+  ``crisis_support`` whatever the total.
 
 **Authorisation (lead first):**
 - A therapy session is a per-account resource — it holds a mental-health
@@ -31,23 +42,29 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field, StrictInt, StringConstraints
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import get_db
-from fluctara.therapy.suite import (
-    _EXERCISES,
-    _MEASURES,
-    TherapySuite,
-)
+from fluctara.therapy.suite import _EXERCISES, TherapyFramework, TherapySuite
+from fluctara.wellness.crisis_support import crisis_support
+from fluctara.wellness.questionnaires.catalogue import QUESTIONNAIRES
+from fluctara.wellness.questionnaires.scoring import QuestionnaireUnavailableError, ResponseError
+
+MAX_TEXT = 4000
+"""Longest message, thought or text accepted for analysis."""
+
+ProfileEntry = Annotated[str, StringConstraints(max_length=256)]
+Region = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 
 
 def _require_auth(request: Request) -> str:
+    """Require a signed-in caller for every route."""
     return _extract_user_id(request)
 
 
@@ -64,59 +81,84 @@ router = APIRouter(
 
 
 class StartSessionRequest(BaseModel):
-    framework: str = "cbt"
+    """Framework a new session follows."""
+
+    framework: str = Field("cbt", max_length=64)
 
 
 class MessageRequest(BaseModel):
-    text: str
+    """A message in a session; ``region`` selects the crisis contacts offered."""
+
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
+    region: Region | None = None
 
 
 class UpdateProfileRequest(BaseModel):
-    preferred_framework: str | None = None
-    presenting_concerns: list[str] | None = None
-    goals: list[str] | None = None
-    strengths: list[str] | None = None
-    coping_strategies: list[str] | None = None
+    """Profile fields to replace; omitted fields are kept."""
+
+    preferred_framework: str | None = Field(None, max_length=64)
+    presenting_concerns: list[ProfileEntry] | None = Field(None, max_length=32)
+    goals: list[ProfileEntry] | None = Field(None, max_length=32)
+    strengths: list[ProfileEntry] | None = Field(None, max_length=32)
+    coping_strategies: list[ProfileEntry] | None = Field(None, max_length=32)
 
 
 class MoodEntryRequest(BaseModel):
+    """One mood entry."""
+
     score: int = Field(5, ge=1, le=10)
     energy: int = Field(5, ge=1, le=10)
     anxiety: int = Field(5, ge=1, le=10)
-    sleep_hours: float = Field(7.0, ge=0.0, le=24.0)
+    sleep_hours: float = Field(7.0, ge=0.0, le=24.0, allow_inf_nan=False)
 
 
 class AnalyzeTextRequest(BaseModel):
-    text: str
+    """Text to analyse with the word lists."""
+
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
 
 
 class RecommendRequest(BaseModel):
-    emotional_state: str = "neutral"
-    framework: str = "cbt"
-    context: str | None = None
+    """State and framework to recommend exercises for."""
+
+    emotional_state: str = Field("neutral", max_length=32)
+    framework: str = Field("cbt", max_length=64)
+    context: str | None = Field(None, max_length=1000)
 
 
 class AffirmationRequest(BaseModel):
-    category: str = "self_worth"
-    context: str | None = None
+    """Affirmation category."""
+
+    category: str = Field("self_worth", max_length=64)
+    context: str | None = Field(None, max_length=1000)
 
 
 class JournalingRequest(BaseModel):
-    category: str = "gratitude"
+    """Journaling prompt category."""
+
+    category: str = Field("gratitude", max_length=64)
 
 
 class MeditationRequest(BaseModel):
-    theme: str = "breath"
+    """Meditation theme and length."""
+
+    theme: str = Field("breath", max_length=64)
     duration_minutes: int = Field(10, ge=1, le=60)
 
 
 class ReframeRequest(BaseModel):
-    thought: str
-    distortions: list[str] = Field(default_factory=list)
+    """A thought and the distortions to prompt reframes for."""
+
+    thought: str = Field(min_length=1, max_length=MAX_TEXT)
+    distortions: list[Annotated[str, StringConstraints(max_length=64)]] = Field(
+        default_factory=list, max_length=16
+    )
 
 
 class ScoreAssessmentRequest(BaseModel):
-    responses: list[int]
+    """One answer per item, in item order; booleans and strings are refused."""
+
+    responses: list[StrictInt] = Field(max_length=64)
 
 
 # --- Session ---
@@ -128,6 +170,7 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Start a scripted session for the caller."""
     return suite.start_session(user_id, req.framework)
 
 
@@ -138,8 +181,9 @@ def send_message(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Send a message; self-harm language is answered with crisis contacts."""
     try:
-        return suite.process_message(session_id, req.text, user_id)
+        return suite.process_message(session_id, req.text, user_id, req.region)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
@@ -150,6 +194,7 @@ def end_session(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """End the caller's session."""
     try:
         return suite.end_session(session_id, user_id)
     except KeyError:
@@ -162,6 +207,7 @@ def get_session(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Return the caller's session."""
     try:
         return suite.get_session(session_id, user_id)
     except KeyError:
@@ -173,6 +219,7 @@ def get_session(
 
 @router.post("/analyze/text")
 def analyze_text(req: AnalyzeTextRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    """Return the word-list analysis of a text."""
     return suite.analyzer.analyze_text(req.text)
 
 
@@ -185,6 +232,7 @@ def recommend_interventions(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Recommend exercises for a state and framework."""
     return {
         "exercises": suite.interventions.recommend(
             user_id, req.emotional_state, req.framework, req.context
@@ -194,18 +242,21 @@ def recommend_interventions(
 
 @router.get("/exercises")
 def list_exercises(framework: str | None = None) -> Any:
+    """Return the exercise library, optionally of one framework."""
     exs = _EXERCISES if not framework else [e for e in _EXERCISES if e.framework == framework]
     return {"exercises": [asdict(e) for e in exs]}
 
 
 @router.get("/exercises/categories")
 def list_exercise_categories() -> Any:
+    """Return the exercise categories."""
     cats = sorted({e.category for e in _EXERCISES})
     return {"categories": cats}
 
 
 @router.get("/exercises/{exercise_id}")
 def get_exercise(exercise_id: str) -> Any:
+    """Return one exercise."""
     ex = next((e for e in _EXERCISES if e.id == exercise_id), None)
     if not ex:
         raise HTTPException(404, "Exercise not found")
@@ -217,21 +268,25 @@ def get_exercise(exercise_id: str) -> Any:
 
 @router.post("/content/affirmation")
 def get_affirmation(req: AffirmationRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    """Return a template affirmation."""
     return suite.content.generate_affirmation(req.category, req.context)
 
 
 @router.post("/content/journaling")
 def get_journaling_prompt(req: JournalingRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    """Return a template journaling prompt."""
     return suite.content.generate_journaling_prompt(req.category)
 
 
 @router.post("/content/meditation")
 def get_meditation_script(req: MeditationRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    """Return a template meditation script."""
     return suite.content.generate_meditation_script(req.theme, req.duration_minutes)
 
 
 @router.post("/content/reframe")
 def get_cognitive_reframe(req: ReframeRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    """Return reframe prompts for a thought."""
     return suite.content.generate_cognitive_reframe(req.thought, req.distortions)
 
 
@@ -240,22 +295,13 @@ def get_cognitive_reframe(req: ReframeRequest, suite: TherapySuite = Depends(_su
 
 @router.get("/assessments")
 def list_assessments() -> Any:
-    return {
-        "measures": [
-            {
-                "id": k,
-                "name": v["name"],
-                "full_name": v["full_name"],
-                "min": v["min"],
-                "max": v["max"],
-            }
-            for k, v in _MEASURES.items()
-        ]
-    }
+    """Return every questionnaire with its range, direction and availability."""
+    return {"measures": [q.summary() for q in QUESTIONNAIRES]}
 
 
 @router.get("/assessments/{measure_id}")
 def get_assessment(measure_id: str, suite: TherapySuite = Depends(_suite)) -> Any:
+    """Return a questionnaire's definition: items, options, bands, sources and licence."""
     try:
         return suite.outcomes.get_assessment(measure_id)
     except KeyError:
@@ -269,10 +315,15 @@ def score_assessment(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Score and store the caller's answers (404 unknown, 409 unavailable, 422 invalid)."""
     try:
         return suite.outcomes.score_assessment(measure_id, req.responses, user_id)
     except KeyError:
         raise HTTPException(404, "Measure not found") from None
+    except QuestionnaireUnavailableError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except ResponseError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 @router.get("/assessments/{measure_id}/progress")
@@ -281,11 +332,11 @@ def get_progress(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Return the caller's results for a questionnaire, rescored by the current rules."""
     try:
-        suite.outcomes.get_assessment(measure_id)
+        return suite.outcomes.get_progress(user_id, measure_id)
     except KeyError:
         raise HTTPException(404, "Measure not found") from None
-    return suite.outcomes.get_progress(user_id, measure_id)
 
 
 # --- Profile ---
@@ -295,6 +346,7 @@ def get_progress(
 def get_profile(
     user_id: str = Depends(get_current_user_id), suite: TherapySuite = Depends(_suite)
 ) -> Any:
+    """Return the caller's therapy profile."""
     return suite.get_profile(user_id)
 
 
@@ -304,6 +356,7 @@ def update_profile(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Replace the supplied profile fields."""
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     return suite.update_profile(user_id, updates)
 
@@ -317,24 +370,27 @@ def log_mood(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Record a mood entry."""
     return suite.log_mood(user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
 
 
 @router.get("/mood/entries")
 def get_mood_entries(
     user_id: str = Depends(get_current_user_id),
-    limit: int = 30,
+    limit: Annotated[int, Query(ge=1, le=365)] = 30,
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Return the caller's latest mood entries."""
     return {"entries": suite.get_mood_entries(user_id, limit)}
 
 
 @router.get("/mood/summary")
 def get_mood_summary(
     user_id: str = Depends(get_current_user_id),
-    days: int = 7,
+    days: Annotated[int, Query(ge=1, le=365)] = 7,
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
+    """Return averages of the caller's recent mood entries."""
     return suite.get_mood_summary(user_id, days)
 
 
@@ -343,38 +399,11 @@ def get_mood_summary(
 
 @router.get("/frameworks")
 def list_frameworks() -> Any:
-    return {
-        "frameworks": [
-            {"id": f.value, "name": f.name}
-            for f in __import__(
-                "fluctara.therapy.suite", fromlist=["TherapyFramework"]
-            ).TherapyFramework
-        ]
-    }
+    """Return the therapeutic frameworks."""
+    return {"frameworks": [{"id": f.value, "name": f.name} for f in TherapyFramework]}
 
 
 @router.get("/crisis-resources")
-def get_crisis_resources() -> Any:
-    return {
-        "resources": [
-            {
-                "region": "US",
-                "name": "988 Suicide & Crisis Lifeline",
-                "contact": "988",
-                "type": "phone",
-            },
-            {
-                "region": "US",
-                "name": "Crisis Text Line",
-                "contact": "Text HOME to 741741",
-                "type": "sms",
-            },
-            {"region": "UK", "name": "Samaritans", "contact": "116 123", "type": "phone"},
-            {
-                "region": "International",
-                "name": "IASP Directory",
-                "contact": "https://www.iasp.info/resources/Crisis_Centres/",
-                "type": "web",
-            },
-        ]
-    }
+def get_crisis_resources(region: Annotated[Region | None, Query()] = None) -> Any:
+    """Return verified crisis helplines and emergency numbers, for one region when given."""
+    return crisis_support(region)

@@ -12,14 +12,15 @@ from __future__ import annotations
 from typing import Any
 
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 
 SCOPES = "activity heartrate sleep profile weight oxygen_saturation respiratory_rate temperature"
 
 
 class FitbitClient(OAuthClient):
-    AUTH_URL = "https://www.fitbit.com/oauth2/authorize"
-    TOKEN_URL = "https://api.fitbit.com/oauth2/token"
-    API_BASE = "https://api.fitbit.com"
+    AUTH_URL = PROVIDER_ENDPOINTS["fitbit"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["fitbit"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["fitbit"].api_base
     ENV_PREFIX = "FITBIT"
 
     def auth_url(self, redirect_uri: str, state: str = "") -> str:

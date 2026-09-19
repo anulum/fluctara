@@ -17,7 +17,6 @@ from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.models import Base
-from fluctara.gamification.orm_store import ORMGamificationStore
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.reporting.orm_reports import ORMReportStore
@@ -33,7 +32,7 @@ def _shared_db() -> Session:
 
 
 def test_full_session_lifecycle() -> None:
-    """User creates content playlist → runs session → analytics record → gamification XP."""
+    """User creates content playlist → runs session → analytics record → notification."""
     db = _shared_db()
 
     # Create playlist
@@ -57,12 +56,6 @@ def test_full_session_lifecycle() -> None:
     )
     analytics.record_session(rec)
     assert analytics.session_count("u1") == 1
-
-    # Award XP for completing session
-    gam = ORMGamificationStore(db=db)
-    gam.add_xp("u1", 100)
-    progress = gam.get_progress("u1")
-    assert progress["xp"] == 100
 
     # Send notification
     notif = ORMNotificationStore(db=db)
@@ -122,7 +115,7 @@ def test_therapy_and_reporting_flow() -> None:
 
 
 def test_group_session_flow() -> None:
-    """Create group → participants join → gamification rewards."""
+    """Create group → participants join, a repeated join changing nothing."""
     db = _shared_db()
 
     community = ORMCommunityStore(db=db)
@@ -134,14 +127,6 @@ def test_group_session_flow() -> None:
     assert updated is not None
     assert len(updated["participants"]) == 3  # host1, u2, u3
 
-    # Award XP to all participants
-    gam = ORMGamificationStore(db=db)
-    for uid in ["host1", "u2", "u3"]:
-        gam.add_xp(uid, 50)
-
-    assert gam.get_progress("host1")["xp"] == 50
-    assert gam.get_progress("u2")["xp"] == 50
-
     db.close()
 
 
@@ -151,7 +136,7 @@ def test_predictive_health_flow() -> None:
 
     pred = ORMPredictiveHealthStore(db=db)
     pred.record_metric("u1", "heart_rate", 72.0)
-    pred.record_metric("u1", "hrv", 45.0)
+    pred.record_metric("u1", "hrv_rmssd", 45.0)
     pred.record_metric("u1", "stress_index", 0.7)
 
     metrics = pred.get_metrics("u1")

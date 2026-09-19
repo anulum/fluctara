@@ -5,14 +5,18 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Monitoring Compat Routes Tests
-"""Integration tests for the 3 /api/v2/monitoring/* compat routes."""
+"""Integration tests for the /api/v2/monitoring/* operator routes."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from typing import cast
+
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.monitoringcompat as mon_module
+from fluctara.api.v1.monitoringcompat import get_metrics
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -38,27 +42,35 @@ def non_operator() -> TestClient:
     return c
 
 
-@pytest.fixture(autouse=True)
-def reset_state() -> None:
-    mon_module._request_logs.clear()
-    mon_module._counters["request_count"] = 0
-    mon_module._counters["error_count"] = 0
-    mon_module._counters["rate_limit_hits"] = 0
+@pytest.fixture
+def metrics_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    """Return a client whose application records HTTP metrics into a real registry."""
+    monkeypatch.setenv("FLUCTARA_METRICS_ENABLED", "1")
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
 
 
 class TestHealth:
-    def test_health_shape(self, client: TestClient) -> None:
+    def test_health_reports_the_measured_service_state(self, client: TestClient) -> None:
+        from fluctara import __version__
+
         r = client.get("/api/v2/monitoring/health")
         assert r.status_code == 200
         body = r.json()
-        assert body["status"] == "healthy"
-        assert "timestamp" in body
-        assert body["version"] == "1.0.0"
-        assert isinstance(body["uptime_seconds"], (int, float))
+        assert body["api"] == "ok"
+        assert body["version"] == __version__
+        assert body["database"] in {"ok", "unavailable"}
+        assert body["status"] == ("ok" if body["database"] == "ok" else "degraded")
         assert body["uptime_seconds"] >= 0
+        assert "timestamp" in body
+
+    def test_health_matches_the_public_health_route(self, client: TestClient) -> None:
+        public = client.get("/health").json()
+        monitoring = client.get("/api/v2/monitoring/health").json()
+        assert {k: monitoring[k] for k in public} == public
 
     def test_health_open_to_non_operator(self, non_operator: TestClient) -> None:
-        # Liveness probe stays available to any authenticated caller.
         assert non_operator.get("/api/v2/monitoring/health").status_code == 200
 
 
@@ -79,62 +91,54 @@ class TestOperatorGate:
 
 
 class TestMetrics:
-    def test_metrics_shape(self, client: TestClient) -> None:
+    def test_metrics_refuse_when_nothing_records_them(self, client: TestClient) -> None:
         r = client.get("/api/v2/monitoring/metrics")
-        assert r.status_code == 200
-        body = r.json()
-        assert {
-            "status",
-            "timestamp",
-            "uptime_seconds",
-            "total_requests",
-            "total_errors",
-            "requests_per_minute",
-            "error_rate_percent",
-            "avg_response_time_ms",
-            "rate_limit_hits",
-            "active_users",
-            "active_api_keys",
-        } <= set(body.keys())
+        assert r.status_code == 501
+        detail = r.json()["detail"]
+        assert detail["detail"] == "request metrics are not recorded"
+        assert "FLUCTARA_METRICS_ENABLED=1" in detail["requirement"]
 
-    def test_metrics_reflect_counters(self, client: TestClient) -> None:
-        mon_module._counters["request_count"] = 42
-        mon_module._counters["error_count"] = 3
-        mon_module._counters["rate_limit_hits"] = 5
-        body = client.get("/api/v2/monitoring/metrics").json()
-        assert body["total_requests"] == 42
-        assert body["total_errors"] == 3
-        assert body["rate_limit_hits"] == 5
+    def test_metrics_count_the_requests_the_middleware_saw(
+        self, metrics_client: TestClient
+    ) -> None:
+        before = metrics_client.get("/api/v2/monitoring/metrics")
+        assert before.status_code == 200
+        first = before.json()
+        assert first["source"] == "prometheus_registry"
+        metrics_client.get("/api/v2/monitoring/health")
+        metrics_client.get("/api/v2/monitoring/health")
+        after = metrics_client.get("/api/v2/monitoring/metrics").json()
+        assert after["total_requests"] >= first["total_requests"] + 2
+        assert after["server_errors"] == 0
+        assert after["server_error_rate_percent"] == 0.0
+        assert after["mean_response_time_ms"] >= 0.0
+        assert after["uptime_seconds"] >= 0.0
+
+    def test_an_untouched_registry_reports_no_rate_and_no_mean(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A registry that has observed nothing yet must not answer with a rate of zero.
+        monkeypatch.setenv("FLUCTARA_METRICS_ENABLED", "1")
+        app = create_app()
+        body = get_metrics(cast(Request, SimpleNamespace(app=app)), _operator="test_user")
+        assert body["total_requests"] == 0
+        assert body["server_error_rate_percent"] is None
+        assert body["mean_response_time_ms"] is None
+
+    def test_server_errors_are_counted_and_rated(self, metrics_client: TestClient) -> None:
+        metrics_client.get("/api/v2/monitoring/metrics")
+        registry = metrics_client.app.state.metrics  # type: ignore[attr-defined]
+        registry.observe(method="GET", route="/boom", status=500, duration_s=0.25)
+        body = metrics_client.get("/api/v2/monitoring/metrics").json()
+        assert body["server_errors"] == 1
+        assert body["server_error_rate_percent"] > 0.0
+        assert body["mean_response_time_ms"] > 0.0
 
 
 class TestLogs:
-    def test_logs_empty(self, client: TestClient) -> None:
-        body = client.get("/api/v2/monitoring/logs").json()
-        assert body["total"] == 0
-        assert body["logs"] == []
-        assert body["offset"] == 0
-        assert body["limit"] == 100
-
-    def test_logs_pagination(self, client: TestClient) -> None:
-        for i in range(10):
-            mon_module._request_logs.append({"id": i, "status_code": 200 if i % 2 == 0 else 500})
-        body = client.get("/api/v2/monitoring/logs", params={"limit": 3, "offset": 2}).json()
-        assert body["total"] == 10
-        assert len(body["logs"]) == 3
-        assert body["offset"] == 2
-        assert body["limit"] == 3
-
-    def test_logs_filter_by_status(self, client: TestClient) -> None:
-        for i in range(10):
-            mon_module._request_logs.append({"id": i, "status_code": 200 if i % 2 == 0 else 500})
-        body = client.get("/api/v2/monitoring/logs", params={"status_code": 500}).json()
-        assert body["total"] == 5
-        assert all(log["status_code"] == 500 for log in body["logs"])
-
-    def test_logs_invalid_limit(self, client: TestClient) -> None:
-        r = client.get("/api/v2/monitoring/logs", params={"limit": 0})
-        assert r.status_code == 422
-
-    def test_logs_invalid_offset(self, client: TestClient) -> None:
-        r = client.get("/api/v2/monitoring/logs", params={"offset": -1})
-        assert r.status_code == 422
+    def test_logs_refuse_and_name_where_the_records_are(self, client: TestClient) -> None:
+        r = client.get("/api/v2/monitoring/logs")
+        assert r.status_code == 501
+        detail = r.json()["detail"]
+        assert detail["detail"] == "request logs are not queryable here"
+        assert "access log" in detail["records"]

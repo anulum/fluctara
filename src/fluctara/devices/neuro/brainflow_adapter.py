@@ -5,7 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Brainflow Adapter
-"""BrainFlow SDK wrapper with graceful degradation when SDK not installed."""
+"""BrainFlow SDK wrapper with graceful degradation when SDK not installed.
+
+A device is opened only when the catalogue records a local BrainFlow path for it. Without
+that guard a device whose catalogue entry carries no board — ``board_id`` ``-1`` — would open
+BrainFlow's synthetic board and stream generated samples under that device's name.
+"""
 
 from __future__ import annotations
 
@@ -23,6 +28,7 @@ except ImportError:
 
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
 FrameSink = Callable[[SignalFrame], None]
@@ -55,6 +61,19 @@ class BrainFlowAdapter:
         return self._samples_received
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
+        """Open the catalogued BrainFlow board for this device.
+
+        Raises
+        ------
+        DeviceNotIntegratedError
+            If the catalogue records no local BrainFlow path for the device. BrainFlow reads
+            board ``-1`` as its synthetic board, so opening one here would answer with
+            generated samples under the device's name.
+        RuntimeError
+            If the BrainFlow SDK is absent or unusable in this environment.
+        """
+        if not self._info.server_connectable:
+            raise DeviceNotIntegratedError(self._info)
         if not HAS_BRAINFLOW:
             raise RuntimeError(
                 "brainflow not installed. Install with: pip install 'fluctara[devices]'"

@@ -14,7 +14,8 @@ command history (read + clear), the intent / category catalogues, the suggestion
 list (GET and the frontend POST alias), and the anonymous auth contract.
 
 ``/api/v1/voice`` is not in ``EXEMPT_PREFIXES`` — every route is bearer-guarded
-by the global auth middleware even though the handlers hold no per-user state.
+by the global auth middleware, and command history belongs to the account that
+spoke it.
 """
 
 from __future__ import annotations
@@ -118,6 +119,34 @@ class TestHistory:
         assert cleared.status_code == 200
         assert cleared.json() == {"cleared": 2}
         assert client.get(f"{_BASE}/history").json()["history"] == []
+
+
+class TestOwnership:
+    def test_history_is_not_served_to_another_account(self, client: TestClient) -> None:
+        """A second account reads none of the first account's commands."""
+        client.post(f"{_BASE}/command", json={"text": "set frequency to 10 hz"})
+        other = TestClient(_app)
+        other.headers["Authorization"] = f"Bearer {create_token('other-user', _AUTH_SECRET)}"
+        assert other.get(f"{_BASE}/history").json()["history"] == []
+
+    def test_clearing_only_removes_the_callers_own_history(self, client: TestClient) -> None:
+        """Another account's delete leaves the caller's history intact."""
+        client.post(f"{_BASE}/command", json={"text": "pause"})
+        other = TestClient(_app)
+        other.headers["Authorization"] = f"Bearer {create_token('other-user', _AUTH_SECRET)}"
+        assert other.delete(f"{_BASE}/history").json() == {"cleared": 0}
+        assert len(client.get(f"{_BASE}/history").json()["history"]) == 1
+
+    def test_command_text_is_bounded(self, client: TestClient) -> None:
+        """An over-long command is refused before it reaches the history."""
+        too_long = client.post(f"{_BASE}/command", json={"text": "x" * 1001})
+        assert too_long.status_code == 422
+        assert client.get(f"{_BASE}/history").json()["history"] == []
+
+    def test_history_limit_is_bounded(self, client: TestClient) -> None:
+        """The limit stays inside the published range."""
+        assert client.get(f"{_BASE}/history", params={"limit": 0}).status_code == 422
+        assert client.get(f"{_BASE}/history", params={"limit": 201}).status_code == 422
 
 
 class TestCatalogues:

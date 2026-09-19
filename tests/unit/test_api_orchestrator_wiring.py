@@ -4,18 +4,12 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test API Orchestrator Wiring
-"""Unit tests for the API-layer orchestrator lazy singleton and subsystem wiring.
+# Fluctara — Test Orchestrator Registry Wiring
+"""Unit tests for the per-account orchestrator registry and its subsystem wiring.
 
-Covers ``_lazy_orchestrator`` — first-call construction that wires every
-subsystem via ``_wire_subsystems`` and the idempotent already-initialised
-return — so the REST layer's dependency assembly has a dedicated unit surface.
-The route handlers themselves are exercised by the integration route tests;
-here the concern is that the singleton wires the pipeline engines exactly once.
-
-Relocated from the dissolved test_new_modules.py bucket (its
-``TestPipelineWiring.test_api_lazy_init_wires_subsystems`` was the only unit
-cover of this module's wiring) and extended with the idempotency path.
+The registry builds one orchestrator per account on first use, wires every subsystem this
+build can import, and hands the same instance back to every surface that account uses. Here
+the concern is the assembly itself; the route handlers are covered by the integration tests.
 """
 
 from __future__ import annotations
@@ -24,39 +18,89 @@ from collections.abc import Iterator
 
 import pytest
 
-import fluctara.api.v1.orchestrator as orch_mod
+import fluctara.sessions.registry as registry
 
 
 @pytest.fixture(autouse=True)
-def _reset_singleton() -> Iterator[None]:
-    """Save and restore the process-wide orchestrator around each test."""
-    saved = orch_mod._orchestrator
-    orch_mod._orchestrator = None
+def _empty_registry() -> Iterator[None]:
+    """Start and end each test with no orchestrator held."""
+    registry.reset()
     yield
-    orch_mod._orchestrator = saved
+    registry.reset()
 
 
-def test_lazy_orchestrator_wires_all_subsystems() -> None:
-    orch = orch_mod._lazy_orchestrator()
+def test_registry_wires_all_subsystems() -> None:
+    """The account's orchestrator wires every optional subsystem it can import."""
+    orch = registry.orchestrator_for("account-a")
     for attr in (
         "_lazarus",
         "_vibrana",
         "_atlas",
         "_temporal",
-        "_sleep",
-        "_wellnessai",
-        "_predictive",
         "_voiceai",
-        "_gamification",
         "_spaceweather",
         "_cgm",
     ):
         assert getattr(orch, attr) is not None, f"subsystem not wired: {attr}"
 
 
-def test_lazy_orchestrator_is_idempotent() -> None:
-    # The second call returns the same singleton without re-wiring — exercising
-    # the already-initialised branch of the lazy getter.
-    first = orch_mod._lazy_orchestrator()
-    second = orch_mod._lazy_orchestrator()
+def test_the_same_account_gets_the_same_orchestrator() -> None:
+    """A second call returns the account's orchestrator without building another."""
+    first = registry.orchestrator_for("account-a")
+    second = registry.orchestrator_for("account-a")
     assert first is second
+
+
+def test_each_account_gets_its_own_orchestrator() -> None:
+    """Two accounts never share a session."""
+    first = registry.orchestrator_for("account-a")
+    other = registry.orchestrator_for("account-b")
+    assert first is not other
+    assert first._account_id == "account-a"
+    assert other._account_id == "account-b"
+
+
+def test_the_account_keeps_its_own_coordinator() -> None:
+    """The wired coordinator is the account's own, the one its closed-loop routes use."""
+    from fluctara.closedloop.provider import get_coordinator
+
+    orch = registry.orchestrator_for("account-a")
+    assert orch._coordinator is get_coordinator("account-a")
+    assert orch._coordinator is not get_coordinator("account-b")
+
+
+def test_discard_forgets_one_account() -> None:
+    """Discarding an account drops its orchestrator and leaves the others alone."""
+    first = registry.orchestrator_for("account-a")
+    other = registry.orchestrator_for("account-b")
+    registry.discard("account-a")
+    assert registry.orchestrator_for("account-a") is not first
+    assert registry.orchestrator_for("account-b") is other
+
+
+def test_a_discarded_coordinator_is_rebuilt_and_others_are_untouched() -> None:
+    """Discarding or replacing one account's coordinator leaves every other account alone."""
+    from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+    from fluctara.closedloop.provider import (
+        discard_coordinator,
+        get_coordinator,
+        reset_coordinators,
+        set_coordinator,
+    )
+
+    reset_coordinators()
+    mine = get_coordinator("account-a")
+    theirs = get_coordinator("account-b")
+
+    discard_coordinator("account-a")
+    assert get_coordinator("account-a") is not mine
+    assert get_coordinator("account-b") is theirs
+
+    installed = ClosedLoopCoordinator(base_frequency=12.0)
+    set_coordinator("account-a", installed)
+    assert get_coordinator("account-a") is installed
+
+    set_coordinator("account-a", None)
+    assert get_coordinator("account-a") is not installed
+    assert get_coordinator("account-b") is theirs
+    reset_coordinators()

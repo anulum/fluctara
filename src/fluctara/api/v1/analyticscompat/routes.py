@@ -14,7 +14,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from fluctara.api.v1.deps import get_current_user_id, require_same_account
 
 from .models import (
     ChartDataRequest,
@@ -40,8 +42,21 @@ from .state import (
 
 router = APIRouter(prefix="/api/v3/analytics", tags=["analytics-v3"])
 
+#: Most sessions, goals and insights kept per account; the oldest are dropped first.
+MAX_ITEMS_PER_ACCOUNT = 10_000
+
+
+def _append_bounded(
+    store: dict[str, list[dict[str, Any]]], user_id: str, items: list[dict[str, Any]]
+) -> None:
+    """Append ``items`` to the account's list, keeping the most recent; the lock is held."""
+    entries = store.setdefault(user_id, [])
+    entries.extend(items)
+    del entries[:-MAX_ITEMS_PER_ACCOUNT]
+
 
 def _safe_chart(value: str) -> ChartType:
+    """Return the chart type named by ``value``, or a line chart."""
     try:
         return ChartType(value)
     except ValueError:
@@ -53,6 +68,7 @@ def _safe_chart(value: str) -> ChartType:
 
 @router.get("/status")
 def analytics_status() -> dict[str, Any]:
+    """Return how many accounts, sessions and goals the service holds."""
     with _LOCK:
         total_sessions = sum(len(v) for v in _sessions.values())
         total_goals = sum(len(v) for v in _goals.values())
@@ -70,11 +86,15 @@ def analytics_status() -> dict[str, Any]:
 
 
 @router.post("/sessions/record")
-def record_session(request: RecordSessionRequest) -> dict[str, Any]:
+def record_session(
+    request: RecordSessionRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Record a session for the caller."""
+    user_id = require_same_account(request.user_id, caller)
     session_id = f"sess_{uuid.uuid4().hex[:12]}"
     entry = {
         "session_id": session_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "protocol_type": request.protocol_type,
         "scpn_layers": list(request.scpn_layers),
         "started_at": request.started_at.isoformat(),
@@ -88,7 +108,7 @@ def record_session(request: RecordSessionRequest) -> dict[str, Any]:
         "notes": request.notes,
     }
     with _LOCK:
-        _sessions.setdefault(request.user_id, []).append(entry)
+        _append_bounded(_sessions, user_id, [entry])
     return {"recorded": True, "session_id": session_id, "session": entry}
 
 
@@ -97,7 +117,10 @@ def get_session_history(
     user_id: str,
     time_range: str = Query("month"),
     limit: int = Query(100, ge=1, le=500),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's most recent sessions in a time range."""
+    require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
     sessions = _filter_sessions(user_id, tr)
     sessions = sorted(sessions, key=lambda s: s["started_at"], reverse=True)[:limit]
@@ -116,14 +139,19 @@ def get_session_history(
 def get_user_metrics(
     user_id: str,
     time_range: str = Query("month"),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's metrics for a time range."""
+    require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
     metrics = _calc_metrics(user_id, tr)
     return {"user_id": user_id, "time_range": time_range, "metrics": metrics}
 
 
 @router.get("/metrics/{user_id}/summary")
-def get_metrics_summary(user_id: str) -> dict[str, Any]:
+def get_metrics_summary(user_id: str, caller: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller's session counts and minutes today, this week, month and ever."""
+    require_same_account(user_id, caller)
     today = _calc_metrics(user_id, TimeRange.TODAY)
     week = _calc_metrics(user_id, TimeRange.WEEK)
     month = _calc_metrics(user_id, TimeRange.MONTH)
@@ -163,7 +191,10 @@ def analyse_trends(
     user_id: str,
     metric: str = Query("session_count"),
     time_range: str = Query("month"),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's sessions per day and the change from first to last day."""
+    require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
     _safe_metric(metric)
     sessions = _filter_sessions(user_id, tr)
@@ -208,7 +239,10 @@ def analyse_trends(
 def get_insights(
     user_id: str,
     include_dismissed: bool = Query(False),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's insights, without dismissed ones by default."""
+    require_same_account(user_id, caller)
     with _LOCK:
         insights = list(_insights.get(user_id, ()))
     if not include_dismissed:
@@ -217,10 +251,14 @@ def get_insights(
 
 
 @router.post("/insights/{user_id}/generate")
-def generate_insights_route(user_id: str) -> dict[str, Any]:
+def generate_insights_route(
+    user_id: str, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Generate insights from the caller's sessions and keep them."""
+    require_same_account(user_id, caller)
     new = _generate_insights(user_id)
     with _LOCK:
-        _insights.setdefault(user_id, []).extend(new)
+        _append_bounded(_insights, user_id, new)
     return {
         "user_id": user_id,
         "generated": len(new),
@@ -238,7 +276,11 @@ def generate_insights_route(user_id: str) -> dict[str, Any]:
 
 
 @router.post("/insights/{user_id}/dismiss/{insight_id}")
-def dismiss_insight(user_id: str, insight_id: str) -> dict[str, Any]:
+def dismiss_insight(
+    user_id: str, insight_id: str, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Dismiss one of the caller's insights."""
+    require_same_account(user_id, caller)
     with _LOCK:
         items = _insights.get(user_id, [])
         for item in items:
@@ -252,7 +294,11 @@ def dismiss_insight(user_id: str, insight_id: str) -> dict[str, Any]:
 
 
 @router.post("/goals")
-def create_goal(request: CreateGoalRequest) -> dict[str, Any]:
+def create_goal(
+    request: CreateGoalRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Create a goal for the caller."""
+    user_id = require_same_account(request.user_id, caller)
     try:
         goal_type = GoalType(request.goal_type)
     except ValueError as exc:
@@ -260,7 +306,7 @@ def create_goal(request: CreateGoalRequest) -> dict[str, Any]:
     goal_id = f"goal_{uuid.uuid4().hex[:12]}"
     goal: dict[str, Any] = {
         "goal_id": goal_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "goal_type": goal_type.value,
         "target_value": request.target_value,
         "current_value": 0.0,
@@ -270,12 +316,18 @@ def create_goal(request: CreateGoalRequest) -> dict[str, Any]:
         "active": True,
     }
     with _LOCK:
-        _goals.setdefault(request.user_id, []).append(goal)
+        _append_bounded(_goals, user_id, [goal])
     return {"created": True, "goal": goal}
 
 
 @router.get("/goals/{user_id}")
-def get_goals(user_id: str, active_only: bool = Query(True)) -> dict[str, Any]:
+def get_goals(
+    user_id: str,
+    active_only: bool = Query(True),
+    caller: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return the caller's goals, active ones by default."""
+    require_same_account(user_id, caller)
     with _LOCK:
         goals = list(_goals.get(user_id, ()))
     if active_only:
@@ -288,7 +340,10 @@ def update_goal_progress(
     user_id: str,
     goal_id: str,
     request: UpdateGoalProgressRequest,
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Set progress on one of the caller's goals; reaching the target completes it."""
+    require_same_account(user_id, caller)
     with _LOCK:
         for goal in _goals.get(user_id, []):
             if goal["goal_id"] == goal_id:
@@ -303,11 +358,15 @@ def update_goal_progress(
 
 
 @router.post("/charts")
-def generate_chart_data(request: ChartDataRequest) -> dict[str, Any]:
+def generate_chart_data(
+    request: ChartDataRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Build chart data from the caller's sessions per day."""
+    user_id = require_same_account(request.user_id, caller)
     chart_type = _safe_chart(request.chart_type)
     metric = _safe_metric(request.metric)
     tr = _safe_time_range(request.time_range)
-    sessions = _filter_sessions(request.user_id, tr)
+    sessions = _filter_sessions(user_id, tr)
     buckets: dict[str, float] = {}
     for s in sessions:
         started = s["started_at"]
@@ -333,6 +392,7 @@ def generate_chart_data(request: ChartDataRequest) -> dict[str, Any]:
 
 @router.get("/charts/available")
 def get_available_charts() -> dict[str, Any]:
+    """List chart types, metrics and time ranges."""
     return {
         "chart_types": [c.value for c in ChartType],
         "metrics": [m.value for m in MetricType],
@@ -347,7 +407,10 @@ def get_available_charts() -> dict[str, Any]:
 def get_biometric_summary(
     user_id: str,
     time_range: str = Query("month"),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Compare biometrics of the caller's first and last session in a time range."""
+    require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
     sessions = _filter_sessions(user_id, tr)
     if len(sessions) >= 2:
@@ -355,6 +418,7 @@ def get_biometric_summary(
         last_bio = sessions[-1].get("biometrics", {})
 
         def _delta(key: str) -> float:
+            """Return the percentage change of ``key`` from the first to the last session."""
             before = float(first_bio.get(key, 0.0))
             after = float(last_bio.get(key, 0.0))
             if before == 0.0:
@@ -390,6 +454,7 @@ def get_leaderboard(
     time_range: str = Query("month"),
     limit: int = Query(10, ge=1, le=100),
 ) -> dict[str, Any]:
+    """Rank accounts by a metric, showing only the first three characters of each id."""
     tr = _safe_time_range(time_range)
     m = _safe_metric(metric)
     entries: list[dict[str, Any]] = []
@@ -431,7 +496,10 @@ def export_analytics(
     user_id: str,
     time_range: str = Query("month"),
     format: str = Query("json"),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Export the caller's metrics, sessions, insights and goals."""
+    require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
     metrics = _calc_metrics(user_id, tr)
     sessions = _filter_sessions(user_id, tr)

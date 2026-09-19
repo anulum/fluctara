@@ -8,28 +8,37 @@
 """Realtime CGP provider ported from the standalone Babylon integration.
 
 The provider has three tiers:
-- Skyfield/JPL ephemeris when the optional package and a local BSP file are available.
-- The existing Fluctara Meeus/Rust ephemeris as deterministic fallback.
+- A JPL development ephemeris through Skyfield when a local SPK file is configured.
+- The approximate ephemeris of :mod:`fluctara.cosmic.ephemeris` (pure Python or the Rust engine)
+  as deterministic fallback.
 - NOAA SWPC space-weather data with bounded deterministic Schumann estimates.
 """
 
 from __future__ import annotations
 
-import importlib
 import math
-import os
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from enum import StrEnum
-from pathlib import Path
 from typing import Any
 
 import httpx
 
-from fluctara.cosmic.astrology import Planet, all_positions
+from fluctara.cosmic.astrology import Planet, all_positions, aspect_is_applying
+from fluctara.cosmic.ephemeris import (
+    SPK_BODIES,
+    Observation,
+    SpkEphemeris,
+    julian_day_ut,
+    precession_in_longitude_deg,
+    range_error,
+    spk_ephemeris,
+)
 
 
 class CelestialBody(StrEnum):
+    """Bodies the realtime provider can place; each value is also an astrology ``Planet``."""
+
     SUN = "sun"
     MOON = "moon"
     MERCURY = "mercury"
@@ -45,6 +54,8 @@ class CelestialBody(StrEnum):
 
 
 class FixedStar(StrEnum):
+    """Fixed stars and reference points checked for conjunctions with the bodies."""
+
     SIRIUS = "sirius"
     REGULUS = "regulus"
     SPICA = "spica"
@@ -61,6 +72,8 @@ class FixedStar(StrEnum):
 
 
 class SpaceWeatherLevel(StrEnum):
+    """Geomagnetic activity band derived from the planetary Kp index."""
+
     QUIET = "quiet"
     UNSETTLED = "unsettled"
     ACTIVE = "active"
@@ -70,6 +83,12 @@ class SpaceWeatherLevel(StrEnum):
 
 @dataclass
 class CelestialPosition:
+    """Place of one body.
+
+    Without a JPL file only longitude, speed and sign are computed; latitude, distance and the
+    equatorial coordinates then keep their defaults.
+    """
+
     body: str
     longitude: float
     latitude: float = 0.0
@@ -82,6 +101,7 @@ class CelestialPosition:
     zodiac_degree: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
+        """JSON-ready dictionary of every field."""
         return {
             "body": self.body,
             "longitude": self.longitude,
@@ -98,6 +118,8 @@ class CelestialPosition:
 
 @dataclass
 class LunarData:
+    """Lunar phase: Moon–Sun elongation in longitude, percent illuminated and distance."""
+
     phase_angle: float = 0.0
     phase_name: str = "new"
     illumination: float = 0.0
@@ -108,6 +130,7 @@ class LunarData:
     lunar_day: int = 1
 
     def to_dict(self) -> dict[str, Any]:
+        """JSON-ready dictionary of every field."""
         return {
             "phase_angle": self.phase_angle,
             "phase_name": self.phase_name,
@@ -122,6 +145,8 @@ class LunarData:
 
 @dataclass
 class SpaceWeatherData:
+    """NOAA SWPC indices with bounded defaults, plus a modelled Schumann estimate."""
+
     kp_index: float = 2.0
     ap_index: float = 10.0
     dst_index: float = 0.0
@@ -138,6 +163,7 @@ class SpaceWeatherData:
     schumann_amplitude: float = 1.0
 
     def to_dict(self) -> dict[str, Any]:
+        """JSON-ready dictionary of every field."""
         return {
             "kp_index": self.kp_index,
             "ap_index": self.ap_index,
@@ -158,6 +184,8 @@ class SpaceWeatherData:
 
 @dataclass
 class CGPRealtimeData:
+    """One realtime snapshot: positions, lunar phase, space weather, aspects and star contacts."""
+
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     positions: dict[str, CelestialPosition] = field(default_factory=dict)
     lunar: LunarData = field(default_factory=LunarData)
@@ -167,6 +195,7 @@ class CGPRealtimeData:
     data_freshness: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """JSON-ready dictionary of every field."""
         return {
             "timestamp": self.timestamp.isoformat(),
             "positions": {name: pos.to_dict() for name, pos in self.positions.items()},
@@ -178,21 +207,27 @@ class CGPRealtimeData:
         }
 
 
+# Ecliptic longitudes referred to the J2000 equinox (degrees), computed with Skyfield from SIMBAD
+# ICRS positions with proper motion (queried 2026-09-14); the Pleiades are placed at Alcyone and
+# the galactic centre at Sgr A*. :meth:`RealtimeAspectCalculator.check_star_conjunctions`
+# precesses them to the moment of the positions.
 FIXED_STARS_ECLIPTIC: dict[FixedStar, float] = {
-    FixedStar.SIRIUS: 104.0,
-    FixedStar.REGULUS: 149.8,
-    FixedStar.SPICA: 203.8,
-    FixedStar.ALDEBARAN: 69.8,
-    FixedStar.ANTARES: 249.8,
-    FixedStar.BETELGEUSE: 88.8,
-    FixedStar.RIGEL: 78.4,
-    FixedStar.VEGA: 285.3,
-    FixedStar.ARCTURUS: 204.1,
-    FixedStar.POLARIS: 88.0,
-    FixedStar.ALGOL: 56.2,
-    FixedStar.PLEIADES: 60.0,
-    FixedStar.GALACTIC_CENTER: 266.5,
+    FixedStar.SIRIUS: 104.082,
+    FixedStar.REGULUS: 149.829,
+    FixedStar.SPICA: 203.841,
+    FixedStar.ALDEBARAN: 69.789,
+    FixedStar.ANTARES: 249.762,
+    FixedStar.BETELGEUSE: 88.755,
+    FixedStar.RIGEL: 76.830,
+    FixedStar.VEGA: 285.316,
+    FixedStar.ARCTURUS: 204.234,
+    FixedStar.POLARIS: 88.568,
+    FixedStar.ALGOL: 56.168,
+    FixedStar.PLEIADES: 59.992,
+    FixedStar.GALACTIC_CENTER: 266.852,
 }
+
+_AU_KM = 149597870.7
 
 _ZODIAC_SIGNS = [
     "aries",
@@ -238,134 +273,83 @@ def _angular_separation(lon_a: float, lon_b: float) -> float:
 
 
 class SkyfieldCalculator:
-    """Skyfield-backed ephemeris with deterministic Fluctara fallback."""
+    """Body positions for the realtime provider.
 
-    def __init__(self, cache_dir: str | None = None) -> None:
-        cache_root = cache_dir or os.getenv("FLUCTARA_SKYFIELD_CACHE") or "~/.cgp_ephemeris"
-        self.cache_dir = Path(cache_root).expanduser()
-        self._load: Any | None = None
-        self._timescale: Any | None = None
-        self._ephemeris: Any | None = None
-        self._earth: Any | None = None
-        self._initialized = False
-        self._skyfield_available = False
+    With a JPL ephemeris configured (see :mod:`fluctara.cosmic.ephemeris`), the Sun, Moon and
+    planets are apparent geocentric places of the true equinox of date, with ecliptic latitude,
+    distance and apparent right ascension and declination. Bodies the file does not serve
+    (Chiron, the lunar node), moments outside its coverage, and deployments without the file fall
+    back to :func:`fluctara.cosmic.astrology.all_positions`, which carries longitude and speed
+    only.
+    """
+
+    def __init__(self, ephemeris: SpkEphemeris | None = None) -> None:
+        """Use ``ephemeris`` when given; otherwise open the configured file on first use."""
+        self._ephemeris = ephemeris
+        self._initialized = ephemeris is not None
 
     @property
     def skyfield_active(self) -> bool:
-        return self._initialized and self._skyfield_available
+        """Whether a JPL ephemeris is open and serving positions."""
+        return self._ephemeris is not None
 
     def initialize(self) -> None:
-        if self._initialized:
-            return
-        try:
-            api = importlib.import_module("skyfield.api")
-            self._load = api.load
-            self._timescale = self._load.timescale()
-            ephemeris_path = Path(
-                os.getenv("FLUCTARA_SKYFIELD_EPHEMERIS", str(self.cache_dir / "de421.bsp"))
-            ).expanduser()
-            if (
-                not ephemeris_path.exists()
-                and os.getenv("FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD") != "1"
-            ):
-                self._initialized = True
-                return
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-            self._ephemeris = self._load(
-                str(ephemeris_path) if ephemeris_path.exists() else "de421.bsp"
-            )
-            self._earth = self._ephemeris["earth"]
-            self._skyfield_available = True
-        except Exception:
-            self._skyfield_available = False
-        finally:
+        """Open the configured JPL ephemeris once; a missing file leaves the fallback active."""
+        if not self._initialized:
+            self._ephemeris = spk_ephemeris()
             self._initialized = True
 
-    def get_position(self, body: CelestialBody, dt: datetime) -> CelestialPosition:
+    def _observe(self, body: str, dt: datetime) -> Observation | None:
+        """JPL place of ``body`` at ``dt``, or ``None`` when the file cannot answer."""
         self.initialize()
-        if not self.skyfield_active:
-            return self._fallback_position(body, dt)
-
-        body_map = {
-            CelestialBody.SUN: "sun",
-            CelestialBody.MOON: "moon",
-            CelestialBody.MERCURY: "mercury",
-            CelestialBody.VENUS: "venus",
-            CelestialBody.MARS: "mars",
-            CelestialBody.JUPITER: "jupiter barycenter",
-            CelestialBody.SATURN: "saturn barycenter",
-            CelestialBody.URANUS: "uranus barycenter",
-            CelestialBody.NEPTUNE: "neptune barycenter",
-            CelestialBody.PLUTO: "pluto barycenter",
-        }
-        target = body_map.get(body)
-        if target is None:
-            return self._fallback_position(body, dt)
-
+        if self._ephemeris is None or body not in SPK_BODIES:
+            return None
         try:
-            assert self._timescale is not None
-            assert self._ephemeris is not None
-            assert self._earth is not None
-            t = self._timescale.from_datetime(_normalise_datetime(dt))
-            planet = self._ephemeris[target]
-            astrometric = self._earth.at(t).observe(planet)
-            lat_ecl, lon_ecl, distance = astrometric.ecliptic_latlon()
-            ra, dec, _ = astrometric.radec()
-            t_next = self._timescale.from_datetime(_normalise_datetime(dt + timedelta(days=1)))
-            astrometric_next = self._earth.at(t_next).observe(planet)
-            _, lon_next, _ = astrometric_next.ecliptic_latlon()
-            speed = (float(lon_next.degrees) - float(lon_ecl.degrees)) % 360.0
-            if speed > 180.0:
-                speed -= 360.0
-            longitude = float(lon_ecl.degrees) % 360.0
-            return CelestialPosition(
-                body=body.value,
-                longitude=longitude,
-                latitude=float(lat_ecl.degrees),
-                distance_au=float(distance.au),
-                ra=float(ra.hours),
-                dec=float(dec.degrees),
-                longitude_speed=speed,
-                is_retrograde=speed < 0.0,
-                zodiac_sign=_ZODIAC_SIGNS[int(longitude / 30.0) % 12],
-                zodiac_degree=longitude % 30.0,
-            )
-        except Exception:
+            return self._ephemeris.observation(body, julian_day_ut(dt))
+        except range_error():
+            return None
+
+    def get_position(self, body: CelestialBody, dt: datetime) -> CelestialPosition:
+        """Place of ``body`` at ``dt`` from the best available source."""
+        observed = self._observe(body.value, dt)
+        if observed is None:
             return self._fallback_position(body, dt)
+        return CelestialPosition(
+            body=body.value,
+            longitude=observed.longitude,
+            latitude=observed.latitude,
+            distance_au=observed.distance_au,
+            ra=observed.ra_hours,
+            dec=observed.dec_deg,
+            longitude_speed=observed.speed,
+            is_retrograde=observed.speed < 0.0,
+            zodiac_sign=_ZODIAC_SIGNS[int(observed.longitude / 30.0) % 12],
+            zodiac_degree=observed.longitude % 30.0,
+        )
 
     def get_lunar_data(self, dt: datetime) -> LunarData:
-        self.initialize()
-        if self.skyfield_active:
-            try:
-                assert self._timescale is not None
-                assert self._ephemeris is not None
-                assert self._earth is not None
-                t = self._timescale.from_datetime(_normalise_datetime(dt))
-                moon = self._ephemeris["moon"]
-                sun = self._ephemeris["sun"]
-                moon_obs = self._earth.at(t).observe(moon)
-                _, _, distance = moon_obs.ecliptic_latlon()
-                sun_lon = self._earth.at(t).observe(sun).ecliptic_latlon()[1].degrees
-                moon_lon = moon_obs.ecliptic_latlon()[1].degrees
-                phase_angle = (float(moon_lon) - float(sun_lon)) % 360.0
-                illumination = (1.0 - math.cos(math.radians(phase_angle))) * 50.0
-                return LunarData(
-                    phase_angle=phase_angle,
-                    phase_name=_phase_name(phase_angle),
-                    illumination=illumination,
-                    distance_km=float(distance.km),
-                    lunar_day=int(phase_angle / 12.2) + 1,
-                )
-            except Exception:
-                pass
-        return self._fallback_lunar_data(dt)
+        """Lunar phase at ``dt``; the phase angle is the Moon–Sun elongation in longitude."""
+        moon = self._observe("moon", dt)
+        sun = self._observe("sun", dt)
+        if moon is None or sun is None:
+            return self._fallback_lunar_data(dt)
+        phase_angle = (moon.longitude - sun.longitude) % 360.0
+        illumination = (1.0 - math.cos(math.radians(phase_angle))) * 50.0
+        return LunarData(
+            phase_angle=phase_angle,
+            phase_name=_phase_name(phase_angle),
+            illumination=illumination,
+            distance_km=moon.distance_au * _AU_KM,
+            lunar_day=int(phase_angle / 12.2) + 1,
+        )
 
     def _fallback_position(self, body: CelestialBody, dt: datetime) -> CelestialPosition:
-        try:
-            planet = Planet(body.value)
-        except ValueError:
-            return CelestialPosition(body=body.value, longitude=0.0, zodiac_sign="aries")
-        position = all_positions(dt)[planet]
+        """Longitude and speed of ``body`` from the chart ephemeris.
+
+        Every :class:`CelestialBody` names a :class:`Planet` (a unit test holds the two enums
+        together), so the lookup cannot miss.
+        """
+        position = all_positions(dt)[Planet(body.value)]
         return CelestialPosition(
             body=body.value,
             longitude=position.longitude,
@@ -376,6 +360,7 @@ class SkyfieldCalculator:
         )
 
     def _fallback_lunar_data(self, dt: datetime) -> LunarData:
+        """Lunar phase from the chart ephemeris; the distance keeps its mean default."""
         positions = all_positions(dt)
         sun_lon = positions[Planet.SUN].longitude
         moon_lon = positions[Planet.MOON].longitude
@@ -410,6 +395,11 @@ class SpaceWeatherCollector:
         self._cache_ttl = 900.0
 
     async def get_space_weather(self) -> SpaceWeatherData:
+        """Current indices from SWPC, falling back to bounded defaults on any fetch failure.
+
+        The Schumann frequency and amplitude are a deterministic model of Kp and time of day, not
+        a measurement.
+        """
         kp_payload, solar_payload, wind_payload = await self._fetch_all()
         data = SpaceWeatherData(
             kp_index=float(kp_payload.get("kp", 2.0)),
@@ -556,6 +546,8 @@ class SpaceWeatherCollector:
 
 
 class RealtimeAspectCalculator:
+    """Aspects between realtime positions and their conjunctions with fixed stars."""
+
     ASPECTS: dict[str, tuple[float, float, str]] = {
         "conjunction": (0.0, 8.0, "major"),
         "sextile": (60.0, 6.0, "major"),
@@ -575,6 +567,7 @@ class RealtimeAspectCalculator:
         positions: dict[str, CelestialPosition],
         include_minor: bool = False,
     ) -> list[dict[str, Any]]:
+        """Every aspect within orb between pairs of ``positions``; minor ones on request."""
         aspects: list[dict[str, Any]] = []
         bodies = list(positions)
         for index, body1 in enumerate(bodies):
@@ -587,8 +580,13 @@ class RealtimeAspectCalculator:
                         continue
                     deviation = abs(separation - angle)
                     if deviation <= orb:
-                        relative_speed = pos1.longitude_speed - pos2.longitude_speed
-                        applying = relative_speed * (pos2.longitude - pos1.longitude) > 0.0
+                        applying = aspect_is_applying(
+                            pos1.longitude,
+                            pos1.longitude_speed,
+                            pos2.longitude,
+                            pos2.longitude_speed,
+                            angle,
+                        )
                         aspects.append(
                             {
                                 "planet1": body1,
@@ -607,11 +605,15 @@ class RealtimeAspectCalculator:
     def check_star_conjunctions(
         self,
         positions: dict[str, CelestialPosition],
+        moment: datetime,
         orb: float = 2.0,
     ) -> list[dict[str, Any]]:
+        """Bodies within ``orb`` degrees of a fixed star, stars precessed to ``moment``."""
+        precession = precession_in_longitude_deg(julian_day_ut(moment))
         conjunctions: list[dict[str, Any]] = []
         for body_name, position in positions.items():
-            for star, star_lon in FIXED_STARS_ECLIPTIC.items():
+            for star, j2000_longitude in FIXED_STARS_ECLIPTIC.items():
+                star_lon = (j2000_longitude + precession) % 360.0
                 separation = _angular_separation(position.longitude, star_lon)
                 if separation <= orb:
                     conjunctions.append(
@@ -655,6 +657,7 @@ class CGPRealtimeProvider:
         dt: datetime | None = None,
         force_refresh: bool = False,
     ) -> CGPRealtimeData:
+        """Snapshot at ``dt``, or the current one cached for a minute when ``dt`` is omitted."""
         now = datetime.now(UTC)
         target_dt = _normalise_datetime(dt or now)
         if (
@@ -672,7 +675,7 @@ class CGPRealtimeProvider:
         data.lunar = self.calculator.get_lunar_data(target_dt)
         data.space_weather = await self.space_weather.get_space_weather()
         data.current_aspects = self.aspect_calc.calculate_aspects(data.positions)
-        data.active_stars = self.aspect_calc.check_star_conjunctions(data.positions)
+        data.active_stars = self.aspect_calc.check_star_conjunctions(data.positions, target_dt)
         data.data_freshness = {"positions": 0.0, "space_weather": 0.0, "lunar": 0.0}
 
         if dt is None:
@@ -681,6 +684,11 @@ class CGPRealtimeProvider:
         return data
 
     async def get_cgp_modulation_params(self, dt: datetime | None = None) -> dict[str, Any]:
+        """Speculative audio modulation parameters derived from the snapshot at ``dt``.
+
+        The multipliers are an exploratory mapping from sky and space-weather state to carrier
+        and beat scaling; no physiological effect of that mapping has been shown.
+        """
         data = await self.get_realtime_data(dt)
         lunar_modulation = 0.5 + data.lunar.illumination / 200.0
         space_weather_modulation = self._calculate_sw_modulation(data.space_weather)
@@ -759,6 +767,7 @@ _provider_instance: CGPRealtimeProvider | None = None
 
 
 def get_cgp_provider() -> CGPRealtimeProvider:
+    """The process-wide realtime provider, created on first use."""
     global _provider_instance
     if _provider_instance is None:
         _provider_instance = CGPRealtimeProvider()
@@ -766,8 +775,10 @@ def get_cgp_provider() -> CGPRealtimeProvider:
 
 
 async def get_current_cgp_data() -> dict[str, Any]:
+    """The current realtime snapshot as a JSON-ready dictionary."""
     return (await get_cgp_provider().get_realtime_data()).to_dict()
 
 
 async def get_cgp_modulation() -> dict[str, Any]:
+    """The current speculative modulation parameters."""
     return await get_cgp_provider().get_cgp_modulation_params()

@@ -83,6 +83,7 @@ impl PyEEGProcessor {
         dict.set_item("alpha", bp.alpha)?;
         dict.set_item("beta", bp.beta)?;
         dict.set_item("gamma", bp.gamma)?;
+        dict.set_item("smr", bp.smr)?;
         dict.set_item("dominant", format!("{:?}", bp.dominant_band()))?;
         Ok(dict.into())
     }

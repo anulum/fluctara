@@ -56,6 +56,7 @@ class TestTiersCatalogue:
         assert (rows["free"]["monthly"], rows["free"]["yearly"]) == (0, 0)
         assert (rows["premium"]["monthly"], rows["premium"]["yearly"]) == (9.99, 99.99)
         assert (rows["pro"]["monthly"], rows["pro"]["yearly"]) == (19.99, 199.99)
+        assert all(row["currency"] == "chf" for row in rows.values())
         assert (rows["enterprise"]["monthly"], rows["enterprise"]["yearly"]) == (0, 0)
         # The catalogue limits view exposes five fields and hides api_requests_per_hour.
         assert set(rows["free"]["limits"]) == {
@@ -70,6 +71,22 @@ class TestTiersCatalogue:
 
 
 class TestTierLimits:
+    def test_catalogue_and_limits_share_nullable_allowances(self) -> None:
+        client = _client()
+        rows = client.get("/api/v1/membership/tiers").json()["tiers"]
+        for row in rows:
+            response = client.get(f"/api/v1/membership/limits/{row['tier']}")
+            assert response.status_code == 200
+            assert response.json() == {"tier": row["tier"], **row["limits"]}
+        pro = next(row for row in rows if row["tier"] == "pro")
+        assert pro["limits"] == {
+            "sessions_per_week": None,
+            "max_duration_min": 120,
+            "device_integrations": None,
+            "history_days": None,
+            "expert_mode": True,
+        }
+
     def test_free_limits_exact_values(self) -> None:
         r = _client().get("/api/v1/membership/limits/free")
         assert r.status_code == 200
@@ -85,7 +102,7 @@ class TestTierLimits:
     def test_premium_limits_exact_values(self) -> None:
         assert _client().get("/api/v1/membership/limits/premium").json() == {
             "tier": "premium",
-            "sessions_per_week": 999,
+            "sessions_per_week": None,
             "max_duration_min": 60,
             "device_integrations": 3,
             "history_days": 90,
@@ -98,7 +115,7 @@ class TestTierLimits:
         assert r.status_code == 200
         body = r.json()
         assert body["tier"] == "Pro"
-        assert body["sessions_per_week"] == 999
+        assert body["sessions_per_week"] is None
         assert body["max_duration_min"] == 120
 
     def test_unknown_tier_returns_error_object(self) -> None:

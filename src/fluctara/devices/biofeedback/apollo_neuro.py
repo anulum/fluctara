@@ -5,14 +5,21 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Apollo Neuro
-"""Apollo Neuro haptic wearable adapter — vibration pattern delivery."""
+"""Apollo Neuro haptic wearable — the mode catalogue, and a refusal in place of delivery.
+
+The Apollo Neuro takes vibration patterns over Bluetooth and publishes no protocol for them,
+so the catalogue records it as ``not_integrated`` and nothing in this server can make the band
+vibrate. The adapter keeps the modes the band offers, because the product refers to them by
+name, and refuses every operation that would claim a connection or a delivered pattern. The
+``/api/v1/apollo`` routes refuse in the same words.
+"""
 
 from __future__ import annotations
 
-import threading
 from typing import Any
 
-from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.catalog import DeviceInfo, DeviceType
+from fluctara.devices.provider_integration import device_unavailable
 
 APOLLO_MODES = {
     "energy": "Energy & Wake Up",
@@ -26,35 +33,48 @@ APOLLO_MODES = {
 
 
 class ApolloNeuroAdapter:
-    """BLE haptic output device — sends vibration patterns, no sensor input."""
+    """The Apollo Neuro mode catalogue; every operation on the band itself is refused."""
 
     def __init__(self, device_info: DeviceInfo):
+        """Hold the catalogue entry an implementation would use once a protocol exists."""
         self._info = device_info
-        self._connected = False
-        self._stop_event = threading.Event()
-        self._active_mode: str | None = None
 
     @property
     def is_connected(self) -> bool:
-        return self._connected
-
-    @property
-    def active_mode(self) -> str | None:
-        return self._active_mode
+        """Report no connection; nothing here can open one."""
+        return False
 
     def connect(self) -> None:
-        self._connected = True
+        """Refuse a connection and name what one would need.
+
+        Raises
+        ------
+        ProviderIntegrationUnavailable
+            Always: the band publishes no protocol this server can speak.
+        """
+        raise device_unavailable(DeviceType.APOLLO_NEURO, "Connecting an Apollo Neuro wearable")
 
     def disconnect(self) -> None:
-        self._stop_event.set()
-        self._connected = False
-        self._active_mode = None
+        """Do nothing; no connection can exist to close."""
+
+    def modes(self) -> dict[str, str]:
+        """Return the modes the band offers, by identifier and label."""
+        return dict(APOLLO_MODES)
 
     def start_mode(self, mode: str, intensity: int = 50) -> dict[str, Any]:
+        """Refuse to deliver a vibration mode; an unknown mode is refused as unknown first.
+
+        Raises
+        ------
+        ValueError
+            If ``mode`` is not one the band offers.
+        ProviderIntegrationUnavailable
+            Otherwise: nothing here can make the band vibrate.
+        """
         if mode not in APOLLO_MODES:
             raise ValueError(f"Unknown mode: {mode}. Valid: {list(APOLLO_MODES)}")
-        self._active_mode = mode
-        return {"mode": mode, "intensity": intensity, "label": APOLLO_MODES[mode]}
+        del intensity
+        raise device_unavailable(DeviceType.APOLLO_NEURO, "Delivering an Apollo Neuro vibe")
 
     def stop_mode(self) -> None:
-        self._active_mode = None
+        """Do nothing; no mode can be running."""

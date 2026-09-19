@@ -7,6 +7,11 @@
 # Fluctara — Reporting
 """REST endpoints for reporting and compliance — ORM-backed.
 
+**No report content is produced here.** A request records what was asked for; no
+document is compiled and no compliance rule is evaluated, so every record carries
+``content_status`` ``not_generated`` with the reason, and the route charges no export
+unit. Scheduling records a wish, not a job: nothing runs a schedule on its own.
+
 **Authorisation (lead first):** every report, schedule and submission is owned
 by the account that created it (the authenticated caller), and every route below
 binds ``Depends(get_current_user_id)`` and passes that caller as the owner to
@@ -66,12 +71,18 @@ def list_types(eng: ORMReportStore = Depends(_engine)) -> Any:
 
 
 @router.post("/reports")
-def generate_report(
+def request_report(
     req: ReportRequest,
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
-    return eng.generate_report(
+    """Record a report request owned by the caller.
+
+    Nothing here compiles a document or evaluates a compliance rule, so the record
+    carries ``content_status`` ``not_generated`` with the reason, and no export unit is
+    charged: an export unit pays for a deliverable, and there is none.
+    """
+    return eng.request_report(
         req.report_type, req.title, req.tenant_id, req.metadata, owner=user_id
     )
 

@@ -68,6 +68,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    architecture/database
    architecture/middleware
    architecture/lazy-registry
+   architecture/api-surface-ledger
    architecture/native-documentation
 
 .. toctree::
@@ -76,7 +77,10 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
 
    api/authentication
    api/audio
+   api/studio-projects
    api/biometrics
+   api/wellness-tracker
+   api/audio-schedule
    api/clinical
    api/protocols
    api/entrainment
@@ -87,6 +91,8 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/capabilities
    api/active_sensing
    api/device_conformance
+   api/acquisition
+   api/embed
    api/edge_runtime
    api/edge_sync
    api/qualification
@@ -124,9 +130,12 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/mail
    api/billing
    api/spaceweather
+   api/cosmic-ephemeris
    api/cosmic-sonification
    api/cosmic-lab
+   api/learn
    api/sdk
+   api/integration-contracts
    api/i18n
    api/websockets
    api/remaining-endpoints
@@ -138,6 +147,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
 
    userguide/cli
    userguide/configuration
+   userguide/studio
    userguide/devices
    userguide/protocols
 
@@ -152,6 +162,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    operations/observability-reconciliation
    operations/public-reliability-ledger
    operations/disaster-recovery
+   operations/audio-render-capacity
    operations/audio-routing-calibration
 
 .. toctree::
@@ -167,8 +178,14 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    :maxdepth: 2
    :caption: Performance
 
+   benchmarks/coverage
    benchmarks/startup
    benchmarks/audio-generation
+   benchmarks/cosmic-backends
+   benchmarks/protocol-engine
+   benchmarks/consciousness-gate
+   benchmarks/closed-loop
+   benchmarks/contract-types
 
 Indices and tables
 ==================

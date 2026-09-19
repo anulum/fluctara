@@ -5,7 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Analytics Compat Routes Tests
-"""Integration tests for the 24 /api/v3/analytics/* standalone-compat routes."""
+"""Integration tests for the /api/v3/analytics/* standalone-compat routes.
+
+Every per-user route acts on the signed-in account; a path or body naming another account is
+refused with 403 (see ``TestAccountBinding``).
+"""
 
 from __future__ import annotations
 
@@ -18,23 +22,32 @@ import fluctara.api.v1.analyticscompat as analytics_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+USER = "test_user"
+
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
+def app_client() -> TestClient:
+    """Return a client for the full application without credentials."""
+    return TestClient(create_app())
+
+
+@pytest.fixture
+def client(app_client: TestClient) -> TestClient:
+    """Return the client signed in as ``USER``."""
+    app_client.headers["Authorization"] = f"Bearer {create_token(USER, _AUTH_SECRET)}"
+    return app_client
 
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
+    """Clear the in-memory stores between tests."""
     analytics_module._sessions.clear()
     analytics_module._goals.clear()
     analytics_module._insights.clear()
 
 
 def _session_payload(
-    user_id: str = "alice",
+    user_id: str = USER,
     protocol: str = "alpha_relax",
     minutes_ago: int = 0,
     duration_seconds: int = 1200,
@@ -61,7 +74,10 @@ def _session_payload(
 
 
 class TestAnalyticsStatus:
+    """Service status counts."""
+
     def test_status_empty(self, client: TestClient) -> None:
+        """An empty service reports its name."""
         r = client.get("/api/v3/analytics/status")
         assert r.status_code == 200
         body = r.json()
@@ -70,43 +86,53 @@ class TestAnalyticsStatus:
 
 
 class TestSessionRecording:
+    """Recording sessions and reading history."""
+
     def test_record(self, client: TestClient) -> None:
+        """A session is recorded."""
         r = client.post("/api/v3/analytics/sessions/record", json=_session_payload())
         assert r.status_code == 200
         assert r.json()["recorded"] is True
 
     def test_history_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/sessions/history/ghost")
+        """Without sessions the history is empty."""
+        r = client.get(f"/api/v3/analytics/sessions/history/{USER}")
         assert r.status_code == 200
         assert r.json()["count"] == 0
 
     def test_history_with_data(self, client: TestClient) -> None:
+        """Recorded sessions appear in the history, limited."""
         for i in range(3):
             client.post(
                 "/api/v3/analytics/sessions/record",
                 json=_session_payload(minutes_ago=i * 60),
             )
-        r = client.get("/api/v3/analytics/sessions/history/alice?limit=10")
+        r = client.get(f"/api/v3/analytics/sessions/history/{USER}?limit=10")
         assert r.json()["count"] == 3
 
     def test_history_invalid_range_defaults(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/sessions/history/alice?time_range=BOGUS")
+        """An unknown time range falls back."""
+        r = client.get(f"/api/v3/analytics/sessions/history/{USER}?time_range=BOGUS")
         assert r.status_code == 200
 
 
 class TestMetrics:
+    """Metrics per time range and the summary."""
+
     def test_metrics_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/metrics/ghost")
+        """Without sessions the totals are zero."""
+        r = client.get(f"/api/v3/analytics/metrics/{USER}")
         body = r.json()
         assert body["metrics"]["total_sessions"] == 0
 
     def test_metrics_with_sessions(self, client: TestClient) -> None:
+        """Recorded sessions are counted."""
         for i in range(3):
             client.post(
                 "/api/v3/analytics/sessions/record",
                 json=_session_payload(minutes_ago=i * 60),
             )
-        r = client.get("/api/v3/analytics/metrics/alice")
+        r = client.get(f"/api/v3/analytics/metrics/{USER}")
         m = r.json()["metrics"]
         assert m["total_sessions"] == 3
         assert m["avg_pre_rating"] == 4.0
@@ -116,12 +142,14 @@ class TestMetrics:
         assert 1 in m["favorite_layers"]
 
     def test_metrics_invalid_time_range_defaults(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/metrics/alice?time_range=BOGUS")
+        """An unknown time range falls back."""
+        r = client.get(f"/api/v3/analytics/metrics/{USER}?time_range=BOGUS")
         assert r.status_code == 200
 
     def test_metrics_summary(self, client: TestClient) -> None:
+        """The summary covers today, week, month and all time."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
-        r = client.get("/api/v3/analytics/metrics/alice/summary")
+        r = client.get(f"/api/v3/analytics/metrics/{USER}/summary")
         body = r.json()
         assert "today" in body["summary"]
         assert "month" in body["summary"]
@@ -129,14 +157,18 @@ class TestMetrics:
 
 
 class TestTrends:
+    """Session-count trends across days."""
+
     def test_trends_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/trends/ghost")
+        """Without sessions the trend is stable."""
+        r = client.get(f"/api/v3/analytics/trends/{USER}")
         body = r.json()
         assert body["trend"]["direction"] == "stable"
         assert body["trend"]["percent_change"] == 0.0
 
     def test_trends_increasing(self, client: TestClient) -> None:
         # Two sessions on different days
+        """More sessions on the later day is increasing."""
         now = datetime.now(UTC)
         day1 = (now - timedelta(days=5)).isoformat()
         day2 = now.isoformat()
@@ -157,11 +189,12 @@ class TestTrends:
                     "ended_at": day2,
                 },
             )
-        r = client.get("/api/v3/analytics/trends/alice")
+        r = client.get(f"/api/v3/analytics/trends/{USER}")
         body = r.json()
         assert body["trend"]["direction"] == "increasing"
 
     def test_trends_decreasing(self, client: TestClient) -> None:
+        """Fewer sessions on the later day is decreasing."""
         now = datetime.now(UTC)
         day1 = (now - timedelta(days=5)).isoformat()
         day2 = now.isoformat()
@@ -174,27 +207,33 @@ class TestTrends:
             "/api/v3/analytics/sessions/record",
             json={**_session_payload(), "started_at": day2, "ended_at": day2},
         )
-        r = client.get("/api/v3/analytics/trends/alice")
+        r = client.get(f"/api/v3/analytics/trends/{USER}")
         assert r.json()["trend"]["direction"] == "decreasing"
 
     def test_trends_stable_single_day(self, client: TestClient) -> None:
+        """A single day is stable."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
-        r = client.get("/api/v3/analytics/trends/alice")
+        r = client.get(f"/api/v3/analytics/trends/{USER}")
         assert r.json()["trend"]["direction"] == "stable"
 
     def test_trends_invalid_metric_defaults(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/trends/alice?metric=BOGUS")
+        """An unknown metric falls back."""
+        r = client.get(f"/api/v3/analytics/trends/{USER}?metric=BOGUS")
         assert r.status_code == 200
 
 
 class TestInsights:
+    """Insight generation, listing and dismissal."""
+
     def test_insights_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/insights/ghost")
+        """Without generation there are no insights."""
+        r = client.get(f"/api/v3/analytics/insights/{USER}")
         assert r.json()["count"] == 0
 
     def test_generate_consistency_alert(self, client: TestClient) -> None:
+        """Few sessions generate a consistency insight."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
-        r = client.post("/api/v3/analytics/insights/alice/generate")
+        r = client.post(f"/api/v3/analytics/insights/{USER}/generate")
         body = r.json()
         assert body["generated"] >= 1
         types = [i["type"] for i in body["insights"]]
@@ -202,9 +241,10 @@ class TestInsights:
 
     def test_generate_improvement_insight(self, client: TestClient) -> None:
         # Two sessions with big improvement → effectiveness_trend
+        """Rising ratings generate an improvement insight."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload(pre=2, post=9))
         client.post("/api/v3/analytics/sessions/record", json=_session_payload(pre=3, post=9))
-        r = client.post("/api/v3/analytics/insights/alice/generate")
+        r = client.post(f"/api/v3/analytics/insights/{USER}/generate")
         types = [i["type"] for i in r.json()["insights"]]
         assert "effectiveness_trend" in types
 
@@ -217,32 +257,37 @@ class TestInsights:
                 "/api/v3/analytics/sessions/record",
                 json={**_session_payload(), "started_at": ts, "ended_at": ts},
             )
-        r = client.post("/api/v3/analytics/insights/alice/generate")
+        r = client.post(f"/api/v3/analytics/insights/{USER}/generate")
         types = [i["type"] for i in r.json()["insights"]]
         assert "streak_milestone" in types
 
     def test_dismiss_insight(self, client: TestClient) -> None:
+        """A generated insight can be dismissed."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
-        gen = client.post("/api/v3/analytics/insights/alice/generate")
+        gen = client.post(f"/api/v3/analytics/insights/{USER}/generate")
         insight_id = gen.json()["insights"][0]["insight_id"]
-        r = client.post(f"/api/v3/analytics/insights/alice/dismiss/{insight_id}")
+        r = client.post(f"/api/v3/analytics/insights/{USER}/dismiss/{insight_id}")
         assert r.status_code == 200
 
     def test_dismiss_unknown(self, client: TestClient) -> None:
-        r = client.post("/api/v3/analytics/insights/alice/dismiss/nonexistent")
+        """Dismissing an unknown insight is a 404."""
+        r = client.post(f"/api/v3/analytics/insights/{USER}/dismiss/nonexistent")
         assert r.status_code == 404
 
     def test_insights_include_dismissed(self, client: TestClient) -> None:
+        """Dismissed insights are listed only on request."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
-        gen = client.post("/api/v3/analytics/insights/alice/generate")
+        gen = client.post(f"/api/v3/analytics/insights/{USER}/generate")
         insight_id = gen.json()["insights"][0]["insight_id"]
-        client.post(f"/api/v3/analytics/insights/alice/dismiss/{insight_id}")
-        r = client.get("/api/v3/analytics/insights/alice?include_dismissed=true")
+        client.post(f"/api/v3/analytics/insights/{USER}/dismiss/{insight_id}")
+        r = client.get(f"/api/v3/analytics/insights/{USER}?include_dismissed=true")
         assert r.json()["count"] >= 1
 
 
 class TestGoals:
-    def _create_goal(self, client: TestClient, user: str = "alice") -> str:
+    """Goal creation, listing and progress."""
+
+    def _create_goal(self, client: TestClient, user: str = USER) -> str:
         future = (datetime.now(UTC) + timedelta(days=30)).isoformat()
         r = client.post(
             "/api/v3/analytics/goals",
@@ -258,15 +303,17 @@ class TestGoals:
         return goal_id
 
     def test_create_goal(self, client: TestClient) -> None:
+        """A goal is created with an id."""
         gid = self._create_goal(client)
         assert gid.startswith("goal_")
 
     def test_create_invalid_goal_type(self, client: TestClient) -> None:
+        """An unknown goal type is a 400."""
         future = (datetime.now(UTC) + timedelta(days=30)).isoformat()
         r = client.post(
             "/api/v3/analytics/goals",
             json={
-                "user_id": "alice",
+                "user_id": USER,
                 "goal_type": "BOGUS",
                 "target_value": 5.0,
                 "unit": "x",
@@ -276,44 +323,51 @@ class TestGoals:
         assert r.status_code == 400
 
     def test_get_goals_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/goals/ghost")
+        """Without goals the list is empty."""
+        r = client.get(f"/api/v3/analytics/goals/{USER}")
         assert r.json()["count"] == 0
 
     def test_get_goals_active_only(self, client: TestClient) -> None:
+        """A goal past its target is inactive and hidden by default."""
         gid = self._create_goal(client)
         # Make it inactive by exceeding target
         client.patch(
-            f"/api/v3/analytics/goals/alice/{gid}",
+            f"/api/v3/analytics/goals/{USER}/{gid}",
             json={"current_value": 10.0},
         )
-        r = client.get("/api/v3/analytics/goals/alice?active_only=true")
+        r = client.get(f"/api/v3/analytics/goals/{USER}?active_only=true")
         assert r.json()["count"] == 0
-        r2 = client.get("/api/v3/analytics/goals/alice?active_only=false")
+        r2 = client.get(f"/api/v3/analytics/goals/{USER}?active_only=false")
         assert r2.json()["count"] == 1
 
     def test_update_goal_progress(self, client: TestClient) -> None:
+        """Progress is stored on the goal."""
         gid = self._create_goal(client)
         r = client.patch(
-            f"/api/v3/analytics/goals/alice/{gid}",
+            f"/api/v3/analytics/goals/{USER}/{gid}",
             json={"current_value": 2.5},
         )
         assert r.status_code == 200
         assert r.json()["goal"]["current_value"] == 2.5
 
     def test_update_goal_unknown(self, client: TestClient) -> None:
+        """Updating an unknown goal is a 404."""
         r = client.patch(
-            "/api/v3/analytics/goals/alice/nonexistent",
+            f"/api/v3/analytics/goals/{USER}/nonexistent",
             json={"current_value": 1.0},
         )
         assert r.status_code == 404
 
 
 class TestCharts:
+    """Chart data from sessions."""
+
     def test_chart_data(self, client: TestClient) -> None:
+        """Chart data has labels and a dataset."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
         r = client.post(
             "/api/v3/analytics/charts",
-            json={"user_id": "alice", "chart_type": "line", "metric": "session_count"},
+            json={"user_id": USER, "chart_type": "line", "metric": "session_count"},
         )
         assert r.status_code == 200
         body = r.json()
@@ -321,11 +375,12 @@ class TestCharts:
         assert len(body["labels"]) >= 1
 
     def test_chart_duration_metric(self, client: TestClient) -> None:
+        """The duration metric sums minutes."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
         r = client.post(
             "/api/v3/analytics/charts",
             json={
-                "user_id": "alice",
+                "user_id": USER,
                 "chart_type": "bar",
                 "metric": "total_duration",
             },
@@ -335,10 +390,11 @@ class TestCharts:
         assert body["datasets"][0]["data"][0] == 20.0  # 1200s / 60
 
     def test_chart_invalid_defaults(self, client: TestClient) -> None:
+        """Unknown chart settings fall back."""
         r = client.post(
             "/api/v3/analytics/charts",
             json={
-                "user_id": "alice",
+                "user_id": USER,
                 "chart_type": "BOGUS",
                 "metric": "BOGUS",
                 "time_range": "BOGUS",
@@ -349,6 +405,7 @@ class TestCharts:
         assert body["chart_type"] == "line"
 
     def test_charts_available(self, client: TestClient) -> None:
+        """Chart types and metrics are listed."""
         r = client.get("/api/v3/analytics/charts/available")
         body = r.json()
         assert "line" in body["chart_types"]
@@ -356,13 +413,17 @@ class TestCharts:
 
 
 class TestBiometrics:
+    """Biometric change between first and last session."""
+
     def test_biometrics_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/biometrics/ghost")
+        """Without sessions every change is zero."""
+        r = client.get(f"/api/v3/analytics/biometrics/{USER}")
         body = r.json()
         assert body["biometrics"]["hrv_improvement_percent"] == 0.0
 
     def test_biometrics_improvement(self, client: TestClient) -> None:
         # Two sessions: second has better biometrics
+        """HRV change is computed between the first and last session."""
         client.post(
             "/api/v3/analytics/sessions/record",
             json={
@@ -381,7 +442,7 @@ class TestBiometrics:
                 ),
             },
         )
-        r = client.get("/api/v3/analytics/biometrics/alice")
+        r = client.get(f"/api/v3/analytics/biometrics/{USER}")
         bio = r.json()["biometrics"]
         assert bio["hrv_improvement_percent"] > 0
         assert bio["stress_reduction_percent"] > 0
@@ -396,26 +457,33 @@ class TestBiometrics:
             "/api/v3/analytics/sessions/record",
             json={**_session_payload(minutes_ago=0, biometrics={"hrv": 50})},
         )
-        r = client.get("/api/v3/analytics/biometrics/alice")
+        r = client.get(f"/api/v3/analytics/biometrics/{USER}")
         assert r.json()["biometrics"]["hrv_improvement_percent"] == 0.0
 
 
 class TestLeaderboard:
+    """Leaderboard ranking with masked ids."""
+
     def test_leaderboard_empty(self, client: TestClient) -> None:
+        """Without sessions the leaderboard is empty."""
         r = client.get("/api/v3/analytics/leaderboard")
         assert r.json()["leaderboard"] == []
 
-    def test_leaderboard_with_users(self, client: TestClient) -> None:
+    def test_leaderboard_with_users(self, client: TestClient, app_client: TestClient) -> None:
+        """Each account with sessions appears once."""
         for user in ("alice", "bob", "carol"):
+            headers = {"Authorization": f"Bearer {create_token(user, _AUTH_SECRET)}"}
             for _ in range(3):
-                client.post(
+                app_client.post(
                     "/api/v3/analytics/sessions/record",
+                    headers=headers,
                     json=_session_payload(user_id=user),
                 )
         r = client.get("/api/v3/analytics/leaderboard?metric=session_count")
         assert len(r.json()["leaderboard"]) == 3
 
     def test_leaderboard_every_metric(self, client: TestClient) -> None:
+        """Every metric can rank the leaderboard."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
         for metric in (
             "session_count",
@@ -430,49 +498,62 @@ class TestLeaderboard:
 
 
 class TestExport:
+    """Export of the caller's analytics."""
+
     def test_export(self, client: TestClient) -> None:
+        """The export contains the caller's sessions."""
         client.post("/api/v3/analytics/sessions/record", json=_session_payload())
-        r = client.get("/api/v3/analytics/export/alice?format=json")
+        r = client.get(f"/api/v3/analytics/export/{USER}?format=json")
         body = r.json()
-        assert body["user_id"] == "alice"
+        assert body["user_id"] == USER
         assert "sessions" in body
 
 
 class TestUserAliases:
+    """The /users/{user_id}/* aliases."""
+
     def test_user_metrics_alias(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/users/alice/metrics")
+        """The metrics alias answers."""
+        r = client.get(f"/api/v3/analytics/users/{USER}/metrics")
         assert r.status_code == 200
 
     def test_user_goals_alias(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/users/alice/goals")
+        """The goals alias answers."""
+        r = client.get(f"/api/v3/analytics/users/{USER}/goals")
         assert r.status_code == 200
 
     def test_user_insights_alias(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/users/alice/insights")
+        """The insights alias answers."""
+        r = client.get(f"/api/v3/analytics/users/{USER}/insights")
         assert r.status_code == 200
 
     def test_user_sessions_alias(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/users/alice/sessions")
+        """The sessions alias answers."""
+        r = client.get(f"/api/v3/analytics/users/{USER}/sessions")
         assert r.status_code == 200
 
     def test_user_export_alias(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/users/alice/export")
+        """The export alias answers."""
+        r = client.get(f"/api/v3/analytics/users/{USER}/export")
         assert r.status_code == 200
 
     def test_user_statistics_alias(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/users/alice/statistics")
+        """The statistics alias returns the summary."""
+        r = client.get(f"/api/v3/analytics/users/{USER}/statistics")
         assert r.status_code == 200
         assert "summary" in r.json()
 
     def test_frequency_distribution_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/analytics/users/ghost/frequency-distribution")
+        """Without sessions the distribution is zero."""
+        r = client.get(f"/api/v3/analytics/users/{USER}/frequency-distribution")
         body = r.json()
         assert body["distribution"]["total_sessions"] == 0
 
     def test_frequency_distribution_with_data(self, client: TestClient) -> None:
+        """Recorded sessions are counted in the distribution."""
         for _ in range(3):
             client.post("/api/v3/analytics/sessions/record", json=_session_payload())
-        r = client.get("/api/v3/analytics/users/alice/frequency-distribution")
+        r = client.get(f"/api/v3/analytics/users/{USER}/frequency-distribution")
         body = r.json()
         assert body["distribution"]["total_sessions"] == 3
 
@@ -488,7 +569,7 @@ class TestStreakCalculation:
             "/api/v3/analytics/sessions/record",
             json={**_session_payload(), "started_at": old, "ended_at": old},
         )
-        r = client.get("/api/v3/analytics/metrics/alice")
+        r = client.get(f"/api/v3/analytics/metrics/{USER}")
         assert r.json()["metrics"]["current_streak"] == 0
 
     def test_streak_direct_unit(self) -> None:
@@ -559,39 +640,41 @@ class TestDatetimeObjectPaths:
         ]
 
     def test_metrics_with_datetime_object_tz_aware(self, client: TestClient) -> None:
-        self._inject("u", datetime.now(UTC))
-        r = client.get("/api/v3/analytics/metrics/u")
+        """Stored datetime objects are counted."""
+        self._inject(USER, datetime.now(UTC))
+        r = client.get(f"/api/v3/analytics/metrics/{USER}")
         assert r.json()["metrics"]["total_sessions"] == 1
 
     def test_metrics_with_datetime_object_tz_naive(self, client: TestClient) -> None:
         """tz-naive datetime gets tagged with UTC in the filter."""
         naive = datetime.now(UTC).replace(tzinfo=None)
-        self._inject("u", naive)
-        r = client.get("/api/v3/analytics/metrics/u")
+        self._inject(USER, naive)
+        r = client.get(f"/api/v3/analytics/metrics/{USER}")
         assert r.json()["metrics"]["total_sessions"] == 1
 
     def test_chart_with_datetime_object(self, client: TestClient) -> None:
-        self._inject("u", datetime.now(UTC))
+        """Charts accept stored datetime objects."""
+        self._inject(USER, datetime.now(UTC))
         r = client.post(
             "/api/v3/analytics/charts",
-            json={"user_id": "u", "chart_type": "line", "metric": "session_count"},
+            json={"user_id": USER, "chart_type": "line", "metric": "session_count"},
         )
         assert r.status_code == 200
         assert len(r.json()["labels"]) == 1
 
     def test_trends_with_datetime_object(self, client: TestClient) -> None:
         """Trends loop with native datetime object (not ISO string)."""
-        self._inject("u", datetime.now(UTC))
-        r = client.get("/api/v3/analytics/trends/u")
+        self._inject(USER, datetime.now(UTC))
+        r = client.get(f"/api/v3/analytics/trends/{USER}")
         assert r.status_code == 200
 
     def test_filter_skips_session_outside_range(self, client: TestClient) -> None:
         """Session older than requested range is skipped."""
         now = datetime.now(UTC)
-        analytics_module._sessions["u"] = [
+        analytics_module._sessions[USER] = [
             {
                 "session_id": "old",
-                "user_id": "u",
+                "user_id": USER,
                 "protocol_type": "x",
                 "scpn_layers": [],
                 "started_at": (now - timedelta(days=400)).isoformat(),
@@ -606,7 +689,7 @@ class TestDatetimeObjectPaths:
             },
             {
                 "session_id": "recent",
-                "user_id": "u",
+                "user_id": USER,
                 "protocol_type": "x",
                 "scpn_layers": [],
                 "started_at": now.isoformat(),
@@ -620,7 +703,7 @@ class TestDatetimeObjectPaths:
                 "notes": None,
             },
         ]
-        r = client.get("/api/v3/analytics/metrics/u?time_range=week")
+        r = client.get(f"/api/v3/analytics/metrics/{USER}?time_range=week")
         # Only the recent one within the week window counts
         assert r.json()["metrics"]["total_sessions"] == 1
 
@@ -630,11 +713,12 @@ class TestInsightEffectivenessSkip:
 
     def test_no_effectiveness_trend_insight(self, client: TestClient) -> None:
         # pre=5, post=5 → improvement_rate == 0 → effectiveness_trend skipped
+        """Equal ratings generate no improvement insight."""
         client.post(
             "/api/v3/analytics/sessions/record",
             json=_session_payload(pre=5, post=5),
         )
-        r = client.post("/api/v3/analytics/insights/alice/generate")
+        r = client.post(f"/api/v3/analytics/insights/{USER}/generate")
         types = [i["type"] for i in r.json()["insights"]]
         assert "effectiveness_trend" not in types
 
@@ -645,12 +729,12 @@ class TestDismissAndGoalLoopContinuation:
     def test_dismiss_skips_other_insights(self, client: TestClient) -> None:
         """Insight loop iterates past non-matching entries."""
         # Seed 3 insights directly
-        analytics_module._insights["u"] = [
+        analytics_module._insights[USER] = [
             {"insight_id": "a", "dismissed": False},
             {"insight_id": "b", "dismissed": False},
             {"insight_id": "c", "dismissed": False},
         ]
-        r = client.post("/api/v3/analytics/insights/u/dismiss/c")
+        r = client.post(f"/api/v3/analytics/insights/{USER}/dismiss/c")
         assert r.status_code == 200
 
     def test_update_goal_skips_other_goals(self, client: TestClient) -> None:
@@ -660,7 +744,7 @@ class TestDismissAndGoalLoopContinuation:
             client.post(
                 "/api/v3/analytics/goals",
                 json={
-                    "user_id": "u",
+                    "user_id": USER,
                     "goal_type": "sessions_per_week",
                     "target_value": 5.0,
                     "unit": "s",
@@ -668,21 +752,23 @@ class TestDismissAndGoalLoopContinuation:
                 },
             )
         # Update the last one (forces loop to continue past first two)
-        last_id = analytics_module._goals["u"][-1]["goal_id"]
+        last_id = analytics_module._goals[USER][-1]["goal_id"]
         r = client.patch(
-            f"/api/v3/analytics/goals/u/{last_id}",
+            f"/api/v3/analytics/goals/{USER}/{last_id}",
             json={"current_value": 2.0},
         )
         assert r.status_code == 200
 
 
 class TestMiscHelpers:
+    """Timestamp handling and insight edge cases."""
+
     def test_filter_sessions_malformed_timestamp(self, client: TestClient) -> None:
         """Malformed started_at string is skipped, not crashed."""
-        analytics_module._sessions["u"] = [
+        analytics_module._sessions[USER] = [
             {
                 "session_id": "s1",
-                "user_id": "u",
+                "user_id": USER,
                 "protocol_type": "x",
                 "scpn_layers": [],
                 "started_at": "totally-broken-timestamp",
@@ -696,16 +782,17 @@ class TestMiscHelpers:
                 "notes": None,
             }
         ]
-        r = client.get("/api/v3/analytics/metrics/u")
+        r = client.get(f"/api/v3/analytics/metrics/{USER}")
         assert r.status_code == 200
         # No sessions counted because timestamp unparseable
         assert r.json()["metrics"]["total_sessions"] == 0
 
     def test_trends_malformed_timestamp_skipped(self, client: TestClient) -> None:
-        analytics_module._sessions["u"] = [
+        """A malformed stored timestamp is skipped by trends."""
+        analytics_module._sessions[USER] = [
             {
                 "session_id": "s1",
-                "user_id": "u",
+                "user_id": USER,
                 "protocol_type": "x",
                 "scpn_layers": [],
                 "started_at": "garbage",
@@ -719,14 +806,15 @@ class TestMiscHelpers:
                 "notes": None,
             }
         ]
-        r = client.get("/api/v3/analytics/trends/u")
+        r = client.get(f"/api/v3/analytics/trends/{USER}")
         assert r.status_code == 200
 
     def test_chart_malformed_timestamp_skipped(self, client: TestClient) -> None:
-        analytics_module._sessions["u"] = [
+        """A malformed stored timestamp is skipped by charts."""
+        analytics_module._sessions[USER] = [
             {
                 "session_id": "s1",
-                "user_id": "u",
+                "user_id": USER,
                 "protocol_type": "x",
                 "scpn_layers": [],
                 "started_at": "garbage",
@@ -742,6 +830,95 @@ class TestMiscHelpers:
         ]
         r = client.post(
             "/api/v3/analytics/charts",
-            json={"user_id": "u", "chart_type": "line", "metric": "session_count"},
+            json={"user_id": USER, "chart_type": "line", "metric": "session_count"},
         )
         assert r.status_code == 200
+
+
+class TestAccountBinding:
+    """No route reads or writes another account's analytics."""
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("get", "/api/v3/analytics/sessions/history/alice"),
+            ("get", "/api/v3/analytics/metrics/alice"),
+            ("get", "/api/v3/analytics/metrics/alice/summary"),
+            ("get", "/api/v3/analytics/trends/alice"),
+            ("get", "/api/v3/analytics/insights/alice"),
+            ("post", "/api/v3/analytics/insights/alice/generate"),
+            ("post", "/api/v3/analytics/insights/alice/dismiss/any"),
+            ("get", "/api/v3/analytics/goals/alice"),
+            ("get", "/api/v3/analytics/biometrics/alice"),
+            ("get", "/api/v3/analytics/export/alice"),
+            ("get", "/api/v3/analytics/users/alice/metrics"),
+            ("get", "/api/v3/analytics/users/alice/goals"),
+            ("get", "/api/v3/analytics/users/alice/insights"),
+            ("get", "/api/v3/analytics/users/alice/sessions"),
+            ("get", "/api/v3/analytics/users/alice/export"),
+            ("get", "/api/v3/analytics/users/alice/statistics"),
+            ("get", "/api/v3/analytics/users/alice/frequency-distribution"),
+        ],
+    )
+    def test_paths_naming_another_account_are_forbidden(
+        self, client: TestClient, method: str, path: str
+    ) -> None:
+        """Every per-account path is refused for another account."""
+        assert client.request(method, path).status_code == 403
+
+    def test_goal_progress_of_another_account_is_forbidden(self, client: TestClient) -> None:
+        """Updating another account's goal is refused."""
+        r = client.patch("/api/v3/analytics/goals/alice/g1", json={"current_value": 1.0})
+        assert r.status_code == 403
+
+    @pytest.mark.parametrize(
+        ("path", "body"),
+        [
+            ("/api/v3/analytics/sessions/record", _session_payload(user_id="alice")),
+            (
+                "/api/v3/analytics/goals",
+                {
+                    "user_id": "alice",
+                    "goal_type": "session_count",
+                    "target_value": 5,
+                    "unit": "sessions",
+                    "target_date": "2030-01-01T00:00:00Z",
+                },
+            ),
+            ("/api/v3/analytics/charts", {"user_id": "alice"}),
+        ],
+    )
+    def test_bodies_naming_another_account_are_forbidden(
+        self, client: TestClient, path: str, body: dict[str, object]
+    ) -> None:
+        """A body naming another account is refused and stores nothing."""
+        assert client.post(path, json=body).status_code == 403
+        assert not analytics_module._sessions
+        assert not analytics_module._goals
+
+    def test_sessions_stay_with_their_account(self, app_client: TestClient) -> None:
+        """One account's sessions are invisible to another account."""
+        alice = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
+        mallory = {"Authorization": f"Bearer {create_token('mallory', _AUTH_SECRET)}"}
+        app_client.post(
+            "/api/v3/analytics/sessions/record",
+            headers=alice,
+            json=_session_payload(user_id="alice"),
+        )
+        assert (
+            app_client.get("/api/v3/analytics/sessions/history/alice", headers=mallory).status_code
+            == 403
+        )
+        own = app_client.get("/api/v3/analytics/sessions/history/mallory", headers=mallory).json()
+        assert own["count"] == 0
+
+    def test_oldest_sessions_are_dropped_beyond_the_cap(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An account keeps its most recent sessions."""
+        monkeypatch.setattr(analytics_module.routes, "MAX_ITEMS_PER_ACCOUNT", 2)
+        for minutes in (30, 20, 10):
+            client.post(
+                "/api/v3/analytics/sessions/record", json=_session_payload(minutes_ago=minutes)
+            )
+        assert len(analytics_module._sessions[USER]) == 2

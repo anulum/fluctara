@@ -28,11 +28,15 @@ _PUBLIC_PURCHASE_REQUESTS = frozenset(
         ("POST", "/api/v1/public-purchases"),
         ("POST", "/api/v1/public-purchases/checkout"),
         ("POST", "/api/v1/public-purchases/recovery"),
+        ("GET", "/api/v1/public-purchases/recover"),
+        ("POST", "/api/v1/public-purchases/recover"),
         ("POST", "/api/v1/public-purchases/access"),
         ("GET", "/api/v1/public-purchases/access"),
+        ("GET", "/api/v1/public-purchases/access-link"),
     }
 )
 _SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset({("POST", "/api/v1/order-checkout/webhooks/polar")})
+_SERVICE_KEY_REQUESTS = frozenset({("POST", "/api/v1/integration-contracts/resolve")})
 _PUBLIC_PURCHASE_AUTHORIZATION_PREFIX = "/api/v1/public-purchases/access/assets/"
 _PUBLIC_PURCHASE_FILE_PREFIX = "/api/v1/public-purchases/downloads/"
 _PUBLIC_PURCHASE_ACCESS_LINK_PREFIX = "/api/v1/public-purchases/access-link/"
@@ -95,10 +99,12 @@ class AuthMiddleware(BaseHTTPMiddleware):
             or (request.method == "GET" and path == "/api/v1/public-purchases/confirmation")
         )
         signed_provider_webhook = (request.method, path) in _SIGNED_PROVIDER_WEBHOOK_REQUESTS
+        service_key_request = (request.method, path) in _SERVICE_KEY_REQUESTS
         if (
             public_get
             or public_purchase
             or signed_provider_webhook
+            or service_key_request
             or any(path.startswith(p) for p in EXEMPT_PREFIXES)
             or path in EXEMPT_EXACT
         ):
@@ -120,6 +126,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         result = verify_token(token, self._secret, expected_type="access")
         if result is None:
             return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
+        from fluctara.platform.user_store_provider import get_user_store
+
+        store = get_user_store()
+        if result["epoch"] != store.session_epoch(result["user_id"]):
+            return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
 
         # CSRF (double-submit): a cookie-authenticated mutating request must echo the
         # readable CSRF cookie in the X-CSRF-Token header. SameSite=Strict already
@@ -134,7 +145,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         uid = result["user_id"]
         request.state.user_id = uid
         request.state.auth_via = via
-        request.state.tier = "enterprise" if uid in _ENTERPRISE_IDS else "free"
+        request.state.tier = (
+            "enterprise"
+            if uid in _ENTERPRISE_IDS and not store.has_grant_suspension(uid)
+            else "free"
+        )
         # Operator role for function-level authorisation on operator-shaped
         # routes (monitoring telemetry, tenant-global operator config). Read
         # by the require_operator dependency.

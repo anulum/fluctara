@@ -16,6 +16,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from tests.migration_support import REVERSIBLE_HEAD
+
 
 def test_upgrade_creates_tables() -> None:
     """Alembic head creates the expected production tables."""
@@ -61,7 +63,7 @@ def test_downgrade_and_upgrade() -> None:
     db_url = f"sqlite:///{db_path}"
     cfg = Config("alembic.ini")
     cfg.set_main_option("sqlalchemy.url", db_url)
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, REVERSIBLE_HEAD)
     command.downgrade(cfg, "base")
     engine = create_engine(db_url)
     inspector = inspect(engine)
@@ -91,7 +93,7 @@ def test_self_tracking_study_migration_is_reversible() -> None:
     assert "self_tracking_studies" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, REVERSIBLE_HEAD)
     engine = create_engine(db_url)
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
@@ -177,7 +179,7 @@ def test_questionnaire_session_fk_dropped_but_user_fk_kept() -> None:
         }
     engine.dispose()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, REVERSIBLE_HEAD)
     engine = create_engine(db_url)
     with engine.begin() as conn:
         after = {
@@ -215,7 +217,7 @@ def test_qualification_registry_migration_is_reversible() -> None:
     assert "qualification_claims" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, REVERSIBLE_HEAD)
     engine = create_engine(db_url)
     inspector = inspect(engine)
     assert {
@@ -249,7 +251,7 @@ def test_programme_catalogue_migration_is_reversible() -> None:
     assert "programmes" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, REVERSIBLE_HEAD)
     engine = create_engine(db_url)
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
@@ -293,7 +295,7 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
     assert "commerce_purchase_access" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(db_url)
     inspector = inspect(engine)
     assert [column["name"] for column in inspector.get_columns("commerce_purchase_access")] == [
@@ -409,7 +411,7 @@ def test_outcome_registry_migration_is_exact_and_reversible() -> None:
     assert "outcome_registry_revisions" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(db_url)
     inspector = inspect(engine)
     assert [column["name"] for column in inspector.get_columns("outcome_registry_revisions")] == [
@@ -451,7 +453,7 @@ def test_measure_qualification_migration_is_exact_and_reversible() -> None:
     assert "measure_qualification_revisions" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(db_url)
     inspector = inspect(engine)
     assert [

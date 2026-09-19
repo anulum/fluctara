@@ -6,6 +6,25 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Coherence Scorer (Dual-Entropy Oversight)
 
+//! Coherence scoring against a prompt and against retrieved ground truth.
+//!
+//! The two divergences the name "dual-entropy" refers to are both computed from
+//! the current pair: a logical one, asking an
+//! [`NliBackend`] how far the action diverges from the
+//! prompt, and a factual one against context from a
+//! [`GroundTruthStore`]. Their configured
+//! weighted sum, subtracted from one, is the coherence.
+//!
+//! The action history the scorer keeps does **not** enter that calculation.
+//! Actions are appended and the window is trimmed, and the only thing that
+//! reads the window back is [`CoherenceScorer::history_len`]. A score is a
+//! judgement about one prompt-and-action pair with no memory of the ones before
+//! it, whatever the presence of a history window suggests.
+//!
+//! The score is only ever as good as the two backends behind it. With the
+//! heuristic backend and the in-memory store it is a lexical statistic, not an
+//! assessment of truth.
+
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -28,6 +47,13 @@ pub struct CoherenceScorer {
 }
 
 impl CoherenceScorer {
+    /// Build a scorer over a configuration and the two backends it consults.
+    ///
+    /// `config` supplies the two divergence weights, the approval threshold and
+    /// the history window; `nli` and `knowledge` are shared, so one scorer's
+    /// history is its own but the backends may be serving several. Weights that
+    /// sum above one are not rejected — they simply drive coherence to the
+    /// clamp at zero for any non-trivial divergence.
     pub fn new(
         config: FluctaraConfig,
         nli: Arc<dyn NliBackend>,

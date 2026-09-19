@@ -5,6 +5,1454 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Eight more health stores seal their rows at rest (2026-09-16)
+
+- At-rest sealing is opt-in per store, so a store is unsealed until somebody remembers — and an audit
+  of every persistent store showed that most of the ones holding health data never opted in.
+  `predictive` (HRV, heart rate, sleep scores), `sleep`, `therapy` (mood entries and therapy
+  sessions), `wellnessai`, `fnirs` (brain signals), `hardwarev2` (device readings), `temporal` (a
+  person's own signal history) and `voiceai` now seal like the clinical and analytics stores already
+  did. Sealing is transparent on read, so existing plaintext rows keep working and new writes are
+  ciphertext.
+- A test walks every persistent store and fails when a named health engine stops sealing, or when a
+  store starts sealing without being named — so the classification is checked rather than remembered.
+- **Still unsealed and awaiting a decision:** about forty engines that hold personal but not strictly
+  clinical data — what someone said to the voice assistant, their community messages, their
+  purchases, their sessions. Extending sealing there is a deployment question, because a production
+  instance without `FLUCTARA_PHI_ENCRYPTION_KEY` would begin failing those writes closed.
+
+### Security — Tracker observations are sealed at rest (2026-09-16)
+
+- The tracker's rows hold heart rate, sleep, mood and the supplements someone takes, and they were
+  being written as plaintext JSON while the other protected stores seal theirs. `HealthDataStore` now
+  seals its payloads with the same AES-GCM field sealing (`fluctara.db.field_seal`), so a stolen
+  database file yields ciphertext, and a production deployment without `FLUCTARA_PHI_ENCRYPTION_KEY`
+  fails the write instead of storing a health record in the clear.
+- Tests assert the stored column is ciphertext with a key configured, that reads still return the
+  note and the value, and that a production write without a key raises rather than persisting.
+
+### Added — The tracker shows the mood journal without copying it (2026-09-16)
+
+- A person who already used the mood journal does not have to enter their mood twice. Journal
+  entries are projected on read into observations of the types they carry — mood, energy, anxiety and
+  hours slept — marked with `projected_from`, which names the record that owns them and the route
+  where they can be changed. Nothing is written into the observation store, so there is never a second
+  version of the same afternoon, and editing the entry in the journal changes what the tracker shows.
+- Deleting a projected entry through the tracker answers **409** naming the journal instead of
+  pretending to delete it. A trend reports `projected_entries` so a reader knows how much of the
+  sample came from elsewhere.
+
+### Changed — Provider clients address only what the provider publishes (2026-09-16)
+
+- Three cloud clients called endpoints their provider never published. **Garmin**: the
+  `connect.garmin.com/modern/proxy` URLs the Connect website uses for itself; Garmin's documented
+  route is the Health API of the Connect Developer Program, which admits organisations and pushes to
+  registered callbacks. **Eight Sleep**: the private endpoints of the mobile application. **Abbott
+  FreeStyle Libre**: the LibreLinkUp application's endpoints, which Abbott does not document and whose
+  licence forbids the reverse engineering that made them known — and reaching them would have meant
+  holding a person's LibreView email and password. All three now refuse every operation and name what
+  a real integration would need.
+- `fluctara/devices/provider_endpoints.py` records, for each provider, the documented authorization,
+  token and API base URLs, what access requires (developer credentials, partner approval, or nothing
+  published), and where that was read. Checked at each provider's own documentation on 2026-09-16.
+- **WHOOP was calling a retired API version**: `developer/v1` is retired and its webhooks removed. The
+  client reads the documented `developer/v2` base from the reference module, as Oura, Fitbit, Polar,
+  Withings and Dexcom now do for their verified addresses.
+- Withings' two documented departures from plain OAuth 2.0 — a comma-separated scope and an `action`
+  field on the token request — are recorded with the entry; the generic client does not yet implement
+  them, so that provider still needs work before it can exchange a code.
+- A simulated wearable connection is now the record's own state rather than credentials written onto a
+  client, so a client that cannot reach anything never looks connected.
+
+### Added — The personal wellness tracker records what a person observes (2026-09-16)
+
+- `/api/v1/health-data` is the first slice of the wellness hub the owner approved: a person's own
+  record of ratings, readings, sleep, meals and supplements. Every observation carries **where it came
+  from** (`provenance`: entered, a device, a connected application, or measured during a session) and
+  **what permits keeping it** (`consent_basis`), because a number is read differently depending on
+  which of those it is.
+- Measured types are readings of metrics the product already defines — the 0–10 self-ratings and the
+  device metrics — so a trend over tracker data is worded by the same direction rules as everywhere
+  else, and rising stress reads as `declining`. No second catalogue of metrics was added.
+- `GET /today` needs the caller's IANA time zone and cuts the day at local midnight; an unknown zone is
+  refused rather than quietly answered with the server's day. Moments without an offset, values outside
+  a type's bounds, intervals that end before they start or last more than a day, and anything timed in
+  the future are all refused with the reason.
+- Importing from a source needs an active consent covering that source and type, and a record a source
+  sends twice is recognised by its dedupe key and kept once. Withdrawing a consent stops further
+  imports and says plainly that it deletes nothing, naming the erasure route. Tracker rows are owned by
+  the account in the shared store, so the rights pipeline exports and erases them with everything else;
+  integration tests hold that for both operations.
+- Bounded per account: 50 000 observations, 200 consent records, 500 observations per response.
+- The connectors that would import from Oura, WHOOP, Google Health, Huawei or Garmin are not here; no
+  route claims a connected source until one exists.
+
+### Fixed — The legacy biofeedback page reads a route that exists (2026-09-16)
+
+- `static/js/biofeedback.js` polled `/api/v1/biometrics/snapshot` every two seconds. There is no such
+  route, so the page answered `Offline` for ever and none of its four cards ever filled. It now reads
+  `/api/v1/biometrics/hrv/analyze`, which computes HRV from the caller's own buffered R-R intervals,
+  and shows RMSSD, the coherence score, the stress index and the autonomic state — the fields that
+  answer actually carries. The former `Stress` and `EEG dominant band` cards named values the page had
+  no way to obtain; the EEG card is replaced by the autonomic state, which the same answer provides.
+- While the buffer is too short the page says so and names how many intervals it holds; when the read
+  fails — a deployment without the compiled engine answers 503 — it says that instead of leaving stale
+  values on screen. A contract test parses the panel and checks every call and every field against the
+  live route, as the space-weather panel's test does.
+
+### Fixed — One cited set of Schumann resonance modes (2026-09-16)
+
+- Four modules carried their own list and they disagreed: `protocols/cross_modal.py` used 7.83, 14.1,
+  20.3, 26.4, 32.5, 39.0 and 45.0 Hz, `api/v1/scpn.py` and `api/v1/multiprotocolentrainmentcompat.py`
+  used 7.83, 14.3, 20.8, 27.3 and 33.8 Hz, and the Learn entry kept only the fundamental. Both sets
+  appear in print, because a measured peak moves with the station, the day-night cycle and solar
+  activity — what was wrong was holding two of them as if each were the value.
+- `fluctara/protocols/schumann.py` now holds the five published modes, each with the value commonly
+  quoted for it and the range published peaks fall in, and names its sources (Schumann 1952; Balser and
+  Wagner 1960; Nickolaenko and Hayakawa 2002). Every surface reads it, including the cosmic frequency
+  references, whose Schumann entries now carry the spread in their basis. The harmonics published by
+  `/api/v1/crossmodal` are the five cited modes; the two extra values, quoted by nothing we could
+  cite, are gone.
+
+### Security — The authorization URL encodes every value (2026-09-16)
+
+- `OAuthClient.get_auth_url` interpolated the redirect URI, the scope string and the state straight
+  into the query string. Any value containing a reserved character produced a malformed
+  authorization request, and a value containing `&` added parameters of its own — including a second
+  `redirect_uri`, which some authorization servers read as the last one given. The URL is now built
+  with `urlencode`, and an empty state is omitted rather than sent empty. No provider sign-in is wired
+  yet; this is the client the provider work will build on.
+
+### Fixed — Every R-R interval in a heart-rate packet reaches the pipeline (2026-09-16)
+
+- A Bluetooth Heart Rate Measurement packet carries as many R-R intervals as fit in it, and each one
+  is a separate beat-to-beat measurement. Every adapter looped over them and assigned
+  `payload["hr_rr_ms"]` each time, so only the **last** interval of a packet survived and the rest
+  were dropped without a trace. HRV is computed from those intervals, so a resting series measured at
+  one packet per second lost roughly half its samples — and no downstream check could see it.
+- `WearableAdapter.deliver_hr_notification` now delivers one payload per interval, carrying the heart
+  rate and any device-specific field (HeartMath's coherence) on each, and one payload without an
+  interval when the packet has none. Polar, WHOOP, Oura, the generic heart-rate adapter, Lief and
+  HeartMath all use it.
+
+### Fixed — Device adapters refuse what they cannot reach (2026-09-16)
+
+- A BrainFlow adapter opened whatever board the catalogue entry carried, and an entry with no board
+  carries `-1`, which BrainFlow reads as its **synthetic board**. Connecting a FocusCalm — a headband
+  with no published protocol and no BrainFlow board — would therefore have streamed generated samples
+  under the headband's name. `BrainFlowAdapter.connect` now refuses unless the catalogue records a
+  local BrainFlow path for the device, and `FocusCalmAdapter` says so instead of claiming board 44.
+- `ApolloNeuroAdapter.connect` set a connected flag without touching Bluetooth, and `start_mode`
+  answered as if the band had begun to vibrate. Both refuse with what the catalogue requires; the mode
+  catalogue is still readable, because the product names those modes.
+- `EmotiBitAdapter`, `SpireAdapter`, `MendiAdapter` and `EmotivAdapter` are payload normalisers with no
+  transport of any kind, yet each had `connect()`, `disconnect()` and `is_connected`. They now open and
+  close a *session* — `open_session`, `close_session`, `session_open` — which says the normaliser is
+  ready and claims nothing about a device. The explicitly simulated EmotiBit path is unchanged.
+- `DeviceNotIntegratedError` moved to `fluctara.devices.errors` so an adapter can refuse without
+  importing the orchestrator that imports it.
+
+### Fixed — One session and one closed loop per account (2026-09-16)
+
+- `/api/v1/orchestrator/*` and `/ws/orchestrator` shared a single process-wide orchestrator, and
+  `/api/v1/closedloop/*` and `/ws/closedloop` a single coordinator. Any signed-in caller could read
+  another account's session status and telemetry, abort their session, and start or stop their
+  adaptation loop; only one session could exist at a time for the whole deployment, and the REST
+  orchestrator routes carried no authentication of their own. Both are held per account now
+  (`fluctara.sessions.registry`, `fluctara.closedloop.provider`), bounded like the other live signal
+  state, and every surface an account uses resolves that account's own instance.
+- `POST /api/v1/orchestrator/tick` is new. A session started over REST could not leave baseline,
+  because only the socket could feed it. A tick outside a running session answers the current state
+  and changes nothing.
+- The session summary claimed three things nothing produced: every one of the sixteen atlas layers
+  was listed as a `chakra_activation` whatever happened in the session; the circadian recommendation
+  was asked for the literal account `default`, one answer shared by everybody; and the forecast
+  called a method that does not exist, so the swallowed `AttributeError` meant `predicted_next_evs`
+  was never produced at all. All three are gone, and `cgm_available: true` with it. The digital twin
+  that can name a protocol is asked about the account whose session it is, and skipped when no
+  account owns the session.
+- A session no longer names a device as its signal. Every sample the orchestrator scores arrives in
+  a tick from the caller; connecting a device registers it and refuses one this server cannot reach,
+  but nothing here reads samples from it. `signal_source` is `client_supplied`, and the catalogue
+  status of the connected device is reported beside it as `device_integration`.
+
+### Changed — Customer-facing URLs follow the app origin (2026-09-16)
+
+- `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL`, `…_PURCHASE_DOWNLOAD_URL` and `…_CHECKOUT_SUCCESS_URL`
+  defaulted to `https://api.fluctara.com/...`. They now derive from `FLUCTARA_APP_BASE_URL`, which
+  serves the app and the API on one host, so an emailed access link, a download ticket and the
+  checkout confirmation all stay on the origin the customer already sees. An explicit environment
+  value still wins, and the routes behind the paths are unchanged.
+- `deploy/README.md` records the app host and what it proxies, and why the api host stays while
+  providers still call the URLs registered on it.
+
+### Fixed — Cosmic frequencies carry their source, and every astrological reading says what it is (2026-09-16)
+
+- The cosmic frequency table was a hand-typed list. Three of its numbers were wrong by orders of
+  magnitude — the Moon's orbital frequency by three (4e-10 Hz against 4.24e-7 Hz), the galactic year
+  by four (1e-12 Hz against 1.41e-16 Hz) — and three had no referent at all: a "Sirius orbit" of
+  1e-4 Hz, five orders away from the 50.13-year binary period; an "Andromeda radial" figure that is
+  a velocity, not a frequency; and a 40 Hz "gamma resonance" that is a brainwave target, not a
+  cosmic phenomenon. `fluctara.cosmic.frequencies` now holds each reference with its basis, the
+  period it was divided out of and the source that documents that period; the unsourced entries and
+  the undocumented `schumann_delta` are gone, and the Schumann modes are keyed `schumann`,
+  `schumann_mode_2` and `schumann_mode_3`. `GET /api/v3/cosmic/frequencies/{body}` returns the
+  basis, the period and the source alongside the frequency.
+- `/api/v2/cgp-enhanced/*` returned transit interpretations, retrograde readings, daily forecasts
+  and session recommendations with no statement of what they are. Every one of those responses now
+  carries the same sentence the other astrological surfaces carry: positions are astronomy, the
+  meanings are cultural tradition, not evidence-based science, and not for clinical decisions. The
+  sentence lives in `fluctara.cosmic.tradition` and the three routers that had their own copy now
+  read it from there.
+- `/api/v2/cgp-enhanced/status` reported `status: operational` and `version: 1.0.0` as literals and
+  listed its own features; it returns the catalogues it serves and the disclaimer. The transit
+  reading no longer reports a fixed `intensity: moderate` — nothing measured an intensity.
+
+### Fixed — An empty register is not compliance, and uncounted usage is not zero (2026-09-16)
+
+- `GET /api/v3/global/compliance/{region_id}/check` answered `compliance_percent: 100.0` and
+  `is_compliant: true` for a region with no recorded requirement at all, so a region nobody had
+  configured read as fully compliant. The answer now reports `satisfied_percent` and
+  `mandatory_requirements_met` as `null` when nothing is recorded, and carries a `basis` saying
+  what the answer rests on: requirements an operator recorded and evidence an operator attached —
+  nothing audits the deployment or certifies a framework.
+- `POST /api/v3/global/partners/{partner_id}/certify` recorded a certification with no author. The
+  record and the response now name the operator who declared it.
+- `GET /api/v3/global/status` reported `status: healthy` and `version: 1.0.0` as literals; it now
+  reports the measured service health and the running version.
+- `GET /api/v3/tenant/tenants/{tenant_id}/usage` reported `sessions: 0`, `patients: 0` and
+  `api_calls: 0` against tier limits, which a tenant would read as measured consumption. Nothing in
+  this service attributes those to a tenant, so they are named under `not_measured` with the reason;
+  the member count, which is counted, stays in `usage`.
+
+### Fixed — Monitoring and availability answers come from what is recorded (2026-09-16)
+
+- `GET /api/v2/monitoring/metrics` reported `total_requests`, `total_errors`, `requests_per_minute`,
+  `error_rate_percent`, `avg_response_time_ms`, `active_users` and `active_api_keys` from module
+  counters that nothing ever incremented, so an operator read zeros and a `healthy` status as if
+  they had been measured. The route now reads the Prometheus registry the HTTP middleware writes
+  into and reports the requests it observed, the 5xx count, the server-error rate and the mean
+  response time; the rate and the mean are `null` while nothing has been observed. When metrics are
+  not enabled for the process there is nothing to read and the route answers 501 with what an
+  operator would have to turn on. `active_users` and `active_api_keys` are gone — no such count
+  exists.
+- `GET /api/v2/monitoring/logs` paged an empty list that nothing ever appended to, which reads as
+  "no requests were served". It answers 501 and names where the records are: the process access log.
+- `GET /api/v2/monitoring/health` returned a hardcoded `healthy` and version `1.0.0`. It now returns
+  the service's own health answer — the API line, a `SELECT 1` against the database and the running
+  version — shared with the public `/health` route through `fluctara.ops.service_health`.
+- The feature-availability aliases (`/api/v3/status`, `/api/v3/phases-36-40/status`,
+  `/api/v3/phase6a…6d/status`, `/api/v3/phase13/status`) answered `available: true` with a
+  hand-written feature list for every capability they named, including voice biomarkers, a digital
+  twin, bone conduction and Garmin, Whoop and Apple Watch integration — none of which this
+  deployment can perform. Each alias now reports the route prefixes it stands for and whether they
+  are mounted in the running application, and the wearable alias reports each device's integration
+  status and requirement from the device catalogue. `/api/v3/status` reports the measured service
+  health. No route claims a feature is available any more.
+
+### Security — SDK licence secrets are stored as a digest and compared in constant time (2026-09-16)
+
+- `POST /api/v3/sdk/licenses` kept the generated `api_secret` in the licence record in clear text.
+  Anyone who could read the licence store held every integrator's secret. The record now keeps only
+  `api_secret_digest`, a SHA-256 digest of the secret; the secret itself is returned once, in the
+  issuing response, and is never stored or served again.
+- `POST /api/v3/sdk/licenses/validate` compared the presented key and secret with `==`, whose
+  running time depends on how many leading characters match. Both comparisons now use
+  `hmac.compare_digest`, and the secret is compared as a digest.
+- `GET /api/v3/sdk/licenses/{license_id}` never carried the secret and still does not carry the
+  digest, so an integrator who loses the secret has to be issued a new licence. The licence store
+  lives in process memory, so no licence issued before this change survives to be migrated.
+
+### Fixed — An accessibility audit that scored a hash, and platform counts on the last surfaces (2026-09-16)
+
+- `POST /api/v3/i18n/accessibility/wcag/audit` returned an accessibility score derived from the
+  characters of the URL, with failure and warning counts scaled from that number, issues all
+  labelled rule 1.1.1 and two fixed recommendations. No page was ever fetched. It answers 501 and
+  says what an audit would need; the audit store and its reader are gone, so a stored audit cannot
+  be read back either.
+- `/api/v3/enterprise/status` listed `hipaa_compliance`, `ehr_integration`, `telehealth` and
+  `provider_dashboard` as features beside zero organisations and zero providers. There is no
+  enterprise surface behind that path: the status says `not_implemented`, the feature list is empty
+  and the reason is stated.
+- `/api/v3/tenant/status` counted every organisation and member on the platform for any signed-in
+  caller and is operator-only. `/api/v3/i18n/status` and `/api/v3/localization/status` counted every
+  account's accessibility profiles; they report the catalogue and the caller's own.
+
+### Fixed — Cloud sync counts one rating per account and keeps its totals to operators (2026-09-16)
+
+- `/api/v3/cloud/protocols/rate` let the same account rate a protocol again and again, each
+  rating pulling the average; an account now has one rating per protocol and a second replaces
+  the first.
+- `/api/v3/cloud/insights` reported shared protocols, ratings and how many accounts had a cloud
+  session open to any signed-in caller; it requires the operator role.
+- The login route stored the email address the client sent in process memory, where no export or
+  erasure could reach it. The session records when it opened; the email is echoed back and not
+  kept.
+- The module docstring claimed that login accepted any user id without validation and that sharing
+  enforced no ownership. Neither had been true since the account-binding work; the description now
+  matches the code, and the caveats that are still true stay.
+
+### Fixed — The regulatory surfaces state the rules, not progress we have not made (2026-09-16)
+
+- `/api/v3/clinical-cert/roadmap` published phases with statuses: preclinical "complete", FDA
+  510(k) "in progress", and a `current_phase` of `fda_510k`. No submission exists. The roadmap now
+  lists the steps of a certification route with the standard or article behind each, and every
+  regulatory answer carries `regulatory_status`: no submission, no clearance, no CE marking, and
+  the medical-device question undetermined.
+- The 510(k) checklist marked items complete (device description, substantial equivalence,
+  biocompatibility, labelling); it now lists what a submission contains, with no completion state.
+  The EU answer marked every requirement `applicable: true`, deciding a classification nobody had
+  assessed; it now lists what Regulation (EU) 2017/745 requires with the article that says so.
+- `/regulatory/gap-analysis/{region}` returned three gaps with severities, effort in weeks and a
+  readiness score of 0.62 — all fixed values. It answers 501. The v1 compliance-gap calculator
+  compares only the items the caller reports against the submission contents, and says so.
+- Reimbursement was computed from invented rates (85, 110, 130 US dollars) and payer multipliers
+  and published as money; the v1 store returned a flat 0.0. Codes are published without rates and
+  a calculation answers 501 with what a real one needs. The certification roadmap's cost estimates
+  (250 000 to 500 000 US dollars), its 18 to 24 month timeline and its recommended device class are
+  gone.
+- All of this reference content is now in one module, `fluctara.clinicalcert.reference`, shared by
+  the v1 and v3 surfaces, with its sources named.
+
+### Fixed — The clinical study routes read one questionnaire catalogue, and refuse what we may not use (2026-09-16)
+
+- `/api/v3/clinical` carried its own copy of PHQ-9, GAD-7 and the Pittsburgh Sleep Quality Index with
+  hand-written cut-offs. The instruments now come from `fluctara.wellness.questionnaires.catalogue`, so
+  bands, sources, licence and availability match the questionnaire surface instead of drifting from it.
+- The PSQI is owned by the University of Pittsburgh: free for non-commercial research and education,
+  licensed to commercial entities for a fee (checked 2026-09-16 at sleep.pitt.edu/psqi). It is now
+  listed as unavailable with that licence, and naming it as a study outcome, recording an assessment
+  against it or asking for a score answers 409 — as the therapy surface already does for PSS-10, the
+  Insomnia Severity Index and WEMWBS.
+- PHQ-9's lowest band is published as `minimal`, the name its authors use, instead of `none`.
+
+### Changed — Platform-wide counts are operator state everywhere (2026-09-16)
+
+- `/api/v3/webxr/status`, `/api/v3/xr/status` and `/api/v3/content/status` join them: they reported how
+  many immersive sessions and rooms run across the platform, and how often the whole catalogue had been
+  played, to any signed-in caller.
+- `/api/v3/spatial/status` dropped `scene_count`, the number of scenes every account held; the geometry
+  types and palettes a client needs stay public to signed-in callers.
+
+- `/api/v3/collab-msg/status`, `/api/v3/marketplace/status`, `/api/v2/multiperson/status` and
+  `/api/v3/notifications/status` reported counts across every account — channels, messages, people
+  online, developers, plugins, installs, rooms, templates, notifications, rules and escalations — to
+  any signed-in caller. They now require the operator role, as the health-analytics, community, data
+  and tuning aggregates already do. Availability is answered for everyone by the public `/health`.
+
+### Security — Community surfaces publish chosen names, not account identifiers (2026-09-16)
+
+- `/api/v3/community` challenge leaderboards listed every participant's account id with their progress to
+  any signed-in caller, in the challenge view, the active list and the per-user list. Rows now carry the
+  participant's community display name, their self-reported progress and `is_you`; a challenge names its
+  creator by display name.
+- `GET /api/v3/community/challenges/user/{id}` answered for whichever account the path named, telling any
+  caller which challenges someone takes part in. It answers for the caller and ignores the path segment.
+- Chat messages, shared protocols and hosted sessions carried a display name taken from the request body,
+  so a caller could appear under someone else's name. The name now comes from the caller's community
+  profile; the request fields are accepted for contract parity and ignored, and an account without a
+  profile appears as `Member`.
+- `/api/v3/community/status` counts across the whole platform and is operator-only. Challenge progress is
+  bounded and labelled `self_reported`, chat keeps the most recent 1000 messages per session, and profile
+  text fields are bounded.
+
+### Fixed — The Samsung Health client no longer names endpoints Samsung does not publish (2026-09-16)
+
+- `devices/wearables/samsung.py` declared OAuth endpoints under `account.samsung.com` and an API base
+  of `data.samsunghealth.com/api`, and fetched steps, sleep and heart rate from it. That host is in no
+  Samsung documentation: Samsung Health data reaches an application only through the Android Health
+  Data SDK, used by an app whose package name and keystore SHA-256 are registered after a partner
+  request (checked 2026-09-16 at developer.samsung.com/health/data/overview.html and /process.html).
+- The client keeps its place as the named home of the Samsung path in the device catalogue and refuses
+  every read with the catalogue requirement, so nothing presents the integration as closer than it is.
+
+### Fixed — Research data collection says where it is kept, and stops calling a clear an erasure (2026-09-16)
+
+- `DELETE /api/v3/data/user/{id}` was documented as "GDPR-compliant deletion of all user-linked
+  data" and answered `deleted: true`, while it only dropped consents and outcomes from process
+  memory. It now reports its scope and names `/api/v1/privacy/rights/jobs`, which erases an account's
+  data with a receipt.
+- Consents recorded here are not in the purpose registry and do not survive a restart. Every answer
+  carries `storage_note` saying so and pointing at `/api/v1/privacy/consent`.
+- `/status`, `/statistics` and `/population/statistics` counted every account's records for any
+  signed-in caller; they now require the operator role. The population answer no longer carries an
+  `avg_session_duration` of 0.0 or an empty `most_used_protocols`, because nothing here records a
+  session or a protocol.
+- Outcomes are bounded per account (10 000) and their context maps are flat and bounded.
+
+### Fixed — The AI-named routes say what they compute, and their stores are bounded (2026-09-16)
+
+- `/api/v3/ai` reported a "predicted achievement" that added two points per past session, an "optimal
+  duration" from a curve fitted to nothing, invented optimal and avoid hours with a confidence, an
+  account profile of EEG-band "responsiveness" (it was the mean achievement of four goals), hard-coded
+  preferences and peak hours, an "adaptation rate" of sessions × 0.05 and a constant "plateau
+  threshold", and fleet-wide simulated Q-learning statistics to any signed-in caller. What is left is
+  measured or recorded: the score of the supplied biometrics with its basis, the caller's own past
+  scores, catalogue hours marked `personalised: false`, and operator-only platform counts.
+- `/api/v3/ai-gen` published mean self-ratings as `efficacy_by_goal` with a confidence of 0.3 plus 0.05
+  per outcome, and stage "adaptive conditions" nothing acts on. It now returns `mean_rating_by_goal`
+  with its basis, no confidence, and stages without invented adaptivity. Templates were an ownerless
+  shared catalogue any account could add to and read; each belongs to its creator.
+- `/api/v5/ai-content` announced "Stress detected" and "Optimizing for …" from client-sent values and
+  returned an always-empty `adapted_parameters`. State labels are published as threshold rules over
+  reported values with their basis, adaptations say `applied: false`, and the empty field is gone.
+- `/api/v2/natural-language` answered "Starting a focus session." with a confidence of 0.85 while
+  nothing started. It now answers what it understood, with `performed: false` and a confidence of 1.0
+  or 0.0 from whether a keyword matched.
+- Every store in these families is bounded per account (sessions, blueprints, templates, outcomes,
+  scripts, conversations) and the free text, context and metric maps they carry are bounded too.
+
+### Fixed — Compliance reports say that nothing was evaluated, and cost nothing (2026-09-16)
+
+- `/api/v3/reporting/checks/run` reported every GDPR, HIPAA and usage check as `pass` with a
+  score of 0.92, and `/api/v3/reporting/checks/score` returned a constant 0.92 (or 0.9 plus
+  0.01 per template) with the status `compliant`. Nothing inspects the deployment, the records
+  or the controls: checks are now listed as `not_evaluated` with the reason, and the score route
+  answers 501 instead of an invented regulatory claim.
+- Report records (v1 and v3) carry `status: requested`, `content_status: not_generated` and the
+  reason, because no document is compiled. `fluctara.reporting.suite`, which no route serves,
+  marked every rule `passed: true`; its checks are now unevaluated and its dashboard counts
+  listed and evaluated rules instead of a pass rate.
+- `POST /api/v1/reporting/reports`, `POST /api/v3/reporting/reports` and
+  `POST /api/v3/reporting/schedules/{schedule_id}/run` charged one export unit each for those
+  empty records. They charge nothing now; an export unit pays for a deliverable.
+- A schedule carries `runs_automatically: false`: nothing runs a schedule on its own.
+
+### Fixed — Health analytics words trends by direction and keeps platform totals to operators (2026-09-16)
+
+- `/api/v3/health-analytics` called every rising series `improving`, so a rising stress index or resting
+  heart rate read as improvement. Each category now carries a direction
+  (`fluctara.analytics.metric_categories`) and the wording comes from the shared predictive trend rule.
+- A forecast multiplied a per-reading slope by days and called it `slope_per_day`, and carried a
+  `confidence` of 0.3 + 0.03 per sample. It now fits recorded time in days, needs 3 readings spanning a
+  day (400 with the counts otherwise), returns per-day `predicted_values`, `method`, `samples_used`,
+  `span_days` and `forecast_from`, and no invented confidence.
+- A risk level was published as `critical` with nothing saying what produced it; the level now carries
+  `method` and a `basis` that names every threshold and weight and states they are product design values,
+  not clinical cut-offs.
+- `/status`, `/risk/distribution` and `/population/summary` served the counts and risk distribution of
+  every account on the platform to any signed-in caller; they now require the operator role, as the
+  equivalent predictive population route does.
+
+### Security — Voice command history belongs to the account that spoke it (2026-09-16)
+
+- `/api/v1/voice` and `/api/v3/voice` kept one shared command log: `GET /history` served every
+  account's spoken text to any signed-in caller, and `DELETE /history` deleted all of it for
+  everyone. The v1 log was persisted, so it accumulated across restarts. Each account now has its
+  own history, owned by it, which also carries the text into that account's personal-data export
+  and erasure; the rows the shared log left behind are never read again.
+- Bounds: command text is limited to 1000 characters, a history keeps the most recent 500 commands
+  per account, and the history limit is 1–200.
+- `/api/v3/voice/execute` answered `executed: true` although no route starts a session, changes
+  audio or reaches a device; it now answers `executed: false` with
+  `reason: parsed_only_no_action_performed`. `/api/v3/voice/status` reported the shared log's size
+  and now reports the caller's own. The compatibility routes use the same persisted parser as v1
+  instead of a process-wide one that was lost on restart.
+
+### Added — Sessions earn XP, coins, streaks and achievements from server-measured time (2026-09-16)
+
+- Nothing awarded XP, coins, streak days or achievements: the client award routes were removed
+  on 2026-09-15 and the session orchestrator had called a method that does not exist.
+  `POST /api/v1/gamification/sessions/{history_id}/award` now awards the caller for one of its
+  session-history records.
+- Delivery receipt events record `received_at`, the server time each checkpoint was accepted,
+  inside the authenticated event chain; changing or removing it fails verification, and events
+  stored earlier keep verifying. Awards read only these times: per channel from `delivered` to
+  the next `stopped`, channels merged, capped at the compiled session duration.
+- Time an earlier award covered earns nothing again, so repeating the call or overlapping
+  sessions cannot multiply rewards. 10 XP per whole minute and one coin per 5 minutes up to 4
+  hours a UTC day; a session counts once at 60 seconds of its own new time; a UTC day with 60
+  covered seconds is an active day, and `streak_days` is the run ending today or yesterday.
+  Receipts older than 48 hours earn nothing.
+- Progress adds `sessions_completed` and `listening_minutes`; `streak_days` is derived from the
+  active days instead of a stored number. Achievements for sessions and streaks are earned in
+  the same write; the others have no server-side count yet and carry `evaluated: false`.
+- The session screen reports natural playback end as a stop and requests the award after each
+  stop.
+
+### Fixed — Wellness scores say what they are, and crisis risk is no longer scored (2026-09-15)
+
+- `/api/v1/wellnessai` and `/api/v3/wellness-ai` scored a "crisis risk" (up to `critical`, with
+  `requires_attention`) from two to four hand-weighted numbers. A number cannot tell anyone they are
+  safe; crisis risk is now refused with 400 and crisis contacts, and is listed as `not_scored`.
+- Trends called rising stress and anxiety "improving": v3 compared half-means for every metric,
+  v1 fitted a slope over reading index. Both now use the predictive-health trend rule over the
+  window's values, worded by each rating's direction (`fluctara.wellness.self_ratings`), and v3's
+  `window_days` is applied.
+- Trajectories were invented: v3 added a sine wobble to one score, v1 decayed a score towards 5.
+  A trajectory now extrapolates the caller's own recorded ratings (least squares over time,
+  clamped to 0–10) and is empty, or lists the type in `insufficient_history`, until three ratings
+  span a day.
+- Predictions carried a `confidence` that only counted the supplied features; recommendations
+  carried invented `expected_impact` and `confidence`; v3 model info claimed "Real-time with batch
+  learning". These are removed or corrected, and every fixed-weight score now carries `method`
+  (`fixed_weight_rule`) and `basis`. An unknown prediction type is 400 instead of a neutral 5.
+- Recommendation and insight texts no longer claim "evidence-based" or "anti-inflammatory" effects,
+  a baseline or a trend they never computed, or a "brainwave state"; nutrition advice is kept as
+  plain meal and water habits pending the planned nutrition and supplements section.
+- v1 accepted any metric name, value, timestamp string and batch size; an unparsable timestamp
+  later failed the dashboard. Requests are bounded, timestamps must be ISO-8601, each account keeps
+  its latest 10 000 values, and stored values with a bad timestamp are skipped. The session
+  orchestrator's call to a non-existent wellness risk method is removed.
+
+### Safety — Questionnaires follow their published scoring and self-harm language gets crisis contacts (2026-09-15)
+
+- `POST /api/v3/therapy/session/{id}/message` recognised suicide language, raised the crisis level
+  and still replied "I hear you. Let's explore that feeling together."; `/api/v1/therapy` replied
+  with US numbers only (988, Crisis Text Line). Both now answer with crisis contacts checked on
+  2026-09-15 at their sources — Switzerland 143 and 147, Slovakia 0800 800 566, Germany
+  TelefonSeelsorge, Austria 142, UK and Ireland Samaritans 116 123, US 988 — emergency numbers
+  (112 in the EU, 144 or 112 in Switzerland, 999 or 112 in the UK, 911 in the US) and the Find A
+  Helpline directory; an optional `region` selects the caller's numbers, and the response carries
+  them as `crisis_support`. `/crisis-resources` lists the same contacts.
+- The self-harm rule (`fluctara.wellness.crisis_support`) matches a wider English phrase list as
+  whole words; the v1 distortion matcher matched any word of a distortion's identifier, so "or" in
+  "work" flagged all-or-nothing thinking in almost every message. Distortion cues are now whole-word
+  phrases (`fluctara.wellness.distortion_cues`).
+- PHQ-9 answers of 15–19 were labelled "severe" on v3; they are moderately severe as published.
+  Any PHQ-9 answer above zero on item 9 (thoughts of self-harm) now returns a
+  `self_harm_thoughts_reported` flag and crisis contacts whatever the total.
+- Answers were not validated: v1 and v3 scored any integers (for example 100 per item, negatives,
+  or the wrong number of answers on v1). A response set must now answer every item with an allowed
+  value (422 on v1, 400 on v3).
+- PSS-10 was summed without reversing items 4, 5, 7 and 8, WEMWBS scores below 40 were labelled
+  "minimal" and 70 was the only "high" score, and the item wording of PSS-10, ISI and WEMWBS was
+  paraphrased. PSS-10 has no published cut-offs and WEMWBS none either. Their commercial use needs
+  permission (PSS-10) or a licence (ISI, WEMWBS) that Fluctara does not hold, so they are listed
+  with the reason and refused with 409; their scoring rules are recorded, and progress rescored
+  from stored responses reads earlier results correctly. The `PCL5` measure name without a measure
+  is removed.
+- Exercises carried unsourced "strong"/"moderate" evidence grades, shown in the app; they are
+  removed. Request text and lists on both surfaces are bounded (4 000 characters for messages and
+  thoughts, 32 profile entries of 256 characters), and a non-text affirmation seed no longer
+  causes a server error.
+- The legacy dashboard labelled template replies "Therapist", inserted messages unescaped and read
+  a session field the API does not return; it now says "Scripted reply", escapes every string and
+  reads the session id.
+
+### Security — Rewards are written by the server, never awarded by a request (2026-09-15)
+
+- `/api/v1/gamification` let any signed-in account add itself unlimited XP and coins
+  (`/xp/add`, `/coins/add`), extend its streak (`/streak/update`), set any leaderboard value under
+  any score key (`/leaderboard/update`) and create challenges with any reward. These routes are
+  removed, and challenge creation requires the operator role. Nothing on the server awarded XP for
+  a session either: the session orchestrator called a method that did not exist; that call is
+  removed. Awarding for completed sessions is not switched on yet, and the rewards screen says so.
+- The v1 reward routes listed unlockables and partner rewards from stored rows that nothing wrote,
+  so both lists were empty, while the in-memory rewards code beside them carried "10 premium audio
+  protocols", a "10% subscription discount", "Plant a Tree" and partner offers from Headspace, Oura
+  and Calm, none of which existed; a purchase answered `purchased: true` without deducting coins
+  and a redemption confirmed any identifier. `/rewards/unlockables`, `/rewards/purchase/{id}`,
+  `/rewards/partners` and `/rewards/redeem/{id}` are removed with that code. `/api/v3/gamification/rewards/redeem` issued voucher codes for invented "25% off
+  Calm" and "CHF 50 off Oura" offers paid with a balance named by the client; partner rewards are
+  now empty and every redemption is refused. Partner rewards will exist only through a partner
+  programme with signed agreements.
+- The global leaderboard published account identifiers (the app showed their first eight
+  characters). It now lists only accounts that opt in under a display name (2–32 characters, no
+  invisible characters, no `@`), ranked by the XP the server holds, with no account identifier.
+- Friendship needs both accounts to ask; `/api/v3/gamification` wrote the relation into the other
+  account without its consent. Challenge views show a participant count and the caller's own
+  progress instead of every participant's account id; progress is self-reported, bounded and
+  credits no reward.
+- `/api/v3/gamification`: XP, coins, streaks and achievement checks are operator adjustments;
+  earning an achievement now credits its XP and coins; purchases spend the stored balance once per
+  unlock; the leaderboard score follows stored XP.
+
+### Fixed — One level curve and honest skill trees (2026-09-15)
+
+- The progress record computed `level = 1 + xp // 1000` while `/levels` published a different curve
+  whose last two levels both required 60 000 XP, and `/progress/level` reported 0 XP to the next
+  level at every 1 000 XP boundary. Every level now comes from one 20-level curve
+  (`fluctara.rewards.levels`) and `/levels` gives the span to the next level.
+- Skill-tree nodes promised "attention span +10%", "stress recovery −15%" and features that do not
+  exist, and unlocking one spent XP and lowered the level. Nodes are now progression markers that
+  claim no effect, and unlocking spends no XP.
+- The achievement catalogue and the caller's earned achievements were read from rows nothing wrote,
+  so both were always empty; they come from the catalogue in code.
+- Rewards code is organised by responsibility: `fluctara.rewards.levels`, `achievements`,
+  `skill_trees`, `challenges`, `leaderboard` and `store`, with routes in
+  `fluctara.api.v1.rewards`; the in-memory `GamificationSuite` and `ORMGamificationStore` are
+  removed. Stored progress keeps the `gamification` engine name.
+
+### Security — Compatibility routes act only on the signed-in account (2026-09-15)
+
+- `/api/v3/advanced-ai`, `/api/v3/wellness-ai` and `/api/v3/analytics` took the account from the
+  request's `user_id` (path or body) instead of the token, so any signed-in account could read and
+  change another account's coach chat history, birth date and learned patterns, wellness values and
+  dashboard, and session history, goals, insights and exports. A request naming another account is
+  now refused with 403; a request naming none acts on the caller. The data was held in process
+  memory only.
+- Selecting the advanced-ai provider (`POST /api/v3/advanced-ai/config/api-key`) changed a
+  process-wide setting for everyone and now requires the operator role.
+- Per-account stores are bounded: 200 chat entries, 10 000 wellness values, 10 000 analytics
+  sessions, goals and insights; a chat message holds at most 4 000 characters and a wellness batch
+  at most 500 points, validated as a whole before anything is stored.
+- `/api/v2/coach` took the account from the path or body the same way, so any signed-in account
+  could read and overwrite another account's coach preferences, statistics, insights, progress,
+  sessions and ratings; it is bound to the token as above. `/api/v3/coach` kept every account's
+  sessions under one shared key, so each account's fingerprint, insights and state mixed everyone's
+  sessions; each account now has its own. Coach stores hold at most 10 000 sessions and 10 000
+  ratings per account, stored text fields are length-bounded, and a refused preference update no
+  longer creates a profile.
+- `POST /api/v1/predictive/cohorts/{cohort_id}/members` enrolled whichever account the body named,
+  and cohort reads returned every member's account id to any signed-in account. A caller now enrols
+  and withdraws only itself (naming another account is refused with 403, for operators too), and the
+  answer carries the member count and the caller's own membership. Defining, listing and reading
+  cohorts and `GET /api/v1/predictive/population` require the operator role; cohort names hold at
+  most 128 characters, descriptions 2 000 and criteria 64 keys.
+
+### Fixed — Predictive health uses one metric vocabulary with each metric's direction (2026-09-15)
+
+- The `/api/v1/predictive/metrics` catalogue offered `evs`, `hrv_rmssd`, `hrv_coherence`,
+  `session_duration` and `adaptation_count`, while risk assessment and the population summary only
+  counted `hrv`, `evs_score`, `heart_rate`, `stress_index`, `mood_score`, `focus_score` and
+  `pain_level`; readings recorded under catalogue identifiers never reached either, and any string
+  was accepted as a metric type. One registry now defines eleven metrics with unit and direction;
+  any other metric type is refused with 422 when recording, reading, or asking for a trend or
+  forecast. Stored units come from the registry.
+- Trends treated every rise as improving, so falling stress or pain read as "declining" and raised
+  the risk level. Trends are now worded by direction (`improving`/`declining`, or `rising`/`falling`
+  for neutral metrics) from the fitted change as a percentage of the mean, with the continuous
+  monitor's thresholds (5 %, heart rate 3 %), instead of one absolute slope of 0.05 for every unit.
+- The risk rule counted a stable metric as 0.3 of a risk factor, so an account whose metrics were
+  all stable was "moderate". The level now follows the share of declining metrics with a
+  direction, and the answer states its `basis`, `declining_share` and `metrics_assessed`.
+- Forecasts extrapolated per reading while calling the steps days, and reported a `confidence`
+  that was only the number of readings divided by 30. They now fit against recording time in days,
+  need three readings spanning a day, and report `slope_per_day`, `samples_used`, `span_days`,
+  `forecast_from` and `method` instead of `confidence`.
+- Trends, forecasts, risk and the population summary read every stored reading instead of the
+  newest 100 rows across all types; reading metrics filters by type before the limit and returns
+  the newest first. `limit`, `window` and `horizon_days` are bounded, and `source` holds at most
+  64 characters.
+- The predictive API reference (md and rst) is rewritten from the code.
+
+### Fixed — Simulated EmotiBit has no invented address (2026-09-15)
+
+- `GET /api/v2/emotibit/discover` listed the simulated EmotiBit with the private address
+  `192.168.1.44`, an identifier no device has; `ip_address` is now `null`.
+
+### Fixed — CGM profile hours and report window (2026-09-15)
+
+- `GET /api/v2/cgm/agp` grouped readings by UTC hour, so for a person in Central European time
+  the ambulatory glucose profile was shifted by one or two hours. It now groups by the hour in
+  the IANA time zone `tz` (default `UTC`, daylight saving included, unknown zones 422) and names
+  the zone in `time_zone`.
+- `GET /api/v2/cgm/daily-report` labelled the last 288 readings with the server's local calendar
+  date. It now names the first and last reading used in `window_start` and `window_end` (UTC).
+
+### Changed — CGM adaptation answers as a rule, not as advice (2026-09-15)
+
+- `GET /api/v1/cgm/adaptation` returned `optimal_session_window` ("post-meal 60–90 min",
+  "anytime", "wait 30 min") without any source, next to "Hypoglycaemia detected — pause
+  entrainment, alert user", a detection and an alert that do not exist. The window is removed;
+  `severity` is replaced by `glucose_range` (`below_range`, `in_range`, `above_range`), the
+  recommendation states the rule ("Below 70 mg/dL: the rule pauses entrainment"), and `basis`
+  names the International Consensus on Time in Range as the source of the 70 and 180 mg/dL
+  thresholds and the actions as this application's rule, not medical guidance.
+
+### Fixed — Session orchestrator names its signal source (2026-09-15)
+
+- `/api/v1/orchestrator/start` and `/ws/orchestrator` turned a device type the catalogue does not
+  list (for example `muse` or `crown`) into the synthetic EEG device without saying so. Such a
+  device type is now refused: 422 over REST, an error frame over the WebSocket.
+- Start, status, every telemetry event and the session summary carry `signal_source`: the
+  catalogue integration status of the connected device (`simulated_unqualified` for synthetic
+  EEG) or `client_supplied` for data sent in WebSocket ticks.
+- A device the server cannot connect answered 409 but left a session identifier behind; the
+  orchestrator now stays idle with no session.
+- An invalid start field over the WebSocket (unknown device type, a non-positive or non-numeric
+  duration) closed the socket with an unhandled error; it now answers an error frame naming the
+  field and keeps the socket open.
+
+### Fixed — EVS and biometrics state belongs to the signed-in account (2026-09-15)
+
+- `/api/v1/evs` kept one scorer and session clock, and `/api/v1/biometrics` one HRV buffer and
+  closed-loop controller, for the whole server process. Every signed-in account fed and read the
+  same state, so one person's EEG samples or R-R intervals changed another person's baseline,
+  snapshots, session summary and HRV analysis. Each account now has its own instances, held in
+  memory for up to 1024 accounts and 30 idle minutes.
+- `POST /api/v1/evs/samples` and `/baseline/sample` accept at most 65 536 voltages per request,
+  `GET /api/v1/evs/history` accepts `n` from 1 to 10 000, and coherence series are capped at
+  65 536 values; all were unbounded.
+- `GET /api/v1/evs/samples` always answered an empty list; it returns the recent snapshots.
+
+### Security — Subscription checkout cannot redirect the payer off the app (2026-09-15)
+
+- `POST /api/v1/billing/checkout/session` passed the request's `success_url` and `cancel_url` to
+  Polar or Stripe unchecked, so a provider checkout link created by any signed-in account and
+  opened by someone else could send them to an arbitrary site after paying or cancelling. Both must now have exactly the scheme and host of
+  `FLUCTARA_APP_BASE_URL` (default `https://app.fluctara.com`) and at most 2048 characters;
+  anything else is refused with 422. The app sends neither field and is unaffected.
+- The billing API reference no longer shows a `user_id` body field or an `ENTERPRISE` checkout tier;
+  the account comes from the token and self-service checkout offers Premium and Pro.
+
+### Fixed — Default customer URLs lead to pages that exist; no plain-HTTP CORS origin (2026-09-15)
+
+- Without an override, emailed purchase access links pointed at `https://fluctara.com/purchase/access/`
+  and Polar's success redirect at `https://fluctara.com/purchase/confirmation`; the website has
+  neither page and both answered 404 on 2026-09-15. The defaults are now the server's own
+  access-link exchange (which the storefront runbook already required) and confirmation page, and the
+  cancel return URL names the programme directory without a redirect. A test resolves each default
+  against the routes and website pages that serve it.
+- Stripe subscription checkout returned to `https://fluctara.com/app/billing`, which does not exist;
+  it now returns to the app's membership screen, as Polar checkout already did.
+- The default CORS origins allowed `http://app.fluctara.com` with credentials; only HTTPS origins
+  remain.
+
+### Fixed — Space weather is measured or absent, never invented (2026-09-15)
+
+- Without the live NOAA feed, `/api/v1/spaceweather/current` answered with a randomly generated Kp
+  index and solar wind labelled `simulated`, and the app showed them as current conditions. It also
+  derived a "Schumann resonance" and a "cosmic-ray flux" from Kp by formula, and scored an
+  "entrainment outlook" with confidence and suggested frequencies. The route now returns the
+  estimated planetary Kp and solar wind measured by NOAA SWPC, or no values and the reason; the
+  Schumann resonance and cosmic-ray flux are listed as not measured; no outlook or recommendation
+  is made.
+- The live solar-wind parser read the newest row of a product that interleaves several spacecraft.
+  On 2026-09-15 that row came from an inactive spacecraft, with a proton density 25 times the
+  operational one. Only rows NOAA marks active are read, and the spacecraft is reported.
+- The storm scale stopped at G4; Kp 9 is now G5.
+- Per-user "correlations" computed from Kp alone, space-weather recommendations, the HRV impact
+  estimate, the Schumann compatibility route and `/api/v1/hrv/adjust` answer 501. History is empty
+  instead of synthesised. Alerts state storm level and solar-wind speed without session advice.
+- HRV–Kp correlations report Pearson's r with its two-sided p-value, leave out metrics that were not
+  supplied instead of filling them, report an undefined coefficient as null, and no longer pair
+  readings with a fixed Schumann frequency or a Kp-derived cosmic-ray value.
+- The session orchestrator no longer switches to a grounding protocol during a geomagnetic storm; it
+  records the conditions measured when the session starts, read once so that no sample waits on the
+  feed. The CGP space-weather route serves the same observation.
+- The static dashboard's space-weather panel read fields the route never returned and always showed
+  the storm level as "quiet", and requested alerts with a method the route rejects. It now shows the
+  measurement or the reason there is none and the evaluated alerts, with values set as text.
+
+### Fixed — EEG band powers count every frequency once and SMR targets can verify (2026-09-15)
+
+- The engine measured beta from 15 Hz while the API and the ported CCW source define it from 13 Hz,
+  so power between 13 and 15 Hz counted in no band. It also included both edges of every band, so
+  a spectrum bin at exactly 4, 8, 13 or 30 Hz counted in two bands. Band powers are now the five
+  contiguous half-open bands delta [0.5, 4), theta [4, 8), alpha [8, 13), beta [13, 30) and gamma
+  [30, 100] Hz, and the total is the spectrum's power from 0.5 to 100 Hz.
+- The sensorimotor rhythm, 12–15 Hz, is now measured as `smr` beside the five bands. It overlaps
+  alpha and beta, so it is not part of the total or the dominant band. EEG band-power results, EVS
+  baselines and EVS snapshots carry it, and `GET /api/v2/eeg/bands` lists it.
+- An EVS target between 13 and 15 Hz classifies as SMR, and the engine answered zero power for SMR,
+  so such a target could never score above 40 or verify. It now scores against the SMR sub-band.
+- `EVSConfig.artifact_threshold_uv` was accepted and ignored: the scorer always rejected windows
+  above 150 µV. It now uses the configured threshold. The 150 µV default was attributed to Welch
+  (1967), a paper on spectral estimation; the citation is removed.
+- The EVS theory page described Welch averaging, a signal-quality term in the score, a percentage
+  relative increase, five-band targets and endpoints the API does not have. It now states the
+  single Hann-windowed FFT, the exact composite, confidence and grading rules, both band models,
+  the real endpoints, and that the routes keep one scorer for the whole server process.
+
+### Changed — Maintenance (2026-09-15)
+
+- `fluctara.evs.scorer` carried a lint suppression for an import it uses; the suppression is gone
+  and every public member of `EVSScorer` now documents its contract, including that a target
+  between 13 and 15 Hz cannot score above 40 and that a short baseline inflates relative increases.
+- The Rust workspace listed `fluctara-sc` twice and `fluctara-llm` three times in `members`; each
+  crate is now listed once. The 16 workspace members are unchanged.
+
+### Added — API surface ledger (2026-09-15)
+
+- Every lazy router registration (215) and every route mounted outside the registry (8) now has a
+  record in `fluctara.api.v1.surface_ledger_records`: product area, disposition (`in_app`,
+  `server_only`, `port`, `finish_then_port`, `retire`, `owner_decision`, `triage_pending`),
+  consumers other than the app, and the reason for every decision. It is the basis for moving each
+  capability into the app and retiring what nothing uses.
+- Use by the app is derived, not declared: a copy of the app's consumption snapshot
+  (`app_api_consumption.json`, from `fluctara-app` commit `7e6c749`) is matched against the
+  flattened routes by intersecting path patterns, so an unresolved part of an app request can
+  never make a used route look unused. The public website's forms and links in `docs/site` are
+  read the same way.
+- Tests fail when a registration or server route has no record, when `in_app` disagrees with what
+  the app reaches, when the website reaches a record that does not name it, when an app or website
+  request reaches no mounted route, when two registrations mount the same operation, and when the
+  `triage_pending` count leaves its measured ceiling (162).
+- `tools/check_app_api_consumption.py` compares the copy with the sibling app checkout and updates
+  it on request.
+- The lazy-registry page listed 74 routers and startup figures from when the registry was
+  introduced; it now states the current 215 registrations and the budgets the startup tests
+  enforce.
+
+### Documentation — Device claims match the catalogue (2026-09-15)
+
+- README, architecture notes, roadmap and the user guide claimed 30 or "30+" device integrations
+  and described cloud, HealthKit, complication and biofeedback integrations that do not exist.
+  They now state the catalogue: 30 device types, of which OpenBCI Cyton, Muse 2, Muse S and
+  Neurosity Crown connect through BrainFlow on a local installation, unqualified; two are
+  simulated; the other 24 are not integrated, each with its requirement. The claim registry row
+  now names a command that verifies the count.
+- The connect examples in the user guide, the first-session guide and the closed-loop tutorial
+  sent a `params` object the API does not accept, omitted the account token, and described the
+  synthetic source as band-realistic with configurable artefacts. They now use the real request
+  fields, the capability descriptor for physical devices, and describe the synthetic sine with
+  noise.
+- The threat model and data-flow notes said provider OAuth tokens are held server-side and device
+  clouds receive token exchanges and biometric pulls. No device-cloud client is wired; they now
+  say so.
+
+### Fixed — Glucose routes no longer invent readings, alerts or clinical findings (2026-09-15)
+
+- `GET /api/v1/cgm/adaptation` drew a random glucose value and trend on every request and could
+  report "Hypoglycaemia detected — pause entrainment, alert user". It now applies the rule only to
+  `glucose_mg_dl` and `trend` supplied by the caller and answers 501 without a reading.
+- `/api/v2/cgm` generated a 24-hour glucose trace on the first read even when nothing was
+  connected and served it as the account's data. Readings now exist only after
+  `connect/simulated`, carry `simulated: true`, and are discarded on disconnect. The AGP curves
+  came from fixed sines and are now each hour's median and quartiles of the readings, with the
+  real span; the unsourced estimated A1c is replaced by the glucose management indicator; the
+  fixed "detected" dawn-phenomenon and post-prandial patterns are gone (`/patterns` answers 501).
+- `GET /api/v2/cgm-report/generate` built the account's report from a synthetic trace labelled
+  `dexcom_g7`, with recommendations. It answers 501; `generate-from-data` still reports on sent
+  readings, and its HTML now escapes every value.
+- Malformed readings on `/api/v1/cgm/summary`, `/hourly` and `/export/csv` caused a server error;
+  they are now 422. The hourly profile reported 0 mg/dL for hours without readings and failed on
+  an hour such as `24`; empty hours are `null` and such timestamps are skipped. The CSV export
+  quotes values and neutralises cells a spreadsheet would run as formulas.
+- `/api/v1/cgm/demo-readings` is a fixed labelled demonstration day instead of random values.
+
+### Fixed — `/api/v2/eeg` no longer records generated EEG under a real device's name (2026-09-15)
+
+- Connecting any catalogued EEG type, such as `muse_2`, succeeded, and the session then reported
+  band powers, peak frequency and an entrainment ratio from a signal generated at the target
+  frequency, labelled with that device. Only the simulated source connects now; a physical EEG
+  type answers 501 and points to `/api/v1/devices`. Snapshots, summaries and the stop answer carry
+  `simulated: true` and state that the numbers describe the generator.
+- Without the Rust engine, band powers came from a curve centred on the target frequency and the
+  peak was the target itself. The Python path now computes the engine's Hann-windowed spectrum
+  and matches it to within 1e-9 relative. A target below 0.5 Hz maps to delta instead of alpha.
+- The device list states each EEG device's integration and whether it connects on this route.
+
+### Fixed — FocusCalm, Apollo Neuro and standalone device routes no longer invent devices (2026-09-15)
+
+- `/api/v1/focuscalm` minted a "connected" headband on every request, returned fixed calibration
+  baselines and computed focus and calm scores from a sine of the elapsed time. FocusCalm has no
+  published protocol and no BrainFlow board: scans now find nothing, connecting, calibrating and
+  starting a session answer 501 with that requirement, and device and session ids are 404.
+- `/api/v1/apollo` returned a stub device with a made-up Bluetooth address and ran vibe sessions
+  with no device. Scans find nothing, connecting and starting a vibe answer 501, and session ids
+  are 404. The recommendation says it comes from a fixed table that ignores `hrv` and `stress`.
+- The standalone `/api/v1/devices` and `/api/v3/devices` routes returned fixed scan results and
+  serial ports, created connected devices for any id or name, and served heart rate, HRV, EEG and
+  PPG values computed from sines of the clock, a random calibration noise floor and fixed library
+  versions. They now store nothing: connecting, sample reads, calibration and port listing answer
+  501; lists and counts are empty; `/available` and `/eeg/supported` come from the device
+  catalogue; `/libraries/status` reports the installed BrainFlow and bleak packages.
+- Refusals for catalogued devices take their requirement from the device catalogue.
+
+### Fixed — Hardware v2 routes no longer accept any token as a provider connection (2026-09-15)
+
+- `/api/v1/hardwarev2` and `/api/v3/hardware-v2` stored any string as an Oura, WHOOP, Garmin,
+  Polar or Apple Watch access token, reported the provider as connected, and returned readiness
+  and recovery values computed from a hash of the user id and the date. No provider client
+  exists. Connecting, Oura readiness, WHOOP recovery, Apple Watch complications and standalone
+  sessions now answer 501 with the provider and what the operator would need; a token is neither
+  stored nor echoed.
+- The provider list dropped its fixed `accuracy` figures and capability flags, which no
+  measurement or code backed, and states each provider's `integration` and `requirement` from the
+  device catalogue. The v3 root status reports `available: false`.
+- Connections and sessions stored by earlier versions stay readable by their owner and can still
+  be disconnected, but are reported as `unverified` and `not_recording` instead of connected and
+  active. An unknown provider in a status request is 404.
+- The operator dashboard's Wearables v2 panel no longer asks for a token or fetches readings; it
+  shows each provider's status and requirement and can disconnect a stored connection. The devices
+  panel lost a token-pairing prompt that nothing called and that posted to the same refused route.
+
+### Fixed — Wearable compatibility routes no longer invent provider connections (2026-09-15)
+
+- `POST /api/v2/wearables/auth/callback` and `POST /api/v2/huawei/auth/callback` turned any
+  code into a stored "authenticated" connection with made-up access and refresh tokens, although
+  no Garmin, WHOOP or Huawei token exchange exists. Both callbacks and both `auth-url` routes now
+  answer 501 with the provider, `integration: not_integrated` and what the operator would need.
+  Only connections created by `connect-simulated` exist, and every generated value and summary is
+  marked `simulated: true`.
+- `POST /api/v2/dexcom/connect` asked for a Dexcom user name and password, kept them in memory
+  and then served generated glucose readings as the account's data. The route reads no body now;
+  connecting, current and historical readings and polling answer 501, and the status route says
+  that no connection exists.
+- Terra data routes returned generated sleep, activity, body and nutrition values for users added
+  by a real Terra webhook, and the widget route returned a Terra URL that no Terra session stood
+  behind. Data for such users and the widget now answer 501; simulated Terra users keep generated
+  data marked `simulated: true`, and the status route reports `simulated_only`.
+- The device privacy export no longer lists Dexcom or widget records, which the service no
+  longer keeps.
+
+### Fixed — Device connections report what exists and refuse what does not (2026-09-15)
+
+- Connecting any physical device other than OpenBCI Cyton, Muse and Neurosity Crown opened
+  BrainFlow's synthetic board, because those catalogue entries carry board id −1, and reported the
+  device as connected with `qualification: discovered`. Such devices are now refused with 409 and
+  the reason, over REST and WebSocket, before any descriptor or consent check.
+- The catalogue lists, for every device, each path by which its data could arrive (local
+  BrainFlow, browser Bluetooth or serial, the Emotiv Cortex app, vendor cloud OAuth, a vendor SDK
+  or a companion app) with its status and requirement, and an overall `integration` and
+  `server_connectable`. A reached adapter reports `adapter_implemented_unqualified`; no device is
+  presented as qualified.
+- Neurosity Crown used BrainFlow board 25 (ANT Neuro EE-411) and read the package-number row as
+  its first EEG channel; it now uses the Crown board (23) and EEG rows 1–8. Muse 2 and Muse S use
+  BrainFlow's native Bluetooth boards instead of the BLED112-dongle boards. FocusCalm no longer
+  names board 44 (Mentalab Explore); no FocusCalm board exists. A test compares every BrainFlow
+  entry with the installed board registry.
+
+### Fixed — Privacy exports of billing, listening and render records (2026-09-15)
+
+- Access and portability exports left out listening start admissions, render operations and
+  capacity windows, stored render requests, failure reasons, retained result receipts and the
+  provider subscription state, all of which the billing database holds per account. They are
+  exported now; worker settlement tokens and the audio itself are not. Encrypted render records
+  are never exported as absent: without the key the billing component fails as retryable, and
+  changed or corrupt records fail it without retry for operator review. The component manifest
+  is `2026-09-15.2`.
+- Exports dropped every `ip_address`, `user_agent`, `requested_ip_hash` and `user_agent_hash`
+  column, so consent evidence lost the IP address recorded with it. These network values are
+  exported now. The application component also exports the subject's audit entries, which
+  `/audit` already returned.
+- Exports included rendered mail bodies, and a queued or failed message still holds its live
+  verification, password-reset or unsubscribe link. Bodies are withheld; the subject, template,
+  status and body hash remain. Provider checkout URLs, which embed the checkout's client
+  secret, stay withheld, also where they appear inside stored provider payloads.
+- Provider webhook events are matched only by identifiers the server or provider generated, so a
+  client-chosen value such as a listening intent cannot select another customer's event.
+- Export reads use a read-only connection with fixed queries in a stable order. A write-ahead-log
+  database is read in one snapshot; a rollback-journal database is read statement by statement,
+  and webhook events and render records in pages that finish before any row is processed,
+  because a snapshot or a statement still being read there keeps render admissions and webhook
+  writes waiting. Billing erasure still retains every row and no longer
+  needs the encryption key to count render records.
+- A test still read the body of the multichannel archive after that response became streamed; it
+  now reads the streamed chunks.
+
+### Fixed — Continuous monitor compatibility routes (2026-09-15)
+
+- A sample for a completed `/api/v2/monitor` session was stored and then failed with 500; it is
+  refused with 409 and nothing is stored. Stopping a completed session returns it unchanged, and
+  alerts can be acknowledged after the session ends (they answered `false`).
+- A baseline calculated from a history value such as `"nan"` became NaN, returned invalid JSON and
+  derived a stress of 100 for every later sample. Samples, baselines and history values are now
+  finite and within physiological ranges, and data sources are one of the five known devices;
+  anything else is 422.
+- One user could grow the process without limit. A user runs at most three active sessions and
+  keeps at most 20; a session holds at most 21 600 samples. Requests beyond a limit are 409.
+- The mean and standard deviation without the engine now use the engine's arithmetic, so
+  thresholds and trends no longer differ between backends.
+
+### Fixed — Chaos attractor names and noise seeds agree on both backends (2026-09-15)
+
+- The chaos routes accept exactly `lorenz`, `rossler`, `chen`, `sprott`, `chua`, `halvorsen`,
+  `thomas` and `aizawa`, and refuse another name with 422 before admission. The compiled engine
+  matched names exactly while the NumPy floor ignored case, so `Lorenz` rendered only without the
+  engine. The generator catalogue lists the names.
+- A noise `seed` above 2^64 − 1 is refused with 422 before admission; the compiled generator,
+  which keeps its seed in 64 bits, answered it with an unhandled 500.
+
+### Security — Inbound bounce handling (2026-09-15)
+
+- A delivery-status recipient field built from a long run of repeated `@` made the address
+  pattern backtrack quadratically: 16 000 characters took 2.7 s, so one message sent to a role
+  mailbox could stall IMAP polling for hours. The field is now read in linear time.
+- A message that looks like a bounce suppressed optional mail for every address it named, and a
+  single report could name any number of addresses. Optional mail is now suppressed only for
+  failed recipients that FLUCTARA has sent mail to, and at most 100 recipients of one bounce are
+  considered; events record how many were verified.
+- IMAP polling downloaded every message whole. A message over 10 MiB, or whose size the server
+  does not report, is now read from its header only and recorded as a blocked review event with
+  its size.
+
+### Added — Backend timings for the cosmic kernels and the direct audio generators (2026-09-14)
+
+- `benchmarks/python/bench_cosmic_backends.py` times the galactic conversion, planetary frequency,
+  CGP angular separation and house Ascendants on the compiled engine and the Python backend in one
+  process and checks their results agree; `benchmarks/python/profile_audio_generators.py` measures
+  peak memory and time of each direct generator in fresh processes. Results for both backends are
+  on the Cosmic Kernel Backends and Audio Generation Performance pages.
+
+### Fixed — Documentation build and hardware description (2026-09-14)
+
+- The audio API page described the measurement host as a 12-core workstation; it has 6 cores and
+  12 threads.
+- Two section headings (the bounded-memory section of the audio API page, Polar observers on the
+  ephemeris page) broke the Sphinx build with warnings treated as errors.
+
+### Fixed — Audio generators render in bounded memory (2026-09-14)
+
+- `/api/v1/audio/binaural`, `/monaural`, `/isochronic`, `/noise`, `/chaos`, `/binaural/chaos`,
+  `/isochronic/chaos`, `/mix` and `/multichannel` render, encode and seal one block of 65 536 frames
+  at a time with the same bytes as before, instead of building each file in memory (up to about 21
+  times the file: 1.13 GB for five minutes of a binaural beat, 3.5 GB for 30 seconds of 32-carrier
+  stems). Measured extra memory is 8–17 MB for every shape up to an hour at 44.1 kHz, a 4.29 GB WAV
+  and a 3.39 GB stem archive. Each response declares its exact size. Each render reads its signal
+  once to check it before writing.
+- The compiled engine gains block primitives that continue one render across calls: the mixer's
+  `generate_range`, the chaos integrator's `raw_modulation` and the chaos-modulated generators'
+  `generate_chaos_modulated_from`.
+- `/chaos` wrote a file of undefined samples when the attractor diverged at the requested step
+  (`chen` at `dt` 0.1, `lorenz` at 1.0); it now refuses with 422 and releases the unit.
+- A render whose data exceeds the 4 GiB size field of a WAV file (an hour at 192 kHz in 32-bit
+  float) is refused with 422 before admission instead of failing after rendering.
+- The `/multichannel` archive has fixed timestamps, so the same request gives the same file.
+
+### Fixed — Galactic coordinates and one set of star positions (2026-09-14)
+
+- `equatorial_to_galactic` left the galactic longitude of the celestial pole and its sign out of
+  the longitude, in Python and in the compiled engine: Sagittarius A* came out at 57° instead of
+  359.94°, and the engine did not wrap the result. Both now give the Reid & Brunthaler (2004)
+  values (Sgr A* 359.944°, −0.046°; Sirius 227.23°; Deneb 84.28°) with the same expressions, and
+  the latitude is kept inside the arcsine's domain at the poles.
+- The lean body list behind `/api/v1/cosmic/bodies` and the alignment routes kept a third copy of
+  star positions; it now takes positions, magnitudes and distances from the catalogue, keeping only
+  its experimental frequency assignments. Its pulsar frequencies follow the catalogue's ATNF
+  timing (Crab 29.947 Hz instead of 29.85 Hz).
+
+### Fixed — Deep-sky catalogue checked against SIMBAD and the ATNF Pulsar Catalogue (2026-09-14)
+
+- Coordinates of the Hyades (1.1° off), the Coma Star Cluster (0.7°), the Virgo Cluster centre
+  (1.0°), the Sagittarius Dwarf, Celaeno, Electra and the Vela pulsar now match SIMBAD. The Great
+  Attractor stood 28° from any published position and now marks its core, the Norma Cluster
+  (ACO 3627); the Shapley Supercluster marks its core cluster ACO 3558. Beehive, Hyades, Coma and
+  Pleiades distances follow their Gaia parallaxes, and the seven Pleiades sit at the cluster's
+  distance instead of individual Hipparcos values up to 20 % apart. V magnitudes follow SIMBAD.
+- The Crab pulsar's timing was about 1 % off (33.085 ms, 30.225 Hz); it is now the ATNF value
+  (33.392 ms, 29.947 Hz, characteristic age 1,260 years). PSR J1748-2446ad's spin-down and age,
+  which no catalogue measures, are no longer invented.
+- `zodiac_tradition` labels were hand-typed and up to 26° wrong (galactic anticentre "2°
+  Gemini/Cancer cusp" at 26° Gemini); they now state the J2000 tropical position computed from the
+  coordinates.
+- The `/api/v3/cosmic` compatibility tables typed their own longitudes, up to 300° wrong (the
+  Large Magellanic Cloud at 82° instead of 312°, Vela at 130° instead of 153°). They now take
+  positions and distances from the catalogue; Geminga and PSR B1937+21 use SIMBAD positions and
+  ATNF periods and distances (B1937+21 is 11,400 light years away, not 3,600).
+- Reference values are stored in `tests/fixtures/cosmic/catalogue_sources_2026-09-14.json` and the
+  tests hold the catalogue to them. Missing docstrings in both modules are added.
+
+### Fixed — CGP helpers agree with and without the compiled engine (2026-09-14)
+
+- `planetary_frequency_hz` returned the raw `1 / period` in hertz without the engine and the
+  period transposed by octaves into 100–1000 Hz with it, a factor of 2^32 apart. The Python path is
+  now an exact port (a sidereal year gives 136.10 Hz), invalid periods raise `ValueError`, and the
+  engine returns NaN for them instead of looping forever on zero, negative or infinite periods.
+- `fluctara.cosmic.cgp.ecliptic_longitude` returned `None` without the engine and a circular
+  heliocentric mean longitude with it; it now returns the apparent geocentric longitude every
+  chart uses. The engine's circular model stays exported and is documented as such.
+- The CGP score's dominant element sent Uranus, Neptune, Pluto, the lunar node and Chiron to
+  "fire"; elements now follow each body's modern domicile, and bodies that rule no sign report
+  `unassigned`.
+
+### Fixed — Charts for polar observers (2026-09-14)
+
+- Within the southern polar circle the Ascendant was 180° wrong, in Python and in the compiled
+  engine (at −70° it read 305° where Swiss Ephemeris gives 125°), which also turned the houses and
+  the Arabic Parts around. The Ascendant is now kept within 180° after the Midheaven within both
+  polar circles, as Swiss Ephemeris does.
+- Placidus houses do not exist within the polar circles; the clamped computation produced cusps
+  out of order and repeated. Such charts now use Porphyry houses, like Swiss Ephemeris, and say so:
+  `house_system` reports `porphyry` next to `requested_house_system`.
+- `POST /api/v1/cosmic/chart` and `/api/v1/cosmic/transits` refuse latitudes beyond ±90° and
+  longitudes beyond ±180°.
+
+### Added — Learn library ported from the CCW compilation with its facts corrected (2026-09-14)
+
+- `fluctara.learn` holds 66 entries on planets, signs, houses, aspects, lunar phases, sacred
+  geometry, biological rhythms, EEG bands and correlation statistics, ported from the predecessor
+  application's educational compilation. Every section and fact carries an evidence class
+  (astronomy, mathematics, established science, history, contested research, cultural tradition,
+  esoteric tradition) and its sources, and each entry records what the port changed.
+- The compilation's astronomy is recomputed from the ephemeris: Sun ingress windows for
+  1950–2050, Mercury's 161 retrograde loops in 2000–2050 and Saturn return ages. The stated
+  second and third return ages were a year early. Rulerships, dignities, elements and aspect
+  orbs are derived from the chart scheme, and the traditional rulerships of Mars, Jupiter and
+  Saturn are no longer written as replacements.
+- Science and history are checked against the literature. Fixed "optimal" clock times,
+  entrainment benefits, Schumann health claims, golden-ratio examples, the Platonic-solid claim for
+  the Flower of Life (recomputed: two of the five cannot be drawn along their symmetry axes) and the
+  Merkaba field size are corrected or labelled. Claims that sacred geometry appears in a user's
+  biometric data are removed.
+- The correlation reading described a negative correlation as both signals falling, gave r = 0
+  a negative direction, called r = 0.7 moderate and ignored the sign of a lag; it is corrected,
+  and aspect readings now match either order of the two planets.
+- `GET /api/v1/learn`, `/api/v1/learn/entries`, `/api/v1/learn/entries/{topic}/{key}` and the
+  placement, aspect and correlation readings serve the library. The index lists the chart
+  vocabulary without an entry yet (North Node, Chiron, semi-sextile).
+- The lazy router registry gains docstrings.
+
+### Fixed — Chart patterns are real and reported once (2026-09-14)
+
+- A Grand Trine was reported for any two trines over three planets, even when the third pair
+  was not trine (two trines sharing a body can leave the others conjunct), and the same
+  configuration was listed once per pair of its trines. T-Square and Yod order followed set
+  iteration and changed between processes. Each pattern now requires all of its aspects, is listed
+  once with bodies in planet order, and the list order is stable.
+
+### Added — COSMIC observatory routes for sky, natal chart, transits and lunations (2026-09-14)
+
+- `GET /api/v1/cosmic/sky`, `POST /api/v1/cosmic/natal`, `POST /api/v1/cosmic/natal/transits` and
+  `GET /api/v1/cosmic/lunations` return typed snapshots on the corrected ephemeris. A snapshot
+  holds positions, motion, dignities, aspects, patterns, lunar phase and fixed-star contacts,
+  plus angles, houses, house placement and Arabic Parts when a place is given. Transits carry the
+  ephemeris records of both moments, and lunations are refined to within a second of DE421 through the
+  JPL file (about 45 seconds through the approximate model). Moments must carry a
+  UTC offset, so birth times cannot lose their time zone. Every response carries its ephemeris
+  record and the experimental disclaimer.
+- The provenance catalogue's computed-ephemeris layer, previously an unconfigured and blocked
+  provider, now lists the JPL-file and approximate sources.
+
+### Fixed — COSMIC positions are real apparent geocentric longitudes (2026-09-14)
+
+- Charts, transits, returns, lunation scans, the CGP score and the realtime routes took
+  heliocentric mean longitudes for geocentric positions, in Python and in the compiled engine.
+  Mercury appeared up to 179.8° from the Sun and Venus up to 179.9° (real limits about 28° and
+  47°), no planet was ever retrograde, and the module described this as valid astronomy. Positions
+  are now apparent geocentric longitudes of the true equinox of date with real daily motion. The
+  new `fluctara.cosmic.ephemeris` module serves them from a JPL SPK file through Skyfield when one
+  is configured (DE421 agrees with JPL Horizons within 1.8″), and otherwise from JPL approximate
+  planetary elements, the Meeus ELP-2000/82 lunar series and JPL Horizons osculating elements for
+  Pluto and Chiron (worst residual 0.37°, Saturn). The engine implements the same model and matches
+  it bit for bit; an engine that does not is refused at first use.
+- Chart, return and realtime payloads carry an `ephemeris` record with the source, SPK file and
+  any bodies served outside their validated span. `GET /api/v1/cgp/realtime/status` reported
+  `skyfield` whenever the package was installed, although no ephemeris file was loaded; it now
+  reports the source actually serving positions.
+- The realtime Skyfield path read geometric positions of the J2000 equinox, 0.36° behind the
+  equinox of date in 2026, and downloaded the file into the working directory rather than the
+  cache; it now reads apparent places of date through the shared loader.
+- Aware datetimes with a non-UTC offset were read as UTC wall-clock time in chart positions and
+  houses; the offset is now applied.
+- `applying` compared the two bodies' speeds only, so a faster body that had already passed the
+  exact aspect was still applying; it now follows the orb's actual rate of change, in charts and in
+  the realtime aspect calculator.
+- Fixed-star longitudes were of the J2000 equinox while positions were of date, and several were
+  wrong (Aldebaran by 0.16°, Rigel by 1.6°). Stars are now recomputed from SIMBAD and precessed to
+  the chart's moment.
+- Returns always reported the birth moment itself with orb 0, and significant dates never reported
+  a full moon; both scans are corrected and read the whole scan as one ephemeris series.
+
+### Security — IMAP intake verifies the server certificate (2026-09-14)
+
+- IMAP polling opened `imaplib.IMAP4_SSL` without an SSL context, which in Python uses an
+  unverified context: the certificate and host name were not checked, so the role-mailbox
+  credentials could be captured by an interceptor, although the code and documentation stated
+  that TLS verification was required. Polling now uses `ssl.create_default_context()` and a
+  30-second socket timeout. IMAP intake is disabled by default and gated; no deployment is known
+  to have enabled it.
+
+### Fixed — IMAP intake identifies, pages and parses role mailboxes correctly (2026-09-14)
+
+- Polling searched `UNSEEN` in a read-only session, so messages were never marked seen: once more
+  than `max_messages` were unread, later mail was never ingested, and messages without a
+  `Message-ID` were recorded again on every poll. Messages are now identified by `UIDVALIDITY` and
+  UID, fetched with `BODY.PEEK[]`, and each poll takes the oldest ones not yet ingested.
+- Bounces suppressed only the first failed recipient, took recipients from delayed-delivery
+  notices as hard bounces, and ignored the `message/delivery-status` part where Postfix and other
+  MTAs report recipients. Every permanently failed recipient (`Action: failed` or a 5.x.x status,
+  or `X-Failed-Recipients`) is now suppressed, delays suppress nothing, and the event records the
+  count and domains of failed recipients.
+- `SQLiteMailStore.add_suppression` returned a new ID even when it updated an existing entry, so
+  the returned ID did not exist; it now returns the stored entry's ID.
+
+### Fixed — Adaptive protocol routes validate input and score sessions alike on both backends (2026-09-14)
+
+- `/api/v2/phase14/adaptive` accepted unbounded session scores and parameters, unknown goals and
+  malformed profile imports; unknown goals, unparsable parameters or imports and extreme
+  durations reached the service and answered 500. Goals are now typed, scores are 0–100 (ratios or
+  percentages), known session parameters stay within the optimiser's bounds, `alpha_peak` and the
+  imported alpha frequency within 5–15 Hz, generated protocols last at most 24 hours,
+  `max_modalities` is 1–11 and imports keep the exported types and ranges — all 422.
+- Without the compiled engine, session scores outside 0–100 were not clamped, so the optimisers
+  learned different scores than with it; both backends now clamp identically.
+- Insights mixed units: sessions sent as ratios averaged below 50 and always recommended more
+  intensity. Insights now report percentages whatever unit the sessions used.
+- A profile built without modality ratings made insights fail; profiles now always start with
+  every modality at neutral effectiveness.
+
+### Fixed — Legacy multi-carrier and multichannel generation renders again (2026-09-14)
+
+- `POST /generate-multicarrier`, `/generate-multichannel` and `/generate-multichannel/full-body`
+  forwarded to the audio mix routes with carriers the compiled mixer refuses, so they always
+  failed with it, and without it they rendered in memory outside the render queue. They are now
+  queued generators (`Idempotency-Key`, one `audio_generations` unit, exact size estimate) that
+  restore the CCW Standalone synthesis block by block: per-carrier binaural, isochronic and hybrid
+  beats with the four mixing strategies and session fades, and a stored ZIP of ear, body-region
+  and 192 kHz ultrasonic WAVs with a manifest.
+- Owner-approved corrections of the original: exact sample time, 5 ms pulse edges without steps,
+  fades that fit short renders, valid WAVs at the requested bit depth, real frequency modulation
+  for `fm`, and a designed habituation drift (the original never applied it). Every WAV must fit
+  4 GiB (422 otherwise); body and ultrasonic lists hold at most 32 channels; unknown nodes,
+  elements, layers, waveforms and strategies are 422. The full-body route takes the original's
+  query parameters.
+- `PcmWavStream` can write mono files, and `fluctara.audio.zip_stream` streams stored ZIP
+  archives of known length with ZIP64 records when needed.
+
+### Changed — Mix carriers are validated before admission (2026-09-14)
+
+- `POST /api/v1/audio/mix` and `/multichannel` accepted any list of carrier dicts; unknown types,
+  missing fields, non-finite values and unlimited carrier counts were admitted and failed or
+  rendered inside the worker. Carriers are now typed by `type` (`binaural` or `isochronic`) with
+  explicit ranges, a request combines at most 32 carriers, and a tone at or above half the sample
+  rate is refused; all of these answer 422 before a unit is reserved. A binaural carrier's
+  `phase_offset` is still accepted and, as before, has no effect on the mix.
+
+### Fixed — Audio renders without the compiled engine equal the engine's (2026-09-14)
+
+- Without `fluctara_engine`, `/api/v1/audio/binaural` and `/isochronic` used float64 sines,
+  clipped amplitudes and, for isochronic audio, a different pulse edge; `/mix` rendered every
+  carrier as binaural, normalised the peak, skipped equal-loudness balance and golden-angle
+  phases, filled in missing carrier fields and invented a 400 Hz carrier for an empty mix; and
+  `/multichannel` added a fade and phase offsets the engine does not. These paths now use exact
+  ports of the engine's wavetable generators and multi-carrier mixer
+  (`fluctara.audio.lut_oscillator`, `fluctara.audio.lut_mixer`): every sample is equal, a carrier
+  the engine refuses is refused with the same exception, and an empty mix is silence.
+- `/multichannel` archives list stems in carrier order with either backend; the engine returned
+  them in hash order, which changed between processes.
+- The `/api/v1/vibrana/audio` block renderer now equals the compiled engine byte for byte
+  (previously within 16 codes); the equal-loudness rules follow the engine for NaN frequencies.
+
+### Security — VIBRANA state belongs to each account (2026-09-14)
+
+- `/api/v1/vibrana/configure`, `/session/start`, `/session/stop`, `/sync`, `/geometry`,
+  `/geometry/calculate`, `/petals/activate`, `/state` and `/status`, the `/ws/vibrana` socket and
+  `/api/v2/vibrana-entrainment/status` shared one process-wide visualizer, so one account's mode,
+  pattern, session, coherence and petals changed what every other account read and
+  synchronised with. Each account now owns its visualizer (`fluctara.sacredgeometry.accounts`),
+  shared by that account's REST calls, sockets and entrainment status. State stays in process
+  memory and resets on restart, as before; the catalogue, constants, colours and audio routes are
+  unchanged.
+
+### Changed — Protocol template audio renders through the queue; streams render to cache block by block (2026-09-14)
+
+- `POST /api/v1/protocols/templates/{protocol_id}/audio` built the whole file in memory inside
+  the request, outside the render queue, with `duration_s` unbounded. It is now a queued
+  generator (`Idempotency-Key`, one `audio_generations` unit, exact size estimate); an unknown id
+  is 404 before admission, `duration_s` is at most 3600, and a file beyond the 4 GiB WAV size
+  limit or with an empty phase is 422.
+- `GET /api/v1/stream/audio` rendered a cache miss in memory and concurrent Range requests could
+  each render it. The cache file is now written block by block, one render per file at a time,
+  and a failed render leaves no partial file; `POST /api/v1/stream/tokens` refuses streams that
+  cannot be one WAV file (422).
+- The template renderer is byte-identical to the previous renderer with the compiled engine
+  (measured over every template, rates from 8 to 192 kHz, all bit depths and with an info
+  chunk), so files already sold keep their digests. Without the compiled engine the renderer now
+  produces the same bytes instead of a different floating-point sine
+  (`fluctara.audio.lut_oscillator`); the audio quality contract's NumPy digest is updated to the
+  engine digest accordingly. `PcmWavStream` gains an optional RIFF info chunk.
+
+### Changed — Immersive audio restores the original sounds and renders through the queue (2026-09-14)
+
+- `POST /api/v3/immersive/spatial-audio`, `/colored-noise`, `/asmr` and `/journey` built whole
+  files in memory inside the request (a 120-minute noise render aborted the process in the
+  compiled generator under a 9 GB address limit). They are now queued generators
+  (`Idempotency-Key`, one `audio_generations` unit, exact size estimate, authenticated caller)
+  that render block by block; 120 minutes of noise peak at 109 MB and a 60-minute forest
+  journey at 118 MB for the whole process.
+- **Deterministic:** ASMR and journey renders were seeded from Python's per-process string
+  hash, so the same request produced different files in different processes (measured: two
+  digests for one `rain` request). Every random choice is now seeded from the request.
+- **Sound change (owner decision):** the compatibility renderer had reduced every ASMR trigger
+  to the same pink noise, journeys to brown noise with one tone, grey noise to white noise and
+  the random walk to a hard pan. The original Phase 38 synthesis is restored: tapping,
+  scratching, water and nature triggers; forest, ocean, space and temple journeys; octave
+  pink, differenced blue and violet, and inverse A-weighted grey noise; spatial paths panning
+  a 0.3 tone. Rain, whisper and fire triggers and cave and mountain journeys, which the
+  original named but never rendered, are new designs. Filters run forward twice (the squared
+  magnitude of the original zero-phase filtering); pan moves every sample; grey noise is
+  bounded between 20 Hz and 20 kHz; brown noise uses the engine's clamped walk. Levels: noise
+  peaks at `volume`, ASMR at `0.8 × intensity`, journeys at `intensity / 1.2`.
+
+### Changed — Clinical expansion audio renders through the queue at 44.1 kHz (2026-09-14)
+
+- The nine `POST /api/v3/clinical-expansion/*` audio routes built their audio in memory
+  inside the request at 2 kHz (measured peak 3.12 GB for a 12-hour psychedelic session). They
+  are now queued generators (`Idempotency-Key`, one `audio_generations` unit, exact size
+  estimate, 200, 202, 409, 428 or 429) that render block by block at 44.1 kHz, the rate of the
+  original engine; a 6.75-hour session peaks at 117 MB for the whole process.
+- **API change:** `duration_hours` of a psychedelic session is at most 6.75 (was 12): a longer
+  44.1 kHz stereo 16-bit file exceeds the 4 GiB WAV size limit. `/session` `params` are
+  validated before admission with the bounds of the dedicated routes (422 instead of 400 or an
+  unbounded render), unknown clinical types and enum values are 422, and `/autism-sensory`
+  `state` accepts 1–40 letters, digits, `_` or `-` (it is written into the download name).
+- **Sound change — sample rate:** every render is 44.1 kHz instead of 2 kHz.
+- **Sound change — pain management:** the right ear was `sin 2π(528 + beat(t)) t`, so for
+  alternating, pulsed and wave pain types its frequency jumped at each switch and swept far
+  outside the intended beat (up to 12 894 codes from the fixed render in one minute). The right
+  ear's phase is now the integral of `528 Hz + beat`.
+- **Sound change — Schumann and heartbeat tones:** grounding, psychedelic integration and the
+  session's onset and integration phases added 7.83 Hz and 1–2 Hz as bare, inaudible tones.
+  The 7.83 Hz rhythm now rides its carrier with `delivery` `amplitude_modulation` (default) or
+  `binaural` (new field on `/ptsd-support`, `/psychedelic-session`, `/psychedelic-integration`
+  and in session params), and the heartbeat is a loudness envelope beating once a second.
+- Unchanged sounds match the previous renderers at 44.1 kHz with float64 time within one code;
+  the Python noise floor renders identical samples.
+
+### Changed — Advanced sleep audio renders through the queue with bounded memory (2026-09-14)
+
+- `POST /api/v3/advanced-sleep/induction`, `/dream/rem-enhancement`, `/dream/lucid`,
+  `/polyphasic/power-nap` and `/session` built their audio in memory inside the request
+  (measured peak 3.07 GB for a 15-minute induction and 1.63 GB for a 10-minute power nap;
+  a 480-minute session could not be rendered at all). They are now queued generators:
+  `Idempotency-Key`, one `audio_generations` unit, exact output-size estimate, 200, 202,
+  409, 428 or 429 like the other queued generators. Renders stream block by block; a
+  405-minute session peaks at 118 MB for the whole process.
+- **API change:** `/session` accepts at most 405 minutes (was 480): a longer 44.1 kHz stereo
+  16-bit render exceeds the 4 GiB WAV size limit. `additional_params` are validated before
+  admission (`wake_duration` 15–60 and `return_duration` 30–120 for `wbtb`, `interval`
+  5–120 minutes for `reality_check`, known stages for `sleep_induction`) and an invalid value
+  is refused with 422 instead of 400 or an unbounded render.
+- **Sound change — wake back to bed:** the 10 Hz, 6 Hz and 40 Hz rhythms played as bare,
+  nearly inaudible tones. They now ride a 200 Hz carrier, with `delivery`
+  `amplitude_modulation` (default, the rhythm is the loudness) or `binaural` (the rhythm is
+  the difference between the ears) on `/dream/lucid` and on `wbtb` sessions; the rhythm
+  glides from 10 Hz to 6 Hz over the 30 s transition.
+- **Sound change — power nap:** the beat now descends from 10 Hz to 4 Hz, holds 4 Hz and rises
+  to 12 Hz as a 200 Hz binaural beat; before, a fixed 4 Hz beat played with the intended ramp
+  added only as an inaudible tone.
+- **Sound change — reality check:** the cue was documented as a 200→400 Hz sweep but its
+  formula rose from 200 Hz to 600 Hz; it now sweeps 200→400 Hz.
+- **Sound change — all renders:** time was float32, so tones distorted as a render went on (a
+  unit 206 Hz tone was off by up to 0.76 at 120 minutes and 1.75 at 405 minutes). Time and
+  frequency glides are now float64; induction, REM enhancement, core sleep and the corrected
+  reality check match the previous renderers with float64 axes within one code.
+- `fluctara.audio.stateful_dsp` adds brown noise equal to the compiled engine's sample for
+  sample, with or without the extension.
+
+### Changed — Generative soundscapes render through the queue with bounded memory (2026-09-14)
+
+- `POST /api/v3/ai-voice/generative-soundscape` built the whole hour in memory inside the
+  request (measured peak 936 MB at 60 minutes) outside the render queue. It is now a queued
+  generator: it requires an `Idempotency-Key`, reserves one `audio_generations` unit and
+  answers 200, 202, 409, 428 or 429 like the other queued generators. The worker renders and
+  seals the WAV block by block (measured peak 114 MB for the whole process at 60 minutes).
+- **Sound change:** the previous renderer computed time in float32, so phase drifted as the
+  render went on; at 60 minutes samples differed by up to 6 121 of 32 767 codes from the
+  intended signal. Time is now float64, and the streamed render matches the previous
+  renderer with float64 time within one code for every style.
+- Without the compiled engine the renderer no longer falls back to FFT noise and brick-wall
+  filtering with a different level: `fluctara.audio.stateful_dsp` reproduces the engine's
+  pink noise sample for sample and its biquad lowpass to within 1e-15.
+
+### Fixed — Tinnitus notch below 0 Hz is refused before admission (2026-09-14)
+
+- `POST /api/v1/protocols/tinnitus/generate` with `notched_music` accepted a notch reaching
+  0 Hz (for example `tinnitus_frequency` 250 Hz with `notch_width` 2000 Hz); the request was
+  admitted to the render queue and failed in the worker with 500. The request model now
+  refuses it with 422 before admission. Other tinnitus protocols ignore `notch_width`.
+
+### Added — Adjustable carrier and binaural delivery for vagal rhythms (2026-09-14)
+
+- `POST /api/v1/protocols/vagus/generate` accepts `carrier_hz`, a whole number of hertz
+  from 100 to 600 (default 432), and `delivery`: `amplitude_modulation` (default, mono,
+  the rhythm is the loudness envelope of the carrier) or `binaural` (stereo, left ear the
+  carrier, right ear the carrier plus the rhythm, so the 0.1, 1, 10 or 25 ± 1.5 Hz rhythm
+  is the frequency difference between the ears; headphones required). The right ear's
+  phase is the carrier phase plus the rhythm phase, so the gliding anti-stress rhythm is
+  exact at every sample. Both deliveries peak at `intensity`; the binaural tone is
+  4.26 dB louder in RMS at equal peak.
+- `POST /api/v3/clinical-protocols/vagus` accepts the same `carrier_hz` and `delivery`.
+  Without `carrier_hz` anti-stress, digestive and sleep-preparation renders are
+  sample-identical to before (measured: no 16-bit code differs).
+- **Sound change:** the default carrier of every `/api/v1/protocols/vagus/generate` mode
+  and of v3 anti-inflammatory moves from 500 Hz to 432 Hz; at `carrier_hz` 500 the
+  amplitude-modulated output is sample-identical to before. The v1 download name now
+  carries carrier and delivery, e.g. `protocol_vagus_low_frequency_432hz_binaural_30.0s.wav`.
+- The rhythm definitions live in `fluctara.audio.rhythm_delivery` and
+  `protocol_generator_audio.vagal_rhythm`; renders refuse a carrier plus rhythm at or above
+  Nyquist.
+
+### Fixed — Equal-loudness compensation in the multi-carrier mixer (2026-09-13)
+
+- The compiled mixer used `40 − SPL₄₀(f)` as carrier gain: low carriers were attenuated
+  (a lone 100 Hz carrier peaked at 0.10 where 1 kHz peaked at 0.68) and 3–5 kHz carriers
+  were boosted to ×3, clipping mixes (200 Hz + 4 kHz peaked at 1.67; 400 + 440 + 4000 Hz
+  at 2.38). Gains are now `SPL₄₀(f) − 40 dB`, clamped to 0.1–3 and divided by the largest
+  gain in the mix: carriers are balanced without becoming louder than uncompensated.
+  Measured after the fix: a lone carrier peaks at 0.68 at any frequency, 200 Hz + 4 kHz at
+  0.53, 400 + 440 + 4000 Hz at 1.06 (three full-amplitude carriers exceed full scale
+  without compensation too).
+- **Sound change:** every compiled stereo mix with more than one carrier
+  (`/api/v1/audio/mix`, Studio mixes, VIBRANA healing and cosmic) changes level balance.
+  Multichannel stems are unchanged. The Rust test that asserted the attenuation under the
+  name `iso226_compensation_boosts_low_freq` now asserts the boost.
+
+### Changed — VIBRANA audio is queued and rendered from its request (2026-09-13)
+
+- `POST /api/v1/vibrana/audio` requires an `Idempotency-Key`, reserves one
+  `audio_generations` unit and renders block by block at 16, 24 or 32 bits. Previously a
+  3600 s render at 192 kHz was built in memory inside the request handler.
+- The request now carries `mode` and `field_strength`. Before, the sound depended on the
+  shared engine state that any caller could change through `/configure`.
+- The focus mode is a 14 Hz binaural beat on a 280 Hz carrier like the other modes below
+  20 Hz; it previously played 14 Hz and 18 Hz tones that were inaudible. Other modes
+  match the previous compiled-engine output within 8 of 32 767 sample codes.
+- `PcmWavStream` writes 24-bit PCM and 32-bit float and can keep rendered levels.
+
+### Fixed — Protocol generate routes return audio (2026-09-13)
+
+- `POST /api/v1/protocols/{gamma,vagus,hrv,tinnitus}/generate` never returned audio:
+  since the migration from the CCW Phase 36 engine they synthesised a whole signal only
+  to return peak statistics as JSON, the tinnitus route discarded its render, and
+  `duration_s` had no upper bound. They now return 44.1 kHz WAV renders through the
+  render queue with `audio_generations` accounting and an `Idempotency-Key`, rendered
+  block by block. **Breaking:** the JSON statistics response is gone.
+- Every parameter has explicit bounds (`duration_s` ≤ 3600 s, carrier 20–16 000 Hz,
+  intensity ≤ 1, breathing 3–12/min, tinnitus 250–16 000 Hz, notch 50–2000 Hz) and the
+  vagus `mode` and tinnitus `protocol` are closed lists (`masking` is now documented).
+- Vagal rhythms below the audible band (1, 10 and 25 Hz) modulate a 500 Hz carrier
+  instead of being played as inaudible tones; the clinical-protocol `anti_inflammatory`
+  render is corrected the same way.
+- Stereo renders may share one normalisation scale across channels
+  (`PcmWavStream.measure(linked=True)`), used by binaural gamma so both ears keep their
+  balance.
+
+### Changed — Clinical-protocol renders use the render queue and audio capacity (2026-09-13)
+
+- `POST /api/v3/clinical-protocols/{gamma,vagus,hrv-coherence,tinnitus}` now require an
+  `Idempotency-Key`, reserve one `audio_generations` unit and answer like the
+  `/api/v1/audio` generators (200, 202, 409, 428, 429). Previously they rendered inside
+  the request handler without any capacity accounting.
+- The render worker seals each WAV block by block; the exact output size is checked
+  against the result storage budget before rendering.
+
+### Changed — Queued render results are sealed as they are produced (2026-09-13)
+
+- A render worker no longer reads its result back after publishing it. Settlement uses
+  the publication receipt; delivery still verifies every chunk before streaming.
+  Previously each queued render held its result a second time in memory after
+  publication.
+- Result publication seals 256 KiB chunks into an unlinked spool beside the billing
+  database while hashing, stops as soon as the spool exceeds the remaining storage
+  budget, and holds the database write lock only while copying sealed chunks in.
+- Generators may stream their output (`RenderedStreamResponse`) and declare an output
+  size estimate for the pre-render storage check.
+
+### Fixed — Clinical-protocol audio renders stream with bounded memory (2026-09-13)
+
+- `POST /api/v3/clinical-protocols/{gamma,vagus,hrv-coherence,tinnitus}` rendered the
+  whole file in memory: a 10-minute gamma render peaked at 1.49 GB and a 10-minute
+  tinnitus render at 1.19 GB of resident memory, so one request at the admitted
+  maximum could exhaust a small API host. Renders now stream in blocks with a
+  declared `Content-Length`; a 60-minute render peaks at about 50 MB.
+- Sample time is now computed in float64. The former float32 time base was coarser
+  than the sample period after about four minutes at 44.1 kHz and smeared every tone
+  in longer renders.
+- Vagus `intensity` now sets the output peak (gentle 0.35, moderate 0.55, strong
+  0.75); peak normalisation had previously cancelled it, so all three were identical.
+- Notched tinnitus noise now removes the ±250 Hz band with short-time spectral masking
+  (8 192-sample square-root Hann frames at 50 % overlap) instead of one whole-file
+  transform; outside the notch the noise is reconstructed exactly.
+- Parameters the renderers cannot represent (frequencies at or above Nyquist, unknown
+  modes, non-positive durations) are refused instead of silently falling back.
+
+### Removed — Retired standalone compatibility services (2026-09-05)
+
+- Removed the standalone auth v3, developer portal, integration-partner,
+  integration-hub and SDK-core partner shims: 47 operations across six router
+  registrations. These routes are no longer served or advertised in OpenAPI.
+- Canonical platform authentication, membership, billing, streaming and purchased
+  content access remain available. Legacy shim identities and keys have no
+  automatic migration or replacement; use platform accounts for current services.
+- Historical implementations and their tests are recoverable at Git commit
+  `e12b270165b16e4f653d99f3c42d0a50d65ea392`. The exact retired method/path manifest
+  is preserved in `tests/fixtures/retired_compatibility_routes.json`.
+
 ### Added — Reviewed accessibility substitution atlas (2026-08-28)
 - Added a versioned, content-addressed server-held atlas for explicit visual,
   tactile, and non-stimulatory text alternatives, with time-bounded review,

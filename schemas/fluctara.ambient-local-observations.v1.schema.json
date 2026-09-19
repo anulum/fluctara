@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "LocalProbeObservation": {
+      "additionalProperties": false,
+      "description": "What one probe observed over one bounded interval.",
+      "properties": {
+        "probe_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Probe Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "start_frame": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Start Frame",
+          "type": "integer"
+        },
+        "frame_count": {
+          "minimum": 1,
+          "title": "Frame Count",
+          "type": "integer"
+        },
+        "reconstruction_max_abs_error": {
+          "title": "Reconstruction Max Abs Error",
+          "type": "number"
+        },
+        "cycle_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cycle Hz"
+        },
+        "required_frames": {
+          "minimum": 1,
+          "title": "Required Frames",
+          "type": "integer"
+        },
+        "local": {
+          "$ref": "#/$defs/LocalSignalChecks"
+        },
+        "spectral": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProbeObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "probe_id",
+        "label",
+        "start_frame",
+        "frame_count",
+        "reconstruction_max_abs_error",
+        "required_frames",
+        "local"
+      ],
+      "title": "LocalProbeObservation",
+      "type": "object"
+    },
+    "LocalSignalChecks": {
+      "additionalProperties": false,
+      "description": "Measures that hold at any interval length, because none assumes a period.\n\nA transition is refused a spectrum, and that must not leave it with nothing\nto say. Peaks bound headroom; the largest per-sample step finds a\ndiscontinuity, which is what a mis-scheduled crossfade sounds like; and\n`excess_step` says whether the reconstruction introduced one the reference\ndoes not have.",
+      "properties": {
+        "peak_abs_carrier": {
+          "minimum": 0,
+          "title": "Peak Abs Carrier",
+          "type": "number"
+        },
+        "peak_abs_reconstructed": {
+          "minimum": 0,
+          "title": "Peak Abs Reconstructed",
+          "type": "number"
+        },
+        "max_sample_step_carrier": {
+          "minimum": 0,
+          "title": "Max Sample Step Carrier",
+          "type": "number"
+        },
+        "max_sample_step_reconstructed": {
+          "minimum": 0,
+          "title": "Max Sample Step Reconstructed",
+          "type": "number"
+        },
+        "excess_step": {
+          "title": "Excess Step",
+          "type": "number"
+        }
+      },
+      "required": [
+        "peak_abs_carrier",
+        "peak_abs_reconstructed",
+        "max_sample_step_carrier",
+        "max_sample_step_reconstructed",
+        "excess_step"
+      ],
+      "title": "LocalSignalChecks",
+      "type": "object"
+    },
+    "ProbeObservation": {
+      "additionalProperties": true,
+      "description": "The native probe's own verdict, carried verbatim.\n\nExtra fields are permitted here alone: this mirrors a native structure that\nmay gain measurements, and refusing an unknown one would make a newer engine\nunreadable rather than merely unfamiliar.",
+      "properties": {
+        "probe_id": {
+          "title": "Probe Id",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "reconstruction_max_abs_error": {
+          "title": "Reconstruction Max Abs Error",
+          "type": "number"
+        },
+        "spectral_margin_db": {
+          "title": "Spectral Margin Db",
+          "type": "number"
+        },
+        "required_spectral_margin_db": {
+          "title": "Required Spectral Margin Db",
+          "type": "number"
+        }
+      },
+      "required": [
+        "probe_id",
+        "passed",
+        "reconstruction_max_abs_error",
+        "spectral_margin_db",
+        "required_spectral_margin_db"
+      ],
+      "title": "ProbeObservation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One evidence document: the intervals observed and the run they came from.\n\nPublished as `fluctara.ambient-local-observations.v1`, so it carries a\ngenerated JSON Schema in `schemas/` like every other published version. The\nenvelope records whether a bed was present because a spectral margin\nmeasured against silence is a different claim from one measured against a\nmasker, and the observations alone cannot say which happened.",
+  "properties": {
+    "schema_version": {
+      "const": "fluctara.ambient-local-observations.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sample_rate_hz": {
+      "title": "Sample Rate Hz",
+      "type": "integer"
+    },
+    "frames": {
+      "maximum": 1920000,
+      "minimum": 1,
+      "title": "Frames",
+      "type": "integer"
+    },
+    "bed_present": {
+      "title": "Bed Present",
+      "type": "boolean"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/LocalProbeObservation"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Observations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "sample_rate_hz",
+    "frames",
+    "bed_present",
+    "observations"
+  ],
+  "title": "LocalObservationReport",
+  "type": "object"
+}

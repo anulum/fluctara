@@ -29,10 +29,5 @@ class HeartMathAdapter(WearableAdapter):
         return self._coherence
 
     def _on_notification(self, _sender: Any, data: bytes) -> None:
-        if self._callback is None:
-            return
-        parsed = self.parse_hr_notification(data)
-        payload = {"hr_bpm": parsed["hr_bpm"], "coherence": self._coherence}
-        for rr in parsed["rr_intervals_ms"]:
-            payload["hr_rr_ms"] = rr
-        self._callback(payload)
+        """Deliver every R-R interval the packet carries."""
+        self.deliver_hr_notification(data, coherence=self._coherence)

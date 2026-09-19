@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.datacompat as data_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -42,12 +43,17 @@ def reset_state() -> None:
 
 
 class TestStatus:
-    def test_status_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/data/status")
-        body = r.json()
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The counts span accounts, so only an operator reads them."""
+        assert client.get("/api/v3/data/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "data-operator")
+        body = _client_as(client, "data-operator").get("/api/v3/data/status").json()
         assert body["service"] == "data-collection"
         assert body["users_with_consent"] == 0
         assert "research" in body["supported_consent_types"]
+        assert "lost on restart" in body["storage_note"]
 
 
 class TestConsent:
@@ -232,11 +238,16 @@ class TestOutcomes:
 
 
 class TestStatisticsExport:
-    def test_statistics_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/data/statistics")
-        assert r.json()["total_users"] == 0
+    def test_statistics_empty(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+        """With nothing recorded the operator statistics count nothing."""
+        monkeypatch.setenv(OPERATOR_ENV, "data-operator")
+        operator = _client_as(client, "data-operator")
+        assert operator.get("/api/v3/data/statistics").json()["accounts_with_outcomes"] == 0
 
-    def test_statistics_with_data(self, client: TestClient) -> None:
+    def test_statistics_with_data_are_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measurement counts span accounts, so only an operator reads them."""
         client.post(
             "/api/v3/data/consent",
             json={"user_id": "alice", "consent_type": "research", "granted": True},
@@ -245,9 +256,10 @@ class TestStatisticsExport:
             "/api/v3/data/outcomes",
             json={"user_id": "alice", "measurement_type": "mood", "value": 7.0},
         )
-        r = client.get("/api/v3/data/statistics")
-        body = r.json()
-        assert body["total_users"] == 1
+        assert client.get("/api/v3/data/statistics").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "data-operator")
+        body = _client_as(client, "data-operator").get("/api/v3/data/statistics").json()
+        assert body["accounts_with_outcomes"] == 1
         assert body["measurement_distribution"]["mood"] == 1
 
     def test_export_default(self, client: TestClient) -> None:
@@ -345,13 +357,19 @@ class TestDeletion:
 
 
 class TestPopulationStats:
-    def test_population_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/data/population/statistics")
-        body = r.json()
-        assert body["total_users"] == 0
-        assert body["aggregate_outcomes"]["avg_outcomes_per_user"] == 0.0
+    def test_population_empty(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Nothing recorded means nothing counted, and no invented session figures."""
+        monkeypatch.setenv(OPERATOR_ENV, "data-operator")
+        operator = _client_as(client, "data-operator")
+        body = operator.get("/api/v3/data/population/statistics").json()
+        assert body["accounts_with_outcomes"] == 0
+        assert body["mean_outcomes_per_account"] == 0.0
+        assert not {"avg_session_duration", "most_used_protocols"} & set(body)
 
-    def test_population_with_data(self, client: TestClient) -> None:
+    def test_population_with_data_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What every account recorded is visible to operators alone."""
         for user in ("a", "b"):
             uc = _client_as(client, user)
             uc.post(
@@ -362,10 +380,11 @@ class TestPopulationStats:
                 "/api/v3/data/outcomes",
                 json={"measurement_type": "mood", "value": 7.0},
             )
-        r = client.get("/api/v3/data/population/statistics")
-        body = r.json()
-        assert body["total_users"] == 2
-        assert body["aggregate_outcomes"]["avg_outcomes_per_user"] == 1.0
+        assert client.get("/api/v3/data/population/statistics").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "data-operator")
+        body = _client_as(client, "data-operator").get("/api/v3/data/population/statistics").json()
+        assert body["accounts_with_outcomes"] == 2
+        assert body["mean_outcomes_per_account"] == 1.0
 
 
 class TestConsentExpiry:
@@ -429,3 +448,50 @@ class TestGetOutcomesEdges:
         ]
         r = client.get("/api/v3/data/outcomes/test_user?days=90")
         assert r.json()["count"] == 0
+
+
+class TestStorageHonesty:
+    """What this surface stores, and what deleting here does."""
+
+    def test_consent_says_it_is_not_the_registered_record(self, client: TestClient) -> None:
+        """A consent recorded here is process state and points at the registry."""
+        body = client.post(
+            "/api/v3/data/consent",
+            json={"consent_type": "research", "granted": True},
+        ).json()
+        assert body["durable"] is False
+        assert "/api/v1/privacy/consent" in body["storage_note"]
+        checked = client.get(
+            "/api/v3/data/consent/self", params={"consent_type": "research"}
+        ).json()
+        assert checked["durable"] is False
+
+    def test_deletion_names_its_scope_and_the_erasure_route(self, client: TestClient) -> None:
+        """Clearing these records is not an account erasure, and no longer claims to be."""
+        client.post("/api/v3/data/consent", json={"consent_type": "research", "granted": True})
+        client.post("/api/v3/data/outcomes", json={"measurement_type": "mood", "value": 7.0})
+        body = client.delete("/api/v3/data/user/self").json()
+        assert body["deleted"] is True
+        assert body["consents_removed"] == 1
+        assert body["outcomes_removed"] == 1
+        assert body["scope"] == "data_collection_records_in_this_process"
+        assert body["account_erasure_route"] == "/api/v1/privacy/rights/jobs"
+
+    def test_outcomes_are_bounded(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Beyond the bound a further outcome is refused with 409."""
+        monkeypatch.setattr(data_module, "MAX_OUTCOMES_PER_ACCOUNT", 1)
+        client.post("/api/v3/data/consent", json={"consent_type": "research", "granted": True})
+        outcome = {"measurement_type": "mood", "value": 7.0}
+        assert client.post("/api/v3/data/outcomes", json=outcome).json()["recorded"] is True
+        assert client.post("/api/v3/data/outcomes", json=outcome).status_code == 409
+
+    def test_nested_context_is_refused(self, client: TestClient) -> None:
+        """Context is flat, so a nested map never reaches the store."""
+        client.post("/api/v3/data/consent", json={"consent_type": "research", "granted": True})
+        refused = client.post(
+            "/api/v3/data/outcomes",
+            json={"measurement_type": "mood", "value": 7.0, "context": {"where": {"a": 1}}},
+        )
+        assert refused.status_code == 422

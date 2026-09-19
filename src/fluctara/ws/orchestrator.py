@@ -10,29 +10,34 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
-from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.sessions.registry import orchestrator_for
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_orchestrator: SessionOrchestrator | None = None
 
-
-def _lazy_orchestrator() -> SessionOrchestrator:
-    global _orchestrator
-    if _orchestrator is None:
-        _orchestrator = SessionOrchestrator()
-    return _orchestrator
+def _first_problem(exc: ValidationError) -> str:
+    """Name the first invalid start field and why, without echoing the whole payload."""
+    error = exc.errors()[0]
+    field = ".".join(str(part) for part in error["loc"])
+    return f"{field}: {error['msg']}"
 
 
 @router.websocket("/ws/orchestrator")
 async def orchestrator_stream(ws: WebSocket) -> None:
+    """Run start, abort, status, telemetry and tick actions on the caller's own orchestrator.
+
+    The session belongs to the account that opened the socket; no other account can see or
+    abort it. An invalid start field or an unknown goal answers an error frame and keeps the
+    socket open.
+    """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    orch = _lazy_orchestrator()
+    orch = orchestrator_for(user_id)
 
     try:
         while True:
@@ -46,14 +51,18 @@ async def orchestrator_stream(ws: WebSocket) -> None:
                 except ValueError:
                     await ws.send_json({"type": "error", "msg": f"Unknown goal: {goal_str}"})
                     continue
-                config = StartSessionRequest(
-                    goal=goal,
-                    protocol_id=msg.get("protocol_id"),
-                    device_type=msg.get("device_type", "synthetic_eeg"),
-                    baseline_duration_s=msg.get("baseline_duration_s", 30.0),
-                    target_duration_s=msg.get("target_duration_s", 600.0),
-                    cooldown_s=msg.get("cooldown_s", 30.0),
-                )
+                try:
+                    config = StartSessionRequest(
+                        goal=goal,
+                        protocol_id=msg.get("protocol_id"),
+                        device_type=msg.get("device_type", "synthetic_eeg"),
+                        baseline_duration_s=msg.get("baseline_duration_s", 30.0),
+                        target_duration_s=msg.get("target_duration_s", 600.0),
+                        cooldown_s=msg.get("cooldown_s", 30.0),
+                    )
+                except ValidationError as exc:
+                    await ws.send_json({"type": "error", "msg": _first_problem(exc)})
+                    continue
                 try:
                     result = orch.start(config)
                     await ws.send_json({"type": "session_started", **result})

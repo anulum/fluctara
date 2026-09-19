@@ -17,14 +17,14 @@
       "taxonomy_category": 9,
       "workflow": ".github/workflows/ci-documentation.yml",
       "caller_needs": [],
-      "jobs": ["native-docs"]
+      "jobs": ["native-docs", "manual", "sphinx"]
     },
     {
       "id": "unit-quality",
       "taxonomy_category": 4,
       "workflow": ".github/workflows/ci-unit-quality.yml",
       "caller_needs": [],
-      "jobs": ["python", "coverage", "rust"]
+      "jobs": ["python", "storefront-coverage", "coverage", "rust"]
     },
     {
       "id": "integration-runtime",
@@ -80,7 +80,10 @@
   ],
   "job_order": [
     "native-docs",
+    "manual",
+    "sphinx",
     "python",
+    "storefront-coverage",
     "coverage",
     "coverage-gate",
     "postgres",

@@ -52,9 +52,9 @@ Welch's Averaged Periodogram
 overlapping windowed FFT segments. Reduces spectral variance by a factor
 of approximately K (the number of segments).
 
-**Why it matters:** The EVS engine scores entrainment by comparing
-spectral power in target vs baseline bands. A single-window FFT has high
-variance — Welch gives reliable estimates with 3-7× lower variance.
+**Why it matters:** A single-window FFT has high variance; averaging K
+segments lowers it by roughly a factor of K. The EVS scorer does not use it:
+it scores one Hann-windowed FFT per window.
 
 **Parameters:**
 
@@ -136,14 +136,24 @@ ISO 226 Equal-Loudness Normalisation
 
 **Module:** ``fluctara-audio/mixer.rs``
 
-Human hearing sensitivity varies dramatically by frequency — a 100 Hz
-carrier at 70 dB SPL sounds much quieter than a 3 kHz carrier at the
-same level. The ``iso226_compensation_db()`` function applies the
-ISO 226:2003 equal-loudness contour (40 phon reference) to normalise
-perceived loudness across all carriers.
+Human hearing sensitivity varies by frequency — at 40 phon a 100 Hz tone
+needs 16.4 dB more level than a 1 kHz tone to sound equally loud, and a
+4 kHz tone 13 dB less. ``iso226_compensation_db()`` returns that boost
+(``SPL₄₀(f) − 40 dB``, interpolated in the ISO 226:2003 table), and
+``relative_loudness_gains()`` turns it into a linear gain per carrier,
+clamped to 0.1–3 and divided by the largest gain in the mix.
 
-**Effect:** Low carriers (100 Hz) are boosted ~16 dB, high carriers
-(4 kHz) are attenuated ~13 dB.
+**Effect:** Carriers in a stereo mix are balanced against each other
+without any carrier becoming louder than it would be uncompensated, so
+compensation never pushes a mix into clipping. With a 100 Hz and a 1 kHz
+carrier, 100 Hz keeps its level and 1 kHz is lowered by 9.5 dB (the 16.4 dB
+boost is clamped to ×3). A single carrier is unchanged. Multichannel stems
+are not compensated.
+
+**Correction 2026-09-13:** before this date the mixer applied the opposite
+sign as an absolute gain: low carriers were attenuated (100 Hz by 16.4 dB)
+and 3–5 kHz carriers boosted to ×3, which clipped mixes such as
+200 Hz + 4 kHz (peak 1.67).
 
 **Reference:** ISO 226:2003, *Acoustics — Normal equal-loudness-level
 contours*.

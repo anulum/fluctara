@@ -11,6 +11,11 @@ based on incoming metrics. All signal processing is delegated to the
 Rust ``BiometricsAnalyzer`` and ``ClosedLoopController`` via PyO3; endpoints
 return HTTP 503 when the Rust backend is unavailable.
 
+Every signed-in account has its own HRV buffer and closed-loop controller,
+held in server memory under the same bounds as the EVS scorer (1024 accounts,
+30 minutes idle); one account's R-R intervals or loop commands never change
+another account's analysis or loop state.
+
 Endpoints
 ---------
 
@@ -37,8 +42,9 @@ Endpoints
    * - POST
      - ``/eeg/band_powers``
      - ``EEGSignalRequest``
-     - Compute absolute and relative band powers (delta, theta, alpha,
-       beta, gamma) from a raw EEG signal array.
+     - Compute absolute band powers of delta, theta, alpha, beta and gamma,
+       the overlapping SMR sub-band, and the dominant band, from a raw EEG
+       signal array.
    * - POST
      - ``/eeg/peak_frequency``
      - ``EEGSignalRequest``
@@ -107,7 +113,7 @@ voltage samples.
      "eeg_signal": [0.12, -0.05, 0.33, 0.21]
    }
 
-Both arrays require a minimum length of 4.
+Each array holds 4 to 65 536 finite values.
 
 **AdaptationRequest:**
 

@@ -235,45 +235,45 @@ consent_purpose = "aggregate_conversion_measurement"
 
 [[events]]
 id = "programme-updates"
-state = "ephemeral_seam"
+state = "release_gated"
 meaning = "A visitor activated the programme-availability contact link."
 consent_purpose = "aggregate_conversion_measurement"
 
 [[events]]
 id = "purchase-programme"
-state = "release_gated"
+state = "ephemeral_seam"
 meaning = "A visitor activated an approved programme purchase link."
 consent_purpose = "aggregate_conversion_measurement"
 
 [[search_services]]
 id = "google-search-console"
-ownership_state = "url_prefix_and_domain_properties_verified_sitemap_success"
+ownership_state = "domain_property_accessible_sitemap_resubmitted_success"
 owner = "FLUCTARA owner"
-external_action = "Verified 2026-08-29: the URL-prefix property carries the root HTML token and the domain property is DNS-TXT verified; the sitemap reports six discovered pages. The zone TXT record must never be removed or the domain property un-verifies. Owner authority is required before any further account access, property mutation, verification, submission, or export."
+external_action = "Verified 2026-09-06 under owner-authorised discovery refresh: existing domain property accessible; canonical sitemap resubmission confirmed successful, 36 discovered pages. Separate page-indexing report shows 5 indexed, 8 crawled but not indexed and 3 redirects; these are provider observations, not a count of all live sitemap URLs. Programme landing recrawl request accepted. Retain existing DNS and HTML verification. Owner authority is required for further account mutations outside the authorised refresh."
 
 [[search_services]]
 id = "bing-webmaster-tools"
-ownership_state = "site_verified_sitemap_success_indexnow_not_activated"
+ownership_state = "site_verified_sitemap_resubmitted_processing"
 owner = "FLUCTARA owner"
-external_action = "Verified 2026-08-29: the site is registered and its sitemap reports six discovered URLs. IndexNow is not activated in the console. Owner authority is required before account access, property mutation, verification, submission, or export."
+external_action = "Verified 2026-09-06 under owner-authorised discovery refresh: existing fluctara.com property accessible; canonical sitemap submission accepted for processing. Previous successful crawl discovered 36 URLs. The discovered www sitemap redirects to the canonical non-www address; no duplicate property was created. Owner authority is required for further account mutations outside the authorised refresh."
 
 [[search_services]]
 id = "indexnow"
-ownership_state = "key_published_no_submission_yet"
+ownership_state = "key_live_36_canonical_urls_submitted_http_200"
 owner = "FLUCTARA owner"
-external_action = "The ownership key is served from the site root and is not a credential. Submission is still an outbound publication to third-party endpoints: Owner authority is required before any URL is submitted, and before the key is rotated or withdrawn."
+external_action = "Verified 2026-09-06: all 36 public canonical sitemap URLs returned HTTP 200 and self-canonicals; live ownership file matched. One owner-authorised POST to api.indexnow.org/indexnow returned HTTP 200. Participating engines share notifications; receipt is not indexing proof. No application or private URLs submitted. Owner authority is required for further submission outside the authorised refresh or key changes."
 
 [[search_services]]
 id = "yandex-webmaster"
-ownership_state = "not_configured"
+ownership_state = "deferred_by_owner_mail_delivery_issue"
 owner = "FLUCTARA owner"
-external_action = "Owner authority is required before account access, property creation, verification, submission, or export."
+external_action = "Owner deferred Yandex Webmaster registration on 2026-09-06 because verification email delivery is unavailable. No site or sitemap was added in its console during this refresh. The separately accepted IndexNow notification is not Yandex property-verification evidence. Owner authority is required to resume account verification and sitemap registration."
 
 [[search_services]]
 id = "seznam-webmaster"
-ownership_state = "site_added_token_published_verification_pending_deployment"
+ownership_state = "verified_console_accessible_sitemap_advertised_indexnow_submitted"
 owner = "FLUCTARA owner"
-external_action = "The ownership token file is committed but not yet deployed, so verification cannot succeed until the site is published. Owner authority is required before account access, property mutation, verification, submission, or export."
+external_action = "Verified 2026-09-06: existing fluctara.com console accessible, ownership file live and exact; provider reports 40 discovered URLs, 9 crawler-database URLs, 5 indexed and zero errors. Canonical sitemap is advertised in live robots.txt; changed public URLs submitted once through shared IndexNow. No new property or token rotation. Owner authority is required for further account mutations outside the authorised refresh."
 
 [[monitors]]
 id = "crawl-integrity"

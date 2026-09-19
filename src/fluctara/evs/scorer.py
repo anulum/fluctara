@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from fluctara_engine import RustEVSScorer  # noqa: F401 — Rust-backend availability probe
+    from fluctara_engine import RustEVSScorer
 
     _HAS_RUST = True
 except ImportError:
@@ -29,12 +29,26 @@ def _require_rust(name: str) -> None:
 
 
 class EVSScorer:
+    """Streaming EVS scorer: EEG samples in, scored windows out.
+
+    A snapshot appears only when the window is full, the update interval has elapsed, a
+    target is set and the window is not rejected as an artifact. A target between 13 and
+    15 Hz is scored against the 12–15 Hz SMR sub-band, which overlaps alpha and beta.
+    """
+
     def __init__(
         self,
         sample_rate: float = 256.0,
         window_seconds: float = 5.0,
         update_interval_ms: int = 500,
     ):
+        """Build a scorer; the configuration is fixed for its lifetime.
+
+        Raises
+        ------
+        RuntimeError
+            If the compiled Rust extension is not installed.
+        """
         _require_rust("EVSScorer")
         self._engine = RustEVSScorer(
             sample_rate=sample_rate,
@@ -43,57 +57,82 @@ class EVSScorer:
         )
 
     def set_target(self, hz: float) -> None:
+        """Set the target frequency and clear snapshots and counters, keeping the baseline."""
         self._engine.set_target(hz)
 
     @property
     def target_hz(self) -> float | None:
+        """Return the target frequency, or ``None`` before one is set."""
         result: float | None = self._engine.target_hz
         return result
 
     def start_baseline(self) -> None:
+        """Begin collecting a resting baseline, discarding any previous buffer."""
         self._engine.start_baseline()
 
     def add_baseline_sample(self, voltage: float) -> None:
+        """Add one sample to the baseline buffer; ignored unless collection is running."""
         self._engine.add_baseline_sample(voltage)
 
     def finalize_baseline(self) -> dict[str, Any] | None:
+        """End baseline collection and return its band powers, or ``None`` if empty.
+
+        A baseline shorter than the FFT window is zero-padded and understates its power,
+        which inflates every relative increase reported afterwards.
+        """
         result: dict[str, Any] | None = self._engine.finalize_baseline()
         return result
 
     @property
     def has_baseline(self) -> bool:
+        """Return whether a baseline has been finalised."""
         result: bool = self._engine.has_baseline
         return result
 
     def add_sample(self, voltage: float) -> dict[str, Any] | None:
+        """Feed one sample and return a snapshot when it completes a scored window.
+
+        ``None`` also covers baseline collection, an unelapsed interval, a partial window,
+        a missing target and an artifact; only an artifact raises :attr:`artifact_count`.
+        """
         result: dict[str, Any] | None = self._engine.add_sample(voltage)
         return result
 
     def add_samples(self, voltages: list[float]) -> list[dict[str, Any]]:
+        """Feed a batch of samples and return every snapshot it produced."""
         result: list[dict[str, Any]] = self._engine.add_samples(voltages)
         return result
 
     def latest_snapshot(self) -> dict[str, Any] | None:
+        """Return the most recent snapshot, or ``None`` before any was produced."""
         result: dict[str, Any] | None = self._engine.latest_snapshot()
         return result
 
     def history(self, n: int = 50) -> list[dict[str, Any]]:
+        """Return the last ``n`` snapshots, or all of them when fewer exist."""
         result: list[dict[str, Any]] = self._engine.history(n)
         return result
 
     @property
     def snapshot_count(self) -> int:
+        """Return how many snapshots the session has produced."""
         result: int = self._engine.snapshot_count
         return result
 
     @property
     def artifact_count(self) -> int:
+        """Return how many windows were rejected as artifacts."""
         result: int = self._engine.artifact_count
         return result
 
     def session_summary(self, duration_s: float) -> dict[str, Any]:
+        """Summarise the session over a caller-supplied duration, recorded unchecked.
+
+        With no snapshots the summary is all zeros and grade ``F``.
+        """
         result: dict[str, Any] = self._engine.session_summary(duration_s)
         return result
 
     def reset(self) -> None:
+        """Clear everything, including the target and the baseline."""
         self._engine.reset()

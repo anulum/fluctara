@@ -49,12 +49,39 @@ class TestDisabled:
         payload, content_type = registry.exposition()
         assert payload == b""
         assert "text/plain" in content_type
+        # Nothing is recording, so there are no totals to report — not totals of zero.
+        assert registry.snapshot() is None
 
 
 @pytest.mark.skipif(not HAS_PROMETHEUS, reason="prometheus-client not installed")
 class TestEnabled:
     def test_enabled_flag(self) -> None:
         assert MetricsRegistry().enabled is True
+
+    def test_snapshot_reads_back_the_recorded_requests(self) -> None:
+        registry = MetricsRegistry()
+        registry.observe(method="GET", route="/x", status=200, duration_s=0.01)
+        registry.observe(method="GET", route="/x", status=500, duration_s=0.03)
+        registry.record_operational(
+            domain="queue",
+            signal="backlog",
+            outcome="degraded",
+            severity="warning",
+            alert_opened=True,
+        )
+        registry.record_operational(
+            domain="queue",
+            signal="backlog",
+            outcome="recovered",
+            severity="info",
+            alert_opened=False,
+        )
+        totals = registry.snapshot()
+        assert totals is not None
+        assert totals["requests"] == 2.0
+        assert totals["server_errors"] == 1.0
+        assert totals["duration_count"] == 2.0
+        assert totals["duration_sum"] == pytest.approx(0.04)
 
     def test_observe_counts_and_times(self) -> None:
         registry = MetricsRegistry()

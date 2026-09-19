@@ -17,6 +17,7 @@ from pydantic import TypeAdapter
 
 from fluctara.audio.ambient_chunks import AmbientChunkError
 from fluctara.audio.ambient_policy import AmbientQualificationRequest, qualify_ambient_interval
+from fluctara.contracts.ambient_plan_window import AmbientPlanWindow, attestation_refusal
 from fluctara.contracts.ambient_qualification import AmbientWindowRequest
 
 
@@ -27,6 +28,11 @@ def main() -> int:
     parser.add_argument("--carrier", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--capture-metadata", type=Path)
+    parser.add_argument(
+        "--plan-window",
+        type=Path,
+        help="attest the observation against the plan the capture actually played",
+    )
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output already exists; evidence must not be overwritten")
@@ -50,6 +56,30 @@ def main() -> int:
     if args.capture_metadata is not None:
         with args.capture_metadata.open("rb") as source:
             metadata = source.read(65_537)
+    if args.plan_window is not None:
+        # Attestation runs before qualification, not after: an observation that
+        # the capture's own plan does not imply should never be measured, because
+        # a pass would then read as evidence about audio that was never played.
+        if not isinstance(request, AmbientWindowRequest):
+            parser.error("--plan-window applies only to an aggregate window request")
+        if metadata is None:
+            parser.error("--plan-window requires --capture-metadata")
+        with args.plan_window.open("rb") as source:
+            window_bytes = source.read(65_537)
+        if len(window_bytes) > 65_536:
+            parser.error("plan window exceeds 65536 bytes")
+        try:
+            plan_window = AmbientPlanWindow.model_validate_json(window_bytes)
+        except ValueError:
+            parser.error("invalid plan window")
+        refusal = attestation_refusal(
+            plan_window,
+            capture_metadata=metadata,
+            carrier_pcm_sha256=request.carrier_pcm_sha256,
+            declared=request.probes,
+        )
+        if refusal is not None:
+            parser.error(refusal)
     try:
         result = qualify_ambient_interval(carrier, request, capture_metadata=metadata)
     except (ValueError, RuntimeError, ImportError, AmbientChunkError) as error:

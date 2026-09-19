@@ -19,6 +19,15 @@ Rust path when the engine is built. This is the substantive difference
 from the static ``/api/v3/cosmic`` compatibility shim, whose longitudes are
 tabulated constants with no astronomical derivation.
 
+Sources, checked 2026-09-14: equatorial coordinates and V magnitudes from SIMBAD (clusters at
+their SIMBAD centres, the Pleiades members at the cluster's Gaia distance, the Great Attractor
+at its core Norma Cluster ACO 3627 after Kraan-Korteweg et al. 1996, the Shapley Supercluster at
+its core cluster ACO 3558, the Virgo Cluster at SIMBAD's cluster centre); pulsar timing from
+the ATNF Pulsar Catalogue v2.6.1; galactic poles and anticentre from the IAU galactic frame. The
+``zodiac_tradition`` property holds the J2000 tropical position computed from those coordinates;
+the hand-written labels it replaced were up to 26° off. The Laniakea barycentre is not in SIMBAD
+and remains unverified. Test fixture: ``tests/fixtures/cosmic/catalogue_sources_2026-09-14.json``.
+
 The legacy frequency mappings assign an experimental audio-design value to
 each body. They are not measured celestial emissions and do not establish an
 entrainment or biological effect. The pulsar timing table is physically
@@ -162,7 +171,7 @@ class PulsarTiming:
     frequency_hz
         Rotation frequency in hertz (``1000 / period_ms``).
     period_derivative
-        Spin-down rate (dimensionless, s/s).
+        Spin-down rate (dimensionless, s/s), or ``None`` where it is not measured.
     age_years
         Characteristic age in years, when known.
     """
@@ -171,7 +180,7 @@ class PulsarTiming:
     name: str
     period_ms: float
     frequency_hz: float
-    period_derivative: float
+    period_derivative: float | None
     age_years: float | None = None
 
     def harmonics(self, count: int = 12) -> list[float]:
@@ -220,7 +229,7 @@ _GALACTIC_FEATURES: tuple[CatalogueBody, ...] = (
         distance_ly=26_000.0,
         frequency_hz=7.83,
         description="Supermassive black hole at the centre of the Milky Way",
-        properties={"mass_solar": 4.154e6, "zodiac_tradition": "26°–27° Sagittarius"},
+        properties={"mass_solar": 4.154e6, "zodiac_tradition": "26° Sagittarius"},
     ),
     _body(
         "galactic_anticenter",
@@ -232,7 +241,7 @@ _GALACTIC_FEATURES: tuple[CatalogueBody, ...] = (
         distance_ly=26_000.0,
         frequency_hz=14.1,
         description="Point opposite the galactic centre, towards Auriga/Gemini",
-        properties={"zodiac_tradition": "2° Gemini/Cancer cusp"},
+        properties={"zodiac_tradition": "26° Gemini"},
     ),
     _body(
         "galactic_north_pole",
@@ -243,7 +252,7 @@ _GALACTIC_FEATURES: tuple[CatalogueBody, ...] = (
         27.128,
         frequency_hz=20.3,
         description="North pole of the galactic coordinate system, in Coma Berenices",
-        properties={"zodiac_tradition": "27° Virgo"},
+        properties={"zodiac_tradition": "0° Libra"},
     ),
     _body(
         "galactic_south_pole",
@@ -254,7 +263,7 @@ _GALACTIC_FEATURES: tuple[CatalogueBody, ...] = (
         -27.128,
         frequency_hz=20.3,
         description="South pole of the galactic coordinate system, in Sculptor",
-        properties={"zodiac_tradition": "27° Pisces"},
+        properties={"zodiac_tradition": "0° Aries"},
     ),
 )
 
@@ -286,7 +295,7 @@ _LOCAL_GROUP: tuple[CatalogueBody, ...] = (
         magnitude=5.72,
         frequency_hz=0.08,
         description="Third-largest galaxy in the Local Group",
-        properties={"zodiac_tradition": "8° Taurus"},
+        properties={"zodiac_tradition": "3° Taurus"},
     ),
     _body(
         "large_magellanic_cloud",
@@ -296,7 +305,7 @@ _LOCAL_GROUP: tuple[CatalogueBody, ...] = (
         5.392,
         -69.756,
         distance_ly=163_000.0,
-        magnitude=0.9,
+        magnitude=0.4,
         frequency_hz=0.5,
         description="Satellite galaxy of the Milky Way, visible from the south",
     ),
@@ -308,7 +317,7 @@ _LOCAL_GROUP: tuple[CatalogueBody, ...] = (
         0.877,
         -72.800,
         distance_ly=200_000.0,
-        magnitude=2.7,
+        magnitude=2.2,
         frequency_hz=0.4,
         description="Dwarf satellite galaxy of the Milky Way",
     ),
@@ -317,8 +326,8 @@ _LOCAL_GROUP: tuple[CatalogueBody, ...] = (
         "Sagittarius Dwarf Elliptical Galaxy",
         CosmicBodyType.GALAXY,
         CosmicScale.LOCAL_GROUP,
-        18.917,
-        -30.545,
+        18.9219,
+        -30.5453,
         distance_ly=70_000.0,
         frequency_hz=1.0,
         description="Nearest satellite galaxy, currently merging with the Milky Way",
@@ -335,9 +344,9 @@ _STAR_CLUSTERS: tuple[CatalogueBody, ...] = (
         "Pleiades (Seven Sisters, M45)",
         CosmicBodyType.STAR_CLUSTER,
         CosmicScale.CLUSTER,
-        3.791,
-        24.105,
-        distance_ly=444.0,
+        3.7734,
+        24.114,
+        distance_ly=443.0,
         magnitude=1.6,
         frequency_hz=31.32,
         description="Famous open cluster in Taurus, significant across cultures",
@@ -348,22 +357,22 @@ _STAR_CLUSTERS: tuple[CatalogueBody, ...] = (
         "Hyades Cluster",
         CosmicBodyType.STAR_CLUSTER,
         CosmicScale.CLUSTER,
-        4.479,
-        15.867,
-        distance_ly=153.0,
+        4.4965,
+        16.948,
+        distance_ly=155.0,
         magnitude=0.5,
         frequency_hz=25.0,
         description="Nearest open cluster to the Sun, the V-shaped face of Taurus",
-        properties={"age_my": 625, "zodiac_tradition": "5°–10° Gemini"},
+        properties={"age_my": 625, "zodiac_tradition": "8° Gemini"},
     ),
     _body(
         "beehive",
         "Beehive Cluster (Praesepe, M44)",
         CosmicBodyType.STAR_CLUSTER,
         CosmicScale.CLUSTER,
-        8.667,
-        19.667,
-        distance_ly=577.0,
+        8.6703,
+        19.621,
+        distance_ly=607.0,
         magnitude=3.7,
         frequency_hz=10.0,
         description="Open cluster in Cancer, an ancient naked-eye object",
@@ -374,13 +383,13 @@ _STAR_CLUSTERS: tuple[CatalogueBody, ...] = (
         "Coma Star Cluster (Melotte 111)",
         CosmicBodyType.STAR_CLUSTER,
         CosmicScale.CLUSTER,
-        12.357,
-        26.000,
-        distance_ly=288.0,
+        12.4009,
+        25.652,
+        distance_ly=280.0,
         magnitude=1.8,
         frequency_hz=12.0,
         description="Nearby open cluster close to the galactic north pole",
-        properties={"age_my": 450, "zodiac_tradition": "20° Virgo"},
+        properties={"age_my": 450, "zodiac_tradition": "24° Virgo"},
     ),
     _body(
         "orion_nebula",
@@ -393,7 +402,7 @@ _STAR_CLUSTERS: tuple[CatalogueBody, ...] = (
         magnitude=4.0,
         frequency_hz=40.0,
         description="Stellar nursery, the brightest nebula visible to the naked eye",
-        properties={"zodiac_tradition": "23° Gemini"},
+        properties={"zodiac_tradition": "22° Gemini"},
     ),
 )
 
@@ -408,7 +417,7 @@ _PLEIADES_STARS: tuple[CatalogueBody, ...] = (
         CosmicScale.STELLAR,
         3.791,
         24.105,
-        distance_ly=440.0,
+        distance_ly=443.0,
         magnitude=2.87,
         frequency_hz=33.0,
         description="Brightest star of the Pleiades, a binary system",
@@ -421,7 +430,7 @@ _PLEIADES_STARS: tuple[CatalogueBody, ...] = (
         CosmicScale.STELLAR,
         3.819,
         24.053,
-        distance_ly=431.0,
+        distance_ly=443.0,
         magnitude=3.63,
         frequency_hz=32.0,
         description="Father of the Pleiades in mythology",
@@ -431,9 +440,9 @@ _PLEIADES_STARS: tuple[CatalogueBody, ...] = (
         "Electra (17 Tauri)",
         CosmicBodyType.STAR,
         CosmicScale.STELLAR,
-        3.745,
+        3.7479,
         24.113,
-        distance_ly=400.0,
+        distance_ly=443.0,
         magnitude=3.70,
         frequency_hz=31.0,
         description="Third-brightest Pleiad",
@@ -445,7 +454,7 @@ _PLEIADES_STARS: tuple[CatalogueBody, ...] = (
         CosmicScale.STELLAR,
         3.763,
         24.368,
-        distance_ly=360.0,
+        distance_ly=443.0,
         magnitude=3.87,
         frequency_hz=30.0,
         description="Fourth-brightest Pleiad, mother of Hermes",
@@ -457,7 +466,7 @@ _PLEIADES_STARS: tuple[CatalogueBody, ...] = (
         CosmicScale.STELLAR,
         3.772,
         23.948,
-        distance_ly=360.0,
+        distance_ly=443.0,
         magnitude=4.18,
         frequency_hz=29.0,
         description="The 'lost Pleiad', dimmest of the seven",
@@ -469,7 +478,7 @@ _PLEIADES_STARS: tuple[CatalogueBody, ...] = (
         CosmicScale.STELLAR,
         3.753,
         24.467,
-        distance_ly=440.0,
+        distance_ly=443.0,
         magnitude=4.30,
         frequency_hz=28.0,
         description="Triple-star system in the Pleiades",
@@ -479,10 +488,10 @@ _PLEIADES_STARS: tuple[CatalogueBody, ...] = (
         "Celaeno (16 Tauri)",
         CosmicBodyType.STAR,
         CosmicScale.STELLAR,
-        3.737,
+        3.7467,
         24.289,
-        distance_ly=430.0,
-        magnitude=5.45,
+        distance_ly=443.0,
+        magnitude=5.46,
         frequency_hz=27.0,
         description="Faintest of the named Pleiades",
     ),
@@ -497,36 +506,41 @@ _SUPERCLUSTERS: tuple[CatalogueBody, ...] = (
         "Virgo Cluster Centre",
         CosmicBodyType.GALACTIC_FEATURE,
         CosmicScale.SUPERCLUSTER,
-        12.448,
-        12.717,
+        12.5133,
+        12.3852,
         distance_ly=54_000_000.0,
         frequency_hz=0.01,
         description="Centre of the Virgo Cluster, heart of the Local Supercluster",
-        properties={"dominant_galaxy": "M87", "zodiac_tradition": "8° Libra"},
+        properties={"dominant_galaxy": "M87", "zodiac_tradition": "2° Libra"},
     ),
     _body(
         "great_attractor",
         "Great Attractor",
         CosmicBodyType.GALACTIC_FEATURE,
         CosmicScale.SUPERCLUSTER,
-        13.167,
-        -64.000,
+        16.2396,
+        -60.8686,
         distance_ly=250_000_000.0,
         frequency_hz=0.001,
-        description="Gravitational anomaly pulling the Local Group, in the Zone of Avoidance",
-        properties={"velocity_towards_kms": 600, "zodiac_tradition": "14° Sagittarius"},
+        description=(
+            "Norma Cluster (ACO 3627), the massive cluster at the core of the Great Attractor, "
+            "behind the Milky Way"
+        ),
+        properties={"velocity_towards_kms": 600, "zodiac_tradition": "13° Sagittarius"},
     ),
     _body(
         "shapley_supercluster",
         "Shapley Supercluster",
         CosmicBodyType.SUPERCLUSTER,
         CosmicScale.SUPERCLUSTER,
-        13.417,
-        -30.367,
+        13.4676,
+        -31.5265,
         distance_ly=650_000_000.0,
         frequency_hz=0.0001,
-        description="Largest concentration of galaxies in the nearby universe",
-        properties={"zodiac_tradition": "~5° Scorpio"},
+        description=(
+            "Largest concentration of galaxies in the nearby universe, at its core cluster ACO 3558"
+        ),
+        properties={"zodiac_tradition": "2° Scorpio"},
     ),
     _body(
         "laniakea_center",
@@ -554,21 +568,21 @@ _PULSAR_BODIES: tuple[CatalogueBody, ...] = (
         5.575,
         22.015,
         distance_ly=6_500.0,
-        frequency_hz=30.225,
+        frequency_hz=29.947,
         description="Young pulsar in the Crab Nebula, remnant of SN 1054",
-        properties={"period_ms": 33.085, "zodiac_tradition": "22° Gemini"},
+        properties={"period_ms": 33.392, "zodiac_tradition": "24° Gemini"},
     ),
     _body(
         "vela_pulsar",
         "Vela Pulsar (PSR B0833-45)",
         CosmicBodyType.PULSAR,
         CosmicScale.STELLAR,
-        8.593,
+        8.5891,
         -45.176,
         distance_ly=936.0,
         frequency_hz=11.195,
         description="Bright gamma-ray pulsar in the Vela supernova remnant",
-        properties={"period_ms": 89.328, "zodiac_tradition": "4° Virgo"},
+        properties={"period_ms": 89.328, "zodiac_tradition": "3° Virgo"},
     ),
 )
 
@@ -584,7 +598,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         4.598,
         16.509,
         distance_ly=65.0,
-        magnitude=0.85,
+        magnitude=0.86,
         frequency_hz=40.0,
         description="Eye of the Bull, Royal Watcher of the East",
         properties={"royal_star": True, "watcher": "East", "nature": ["Mars"]},
@@ -597,7 +611,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         10.139,
         11.967,
         distance_ly=79.0,
-        magnitude=1.35,
+        magnitude=1.40,
         frequency_hz=10.0,
         description="Heart of the Lion, Royal Watcher of the North",
         properties={"royal_star": True, "watcher": "North", "nature": ["Mars", "Jupiter"]},
@@ -610,7 +624,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         16.490,
         -26.432,
         distance_ly=550.0,
-        magnitude=1.09,
+        magnitude=0.91,
         frequency_hz=4.0,
         description="Heart of the Scorpion, Royal Watcher of the West",
         properties={"royal_star": True, "watcher": "West", "nature": ["Mars", "Jupiter"]},
@@ -701,7 +715,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         5.242,
         -8.202,
         distance_ly=860.0,
-        magnitude=0.12,
+        magnitude=0.13,
         frequency_hz=35.0,
         description="Foot of Orion, a blue supergiant",
         properties={"nature": ["Jupiter", "Mars"]},
@@ -714,7 +728,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         7.655,
         5.225,
         distance_ly=11.0,
-        magnitude=0.34,
+        magnitude=0.37,
         frequency_hz=22.0,
         description="'Before the Dog', rising ahead of Sirius",
         properties={"nature": ["Mercury", "Mars"]},
@@ -740,7 +754,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         19.846,
         8.868,
         distance_ly=17.0,
-        magnitude=0.77,
+        magnitude=0.76,
         frequency_hz=14.0,
         description="The Flying Eagle, a Summer Triangle star",
         properties={"nature": ["Mars", "Jupiter"]},
@@ -766,7 +780,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         2.530,
         89.264,
         distance_ly=433.0,
-        magnitude=1.98,
+        magnitude=2.02,
         frequency_hz=7.83,
         description="The North Star, the celestial anchor",
         properties={"nature": ["Saturn", "Venus"]},
@@ -779,7 +793,7 @@ _FIXED_STARS: tuple[CatalogueBody, ...] = (
         13.420,
         -11.161,
         distance_ly=250.0,
-        magnitude=1.04,
+        magnitude=0.97,
         frequency_hz=10.5,
         description="The Ear of Wheat, a fortunate star",
         properties={"nature": ["Venus", "Mars"]},
@@ -816,21 +830,21 @@ ALL_BODIES: dict[str, CatalogueBody] = {body.key: body for group in _ALL_GROUPS 
 
 PULSAR_TIMINGS: dict[str, PulsarTiming] = {
     "crab_pulsar": PulsarTiming(
-        "crab_pulsar", "Crab Pulsar (PSR B0531+21)", 33.085, 30.225, 4.21e-13, 1_000.0
+        "crab_pulsar", "Crab Pulsar (PSR B0531+21)", 33.392, 29.947, 4.21e-13, 1_260.0
     ),
     "vela_pulsar": PulsarTiming(
         "vela_pulsar", "Vela Pulsar (PSR B0833-45)", 89.328, 11.195, 1.25e-13, 11_000.0
     ),
     "first_pulsar": PulsarTiming(
-        "first_pulsar", "PSR B1919+21 (first discovered)", 1337.0, 0.748, 1.35e-15, 16_000_000.0
+        "first_pulsar", "PSR B1919+21 (first discovered)", 1337.302, 0.748, 1.35e-15, 16_000_000.0
     ),
     "millisecond_pulsar": PulsarTiming(
         "millisecond_pulsar",
         "PSR J1748-2446ad (fastest known)",
         1.396,
         716.356,
-        1e-20,
-        25_000_000.0,
+        None,
+        None,
     ),
     "double_pulsar": PulsarTiming(
         "double_pulsar", "PSR J0737-3039A (double pulsar)", 22.699, 44.054, 1.76e-18, 210_000_000.0
@@ -867,6 +881,7 @@ class CosmicCatalogue:
     """
 
     def __init__(self) -> None:
+        """Copy the shared bodies and pulsar timings so the instance cannot mutate them."""
         self._bodies: dict[str, CatalogueBody] = dict(ALL_BODIES)
         self._pulsars: dict[str, PulsarTiming] = dict(PULSAR_TIMINGS)
 

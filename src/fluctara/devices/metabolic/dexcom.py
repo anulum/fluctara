@@ -12,12 +12,13 @@ from __future__ import annotations
 from typing import Any
 
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 
 
 class DexcomClient(OAuthClient):
-    AUTH_URL = "https://api.dexcom.com/v2/oauth2/login"
-    TOKEN_URL = "https://api.dexcom.com/v2/oauth2/token"
-    API_BASE = "https://api.dexcom.com/v3"
+    AUTH_URL = PROVIDER_ENDPOINTS["dexcom"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["dexcom"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["dexcom"].api_base
     ENV_PREFIX = "DEXCOM"
 
     async def get_egvs(self, start: str, end: str) -> dict[str, Any]:

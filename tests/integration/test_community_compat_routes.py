@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.communitycompat as cm_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -138,10 +139,20 @@ def _create_challenge(caller: TestClient, *, title: str = "30-day Focus") -> dic
 
 
 class TestStatus:
-    def test_status(self, client: TestClient) -> None:
-        body = client.get("/api/v3/community/status").json()
-        assert body["phase"] == 22
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Platform-wide community counts are operator state."""
+        assert client.get("/api/v3/community/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "community-operator")
+        body = _as("community-operator").get("/api/v3/community/status").json()
         assert body["status"] == "active"
+        assert set(body["stats"]) == {
+            "profiles",
+            "shared_protocols",
+            "active_sessions",
+            "active_challenges",
+        }
 
 
 # -----------------------------------------------------------------------------
@@ -632,10 +643,14 @@ class TestSessions:
 
 
 class TestChallenges:
-    def test_create(self, client: TestClient) -> None:
+    def test_create_names_the_creator_without_an_account_id(self, client: TestClient) -> None:
+        """A challenge carries its creator's display name, never the account id."""
         body = _create_challenge(client)
-        assert body["challenge"]["challenge_id"].startswith("chal_")
-        assert body["challenge"]["creator_id"] == "alice"
+        challenge = body["challenge"]
+        assert challenge["challenge_id"].startswith("chal_")
+        assert "creator_id" not in challenge
+        assert challenge["creator_name"]
+        assert challenge["progress_source"] == "self_reported"
 
     def test_create_invalid_type_400(self, client: TestClient) -> None:
         r = client.post(
@@ -716,11 +731,43 @@ class TestChallenges:
         )
         assert r.status_code == 400
 
-    def test_user_challenges(self, client: TestClient) -> None:
+    def test_user_challenges_answer_for_the_caller_only(self, client: TestClient) -> None:
+        """Naming another account in the path tells nobody what that account joined."""
         c = _create_challenge(client)
-        _as("bob").post(
-            f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
+        challenge_id = c["challenge"]["challenge_id"]
+        bob = _as("bob")
+        bob.post(f"/api/v3/community/challenges/{challenge_id}/join")
+        asked_about_bob = client.get("/api/v3/community/challenges/user/bob").json()
+        assert asked_about_bob["user_id"] == "alice"
+        assert asked_about_bob["count"] == 0
+        assert bob.get("/api/v3/community/challenges/user/alice").json()["count"] == 1
+
+    def test_leaderboard_carries_names_not_account_ids(self, client: TestClient) -> None:
+        """Participants appear under their display names, highest progress first."""
+        challenge_id = _create_challenge(client)["challenge"]["challenge_id"]
+        client.post("/api/v3/community/profile", json={"display_name": "Calm River"})
+        client.post(f"/api/v3/community/challenges/{challenge_id}/join")
+        client.post(
+            f"/api/v3/community/challenges/{challenge_id}/progress",
+            json={"progress": 5},
         )
-        # Challenge participation is public; bob is the joiner.
-        body = client.get("/api/v3/community/challenges/user/bob").json()
-        assert body["count"] == 1
+        bob = _as("bob")
+        bob.post(f"/api/v3/community/challenges/{challenge_id}/join")
+        view = client.get(f"/api/v3/community/challenges/{challenge_id}").json()
+        assert view["leaderboard"] == [
+            {"display_name": "Calm River", "progress": 5, "is_you": True},
+            {"display_name": "Member", "progress": 0, "is_you": False},
+        ]
+        assert "alice" not in str(view)
+        assert "bob" not in str(view)
+        assert view["your_progress"] == 5
+
+    def test_progress_is_bounded(self, client: TestClient) -> None:
+        """A self-reported progress beyond the bound is refused."""
+        challenge_id = _create_challenge(client)["challenge"]["challenge_id"]
+        client.post(f"/api/v3/community/challenges/{challenge_id}/join")
+        refused = client.post(
+            f"/api/v3/community/challenges/{challenge_id}/progress",
+            json={"progress": 1_000_001},
+        )
+        assert refused.status_code == 400

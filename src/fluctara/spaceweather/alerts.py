@@ -4,134 +4,114 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Alerts
-"""Space weather alerts and HRV correlation analysis."""
+# Fluctara — Space-weather alerts
+"""Factual space-weather conditions and the Kp–RMSSD correlation of supplied readings.
+
+An alert states a condition — a NOAA geomagnetic storm level, or solar wind faster than
+600 km/s — and nothing about sessions: no effect of either on entrainment or physiology is
+established. Earlier versions advised postponing sessions because of "electromagnetic
+interference", reducing intensity, or called quiet conditions optimal for entrainment.
+"""
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from fluctara.spaceweather.hrv_correlation import pearson_with_p
+from fluctara.spaceweather.observation import KpIndex
+
+HIGH_SPEED_SOLAR_WIND_KM_S = 600.0
+"""Solar-wind speed above which an alert is raised."""
+
+_STORM_SEVERITY = {"G1": "watch", "G2": "warning", "G3": "warning", "G4": "alert", "G5": "alert"}
+# Severity grows with the storm level. This is the module's own convention; NOAA's watch,
+# warning and alert are product types, not levels.
+
 
 class AlertSeverity(StrEnum):
+    """How strong the reported condition is."""
+
     INFO = "info"
     WATCH = "watch"
     WARNING = "warning"
     ALERT = "alert"
 
 
-@dataclass
+@dataclass(frozen=True)
 class SpaceWeatherAlert:
+    """One reported condition."""
+
     severity: AlertSeverity
     event_type: str
     message: str
     kp_index: float
-    recommendation: str
-    timestamp: str = ""
+    timestamp: str
 
 
-@dataclass
+@dataclass(frozen=True)
 class HRVCorrelation:
+    """Pearson's r between supplied Kp and RMSSD values, with its two-sided p-value."""
+
     kp_index: float
     hrv_rmssd: float
-    correlation_coefficient: float
-    sensitivity_score: float
-    timestamp: str = ""
+    correlation_coefficient: float | None
+    p_value: float | None
+    sample_count: int
+    timestamp: str
 
 
 def evaluate_alerts(kp_index: float, solar_wind_speed: float = 400.0) -> list[SpaceWeatherAlert]:
-    alerts = []
+    """Report the storm level of ``kp_index`` and high-speed solar wind, or quiet conditions."""
     now = datetime.now(UTC).isoformat()
-
-    if kp_index >= 7:
+    alerts: list[SpaceWeatherAlert] = []
+    level = KpIndex(kp_index, 0.0).storm_level
+    if level is not None:
         alerts.append(
             SpaceWeatherAlert(
-                AlertSeverity.ALERT,
+                AlertSeverity(_STORM_SEVERITY[level]),
                 "geomagnetic_storm",
-                f"Major geomagnetic storm (Kp={kp_index})",
+                f"NOAA geomagnetic storm level {level} (Kp {kp_index:g})",
                 kp_index,
-                "Postpone entrainment sessions. High electromagnetic interference.",
                 now,
             )
         )
-    elif kp_index >= 5:
-        alerts.append(
-            SpaceWeatherAlert(
-                AlertSeverity.WARNING,
-                "geomagnetic_storm",
-                f"Moderate geomagnetic storm (Kp={kp_index})",
-                kp_index,
-                "Reduce session intensity. Monitor HRV closely.",
-                now,
-            )
-        )
-    elif kp_index >= 4:
+    if solar_wind_speed > HIGH_SPEED_SOLAR_WIND_KM_S:
         alerts.append(
             SpaceWeatherAlert(
                 AlertSeverity.WATCH,
-                "elevated_activity",
-                f"Elevated geomagnetic activity (Kp={kp_index})",
+                "high_speed_solar_wind",
+                f"Solar wind at {solar_wind_speed:.0f} km/s",
                 kp_index,
-                "Sessions safe but may see reduced entrainment scores.",
                 now,
             )
         )
-
-    if solar_wind_speed > 600:
-        alerts.append(
-            SpaceWeatherAlert(
-                AlertSeverity.WARNING,
-                "solar_wind",
-                f"High solar wind speed ({solar_wind_speed:.0f} km/s)",
-                kp_index,
-                "Expect HRV variability. Consider calming protocols.",
-                now,
-            )
-        )
-
     if not alerts:
         alerts.append(
             SpaceWeatherAlert(
                 AlertSeverity.INFO,
-                "quiet",
-                "Geomagnetic conditions quiet",
+                "no_storm",
+                f"No geomagnetic storm (Kp {kp_index:g})",
                 kp_index,
-                "Optimal conditions for entrainment sessions.",
                 now,
             )
         )
-
     return alerts
 
 
-def correlate_hrv_kp(
-    hrv_readings: list[tuple[float, float]],
-) -> HRVCorrelation | None:
-    """Correlate HRV RMSSD with Kp index. Input: list of (kp, rmssd) pairs."""
+def correlate_hrv_kp(hrv_readings: list[tuple[float, float]]) -> HRVCorrelation | None:
+    """Correlate supplied ``(kp, rmssd)`` pairs, or return ``None`` below three pairs."""
     if len(hrv_readings) < 3:
         return None
-
-    kps = [r[0] for r in hrv_readings]
-    hrvs = [r[1] for r in hrv_readings]
-
-    n = len(kps)
-    mean_kp = sum(kps) / n
-    mean_hrv = sum(hrvs) / n
-
-    cov = sum((k - mean_kp) * (h - mean_hrv) for k, h in zip(kps, hrvs, strict=True)) / n
-    std_kp = math.sqrt(sum((k - mean_kp) ** 2 for k in kps) / n)
-    std_hrv = math.sqrt(sum((h - mean_hrv) ** 2 for h in hrvs) / n)
-
-    r = 0.0 if std_kp == 0 or std_hrv == 0 else cov / (std_kp * std_hrv)
-
-    sensitivity = min(1.0, abs(r) * 2)
-
+    kps = [kp for kp, _ in hrv_readings]
+    rmssds = [rmssd for _, rmssd in hrv_readings]
+    r, p = pearson_with_p(kps, rmssds)
     return HRVCorrelation(
-        kp_index=round(mean_kp, 2),
-        hrv_rmssd=round(mean_hrv, 2),
-        correlation_coefficient=round(r, 3),
-        sensitivity_score=round(sensitivity, 2),
+        kp_index=round(sum(kps) / len(kps), 2),
+        hrv_rmssd=round(sum(rmssds) / len(rmssds), 2),
+        correlation_coefficient=None if r is None else round(r, 3),
+        p_value=None if p is None else round(p, 6),
+        sample_count=len(hrv_readings),
         timestamp=datetime.now(UTC).isoformat(),
     )

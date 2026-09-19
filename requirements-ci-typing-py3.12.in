@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Additional native typing dependencies for the complete source/test tree
+# Constrain overlapping runtime packages to the base CI lock.
+-c requirements-ci-py3.12.txt
+playwright==1.61.0
+stripe==15.6.1
+types-jsonschema==4.26.0.20260518

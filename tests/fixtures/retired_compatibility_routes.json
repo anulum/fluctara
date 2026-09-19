@@ -1,0 +1,324 @@
+{
+  "archive_commit": "e12b270165b16e4f653d99f3c42d0a50d65ea392",
+  "retired_on": "2026-09-05",
+  "families": [
+    {
+      "module": "fluctara.api.v1.hubcompat",
+      "router": "router_v4",
+      "routes": [
+        {
+          "path": "/api/v4/documentation",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v4/sandbox",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v4/sandbox/{session_id}/{resource}",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v4/templates",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v4/templates/{template_id}",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v4/webhook-events",
+          "methods": [
+            "GET"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "fluctara.api.v1.hubcompat",
+      "router": "router_v3_hub",
+      "routes": [
+        {
+          "path": "/api/v3/hub/status",
+          "methods": [
+            "GET"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "fluctara.api.v1.developercompat",
+      "router": "router",
+      "routes": [
+        {
+          "path": "/api/v3/developer/catalogue",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/developer/keys",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/developer/keys",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/developer/keys/revoke",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/developer/keys/{key_id}/usage",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/developer/tiers",
+          "methods": [
+            "GET"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "fluctara.api.v1.partnerscompat",
+      "router": "router",
+      "routes": [
+        {
+          "path": "/api/v4/partners",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v4/partners/{partner_id}",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v4/partners/{partner_id}/tier",
+          "methods": [
+            "PATCH"
+          ]
+        },
+        {
+          "path": "/api/v4/partners/{partner_id}/regenerate-key",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v4/partners/{partner_id}/webhooks",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v4/partners/{partner_id}/webhooks/history",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v4/partners/{partner_id}/usage",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v4/partners/{partner_id}/rate-limit",
+          "methods": [
+            "GET"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "fluctara.api.v1.authv3compat",
+      "router": "router",
+      "routes": [
+        {
+          "path": "/api/v3/auth/register",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/login",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/logout",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/refresh",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/me",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/me",
+          "methods": [
+            "PUT"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/me/password",
+          "methods": [
+            "PUT"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/tier-map",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/tier-info",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/upgrade",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/auth/session-usage",
+          "methods": [
+            "GET"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "fluctara.api.v1.sdkcorecompat",
+      "router": "router",
+      "routes": [
+        {
+          "path": "/api/v3/sdk-core/status",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/partner/register",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/partner/{partner_id}/approve",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/partner/{partner_id}/upgrade",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/partner/{partner_id}/branding",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/apikey/create",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/apikey/validate",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/apikey/{key_id}/revoke",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/partner/{partner_id}/keys",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/usage/record",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/usage/{partner_id}/stats",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/billing/{partner_id}/invoice",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/widgets",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/embed-code",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v3/sdk-core/react-usage",
+          "methods": [
+            "GET"
+          ]
+        }
+      ]
+    }
+  ]
+}

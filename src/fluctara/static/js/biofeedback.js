@@ -5,11 +5,19 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Biofeedback Page
+//
+// Every value on this page comes from the caller's own buffered R-R intervals through
+// /api/v1/biometrics/hrv/analyze. The page used to poll a biometrics route that does not
+// exist, so it answered "Offline" twice a second and no card ever filled. Feed intervals
+// with POST /api/v1/biometrics/hrv/add; until enough have arrived the route says so and
+// this page reports how many it holds.
 
 (function () {
     const status = document.getElementById('biofeedback-status');
     const cards = document.querySelectorAll('[data-metric]');
     if (cards.length === 0) return;
+
+    const PLACEHOLDER = '--';
 
     function updateMetric(name, value) {
         cards.forEach((el) => {
@@ -19,19 +27,33 @@
         });
     }
 
-    async function pollSnapshot() {
+    function clearMetrics() {
+        updateMetric('hrv_rmssd', PLACEHOLDER);
+        updateMetric('coherence_score', PLACEHOLDER);
+        updateMetric('stress_index', PLACEHOLDER);
+        updateMetric('autonomic_state', PLACEHOLDER);
+    }
+
+    async function pollHrv() {
         try {
-            const snap = await api.get('/api/v1/biometrics/snapshot');
-            updateMetric('hrv_rmssd', snap.hrv_rmssd ?? '--');
-            updateMetric('coherence', snap.coherence ?? '--');
-            updateMetric('stress_level', snap.stress_level ?? '--');
-            updateMetric('dominant_band', snap.dominant_band ?? '--');
-            status.textContent = 'Live';
+            const hrv = await api.get('/api/v1/biometrics/hrv/analyze');
+            if (hrv.status === 'insufficient_data') {
+                clearMetrics();
+                status.textContent =
+                    'Waiting for R-R intervals — ' + hrv.buffer_len + ' buffered so far';
+                return;
+            }
+            updateMetric('hrv_rmssd', hrv.rmssd_ms);
+            updateMetric('coherence_score', hrv.coherence_score);
+            updateMetric('stress_index', hrv.stress_index);
+            updateMetric('autonomic_state', hrv.state);
+            status.textContent = 'From your buffered R-R intervals';
         } catch (err) {
-            status.textContent = 'Offline';
+            clearMetrics();
+            status.textContent = 'Could not read your HRV buffer';
         }
     }
 
-    pollSnapshot();
-    setInterval(pollSnapshot, 2000);
+    pollHrv();
+    setInterval(pollHrv, 2000);
 })();

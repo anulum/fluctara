@@ -29,10 +29,8 @@ def _seed(service: WearablesCompatibilityService, subject: str) -> None:
     }
     state._huawei[subject] = SimpleNamespace(access_token="huawei-secret")
     state._emotibit[subject] = SimpleNamespace(device_secret="emotibit-secret")
-    state._dexcom[subject] = SimpleNamespace(password="dexcom-secret")
     terra = service.terra_connect_simulated(subject, "OURA")["user"]
     state._terra_webhooks[terra["user_id"]] = [{"heart_rate": 70}]
-    service.terra_generate_widget(subject, ["OURA"], None, None)
 
 
 def _getter(service: WearablesCompatibilityService) -> Callable[[], WearablesCompatibilityService]:
@@ -40,6 +38,7 @@ def _getter(service: WearablesCompatibilityService) -> Callable[[], WearablesCom
 
 
 def test_export_contains_only_controlled_metadata_and_counts() -> None:
+    """Access export holds controlled metadata and counts, never provider values."""
     service = WearablesCompatibilityService()
     _seed(service, "owner")
 
@@ -49,11 +48,10 @@ def test_export_contains_only_controlled_metadata_and_counts() -> None:
         "job-a",
     )
     assert result.status == ComponentStatus.COMPLETED
-    assert result.record_count == 11
+    assert result.record_count == 9
     artifact = cast(dict[str, Any], result.artifact)
     assert artifact["providers"] == [
         "APPLE",
-        "DEXCOM",
         "EMOTIBIT",
         "GARMIN",
         "HUAWEI",
@@ -66,6 +64,7 @@ def test_export_contains_only_controlled_metadata_and_counts() -> None:
 
 
 def test_erasure_revokes_only_the_authenticated_subject_and_is_idempotent() -> None:
+    """Erasure removes only the subject's records and repeats safely."""
     service = WearablesCompatibilityService()
     _seed(service, "owner")
     _seed(service, "other")
@@ -76,7 +75,7 @@ def test_erasure_revokes_only_the_authenticated_subject_and_is_idempotent() -> N
     assert first.action_code == "device.local_purge_provider_reconciliation_required"
     assert first.next_review_at == "provider_contract_or_token_expiry"
     assert service.rights_process("access", "owner", "probe")["record_count"] == 0
-    assert service.rights_process("access", "other", "probe")["record_count"] == 11
+    assert service.rights_process("access", "other", "probe")["record_count"] == 9
 
     replay = adapter.process(RightsOperation.ERASURE, "owner", "job-a")
     assert replay.status == ComponentStatus.NOT_APPLICABLE
@@ -84,6 +83,7 @@ def test_erasure_revokes_only_the_authenticated_subject_and_is_idempotent() -> N
 
 
 def test_withdrawal_restriction_and_objection_stop_future_device_collection() -> None:
+    """Withdrawal, restriction and objection stop further device collection."""
     for operation in (
         RightsOperation.WITHDRAWAL,
         RightsOperation.RESTRICTION,
@@ -94,3 +94,16 @@ def test_withdrawal_restriction_and_objection_stop_future_device_collection() ->
         result = DeviceRightsAdapter(_getter(service)).process(operation, "owner", "job-a")
         assert result.status == ComponentStatus.DELAYED
         assert service.rights_process("access", "owner", "probe")["record_count"] == 0
+
+
+def test_unsupported_rights_operations_leave_device_state_untouched() -> None:
+    """Rectification and other operations are not applicable and remove nothing."""
+    service = WearablesCompatibilityService()
+    _seed(service, "owner")
+    result = service.rights_process("rectification", "owner", "job-a")
+    assert result == {
+        "status": "not_applicable",
+        "action_code": "device.operation_not_supported",
+        "record_count": 9,
+    }
+    assert service.rights_process("access", "owner", "probe")["record_count"] == 9

@@ -7,8 +7,10 @@
 # Fluctara — VIBRANA Entrainment Bridge Compatibility
 """Standalone-compatible /api/v2/vibrana-entrainment routes.
 
-Backed by FLUCTARA's existing SacredGeometryVisualizer. The bridge keeps thin
-in-memory state for sync mode, harmonic divisor, and last visual params.
+Backed by the caller's own SacredGeometryVisualizer
+(:func:`fluctara.sacredgeometry.accounts.visualizer_for`), the one its ``/api/v1/vibrana``
+routes and ``/ws/vibrana`` socket use. The bridge keeps thin in-memory state per account
+for sync mode, harmonic divisor, and last visual params.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
+from fluctara.sacredgeometry.accounts import visualizer_for
 
 router = APIRouter(prefix="/api/v2/vibrana-entrainment", tags=["vibrana-entrainment"])
 
@@ -50,16 +52,6 @@ _states: dict[str, dict[str, Any]] = {}
 def _state_for(user_id: str) -> dict[str, Any]:
     with _LOCK:
         return _states.setdefault(user_id, _new_state())
-
-
-_engine: SacredGeometryVisualizer | None = None
-
-
-def _get_engine() -> SacredGeometryVisualizer:
-    global _engine
-    if _engine is None:
-        _engine = SacredGeometryVisualizer()
-    return _engine
 
 
 class AudioStateUpdate(BaseModel):
@@ -127,7 +119,7 @@ def _calculate_visual_params(
 
 @router.get("/status")
 def vibrana_entrainment_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    engine = _get_engine()
+    engine = visualizer_for(user_id)
     state = _state_for(user_id)
     with _LOCK:
         return {

@@ -10,9 +10,11 @@
 Polar is the active checkout provider, but the durable billing webhook route was
 Stripe-only (`POLAR_WEBHOOK_SECRET` was read yet never used). This module adds
 Polar support: it verifies the standard-webhooks signature and maps Polar
-lifecycle events — subscription activation, cancellation, past-due, and paid
-orders — onto the existing billing notification flow, reusing the same templates
-and per-event idempotency keys.
+lifecycle events — subscription activation, scheduled cancellation, withdrawal of
+a cancellation, the actual end of paid access, past-due, and paid orders — onto the
+durable billing notification flow. Notice idempotency follows lifecycle transitions,
+so a redelivered or out-of-order event repeats no notice while a new transition of
+the same subscription is still announced.
 
 Entitlement for Polar is reconciled by pulling the live subscription from Polar
 (`SubscriptionBilling.get_subscription`); this handler only drives the durable mail
@@ -26,19 +28,69 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.billing.subscriptions import Subscription
 from fluctara.platform.models import User
+from fluctara.platform.polar_signatures import PolarSignatureError, verify_polar_signature
 
 PROVIDER = "polar"
 SUBSCRIPTION_ACTIVE_EVENTS = frozenset({"subscription.active", "subscription.created"})
 SUBSCRIPTION_CANCELLED_EVENTS = frozenset({"subscription.canceled", "subscription.revoked"})
+SUBSCRIPTION_RESUMED_EVENTS = frozenset({"subscription.uncanceled"})
 SUBSCRIPTION_PAST_DUE_EVENTS = frozenset({"subscription.past_due"})
 ORDER_PAID_EVENTS = frozenset({"order.paid"})
 
 
 class PolarWebhookError(RuntimeError):
     """Raised when a Polar webhook signature cannot be verified."""
+
+
+class PolarNotificationFlow(Protocol):
+    """Durable notice boundary the processor drives; ``BillingNotificationFlow`` satisfies it."""
+
+    def queue_subscription_active(
+        self, *, user: User, subscription: Subscription, session_id: str
+    ) -> dict[str, Any]:
+        """Queue the notice for an activated subscription."""
+
+    def queue_subscription_cancelled(
+        self, *, user: User, subscription: Subscription, cancellation_id: str = ""
+    ) -> dict[str, Any] | None:
+        """Queue the notice for a cancellation that keeps access until the period end."""
+
+    def queue_subscription_ended(
+        self, *, user: User, subscription: Subscription, ended_at: str
+    ) -> dict[str, Any]:
+        """Queue the notice for a subscription whose paid access has ended."""
+
+    def queue_subscription_resumed(
+        self, *, user: User, subscription: Subscription, resumed_at: str
+    ) -> dict[str, Any] | None:
+        """Queue the notice for a withdrawn cancellation."""
+
+    def queue_payment_failed(
+        self,
+        *,
+        user: User,
+        provider: str,
+        invoice_id: str,
+        subscription_id: str,
+        amount_due_cents: int,
+        currency: str,
+        occurrence: str = "",
+    ) -> dict[str, Any]:
+        """Queue the notice for a past-due subscription."""
+
+    def queue_invoice_available(
+        self,
+        *,
+        user: User,
+        provider: str,
+        invoice_id: str,
+        subscription_id: str,
+        amount_paid_cents: int,
+        currency: str,
+    ) -> dict[str, Any]:
+        """Queue the notice for a paid order."""
 
 
 class UserLookup(Protocol):
@@ -76,11 +128,9 @@ def verify_polar_event(payload: bytes, headers: Mapping[str, str], secret: str) 
     lags Polar's API. The handler reads fields defensively, so the plain parsed
     dict is sufficient and resilient.
     """
-    from standardwebhooks import Webhook, WebhookVerificationError
-
     try:
-        verified = Webhook(secret).verify(payload, dict(headers))
-    except WebhookVerificationError as exc:
+        verified = verify_polar_signature(payload, headers, secret)
+    except PolarSignatureError as exc:
         raise PolarWebhookError("invalid polar webhook signature") from exc
     return verified if isinstance(verified, dict) else {}
 
@@ -116,7 +166,7 @@ def _resolve_user_id(data: Any) -> str | None:
     return str(candidate) if candidate else None
 
 
-def _subscription_from(data: Any, user_id: str) -> Subscription:
+def _subscription_from(data: Any, user_id: str, *, access_until: str = "") -> Subscription:
     meta = _metadata(data)
     return Subscription(
         subscription_id=str(_attr(data, "id", "")),
@@ -125,15 +175,28 @@ def _subscription_from(data: Any, user_id: str) -> Subscription:
         status=str(_attr(data, "status", "active")),
         interval=str(meta.get("interval", "monthly")),
         current_period_start=_iso(_attr(data, "current_period_start", "")),
-        current_period_end=_iso(_attr(data, "current_period_end", "")),
+        current_period_end=access_until or _iso(_attr(data, "current_period_end", "")),
         created_at=_iso(_attr(data, "created_at", "")),
     )
+
+
+def _has_ended(event_type: str, data: Any) -> bool:
+    """Whether paid access has ended, rather than being scheduled to end.
+
+    Polar sends ``subscription.canceled`` both when a customer schedules cancellation
+    (status still ``active``, ``cancel_at_period_end`` true, ``ends_at`` in the future)
+    and when a subscription is revoked (status ``canceled`` with ``ended_at``);
+    ``subscription.revoked`` always means access ended.
+    """
+    if event_type == "subscription.revoked":
+        return True
+    return _attr(data, "status", "") == "canceled" or bool(_attr(data, "ended_at", None))
 
 
 class PolarWebhookProcessor:
     """Map verified Polar events onto the durable billing notification flow."""
 
-    def __init__(self, notification_flow: BillingNotificationFlow, users: UserLookup) -> None:
+    def __init__(self, notification_flow: PolarNotificationFlow, users: UserLookup) -> None:
         self._flow = notification_flow
         self._users = users
 
@@ -159,12 +222,36 @@ class PolarWebhookProcessor:
                 session_id=str(_metadata(data).get("fluctara_session_id", "")),
             )
             return outcome("subscription_active_notified")
+        if event_type in SUBSCRIPTION_CANCELLED_EVENTS and _has_ended(event_type, data):
+            ended_at = _iso(
+                _attr(data, "ended_at", None)
+                or _attr(data, "ends_at", None)
+                or _attr(data, "canceled_at", None)
+            )
+            self._flow.queue_subscription_ended(
+                user=user, subscription=_subscription_from(data, user_id), ended_at=ended_at
+            )
+            return outcome("subscription_ended_notified")
         if event_type in SUBSCRIPTION_CANCELLED_EVENTS:
-            self._flow.queue_subscription_cancelled(
+            queued = self._flow.queue_subscription_cancelled(
+                user=user,
+                subscription=_subscription_from(
+                    data, user_id, access_until=_iso(_attr(data, "ends_at", None))
+                ),
+                cancellation_id=_iso(_attr(data, "canceled_at", None)),
+            )
+            return outcome(
+                "subscription_cancelled_notified" if queued is not None else "ignored_after_end"
+            )
+        if event_type in SUBSCRIPTION_RESUMED_EVENTS:
+            queued = self._flow.queue_subscription_resumed(
                 user=user,
                 subscription=_subscription_from(data, user_id),
+                resumed_at=_iso(_attr(data, "modified_at", None)),
             )
-            return outcome("subscription_cancelled_notified")
+            return outcome(
+                "subscription_resumed_notified" if queued is not None else "ignored_after_end"
+            )
         if event_type in SUBSCRIPTION_PAST_DUE_EVENTS:
             self._flow.queue_payment_failed(
                 user=user,
@@ -173,6 +260,7 @@ class PolarWebhookProcessor:
                 subscription_id=entity_id,
                 amount_due_cents=int(_attr(data, "amount", 0) or 0),
                 currency=str(_attr(data, "currency", "usd") or "usd"),
+                occurrence=_iso(_attr(data, "past_due_at", None)),
             )
             return outcome("payment_failed_notified")
         if event_type in ORDER_PAID_EVENTS:

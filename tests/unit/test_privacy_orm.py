@@ -11,6 +11,13 @@ wired behind ``/api/v1/privacy``. The in-memory ``PrivacySuite`` is covered by
 real in-memory database with foreign keys enforced, so consent-state ordering,
 per-subject scoping, erasure counts and the access-export profile section are
 verified against durable rows rather than a dict.
+
+It also pins the subject-anchoring invariant: a consent row carries a foreign key
+to ``users``, so the store anchors the auth-store subject in the ORM database
+before writing. Without that anchor the row's integrity would depend on the
+connection carrying ``PRAGMA foreign_keys=ON`` — enforced it raises, unenforced it
+silently orphans consent evidence from its subject, which is the defect class
+behind the pre-existing production orphan.
 """
 
 from __future__ import annotations
@@ -19,10 +26,11 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base, Profile, User
+from fluctara.platform import user_store_provider
 from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.suite import AnonymizationLevel
 from tests.unit._optional import must
@@ -42,6 +50,36 @@ def db() -> Iterator[Session]:
     session = sessionmaker(bind=engine, expire_on_commit=False)()
     yield session
     session.close()
+
+
+@pytest.fixture
+def db_without_fk(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
+    """A session whose connection does not enforce foreign keys.
+
+    Alembic opens the ORM database this way, so the store must not rely on the
+    PRAGMA to keep consent evidence attached to a subject.
+    """
+    monkeypatch.setenv("FLUCTARA_DB_PATH", ":memory:")
+    user_store_provider.reset_user_store()
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    yield session
+    session.close()
+    user_store_provider.reset_user_store()
+
+
+def _orphan_count(db: Session) -> int:
+    return int(
+        must(
+            db.execute(
+                text(
+                    "SELECT count(*) FROM consent_records c "
+                    "LEFT JOIN users u ON u.id = c.user_id WHERE u.id IS NULL"
+                )
+            ).scalar()
+        )
+    )
 
 
 def _make_user(db: Session, user_id: str, email: str) -> User:
@@ -277,3 +315,51 @@ def test_audit_log_unfiltered_spans_all_subjects(db: Session) -> None:
     eng.record_consent("bob", "marketing", True)
     subjects = {entry.user_id for entry in eng.get_audit_log()}
     assert {"alice", "bob"} <= subjects
+
+
+# ── subject anchoring: consent evidence never detaches from its subject ──
+
+
+def test_consent_for_an_unmirrored_subject_anchors_the_user(db: Session) -> None:
+    """An auth-store account with no ORM shadow row must still record consent.
+
+    Before the store anchored the subject this raised IntegrityError under the
+    enforced foreign key, so a first-time subject could not consent at all.
+    """
+    status = _eng(db).record_consent("newcomer", "marketing", True)
+
+    assert status.granted is True
+    assert must(db.get(User, "newcomer")).id == "newcomer"
+    assert _orphan_count(db) == 0
+
+
+def test_consent_creates_no_orphan_when_the_connection_omits_the_pragma(
+    db_without_fk: Session,
+) -> None:
+    """The anchor, not the PRAGMA, is what keeps consent attached to a subject."""
+    _eng(db_without_fk).record_consent("newcomer", "marketing", True)
+
+    assert _orphan_count(db_without_fk) == 0
+    assert must(db_without_fk.get(User, "newcomer")).id == "newcomer"
+
+
+def test_withdrawal_for_an_unmirrored_subject_creates_no_orphan(
+    db_without_fk: Session,
+) -> None:
+    """Withdrawal writes a second consent row and must anchor it too."""
+    engine = _eng(db_without_fk)
+    engine.record_consent("newcomer", "marketing", True)
+    db_without_fk.query(User).filter(User.id == "newcomer").delete()
+    db_without_fk.commit()
+
+    assert engine.withdraw_consent("newcomer", "marketing") is True
+    assert _orphan_count(db_without_fk) == 0
+
+
+def test_anchoring_reuses_an_existing_subject_row(db: Session) -> None:
+    """A subject already mirrored keeps its own email; the anchor is idempotent."""
+    _make_user(db, "u1", "real@example.test")
+    _eng(db).record_consent("u1", "marketing", True)
+
+    assert must(db.get(User, "u1")).email == "real@example.test"
+    assert db.query(User).count() == 1

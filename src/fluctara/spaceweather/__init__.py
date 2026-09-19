@@ -4,8 +4,10 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Init
+# Fluctara — Space weather
+"""Measured space weather from NOAA SWPC, alert conditions and HRV–Kp correlation."""
 
-from fluctara.spaceweather.simulator import SpaceWeatherSimulator
+from fluctara.spaceweather.observation import SpaceWeatherObservation
+from fluctara.spaceweather.provider import SpaceWeatherProvider
 
-__all__ = ["SpaceWeatherSimulator"]
+__all__ = ["SpaceWeatherObservation", "SpaceWeatherProvider"]

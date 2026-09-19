@@ -9,7 +9,10 @@
 
 Rust/PyO3 generators are used when available. Core user-facing synthesis
 also has a NumPy backend so deployments without a local Rust extension still
-produce real audio instead of a disabled API surface.
+produce real audio instead of a disabled API surface. The binaural and
+isochronic generators and the multi-carrier mixer use exact ports of the
+compiled engine (:mod:`fluctara.audio.lut_oscillator`,
+:mod:`fluctara.audio.lut_mixer`), so both backends render the same samples.
 """
 
 from __future__ import annotations
@@ -22,6 +25,14 @@ from typing import Any, Literal, cast
 
 import numpy as np
 import numpy.typing as npt
+
+from fluctara.audio.lut_mixer import (
+    channel_names,
+    mixer_carriers,
+    mixer_channels,
+    mixer_stereo,
+)
+from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
 
 try:
     from fluctara_engine import (
@@ -45,6 +56,8 @@ DEFAULT_SAMPLE_RATE = 44100
 
 @dataclass
 class GenerativeParams:
+    """Server-selected ONNX model, its latent size and a conditioning intensity."""
+
     model_path: str
     latent_dim: int = 128
     intensity: float = 0.5
@@ -52,6 +65,8 @@ class GenerativeParams:
 
 @dataclass
 class ChaosParams:
+    """Strange attractor, integration step and optional starting state for chaos modulation."""
+
     attractor_type: str = "lorenz"
     dt: float = 0.01
     initial_state: tuple[float, float, float] | None = None
@@ -59,6 +74,8 @@ class ChaosParams:
 
 @dataclass(frozen=True)
 class BinauralParams:
+    """Binaural beat: left ear at ``carrier_hz``, right ear ``beat_hz`` higher, shared offset."""
+
     carrier_hz: float = 400.0
     beat_hz: float = 10.0
     amplitude: float = 0.8
@@ -67,6 +84,8 @@ class BinauralParams:
 
 @dataclass(frozen=True)
 class MonauralParams:
+    """Monaural beat: two carriers ``beat_hz`` apart summed into one channel."""
+
     carrier_hz: float = 200.0
     beat_hz: float = 10.0
     amplitude: float = 0.8
@@ -75,6 +94,8 @@ class MonauralParams:
 
 @dataclass(frozen=True)
 class IsochronicParams:
+    """Isochronic tone: a carrier pulsed at ``pulse_hz`` with duty cycle and edge length."""
+
     carrier_hz: float = 340.0
     pulse_hz: float = 40.0
     amplitude: float = 0.6
@@ -84,6 +105,8 @@ class IsochronicParams:
 
 @dataclass(frozen=True)
 class NoiseParams:
+    """Noise colour, output level and random seed."""
+
     color: NoiseColorName = "pink"
     amplitude: float = 0.3
     seed: int = 42
@@ -91,6 +114,8 @@ class NoiseParams:
 
 @dataclass(frozen=True)
 class SpatialParams:
+    """Source direction in degrees, distance and the frequency used for spatial cues."""
+
     azimuth: float = 0.0
     elevation: float = 0.0
     distance: float = 1.0
@@ -99,6 +124,8 @@ class SpatialParams:
 
 @dataclass(frozen=True)
 class MixerParams:
+    """Carrier dicts, master level and fade length of the multi-carrier mixer."""
+
     carriers: list[dict[str, Any]] = field(default_factory=list)
     master_amplitude: float = 0.85
     ramp_seconds: float = 2.0
@@ -179,31 +206,34 @@ def _normalize_to_amplitude(
     return (samples * (amp / peak)).astype(np.float32)
 
 
-def _raised_cosine_session_envelope(
-    n_samples: int,
-    sample_rate: int,
-    ramp_seconds: float,
-) -> npt.NDArray[np.float64]:
-    envelope = np.ones(n_samples, dtype=np.float64)
-    ramp_n = min(int(max(ramp_seconds, 0.0) * sample_rate), n_samples // 2)
-    if ramp_n <= 0:
-        return envelope
-    ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, ramp_n, endpoint=True)))
-    envelope[:ramp_n] = ramp
-    envelope[-ramp_n:] = ramp[::-1]
-    return envelope
+def engine_class(name: str) -> Any | None:
+    """Return the compiled engine's class ``name``, or ``None`` when the engine is absent.
+
+    Resolved when called, so a caller follows :data:`_HAS_RUST` as it is at that moment.
+    """
+    return globals()[name] if _HAS_RUST else None
 
 
 def _python_isochronic(
     params: IsochronicParams, n_samples: int, sample_rate: int
 ) -> npt.NDArray[np.float32]:
+    return python_isochronic_range(params, 0, n_samples, sample_rate)
+
+
+def python_isochronic_range(
+    params: IsochronicParams, start: int, stop: int, sample_rate: int
+) -> npt.NDArray[np.float32]:
+    """Return samples ``start`` to ``stop`` of the NumPy sine-and-pulse isochronic tone.
+
+    Each sample depends only on its index, so consecutive ranges join into the whole render.
+    """
     if params.pulse_hz <= 0.0:
         raise ValueError(f"pulse_hz must be positive, got {params.pulse_hz}")
-    t = np.arange(n_samples, dtype=np.float64) / float(sample_rate)
+    t = np.arange(start, stop, dtype=np.float64) / float(sample_rate)
     carrier = np.sin(2.0 * np.pi * params.carrier_hz * t)
     duty = float(np.clip(params.duty_cycle, 0.0, 1.0))
     if duty <= 0.0:
-        return np.zeros(n_samples, dtype=np.float32)
+        return np.zeros(stop - start, dtype=np.float32)
 
     pulse_period = 1.0 / float(params.pulse_hz)
     on_time = pulse_period * duty
@@ -281,6 +311,7 @@ class NoiseStream:
     """Explicit continuous stochastic state with deterministic reset/replay."""
 
     def __init__(self, params: NoiseParams):
+        """Start a noise stream for ``params`` on the compiled engine or the NumPy floor."""
         self.params = params
         self._generator = (
             RustNoiseGenerator(params.seed) if _HAS_RUST else _PythonNoiseGenerator(params.seed)
@@ -318,18 +349,11 @@ def _python_spatialize(
     return left.astype(np.float32), right.astype(np.float32)
 
 
-def _carrier_value(carrier: dict[str, Any], *names: str, default: float) -> float:
-    for name in names:
-        value = carrier.get(name)
-        if value is not None:
-            return float(value)
-    return default
-
-
 class AudioSynthesizer:
     """Facade for Rust-accelerated and NumPy audio generators."""
 
     def __init__(self, sample_rate: int = DEFAULT_SAMPLE_RATE):
+        """Bind generators to ``sample_rate``, refusing a non-positive rate."""
         if sample_rate <= 0:
             raise ValueError(f"sample_rate must be positive, got {sample_rate}")
         self.sample_rate = sample_rate
@@ -345,6 +369,7 @@ class AudioSynthesizer:
     def binaural(
         self, params: BinauralParams, duration_s: float
     ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Render a binaural beat as (left, right) with the engine's wavetable generator."""
         n = self._num_samples(duration_s)
         if self._binaural is not None:
             left, right = self._binaural.generate(
@@ -352,12 +377,15 @@ class AudioSynthesizer:
             )
             return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
 
-        t = np.arange(n, dtype=np.float64) / float(self.sample_rate)
-        amp = float(np.clip(params.amplitude, 0.0, 1.0))
-        phase = float(params.phase_offset)
-        left_np = amp * np.sin(2.0 * np.pi * params.carrier_hz * t + phase)
-        right_np = amp * np.sin(2.0 * np.pi * (params.carrier_hz + params.beat_hz) * t + phase)
-        return left_np.astype(np.float32), right_np.astype(np.float32)
+        return lut_binaural(
+            carrier_hz=params.carrier_hz,
+            beat_hz=params.beat_hz,
+            amplitude=params.amplitude,
+            phase_offset=params.phase_offset,
+            sample_rate=self.sample_rate,
+            start=0,
+            stop=n,
+        )
 
     def monaural(self, params: MonauralParams, duration_s: float) -> npt.NDArray[np.float32]:
         """Monaural beat: two carriers summed into a single physical channel.
@@ -381,6 +409,7 @@ class AudioSynthesizer:
         return _normalize_to_amplitude(summed, params.amplitude)
 
     def isochronic(self, params: IsochronicParams, duration_s: float) -> npt.NDArray[np.float32]:
+        """Render a mono isochronic tone with the engine's pulse envelope."""
         n = self._num_samples(duration_s)
         if self._isochronic is not None:
             buf = self._isochronic.generate(
@@ -393,15 +422,26 @@ class AudioSynthesizer:
             )
             return np.asarray(buf, dtype=np.float32)
 
-        return _python_isochronic(params, n, self.sample_rate)
+        return lut_isochronic(
+            carrier_hz=params.carrier_hz,
+            pulse_hz=params.pulse_hz,
+            amplitude=params.amplitude,
+            duty_cycle=params.duty_cycle,
+            edge_samples=params.edge_samples,
+            sample_rate=self.sample_rate,
+            start=0,
+            stop=n,
+        )
 
     def noise(self, params: NoiseParams, duration_s: float) -> npt.NDArray[np.float32]:
+        """Render ``duration_s`` of coloured noise from a fresh stream."""
         n = self._num_samples(duration_s)
         return NoiseStream(params).generate(n)
 
     def spatialize(
         self, mono: npt.NDArray[np.floating[Any]], params: SpatialParams
     ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Place a mono signal at ``params``' direction and distance as (left, right)."""
         if self._spatial is not None:
             left, right = self._spatial.spatialize(
                 mono.tolist(),
@@ -415,6 +455,7 @@ class AudioSynthesizer:
         return _python_spatialize(np.asarray(mono, dtype=np.float32), params, self.sample_rate)
 
     def generate_chaos(self, params: ChaosParams, duration_s: float) -> npt.NDArray[np.float32]:
+        """Return the attractor's modulation signal for ``duration_s``."""
         n = self._num_samples(duration_s)
         if not _HAS_RUST:
             from fluctara.audio import chaos as chaos_floor
@@ -430,6 +471,7 @@ class AudioSynthesizer:
     def binaural_chaos(
         self, params: BinauralParams, chaos: ChaosParams, intensity: float, duration_s: float
     ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Render a binaural beat whose level follows the attractor by ``intensity``."""
         if not _HAS_RUST:
             from fluctara.audio import chaos as chaos_floor
 
@@ -460,6 +502,7 @@ class AudioSynthesizer:
     def isochronic_chaos(
         self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float
     ) -> npt.NDArray[np.float32]:
+        """Render an isochronic tone whose level follows the attractor by ``intensity``."""
         if not _HAS_RUST:
             from fluctara.audio import chaos as chaos_floor
 
@@ -499,19 +542,48 @@ class AudioSynthesizer:
     def ai_soundscape(
         self, params: GenerativeParams, carrier_hz: float, beat_hz: float, duration_s: float
     ) -> npt.NDArray[np.float32]:
+        """Render model output only when it matches the requested audio contract.
+
+        Parameters
+        ----------
+        params : GenerativeParams
+            Server-selected model path and latent dimension.
+        carrier_hz, beat_hz : float
+            Conditioning inputs forwarded to the native model adapter.
+        duration_s : float
+            Required duration in seconds at this synthesizer's sample rate.
+
+        Returns
+        -------
+        numpy.ndarray
+            Finite mono float32 samples of exactly the requested duration.
+
+        Raises
+        ------
+        RuntimeError
+            Model or native engine is unavailable, inference fails, or output is
+            empty, non-finite (both refused by the native engine) or of another length.
+        """
         if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         engine = RustGenerativeEngine(params.model_path, params.latent_dim, self.sample_rate)
         latent = engine.create_latent(carrier_hz, beat_hz, 0.0)
-        # Block-based generation for AI soundscapes
-        # In a real 10x scenario, we would loop this or use a streaming generator
-        samples = engine.generate(latent)
-        return np.array(samples, dtype=np.float32)
+        rendered = np.array(engine.generate(latent), dtype=np.float32)
+        if rendered.size != self._num_samples(duration_s):
+            raise RuntimeError("Generative model output does not match the requested duration")
+        return rendered
 
     def mix_multichannel(
         self, params: MixerParams, duration_s: float
     ) -> dict[str, npt.NDArray[np.float32]]:
+        """Render each carrier to its own channel, keyed and ordered by carrier.
+
+        A binaural carrier gives ``ch_i_L`` and ``ch_i_R``, an isochronic carrier ``ch_i``.
+        The compiled mixer returns its channels in hash order; they are returned here in
+        carrier order so an archive of them is the same for the same request.
+        """
         n = self._num_samples(duration_s)
+        carriers = mixer_carriers(params.carriers)
         if _HAS_RUST:
             mixer = RustMultiCarrierMixer(
                 carriers=params.carriers,
@@ -520,52 +592,22 @@ class AudioSynthesizer:
                 ramp_seconds=params.ramp_seconds,
             )
             raw_map = mixer.generate_multichannel(n)
-            return {k: np.array(v, dtype=np.float32) for k, v in raw_map.items()}
-
-        outputs: dict[str, npt.NDArray[np.float32]] = {}
-        master_amplitude = float(np.clip(params.master_amplitude, 0.0, 1.0))
-        envelope = _raised_cosine_session_envelope(n, self.sample_rate, params.ramp_seconds)
-        for index, carrier in enumerate(params.carriers):
-            amplitude = _carrier_value(carrier, "amplitude", "gain", default=1.0)
-            amplitude = float(np.clip(amplitude * master_amplitude, 0.0, 1.0))
-            carrier_hz = _carrier_value(carrier, "carrier_hz", "frequency_hz", default=400.0)
-            beat_hz = _carrier_value(carrier, "beat_hz", "modulation_hz", default=0.0)
-            carrier_type = str(carrier.get("type", carrier.get("audio_type", "binaural"))).lower()
-
-            if carrier_type == "isochronic":
-                mono = _python_isochronic(
-                    IsochronicParams(
-                        carrier_hz=carrier_hz,
-                        pulse_hz=beat_hz,
-                        amplitude=amplitude,
-                        duty_cycle=_carrier_value(carrier, "duty_cycle", default=0.5),
-                        edge_samples=int(_carrier_value(carrier, "edge_samples", default=220.0)),
-                    ),
-                    n,
-                    self.sample_rate,
-                )
-                outputs[f"ch_{index}"] = (mono.astype(np.float64) * envelope).astype(np.float32)
-            else:
-                left, right = self.binaural(
-                    BinauralParams(
-                        carrier_hz=carrier_hz,
-                        beat_hz=beat_hz,
-                        amplitude=amplitude,
-                        phase_offset=_carrier_value(carrier, "phase_offset", default=0.0),
-                    ),
-                    duration_s,
-                )
-                outputs[f"ch_{index}_L"] = (left.astype(np.float64, copy=False) * envelope).astype(
-                    np.float32
-                )
-                outputs[f"ch_{index}_R"] = (right.astype(np.float64, copy=False) * envelope).astype(
-                    np.float32
-                )
-        return outputs
+            return {
+                name: np.asarray(raw_map[name], dtype=np.float32)
+                for name in channel_names(carriers)
+            }
+        return mixer_channels(
+            carriers,
+            sample_rate=self.sample_rate,
+            master_amplitude=params.master_amplitude,
+            start=0,
+            stop=n,
+        )
 
     def mix(
         self, params: MixerParams, duration_s: float
     ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Render the compiled multi-carrier mixer's stereo mix; no carriers give silence."""
         n = self._num_samples(duration_s)
         if _HAS_RUST:
             mixer = RustMultiCarrierMixer(
@@ -573,27 +615,14 @@ class AudioSynthesizer:
             )
             left, right = mixer.generate(n)
             return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
-
-        left = np.zeros(n, dtype=np.float64)
-        right = np.zeros(n, dtype=np.float64)
-        carriers = params.carriers or [{"carrier_hz": 400.0, "beat_hz": 10.0, "amplitude": 1.0}]
-        for carrier in carriers:
-            binaural_params = BinauralParams(
-                carrier_hz=float(carrier.get("carrier_hz", carrier.get("frequency_hz", 400.0))),
-                beat_hz=float(carrier.get("beat_hz", carrier.get("modulation_hz", 0.0))),
-                amplitude=float(carrier.get("amplitude", carrier.get("gain", 1.0))),
-                phase_offset=float(carrier.get("phase_offset", 0.0)),
-            )
-            carrier_left, carrier_right = self.binaural(binaural_params, duration_s)
-            left += carrier_left.astype(np.float64, copy=False)
-            right += carrier_right.astype(np.float64, copy=False)
-
-        peak = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1.0)
-        scale = float(np.clip(params.master_amplitude, 0.0, 1.0)) / peak
-        envelope = _raised_cosine_session_envelope(n, self.sample_rate, params.ramp_seconds)
-        return (
-            (left * scale * envelope).astype(np.float32),
-            (right * scale * envelope).astype(np.float32),
+        return mixer_stereo(
+            mixer_carriers(params.carriers),
+            sample_rate=self.sample_rate,
+            master_amplitude=params.master_amplitude,
+            ramp_seconds=params.ramp_seconds,
+            frames=n,
+            start=0,
+            stop=n,
         )
 
     def environmental_mix(

@@ -54,12 +54,15 @@ def _create_profile(
 
 
 class TestStatus:
-    def test_status(self, client: TestClient) -> None:
+    def test_status_counts_the_catalogue_and_the_callers_own_profiles(
+        self, client: TestClient
+    ) -> None:
+        """Languages are catalogue data; the profile count is the caller's own."""
         body = client.get("/api/v3/i18n/status").json()
         assert body["status"] == "operational"
-        assert body["phase"] == 45
         assert body["languages"] == 8
         assert body["accessibility_profiles"] == 0
+        assert body["wcag_audits"] == 0
 
 
 class TestLanguages:
@@ -427,22 +430,24 @@ class TestAccessibilityCatalogues:
 
 
 class TestWCAGAudits:
-    def test_run_audit_default_aa(self, client: TestClient) -> None:
-        body = client.post(
+    def test_running_an_audit_is_refused(self, client: TestClient) -> None:
+        """No page is fetched or rendered, so no score is produced."""
+        r = client.post(
             "/api/v3/i18n/accessibility/wcag/audit",
             json={"page_url": "https://example.com"},
-        ).json()
-        assert body["id"].startswith("audit_")
-        assert body["level"] == "AA"
-        assert body["passed"] >= 0
-        assert isinstance(body["score"], float)
+        )
+        assert r.status_code == 501
+        assert "nothing here fetches or renders the page" in r.json()["detail"]
 
-    def test_run_audit_explicit_a(self, client: TestClient) -> None:
-        body = client.post(
-            "/api/v3/i18n/accessibility/wcag/audit",
-            json={"page_url": "https://x.test", "level": "A"},
-        ).json()
-        assert body["level"] == "A"
+    def test_a_valid_level_is_still_required(self, client: TestClient) -> None:
+        """The level is parsed before the refusal, so a wrong one is still a 400."""
+        assert (
+            client.post(
+                "/api/v3/i18n/accessibility/wcag/audit",
+                json={"page_url": "https://x.test", "level": "A"},
+            ).status_code
+            == 501
+        )
 
     def test_run_audit_invalid_level_400(self, client: TestClient) -> None:
         r = client.post(
@@ -451,13 +456,11 @@ class TestWCAGAudits:
         )
         assert r.status_code == 400
 
-    def test_get_audit_existing(self, client: TestClient) -> None:
-        created = client.post(
-            "/api/v3/i18n/accessibility/wcag/audit",
-            json={"page_url": "https://example.com"},
-        ).json()
-        body = client.get(f"/api/v3/i18n/accessibility/wcag/audits/{created['id']}").json()
-        assert body["id"] == created["id"]
+    def test_no_audit_can_be_read_because_none_is_stored(self, client: TestClient) -> None:
+        """Nothing produces an audit, so every id is not found."""
+        assert (
+            client.get("/api/v3/i18n/accessibility/wcag/audits/audit_anything").status_code == 404
+        )
 
     def test_get_audit_missing_404(self, client: TestClient) -> None:
         r = client.get("/api/v3/i18n/accessibility/wcag/audits/missing")

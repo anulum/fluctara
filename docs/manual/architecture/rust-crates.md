@@ -1,0 +1,82 @@
+# Rust Workspace
+
+The Rust workspace at `fluctara-rs/` contains 16 crates that handle all numerical computation. The workspace uses Rust 2024 edition with release-profile LTO, single codegen unit, and stripped binaries for minimal deployment size.
+
+Shared dependencies: `ndarray`, `num-complex`, `rand`, `serde`, `serde_json`, `thiserror`, `pyo3`, `criterion`.
+
+## Crate Map
+
+| Crate                    | Purpose                                                                                                                                                                                                                                                                                                                                           |
+|--------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `fluctara-types`         | Shared types, error definitions, and configuration structs used by all other crates. Owns frame, capability, qualification, delivery, evidence-graph, adapter replay-conformance, privacy-sovereign edge-runtime and smartwatch edge-sync wire contracts.                                                                                         |
+| `fluctara-core`          | Scoring engine, token gating, and safety kernel. Provides the foundational computation primitives that other crates depend on.                                                                                                                                                                                                                    |
+| `fluctara-physics`       | SCPN physics engine: UPDE Kuramoto integrator (Euler–Maruyama), L16 cybernetic closure, SEC Lyapunov functional. See [SCPN — Self-Consistent Phenomenological Network](../theory/scpn.md).                                                                                                                                                                                                         |
+| `fluctara-signal`        | Signal processing: HRV time-domain and frequency-domain analysis, EEG FFT with Welch's method, coherence metrics, band-pass filters, artifact rejection (150 µV threshold).                                                                                                                                                                       |
+| `fluctara-audio`         | Audio synthesis: binaural beat generation, isochronic tone modulation with raised cosine edges, 5-colour noise generators, HRTF-based spatial mixing, and bounded phase-continuous sinusoidal sonification rendering. See [Audio Synthesis](../theory/audio-synthesis.md) and [COSMIC Sonification Compiler](../api/cosmic-sonification.md).                                                                            |
+| `fluctara-entrainment`   | Protocol engine: brainwave target management, phase sequencing with smooth transitions, adaptive parameter adjustment based on real-time EVS feedback.                                                                                                                                                                                            |
+| `fluctara-evs`           | Entrainment Verification Score: real-time composite EEG-audio correlation scoring (0–100), baseline calibration, session grading (A–F). See [EVS — Entrainment Verification Score](../theory/evs.md).                                                                                                                                                                                  |
+| `fluctara-ssgf`          | Spectral Sampling Gradient Field: decoder (gram-softplus / RBF), micro-cycle engine, spectral bridge (Jacobi eigensolver), 8-term cost function, 10-step outer orchestrator. See [SSGF — Spectral Sampling Gradient Field](../theory/ssgf.md).                                                                                                                                             |
+| `fluctara-consciousness` | Consciousness gating: TCBO (topological boundary via persistent homology / H1 cycles), PGBO (phase→geometry bridge operator). See [Consciousness Gates — TCBO & PGBO](../theory/consciousness-gates.md).                                                                                                                                                                                            |
+| `fluctara-closedloop`    | Closed-loop controller: biometric→audio feedback pipeline, PID controllers with anti-windup, prediction model, session state machine (calibration → active → cooldown).                                                                                                                                                                           |
+| `fluctara-sc`            | Stochastic computing engine: bipolar encoding, chaos-modulated generators, ultra-dense SCPN computation.                                                                                                                                                                                                                                          |
+| `fluctara-wasm`          | WebAssembly bindings via `wasm-bindgen`: browser-side entrainment, real-time audio synthesis in the browser.                                                                                                                                                                                                                                      |
+| `fluctara-llm`           | Generative AI integration: ONNX local LLM runtime, cognitive coach backend, tokenisation helpers.                                                                                                                                                                                                                                                 |
+| `fluctara-python`        | PyO3 bindings: exposes selected crate functions to Python via `maturin`. A narrow top-level initializer delegates registration to cohesive engine, physics, audio, signal/control, protocol, intelligence, scientific/analytics, and sonification modules. This is the only crate with I/O — it handles the Python ↔ Rust serialisation boundary. |
+
+## Dependency Graph
+
+    fluctara-python ─┬── fluctara-physics ────── fluctara-types
+                     ├── fluctara-signal ─────── fluctara-types
+                     ├── fluctara-audio ──────── fluctara-types
+                     ├── fluctara-entrainment ─┬─ fluctara-types
+                     │                         └─ fluctara-signal
+                     ├── fluctara-evs ─────────┬─ fluctara-signal
+                     │                         └─ fluctara-types
+                     ├── fluctara-ssgf ────────┬─ fluctara-physics
+                     │                         └─ fluctara-types
+                     ├── fluctara-consciousness ── fluctara-types
+                     ├── fluctara-closedloop ──┬─ fluctara-signal
+                     │                         ├─ fluctara-entrainment
+                     │                         └─ fluctara-types
+                     ├── fluctara-sc ──────────── fluctara-types
+                     ├── fluctara-llm ─────────── fluctara-types
+                     └── fluctara-core ────────── fluctara-types
+
+    fluctara-wasm ──────┬── fluctara-audio
+                        └── fluctara-types
+
+All crates depend on `fluctara-types` for shared type definitions. The `conformance` module validates replay-only suites and hash-bound receipts against the shared Python fixture; it cannot promote replay evidence into hardware qualification. The `edge_sync` module validates the official-source platform matrix, versioned edge-node replay suites and hash-bound receipts against the shared Python fixture. It keeps exact-device qualification false. The `edge_runtime` module owns monotonic package-update, selective-disclosure batch and exact acknowledgement records. It validates closed schemas, identifiers, bounds, ordering and canonical SHA-256 identities. Encryption, platform attestation verification and I/O remain in the approved edge client; Rust contract validity cannot authorize physical output or widen data purpose. The `fluctara-python` crate aggregates the entire workspace for the Python bridge. The `fluctara-wasm` crate provides browser-side bindings via `wasm-bindgen`.
+
+## Building
+
+The Rust extension is built with `maturin`:
+
+``` bash
+# Development build (debug, faster compile)
+maturin develop
+
+# Release build (LTO, optimised)
+maturin develop --release
+
+# Build wheel for distribution
+maturin build --release
+```
+
+The resulting Python extension module is importable as `fluctara_engine` (or via the Python facade modules that wrap it). Its Python-visible export inventory is frozen by the native parity test so domain ownership changes cannot silently remove or add symbols.
+
+## Testing
+
+``` bash
+# Run all Rust tests
+cd fluctara-rs && cargo test
+
+# Run benchmarks
+cd fluctara-rs && cargo bench
+```
+
+Benchmarks use `criterion` with configurable sample sizes and warm-up periods. Key benchmarks:
+
+- UPDE integrator throughput (phases/second)
+- Audio synthesis latency (samples/second)
+- EVS scoring throughput (snapshots/second)
+- SSGF outer-cycle wall time

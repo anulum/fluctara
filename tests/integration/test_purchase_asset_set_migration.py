@@ -15,6 +15,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from tests.migration_support import REVERSIBLE_HEAD
+
 
 def test_legacy_purchase_is_preserved_across_asset_set_round_trip(tmp_path: Path) -> None:
     repository = Path(__file__).resolve().parents[2]
@@ -52,7 +54,7 @@ def test_legacy_purchase_is_preserved_across_asset_set_round_trip(tmp_path: Path
         )
     engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(database_url)
     inspector = inspect(engine)
     assert "commerce_purchase_assets" in inspector.get_table_names()

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -20,6 +20,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
+from fluctara.billing.resource_ledger import ResourceOperation
+from fluctara.billing.resource_queue import ResourceQueue
+from fluctara.billing.resource_results import ResourceResults, result_identity
 from fluctara.config import (
     auth_db_path,
     billing_db_path,
@@ -28,6 +31,7 @@ from fluctara.config import (
     sentry_dsn,
 )
 from fluctara.db import field_seal
+from fluctara.db.field_seal import PHISealError, PHISealKeyUnset
 from fluctara.db.models import (
     AnalyticsEvent,
     AuditEntry,
@@ -64,6 +68,12 @@ from fluctara.privacy.rights import (
 from fluctara.privacy.sovereignty import personal_profile_export
 
 _READ_OPERATIONS = frozenset({RightsOperation.ACCESS, RightsOperation.PORTABILITY})
+# Credentials, key material and values that work as credentials stay in their store. A provider
+# checkout ``url`` embeds the checkout's client secret, and a rendered mail body that is still
+# queued or failed carries live verification, reset and unsubscribe links. Network values
+# recorded about the subject, such as a consent's ``ip_address`` and ``user_agent`` or a
+# request fingerprint, are the subject's personal data and are exported. The same names are
+# withheld as top-level columns and as keys nested in stored JSON.
 _NO_VALUE_COLUMNS = frozenset(
     {
         "password_hash",
@@ -74,16 +84,15 @@ _NO_VALUE_COLUMNS = frozenset(
         "recovery_json",
         "public_key",
         "challenge",
-        "requested_ip_hash",
-        "user_agent_hash",
-        "ip_address",
-        "user_agent",
         "url",
+        "text_body",
+        "html_body",
     }
 )
 
 
 def _json_value(value: Any) -> Any:
+    """Render dates as ISO text and binary values as their length only."""
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     if isinstance(value, bytes):
@@ -92,6 +101,7 @@ def _json_value(value: Any) -> Any:
 
 
 def _mapping_without_secrets(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Copy one stored row without credential, key-material or sealed columns."""
     return {
         key: _json_value(value)
         for key, value in row.items()
@@ -100,6 +110,7 @@ def _mapping_without_secrets(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _value_without_secrets(value: Any) -> Any:
+    """Copy a JSON value recursively without credential, secret or token keys."""
     if isinstance(value, Mapping):
         return {
             str(key): _value_without_secrets(nested)
@@ -113,6 +124,7 @@ def _value_without_secrets(value: Any) -> Any:
 
 
 def _contains_identifier(value: Any, identifiers: frozenset[str]) -> bool:
+    """Report whether any string leaf of a JSON value equals one of the identifiers."""
     if isinstance(value, Mapping):
         return any(_contains_identifier(nested, identifiers) for nested in value.values())
     if isinstance(value, list):
@@ -141,6 +153,7 @@ class SQLAlchemyRightsAdapter:
         Report,
         AnalyticsEvent,
         QuestionnaireResponseRecord,
+        AuditEntry,
     )
 
     _DELETE_ORDER = (
@@ -167,6 +180,7 @@ class SQLAlchemyRightsAdapter:
     )
 
     def __init__(self, db: Session, rights_store: RightsJobStore | None = None) -> None:
+        """Bind the ORM session and the rights journal holding rectification evidence."""
         self._db = db
         self._rights_store = rights_store
 
@@ -225,6 +239,7 @@ class SQLAlchemyRightsAdapter:
         return AdapterResult(ComponentStatus.NOT_APPLICABLE, "orm.operation_not_supported")
 
     def _subject_clause(self, model: type[Any], subject_id: str) -> Any:
+        """Return the owner predicate of one model through its authoritative column."""
         if model is User:
             return User.id == subject_id
         if model is GroupSession:
@@ -240,6 +255,7 @@ class SQLAlchemyRightsAdapter:
         return model.user_id == subject_id
 
     def _export(self, subject_id: str) -> dict[str, list[dict[str, Any]]]:
+        """Collect the subject's rows per table without credentials, omitting empty tables."""
         artifact: dict[str, list[dict[str, Any]]] = {}
         for model in self._DIRECT_TABLES:
             rows = self._db.execute(
@@ -274,6 +290,7 @@ class SQLAlchemyRightsAdapter:
         return artifact
 
     def _erase(self, subject_id: str) -> tuple[int, int]:
+        """Delete the subject's rows in dependency order; return deleted and retained counts."""
         session_ids = self._db.scalars(
             select(EntSession.id).where(EntSession.user_id == subject_id)
         ).all()
@@ -313,6 +330,7 @@ class GenericStoreRightsAdapter:
     manifest_version = MANIFEST_VERSION
 
     def __init__(self, db: Session) -> None:
+        """Bind the ORM session that owns GenericStore rows."""
         self._db = db
 
     def process(
@@ -373,6 +391,7 @@ class AuxiliaryStoreRightsAdapter:
     manifest_version = MANIFEST_VERSION
 
     def __init__(self, store_getter: Callable[[], Any]) -> None:
+        """Bind a getter that returns the current session and recording store."""
         self._store_getter = store_getter
 
     def process(
@@ -416,9 +435,11 @@ class SQLiteRightsAdapter:
     component_id = ""
 
     def __init__(self, path: str) -> None:
+        """Bind the adapter to one SQLite database path without opening it."""
         self._path = path
 
     def _connect(self) -> sqlite3.Connection | None:
+        """Open the store, or return None when it is volatile or was never created."""
         if self._path == ":memory:":
             return None
         if not Path(self._path).is_file():
@@ -431,36 +452,21 @@ class SQLiteRightsAdapter:
 
     @staticmethod
     def _tables(conn: sqlite3.Connection) -> set[str]:
+        """Return the table names present in this database."""
         return {
             str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
 
     @staticmethod
-    def _rows(
-        conn: sqlite3.Connection,
-        table: str,
-        column: str,
-        value: str,
-    ) -> list[dict[str, Any]]:
-        # Table and column names are fixed constants owned by each subclass.
-        rows = conn.execute(
-            f'SELECT * FROM "{table}" WHERE "{column}" = ?',  # noqa: S608  # nosec B608
-            (value,),
-        ).fetchall()
+    def _rows(conn: sqlite3.Connection, query: str, value: str) -> list[dict[str, Any]]:
+        """Run one fixed subject query to completion, then drop credential columns from its rows."""
+        rows = conn.execute(query, (value,)).fetchall()
         return [_mapping_without_secrets(dict(row)) for row in rows]
 
     @staticmethod
-    def _delete(
-        conn: sqlite3.Connection,
-        table: str,
-        column: str,
-        value: str,
-    ) -> int:
-        cursor = conn.execute(
-            f'DELETE FROM "{table}" WHERE "{column}" = ?',  # noqa: S608  # nosec B608
-            (value,),
-        )
-        return int(cursor.rowcount or 0)
+    def _delete(conn: sqlite3.Connection, statement: str, value: str) -> int:
+        """Run one fixed subject deletion and return the number of removed rows."""
+        return int(conn.execute(statement, (value,)).rowcount or 0)
 
 
 class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
@@ -468,15 +474,48 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
 
     component_id = "CMP-AUTH"
     _USER_TABLES = (
-        ("refresh_tokens", "user_id"),
-        ("mfa_attempts", "user_id"),
-        ("mfa", "user_id"),
-        ("email_verification_events", "user_id"),
-        ("email_verification_tokens", "user_id"),
-        ("passkey_challenges", "user_id"),
-        ("passkey_credentials", "user_id"),
-        ("passkey_security_epochs", "user_id"),
+        (
+            "refresh_tokens",
+            "SELECT * FROM refresh_tokens WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM refresh_tokens WHERE user_id=?",
+        ),
+        (
+            "mfa_attempts",
+            "SELECT * FROM mfa_attempts WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mfa_attempts WHERE user_id=?",
+        ),
+        (
+            "mfa",
+            "SELECT * FROM mfa WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mfa WHERE user_id=?",
+        ),
+        (
+            "email_verification_events",
+            "SELECT * FROM email_verification_events WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM email_verification_events WHERE user_id=?",
+        ),
+        (
+            "email_verification_tokens",
+            "SELECT * FROM email_verification_tokens WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM email_verification_tokens WHERE user_id=?",
+        ),
+        (
+            "passkey_challenges",
+            "SELECT * FROM passkey_challenges WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM passkey_challenges WHERE user_id=?",
+        ),
+        (
+            "passkey_credentials",
+            "SELECT * FROM passkey_credentials WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM passkey_credentials WHERE user_id=?",
+        ),
+        (
+            "passkey_security_epochs",
+            "SELECT * FROM passkey_security_epochs WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM passkey_security_epochs WHERE user_id=?",
+        ),
     )
+    _AUDIT_QUERY = "SELECT * FROM auth_audit_events WHERE user_id=? ORDER BY rowid"
 
     def process(
         self,
@@ -501,17 +540,19 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
                 artifact: dict[str, list[dict[str, Any]]] = {}
                 if user is not None:
                     artifact["users"] = [_mapping_without_secrets(dict(user))]
-                for table, column in self._USER_TABLES:
+                for table, query, _statement in self._USER_TABLES:
                     if table in tables:
-                        rows = self._rows(conn, table, column, subject_id)
+                        rows = self._rows(conn, query, subject_id)
                         if rows:
                             artifact[table] = rows
                 if email is not None and "login_attempts" in tables:
-                    rows = self._rows(conn, "login_attempts", "email", email)
+                    rows = self._rows(
+                        conn, "SELECT * FROM login_attempts WHERE email=? ORDER BY rowid", email
+                    )
                     if rows:
                         artifact["login_attempts"] = rows
                 if "auth_audit_events" in tables:
-                    rows = self._rows(conn, "auth_audit_events", "user_id", subject_id)
+                    rows = self._rows(conn, self._AUDIT_QUERY, subject_id)
                     if rows:
                         artifact["auth_audit_events"] = rows
                 return AdapterResult(
@@ -523,16 +564,16 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
             if operation == RightsOperation.ERASURE:
                 deleted = 0
                 conn.execute("BEGIN IMMEDIATE")
-                for table, column in self._USER_TABLES:
+                for table, _query, statement in self._USER_TABLES:
                     if table in tables:
-                        deleted += self._delete(conn, table, column, subject_id)
+                        deleted += self._delete(conn, statement, subject_id)
                 if email is not None and "login_attempts" in tables:
-                    deleted += self._delete(conn, "login_attempts", "email", email)
+                    deleted += self._delete(conn, "DELETE FROM login_attempts WHERE email=?", email)
                 if "users" in tables:
-                    deleted += self._delete(conn, "users", "id", subject_id)
+                    deleted += self._delete(conn, "DELETE FROM users WHERE id=?", subject_id)
                 retained = 0
                 if "auth_audit_events" in tables:
-                    retained = len(self._rows(conn, "auth_audit_events", "user_id", subject_id))
+                    retained = len(self._rows(conn, self._AUDIT_QUERY, subject_id))
                 conn.commit()
                 status = ComponentStatus.RETAINED if retained else ComponentStatus.COMPLETED
                 action = "auth.credentials_erased_audit_retained" if retained else "auth.erased"
@@ -555,11 +596,31 @@ class SQLiteMailRightsAdapter(SQLiteRightsAdapter):
 
     component_id = "CMP-MAIL"
     _USER_TABLES = (
-        ("mail_preferences", "user_id"),
-        ("mail_consents", "user_id"),
-        ("mail_unsubscribe_tokens", "user_id"),
-        ("mail_unsubscribe_events", "user_id"),
-        ("mail_outbox", "user_id"),
+        (
+            "mail_preferences",
+            "SELECT * FROM mail_preferences WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mail_preferences WHERE user_id=?",
+        ),
+        (
+            "mail_consents",
+            "SELECT * FROM mail_consents WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mail_consents WHERE user_id=?",
+        ),
+        (
+            "mail_unsubscribe_tokens",
+            "SELECT * FROM mail_unsubscribe_tokens WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mail_unsubscribe_tokens WHERE user_id=?",
+        ),
+        (
+            "mail_unsubscribe_events",
+            "SELECT * FROM mail_unsubscribe_events WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mail_unsubscribe_events WHERE user_id=?",
+        ),
+        (
+            "mail_outbox",
+            "SELECT * FROM mail_outbox WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mail_outbox WHERE user_id=?",
+        ),
     )
 
     def process(
@@ -615,9 +676,9 @@ class SQLiteMailRightsAdapter(SQLiteRightsAdapter):
                 )
             if operation in _READ_OPERATIONS:
                 artifact: dict[str, list[dict[str, Any]]] = {}
-                for table, column in self._USER_TABLES:
+                for table, query, _statement in self._USER_TABLES:
                     if table in tables:
-                        rows = self._rows(conn, table, column, subject_id)
+                        rows = self._rows(conn, query, subject_id)
                         if rows:
                             artifact[table] = rows
                 if "mail_events" in tables and outbox_ids:
@@ -646,9 +707,9 @@ class SQLiteMailRightsAdapter(SQLiteRightsAdapter):
                             (outbox_id,),
                         )
                         deleted += int(cursor.rowcount or 0)
-                for table, column in reversed(self._USER_TABLES):
+                for table, _query, statement in reversed(self._USER_TABLES):
                     if table in tables:
-                        deleted += self._delete(conn, table, column, subject_id)
+                        deleted += self._delete(conn, statement, subject_id)
                 retained = 0
                 if "mail_suppressions" in tables and emails:
                     retained = sum(
@@ -676,13 +737,52 @@ class SQLiteMailRightsAdapter(SQLiteRightsAdapter):
 
 
 class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
-    """Export billing rows and fail closed to retained pending a legal profile."""
+    """Export billing, admission and render custody; fail closed to retained on erasure."""
 
     component_id = "CMP-BILLING"
     _USER_TABLES = (
-        ("checkout_sessions", "user_id"),
-        ("subscriptions", "user_id"),
-        ("invoices", "user_id"),
+        ("checkout_sessions", "SELECT * FROM checkout_sessions WHERE user_id=? ORDER BY rowid"),
+        ("subscriptions", "SELECT * FROM subscriptions WHERE user_id=? ORDER BY rowid"),
+        ("invoices", "SELECT * FROM invoices WHERE user_id=? ORDER BY rowid"),
+        (
+            "stripe_subscription_state",
+            "SELECT * FROM stripe_subscription_state WHERE user_id=? ORDER BY rowid",
+        ),
+        (
+            "listening_admissions",
+            "SELECT * FROM listening_admissions WHERE user_id=? ORDER BY rowid",
+        ),
+        ("resource_windows", "SELECT * FROM resource_windows WHERE owner=? ORDER BY rowid"),
+        (
+            "resource_operations",
+            "SELECT operation_id, owner, intent, resource, request_sha256, policy, tier, "
+            "window_start, window_end, admitted_limit, units, status, artifact, artifact_sha256 "
+            "FROM resource_operations WHERE owner=? ORDER BY operation_id",
+        ),
+    )
+    # Only server- and provider-generated identifiers correlate webhook events. Client-chosen
+    # values, such as listening and render intents, could otherwise name another customer's
+    # events or match common payload strings.
+    _CORRELATION_COLUMNS: Mapping[str, tuple[str, ...]] = {
+        "checkout_sessions": ("session_id",),
+        "subscriptions": ("subscription_id", "stripe_subscription_id", "stripe_customer_id"),
+        "invoices": ("invoice_id", "subscription_id"),
+        "stripe_subscription_state": ("stripe_subscription_id", "event_id"),
+    }
+    _QUEUE_PAGE_QUERY = (
+        "SELECT o.*, q.request AS queued_request, q.failure AS queued_failure "
+        "FROM resource_operations o JOIN resource_queue q USING(operation_id) "
+        "WHERE o.owner=? AND o.operation_id>? ORDER BY o.operation_id LIMIT ?"
+    )
+    _WEBHOOK_PAGE_QUERY = (
+        "SELECT rowid AS page_rowid, * FROM webhook_events WHERE rowid>? ORDER BY rowid LIMIT ?"
+    )
+    # Pages are read to completion before any row is parsed or decrypted, so on a
+    # rollback-journal database no statement keeps its shared lock while work happens.
+    _PAGE_ROWS = 256
+    _QUEUE_COUNT_QUERY = (
+        "SELECT COALESCE(SUM((q.request IS NOT NULL) + (q.failure IS NOT NULL)), 0) "
+        "FROM resource_operations o JOIN resource_queue q USING(operation_id) WHERE o.owner=?"
     )
 
     def __init__(
@@ -690,6 +790,7 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         path: str,
         email_getter: Callable[[str], str | None] | None = None,
     ) -> None:
+        """Bind the billing database and the ORM lookup of the subject's grant email."""
         super().__init__(path)
         self._email_getter = email_getter or (lambda _subject_id: None)
 
@@ -699,55 +800,81 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
-        """Apply this adapter's privacy operation to one subject-scoped request."""
+        """Apply this adapter's privacy operation to one subject-scoped request.
+
+        Reads use a read-only connection. In write-ahead-log mode they share one
+        snapshot, which never blocks writers. A rollback-journal database, which the
+        resource stores create when the billing store has not opened it yet, is read
+        one statement at a time instead, because a snapshot there would hold its
+        shared lock and stall render admission and webhook writes for the whole
+        export; rows read by different statements there may come from different
+        moments, which affects only the completeness of that one export. Webhook
+        events and render custody are read in pages that finish before their rows
+        are processed. Access and portability decrypt queued render requests,
+        failure reasons and result receipts through their custody validators, so
+        unreadable custody fails the component instead of being exported as absent:
+        a missing key is a retryable failure, changed or corrupt custody is not and
+        needs operator review. Erasure counts that custody without decrypting it and
+        retains every row pending the owner's billing retention decision.
+        """
         del job_id
         conn = self._connect()
         if conn is None:
             return AdapterResult(ComponentStatus.NOT_APPLICABLE, "billing.store_not_active")
         try:
+            conn.execute("PRAGMA query_only = ON")
+            if str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
+                conn.execute("BEGIN")
             tables = self._tables(conn)
             artifact: dict[str, list[dict[str, Any]]] = {}
             identifiers = {subject_id}
-            for table, column in self._USER_TABLES:
+            for table, query in self._USER_TABLES:
                 if table in tables:
-                    rows = self._rows(conn, table, column, subject_id)
+                    rows = self._rows(conn, query, subject_id)
                     if rows:
                         artifact[table] = rows
-                        for row in rows:
-                            identifiers.update(
-                                str(value)
-                                for key, value in row.items()
-                                if key.endswith("_id") and value
-                            )
+                        identifiers.update(
+                            str(row[column])
+                            for row in rows
+                            for column in self._CORRELATION_COLUMNS.get(table, ())
+                            if row.get(column)
+                        )
             email = self._email_getter(subject_id)
             if email:
                 identifiers.add(email)
                 if "grants" in tables:
-                    grants = self._rows(conn, "grants", "email", email)
+                    grants = self._rows(conn, "SELECT * FROM grants WHERE email=?", email)
                     if grants:
                         artifact["grants"] = grants
-            if "webhook_events" in tables:
-                related_events = []
-                for event in conn.execute("SELECT * FROM webhook_events").fetchall():
-                    event_row = dict(event)
-                    try:
-                        payload = json.loads(str(event_row.pop("payload_json")))
-                    except (TypeError, ValueError, json.JSONDecodeError):
-                        continue
-                    if _contains_identifier(payload, frozenset(identifiers)):
-                        clean_event = _mapping_without_secrets(event_row)
-                        clean_event["payload"] = _value_without_secrets(payload)
-                        related_events.append(clean_event)
-                if related_events:
-                    artifact["webhook_events"] = related_events
-            count = sum(len(rows) for rows in artifact.values())
+            events = self._webhook_events(conn, tables, frozenset(identifiers))
+            if events:
+                artifact["webhook_events"] = events
             if operation in _READ_OPERATIONS:
+                try:
+                    artifact.update(self._render_custody(conn, tables, subject_id, artifact))
+                except PHISealKeyUnset:
+                    return AdapterResult(
+                        ComponentStatus.FAILED,
+                        "billing.custody_key_unset",
+                        exception_code="custody.key_unset",
+                        retryable=True,
+                    )
+                except PHISealError:
+                    return AdapterResult(
+                        ComponentStatus.FAILED,
+                        "billing.custody_unreadable",
+                        exception_code="custody.unreadable",
+                        retryable=False,
+                        next_review_at="operator_custody_review",
+                    )
                 return AdapterResult(
                     ComponentStatus.COMPLETED,
                     "billing.exported",
-                    count,
+                    sum(len(rows) for rows in artifact.values()),
                     artifact=artifact,
                 )
+            count = sum(len(rows) for rows in artifact.values())
+            count += self._render_custody_count(conn, tables, subject_id, artifact)
             if operation == RightsOperation.ERASURE and count:
                 return AdapterResult(
                     ComponentStatus.RETAINED,
@@ -757,7 +884,134 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
                 )
             return AdapterResult(ComponentStatus.COMPLETED, "billing.no_subject_rows", count)
         finally:
+            conn.rollback()
             conn.close()
+
+    @staticmethod
+    def _webhook_events(
+        conn: sqlite3.Connection, tables: set[str], identifiers: frozenset[str]
+    ) -> list[dict[str, Any]]:
+        """Page through provider events and keep those whose payload names a subject identifier."""
+        if "webhook_events" not in tables:
+            return []
+        related: list[dict[str, Any]] = []
+        after = 0
+        while page := conn.execute(
+            SQLiteBillingRightsAdapter._WEBHOOK_PAGE_QUERY,
+            (after, SQLiteBillingRightsAdapter._PAGE_ROWS),
+        ).fetchall():
+            for event in page:
+                event_row = dict(event)
+                after = int(event_row.pop("page_rowid"))
+                try:
+                    payload = json.loads(str(event_row.pop("payload_json")))
+                except ValueError:
+                    continue
+                if _contains_identifier(payload, identifiers):
+                    clean_event = _mapping_without_secrets(event_row)
+                    clean_event["payload"] = _value_without_secrets(payload)
+                    related.append(clean_event)
+        return related
+
+    @classmethod
+    def _render_custody(
+        cls,
+        conn: sqlite3.Connection,
+        tables: set[str],
+        subject_id: str,
+        artifact: Mapping[str, list[dict[str, Any]]],
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Decrypt the subject's queued requests, failure reasons and result receipts.
+
+        Worker settlement tokens and retained audio bytes are never exported; the
+        audio stays downloadable through the owner's authenticated result route.
+        """
+        requests: list[dict[str, Any]] = []
+        failures: list[dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
+        if "resource_operations" in tables and "resource_queue" in tables:
+            for row in cls._queue_rows(conn, subject_id):
+                operation = ResourceOperation(
+                    **{name: row[name] for name in ResourceOperation.__dataclass_fields__}
+                )
+                if row["queued_request"] is not None:
+                    request = ResourceQueue.decode_request(
+                        operation, row["request_sha256"], row["queued_request"]
+                    )
+                    requests.append(
+                        {
+                            "operation_id": operation.operation_id,
+                            "request": _value_without_secrets(request),
+                        }
+                    )
+                failure = ResourceQueue.decode_failure(
+                    operation.operation_id, row["queued_failure"]
+                )
+                if failure is not None:
+                    failures.append(
+                        {
+                            "operation_id": operation.operation_id,
+                            "status": failure.status,
+                            "detail": _value_without_secrets(failure.detail),
+                        }
+                    )
+        if "resource_results" in tables:
+            for owned in artifact.get("resource_operations", []):
+                try:
+                    receipt = ResourceResults.read_receipt(
+                        conn, subject_id, str(owned["operation_id"])
+                    )
+                except KeyError:
+                    continue
+                results.append(
+                    {
+                        "operation_id": receipt.operation_id,
+                        "media_type": receipt.media_type,
+                        "sha256": receipt.sha256,
+                        "size": receipt.size,
+                        "chunks": receipt.chunks,
+                        "headers": dict(receipt.headers),
+                    }
+                )
+        custody = {
+            "render_requests": requests,
+            "render_failures": failures,
+            "render_results": results,
+        }
+        return {name: rows for name, rows in custody.items() if rows}
+
+    @classmethod
+    def _queue_rows(cls, conn: sqlite3.Connection, subject_id: str) -> Iterator[sqlite3.Row]:
+        """Yield the subject's queue rows from pages read to completion before use."""
+        after = ""
+        while page := conn.execute(
+            cls._QUEUE_PAGE_QUERY, (subject_id, after, cls._PAGE_ROWS)
+        ).fetchall():
+            after = str(page[-1]["operation_id"])
+            yield from page
+
+    @classmethod
+    def _render_custody_count(
+        cls,
+        conn: sqlite3.Connection,
+        tables: set[str],
+        subject_id: str,
+        artifact: Mapping[str, list[dict[str, Any]]],
+    ) -> int:
+        """Count the render custody an export would decrypt, without decrypting it."""
+        count = 0
+        if "resource_operations" in tables and "resource_queue" in tables:
+            count += int(conn.execute(cls._QUEUE_COUNT_QUERY, (subject_id,)).fetchone()[0])
+        if "resource_results" in tables:
+            count += sum(
+                conn.execute(
+                    "SELECT 1 FROM resource_results WHERE identity=?",
+                    (result_identity(subject_id, str(owned["operation_id"])),),
+                ).fetchone()
+                is not None
+                for owned in artifact.get("resource_operations", [])
+            )
+        return count
 
 
 class DeviceRightsAdapter:
@@ -767,6 +1021,7 @@ class DeviceRightsAdapter:
     manifest_version = MANIFEST_VERSION
 
     def __init__(self, service_getter: Callable[[], Any]) -> None:
+        """Bind a getter that returns the current device compatibility service."""
         self._service_getter = service_getter
 
     def process(
@@ -805,6 +1060,7 @@ class ProcessorRightsAdapter:
     manifest_version = MANIFEST_VERSION
 
     def __init__(self, enabled_getter: Callable[[], Iterable[str]]) -> None:
+        """Bind a getter that names the enabled external telemetry processors."""
         self._enabled_getter = enabled_getter
 
     def process(
@@ -834,6 +1090,7 @@ class CentralRightsAdapter:
     manifest_version = MANIFEST_VERSION
 
     def __init__(self, store: RightsJobStore) -> None:
+        """Bind the durable rights journal."""
         self._store = store
 
     def process(
@@ -871,6 +1128,7 @@ class BackupTombstoneAdapter:
     manifest_version = MANIFEST_VERSION
 
     def __init__(self, store: RightsJobStore) -> None:
+        """Bind the durable rights journal."""
         self._store = store
 
     def process(
@@ -921,6 +1179,7 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
     from fluctara.devices.wearables_compat import get_wearables_compat_service
 
     def email_for_subject(subject_id: str) -> str | None:
+        """Look up the account email that billing grants are keyed by."""
         return db.scalar(select(User.email).where(User.id == subject_id))
 
     return [

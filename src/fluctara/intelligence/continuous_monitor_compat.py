@@ -5,10 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Continuous Monitor Compatibility
-"""Standalone-compatible continuous monitoring service."""
+"""Standalone-compatible continuous monitoring service.
+
+Sessions, samples and baselines live in this process. So that one account cannot grow the
+process without limit, a user holds at most ``MAX_ACTIVE_SESSIONS_PER_USER`` active sessions
+and keeps at most ``MAX_RETAINED_SESSIONS_PER_USER`` sessions in all (the oldest completed
+ones are forgotten first), and a session holds at most ``MAX_SAMPLES_PER_SESSION`` samples.
+A request beyond a limit is refused with :class:`MonitorLimitError`; nothing is dropped
+silently. A completed session accepts no further samples.
+
+Means and standard deviations use the compiled engine's ``py_weighted_effectiveness_mean``
+and ``py_std_dev`` when it is installed and exact Python ports of the same arithmetic
+otherwise, so thresholds and trends do not depend on the backend.
+"""
 
 from __future__ import annotations
 
+import importlib
 import math
 import uuid
 from collections.abc import Sequence
@@ -16,6 +29,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
+
+#: Most active sessions one user may run at once.
+MAX_ACTIVE_SESSIONS_PER_USER = 3
+#: Most sessions, active or completed, kept for one user.
+MAX_RETAINED_SESSIONS_PER_USER = 20
+#: Most samples one session holds: six hours at one sample a second.
+MAX_SAMPLES_PER_SESSION = 21_600
 
 DEFAULT_THRESHOLDS = {
     "hrv_low_warning": 20.0,
@@ -29,7 +49,17 @@ DEFAULT_THRESHOLDS = {
 }
 
 
+class SessionNotFoundError(ValueError):
+    """No session with this ID exists for the caller."""
+
+
+class MonitorLimitError(ValueError):
+    """A request would exceed a session or sample limit, or add to a completed session."""
+
+
 class DataSource(StrEnum):
+    """Device or entry method a biometric sample came from."""
+
     APPLE_WATCH = "apple_watch"
     GARMIN = "garmin"
     WHOOP = "whoop"
@@ -38,6 +68,8 @@ class DataSource(StrEnum):
 
 
 class MonitoringState(StrEnum):
+    """Lifecycle state of a monitoring session."""
+
     IDLE = "idle"
     BASELINE = "baseline"
     ACTIVE = "active"
@@ -46,54 +78,77 @@ class MonitoringState(StrEnum):
 
 
 class AlertLevel(StrEnum):
+    """Severity of a monitoring alert."""
+
     INFO = "info"
     WARNING = "warning"
     CRITICAL = "critical"
 
 
 class TrendDirection(StrEnum):
+    """Whether a metric moved towards or away from its healthy direction."""
+
     IMPROVING = "improving"
     STABLE = "stable"
     DECLINING = "declining"
 
 
 def _now() -> datetime:
+    """Return the current UTC time."""
     return datetime.now(UTC)
 
 
 def _iso(value: datetime) -> str:
+    """Return ``value`` as an ISO 8601 UTC string."""
     return value.astimezone(UTC).isoformat()
 
 
-try:
-    from fluctara_engine import py_std_dev as _rust_std_dev
-    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+def _engine_function(name: str) -> Any | None:
+    """Return the compiled engine's function ``name``, or ``None`` without the engine."""
+    try:
+        engine = importlib.import_module("fluctara_engine")
+    except ImportError:
+        return None
+    return getattr(engine, name, None)
 
 
 def _mean(values: list[float]) -> float:
+    """Return the arithmetic mean, 0 for no values, as the engine computes it.
+
+    The Python form adds left to right, like the engine; ``sum`` compensates rounding and
+    would give a different result for values that cancel.
+    """
     if not values:
         return 0.0
-    if _HAS_RUST:
-        return float(_rust_mean(values, [1.0] * len(values)))
-    return sum(values) / len(values)
+    engine_mean = _engine_function("py_weighted_effectiveness_mean")
+    if engine_mean is not None:
+        return float(engine_mean(values, [1.0] * len(values)))
+    total = 0.0
+    for value in values:
+        total += value
+    return total / float(len(values))
 
 
 def _std(values: list[float]) -> float:
+    """Return the population standard deviation, 0 below two values, as the engine computes it."""
     if len(values) < 2:
         return 0.0
-    if _HAS_RUST:
-        return float(_rust_std_dev(values))
-    mean_value = _mean(values)
-    variance = sum((item - mean_value) ** 2 for item in values) / len(values)
-    return math.sqrt(variance)
+    engine_std = _engine_function("py_std_dev")
+    if engine_std is not None:
+        return float(engine_std(values))
+    count = float(len(values))
+    total = 0.0
+    squares = 0.0
+    for value in values:
+        total += value
+        squares += value * value
+    return math.sqrt(max(0.0, (squares - (total * total) / count) / count))
 
 
 @dataclass
 class BiometricSample:
+    """One biometric reading, with values derived where the source gave none."""
+
     timestamp: datetime
     source: DataSource
     hrv_sdnn: float | None = None
@@ -104,6 +159,7 @@ class BiometricSample:
     respiratory_rate: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the sample as JSON-compatible values."""
         return {
             "timestamp": _iso(self.timestamp),
             "source": self.source.value,
@@ -118,6 +174,8 @@ class BiometricSample:
 
 @dataclass
 class BaselineMetrics:
+    """A user's resting reference values that personalise alert thresholds."""
+
     user_id: str
     avg_hrv_sdnn: float
     avg_hrv_rmssd: float
@@ -129,6 +187,7 @@ class BaselineMetrics:
     last_updated: datetime = field(default_factory=_now)
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the baseline as JSON-compatible values."""
         return {
             "user_id": self.user_id,
             "avg_hrv_sdnn": round(self.avg_hrv_sdnn, 2),
@@ -144,6 +203,8 @@ class BaselineMetrics:
 
 @dataclass
 class MonitoringAlert:
+    """A threshold crossing raised for one sample."""
+
     alert_id: str
     timestamp: datetime
     level: AlertLevel
@@ -154,6 +215,7 @@ class MonitoringAlert:
     acknowledged: bool = False
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the alert as JSON-compatible values."""
         return {
             "alert_id": self.alert_id,
             "timestamp": _iso(self.timestamp),
@@ -168,6 +230,8 @@ class MonitoringAlert:
 
 @dataclass
 class TrendAnalysis:
+    """Direction and size of a metric's change over recent samples."""
+
     metric: str
     direction: TrendDirection
     change_percent: float
@@ -177,6 +241,7 @@ class TrendAnalysis:
     significance: str
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the trend as JSON-compatible values."""
         return {
             "metric": self.metric,
             "direction": self.direction.value,
@@ -190,6 +255,8 @@ class TrendAnalysis:
 
 @dataclass
 class MonitoringSession:
+    """One monitoring session with its samples, alerts and summary."""
+
     session_id: str
     user_id: str
     ccw_session_id: str | None
@@ -203,6 +270,7 @@ class MonitoringSession:
     summary: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the session's public state as JSON-compatible values."""
         return {
             "session_id": self.session_id,
             "user_id": self.user_id,
@@ -219,12 +287,16 @@ class MonitoringSession:
 
 
 class TrendAnalyzer:
+    """Compare the first and last few samples of a metric."""
+
     def __init__(self, window_minutes: int = 5) -> None:
+        """Label trends with a nominal window of ``window_minutes``."""
         self.window_minutes = window_minutes
 
     def analyze_hrv_trend(
         self, samples: list[BiometricSample], baseline: BaselineMetrics | None = None
     ) -> TrendAnalysis:
+        """Return the SDNN trend; a rise of more than 5 % is improving."""
         del baseline
         hrv_values = [sample.hrv_sdnn for sample in samples if sample.hrv_sdnn is not None]
         return self._analyze(
@@ -237,6 +309,7 @@ class TrendAnalyzer:
         )
 
     def analyze_hr_trend(self, samples: list[BiometricSample]) -> TrendAnalysis:
+        """Return the heart-rate trend; a fall of more than 3 % is improving."""
         hr_values = [sample.heart_rate for sample in samples if sample.heart_rate is not None]
         return self._analyze(
             "heart_rate",
@@ -249,6 +322,7 @@ class TrendAnalyzer:
         )
 
     def analyze_stress_trend(self, samples: list[BiometricSample]) -> TrendAnalysis:
+        """Return the stress trend; a fall of more than 5 % is improving."""
         stress_values = [
             sample.stress_level for sample in samples if sample.stress_level is not None
         ]
@@ -272,6 +346,7 @@ class TrendAnalyzer:
         significant_threshold: float,
         lower_is_better: bool = False,
     ) -> TrendAnalysis:
+        """Compare the means of the first and last three values against the thresholds in %."""
         filtered = [float(item) for item in values if item is not None]
         if len(filtered) < 2:
             value = filtered[-1] if filtered else 0.0
@@ -328,17 +403,21 @@ class TrendAnalyzer:
 
 
 class AlertManager:
+    """Raise alerts for samples against default or baseline-derived thresholds."""
+
     def __init__(
         self,
         thresholds: dict[str, float] | None = None,
         baseline: BaselineMetrics | None = None,
     ) -> None:
+        """Start from ``thresholds`` or the defaults, personalised by ``baseline`` if given."""
         self.thresholds = dict(DEFAULT_THRESHOLDS if thresholds is None else thresholds)
         self.baseline = baseline
         if baseline is not None:
             self.update_baseline(baseline)
 
     def update_baseline(self, baseline: BaselineMetrics) -> None:
+        """Derive thresholds from ``baseline``: HRV floors 10/5 ms, heart rate at least default."""
         self.baseline = baseline
         self.thresholds["hrv_low_warning"] = max(
             10.0, baseline.avg_hrv_sdnn - 1.5 * baseline.hrv_std
@@ -356,6 +435,7 @@ class AlertManager:
         )
 
     def check_sample(self, sample: BiometricSample) -> list[MonitoringAlert]:
+        """Return the alerts ``sample`` raises, at most one per metric."""
         alerts: list[MonitoringAlert] = []
 
         if sample.hrv_sdnn is not None:
@@ -447,6 +527,7 @@ class AlertManager:
         return alerts
 
     def acknowledge_alert(self, session_alerts: list[MonitoringAlert], alert_id: str) -> bool:
+        """Mark the alert ``alert_id`` acknowledged; return whether it was found."""
         for alert in session_alerts:
             if alert.alert_id == alert_id:
                 alert.acknowledged = True
@@ -461,6 +542,7 @@ class AlertManager:
         threshold: float,
         message: str,
     ) -> MonitoringAlert:
+        """Create an alert stamped now with a short random ID."""
         return MonitoringAlert(
             alert_id=uuid.uuid4().hex[:8],
             timestamp=_now(),
@@ -473,7 +555,10 @@ class AlertManager:
 
 
 class DataAggregator:
+    """Combine recent samples into one reading weighted by source reliability."""
+
     def __init__(self) -> None:
+        """Weight wearables fully, EEG at 0.8 and manual entries at 0.5."""
         self._source_weights = {
             DataSource.APPLE_WATCH: 1.0,
             DataSource.GARMIN: 1.0,
@@ -487,6 +572,7 @@ class DataAggregator:
         samples: list[BiometricSample],
         window_seconds: int = 60,
     ) -> BiometricSample:
+        """Return the weighted mean of the last ``window_seconds`` of samples or the last five."""
         if not samples:
             return BiometricSample(timestamp=_now(), source=DataSource.MANUAL)
 
@@ -516,6 +602,7 @@ class DataAggregator:
         )
 
     def _weighted_avg(self, samples: list[BiometricSample], field_name: str) -> float | None:
+        """Return the source-weighted mean of one field, or ``None`` when no sample has it."""
         weighted_sum = 0.0
         total_weight = 0.0
         for sample in samples:
@@ -531,11 +618,14 @@ class DataAggregator:
 
 
 class SessionSummaryGenerator:
+    """Summarise a completed session and rate its effectiveness."""
+
     def generate(
         self,
         session: MonitoringSession,
         trend_analyzer: TrendAnalyzer,
     ) -> dict[str, Any]:
+        """Return duration, per-metric statistics and trends, alert counts and effectiveness."""
         if not session.samples:
             return {"valid": False, "message": "No data collected"}
 
@@ -601,6 +691,7 @@ class SessionSummaryGenerator:
         hr_trend: TrendAnalysis,
         stress_trend: TrendAnalysis,
     ) -> dict[str, Any]:
+        """Score effectiveness from 50 by the three trend directions and rate the score."""
         score = 50
         factors: list[str] = []
 
@@ -638,7 +729,10 @@ class SessionSummaryGenerator:
 
 
 class ContinuousMonitorCompatibilityService:
+    """In-process continuous monitoring sessions, baselines and alerts."""
+
     def __init__(self) -> None:
+        """Start with no sessions or baselines."""
         self.sessions: dict[str, MonitoringSession] = {}
         self.baselines: dict[str, BaselineMetrics] = {}
         self.trend_analyzer = TrendAnalyzer()
@@ -647,6 +741,7 @@ class ContinuousMonitorCompatibilityService:
         self._alert_managers: dict[str, AlertManager] = {}
 
     def status(self) -> dict[str, Any]:
+        """Return service counts and features."""
         active_sessions = len(
             [
                 session
@@ -672,10 +767,32 @@ class ContinuousMonitorCompatibilityService:
     def start_session(
         self,
         user_id: str,
-        sources: list[str],
+        sources: Sequence[str],
         ccw_session_id: str | None = None,
     ) -> dict[str, Any]:
+        """Start an active session for ``user_id`` from ``sources``.
+
+        Raises
+        ------
+        MonitorLimitError
+            The user already runs ``MAX_ACTIVE_SESSIONS_PER_USER`` active sessions.
+        ValueError
+            A source is unknown.
+        """
         data_sources = [DataSource(source) for source in sources]
+        own = [item for item in self.sessions.values() if item.user_id == user_id]
+        if (
+            sum(item.state is MonitoringState.ACTIVE for item in own)
+            >= MAX_ACTIVE_SESSIONS_PER_USER
+        ):
+            raise MonitorLimitError(
+                f"at most {MAX_ACTIVE_SESSIONS_PER_USER} monitoring sessions may be active at once"
+            )
+        completed = [item for item in own if item.state is not MonitoringState.ACTIVE]
+        for stale in sorted(completed, key=lambda item: item.start_time)[
+            : max(0, len(own) + 1 - MAX_RETAINED_SESSIONS_PER_USER)
+        ]:
+            del self.sessions[stale.session_id]
         session = MonitoringSession(
             session_id=uuid.uuid4().hex,
             user_id=user_id,
@@ -692,7 +809,22 @@ class ContinuousMonitorCompatibilityService:
     def add_sample(
         self, session_id: str, sample_data: dict[str, Any], owner: str | None = None
     ) -> dict[str, Any]:
+        """Add one sample to an active session and return the alerts it raised.
+
+        Raises
+        ------
+        MonitorLimitError
+            The session is completed or already holds ``MAX_SAMPLES_PER_SESSION`` samples.
+        ValueError
+            The session is not found for ``owner``, or the source is unknown.
+        """
         session = self._require_session(session_id, owner)
+        if session.state is not MonitoringState.ACTIVE:
+            raise MonitorLimitError("a completed monitoring session accepts no samples")
+        if len(session.samples) >= MAX_SAMPLES_PER_SESSION:
+            raise MonitorLimitError(
+                f"a monitoring session holds at most {MAX_SAMPLES_PER_SESSION} samples"
+            )
         source = DataSource(sample_data.get("source", DataSource.MANUAL.value))
         sample = self._normalise_sample(source, sample_data, session.baseline)
         session.samples.append(sample)
@@ -707,6 +839,7 @@ class ContinuousMonitorCompatibilityService:
         }
 
     def get_session_state(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Return the session with its current weighted metrics, trends and last five alerts."""
         session = self._require_session(session_id, owner)
         recent_samples = session.samples[-30:] if session.samples else []
         aggregated = self.aggregator.aggregate_samples(recent_samples)
@@ -725,7 +858,10 @@ class ContinuousMonitorCompatibilityService:
         }
 
     def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Complete the session and summarise it; stopping a completed session changes nothing."""
         session = self._require_session(session_id, owner)
+        if session.state is MonitoringState.COMPLETED:
+            return session.to_dict()
         session.end_time = _now()
         session.state = MonitoringState.COMPLETED
         session.summary = self.summary_generator.generate(session, self.trend_analyzer)
@@ -733,6 +869,7 @@ class ContinuousMonitorCompatibilityService:
         return session.to_dict()
 
     def set_baseline(self, user_id: str, baseline_data: dict[str, Any]) -> dict[str, Any]:
+        """Store the user's baseline and apply it to their sessions' alert thresholds."""
         baseline = BaselineMetrics(
             user_id=user_id,
             avg_hrv_sdnn=float(baseline_data.get("avg_hrv_sdnn", 50.0)),
@@ -753,6 +890,7 @@ class ContinuousMonitorCompatibilityService:
         return baseline.to_dict()
 
     def get_baseline(self, user_id: str) -> dict[str, Any]:
+        """Return the user's baseline, or an invalid marker when none is set."""
         baseline = self.baselines.get(user_id)
         if baseline is None:
             return {"valid": False, "message": "No baseline set"}
@@ -763,6 +901,7 @@ class ContinuousMonitorCompatibilityService:
         user_id: str,
         samples: list[dict[str, Any]],
     ) -> dict[str, Any]:
+        """Set the user's baseline from historical samples, with defaults for missing metrics."""
         hrv_values = [
             float(item["hrv_sdnn"]) for item in samples if item.get("hrv_sdnn") is not None
         ]
@@ -786,12 +925,13 @@ class ContinuousMonitorCompatibilityService:
     def acknowledge_alert(
         self, session_id: str, alert_id: str, owner: str | None = None
     ) -> dict[str, Any]:
+        """Acknowledge an alert of the session, also after the session is completed."""
         session = self._require_session(session_id, owner)
-        alert_manager = self._alert_managers.get(session_id)
-        acknowledged = False
-        if alert_manager is not None:
-            acknowledged = alert_manager.acknowledge_alert(session.alerts, alert_id)
-        return {"acknowledged": acknowledged}
+        for alert in session.alerts:
+            if alert.alert_id == alert_id:
+                alert.acknowledged = True
+                return {"acknowledged": True}
+        return {"acknowledged": False}
 
     def _require_session(self, session_id: str, owner: str | None = None) -> MonitoringSession:
         """Resolve a session, enforcing ownership when a caller is supplied.
@@ -803,7 +943,7 @@ class ContinuousMonitorCompatibilityService:
         """
         session = self.sessions.get(session_id)
         if session is None or (owner is not None and session.user_id != owner):
-            raise ValueError(f"Session not found: {session_id}")
+            raise SessionNotFoundError(f"Session not found: {session_id}")
         return session
 
     def _normalise_sample(
@@ -812,6 +952,7 @@ class ContinuousMonitorCompatibilityService:
         sample_data: dict[str, Any],
         baseline: BaselineMetrics | None,
     ) -> BiometricSample:
+        """Build a sample, deriving RMSSD or SDNN from the other and absent stress or coherence."""
         hrv_sdnn = self._optional_float(sample_data.get("hrv_sdnn"))
         hrv_rmssd = self._optional_float(sample_data.get("hrv_rmssd"))
         heart_rate = self._optional_float(sample_data.get("heart_rate"))
@@ -846,6 +987,7 @@ class ContinuousMonitorCompatibilityService:
         hrv_sdnn: float | None,
         heart_rate: float | None,
     ) -> float | None:
+        """Estimate stress 0–100 from heart rate and SDNN relative to the baseline or defaults."""
         if hrv_sdnn is None and heart_rate is None:
             return None
         baseline_hr = baseline.avg_heart_rate if baseline is not None else 70.0
@@ -864,6 +1006,7 @@ class ContinuousMonitorCompatibilityService:
         respiratory_rate: float | None,
         stress_level: float | None,
     ) -> float | None:
+        """Estimate coherence 0–100 from RMSSD, breathing near six per minute and low stress."""
         if hrv_rmssd is None and stress_level is None:
             return None
         hrv_component = 50.0 if hrv_rmssd is None else min(100.0, hrv_rmssd * 1.2)
@@ -874,6 +1017,7 @@ class ContinuousMonitorCompatibilityService:
         return round((hrv_component + breathing_component + stress_component) / 3.0, 3)
 
     def _optional_float(self, value: Any) -> float | None:
+        """Return ``value`` as a float, keeping ``None``."""
         if value is None:
             return None
         return float(value)
@@ -883,6 +1027,7 @@ _service: ContinuousMonitorCompatibilityService | None = None
 
 
 def get_continuous_monitor_compat_service() -> ContinuousMonitorCompatibilityService:
+    """Return the process-wide monitoring service, creating it on first use."""
     global _service
     if _service is None:
         _service = ContinuousMonitorCompatibilityService()

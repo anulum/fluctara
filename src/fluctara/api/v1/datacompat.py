@@ -24,12 +24,17 @@ caller would be a cross-user disclosure. ``GET /statistics`` and
 ``GET /population/statistics`` return only aggregate counts (no per-account
 rows), so they stay ownerless population telemetry.
 
+**This is not the privacy record of truth.** Consents and outcomes here are process
+state: they are lost on restart, they are not in the purpose registry, and they are not
+in the personal-data export or the erasure pipeline. Every answer says so
+(:data:`STORAGE_NOTE`), the consent routes point at ``/api/v1/privacy/consent``, and
+``DELETE /user/{id}`` says it removed these records only and names
+``/api/v1/privacy/rights/jobs`` as the route that erases an account's data. It used to
+answer a bare ``deleted: true`` under the heading "GDPR-compliant deletion".
+
 **Caveats:**
-- In-memory consent and outcome store — resets on restart.
-- No real consent/outcome persistence, no GDPR audit trail beyond
-  returning counts.
 - Export returns a flat dict, not a file stream.
-- Population statistics stub returns zeros when no data is recorded.
+- Population statistics are operator-only and report what was recorded here, nothing else.
 """
 
 from __future__ import annotations
@@ -38,14 +43,30 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/data", tags=["data-v3"])
+
+MAX_OUTCOMES_PER_ACCOUNT = 10_000
+"""Most research outcomes one account may record here."""
+
+CONSENT_REGISTRY_ROUTE = "/api/v1/privacy/consent"
+"""Where the durable, registered consent record lives."""
+
+ERASURE_ROUTE = "/api/v1/privacy/rights/jobs"
+"""Where an account's data is actually erased, with a receipt."""
+
+STORAGE_NOTE = (
+    "Recorded in this process only: not in the purpose registry, not in the personal-data "
+    f"export, not in the erasure pipeline, and lost on restart. The registered consent "
+    f"record is at {CONSENT_REGISTRY_ROUTE} and erasure at {ERASURE_ROUTE}."
+)
+"""What storing something here does and does not mean."""
 
 
 class ConsentType(StrEnum):
@@ -62,18 +83,26 @@ class ExportFormat(StrEnum):
 
 
 class ConsentRequest(BaseModel):
-    consent_type: str
+    """A research consent decision recorded for this process."""
+
+    consent_type: str = Field(min_length=1, max_length=64)
     granted: bool
     duration_days: int | None = Field(None, ge=1, le=3650)
 
 
+ContextValue = bool | int | float | Annotated[str, Field(max_length=256)]
+"""A flat context value; nested structures are not stored."""
+
+
 class OutcomeRequest(BaseModel):
+    """One research outcome the caller reports."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    measurement_type: str
-    value: float
-    scale_min: float = 1.0
-    scale_max: float = 10.0
-    context: dict[str, Any] = Field(default_factory=dict)
+    measurement_type: str = Field(min_length=1, max_length=120)
+    value: float = Field(ge=-1e9, le=1e9)
+    scale_min: float = Field(1.0, ge=-1e9, le=1e9)
+    scale_max: float = Field(10.0, ge=-1e9, le=1e9)
+    context: Annotated[dict[str, ContextValue], Field(max_length=32)] = Field(default_factory=dict)
 
 
 _LOCK = RLock()
@@ -106,17 +135,18 @@ def _has_active_consent(user_id: str, consent_type: ConsentType) -> bool:
 
 
 @router.get("/status")
-def data_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+def data_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report what this process holds; the counts span accounts, so operators only."""
     with _LOCK:
         users_with_consent = len(_consents)
         total_outcomes = sum(len(v) for v in _outcomes.values())
     return {
         "service": "data-collection",
-        "phase": 48,
         "available": True,
         "users_with_consent": users_with_consent,
         "total_outcomes": total_outcomes,
         "supported_consent_types": [c.value for c in ConsentType],
+        "storage_note": STORAGE_NOTE,
     }
 
 
@@ -140,7 +170,13 @@ def record_consent(
     }
     with _LOCK:
         _consents.setdefault(user_id, {})[consent_type.value] = entry
-    return {"recorded": True, "consent_type": consent_type.value, "granted": request.granted}
+    return {
+        "recorded": True,
+        "consent_type": consent_type.value,
+        "granted": request.granted,
+        "durable": False,
+        "storage_note": STORAGE_NOTE,
+    }
 
 
 @router.get("/consent/{path_user_id}")
@@ -153,7 +189,13 @@ def check_consent(
     del path_user_id
     ct = _parse_consent(consent_type)
     granted = _has_active_consent(user_id, ct)
-    return {"user_id": user_id, "consent_type": ct.value, "granted": granted}
+    return {
+        "user_id": user_id,
+        "consent_type": ct.value,
+        "granted": granted,
+        "durable": False,
+        "storage_note": STORAGE_NOTE,
+    }
 
 
 @router.delete("/consent/{path_user_id}")
@@ -183,6 +225,11 @@ def record_outcome(
     # Outcome recording requires active research consent.
     if not _has_active_consent(user_id, ConsentType.RESEARCH):
         return {"recorded": False, "reason": "No consent"}
+    with _LOCK:
+        if len(_outcomes.get(user_id, [])) >= MAX_OUTCOMES_PER_ACCOUNT:
+            raise HTTPException(
+                409, f"At most {MAX_OUTCOMES_PER_ACCOUNT} outcomes may be recorded here"
+            )
     outcome_id = f"out_{uuid.uuid4().hex[:12]}"
     entry = {
         "outcome_id": outcome_id,
@@ -196,7 +243,7 @@ def record_outcome(
     }
     with _LOCK:
         _outcomes.setdefault(user_id, []).append(entry)
-    return {"recorded": True, "outcome_id": outcome_id}
+    return {"recorded": True, "outcome_id": outcome_id, "storage_note": STORAGE_NOTE}
 
 
 @router.get("/outcomes/{path_user_id}")
@@ -225,7 +272,8 @@ def get_outcomes(
 
 
 @router.get("/statistics")
-def get_population_stats(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+def get_population_stats(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report the outcomes recorded here by measurement type; operators only."""
     with _LOCK:
         total_users = len(_outcomes)
         total_outcomes = sum(len(v) for v in _outcomes.values())
@@ -237,9 +285,10 @@ def get_population_stats(user_id: str = Depends(get_current_user_id)) -> dict[st
                     measurement_counts.get(o["measurement_type"], 0) + 1
                 )
     return {
-        "total_users": total_users,
+        "accounts_with_outcomes": total_users,
         "total_outcomes": total_outcomes,
         "measurement_distribution": measurement_counts,
+        "storage_note": STORAGE_NOTE,
     }
 
 
@@ -279,13 +328,15 @@ def export_research_data(
 
 
 @router.delete("/user/{path_user_id}")
-def delete_user_data(
+def delete_collected_data(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """GDPR-compliant deletion of all user-linked data.
+    """Remove the caller's consents and outcomes held by this process.
 
-    The path segment is ignored; a caller may only erase their own data.
+    This is not an erasure of the account's data, and no longer says it is: it clears the
+    records listed below and nothing else. An account is erased, with a receipt, through
+    :data:`ERASURE_ROUTE`. The path segment is ignored; a caller only ever clears its own.
     """
     del path_user_id
     with _LOCK:
@@ -296,22 +347,27 @@ def delete_user_data(
         "user_id": user_id,
         "consents_removed": consent_count,
         "outcomes_removed": outcome_count,
+        "scope": "data_collection_records_in_this_process",
+        "account_erasure_route": ERASURE_ROUTE,
+        "storage_note": STORAGE_NOTE,
     }
 
 
 @router.get("/population/statistics")
-def population_statistics(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+def population_statistics(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report the outcomes recorded here across accounts; operators only.
+
+    The earlier answer also carried ``avg_session_duration`` of 0.0 and an empty
+    ``most_used_protocols``: nothing here records a session or a protocol, so neither is
+    published.
+    """
     with _LOCK:
         total_users = len(_outcomes)
         total_outcomes = sum(len(v) for v in _outcomes.values())
     avg_per_user = total_outcomes / total_users if total_users else 0.0
     return {
-        "total_users": total_users,
-        "total_sessions": total_outcomes,
-        "avg_session_duration": 0.0,
-        "most_used_protocols": [],
-        "aggregate_outcomes": {
-            "avg_outcomes_per_user": round(avg_per_user, 2),
-        },
-        "note": "Population statistics require sufficient enrolled participants",
+        "accounts_with_outcomes": total_users,
+        "total_outcomes": total_outcomes,
+        "mean_outcomes_per_account": round(avg_per_user, 2),
+        "storage_note": STORAGE_NOTE,
     }

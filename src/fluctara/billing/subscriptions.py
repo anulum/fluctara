@@ -7,67 +7,81 @@
 # Fluctara — Subscription Billing
 """Subscription billing: subscription management, checkout sessions, invoices.
 
-Operates in two modes:
+Selects one configured provider for subscription lifecycle operations:
 - Demo mode (default): generates test checkout URLs
 - Polar mode: creates real Polar checkout sessions and reconciles entitlement
   from Polar Customer State by external customer ID
-- Stripe mode: legacy fallback when only Stripe is configured
+- Stripe mode: preparatory secondary lifecycle when only Stripe is configured;
+  new checkouts are refused until the fallback is qualified
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import os
 import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
-from typing import Any, Literal, cast
-from urllib.parse import quote
+from typing import Any, cast
 
-import httpx
-
+from fluctara.billing.access_grants import (
+    GRANTED_ACCESS_EMAILS_ENV,
+    GRANTED_ACCESS_JSON_ENV,
+    GRANTED_ACCESS_TIER_ENV,
+    GrantedAccess,
+    grant_from_record,
+    grant_is_expired,
+    load_configured_grants,
+    normalise_email,
+)
+from fluctara.billing.grant_authority_store import GrantAction, GrantAuthorityStore, GrantConflict
+from fluctara.billing.polar_provider import PolarProvider, load_polar_products
+from fluctara.billing.provider_contracts import (
+    DEFAULT_POLAR_API_BASE,
+    DEFAULT_POLAR_RETURN_URL,
+    DEFAULT_POLAR_SUCCESS_URL,
+    POLAR_PRODUCT_ENV,
+    BillingInterval,
+    BillingProvider,
+    BillingProviderError,
+    SubscriptionStatus,
+)
 from fluctara.billing.sqlite_store import SQLiteBillingStore
-from fluctara.config import billing_db_path
-from fluctara.platform.membership import PRICING, Tier, parse_tier
+from fluctara.billing.stripe_lifecycle import (
+    SUBSCRIPTION_EVENTS,
+    iso_timestamp,
+    state_from_event,
+    stripe_id,
+)
+from fluctara.billing.stripe_provider import StripeProvider
+from fluctara.config import billing_db_path, is_production
+from fluctara.platform.membership import PRICING, PRICING_CURRENCY, Tier
 
 # Reject webhook events whose signature timestamp is older than this (replay
 # protection), matching Stripe's default tolerance.
 WEBHOOK_TOLERANCE_S = 300
-DEFAULT_POLAR_API_BASE = "https://api.polar.sh"
-DEFAULT_POLAR_SUCCESS_URL = (
-    "https://app.fluctara.com/membership?checkout=success&checkout_id={CHECKOUT_ID}"
-)
-DEFAULT_POLAR_RETURN_URL = "https://app.fluctara.com/membership?checkout=canceled"
 
-BillingProvider = Literal["demo", "polar", "stripe"]
-GRANTED_ACCESS_EMAILS_ENV = "FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS"
-GRANTED_ACCESS_JSON_ENV = "FLUCTARA_BILLING_GRANTED_ACCESS"
-GRANTED_ACCESS_TIER_ENV = "FLUCTARA_BILLING_GRANTED_ACCESS_TIER"
-
-
-class SubscriptionStatus(StrEnum):
-    ACTIVE = "active"
-    PAST_DUE = "past_due"
-    CANCELED = "canceled"
-    TRIALING = "trialing"
-    INCOMPLETE = "incomplete"
-
-
-class BillingInterval(StrEnum):
-    MONTHLY = "monthly"
-    YEARLY = "yearly"
-
-
-POLAR_PRODUCT_ENV: dict[tuple[Tier, BillingInterval], str] = {
-    (Tier.PREMIUM, BillingInterval.MONTHLY): "POLAR_PRODUCT_PREMIUM_MONTHLY",
-    (Tier.PREMIUM, BillingInterval.YEARLY): "POLAR_PRODUCT_PREMIUM_YEARLY",
-    (Tier.PRO, BillingInterval.MONTHLY): "POLAR_PRODUCT_PRO_MONTHLY",
-    (Tier.PRO, BillingInterval.YEARLY): "POLAR_PRODUCT_PRO_YEARLY",
-}
+__all__ = [
+    "DEFAULT_POLAR_API_BASE",
+    "DEFAULT_POLAR_RETURN_URL",
+    "DEFAULT_POLAR_SUCCESS_URL",
+    "GRANTED_ACCESS_EMAILS_ENV",
+    "GRANTED_ACCESS_JSON_ENV",
+    "GRANTED_ACCESS_TIER_ENV",
+    "POLAR_PRODUCT_ENV",
+    "WEBHOOK_TOLERANCE_S",
+    "BillingInterval",
+    "BillingProvider",
+    "BillingProviderError",
+    "CheckoutSession",
+    "GrantedAccess",
+    "Invoice",
+    "Subscription",
+    "SubscriptionBilling",
+    "SubscriptionStatus",
+]
 
 
 @dataclass
@@ -111,18 +125,6 @@ class Invoice:
     created_at: str = ""
 
 
-@dataclass(frozen=True)
-class GrantedAccess:
-    email: str
-    tier: str
-    reason: str = "grandfathered"
-    expires_at: str | None = None
-
-
-class BillingProviderError(RuntimeError):
-    """Raised when a live billing provider rejects or cannot complete a request."""
-
-
 class SubscriptionBilling:
     """Manages subscriptions, checkout sessions, and invoice history."""
 
@@ -132,17 +134,41 @@ class SubscriptionBilling:
         self._webhook_secret: str | None = os.environ.get("STRIPE_WEBHOOK_SECRET")
         self._polar_token: str | None = os.environ.get("POLAR_ACCESS_TOKEN")
         self._polar_webhook_secret: str | None = os.environ.get("POLAR_WEBHOOK_SECRET")
-        self._polar_api_base = os.environ.get("POLAR_API_BASE", DEFAULT_POLAR_API_BASE).rstrip("/")
-        self._polar_products = self._load_polar_products()
-        configured_grants = self._load_granted_access()
+        self._polar_api_base = os.environ.get("POLAR_API_BASE", DEFAULT_POLAR_API_BASE)
+        self._polar_products = load_polar_products()
+        configured_grants = load_configured_grants()
         if configured_grants:
             now = datetime.now(UTC).isoformat()
             self._store.upsert_grants(
                 {**asdict(grant), "created_at": now} for grant in configured_grants.values()
             )
-        self._granted_access = {
-            email: _grant_from_record(record) for email, record in self._store.list_grants().items()
-        }
+
+    def _polar(self) -> PolarProvider:
+        """Build a Polar adapter from the credentials currently configured.
+
+        Built per call rather than held, so a credential changed after
+        construction takes effect. The adapter performs no work until asked.
+
+        Returns
+        -------
+        PolarProvider
+            Adapter bound to the current token, API base and product map.
+        """
+        return PolarProvider(
+            token=self._polar_token,
+            api_base=self._polar_api_base,
+            products=self._polar_products,
+        )
+
+    def _stripe(self) -> StripeProvider:
+        """Build a Stripe adapter from the secret key currently configured.
+
+        Returns
+        -------
+        StripeProvider
+            Adapter bound to the current secret key.
+        """
+        return StripeProvider(secret_key=self._stripe_key)
 
     @property
     def is_live(self) -> bool:
@@ -151,9 +177,9 @@ class SubscriptionBilling:
     @property
     def provider(self) -> BillingProvider:
         """The active billing backend."""
-        if self._polar_token and self._polar_products:
+        if self._polar().configured:
             return "polar"
-        if self._stripe_key:
+        if self._stripe().configured:
             return "stripe"
         return "demo"
 
@@ -173,71 +199,8 @@ class SubscriptionBilling:
 
     @property
     def granted_access_count(self) -> int:
-        """Number of configured email grants, without exposing the addresses."""
-        return len(self._granted_access)
-
-    def _load_polar_products(self) -> dict[tuple[Tier, BillingInterval], str]:
-        products: dict[tuple[Tier, BillingInterval], str] = {}
-        for key, env_name in POLAR_PRODUCT_ENV.items():
-            product_id = os.environ.get(env_name)
-            if product_id:
-                products[key] = product_id
-        return products
-
-    def _load_granted_access(self) -> dict[str, GrantedAccess]:
-        """Load email-based access grants from environment-backed vault config.
-
-        `FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS` is the operationally simple
-        comma/semicolon/newline separated allowlist. `FLUCTARA_BILLING_GRANTED_ACCESS`
-        accepts JSON for per-address tier/reason/expiry metadata, so future
-        grants can be added without changing billing code.
-        """
-        default_tier = parse_tier(os.environ.get(GRANTED_ACCESS_TIER_ENV, "ENTERPRISE")).name
-        grants: dict[str, GrantedAccess] = {}
-
-        raw_emails = os.environ.get(GRANTED_ACCESS_EMAILS_ENV, "")
-        for email in _split_email_list(raw_emails):
-            grants[email] = GrantedAccess(email=email, tier=default_tier)
-
-        raw_json = os.environ.get(GRANTED_ACCESS_JSON_ENV, "")
-        if not raw_json.strip():
-            return grants
-        try:
-            configured = json.loads(raw_json)
-        except json.JSONDecodeError:
-            return grants
-
-        def add_grant(email: object, value: object) -> None:
-            normalized = _normalize_email(email)
-            if normalized is None:
-                return
-            tier = default_tier
-            reason = "grandfathered"
-            expires_at: str | None = None
-            if isinstance(value, str):
-                tier = parse_tier(value).name
-            elif isinstance(value, dict):
-                tier = parse_tier(str(value.get("tier", default_tier))).name
-                reason = str(value.get("reason", reason))
-                raw_expires_at = value.get("expires_at")
-                expires_at = raw_expires_at if isinstance(raw_expires_at, str) else None
-            grants[normalized] = GrantedAccess(
-                email=normalized,
-                tier=tier,
-                reason=reason,
-                expires_at=expires_at,
-            )
-
-        if isinstance(configured, dict):
-            for email, value in configured.items():
-                add_grant(email, value)
-        elif isinstance(configured, list):
-            for value in configured:
-                if isinstance(value, str):
-                    add_grant(value, default_tier)
-                elif isinstance(value, dict):
-                    add_grant(value.get("email"), value)
-        return grants
+        """Number of persisted email grants, reflecting committed revocations."""
+        return len(self._store.list_grants())
 
     def verify_webhook_signature(
         self, raw_body: bytes, sig_header: str | None, *, now: float | None = None
@@ -275,17 +238,54 @@ class SubscriptionBilling:
         success_url: str = "",
         cancel_url: str = "",
     ) -> CheckoutSession:
-        parsed = parse_tier(tier)
-        prices = PRICING.get(parsed, (0, 0))
+        """Create and persist a checkout without changing existing subscriptions.
+
+        Parameters
+        ----------
+        user_id : str
+            Account that owns the checkout.
+        tier : str
+            Premium or Pro; Free needs no checkout and Enterprise is individually agreed.
+        interval : str
+            ``monthly`` or ``yearly`` billing interval.
+        success_url, cancel_url : str
+            Redirect destinations, or empty strings for provider defaults.
+
+        Returns
+        -------
+        CheckoutSession
+            Pending checkout with integer minor-unit amount and currency.
+            Polar supplies its checkout quote; non-production demo uses the catalogue.
+
+        Raises
+        ------
+        ValueError
+            Tier or billing interval is not a supported self-service option.
+        BillingProviderError
+            Live payment configuration is unavailable; production never falls back to demo.
+        """
+        try:
+            parsed = Tier[tier.upper()]
+        except (KeyError, AttributeError) as exc:
+            raise ValueError("Unknown membership tier") from exc
+        if parsed not in {Tier.PREMIUM, Tier.PRO}:
+            raise ValueError("Only Premium and Pro support self-service checkout")
+        if self.provider == "stripe":
+            raise BillingProviderError(
+                "New checkout requires Polar; Stripe fallback is unavailable"
+            )
+        if self.provider == "demo" and is_production():
+            raise BillingProviderError("Payment provider is unavailable; demo checkout is disabled")
+        prices = PRICING[parsed]
         amount = round(prices[0] * 100) if interval == "monthly" else round(prices[1] * 100)
         parsed_interval = BillingInterval(interval)
 
         sid = uuid.uuid4().hex[:16]
         now = datetime.now(UTC).isoformat()
 
-        currency = "usd"
+        currency = PRICING_CURRENCY
         if self.provider == "polar":
-            url, amount, currency = self._polar_checkout(
+            quote = self._polar().create_checkout(
                 user_id=user_id,
                 tier=parsed,
                 interval=parsed_interval,
@@ -293,8 +293,7 @@ class SubscriptionBilling:
                 success_url=success_url,
                 cancel_url=cancel_url,
             )
-        elif self.provider == "stripe":
-            url = self._stripe_checkout(user_id, parsed, interval, amount, success_url, cancel_url)
+            url, amount, currency = quote.url, quote.amount_minor, quote.currency
         else:
             url = f"/billing/success?session_id={sid}&tier={tier}&demo=true"
 
@@ -312,7 +311,39 @@ class SubscriptionBilling:
         self._store.upsert_checkout_session(asdict(session))
         return session
 
-    def complete_checkout(self, session_id: str, owner: str | None = None) -> Subscription | None:
+    def complete_checkout(
+        self,
+        session_id: str,
+        owner: str | None = None,
+        *,
+        stripe_subscription_id: str | None = None,
+        stripe_customer_id: str | None = None,
+    ) -> Subscription | None:
+        """Complete a pending checkout once, preserving its quoted currency.
+
+        Parameters
+        ----------
+        session_id : str
+            Persisted checkout identifier.
+        owner : str or None
+            Required account owner for customer calls; None for internal calls.
+        stripe_subscription_id, stripe_customer_id : str or None
+            Provider ids from a verified Stripe ``checkout.session.completed`` event. When a
+            provider state for the subscription was recorded earlier, it applies at once, so
+            a subscription Stripe already ended does not start active.
+
+        Returns
+        -------
+        Subscription or None
+            Subscription as stored after completion, or None when missing, already
+            completed or not owned by the requested account. Invoice creation is atomic.
+
+        Raises
+        ------
+        BillingProviderError
+            A customer attempts live activation without provider verification, or
+            demo activation is attempted in production.
+        """
         session_record = self._store.get_checkout_session(session_id)
         if session_record is None:
             return None
@@ -324,6 +355,10 @@ class SubscriptionBilling:
             return None
         if cs.status != "pending":
             return None
+        if owner is not None and self.is_live:
+            raise BillingProviderError("Live membership requires verified provider payment")
+        if self.provider == "demo" and is_production():
+            raise BillingProviderError("Demo checkout completion is disabled in production")
 
         now = datetime.now(UTC)
         delta = timedelta(days=30) if cs.interval == "monthly" else timedelta(days=365)
@@ -336,6 +371,8 @@ class SubscriptionBilling:
             interval=cs.interval,
             current_period_start=now.isoformat(),
             current_period_end=(now + delta).isoformat(),
+            stripe_subscription_id=stripe_subscription_id or None,
+            stripe_customer_id=stripe_customer_id or None,
             created_at=now.isoformat(),
         )
 
@@ -344,31 +381,60 @@ class SubscriptionBilling:
             user_id=cs.user_id,
             subscription_id=sub.subscription_id,
             amount_cents=cs.amount_cents,
+            currency=cs.currency,
             period_start=sub.current_period_start,
             period_end=sub.current_period_end,
             created_at=now.isoformat(),
         )
         if not self._store.complete_checkout(session_id, asdict(sub), asdict(inv)):
             return None
-
+        if sub.stripe_subscription_id:
+            stored = self._store.get_subscription_by_stripe_id(sub.stripe_subscription_id)
+            # Invariant: complete_checkout has just committed this row, and no billing code
+            # deletes subscription rows, so the bound row is always found.
+            if stored is not None:  # pragma: no branch - the committed row cannot be absent
+                return _subscription_from_record(stored)
         return sub
 
     def get_subscription(self, user_id: str) -> dict[str, Any] | None:
+        """Resolve current provider rights without reviving historical local subscriptions.
+
+        A confirmed Polar absence permits only an independent access grant.
+        Retained local records remain available as history, not entitlement.
+        """
         if self.provider == "polar":
-            polar_subscription = self._polar_subscription(user_id)
+            polar_subscription = self._polar().customer_subscription(user_id)
             if polar_subscription is not None:
                 return polar_subscription
+            return self.get_access_grant(user_id)
         sub = self._store.get_latest_subscription_for_user(user_id)
         if sub is None:
-            return self._granted_access_subscription(user_id)
+            return self.get_access_grant(user_id)
         return sub
 
+    def stripe_subscription(self, stripe_subscription_id: str) -> Subscription | None:
+        """Return the local subscription bound to a Stripe subscription, if any."""
+        record = self._store.get_subscription_by_stripe_id(stripe_subscription_id)
+        return None if record is None else _subscription_from_record(record)
+
     def cancel_subscription(self, user_id: str) -> bool:
+        """Cancel the account's subscription at the active provider.
+
+        Polar revokes at once. Stripe schedules the end at the period end before the local
+        row is marked, so a refused provider call leaves both unchanged. Demo and
+        rows without a Stripe id are scheduled locally.
+        """
         if self.provider == "polar":
-            sub = self._polar_subscription(user_id)
+            sub = self._polar().customer_subscription(user_id)
             if not sub or not sub.get("subscription_id"):
                 return False
-            return self._polar_revoke_subscription(cast(str, sub["subscription_id"]))
+            return self._polar().revoke_subscription(cast(str, sub["subscription_id"]))
+        latest = self._store.get_latest_subscription_for_user(user_id)
+        if latest is None or latest.get("status") != "active":
+            return False
+        stripe_subscription_id = latest.get("stripe_subscription_id")
+        if self.provider == "stripe" and isinstance(stripe_subscription_id, str):
+            self._stripe().schedule_cancellation(stripe_subscription_id)
         return self._store.cancel_latest_subscription_for_user(
             user_id,
             datetime.now(UTC).isoformat(),
@@ -381,24 +447,46 @@ class SubscriptionBilling:
         return self._store.get_checkout_session(session_id)
 
     def user_tier(self, user_id: str) -> str:
-        sub = self.get_subscription(user_id)
-        if sub and sub["status"] == "active":
-            return cast(str, sub["tier"])
-        return "FREE"
+        """Use the same expiry and independent-grant resolution as listening admission."""
+        from fluctara.billing.listening_policy import listening_policy
 
-    def _granted_access_subscription(self, user_id: str) -> dict[str, Any] | None:
-        if not self._granted_access:
-            return None
+        return listening_policy(self, user_id).tier
+
+    def get_access_grant(self, user_id: str) -> dict[str, Any] | None:
+        """Read the account's unexpired operator grant independently of payment.
+
+        The stored row is read on every call so a committed revocation is visible
+        without rebuilding the billing engine.
+
+        Parameters
+        ----------
+        user_id : str
+            Registered account whose normalised email binds the stored grant.
+
+        Returns
+        -------
+        dict or None
+            Subscription-shaped grant, or None when missing or expired.
+        """
         from fluctara.platform.user_store_provider import get_user_store
 
-        user = get_user_store().get_user(user_id)
-        if user is None:
+        user_store = get_user_store()
+        user = user_store.get_user(user_id)
+        if user is None or not user.email_verified_at or user_store.has_grant_suspension(user_id):
             return None
-        email = _normalize_email(user.email)
+        email = normalise_email(user.email)
         if email is None:
             return None
-        grant = self._granted_access.get(email)
-        if grant is None or _grant_is_expired(grant.expires_at):
+        record = self._store.get_bound_grant(email)
+        if record is None:
+            return None
+        if record["bound_user_id"] not in (None, user_id):
+            return None
+        try:
+            grant = grant_from_record(record)
+        except ValueError:
+            return None
+        if grant_is_expired(grant.expires_at):
             return None
         now = datetime.now(UTC).isoformat()
         grant_id = hashlib.sha256(email.encode()).hexdigest()[:16]
@@ -418,146 +506,133 @@ class SubscriptionBilling:
             "metadata": {"email": email, "reason": grant.reason},
         }
 
-    def _polar_headers(self) -> dict[str, str]:
-        token = self._polar_token
-        if not token:
-            raise BillingProviderError("Polar access token is not configured")
-        return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-
-    def _polar_checkout(
-        self,
-        *,
-        user_id: str,
-        tier: Tier,
-        interval: BillingInterval,
-        local_session_id: str,
-        success_url: str,
-        cancel_url: str,
-    ) -> tuple[str, int, str]:
-        product_id = self._polar_products.get((tier, interval))
-        if not product_id:
-            raise BillingProviderError(
-                f"Polar product is not configured for {tier.name} {interval}"
-            )
-        payload: dict[str, Any] = {
-            "products": [product_id],
-            "external_customer_id": user_id,
-            "success_url": success_url or DEFAULT_POLAR_SUCCESS_URL,
-            "return_url": cancel_url or DEFAULT_POLAR_RETURN_URL,
-            "allow_discount_codes": True,
-            "metadata": {
-                "fluctara_session_id": local_session_id,
-                "user_id": user_id,
-                "tier": tier.name,
-                "interval": interval.value,
-            },
-        }
-        try:
-            response = httpx.post(
-                f"{self._polar_api_base}/v1/checkouts/",
-                headers=self._polar_headers(),
-                json=payload,
-                timeout=10.0,
-            )
-            response.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise BillingProviderError("Polar checkout session could not be created") from exc
-        body = response.json()
-        url = body.get("url")
-        if not isinstance(url, str) or not url:
-            raise BillingProviderError("Polar checkout response did not include a URL")
-        amount = body.get("amount")
-        currency = body.get("currency")
+    def transfer_access_grant(self, old_email: str, new_email: str, change_id: str) -> bool:
+        """Move an old direct grant only after its config source is retired."""
+        if old_email in load_configured_grants():
+            return False
+        if not self._store.transfer_grant(old_email, new_email, change_id):
+            return False
         return (
-            url,
-            amount if isinstance(amount, int) else 0,
-            currency if isinstance(currency, str) else "chf",
+            self._store.get_grant(old_email) is None
+            and self._store.get_grant(new_email) is not None
         )
 
-    def _polar_subscription(self, user_id: str) -> dict[str, Any] | None:
-        try:
-            response = httpx.get(
-                f"{self._polar_api_base}/v1/customers/external/{quote(user_id, safe='')}/state",
-                headers=self._polar_headers(),
-                timeout=10.0,
-            )
-        except httpx.HTTPError as exc:
-            raise BillingProviderError("Polar customer state could not be loaded") from exc
-        if response.status_code == 404:
-            return None
-        try:
-            response.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise BillingProviderError("Polar customer state could not be loaded") from exc
-        body = response.json()
-        subscriptions = body.get("active_subscriptions", [])
-        if not isinstance(subscriptions, list):
-            return None
+    def approve_access_grant_transition(
+        self, old_email: str, new_email: str, change_id: str
+    ) -> tuple[bool, bool]:
+        """Approve an identity transition, transferring a direct grant only if present."""
+        if old_email in load_configured_grants():
+            return False, False
+        if self._store.get_grant(old_email) is None:
+            if self._store.get_grant(new_email) is not None:
+                transferred = self._store.transfer_grant(old_email, new_email, change_id)
+                return transferred, transferred
+            return True, False
+        transferred = self.transfer_access_grant(old_email, new_email, change_id)
+        return transferred, transferred
 
-        product_tiers = {
-            product_id: (tier, interval)
-            for (tier, interval), product_id in self._polar_products.items()
-        }
-        best: tuple[Tier, BillingInterval, dict[str, Any]] | None = None
-        for raw_sub in subscriptions:
-            if not isinstance(raw_sub, dict):
-                continue
-            product_id = raw_sub.get("product_id")
-            if not isinstance(product_id, str):
-                continue
-            mapping = product_tiers.get(product_id)
-            if mapping is None:
-                continue
-            tier, interval = mapping
-            if best is None or tier > best[0]:
-                best = (tier, interval, raw_sub)
-        if best is None:
-            return None
-        tier, interval, raw_sub = best
-        return {
-            "subscription_id": raw_sub.get("id", ""),
-            "user_id": user_id,
-            "tier": tier.name,
-            "status": raw_sub.get("status", "active"),
-            "interval": "monthly" if interval == BillingInterval.MONTHLY else "yearly",
-            "current_period_start": raw_sub.get("current_period_start", ""),
-            "current_period_end": raw_sub.get("current_period_end", ""),
-            "stripe_subscription_id": None,
-            "stripe_customer_id": body.get("id"),
-            "created_at": raw_sub.get("created_at", ""),
-            "canceled_at": raw_sub.get("canceled_at"),
-        }
-
-    def _polar_revoke_subscription(self, subscription_id: str) -> bool:
-        try:
-            response = httpx.delete(
-                f"{self._polar_api_base}/v1/subscriptions/{quote(subscription_id, safe='')}",
-                headers=self._polar_headers(),
-                timeout=10.0,
-            )
-        except httpx.HTTPError as exc:
-            raise BillingProviderError("Polar subscription could not be canceled") from exc
-        if response.status_code == 404:
+    def revoke_access_grant_transition(
+        self,
+        old_email: str,
+        new_email: str,
+        change_id: str,
+        target_user_id: str,
+        operator_user_id: str,
+    ) -> bool:
+        """Retire an old-address grant instead of transferring it after identity proof."""
+        if old_email in load_configured_grants() or self._store.get_grant(new_email) is not None:
             return False
+        authority = GrantAuthorityStore(self._store)
+        operation_id = f"email_change_revoke_{change_id}"
+        prior = authority.read_action(operation_id)
+        if prior is not None:
+            return (
+                prior["action"] == "revoke"
+                and prior["target_user_id"] == target_user_id
+                and prior["email"] == old_email
+                and self._store.get_grant(old_email) is None
+            )
+        action = GrantAction(
+            operation_id=operation_id,
+            action="revoke",
+            target_user_id=target_user_id,
+            email=old_email,
+            tier="FREE",
+            reason="verified email change: retire old grant",
+            operator_user_id=operator_user_id,
+            preview_sha256=hashlib.sha256(
+                f"email-change-revoke:{change_id}:{old_email}".encode()
+            ).hexdigest(),
+        )
         try:
-            response.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise BillingProviderError("Polar subscription could not be canceled") from exc
-        return True
+            authority.apply(action)
+        except GrantConflict:
+            return False
+        return self._store.get_grant(old_email) is None
 
-    def handle_webhook(self, event_type: str, data: dict[str, Any]) -> dict[str, Any]:
-        """Process Stripe webhook events. Returns action taken."""
+    def handle_webhook(
+        self,
+        event_type: str,
+        data: dict[str, Any],
+        *,
+        event_id: str = "",
+        event_created: int = 0,
+    ) -> dict[str, Any]:
+        """Process a verified Stripe event in provider order and return the action taken.
+
+        Parameters
+        ----------
+        event_type : str
+            Stripe event type.
+        data : dict
+            The event's ``data.object``.
+        event_id : str
+            Stripe event id (``evt_…``), kept with the applied state.
+        event_created : int
+            The event's ``created`` Unix time; subscription states older than the one
+            already applied are ignored.
+
+        Returns
+        -------
+        dict
+            ``action`` and ``ok``; subscription events also report ``transition`` —
+            ``ended``, ``scheduled``, ``resumed`` or None — the Stripe subscription id, and the
+            cancellation, end and observation times that key their notices.
+        """
         if event_type == "checkout.session.completed":
-            session_id = data.get("metadata", {}).get("fluctara_session_id", "")
-            sub = self.complete_checkout(session_id)
-            result = {"action": "subscription_created", "ok": sub is not None}
+            metadata = data.get("metadata")
+            fallback = metadata.get("fluctara_session_id", "") if isinstance(metadata, dict) else ""
+            session_id = data.get("client_reference_id") or fallback
+            sub = self.complete_checkout(
+                str(session_id),
+                stripe_subscription_id=stripe_id(data.get("subscription")) or None,
+                stripe_customer_id=stripe_id(data.get("customer")) or None,
+            )
+            result: dict[str, Any] = {"action": "subscription_created", "ok": sub is not None}
+            if sub is not None:
+                result["status"] = sub.status
+                if sub.status == "ended":
+                    result["ended_at"] = sub.current_period_end
             self._record_webhook(event_type, data, result)
             return result
 
-        if event_type == "customer.subscription.deleted":
-            user_id = data.get("metadata", {}).get("user_id", "")
-            ok = self.cancel_subscription(user_id)
-            result = {"action": "subscription_canceled", "ok": ok}
+        if event_type in SUBSCRIPTION_EVENTS:
+            state = state_from_event(
+                event_type, data, event_id=event_id, event_created=event_created
+            )
+            if state is None:
+                result = {"action": "ignored_no_subscription", "ok": False}
+            else:
+                previous, applied = self._store.apply_stripe_subscription_state(state)
+                result = {
+                    "action": "subscription_state_applied" if applied else "ignored_stale",
+                    "ok": True,
+                    "stripe_subscription_id": state.stripe_subscription_id,
+                    "transition": state.transition_from(previous) if applied else None,
+                    "canceled_at": state.canceled_at,
+                    "ended_at": state.ended_at,
+                    "observed_at": iso_timestamp(event_created),
+                }
             self._record_webhook(event_type, data, result)
             return result
 
@@ -589,57 +664,22 @@ class SubscriptionBilling:
             ok=bool(result.get("ok", True)),
         )
 
-    def _stripe_checkout(
-        self,
-        user_id: str,
-        tier: Tier,
-        interval: str,
-        amount_cents: int,
-        success_url: str,
-        cancel_url: str,
-    ) -> str:
-        """Create a real Stripe checkout session. Requires stripe-python."""
-        try:
-            import stripe
 
-            stripe.api_key = self._stripe_key
-            session = stripe.checkout.Session.create(
-                payment_method_types=["card"],
-                mode="subscription",
-                line_items=[
-                    {
-                        "price_data": {
-                            "currency": "usd",
-                            "unit_amount": amount_cents,
-                            "recurring": {"interval": "month" if interval == "monthly" else "year"},
-                            "product_data": {"name": f"Fluctara {tier.name}"},
-                        },
-                        "quantity": 1,
-                    }
-                ],
-                success_url=success_url or "https://fluctara.com/app/billing?success=true",
-                cancel_url=cancel_url or "https://fluctara.com/app/billing?canceled=true",
-                metadata={"user_id": user_id, "tier": tier.name},
-            )
-            return session.url or ""
-        except ImportError:
-            return f"/billing/success?demo=true&tier={tier.name}"
-
-
-def _normalize_email(value: object) -> str | None:
-    if not isinstance(value, str):
-        return None
-    email = value.strip().lower()
-    return email or None
-
-
-def _split_email_list(raw: str) -> list[str]:
-    emails: list[str] = []
-    for item in raw.replace(";", ",").replace("\n", ",").split(","):
-        email = _normalize_email(item)
-        if email is not None:
-            emails.append(email)
-    return emails
+def _subscription_from_record(record: dict[str, Any]) -> Subscription:
+    """Rebuild a subscription from its stored row."""
+    return Subscription(
+        subscription_id=str(record["subscription_id"]),
+        user_id=str(record["user_id"]),
+        tier=str(record["tier"]),
+        status=str(record["status"]),
+        interval=str(record["interval"]),
+        current_period_start=str(record["current_period_start"]),
+        current_period_end=str(record["current_period_end"]),
+        stripe_subscription_id=record.get("stripe_subscription_id"),
+        stripe_customer_id=record.get("stripe_customer_id"),
+        created_at=str(record["created_at"]),
+        canceled_at=record.get("canceled_at"),
+    )
 
 
 def _checkout_session_from_record(record: dict[str, Any]) -> CheckoutSession:
@@ -654,26 +694,3 @@ def _checkout_session_from_record(record: dict[str, Any]) -> CheckoutSession:
         status=str(record["status"]),
         created_at=str(record["created_at"]),
     )
-
-
-def _grant_from_record(record: dict[str, Any]) -> GrantedAccess:
-    expires_at = record.get("expires_at")
-    return GrantedAccess(
-        email=str(record["email"]),
-        tier=str(record["tier"]),
-        reason=str(record["reason"]),
-        expires_at=expires_at if isinstance(expires_at, str) else None,
-    )
-
-
-def _grant_is_expired(expires_at: str | None) -> bool:
-    if not expires_at:
-        return False
-    try:
-        value = expires_at.replace("Z", "+00:00")
-        expires = datetime.fromisoformat(value)
-    except ValueError:
-        return True
-    if expires.tzinfo is None:
-        expires = expires.replace(tzinfo=UTC)
-    return expires <= datetime.now(UTC)

@@ -180,17 +180,13 @@ fNIRS (Functional Near-Infrared Spectroscopy)
      - ``/info``
      - fNIRS system information
 
-Therapy Frameworks
--------------------
+Wellness Values
+---------------
 
-**Module:** ``src/fluctara/api/v1/therapy.py``
-**Prefix:** ``/api/v1/therapy`` — 24 endpoints
+**Module:** ``src/fluctara/api/v1/wellnessai.py``
+**Prefix:** ``/api/v1/wellnessai`` — 22 endpoints
 
-Supports six evidence-based therapy frameworks: CBT (Cognitive
-Behavioural Therapy), ACT (Acceptance and Commitment Therapy), DBT
-(Dialectical Behaviour Therapy), MI (Motivational Interviewing), MBCT
-(Mindfulness-Based Cognitive Therapy), and SF (Solution-Focused
-Therapy).
+Recorded wellness values per account (ORM ``GenericStore``, engine ``wellnessai``), direction-aware trends, fixed-weight scores and suggestions. Nothing here is learned: the prediction and burnout/relapse "risk" scores are weighted sums of supplied values with hand-chosen weights, not fitted to data and not clinical assessments (``src/fluctara/wellness/fixed_weight_rules.py``). Crisis risk is never scored. Trends and extrapolations reuse the predictive-health rules over 0–10 self-ratings (``src/fluctara/wellness/self_ratings.py``). The ``/api/v3/wellness-ai`` compatibility routes follow the same rules.
 
 .. list-table::
    :header-rows: 1
@@ -199,78 +195,172 @@ Therapy).
    * - Method
      - Path
      - Description
+   * - POST
+     - ``/data/record``
+     - Record one value (``metric`` ≤ 64 characters, value within ±1 000 000). Each account keeps its latest 10 000 values.
+   * - POST
+     - ``/data/batch``
+     - Record up to 500 values, each with an ISO-8601 ``timestamp`` or now.
+   * - GET
+     - ``/data/history``
+     - Latest recorded values (``limit`` 1–1000), optionally of one ``metric``.
+   * - POST
+     - ``/predict``
+     - Fixed-weight scores of the supplied ``features`` for each type; 400 for an unknown type. Each result has ``method`` and ``basis``, no confidence.
+   * - POST
+     - ``/predict/trajectory``
+     - Extrapolates the caller's own recorded values of each type over ``days_ahead`` (1–30), clamped to 0–10; types without 3 values spanning a day are listed in ``insufficient_history``.
+   * - GET
+     - ``/predict/types``
+     - Score types with the method and basis.
+   * - POST
+     - ``/risk/assess``
+     - Fixed-weight burnout or relapse score from ``indicators`` (0–10). ``crisis`` is refused with 400 and crisis contacts.
+   * - GET
+     - ``/risk/types``
+     - ``burnout``, ``relapse``; ``not_scored``: ``crisis``.
+   * - POST
+     - ``/risk/monitor``
+     - Burnout and relapse scores for the supplied indicators.
+   * - POST
+     - ``/recommendations``
+     - Recommendations whose goals overlap the requested ones and fit ``available_time`` (0–1440); ``priority`` is the share of goals served.
+   * - GET
+     - ``/recommendations/goals``
+     - Recommendation goals.
+   * - GET
+     - ``/recommendations/interventions``
+     - The recommendation library.
+   * - POST
+     - ``/trends``
+     - Direction-aware trend per metric over ``window_days`` (1–90): ``improving``/``declining`` for rated wellbeing (rising stress or anxiety is ``declining``), ``rising``/``falling`` for other metrics, with ``change_pct``, slope and R².
+   * - GET
+     - ``/patterns/{metric}``
+     - Weekday averages once a metric has seven values.
+   * - POST
+     - ``/insights/daily``
+     - Suggestions for supplied values that cross fixed thresholds.
+   * - GET
+     - ``/insights/summary``
+     - Suggestions for the caller's latest values.
+   * - GET
+     - ``/dashboard``
+     - Tracked metrics, latest values and the recorded span in days.
+   * - GET
+     - ``/dashboard/{path_user_id}``
+     - The caller's dashboard; the path segment is ignored.
+   * - GET
+     - ``/data/{path_user_id}/history``
+     - The caller's history; the path segment is ignored.
+   * - GET
+     - ``/insights/{path_user_id}/summary``
+     - The caller's insight summary; the path segment is ignored.
+   * - GET
+     - ``/patterns/{path_user_id}/{metric}``
+     - The caller's patterns; the path segment is ignored.
+   * - GET
+     - ``/model/info``
+     - Score types, features, recommendation types, levels, ``method`` and ``basis``.
+
+Therapy
+-------
+
+**Module:** ``src/fluctara/api/v1/therapy.py``
+**Prefix:** ``/api/v1/therapy`` — 24 endpoints
+
+Scripted sessions, an exercise library, template content, questionnaires, a therapy profile and mood entries. Replies are templates and text analysis is word lists; nothing here is a language model or a therapist, and nothing diagnoses.
+
+**Questionnaires** (``src/fluctara/wellness/questionnaires/``) are scored by their developers' published rules. PHQ-9 (Kroenke, Spitzer & Williams 2001) and GAD-7 (Spitzer et al. 2006) are offered with their original wording, which may be reproduced without permission. PHQ-9 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–19 moderately severe, 20–27 severe; any answer above zero on item 9 adds the ``self_harm_thoughts_reported`` flag and crisis contacts whatever the total. GAD-7 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–21 severe. PSS-10 (no permission obtained), the Insomnia Severity Index, WEMWBS and
+the Pittsburgh Sleep Quality Index (no commercial licence) are listed but not
+offered; their scoring rules are recorded (PSS-10 reverses items 4, 5, 7 and 8
+and has no cut-offs; WEMWBS has no cut-offs; the PSQI's nineteen questions
+produce seven scored components summing to a global score of 0-21, poor sleep
+above 5) so results stored earlier are read correctly. The clinical study routes
+at ``/api/v3/clinical`` read the same catalogue: an instrument without a licence
+is published as unavailable and refused with 409 when a study names it as an
+outcome, an assessment is recorded against it, or a score is requested.
+
+**Crisis support** (``src/fluctara/wellness/crisis_support.py``) lists helplines checked on 2026-09-15 at their sources — Switzerland 143 and 147, Slovakia 0800 800 566, Germany TelefonSeelsorge, Austria 142, United Kingdom and Ireland Samaritans 116 123, United States 988 — emergency numbers (112 in the EU, 144 or 112 in Switzerland, 999 or 112 in the UK, 911 in the US) and the Find A Helpline directory. Self-harm language is recognised by a whole-word English phrase list that errs towards offering help.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 35 55
+
+   * - Method
+     - Path
+     - Description
+   * - POST
+     - ``/session/start``
+     - Start a scripted session for the caller (``framework``, default ``cbt``).
+   * - POST
+     - ``/session/{session_id}/message``
+     - Send ``text`` (1–4 000 characters) and receive the template reply. Self-harm language raises the crisis level and is answered with crisis contacts for the optional ``region`` (ISO 3166-1 alpha-2); the answer carries ``crisis_support``. 404 for a session the caller does not own.
+   * - POST
+     - ``/session/{session_id}/end``
+     - End the caller's session.
+   * - GET
+     - ``/session/{session_id}``
+     - Return the caller's session.
+   * - POST
+     - ``/analyze/text``
+     - Word-list analysis of ``text``: valence, arousal, tone, distortion cues (whole-word phrases) and ``crisis_indicated``.
+   * - POST
+     - ``/interventions/recommend``
+     - Up to four exercises of a framework; a low state keeps only regulation exercises.
+   * - GET
+     - ``/exercises``
+     - The exercise library, optionally filtered by ``framework``.
+   * - GET
+     - ``/exercises/categories``
+     - Exercise categories.
+   * - GET
+     - ``/exercises/{exercise_id}``
+     - One exercise. 404 when unknown.
+   * - POST
+     - ``/content/affirmation``
+     - A template affirmation.
+   * - POST
+     - ``/content/journaling``
+     - A template journaling prompt.
+   * - POST
+     - ``/content/meditation``
+     - A template meditation script (1–60 minutes).
+   * - POST
+     - ``/content/reframe``
+     - Reframe prompts for a thought (≤ 4 000 characters) and up to 16 named distortions.
+   * - GET
+     - ``/assessments``
+     - Every questionnaire: ``id``, ``name``, ``full_name``, ``construct``, ``min``, ``max``, ``direction``, ``available``, ``unavailable_reason``.
+   * - GET
+     - ``/assessments/{measure_id}``
+     - The definition: instructions and items (where reproducible), options, reverse items, bands with their basis, safety items, sources and licence. 404 when unknown.
+   * - POST
+     - ``/assessments/{measure_id}/score``
+     - Score ``responses`` (one integer per item). 404 unknown, 409 when Fluctara may not use the instrument, 422 when the count or a value does not fit. The result has ``score``, ``band``, ``severity``, ``item_scores``, ``safety_flags``, ``bands_basis``, and ``crisis_support`` when a safety item is positive.
+   * - GET
+     - ``/assessments/{measure_id}/progress``
+     - The caller's results rescored from stored responses by the current rules, with ``trend`` and ``excluded_records``.
+   * - GET
+     - ``/profile``
+     - The caller's therapy profile.
+   * - PATCH
+     - ``/profile``
+     - Replace supplied fields; lists hold at most 32 entries of 256 characters.
+   * - POST
+     - ``/mood/entry``
+     - Record mood, energy and anxiety (1–10) and sleep hours (0–24).
+   * - GET
+     - ``/mood/entries``
+     - The caller's latest entries (``limit`` 1–365).
+   * - GET
+     - ``/mood/summary``
+     - Averages of the last ``days`` (1–365).
    * - GET
      - ``/frameworks``
-     - List available therapy frameworks
+     - The therapeutic frameworks.
    * - GET
-     - ``/frameworks/{framework}``
-     - Get framework details and techniques
-   * - POST
-     - ``/interventions``
-     - Create an intervention (``InterventionRequest``)
-   * - GET
-     - ``/interventions``
-     - List interventions
-   * - GET
-     - ``/interventions/{intervention_id}``
-     - Get intervention details
-   * - POST
-     - ``/interventions/{intervention_id}/complete``
-     - Mark intervention complete
-   * - POST
-     - ``/sessions``
-     - Create therapy session (``SessionRequest``)
-   * - GET
-     - ``/sessions``
-     - List sessions
-   * - GET
-     - ``/sessions/{session_id}``
-     - Get session details
-   * - POST
-     - ``/sessions/{session_id}/notes``
-     - Add session notes (``NotesRequest``)
-   * - POST
-     - ``/sessions/{session_id}/homework``
-     - Assign homework (``HomeworkRequest``)
-   * - POST
-     - ``/treatment-plans``
-     - Create treatment plan (``TreatmentPlanRequest``)
-   * - GET
-     - ``/treatment-plans``
-     - List treatment plans
-   * - GET
-     - ``/treatment-plans/{plan_id}``
-     - Get plan details
-   * - POST
-     - ``/goals``
-     - Set therapy goal (``GoalRequest``)
-   * - GET
-     - ``/goals/{user_id}``
-     - List user's therapy goals
-   * - PATCH
-     - ``/goals/{goal_id}``
-     - Update goal progress
-   * - POST
-     - ``/mood``
-     - Record mood entry (``MoodRequest``)
-   * - GET
-     - ``/mood/{user_id}``
-     - List mood entries
-   * - GET
-     - ``/mood/{user_id}/trends``
-     - Mood trend analysis
-   * - POST
-     - ``/thought-records``
-     - CBT thought record (``ThoughtRecordRequest``)
-   * - GET
-     - ``/thought-records/{user_id}``
-     - List thought records
-   * - POST
-     - ``/exercises``
-     - Assign exercise (``ExerciseRequest``)
-   * - GET
-     - ``/exercises/{user_id}``
-     - List assigned exercises
+     - ``/crisis-resources``
+     - Verified helplines and emergency numbers (``region`` optional), the Find A Helpline directory and ``verified_on``.
 
 Content Library
 ----------------
@@ -446,7 +536,7 @@ Cosmic & Space Weather
      - Fixed star conjunctions
 
 **Module:** ``src/fluctara/api/v1/spaceweather.py``
-**Prefix:** ``/api/v1/spaceweather`` — 2 endpoints
+**Prefix:** ``/api/v1/spaceweather`` — see :doc:`spaceweather`
 
 .. list-table::
    :header-rows: 1
@@ -457,11 +547,194 @@ Cosmic & Space Weather
      - Description
    * - GET
      - ``/current``
-     - Current space weather data (Kp index, solar wind, Schumann
-       resonance, cosmic ray flux)
+     - Measured estimated Kp and solar wind from NOAA SWPC, or why no
+       measurement exists
+
+Community
+----------
+
+**Module:** ``src/fluctara/api/v1/communitycompat.py`` **Prefix:**
+``/api/v3/community``
+
+Community profiles, a follow graph, a protocol marketplace, group sessions with
+chat, and community challenges. Everything is process state and is lost on
+restart.
+
+- **No account identifier is published.** A challenge leaderboard carried every
+  participant's account id with their progress to any signed-in caller; rows now
+  carry the participant's community display name, their self-reported progress
+  and ``is_you`` for the caller, highest progress first. A challenge names its
+  creator by display name.
+- **``/challenges/user/{id}`` answers for the caller**, ignoring the path
+  segment: which challenges an account takes part in is its own business.
+- **Names come from the profile, not the request.** The routes still accept the
+  standalone client's ``user_name``, ``creator_name`` and ``host_name`` fields
+  and ignore them, so nobody can post in chat, share a protocol or host a session
+  under another person's name. Someone without a profile appears as ``Member``.
+- **Challenge progress is self-reported** and every view says so through
+  ``progress_source``; it is bounded at 1 000 000, and chat keeps the most recent
+  1000 messages per session.
+- **``/status``** counts profiles, protocols, sessions and challenges across the
+  platform, so it requires the operator role.
+
+Community profiles remain public to signed-in callers by design: a profile exists
+only once its owner creates one.
+
+Research Data Collection
+-------------------------
+
+**Module:** ``src/fluctara/api/v1/datacompat.py`` **Prefix:** ``/api/v3/data``
+
+Research consents, self-reported outcomes, an export of the caller's own records,
+and a delete.
+
+**This is not the privacy record of truth.** Everything here lives in the server
+process: it is lost on restart, it is not in the purpose registry, and it is not
+in the personal-data export or the erasure pipeline. Every answer carries
+``storage_note`` saying that, the consent routes name ``/api/v1/privacy/consent``
+as the registered record, and ``DELETE /user/{id}`` reports
+``scope: data_collection_records_in_this_process`` with
+``account_erasure_route: /api/v1/privacy/rights/jobs``; it used to answer a bare
+``deleted: true`` under the heading "GDPR-compliant deletion of all user-linked
+data".
+
+``/status``, ``/statistics`` and ``/population/statistics`` count across every
+account that recorded here, so they require the operator role. The population
+answer no longer carries ``avg_session_duration: 0.0`` or an empty
+``most_used_protocols``: nothing here records a session or a protocol. Outcomes
+are bounded per account and their context maps are flat and bounded.
+
+Protocol Tuning, Blueprints, Scripts and Typed Requests
+--------------------------------------------------------
+
+**Modules:** ``aicompat.py`` (``/api/v3/ai``), ``aigencompat.py``
+(``/api/v3/ai-gen``), ``aicontentcompat.py`` (``/api/v5/ai-content``),
+``naturallanguagecompat.py`` (``/api/v2/natural-language``)
+
+Nothing in these four families learns, predicts or generates. They are catalogues
+and rules, and each answer states which:
+
+- **``/api/v3/ai``** nudges a protocol towards the catalogue default for the
+  chosen goal, weighted by an achievement score computed from the biometrics the
+  client sends (``method: catalogue_default_blend``, with the weights and the
+  achievement basis in every answer). ``POST /predict/outcome`` predicts nothing:
+  it scores what was sent and reports the caller's own past scores.
+  ``GET /predict/timing/{user}/{goal}`` returns catalogue hours, identical for
+  every account (``personalised: false``). The account profile reports
+  achievement per goal — not the EEG-band "responsiveness", hard-coded
+  preferences, peak hours, "adaptation rate" or "plateau threshold" it used to.
+  ``GET /analytics/model-stats`` is operator-only and publishes counts; there is
+  no model, and the simulated Q-learning statistics are gone.
+- **``/api/v3/ai-gen``** lays a goal's stage catalogue over the requested
+  duration (``method: stage_catalogue``). Outcomes are the caller's own
+  one-to-five ratings: ``GET /outcomes/efficacy`` returns
+  ``mean_rating_by_goal``, not "efficacy", and the recommendation names the
+  best-rated goal with no confidence. Templates belong to the account that
+  created them.
+- **``/api/v5/ai-content``** assembles scripts from a written template library
+  (``method: template_library``). The state labels (``stressed``, ``flow``, …)
+  are threshold rules over the values the client reports, published with
+  ``state_basis``, and an adaptation answer says ``applied: false`` because the
+  client applies it.
+- **``/api/v2/natural-language``** matches keywords: ``confidence`` is 1.0 or 0.0
+  and ``matched`` says which. A reply states what the text was understood to ask
+  for and carries ``performed: false``; it no longer answers "Starting a focus
+  session." while nothing starts.
+
+Every store here is per-account process state, bounded per account (sessions,
+blueprints, templates, outcomes, scripts, conversations, and the free text and
+context maps they carry) and lost on restart.
+
+Health Analytics
+----------------
+
+**Module:** ``src/fluctara/api/v1/healthanalyticscompat.py`` **Prefix:**
+``/api/v3/health-analytics``
+
+Metrics an account records (``hrv``, ``resting_hr``, ``sleep_quality``,
+``stress``, ``focus``, ``coherence``, ``blood_pressure``,
+``oxygen_saturation``), their trends and forecasts, a rule-based risk level, and
+cohorts and interventions owned by their creator. A caller only ever reads and
+writes its own metrics, risk and forecasts; the ``{user_id}`` path segment is
+ignored.
+
+- **Direction decides the wording.** Each category carries a direction
+  (``src/fluctara/analytics/metric_categories.py``) and trends use the shared
+  rule in ``src/fluctara/predictive/trends.py``: a rising stress index or resting
+  heart rate is ``declining``, never ``improving``. The response carries both
+  ``direction`` (the wording) and ``metric_direction``.
+- **A forecast extrapolates recorded time.** ``slope_per_day`` is fitted against
+  the recording times in days, not against the position of a reading in the list.
+  A forecast needs at least 3 readings spanning at least a day; otherwise it
+  answers 400 and names how many readings over how many days it had. It carries
+  ``method``, ``samples_used``, ``span_days``, ``forecast_from`` and the per-day
+  ``predicted_values``; it has no confidence, because nothing here computes one.
+- **A risk level is a rule, not an assessment.** ``method`` is
+  ``fixed_weight_rule`` and ``basis`` states every threshold and weight and that
+  they are product design values, not clinical cut-offs.
+- **Platform-wide aggregates are operator-only.** ``/status``,
+  ``/risk/distribution`` and ``/population/summary`` report counts and the risk
+  distribution of every account, so they require the operator role (403
+  otherwise), as the predictive population route does.
+
+Cohort summaries and intervention effectiveness still read the metrics of
+whichever accounts their owner names; closing that needs a participant-consent
+model and is tracked as an open finding.
+
+Voice Commands
+---------------
+
+**Module:** ``src/fluctara/api/v1/voice.py`` **Prefix:** ``/api/v1/voice`` ·
+compatibility prefix ``/api/v3/voice`` (``src/fluctara/api/v1/voicecompat.py``)
+
+Commands are matched against a catalogue of regular expressions
+(``src/fluctara/voice/commands.py``). Matching runs nothing: no route starts a
+session, changes audio or reaches a device, so ``/api/v3/voice/execute`` answers
+``executed: false`` with ``reason: parsed_only_no_action_performed`` and the
+client performs the intent itself. ``confidence`` is 1.0 when a catalogue pattern
+matched and 0.0 when none did; the parser scores nothing in between.
+
+**Each account's history is its own.** A parsed command is recorded against the
+account that sent it, served only to that account, cleared only by it, and
+carried into its personal-data export and erasure by the owner column. Earlier
+versions kept one shared log: every signed-in account could read the command text
+of all others and delete it for everyone. The rows that log left behind are never
+read again; deleting them is an owner decision, because the text in them cannot
+be attributed to an account. Command text is limited to 1000 characters and a
+history keeps the most recent 500 commands per account.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 25 65
+
+   * - Method
+     - Path
+     - Description
+   * - POST
+     - ``/command``
+     - Parse one command and record it in the caller's history
+   * - POST
+     - ``/detect-wake``
+     - Whether the text starts with a wake word
    * - GET
-     - ``/recommendation``
-     - Session recommendations based on current conditions
+     - ``/history``
+     - The caller's own most recent commands (``limit`` 1-200, default 50)
+   * - DELETE
+     - ``/history``
+     - Delete the caller's own history; returns how many commands went
+   * - GET
+     - ``/intents``
+     - Intent catalogue
+   * - GET
+     - ``/categories``
+     - Category catalogue
+   * - GET
+     - ``/suggest``
+     - Example commands (POST alias for the legacy dashboard)
+
+The ``/api/v3/voice`` compatibility routes (``/status``, ``/parse``,
+``/execute``, ``/suggestions``, ``/history``) use the same parser and the same
+per-account history; ``/status`` reports the caller's own history size.
 
 Additional Domains
 -------------------

@@ -8,6 +8,13 @@
 """State machine that orchestrates an end-to-end entrainment session.
 
 Lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING → COOLDOWN → COMPLETE
+
+Every session states where its signal comes from. Each sample the orchestrator scores arrives
+in a call to :meth:`SessionOrchestrator.tick`, so ``signal_source`` is always
+``client_supplied``: connecting a device registers it and refuses one this server cannot
+reach, but nothing here reads samples from it. ``device_integration`` names the catalogue
+status of the device that was connected, so a caller can tell a synthetic source from a
+qualified one without the session claiming to have read it.
 """
 
 from __future__ import annotations
@@ -20,6 +27,9 @@ from typing import Any
 
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
 
+#: Every sample the orchestrator scores arrives from the caller, never from a device it reads.
+CLIENT_SUPPLIED = "client_supplied"
+
 GOAL_PROTOCOL_MAP = {
     SessionGoal.FOCUS: "deep_focus",
     SessionGoal.RELAX: "instant_calm",
@@ -30,9 +40,18 @@ GOAL_PROTOCOL_MAP = {
 
 
 class SessionOrchestrator:
+    """Drives one session through baseline, entrainment and cooldown with injected subsystems."""
+
     MAX_TELEMETRY = 2000
 
-    def __init__(self) -> None:
+    def __init__(self, account_id: str | None = None) -> None:
+        """Start idle with no subsystems configured, owned by ``account_id``.
+
+        The account is the one whose session this orchestrator runs; subsystems that keep
+        per-account records are asked about that account and no other. Without one, those
+        lookups are skipped rather than answered for someone else.
+        """
+        self._account_id = account_id
         self._state = SessionState.IDLE
         self._session_id: str | None = None
         self._config: StartSessionRequest | None = None
@@ -41,6 +60,7 @@ class SessionOrchestrator:
         self._entraining_start: float | None = None
         self._cooldown_start: float | None = None
         self._protocol_id: str | None = None
+        self._spaceweather_at_start: dict[str, Any] | None = None
         self._telemetry: list[dict[str, Any]] = []
         self._adaptation_count = 0
         self._evs_scores: list[float] = []
@@ -56,29 +76,32 @@ class SessionOrchestrator:
         self._session_store = None
         self._outcome_tracker = None
         self._device_id: str | None = None
+        self._signal_source: str | None = None
+        self._device_integration: str | None = None
         self._lazarus = None
         self._vibrana = None
         self._atlas = None
         self._temporal = None
-        self._sleep = None
-        self._wellnessai = None
-        self._predictive = None
         self._voiceai = None
-        self._gamification = None
         self._spaceweather = None
         self._cgm = None
 
     @property
     def state(self) -> SessionState:
+        """Return the current session state."""
         return self._state
 
     @property
     def session_id(self) -> str | None:
+        """Return the active session's identifier, or ``None`` when idle."""
         return self._session_id
 
     def configure(self, **kwargs: Any) -> None:
-        """Inject subsystem references. Keys: evs, bio, entrainment,
-        coordinator, recommender, device_manager, session_store, outcome_tracker."""
+        """Inject subsystem references.
+
+        Keys: evs, bio, entrainment, coordinator, recommender, device_manager, session_store,
+        outcome_tracker, lazarus, vibrana, atlas, temporal, voiceai, spaceweather, cgm.
+        """
         with self._lock:
             for key in (
                 "evs",
@@ -93,11 +116,7 @@ class SessionOrchestrator:
                 "vibrana",
                 "atlas",
                 "temporal",
-                "sleep",
-                "wellnessai",
-                "predictive",
                 "voiceai",
-                "gamification",
                 "spaceweather",
                 "cgm",
             ):
@@ -105,6 +124,16 @@ class SessionOrchestrator:
                     setattr(self, f"_{key}", kwargs[key])
 
     def start(self, config: StartSessionRequest) -> dict[str, Any]:
+        """Start a session from idle.
+
+        Raises
+        ------
+        RuntimeError
+            If a session is already running, or the device manager cannot connect the device
+            (``DeviceNotIntegratedError``); a refused connection leaves the orchestrator idle
+            with no session.
+        """
+        device_integration = self._device_integration_for(config.device_type)
         with self._lock:
             if self._state != SessionState.IDLE:
                 raise RuntimeError(f"Cannot start from state {self._state.value}")
@@ -116,13 +145,35 @@ class SessionOrchestrator:
             self._evs_scores = []
             self._baseline_powers = None
             self._protocol_id = None
+            self._signal_source = CLIENT_SUPPLIED
+            self._device_integration = device_integration
 
-        self._connect_device(config.device_type)
+        # Read once here: a live feed may fetch over the network, which must not stall ticks.
+        conditions = self._spaceweather_conditions()
+        with self._lock:
+            self._spaceweather_at_start = conditions
+
+        try:
+            self._connect_device(config.device_type)
+        except Exception:
+            with self._lock:
+                self._session_id = None
+                self._config = None
+                self._start_time = None
+                self._signal_source = None
+                self._device_integration = None
+            raise
         self._begin_baseline()
 
-        return {"session_id": self._session_id, "state": self._state.value}
+        return {
+            "session_id": self._session_id,
+            "state": self._state.value,
+            "signal_source": self._signal_source,
+            "device_integration": self._device_integration,
+        }
 
     def abort(self) -> dict[str, Any]:
+        """Stop the active session and return its summary, or report idle."""
         with self._lock:
             if self._state == SessionState.IDLE:
                 return {"state": "idle"}
@@ -145,11 +196,14 @@ class SessionOrchestrator:
         return None
 
     def status(self) -> dict[str, Any]:
+        """Return the session's state, protocol, elapsed time and EVS statistics."""
         with self._lock:
             elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
             return {
                 "session_id": self._session_id,
                 "state": self._state.value,
+                "signal_source": self._signal_source,
+                "device_integration": self._device_integration,
                 "protocol_id": self._protocol_id,
                 "elapsed_s": round(elapsed, 1),
                 "adaptation_count": self._adaptation_count,
@@ -159,23 +213,26 @@ class SessionOrchestrator:
             }
 
     def telemetry(self, n: int = 50) -> list[dict[str, Any]]:
+        """Return the last ``n`` telemetry events."""
         with self._lock:
             return list(self._telemetry[-n:])
 
     # -- State handlers --
 
+    def _device_integration_for(self, device_type: str) -> str | None:
+        """Return the catalogue integration status of the device to connect, if any."""
+        if self._device_manager is None:
+            return None
+        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+
+        return DEVICE_CATALOG[DeviceType(device_type)].integration.value
+
     def _connect_device(self, device_type: str) -> None:
         if self._device_manager is None:
             return
-        try:
-            from fluctara.devices.catalog import DeviceType
+        from fluctara.devices.catalog import DeviceType
 
-            dt = DeviceType(device_type)
-        except ValueError:
-            from fluctara.devices.catalog import DeviceType
-
-            dt = DeviceType.SYNTHETIC_EEG
-        result = self._device_manager.connect(device_type=dt)
+        result = self._device_manager.connect(device_type=DeviceType(device_type))
         self._device_id = result.get("device_id")
 
     def _begin_baseline(self) -> None:
@@ -206,20 +263,10 @@ class SessionOrchestrator:
             self._protocol_id = self._config.protocol_id
             return
 
-        # SpaceWeather: geomagnetic storms override to grounding protocols
-        if self._spaceweather is not None:
+        # VoiceAI: this account's own digital twin may name a protocol it recorded for them.
+        if self._voiceai is not None and self._account_id is not None:
             try:
-                snap = self._spaceweather.get_current()
-                if snap.kp.value >= 5:
-                    self._protocol_id = "grounding_earth"
-                    return
-            except Exception:
-                pass
-
-        # VoiceAI: check digital twin for mood-based protocol bias
-        if self._voiceai is not None:
-            try:
-                twin = self._voiceai.get_twin("default")
+                twin = self._voiceai.get_twin(self._account_id)
                 if twin and twin.get("recommended_protocol"):
                     self._protocol_id = twin["recommended_protocol"]
                     return
@@ -271,20 +318,8 @@ class SessionOrchestrator:
             bio_coherence = device_data.get("coherence", 0.0)
             lazarus_state = self._lazarus.update(dt=0.05, biometric_coherence=bio_coherence)
 
-        # SpaceWeather: Schumann resonance real-time modulation
-        sw_modulation = None
-        if self._spaceweather is not None:
-            try:
-                sw_snap = self._spaceweather.get_current()
-                schumann_q = max(0, 1.0 - abs(sw_snap.schumann.primary_hz - 7.83) / 0.5)
-                sw_modulation = {
-                    "schumann_hz": sw_snap.schumann.primary_hz,
-                    "schumann_quality": round(schumann_q, 3),
-                    "kp": sw_snap.kp.value,
-                    "geomagnetic_activity": sw_snap.geomagnetic_activity,
-                }
-            except Exception:
-                pass
+        # SpaceWeather: conditions measured at session start are recorded; they do not steer it.
+        sw_conditions = self._spaceweather_at_start
 
         # CGM: glucose-aware session adaptation
         cgm_adaptation = None
@@ -336,7 +371,7 @@ class SessionOrchestrator:
                 adaptation=adaptation,
                 lazarus=lazarus_state,
                 vibrana=vibrana_sync,
-                spaceweather=sw_modulation,
+                spaceweather=sw_conditions,
                 cgm=cgm_adaptation,
             )
 
@@ -346,7 +381,7 @@ class SessionOrchestrator:
             adaptation=adaptation,
             lazarus=lazarus_state,
             vibrana=vibrana_sync,
-            spaceweather=sw_modulation,
+            spaceweather=sw_conditions,
             cgm=cgm_adaptation,
         )
 
@@ -409,75 +444,13 @@ class SessionOrchestrator:
             trend = self._temporal.detect_trend("evs_score")
             insights["evs_trend"] = trend
 
-        # Atlas: add chakra mapping to insights based on dominant frequency
-        if self._atlas is not None:
-            for layer in range(1, 17):
-                chakra = self._atlas.scpn_layer_to_chakra(layer)
-                if chakra:
-                    insights.setdefault("chakra_activations", []).append(
-                        {"layer": layer, "chakra": chakra["name"]}
-                    )
-
         # Lazarus: include healing summary if active
         if self._lazarus is not None and self._lazarus.session is not None:
             insights["lazarus"] = self._lazarus.end_session()
 
-        # Sleep: circadian recommendation for optimal next session
-        if self._sleep is not None:
-            try:
-                rec = self._sleep.circadian_recommend("default")
-                if rec:
-                    insights["circadian_recommendation"] = rec
-            except Exception:
-                pass
-
-        # WellnessAI: risk assessment post-session
-        if self._wellnessai is not None:
-            try:
-                risk = self._wellnessai.assess_risk("default")
-                if risk:
-                    insights["wellness_risk"] = risk
-            except Exception:
-                pass
-
-        # Predictive: forecast next session outcome
-        if self._predictive is not None:
-            try:
-                forecast = self._predictive.forecast_outcome(
-                    self._evs_avg(), self._adaptation_count
-                )
-                if forecast:
-                    insights["predicted_next_evs"] = forecast
-            except Exception:
-                pass
-
-        # SpaceWeather: record conditions at session end
-        if self._spaceweather is not None:
-            try:
-                sw = self._spaceweather.get_current()
-                insights["spaceweather"] = {
-                    "kp": sw.kp.value,
-                    "schumann_hz": sw.schumann.primary_hz,
-                    "geomagnetic_activity": sw.geomagnetic_activity,
-                    "recommendations": sw.recommendations,
-                }
-            except Exception:
-                pass
-
-        # CGM: glucose state at session end
-        if self._cgm is not None:
-            insights["cgm_available"] = True
-
-        # Gamification: award XP for completed session
-        if self._gamification is not None:
-            try:
-                xp = self._gamification.award_session_xp(
-                    "default", elapsed, grade, self._adaptation_count
-                )
-                if xp:
-                    insights["xp_awarded"] = xp
-            except Exception:
-                pass
+        # SpaceWeather: record the conditions measured at session start
+        if self._spaceweather_at_start is not None:
+            insights["spaceweather"] = self._spaceweather_at_start
 
         if self._outcome_tracker is not None and self._protocol_id:
             outcome = self._outcome_tracker.record(
@@ -492,13 +465,15 @@ class SessionOrchestrator:
                 outcomes = self._outcome_tracker.list_recent(5)
                 recs = self._recommender.recommend(outcomes)
                 # Merge — reassigning here dropped the evs_trend / chakra / lazarus
-                # / circadian / wellness / spaceweather / xp insights built above.
+                # / circadian / spaceweather insights built above.
                 insights.update(self._recommender.session_insights(outcome))
 
         self._state = SessionState.COMPLETE
         return {
             "session_id": self._session_id,
             "state": SessionState.COMPLETE.value,
+            "signal_source": self._signal_source,
+            "device_integration": self._device_integration,
             "protocol_id": self._protocol_id,
             "goal": self._config.goal.value if self._config else "",
             "duration_s": round(elapsed, 1),
@@ -513,6 +488,16 @@ class SessionOrchestrator:
             "aborted": aborted,
         }
 
+    def _evs_avg(self) -> float:
+        """Return the mean of the session's EVS scores, or zero before the first one."""
+        if not self._evs_scores:
+            return 0.0
+        return round(sum(self._evs_scores) / len(self._evs_scores), 1)
+
+    def _evs_peak(self) -> float:
+        """Return the highest EVS score of the session, or zero before the first one."""
+        return round(max(self._evs_scores), 1) if self._evs_scores else 0.0
+
     def _cleanup(self) -> None:
         if self._device_id and self._device_manager:
             with contextlib.suppress(KeyError):
@@ -523,8 +508,29 @@ class SessionOrchestrator:
         with self._lock:
             self._state = SessionState.IDLE
             self._session_id = None
+            self._signal_source = None
+            self._device_integration = None
 
     # -- Helpers --
+
+    def _spaceweather_conditions(self) -> dict[str, Any] | None:
+        """Return the measured Kp and activity class, or ``None`` without a measurement.
+
+        Called once per session from :meth:`start`, because a live provider may fetch over
+        the network when its cache has expired. No effect of space weather on sessions is
+        established, so these values are recorded and never used to choose or modulate a
+        protocol.
+        """
+        if self._spaceweather is None:
+            return None
+        observation = self._spaceweather.get_observation()
+        if observation.kp is None:
+            return None
+        return {
+            "kp": observation.kp.value,
+            "geomagnetic_activity": observation.geomagnetic_activity,
+            "data_source": observation.data_source,
+        }
 
     def _make_telemetry(
         self,
@@ -540,6 +546,8 @@ class SessionOrchestrator:
             "timestamp": time.time(),
             "state": state.value,
             "session_id": self._session_id,
+            "signal_source": self._signal_source,
+            "device_integration": self._device_integration,
         }
         if evs_snapshot:
             event["evs_score"] = evs_snapshot.get("evs_score")
@@ -559,11 +567,3 @@ class SessionOrchestrator:
             if len(self._telemetry) > self.MAX_TELEMETRY:
                 self._telemetry = self._telemetry[-self.MAX_TELEMETRY :]
         return event
-
-    def _evs_avg(self) -> float:
-        if not self._evs_scores:
-            return 0.0
-        return round(sum(self._evs_scores) / len(self._evs_scores), 1)
-
-    def _evs_peak(self) -> float:
-        return round(max(self._evs_scores), 1) if self._evs_scores else 0.0

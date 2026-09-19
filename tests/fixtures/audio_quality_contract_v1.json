@@ -34,7 +34,7 @@
     "protocol_id": "instant_calm",
     "sample_rate": 44100,
     "sha256_by_backend": {
-      "numpy": "b8b22339c0ae3b6ade08e9a69a20b7cddabda15ba35349e269c1ce1dbc5c8ba6",
+      "numpy": "c19c631e6209b4e8ca82c305a2831685689eb9be7e88cbae87ebe9791dd98abc",
       "rust": "c19c631e6209b4e8ca82c305a2831685689eb9be7e88cbae87ebe9791dd98abc"
     }
   },

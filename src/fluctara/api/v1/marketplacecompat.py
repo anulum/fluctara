@@ -45,7 +45,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/marketplace", tags=["plugin-marketplace"])
 
@@ -228,7 +228,12 @@ class AddToCollectionRequest(BaseModel):
 
 
 @router.get("/status")
-def status() -> dict[str, Any]:
+def status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report developer, plugin, install and review totals; operators only.
+
+    Availability is answered for everyone by the public ``/health`` route; these totals
+    are business figures, not something a caller needs to use the marketplace.
+    """
     with _LOCK:
         return {
             "status": "healthy",

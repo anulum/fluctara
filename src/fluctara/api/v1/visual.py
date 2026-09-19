@@ -9,10 +9,22 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
+
+from fluctara import __version__
+from fluctara.visualization.vocabulary import (
+    FIGURES,
+    MODULATIONS,
+    PROPOSED_FIGURES,
+    SCHEMES,
+    FigureCategory,
+    RenderPath,
+    SaleState,
+    VocabularyError,
+)
 
 if TYPE_CHECKING:
     from fluctara.visualization.entrainment import VisualEntrainmentController
@@ -44,6 +56,59 @@ class SyncRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     audio_beat_hz: float = Field(10.0, gt=0)
     band: str = "alpha"
+
+
+class GalleryFigure(BaseModel):
+    """One vocabulary figure with independently stated preview and sale authority."""
+
+    id: str
+    title: str
+    category: FigureCategory
+    implementation: str
+    render_path: RenderPath
+    sale_state: SaleState
+    export_allowed: bool
+    note: str
+
+
+class GalleryScheme(BaseModel):
+    """One colour definition, including schemes not directly selectable."""
+
+    id: str
+    title: str
+    rgb: tuple[int, int, int] | None
+    selectable: bool
+
+
+class GalleryModulation(BaseModel):
+    """One brightness curve and its publication state."""
+
+    id: str
+    title: str
+    published: bool
+    note: str
+
+
+class GalleryProposal(BaseModel):
+    """Requested view with no preview or execution authority."""
+
+    id: str
+    title: str
+    category: FigureCategory
+    unavailable_reason: str
+
+
+class VisualGalleryCatalogue(BaseModel):
+    """Versioned read-only projection of the server's visual vocabulary."""
+
+    schema_version: Literal["fluctara.visual-gallery.v1"] = Field(alias="schema")
+    implementation_version: str
+    figures: list[GalleryFigure]
+    schemes: list[GalleryScheme]
+    modulations: list[GalleryModulation]
+    proposed_figures: list[GalleryProposal]
+    qualified_output_available: Literal[False]
+    qualified_output_reason: str
 
 
 @router.post("/configure")
@@ -81,3 +146,75 @@ def list_patterns() -> Any:
         "patterns": [{"id": m.name, "name": m.title} for m in published_modulations()],
         "colour_modes": [{"id": mode.value, "name": mode.value.title()} for mode in ColorMode],
     }
+
+
+@router.get("/catalogue", response_model=VisualGalleryCatalogue)
+def gallery_catalogue() -> VisualGalleryCatalogue:
+    """Discover real figure definitions without starting a visual stimulus.
+
+    A still preview does not qualify a display, confer export rights or imply
+    that the static study has been measured on the viewer's device.
+    """
+
+    return VisualGalleryCatalogue(
+        schema="fluctara.visual-gallery.v1",
+        implementation_version=__version__,
+        figures=[
+            GalleryFigure(
+                id=item.name,
+                title=item.title,
+                category=item.category,
+                implementation=item.implementation,
+                render_path=item.render_path,
+                sale_state=item.sale_state,
+                export_allowed=item.sale_state is SaleState.DELIVERABLE,
+                note=item.note,
+            )
+            for item in FIGURES
+        ],
+        schemes=[
+            GalleryScheme(id=item.name, title=item.title, rgb=item.rgb, selectable=item.selectable)
+            for item in SCHEMES
+        ],
+        modulations=[
+            GalleryModulation(
+                id=item.name, title=item.title, published=item.published, note=item.note
+            )
+            for item in MODULATIONS
+        ],
+        proposed_figures=[
+            GalleryProposal(
+                id=item.name,
+                title=item.title,
+                category=item.category,
+                unavailable_reason=item.unavailable_reason,
+            )
+            for item in PROPOSED_FIGURES
+        ],
+        qualified_output_available=False,
+        qualified_output_reason=(
+            "No display-specific calibration, screening and measured output receipt is attached "
+            "to this read-only gallery."
+        ),
+    )
+
+
+@router.get("/previews/{figure_id}.svg", response_class=Response)
+def gallery_preview(figure_id: str) -> Response:
+    """Serve a deterministic motionless sample of a defined figure.
+
+    An unknown identifier is refused; no parameter can start a flashing
+    renderer or change a sale gate through this route.
+    """
+
+    from fluctara.visualization.gallery_preview import static_visual_preview
+
+    try:
+        svg = static_visual_preview(figure_id)
+    except VocabularyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    return Response(
+        content=svg,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )

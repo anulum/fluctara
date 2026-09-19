@@ -13,12 +13,16 @@ from tests.unit._optional import must
 
 
 def test_generate_soc2_report() -> None:
+    """A report lists its type's rules and marks every one as not evaluated."""
     eng = ReportingSuite()
     report = eng.generate_report("soc2")
     assert report.report_id
     assert report.status == "complete"
     assert len(report.checks) == 5
-    assert report.summary["passed"] == 5
+    assert {c["passed"] for c in report.checks} == {None}
+    assert report.summary["not_evaluated"] == 5
+    assert report.summary["evaluated"] == 0
+    assert "nothing inspects" in report.summary["reason"]
 
 
 def test_generate_hipaa_report() -> None:
@@ -122,13 +126,15 @@ def test_list_submissions() -> None:
 
 
 def test_dashboard_metrics() -> None:
+    """The dashboard counts listed rules, not passes, because none is evaluated."""
     eng = ReportingSuite()
     eng.generate_report("soc2", tenant_id="t1")
     eng.generate_report("hipaa", tenant_id="t1")
     eng.create_schedule("gdpr", "weekly", "t1")
     metrics = eng.dashboard_metrics(tenant_id="t1")
     assert metrics["total_reports"] == 2
-    assert metrics["pass_rate"] > 0
+    assert metrics["listed_checks"] == 9
+    assert metrics["evaluated_checks"] == 0
     assert metrics["active_schedules"] == 1
 
 
@@ -163,7 +169,7 @@ def test_dashboard_metrics_empty() -> None:
     eng = ReportingSuite()
     m = eng.dashboard_metrics()
     assert m["total_reports"] == 0
-    assert m["pass_rate"] == 0.0
+    assert m["listed_checks"] == 0
     assert m["pending_submissions"] == 0
 
 
@@ -201,7 +207,7 @@ def test_generate_custom_report_no_rules() -> None:
     r = eng.generate_report("custom", title="Custom Audit")
     assert r.title == "Custom Audit"
     assert len(r.checks) == 0
-    assert r.summary["pass_rate"] == 0.0
+    assert r.summary["not_evaluated"] == 0
 
 
 def test_toggle_schedule_nonexistent_returns_none() -> None:

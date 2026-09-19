@@ -85,13 +85,14 @@ class TestProcess:
         assert r.json()["intent"] == "help"
 
     def test_process_unknown(self, client: TestClient) -> None:
-        r = client.post(
+        """Nothing in the catalogue matches, so the reply scores zero and performs nothing."""
+        body = client.post(
             "/api/v2/natural-language/process",
-            json={"text": "xyzzy foobar", "session_id": "s1"},
-        )
-        body = r.json()
+            json={"text": "xyzzy gibberish", "session_id": "s1"},
+        ).json()
         assert body["intent"] == "unknown"
-        assert body["confidence"] == 0.35
+        assert (body["matched"], body["confidence"]) == (False, 0.0)
+        assert body["performed"] is False
 
     def test_process_detects_focus_goal(self, client: TestClient) -> None:
         r = client.post(
@@ -219,3 +220,42 @@ class TestIntents:
         ids = {i["id"] for i in intents}
         assert "start_session" in ids
         assert "stop_session" in ids
+
+
+class TestBounds:
+    """Conversations are bounded in number and in length."""
+
+    def test_conversations_are_bounded(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Beyond the bound a new conversation is refused, an existing one still answers."""
+        monkeypatch.setattr(nl_module, "MAX_SESSIONS_PER_ACCOUNT", 1)
+        first = client.post(
+            "/api/v2/natural-language/process",
+            json={"text": "start a focus session", "session_id": "one"},
+        )
+        assert first.status_code == 200
+        refused = client.post(
+            "/api/v2/natural-language/process",
+            json={"text": "start a sleep session", "session_id": "two"},
+        )
+        assert refused.status_code == 409
+        again = client.post(
+            "/api/v2/natural-language/process",
+            json={"text": "stop the session", "session_id": "one"},
+        )
+        assert again.status_code == 200
+
+    def test_a_conversation_keeps_the_newest_messages(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Beyond the message bound the oldest messages are dropped."""
+        monkeypatch.setattr(nl_module, "MAX_MESSAGES_PER_SESSION", 2)
+        for text in ("start a focus session", "stop the session", "help me"):
+            client.post(
+                "/api/v2/natural-language/process",
+                json={"text": text, "session_id": "trim"},
+            )
+        conversation = client.get("/api/v2/natural-language/conversation/trim").json()
+        assert conversation["message_count"] == 2
+        assert conversation["messages"][0]["text"] == "help me"

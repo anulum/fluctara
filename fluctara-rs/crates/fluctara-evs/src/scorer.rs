@@ -13,6 +13,18 @@ use fluctara_signal::{BandPower, BrainwaveBand, EEGProcessor};
 use crate::config::EVSConfig;
 use crate::snapshot::{BandPowersRelative, EVSSessionSummary, EVSSnapshot, verification_grade};
 
+/// Streaming EVS scorer: samples in, scored windows out.
+///
+/// The scorer owns a sliding sample window, an optional baseline, and the
+/// session's snapshot history. Feed it with [`Self::add_sample`] or
+/// [`Self::add_samples`]; a snapshot appears only when the window is full, the
+/// update interval has elapsed, a target is set, and the window is not rejected
+/// as an artifact.
+///
+/// A target between 13 and 15 Hz classifies as SMR and is scored against the
+/// 12–15 Hz sub-band. That sub-band overlaps alpha and beta, so its dominance is
+/// its share of the same five-band total, and SMR power at 13–15 Hz also counts
+/// as beta power.
 pub struct EVSScorer {
     config: EVSConfig,
     eeg: EEGProcessor,
@@ -40,6 +52,11 @@ pub struct EVSScorer {
 }
 
 impl EVSScorer {
+    /// Build a scorer for the given configuration.
+    ///
+    /// The FFT window and the rolling-score capacity are fixed here from that
+    /// configuration, so later changes to it would not be picked up — there is
+    /// deliberately no way to mutate the configuration afterwards.
     pub fn new(config: EVSConfig) -> Self {
         let ws = config.window_size();
         let rolling_cap = 120usize.max(60_000 / config.update_interval_ms as usize);
@@ -60,12 +77,23 @@ impl EVSScorer {
         }
     }
 
+    /// Build a scorer with [`EVSConfig::default`]: 256 Hz, a requested 5-second
+    /// window that becomes an 8-second FFT window, and 500 ms between snapshots.
     pub fn with_defaults() -> Self {
         Self::new(EVSConfig::default())
     }
 
     // -- Target --
 
+    /// Set the target frequency and clear the session's accumulated state.
+    ///
+    /// Snapshots, rolling scores and both counters are reset, because a score
+    /// history built against one target says nothing about another. The
+    /// baseline is **not** cleared: it is a property of the participant at rest,
+    /// not of the target, and re-targeting mid-session keeps it.
+    ///
+    /// Any frequency is accepted, including one outside every band; a target in
+    /// 13–15 Hz scores against the SMR sub-band.
     pub fn set_target(&mut self, hz: f64) {
         self.target_hz = Some(hz);
         self.target_band = Some(BrainwaveBand::from_frequency(hz));
@@ -75,23 +103,51 @@ impl EVSScorer {
         self.total_windows = 0;
     }
 
+    /// The current target frequency, or `None` before one is set.
     pub fn target_hz(&self) -> Option<f64> {
         self.target_hz
     }
 
     // -- Baseline --
 
+    /// Begin collecting a resting baseline, discarding any previous buffer.
+    ///
+    /// While collecting, [`Self::add_sample`] routes every sample into the
+    /// baseline buffer and returns no snapshots. Call [`Self::finalize_baseline`]
+    /// to end collection.
     pub fn start_baseline(&mut self) {
         self.baseline_buf.clear();
         self.collecting_baseline = true;
     }
 
+    /// Add one sample to the baseline buffer, ignored unless collection is
+    /// running.
+    ///
+    /// Silently doing nothing outside collection is deliberate — it lets a
+    /// caller feed one stream unconditionally — but it also means a caller who
+    /// forgot [`Self::start_baseline`] discards the whole baseline without an
+    /// error.
     pub fn add_baseline_sample(&mut self, voltage: f64) {
         if self.collecting_baseline {
             self.baseline_buf.push(voltage);
         }
     }
 
+    /// End baseline collection and compute the band powers it implies.
+    ///
+    /// Returns `None` only when nothing was collected.
+    ///
+    /// **A baseline shorter than the FFT window is zero-padded, and that
+    /// understates its power severely.** The window taper is applied across the
+    /// whole 2 048-sample frame, so real samples occupying part of it fall under
+    /// part of the taper while the padding contributes nothing. Measured against
+    /// a 10 Hz tone with the default configuration: 1 280 real samples read 80 %
+    /// of the full-window power, 640 read 9.5 %, and 320 read 0.4 %. Since
+    /// `relative_increase` divides by this baseline, a short one inflates every
+    /// increase the session reports — a 2.5-second baseline by roughly tenfold.
+    ///
+    /// Collect at least [`EVSConfig::window_size`] samples before calling this.
+    /// Nothing here enforces that.
     pub fn finalize_baseline(&mut self) -> Option<BandPower> {
         self.collecting_baseline = false;
         if self.baseline_buf.is_empty() {
@@ -107,12 +163,23 @@ impl EVSScorer {
         Some(bp)
     }
 
+    /// Whether a baseline has been finalised.
+    ///
+    /// Without one, `relative_increase` is zero for every window and the score
+    /// cannot exceed 60 of its 100 points.
     pub fn has_baseline(&self) -> bool {
         self.baseline_powers.is_some()
     }
 
     // -- Sample ingestion --
 
+    /// Feed one sample, returning a snapshot when this one completes a window.
+    ///
+    /// `None` covers several distinct situations that the return value does not
+    /// distinguish: baseline collection is running, the update interval has not
+    /// elapsed, the sliding window is not yet full, no target is set, or the
+    /// window was rejected as an artifact. Only the last of those increments
+    /// [`Self::artifact_count`], which is the way to tell them apart.
     pub fn add_sample(&mut self, voltage: f64) -> Option<EVSSnapshot> {
         if self.collecting_baseline {
             self.add_baseline_sample(voltage);
@@ -163,7 +230,10 @@ impl EVSScorer {
         let samples: Vec<f64> = self.sample_buf.iter().copied().collect();
         self.total_windows += 1;
 
-        if self.eeg.has_artifact(&samples) {
+        if self
+            .eeg
+            .has_artifact_above(&samples, self.config.artifact_threshold_uv)
+        {
             self.artifact_count += 1;
             return None;
         }
@@ -173,13 +243,7 @@ impl EVSScorer {
         // --- Optimised: compute power spectrum ONCE ---
         let (freqs, power) = self.eeg.power_spectrum(&samples);
 
-        let current = fluctara_signal::BandPower {
-            delta: self.eeg.fft().band_power(&freqs, &power, 0.5, 4.0),
-            theta: self.eeg.fft().band_power(&freqs, &power, 4.0, 8.0),
-            alpha: self.eeg.fft().band_power(&freqs, &power, 8.0, 13.0),
-            beta: self.eeg.fft().band_power(&freqs, &power, 15.0, 30.0),
-            gamma: self.eeg.fft().band_power(&freqs, &power, 30.0, 100.0),
-        };
+        let current = self.eeg.band_powers_from_spectrum(&freqs, &power);
 
         let target_power = current.power_for_band(target_band);
         let total_power = current.total();
@@ -279,6 +343,7 @@ impl EVSScorer {
                 alpha: rel.alpha,
                 beta: rel.beta,
                 gamma: rel.gamma,
+                smr: rel.smr,
             },
         };
 
@@ -288,6 +353,12 @@ impl EVSScorer {
 
     // -- Session summary --
 
+    /// Summarise the session so far over a caller-supplied duration.
+    ///
+    /// `duration_s` is recorded as given and never checked against the
+    /// snapshots. With no snapshots the summary is all zeros and grade `F`,
+    /// which is indistinguishable from a session that scored badly rather than
+    /// one that produced nothing.
     pub fn session_summary(&self, duration_s: f64) -> EVSSessionSummary {
         if self.snapshots.is_empty() {
             return EVSSessionSummary {
@@ -326,10 +397,15 @@ impl EVSScorer {
         }
     }
 
+    /// The most recent snapshot, or `None` before any was produced.
     pub fn latest_snapshot(&self) -> Option<&EVSSnapshot> {
         self.snapshots.last()
     }
 
+    /// The last `n` snapshots, or all of them when fewer exist.
+    ///
+    /// Snapshots are kept for the whole session and nothing bounds the history,
+    /// so memory grows with session length.
     pub fn history(&self, n: usize) -> &[EVSSnapshot] {
         let len = self.snapshots.len();
         if n >= len {
@@ -339,16 +415,25 @@ impl EVSScorer {
         }
     }
 
+    /// How many snapshots the session has produced.
     pub fn snapshot_count(&self) -> usize {
         self.snapshots.len()
     }
 
+    /// How many windows were rejected as artifacts.
+    ///
+    /// Read alongside [`Self::snapshot_count`]: a large value here means the
+    /// verified percentage was computed over few surviving windows.
     pub fn artifact_count(&self) -> usize {
         self.artifact_count
     }
 
     // -- Reset --
 
+    /// Clear everything, including the target and the baseline.
+    ///
+    /// Unlike [`Self::set_target`], this discards the baseline too, returning
+    /// the scorer to its state immediately after construction.
     pub fn reset(&mut self) {
         self.target_hz = None;
         self.target_band = None;
@@ -517,18 +602,29 @@ mod tests {
 
     #[test]
     fn artifact_rejection() {
-        let cfg = make_config();
-        let mut eng = EVSScorer::new(cfg);
+        // 240 µV peak-to-peak exceeds the default 150 µV threshold in every window.
+        let mut eng = EVSScorer::new(make_config());
         eng.set_target(10.0);
-
-        // Feed large-amplitude signal that triggers artifact detection
-        let mut signal: Vec<f64> = vec![0.0; 256];
-        signal[0] = -200.0;
-        signal[1] = 200.0;
-        for &s in &signal {
+        for s in alpha_signal(1024, 256.0, 120.0) {
             let _ = eng.add_sample(s);
         }
-        assert!(eng.artifact_count() > 0 || eng.snapshot_count() == 0);
+        assert!(eng.artifact_count() > 0);
+        assert_eq!(eng.snapshot_count(), 0);
+    }
+
+    #[test]
+    fn artifact_threshold_comes_from_the_configuration() {
+        let cfg = EVSConfig {
+            artifact_threshold_uv: 300.0,
+            ..make_config()
+        };
+        let mut eng = EVSScorer::new(cfg);
+        eng.set_target(10.0);
+        for s in alpha_signal(1024, 256.0, 120.0) {
+            let _ = eng.add_sample(s);
+        }
+        assert_eq!(eng.artifact_count(), 0);
+        assert!(eng.snapshot_count() > 0);
     }
 
     #[test]

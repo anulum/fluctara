@@ -24,13 +24,15 @@ def client() -> TestClient:
 
 
 class TestSpatialCompat:
-    def test_status(self, client: TestClient) -> None:
+    def test_status_carries_the_catalogue_and_no_scene_count(self, client: TestClient) -> None:
+        """A caller learns what the catalogue offers, not how many scenes everyone holds."""
         r = client.get("/api/v3/spatial/status")
         assert r.status_code == 200
         body = r.json()
         assert body["available"] is True
         assert "geometry_types" in body
         assert "palettes" in body
+        assert "scene_count" not in body
 
     def test_geometry_types(self, client: TestClient) -> None:
         r = client.get("/api/v3/spatial/geometry/types")

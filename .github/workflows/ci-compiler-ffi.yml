@@ -57,6 +57,7 @@ jobs:
           coverage run --branch --source=src/fluctara -m pytest \
             tests/unit/test_biometrics_processing.py \
             tests/integration/test_biometrics_routes.py \
+            tests/integration/test_bio_observation_workspace_api.py \
             tests/unit/test_protocol_runner.py \
             tests/integration/test_entrainment_routes.py \
             tests/integration/test_entrainment_authz.py \

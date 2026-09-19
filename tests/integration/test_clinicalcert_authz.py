@@ -205,11 +205,16 @@ class TestSharedReferenceDirectory:
         assert bob.get(f"{_BASE}/regulatory/ce/requirements").status_code == 200
 
     def test_compliance_gap_is_a_shared_calculator(self, alice: TestClient) -> None:
+        """Any caller may compare its own reported items against the submission contents."""
         r = _as("bob").post(
-            f"{_BASE}/regulatory/compliance-gap", json={"completed_items": ["a", "b"]}
+            f"{_BASE}/regulatory/compliance-gap",
+            json={"completed_items": ["Indications for use statement"]},
         )
         assert r.status_code == 200
-        assert r.json()["completed"] == 2
+        body = r.json()
+        assert body["reported_complete"] == ["indications for use statement"]
+        assert body["outstanding"]
+        assert "Nothing was inspected" in body["basis"]
 
     def test_insurance_directory_and_reimbursement_are_shared(self, alice: TestClient) -> None:
         bob = _as("bob")

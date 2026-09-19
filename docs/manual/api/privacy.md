@@ -1,0 +1,252 @@
+# Privacy & Notifications
+
+This page covers the privacy-rights API and the notification delivery system. The controls described here support privacy operations; they are not, by themselves, a certification of legal compliance.
+
+## Privacy & Consent Management
+
+**Module:** `src/fluctara/api/v1/privacy.py` **Prefix:** `/api/v1/privacy`
+
+The privacy API is owner-scoped by the authenticated user. A versioned registry declares purposes, authority modes, recipients, allowed processing actions, retention profiles, and the complete cross-store component manifest. A durable CTX-RIGHTS coordinator executes access, portability, erasure, withdrawal, restriction, objection, and allowlisted rectification jobs across application, auth, mail, billing, generic, device, telemetry, rights-authority, and backup surfaces.
+
+| Method       | Path                                              | Request Model                 | Description                                                                                                                                                                                                 |
+|--------------|---------------------------------------------------|-------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| GET          | `/registry`                                       | ---                           | Return the machine-readable purpose, retention, and component registry.                                                                                                                                     |
+| GET          | `/privacy-copy`                                   | ---                           | Return user-facing copy generated from the same versioned registry.                                                                                                                                         |
+| POST         | `/consent`                                        | `ConsentRequest`              | Append the authenticated user's explicit grant or decline. Stale notice versions and unknown purposes are rejected.                                                                                         |
+| GET          | `/consent`                                        | ---                           | Return the authenticated user's latest decision for each purpose.                                                                                                                                           |
+| POST         | `/consent/withdraw/{purpose}`                     | ---                           | Append a withdrawal without deleting the earlier evidence record.                                                                                                                                           |
+| POST         | `/restrictions`                                   | `RestrictionRequest`          | Activate or release an owner-scoped restriction or objection for one purpose or `*`.                                                                                                                        |
+| POST         | `/processing/check`                               | `ProcessingCheckRequest`      | Evaluate purpose, notice, action, grant, retention, and restriction state before a server processing action.                                                                                                |
+| POST         | `/rights/jobs`                                    | `RightsJobRequest`            | Create or replay an idempotent access, portability, or erasure job. Purpose-specific and operator operations are rejected in favour of dedicated or future reviewed workflows.                              |
+| GET/POST/GET | `/rights/jobs/{job_id}`, `.../run`, `.../receipt` | ---                           | Inspect, execute, or retrieve the value-free receipt for an owned job. Another user receives 404 rather than cross-account state.                                                                           |
+| GET          | `/export`                                         | ---                           | Execute an access export. Replays rehydrate current artifacts only when their SHA-256 digests match the originally completed job.                                                                           |
+| DELETE       | `/data?idempotency_key=...`                       | ---                           | Execute cross-store erasure. A controlled idempotency key is mandatory. Backup copies receive a tombstone for restore-time reconciliation.                                                                  |
+| PATCH        | `/rectification/profile`                          | `ProfileRectificationRequest` | Change only allowlisted profile fields and retain field names plus before/after digests, never the corrected values, as evidence.                                                                           |
+| POST         | `/anonymize`                                      | `AnonymizeRequest`            | Anonymize a data record at a specified level. Supports `pseudonymized` (replace identifiers with tokens) and `anonymized` (irreversible removal of all identifiers).                                        |
+| GET          | `/audit`                                          | ---                           | Retrieve the authenticated user's legacy privacy audit log. Lists privacy-relevant operations (consent changes, exports, deletions, access events). Accepts optional `limit` query parameter (default 100). |
+
+### Privacy Request Models
+
+**ConsentRequest:**
+
+``` json
+{
+  "purpose": "biometric_processing",
+  "granted": true,
+  "notice_version": "2026-07-30.1"
+}
+```
+
+Clients must obtain purpose identifiers and the current notice version from `/registry`. Idempotency keys are opaque identifiers of 1--128 characters using letters, digits, `.`, `_`, `:`, or `-`; do not place names, email addresses, tokens, or health data in them.
+
+### Receipts and Exceptional States
+
+Receipts contain component status, controlled reason codes, schema/registry versions, timestamps, and digests. They deliberately exclude personal values. An access or portability replay returns HTTP 409 if a component can no longer reproduce the original artifact digest.
+
+A reviewed legal hold may retain an affected live component and records the hold code and next review time in the receipt. Backups do not use legal holds: erasure records a subject tombstone, and every restore must reconcile those tombstones before restored data is made available. Device erasure removes local credentials and cached state; it may return `delayed` with `device.local_purge_provider_reconciliation_required` until a verified upstream provider-revocation contract exists. A local receipt must not be read as proof of provider-side deletion.
+
+### Billing, Listening and Render Records
+
+The billing component `CMP-BILLING` (component manifest `2026-09-15.2`) reads the billing database on a read-only connection. In write-ahead-log mode all reads share one snapshot; a rollback-journal database, which the render stores create before the billing store has opened it, is read statement by statement so an export never holds render admissions or webhook writes waiting. Access and portability return:
+
+- checkout sessions, subscriptions, invoices and the latest provider subscription state for the account;
+- grants recorded for the account email;
+- provider webhook events whose payload names the account ID, the account email, or a checkout session, subscription, invoice, provider subscription, provider customer or provider event identifier from the account's own billing rows. Values the client chooses, such as listening or render intents, never select events, so they cannot match another customer's event;
+- listening start admissions;
+- the render capacity window and every render operation, without the worker settlement token;
+- the stored request of each render that has not started, the recorded reason of each failed render, and the receipt of each retained render result: media type, SHA-256, size, chunk count and attachment headers.
+
+The export does not copy retained audio. The owner recovers it with `GET /api/v1/audio/operations/{operation_id}/result`. Requests, failure reasons and receipts are decrypted through the validators used for delivery; they are never exported as absent. Without the encryption key the component fails as retryable (`billing.custody_key_unset`); changed or corrupt custody fails without retry (`billing.custody_unreadable`) and waits for operator review. Webhook events and render custody are read in pages that finish before any row is processed.
+
+Credentials, key material and values that work as credentials are removed from rows and from keys nested in stored JSON in every component: fields named `*_token`, `*_secret` or `*_sealed`, password and token hashes, lookup hashes, recovery codes, passkey public keys and challenges, provider checkout URLs (they embed the checkout's client secret) and rendered mail bodies (a queued or failed message still carries live verification, reset and unsubscribe links; its subject, template, status and body hash are exported). Network values recorded about the subject are exported: the IP address stored with consent evidence and audit entries, the IP address and user agent columns of mail consents, and request fingerprints. Because these names are withheld wherever they occur, a `url`, `text_body` or `html_body` key that the subject stored in their own data (for example in a generic record) is also left out of the export. The application component also exports the subject's audit entries, the same records `/audit` returns; erasure retains them.
+
+Erasure removes no billing row. When the account has any, the component is `retained` with `billing.owner_decision_required` until the owner sets accounting and result retention. Its count equals the rows an export returns, and erasure does not need the encryption key.
+
+**AnonymizeRequest:**
+
+``` json
+{
+  "record": {
+    "user_id": "usr_abc123",
+    "name": "Alice",
+    "email": "alice@example.com",
+    "eeg_alpha_power": 12.5
+  },
+  "level": "pseudonymized"
+}
+```
+
+Supported `level` values:
+
+| Level           | Behaviour                                                                                                                            |
+|-----------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `pseudonymized` | Replace direct identifiers (name, email, user_id) with deterministic pseudonyms. Data remains linkable via a separate mapping table. |
+| `anonymized`    | Irreversibly remove all direct and quasi-identifiers. Numeric fields are retained for aggregate analysis.                            |
+
+## Profile Field Privacy Architecture
+
+The review-stage profile field contract is stored at `privacy/profile_field_taxonomy_v1.json` and validated by `tools/profile_privacy_architecture.py`. It is a data-minimisation and DPIA input, not a storage schema, collection instruction, legal opinion, or declaration that the dependent profile service exists.
+
+The registry defaults to denial and covers administration, anthropometry, anatomy, auditory, visual, tactile, vestibular, thermal, physiology, rhythm, accessibility, preference, context, inferred, imported, and calibrated fields. Each allowlisted field resolves to:
+
+- one executable purpose and grant mode;
+- provenance, confidence, freshness, and optionality;
+- sensitivity, retention, recipients, export, and deletion treatment;
+- a field-specific purpose and minimisation rationale; and
+- unresolved implementation gates.
+
+The same object explicitly prohibits curiosity-only physique measurements, exact birth details, body scans, microphone or voice recordings, eye tracking, raw longitudinal physiology, exact location trails, opaque health or personality scores, unbounded provider imports, biometric identity templates, and diagnosis-shaped narratives.
+
+Current ORM, request, update, and compiler-input declarations are compared with the recorded legacy inventory at validation time. Every current field has a keep, replace, split, transient, retire, or move-outside-profile disposition. Unknown free-form profile fields are not part of the allowlist.
+
+The high-risk pre-assessment remains `DPIA_REQUIRED_BEFORE_PROFILE_SERVICE`. Sensitive, imported, calibrated, and derived processing stays blocked behind formal owner/privacy review, approved executable retention, security review, versioned notices, and provider review where applicable. Physiological summaries are session-only; raw signals must never become durable profile fields.
+
+Run the focused contract:
+
+``` console
+python -m tools.profile_privacy_architecture validate
+python -m tools.profile_privacy_architecture report
+python -m tools.profile_privacy_architecture self-test
+```
+
+The report joins every field to its purpose, grant mode, retention profile, recipient allowlist, export/deletion behaviour, and residual gates. It contains no personal values.
+
+## Notifications
+
+**Module:** `src/fluctara/api/v1/notifications.py` **Prefix:** `/api/v1/notifications`
+
+The notification API manages template-driven legacy in-app notifications, push/SMS-style channel metadata, rule-based alerting, escalation policies, and per-user preferences. It does not send email. Any request that explicitly asks for the legacy `email` channel is rejected with `legacy_notification_email_disabled` because real email must go through the durable, consent-aware mail outbox documented under the mail API.
+
+### Templates
+
+| Method | Path                       | Request Model | Description                                                                                                                              |
+|--------|----------------------------|---------------|------------------------------------------------------------------------------------------------------------------------------------------|
+| GET    | `/templates`               | ---           | List all notification templates. Templates define the message structure, supported non-email legacy channels, and variable placeholders. |
+| GET    | `/templates/{template_id}` | ---           | Retrieve a template by ID. Returns 404 if not found.                                                                                     |
+
+### Sending & Managing Notifications
+
+| Method | Path                         | Request Model | Description                                                                                                                                                                                                                           |
+|--------|------------------------------|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/send`                      | `SendRequest` | Send a non-email legacy notification to a user. Renders the specified template with the provided context variables. Delivers to the specified non-email channels or the template defaults. Accepts an optional priority and category. |
+| GET    | `/{user_id}`                 | ---           | List notifications for a user. Accepts optional `limit` (default 50) and `status` (`unread`, `read`, `dismissed`) query parameters.                                                                                                   |
+| GET    | `/{user_id}/unread_count`    | ---           | Return the count of unread notifications for a user.                                                                                                                                                                                  |
+| GET    | `/{user_id}/stats`           | ---           | Return notification statistics for a user (total sent, read rate, average response time, by-category breakdown).                                                                                                                      |
+| POST   | `/{notification_id}/read`    | ---           | Mark a notification as read. Returns 404 if not found.                                                                                                                                                                                |
+| POST   | `/{notification_id}/dismiss` | ---           | Dismiss a notification (hides it from the default list). Returns 404 if not found.                                                                                                                                                    |
+| POST   | `/{user_id}/read_all`        | ---           | Mark all unread notifications for a user as read. Returns the count of notifications marked.                                                                                                                                          |
+
+### Rules & Alerting
+
+| Method | Path               | Request Model     | Description                                                                                                                                                                        |
+|--------|--------------------|-------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/rules`           | `RuleRequest`     | Create an alert rule. When the rule's conditions are satisfied during evaluation, a notification is sent using the specified template. Supports cooldown to prevent alert fatigue. |
+| GET    | `/rules/{user_id}` | ---               | List all alert rules for a user.                                                                                                                                                   |
+| DELETE | `/rules/{rule_id}` | ---               | Delete an alert rule. Returns 404 if not found.                                                                                                                                    |
+| POST   | `/rules/evaluate`  | `EvaluateRequest` | Evaluate all rules for a user against a set of metrics. Returns an array of notifications that were fired by matching rules.                                                       |
+
+### Escalation Policies
+
+| Method | Path          | Request Model       | Description                                                                                                                                           |
+|--------|---------------|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/escalation` | `EscalationRequest` | Create an escalation policy with ordered stages. Each stage defines a delay, channels, and recipients for progressively urgent notification delivery. |
+| GET    | `/escalation` | ---                 | List all escalation policies.                                                                                                                         |
+
+### User Preferences
+
+| Method | Path                     | Request Model        | Description                                                                                                                             |
+|--------|--------------------------|----------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| GET    | `/preferences/{user_id}` | ---                  | Retrieve notification preferences for a user (enabled channels, digest frequency, quiet hours, muted categories).                       |
+| PUT    | `/preferences/{user_id}` | `PreferencesRequest` | Update notification preferences. All fields are optional; only provided fields are changed. `email` is rejected on this legacy surface. |
+
+### Notification Request Models
+
+**SendRequest:**
+
+``` json
+{
+  "user_id": "usr_abc123",
+  "template_id": "session_complete",
+  "context": {
+    "session_duration": 600,
+    "evs_score": 0.87,
+    "protocol": "gamma_40hz"
+  },
+  "channels": ["in_app", "push"],
+  "priority": "normal",
+  "category": "session"
+}
+```
+
+**RuleRequest:**
+
+``` json
+{
+  "name": "High HRV alert",
+  "user_id": "usr_abc123",
+  "conditions": [
+    {"metric": "hrv_rmssd", "operator": "gt", "threshold": 120.0}
+  ],
+  "template_id": "biometric_alert",
+  "channels": ["push"],
+  "priority": "high",
+  "cooldown_seconds": 300
+}
+```
+
+Each condition object contains:
+
+| Field       | Description                                                                           |
+|-------------|---------------------------------------------------------------------------------------|
+| `metric`    | The metric name to evaluate (must match a key in the `EvaluateRequest.metrics` dict). |
+| `operator`  | Comparison operator: `gt`, `lt`, `gte`, `lte`, `eq`.                                  |
+| `threshold` | Numeric threshold for the comparison.                                                 |
+
+**EvaluateRequest:**
+
+``` json
+{
+  "user_id": "usr_abc123",
+  "metrics": {
+    "hrv_rmssd": 135.2,
+    "alpha_power": 14.8,
+    "session_count_today": 3
+  }
+}
+```
+
+**EscalationRequest:**
+
+``` json
+{
+  "name": "Critical biometric deviation",
+  "stages": [
+    {
+      "delay_seconds": 0,
+      "channels": ["push"],
+      "recipients": ["user"]
+    },
+    {
+      "delay_seconds": 300,
+      "channels": ["sms"],
+      "recipients": ["user", "provider"]
+    }
+  ]
+}
+```
+
+**PreferencesRequest:**
+
+``` json
+{
+  "enabled_channels": ["in_app", "push"],
+  "digest_frequency": "daily",
+  "quiet_hours_start": 22,
+  "quiet_hours_end": 7,
+  "muted_categories": ["marketing"]
+}
+```
+
+All fields are optional. `quiet_hours_start` and `quiet_hours_end` are integers representing hours in 24-hour format. Supported `digest_frequency` values: `realtime`, `hourly`, `daily`, `weekly`.
+
+`email` is intentionally not a supported legacy notification channel. Use `/api/v1/mail/preferences` and the durable mail outbox for transactional, security, billing, product-notice, digest, research, or marketing email.

@@ -168,6 +168,19 @@ impl ChaosEngine {
         self.state
     }
 
+    /// Advance the attractor by `n` steps and return each raw `0.5x + 0.3y + 0.2z` projection.
+    ///
+    /// Consecutive calls continue one trajectory, so a long signal can be read in blocks and
+    /// normalised afterwards exactly as [`ChaosEngine::generate_modulation`] normalises it.
+    pub fn raw_modulation(&mut self, n: usize) -> Vec<f64> {
+        (0..n)
+            .map(|_| {
+                let p = self.step();
+                0.5 * p.x + 0.3 * p.y + 0.2 * p.z
+            })
+            .collect()
+    }
+
     /// Generate a normalized modulation signal.
     pub fn generate_modulation(&mut self, n: usize) -> Vec<f32> {
         let mut signal = Vec::with_capacity(n);
@@ -197,5 +210,26 @@ impl ChaosEngine {
         }
 
         signal
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_blocks_normalise_to_the_modulation() {
+        let mut whole = ChaosEngine::new(AttractorType::Chen, 0.005);
+        let expected = whole.generate_modulation(7_777);
+        let mut blocks = ChaosEngine::new(AttractorType::Chen, 0.005);
+        let mut raw = blocks.raw_modulation(4_000);
+        raw.extend(blocks.raw_modulation(3_777));
+        let min = raw.iter().copied().fold(f64::MAX, f64::min);
+        let max = raw.iter().copied().fold(f64::MIN, f64::max);
+        let normalised: Vec<f32> = raw
+            .iter()
+            .map(|v| (2.0 * (v - min) / (max - min) - 1.0) as f32)
+            .collect();
+        assert_eq!(expected, normalised);
     }
 }

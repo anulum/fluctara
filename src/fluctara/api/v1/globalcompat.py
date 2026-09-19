@@ -45,6 +45,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.ops.service_health import service_health
+
+#: What a compliance answer here rests on; no scanner and no auditor is involved.
+COMPLIANCE_BASIS = (
+    "operator-recorded requirements and the evidence an operator attached to them; "
+    "nothing here audits the deployment or certifies a framework"
+)
 
 router = APIRouter(
     prefix="/api/v3/global",
@@ -210,9 +217,8 @@ def expansion_status(user_id: str = Depends(get_current_user_id)) -> dict[str, A
     """Return aggregate counts and supported enums for the global-expansion surface."""
     with _LOCK:
         return {
-            "status": "healthy",
-            "engine": "Global Expansion",
-            "version": "1.0.0",
+            "service": "global-expansion",
+            **service_health(),
             "total_regions": len(_regions),
             "active_regions": sum(1 for r in _regions.values() if r["active"]),
             "total_compliance_requirements": len(_compliance),
@@ -353,7 +359,12 @@ def satisfy_compliance(
 
 @router.get("/compliance/{region_id}/check")
 def check_compliance(region_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Summarise a region's requirement satisfaction and mandatory gaps."""
+    """Summarise the recorded requirements of a region and the mandatory ones still open.
+
+    The answer covers only what an operator recorded here and marked satisfied; nothing audits
+    the deployment. A region with no recorded requirement is answered as unknown, never as
+    compliant.
+    """
     with _LOCK:
         items = [c for c in _compliance.values() if c["region_id"] == region_id]
         total = len(items)
@@ -361,11 +372,12 @@ def check_compliance(region_id: str, user_id: str = Depends(get_current_user_id)
         mandatory_unsatisfied = [c["id"] for c in items if c["mandatory"] and not c["satisfied"]]
     return {
         "region_id": region_id,
+        "basis": COMPLIANCE_BASIS,
         "total_requirements": total,
         "satisfied": satisfied,
-        "compliance_percent": round(satisfied / total * 100.0, 2) if total else 100.0,
+        "satisfied_percent": round(satisfied / total * 100.0, 2) if total else None,
         "mandatory_unsatisfied": mandatory_unsatisfied,
-        "is_compliant": len(mandatory_unsatisfied) == 0,
+        "mandatory_requirements_met": (not mandatory_unsatisfied) if total else None,
     }
 
 
@@ -460,7 +472,10 @@ def certify_partner(
     request: CertifyPartnerRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Certify a partner against validated compliance frameworks."""
+    """Record that an operator certified a partner against the named frameworks.
+
+    The record says who declared it and when; nothing here verifies a certificate.
+    """
     # Validate framework names
     frameworks = [
         _parse_enum(f, ComplianceFramework, "framework").value for f in request.frameworks
@@ -471,8 +486,9 @@ def certify_partner(
             raise HTTPException(404, "Partner not found")
         partner["certified"] = True
         partner["certification_date"] = _now_iso()
+        partner["certified_by"] = user_id
         partner["compliance_frameworks"] = frameworks
-    return {"partner_id": partner_id, "certified": True}
+    return {"partner_id": partner_id, "certified": True, "certified_by": user_id}
 
 
 # -----------------------------------------------------------------------------

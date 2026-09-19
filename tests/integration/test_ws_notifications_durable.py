@@ -79,6 +79,26 @@ def test_broadcast_to_user_removes_dead_subscribers() -> None:
     assert ws_notifications._subscribers["dead_user"] == set()
 
 
+def test_outbound_notification_closes_socket_after_verified_email_change(
+    durable_ws_client: TestClient,
+) -> None:
+    """A push cannot deliver private data after an account identity transition."""
+    user = provider.get_user_store().create_user("old@example.test", "Owner", "valid-password")
+    with durable_ws_client.websocket_connect(_ws_url(user.id)) as ws:
+        ws.send_json({"action": "subscribe", "user_id": user.id})
+        assert ws.receive_json()["type"] == "subscribed"
+        proof = provider.get_user_store().request_email_change(user.id, "new@example.test")
+        assert proof is not None
+        assert provider.get_user_store().confirm_email_change(user.id, proof.new_email, proof.token)
+        sent = asyncio.run(
+            ws_notifications._local_broadcast_to_user(user.id, {"type": "private-event"})
+        )
+        assert sent == 0
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1008
+
+
 def test_ws_notification_send_list_and_mark_read_are_durable(
     durable_ws_client: TestClient,
 ) -> None:

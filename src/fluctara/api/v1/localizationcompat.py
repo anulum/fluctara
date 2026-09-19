@@ -139,14 +139,19 @@ def _format_string(template: str, params: dict[str, Any] | None) -> str:
 
 
 @router.get("/status")
-def localization_status() -> dict[str, Any]:
+def localization_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report the catalogue's size and whether the caller has an accessibility profile.
+
+    ``profiles_active`` used to count every account's profile.
+    """
+    with _PROFILES_LOCK:
+        has_profile = user_id in _PROFILES
     return {
         "available": True,
-        "phase": 30,
         "name": "Localization & Accessibility",
         "languages": len(_LANGUAGES),
         "regions": len(_CULTURAL),
-        "profiles_active": len(_PROFILES),
+        "profile_set": has_profile,
     }
 
 

@@ -15,6 +15,13 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from fluctara.clinicalcert.reference import (
+    FDA_510K_CONTENTS,
+    NO_FEE_SCHEDULE,
+    REGULATORY_STATUS,
+    certification_route,
+    mdr_requirements,
+)
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -148,19 +155,49 @@ class ORMCertificationStore(PersistentEngineMixin):
         }
 
     def get_roadmap(self) -> dict[str, Any]:
-        return {"phases": [], "status": "in_progress"}
+        """Return the certification route and where Fluctara stands with regulators.
+
+        The answer used to be an empty phase list with the status ``in_progress``, which
+        said nothing true: no submission exists.
+        """
+        return {"phases": certification_route(), "regulatory_status": REGULATORY_STATUS}
 
     def get_510k_checklist(self) -> list[dict[str, Any]]:
-        return []
+        """Return what a 510(k) submission contains; no item is claimed to be prepared."""
+        return [{"item": item} for item in FDA_510K_CONTENTS]
 
     def get_ce_requirements(self) -> list[dict[str, Any]]:
-        return []
+        """Return what Regulation (EU) 2017/745 requires, each with its article."""
+        return list(mdr_requirements())
 
     def assess_compliance_gap(self, completed_items: list[str]) -> dict[str, Any]:
-        return {"completed": len(completed_items), "total": 0, "gaps": []}
+        """Compare what the caller says is done against the 510(k) contents.
+
+        Only the caller knows what it has prepared, so the answer counts exactly that and
+        names the rest; nothing here inspects a document, scores readiness or estimates
+        effort.
+        """
+        completed = {item.strip().lower() for item in completed_items if item.strip()}
+        outstanding = [item for item in FDA_510K_CONTENTS if item.lower() not in completed]
+        return {
+            "reported_complete": sorted(completed),
+            "outstanding": outstanding,
+            "total": len(FDA_510K_CONTENTS),
+            "basis": (
+                "Set difference between the items the caller reported and the contents of a "
+                "510(k) submission. Nothing was inspected or scored."
+            ),
+            "regulatory_status": REGULATORY_STATUS,
+        }
 
     def calculate_reimbursement(self, code: str, units: float, payer: str) -> dict[str, Any]:
-        return {"code": code, "units": units, "payer": payer, "amount": 0.0}
+        """Refuse to state an amount; no fee schedule is loaded.
+
+        The answer used to be a flat 0.0, which reads as "nothing is reimbursed" rather
+        than "nobody here knows".
+        """
+        del units, payer
+        return {"code": code, "amount": None, "reason": NO_FEE_SCHEDULE}
 
     def list_all_submissions(
         self, user_id: str | None = None, limit: int = 50

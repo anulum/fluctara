@@ -39,7 +39,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/xr", tags=["xr"])
 
@@ -99,7 +99,8 @@ def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
 
 
 @router.get("/status")
-def xr_status() -> dict[str, Any]:
+def xr_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report how many XR sessions and rooms run across the platform; operators only."""
     with _LOCK:
         return {
             "service": "XR Immersive",

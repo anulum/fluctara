@@ -93,6 +93,48 @@ def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
     )
 
 
+def ensure_email_change_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed purpose-specific new-address proof and token-free old-address notice."""
+    _ensure_no_reply_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-account-email-change-confirmation",
+            "key": "account.email_change_confirmation",
+            "message_class": "account",
+            "locale": "en",
+            "subject_template": "Confirm your new Fluctara email address",
+            "text_template": "Confirm your new address at {verification_url}",
+            "html_template": None,
+            "required_variables": ["verification_url"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+    store.upsert_template(
+        {
+            "id": "template-account-email-change-notice",
+            "key": "account.email_change_notice",
+            "message_class": "account",
+            "locale": "en",
+            "subject_template": "Fluctara email change requested",
+            "text_template": (
+                "A change of your Fluctara account email was requested. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
 def ensure_billing_checkout_created_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the checkout-created billing sender and template idempotently.
 
@@ -176,6 +218,78 @@ def ensure_billing_subscription_cancelled_mail_contract(store: SQLiteMailStore) 
             "text_template": (
                 "Your Fluctara {tier} {interval} subscription was cancelled. "
                 "Access remains available until {current_period_end}. "
+                "For billing help, contact {billing_email}."
+            ),
+            "html_template": None,
+            "required_variables": [
+                "billing_email",
+                "current_period_end",
+                "interval",
+                "tier",
+            ],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
+def ensure_billing_subscription_ended_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the subscription-ended billing sender and template idempotently.
+
+    The notice is contract/accounting billing mail sent when paid access has
+    actually ended, as distinct from a cancellation that keeps access until the
+    period end. It carries no invoice links, provider URLs or tokens.
+    """
+    _ensure_billing_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-billing-subscription-ended",
+            "key": "billing.subscription_ended",
+            "message_class": "billing",
+            "locale": "en",
+            "subject_template": "Your Fluctara subscription has ended",
+            "text_template": (
+                "Your Fluctara {tier} {interval} subscription ended on {ended_at}. "
+                "Paid access is no longer available. "
+                "For billing help, contact {billing_email}."
+            ),
+            "html_template": None,
+            "required_variables": [
+                "billing_email",
+                "ended_at",
+                "interval",
+                "tier",
+            ],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
+def ensure_billing_subscription_resumed_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the subscription-resumed billing sender and template idempotently.
+
+    The notice is contract/accounting billing mail sent when a scheduled
+    cancellation is withdrawn, so the last message the customer received does not
+    say access is ending. It carries no invoice links, provider URLs or tokens.
+    """
+    _ensure_billing_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-billing-subscription-resumed",
+            "key": "billing.subscription_resumed",
+            "message_class": "billing",
+            "locale": "en",
+            "subject_template": "Your Fluctara subscription will continue",
+            "text_template": (
+                "The cancellation of your Fluctara {tier} {interval} subscription was "
+                "withdrawn. It continues and renews on {current_period_end}. "
                 "For billing help, contact {billing_email}."
             ),
             "html_template": None,

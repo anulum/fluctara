@@ -14,14 +14,18 @@ from typing import Any
 
 
 class LazyRouter:
+    """A router named by module and attribute, imported on first :meth:`load`."""
+
     __slots__ = ("_module", "_attr", "_router")
 
-    def __init__(self, module: str, attr: str = "router"):
+    def __init__(self, module: str, attr: str = "router") -> None:
+        """Remember where the router lives without importing it."""
         self._module = module
         self._attr = attr
         self._router = None
 
     def load(self) -> Any:
+        """Import the module once and return its router."""
         if self._router is None:
             mod = importlib.import_module(self._module)
             self._router = getattr(mod, self._attr)
@@ -31,8 +35,11 @@ class LazyRouter:
 # fmt: off
 ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.auth"),
+    LazyRouter("fluctara.api.v1.auth_email_change"),
     LazyRouter("fluctara.api.v1.auth_passkeys"),
     LazyRouter("fluctara.api.v1.audio"),
+    LazyRouter("fluctara.api.v1.workspace_references"),
+    LazyRouter("fluctara.api.v1.studio_projects"),
     LazyRouter("fluctara.api.v1.ambient"),
     LazyRouter("fluctara.api.v1.arsis"),
     LazyRouter("fluctara.api.v1.predictor"),
@@ -87,17 +94,12 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.clinicalcompat"),
     LazyRouter("fluctara.api.v1.genuscompat"),
     LazyRouter("fluctara.api.v1.scipcompat"),
-    LazyRouter("fluctara.api.v1.hubcompat", "router_v4"),
-    LazyRouter("fluctara.api.v1.hubcompat", "router_v3_hub"),
     LazyRouter("fluctara.api.v1.scpncompat"),
     LazyRouter("fluctara.api.v1.ssgfcompat"),
     LazyRouter("fluctara.api.v1.mobilecompat"),
     LazyRouter("fluctara.api.v1.enterprisecompat"),
     LazyRouter("fluctara.api.v1.cloudcompat"),
     LazyRouter("fluctara.api.v1.monitoringcompat"),
-    LazyRouter("fluctara.api.v1.developercompat"),
-    LazyRouter("fluctara.api.v1.partnerscompat"),
-    LazyRouter("fluctara.api.v1.authv3compat"),
     LazyRouter("fluctara.api.v1.marketplacecompat"),
     LazyRouter("fluctara.api.v1.contentcompat"),
     LazyRouter("fluctara.api.v1.notificationscompat"),
@@ -107,11 +109,11 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.cgmreportcompat", "cgm_report_router"),
     LazyRouter("fluctara.api.v1.tenantcompat"),
     LazyRouter("fluctara.api.v1.multipersoncompat"),
-    LazyRouter("fluctara.api.v1.sdkcorecompat"),
     LazyRouter("fluctara.api.v1.cymaticscompat"),
     LazyRouter("fluctara.api.v1.cosmiccompat"),
     LazyRouter("fluctara.api.v1.cosmiccompat", "router_v1"),
     LazyRouter("fluctara.api.v1.sdkcompat"),
+    LazyRouter("fluctara.api.v1.integration_contracts"),
     LazyRouter("fluctara.api.v1.collabmsgcompat"),
     LazyRouter("fluctara.api.v1.i18ncompat"),
     LazyRouter("fluctara.api.v1.therapycompat"),
@@ -142,6 +144,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.purchase_access"),
     LazyRouter("fluctara.api.v1.purchase_pages"),
     LazyRouter("fluctara.api.v1.operations"),
+    LazyRouter("fluctara.api.v1.grant_authority"),
     LazyRouter("fluctara.api.v1.protocol_packages"),
     LazyRouter("fluctara.api.v1.devices"),
     LazyRouter("fluctara.api.v1.protocols"),
@@ -206,7 +209,9 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.mobile"),
     LazyRouter("fluctara.api.v1.therapy"),
     LazyRouter("fluctara.api.v1.fnirs"),
-    LazyRouter("fluctara.api.v1.gamification"),
+    LazyRouter("fluctara.api.v1.health_data"),
+    LazyRouter("fluctara.api.v1.schedule"),
+    LazyRouter("fluctara.api.v1.rewards"),
     LazyRouter("fluctara.api.v1.clinicalvalidation"),
     LazyRouter("fluctara.api.v1.wellnessai"),
     LazyRouter("fluctara.api.v1.orchestrator"),
@@ -215,6 +220,8 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.temporal"),
     LazyRouter("fluctara.api.v1.cosmic"),
     LazyRouter("fluctara.api.v1.cosmic_lab"),
+    LazyRouter("fluctara.api.v1.cosmic_sky"),
+    LazyRouter("fluctara.api.v1.learn"),
     LazyRouter("fluctara.api.v1.spaceweather"),
     LazyRouter("fluctara.api.v1.spaceweather", "compat_router"),
     LazyRouter("fluctara.api.v1.crossmodal"),

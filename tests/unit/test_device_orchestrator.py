@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Device Manager
+"""Device orchestrator tests: catalogue truth, connections, owner scoping and data routing."""
 
 from __future__ import annotations
 
@@ -15,9 +16,18 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.catalog import (
+    DEVICE_CATALOG,
+    DeviceTransport,
+    DeviceType,
+    IntegrationStatus,
+)
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
-from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
+from fluctara.devices.orchestrator import (
+    DeviceConnection,
+    DeviceOrchestrator,
+)
 from tests.unit._optional import must
 
 
@@ -30,6 +40,7 @@ def _insert(mgr: DeviceOrchestrator, device_id: str, owner: str | None) -> None:
 
 
 def test_list_catalog_returns_all() -> None:
+    """The catalogue lists every device type as catalogue-only authority."""
     mgr = DeviceOrchestrator()
     catalog = mgr.list_catalog()
     types = {d["device_type"] for d in catalog}
@@ -38,7 +49,83 @@ def test_list_catalog_returns_all() -> None:
     assert all(item["authority"] == "catalogue_only" for item in catalog)
 
 
+def test_catalog_states_each_path_and_its_requirement() -> None:
+    """The catalogue projects every transport path with its status and requirement."""
+    entries = {entry["device_type"]: entry for entry in DeviceOrchestrator().list_catalog()}
+    assert entries["polar_h10"]["integration"] == "not_integrated"
+    assert entries["polar_h10"]["server_connectable"] is False
+    assert [path["transport"] for path in entries["polar_h10"]["paths"]] == [
+        "web_bluetooth",
+        "cloud_oauth",
+    ]
+    assert entries["openbci_cyton"]["integration"] == "adapter_implemented_unqualified"
+    assert entries["synthetic_eeg"]["integration"] == "simulated_unqualified"
+    assert all(path["requirement"] for entry in entries.values() for path in entry["paths"])
+    assert not any(
+        path["status"] == "hardware_qualified"
+        for entry in entries.values()
+        for path in entry["paths"]
+    )
+
+
+def test_a_device_without_paths_reports_not_integrated() -> None:
+    """An entry that lists no path is never presented as connectable."""
+    from dataclasses import replace
+
+    info = replace(DEVICE_CATALOG[DeviceType.FOCUSCALM], paths=())
+    assert info.integration is IntegrationStatus.NOT_INTEGRATED
+    assert info.server_connectable is False
+
+
+@pytest.mark.parametrize(
+    "device_type",
+    [
+        info.device_type
+        for info in DEVICE_CATALOG.values()
+        if not info.server_connectable
+        and info.device_type not in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
+    ],
+)
+def test_physical_devices_without_an_adapter_never_open_a_board(
+    device_type: DeviceType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A physical type without an implemented path fails closed, never streaming synthetic EEG."""
+    adapter = MagicMock()
+    monkeypatch.setattr("fluctara.devices.orchestrator.BrainFlowAdapter", adapter)
+    mgr = DeviceOrchestrator()
+    with pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"):
+        mgr.connect(device_type, owner="alice", capability_device_id="device_alpha")
+    adapter.assert_not_called()
+    assert mgr.status()["connections"] == {}
+
+
+def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() -> None:
+    """Board ids, EEG rows and sample rates agree with the BrainFlow board registry."""
+    board_shim = pytest.importorskip("brainflow.board_shim")
+    expected = {
+        DeviceType.OPENBCI_CYTON: "CYTON_BOARD",
+        DeviceType.MUSE_2: "MUSE_2_BOARD",
+        DeviceType.MUSE_S: "MUSE_S_BOARD",
+        DeviceType.NEUROSITY_CROWN: "CROWN_BOARD",
+        DeviceType.EMOTIBIT: "EMOTIBIT_BOARD",
+    }
+    brainflow_types = {
+        info.device_type
+        for info in DEVICE_CATALOG.values()
+        if any(path.transport is DeviceTransport.BRAINFLOW_LOCAL for path in info.paths)
+    }
+    assert brainflow_types == set(expected)
+    for device_type, board_name in expected.items():
+        info = DEVICE_CATALOG[device_type]
+        board_id = board_shim.BoardIds[board_name].value
+        assert info.board_id == board_id
+        if info.server_connectable:
+            assert list(info.eeg_channels) == board_shim.BoardShim.get_eeg_channels(board_id)
+            assert info.sample_rate == board_shim.BoardShim.get_sampling_rate(board_id)
+
+
 def test_connect_disconnect_synthetic() -> None:
+    """A synthetic EEG connects as simulated and disconnects."""
     mgr = DeviceOrchestrator()
     result = mgr.connect(DeviceType.SYNTHETIC_EEG)
     assert result["status"] == "connected"
@@ -51,12 +138,14 @@ def test_connect_disconnect_synthetic() -> None:
 
 
 def test_disconnect_unknown_raises() -> None:
+    """Disconnecting an unknown id raises KeyError."""
     mgr = DeviceOrchestrator()
     with pytest.raises(KeyError):
         mgr.disconnect("nonexistent_id")
 
 
 def test_status_empty_then_populated() -> None:
+    """Status is empty, then lists a connected device."""
     mgr = DeviceOrchestrator()
     assert mgr.status()["connections"] == {}
 
@@ -67,6 +156,7 @@ def test_status_empty_then_populated() -> None:
 
 
 def test_data_routing_to_evs_engine() -> None:
+    """Synthetic EEG samples reach the EVS engine."""
     mgr = DeviceOrchestrator()
     mock_evs = MagicMock()
     mock_evs.add_sample = MagicMock(return_value=None)
@@ -80,6 +170,7 @@ def test_data_routing_to_evs_engine() -> None:
 
 
 def test_data_routing_to_biometrics_engine() -> None:
+    """Synthetic EEG samples reach the biometrics engine."""
     mgr = DeviceOrchestrator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={})
@@ -95,6 +186,7 @@ def test_data_routing_to_biometrics_engine() -> None:
 
 
 def test_disconnect_foreign_owner_raises_like_missing() -> None:
+    """Another owner's disconnect raises like a missing id and removes nothing."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     with pytest.raises(KeyError):
@@ -104,6 +196,7 @@ def test_disconnect_foreign_owner_raises_like_missing() -> None:
 
 
 def test_disconnect_owner_match_removes() -> None:
+    """The owner's disconnect removes the device."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     mgr.disconnect("dev_alice", owner="alice")
@@ -111,6 +204,7 @@ def test_disconnect_owner_match_removes() -> None:
 
 
 def test_disconnect_none_owner_is_trusted() -> None:
+    """The trusted in-process disconnect ignores the owner."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     # the trusted in-process path disconnects regardless of owner
@@ -119,6 +213,7 @@ def test_disconnect_none_owner_is_trusted() -> None:
 
 
 def test_status_scoped_by_owner() -> None:
+    """Status lists only the given owner's devices, or all for a trusted caller."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     _insert(mgr, "dev_bob", owner="bob")
@@ -129,6 +224,7 @@ def test_status_scoped_by_owner() -> None:
 
 
 def test_latest_data_scoped_by_owner() -> None:
+    """Latest data is kept per owner."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     _insert(mgr, "dev_bob", owner="bob")
@@ -143,6 +239,7 @@ def test_latest_data_scoped_by_owner() -> None:
 
 
 def test_owner_of() -> None:
+    """The owner of a device is reported, or None for an unknown id."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     assert mgr.owner_of("dev_alice") == "alice"
@@ -150,6 +247,7 @@ def test_owner_of() -> None:
 
 
 def test_on_device_data_unowned_skips_owner_map() -> None:
+    """Data from an unowned device updates only the global sample."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_trusted", owner=None)
     mgr._on_device_data("dev_trusted", {"hr_rr_ms": 750.0})
@@ -159,6 +257,7 @@ def test_on_device_data_unowned_skips_owner_map() -> None:
 
 
 def test_on_device_data_unknown_device_ignored() -> None:
+    """Data from an unknown device is ignored."""
     mgr = DeviceOrchestrator()
     mgr._on_device_data("ghost", {"hr_rr_ms": 1.0})
     assert mgr.latest_data() is None
@@ -182,7 +281,7 @@ def test_connect_disconnect_hardware_adapter(monkeypatch: pytest.MonkeyPatch) ->
         capability_device_id="device_alpha",
     )
     assert result["status"] == "connected"
-    assert result["qualification"] == "discovered"
+    assert result["qualification"] == "adapter_implemented_unqualified"
     assert result["capability_device_id"] == "device_alpha"
     fake_adapter.connect.assert_called_once()
     fake_adapter.start_stream.assert_called_once()
@@ -195,6 +294,7 @@ def test_connect_disconnect_hardware_adapter(monkeypatch: pytest.MonkeyPatch) ->
 def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Disconnecting a physical device clears its sample and keeps the synthetic one."""
     mgr = DeviceOrchestrator()
     fake_adapter = MagicMock()
     monkeypatch.setattr(
@@ -217,6 +317,7 @@ def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
 
 
 def test_on_device_data_full_window_drives_band_powers() -> None:
+    """A full EEG window drives band-power computation."""
     mgr = DeviceOrchestrator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={})
@@ -228,6 +329,7 @@ def test_on_device_data_full_window_drives_band_powers() -> None:
 
 
 def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
+    """A canonical frame is projected to the legacy channel fields."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_frame", owner="alice")
     coordinator = MagicMock()
@@ -253,20 +355,24 @@ def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
 
 
 def test_on_device_data_listener_full_then_inner_error_is_swallowed() -> None:
+    """A listener that stays full and then fails is counted as a drop."""
     mgr = DeviceOrchestrator()
     _insert(mgr, "dev_x", owner=None)
 
     class _BadQueue:
         def put_nowait(self, item: object) -> None:
+            """Always report a full queue."""
             raise Full
 
         def get_nowait(self) -> object:
+            """Fail when the orchestrator tries to make room."""
             raise RuntimeError("boom")
 
-    mgr.add_listener(_BadQueue())  # type: ignore[arg-type]
-    # a misbehaving listener must not break the fan-out
+    mgr.add_listener(cast("Queue[Any]", _BadQueue()))
+    # a misbehaving listener must not break the fan-out, and the lost sample is counted
     mgr._on_device_data("dev_x", {"hr_rr_ms": 800.0})
     assert must(mgr.latest_data())["hr_rr_ms"] == 800.0
+    assert mgr.listener_drops == 1
 
 
 # ===================================================================
@@ -275,7 +381,10 @@ def test_on_device_data_listener_full_then_inner_error_is_swallowed() -> None:
 
 
 class TestDeviceOrchestratorExtended:
+    """Engine wiring, listeners and synthetic data routing."""
+
     def test_set_coordinator(self) -> None:
+        """The coordinator is stored."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -284,6 +393,7 @@ class TestDeviceOrchestratorExtended:
         assert mgr._coordinator is mock_coord
 
     def test_set_evs_engine(self) -> None:
+        """The EVS engine is stored."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -292,6 +402,7 @@ class TestDeviceOrchestratorExtended:
         assert mgr._evs_engine is mock_evs
 
     def test_set_biometrics_engine(self) -> None:
+        """The biometrics engine is stored."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -300,6 +411,7 @@ class TestDeviceOrchestratorExtended:
         assert mgr._biometrics_engine is mock_bio
 
     def test_add_remove_listener(self) -> None:
+        """A listener can be added and removed."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -310,6 +422,7 @@ class TestDeviceOrchestratorExtended:
         assert q not in mgr._listeners
 
     def test_remove_listener_not_present(self) -> None:
+        """Removing an absent listener does not raise."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -318,12 +431,14 @@ class TestDeviceOrchestratorExtended:
         mgr.remove_listener(q)
 
     def test_latest_data_initially_none(self) -> None:
+        """No data exists before any device sends it."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
         assert mgr.latest_data() is None
 
     def test_connect_unknown_device_raises(self) -> None:
+        """An unknown device type raises ValueError."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -332,6 +447,7 @@ class TestDeviceOrchestratorExtended:
             mgr.connect(cast("Any", "totally_fake_device"))
 
     def test_connect_synthetic_hr(self) -> None:
+        """A synthetic heart-rate source connects."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -341,6 +457,7 @@ class TestDeviceOrchestratorExtended:
         mgr.disconnect(result["device_id"])
 
     def test_on_device_data_routes_to_listeners(self) -> None:
+        """Device data reaches registered listeners."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -355,6 +472,7 @@ class TestDeviceOrchestratorExtended:
         assert not q.empty()
 
     def test_on_device_data_with_coordinator(self) -> None:
+        """Device data reaches the coordinator."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -368,6 +486,7 @@ class TestDeviceOrchestratorExtended:
         assert mock_coord.on_data.call_count > 0
 
     def test_on_device_data_unknown_id_returns_early(self) -> None:
+        """Data for an unknown id changes nothing."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -376,6 +495,7 @@ class TestDeviceOrchestratorExtended:
         assert mgr.latest_data() is None
 
     def test_status_shows_connected_devices(self) -> None:
+        """Status lists every connected device."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -395,6 +515,7 @@ class TestDeviceOrchestratorExtended:
         mgr.disconnect(r2["device_id"])
 
     def test_on_device_data_hr_rr_to_biometrics(self) -> None:
+        """RR intervals reach the biometrics engine."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -410,6 +531,7 @@ class TestDeviceOrchestratorExtended:
             assert mock_bio.add_rr_interval.call_count >= 1
 
     def test_listener_full_queue_drops_and_retries(self) -> None:
+        """A full listener queue drops its oldest item and takes the new one."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -426,6 +548,7 @@ class TestDeviceOrchestratorExtended:
         assert not q.empty()
 
     def test_disconnect_synthetic_device(self) -> None:
+        """A synthetic device disappears from status after disconnect."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()
@@ -439,6 +562,7 @@ class TestDeviceOrchestratorExtended:
         assert did not in mgr.status()["connections"]
 
     def test_connect_real_device_fails_without_hardware(self) -> None:
+        """A physical device without hardware fails to connect."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         mgr = DeviceOrchestrator()

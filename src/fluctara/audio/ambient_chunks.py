@@ -12,12 +12,15 @@ from __future__ import annotations
 import hashlib
 import struct
 
+from fluctara.audio.ambient_headroom import admit_bed
 from fluctara.audio.soundscape_library import get_soundscape_source
 from fluctara.audio.synthesizer import AudioSynthesizer, ProceduralSoundscapeAssetParams
 from fluctara.contracts.ambient_playback import (
     MAX_HEADER_BYTES,
     AmbientChunkHeader,
+    AmbientChunkHeaderV2,
     AmbientChunkRequest,
+    AmbientChunkRequestV2,
 )
 
 
@@ -30,11 +33,18 @@ class AmbientChunkError(Exception):
         self.code = code
 
 
-def render_ambient_chunk(request: AmbientChunkRequest) -> bytes:
+def render_ambient_chunk(request: AmbientChunkRequest | AmbientChunkRequestV2) -> bytes:
     """Return uint32-le header length, UTF-8 JSON header, then mono f32le PCM.
 
     Native source identity, interval and PCM validity are checked before packet
     publication. The raw PCM digest is distinct from native canonical digests.
+
+    A v2 request also declares the carrier the bed will play under and the level
+    it asks for. That level is decided here, from the declaration, and returned in
+    the header: a request whose carrier leaves no room is refused before any audio
+    is rendered, and one asking for more than it may have is served the level it
+    may have. A v1 request declares no carrier, so there is nothing to enforce a
+    level against and none is issued.
     """
     try:
         source = get_soundscape_source(request.source_id, request.source_version)
@@ -46,6 +56,14 @@ def render_ambient_chunk(request: AmbientChunkRequest) -> bytes:
         source["approved_use_window_seconds"] * request.sample_rate_hz
     ):
         raise AmbientChunkError(422, "ambient_source_window_exceeded")
+    admitted_bed_gain_db: float | None = None
+    if isinstance(request, AmbientChunkRequestV2):
+        # Before synthesis, not after: a bed that cannot be admitted should cost
+        # neither the render nor the bytes on the wire.
+        admission = admit_bed(request.carrier, request.bed_gain_db)
+        if admission.gain_db is None:
+            raise AmbientChunkError(422, admission.reason_code)
+        admitted_bed_gain_db = admission.gain_db
     try:
         pcm, manifest = AudioSynthesizer(request.sample_rate_hz).procedural_soundscape_asset(
             ProceduralSoundscapeAssetParams(
@@ -80,12 +98,24 @@ def render_ambient_chunk(request: AmbientChunkRequest) -> bytes:
         if native_source.get(key) != source[key]:
             raise AmbientChunkError(503, "ambient_renderer_invalid")
     payload = pcm.astype("<f4").tobytes()
+    interval = request.model_dump(exclude={"schema_version", "carrier", "bed_gain_db"})
+    model: type[AmbientChunkHeader] | type[AmbientChunkHeaderV2] = (
+        AmbientChunkHeader if admitted_bed_gain_db is None else AmbientChunkHeaderV2
+    )
+    versioned: dict[str, object] = (
+        {"schema_version": "fluctara.ambient-chunk.v1"}
+        if admitted_bed_gain_db is None
+        else {
+            "schema_version": "fluctara.ambient-chunk.v2",
+            "admitted_bed_gain_db": admitted_bed_gain_db,
+        }
+    )
     try:
         header = (
-            AmbientChunkHeader.model_validate(
+            model.model_validate(
                 {
-                    **request.model_dump(exclude={"schema_version"}),
-                    "schema_version": "fluctara.ambient-chunk.v1",
+                    **interval,
+                    **versioned,
                     "kind": source["kind"],
                     "seed": str(source["seed"]),
                     "generator_version": source["generator_algorithm"],

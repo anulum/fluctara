@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.cloudcompat as cloud_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -30,6 +31,13 @@ def reset_state() -> None:
     cloud_module._backups.clear()
     cloud_module._protocols.clear()
     cloud_module._ratings.clear()
+
+
+def _as(user_id: str) -> TestClient:
+    """Return a client authenticated as ``user_id``."""
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
 
 
 def _login(client: TestClient, user_id: str = "alice") -> None:
@@ -336,11 +344,25 @@ class TestProtocolRate:
         assert body["average_rating"] == 4.0
         assert body["rating_count"] == 1
 
-    def test_rate_average_updates(self, client: TestClient) -> None:
+    def test_rating_again_replaces_the_first(self, client: TestClient) -> None:
+        """One account, one rating: repeating cannot move the average."""
         _login(client)
         pid = self._share(client)
         client.post("/api/v3/cloud/protocols/rate", json={"protocol_id": pid, "rating": 5})
         body = client.post(
+            "/api/v3/cloud/protocols/rate", json={"protocol_id": pid, "rating": 3}
+        ).json()
+        assert body["average_rating"] == 3.0
+        assert body["rating_count"] == 1
+
+    def test_two_accounts_average_their_ratings(self, client: TestClient) -> None:
+        """Different accounts each count once."""
+        _login(client)
+        pid = self._share(client)
+        client.post("/api/v3/cloud/protocols/rate", json={"protocol_id": pid, "rating": 5})
+        other = _as("rater-two")
+        other.post("/api/v3/cloud/login", json={})
+        body = other.post(
             "/api/v3/cloud/protocols/rate", json={"protocol_id": pid, "rating": 3}
         ).json()
         assert body["average_rating"] == 4.0
@@ -357,15 +379,21 @@ class TestProtocolRate:
 
 
 class TestInsights:
-    def test_insights_empty(self, client: TestClient) -> None:
-        body = client.get("/api/v3/cloud/insights").json()
+    def test_insights_are_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Shared protocols and open sessions are counted across the platform."""
+        assert client.get("/api/v3/cloud/insights").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "cloud-operator")
+        body = _as("cloud-operator").get("/api/v3/cloud/insights").json()
         assert body["total_protocols_shared"] == 0
         assert body["public_protocols"] == 0
         assert body["total_ratings"] == 0
         assert body["community_avg_rating"] == 0.0
         assert body["active_users"] == 0
 
-    def test_insights_with_data(self, client: TestClient) -> None:
+    def test_insights_with_data(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(OPERATOR_ENV, "cloud-operator")
         _login(client)
         client.post(
             "/api/v3/cloud/protocols/share",
@@ -389,7 +417,7 @@ class TestInsights:
         )
         pid = list(cloud_module._protocols.keys())[0]
         client.post("/api/v3/cloud/protocols/rate", json={"protocol_id": pid, "rating": 5})
-        body = client.get("/api/v3/cloud/insights").json()
+        body = _as("cloud-operator").get("/api/v3/cloud/insights").json()
         assert body["total_protocols_shared"] == 2
         assert body["public_protocols"] == 1
         assert body["total_ratings"] == 1

@@ -25,6 +25,7 @@ from fluctara.api.v1.multipersoncompat import _MultipersonStore
 from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -91,23 +92,27 @@ def _leader_id(room_body: dict[str, Any]) -> str:
 
 
 class TestStatus:
-    def test_status_empty(self, client: TestClient) -> None:
-        body = client.get("/api/v2/multiperson/status").json()
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """How many rooms run across the platform is operator state."""
+        assert client.get("/api/v2/multiperson/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "room-operator")
+        body = _as("room-operator").get("/api/v2/multiperson/status").json()
         assert body["status"] == "ok"
         assert body["available"] is True
         assert body["active_rooms"] == 0
 
-    def test_status_with_rooms(self, client: TestClient) -> None:
-        _create_room(client)
-        body = client.get("/api/v2/multiperson/status").json()
-        assert body["active_rooms"] == 1
-
-    def test_status_ignores_ended_rooms(self, client: TestClient) -> None:
+    def test_status_counts_active_rooms(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A created room counts until its leader ends it."""
+        monkeypatch.setenv(OPERATOR_ENV, "room-operator")
+        operator = _as("room-operator")
         room = _create_room(client)
-        # The leader (token user) ends the session — no body identity needed.
+        assert operator.get("/api/v2/multiperson/status").json()["active_rooms"] == 1
         client.post(f"/api/v2/multiperson/rooms/{room['id']}/end")
-        body = client.get("/api/v2/multiperson/status").json()
-        assert body["active_rooms"] == 0
+        assert operator.get("/api/v2/multiperson/status").json()["active_rooms"] == 0
 
 
 class TestCreateRoom:
@@ -222,12 +227,13 @@ class TestJoin:
 
 
 class TestLeave:
-    def test_leave_success(self, client: TestClient) -> None:
+    def test_leave_success(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         room = _create_room(client)
         r = client.post(f"/api/v2/multiperson/rooms/{room['id']}/leave")
         assert r.status_code == 200
         assert r.json()["left"] is True
-        status = client.get("/api/v2/multiperson/status").json()
+        monkeypatch.setenv(OPERATOR_ENV, "room-operator")
+        status = _as("room-operator").get("/api/v2/multiperson/status").json()
         assert status["active_rooms"] == 0
 
     def test_leave_non_member_refused_as_missing(self, client: TestClient) -> None:
@@ -473,7 +479,9 @@ class TestRoomInfoAndCoherence:
 
 
 class TestPersistence:
-    def test_room_survives_app_recreation(self, client: TestClient, db_url: str) -> None:
+    def test_room_survives_app_recreation(
+        self, client: TestClient, db_url: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         room = _create_room(client)
         leader_id = _leader_id(room)
         client.post(
@@ -482,8 +490,9 @@ class TestPersistence:
         )
 
         rebooted = _make_client(db_url)
+        monkeypatch.setenv(OPERATOR_ENV, "room-operator")
         try:
-            status = rebooted.get("/api/v2/multiperson/status").json()
+            status = _as("room-operator").get("/api/v2/multiperson/status").json()
             assert status["active_rooms"] == 1
             restored = rebooted.get(f"/api/v2/multiperson/rooms/{room['id']}").json()
             assert restored["id"] == room["id"]

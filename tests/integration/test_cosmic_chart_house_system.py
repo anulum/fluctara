@@ -36,7 +36,22 @@ def test_chart_accepts_placidus(client: TestClient) -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["house_system"] == "placidus"
+    assert body["requested_house_system"] == "placidus"
     assert len(body["houses"]) == 12
+
+
+def test_chart_within_the_polar_circle_reports_porphyry(client: TestClient) -> None:
+    polar = {**_BIRTH, "latitude": 78.22, "longitude": 15.65, "house_system": "placidus"}
+    body = client.post("/api/v1/cosmic/chart", json=polar).json()
+    assert body["house_system"] == "porphyry"
+    assert body["requested_house_system"] == "placidus"
+
+
+@pytest.mark.parametrize("place", [{"latitude": 90.5}, {"latitude": -91}, {"longitude": 180.5}])
+def test_chart_refuses_coordinates_off_the_globe(
+    client: TestClient, place: dict[str, float]
+) -> None:
+    assert client.post("/api/v1/cosmic/chart", json={**_BIRTH, **place}).status_code == 422
 
 
 def test_chart_rejects_unknown_house_system(client: TestClient) -> None:

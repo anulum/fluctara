@@ -53,7 +53,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import Session, get_db
 from fluctara.notifications.compat_v3_store import V3NotificationCompatStore
 from fluctara.platform.orm_identity import ensure_orm_user
@@ -211,10 +211,14 @@ class SetPrefsRequest(BaseModel):
 
 @router.get("/status")
 def status(
-    user_id: str = Depends(get_current_user_id),
+    _operator: str = Depends(require_operator),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Return aggregate counts and the supported delivery channels."""
+    """Report template, notification, rule and escalation totals; operators only.
+
+    The counts span every account on the platform. Availability is answered for everyone
+    by the public ``/health`` route.
+    """
     with _LOCK:
         total_templates = len(_templates)
         total_rules = len(_rules)

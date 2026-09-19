@@ -234,29 +234,51 @@ def commerce_polar_webhook_secret() -> str | None:
     return os.environ.get("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET")
 
 
+def _polar_map_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise RuntimeError("commerce Polar product map repeats a SKU")
+        result[key] = value
+    return result
+
+
 def commerce_polar_product_map() -> dict[str, str]:
-    """Return the local SKU to pre-existing Polar sandbox product mapping.
+    """Return an unambiguous SKU map for the configured Polar environment.
 
-    The configuration is a JSON object. It authorises checkout only against
-    already-created sandbox products; this function never creates or changes a
-    provider product or price.
+    Each SKU maps to a distinct existing provider product. Duplicate JSON keys
+    and padded identifiers are rejected rather than silently overwritten or trimmed.
+    This function never creates or changes a provider product or price.
     """
-
     raw = os.environ.get("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON", "")
     if not raw.strip():
         return {}
     try:
-        value = json.loads(raw)
+        value = json.loads(raw, object_pairs_hook=_polar_map_pairs)
     except json.JSONDecodeError as exc:
         raise RuntimeError("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON must be valid JSON") from exc
     if not isinstance(value, dict) or not value:
         raise RuntimeError("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON must be a non-empty object")
     result: dict[str, str] = {}
+    products: set[str] = set()
     for sku_id, product_id in value.items():
-        if not isinstance(sku_id, str) or not sku_id or len(sku_id) > 128:
+        if (
+            not isinstance(sku_id, str)
+            or not sku_id
+            or len(sku_id) > 128
+            or sku_id != sku_id.strip()
+        ):
             raise RuntimeError("commerce Polar product-map SKU is invalid")
-        if not isinstance(product_id, str) or not product_id or len(product_id) > 256:
+        if (
+            not isinstance(product_id, str)
+            or not product_id
+            or len(product_id) > 256
+            or product_id != product_id.strip()
+        ):
             raise RuntimeError("commerce Polar product-map product ID is invalid")
+        if product_id in products:
+            raise RuntimeError("commerce Polar product map shares a product across SKUs")
+        products.add(product_id)
         result[sku_id] = product_id
     return result
 
@@ -294,21 +316,38 @@ def commerce_delivery_assets_map() -> dict[str, tuple[str, ...]]:
     return result
 
 
+def app_base_url() -> str:
+    """Return the app origin for emailed links and subscription checkout returns.
+
+    ``FLUCTARA_APP_BASE_URL`` defaults to ``https://app.fluctara.com``; a trailing slash is
+    removed.
+    """
+
+    return os.environ.get("FLUCTARA_APP_BASE_URL", "https://app.fluctara.com").rstrip("/")
+
+
 def commerce_purchase_download_url() -> str:
-    """Return the API directory that serves bounded guest file tickets."""
+    """Return the API directory that serves bounded guest file tickets.
+
+    The default is on the app origin, which serves the API on the same host, so a customer
+    follows one host from purchase to download.
+    """
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL",
-        "https://api.fluctara.com/api/v1/public-purchases/downloads/",
+        f"{app_base_url()}/api/v1/public-purchases/downloads/",
     )
 
 
 def commerce_purchase_access_url() -> str:
-    """Return the customer-facing directory used for emailed access tokens."""
+    """Return the customer-facing directory used for emailed access tokens.
+
+    The default is on the app origin, which serves this route on the same host.
+    """
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL",
-        "https://fluctara.com/purchase/access/",
+        f"{app_base_url()}/api/v1/public-purchases/access-link/",
     )
 
 
@@ -337,11 +376,14 @@ def commerce_object_storage_config() -> dict[str, str | int] | None:
 
 
 def commerce_checkout_success_url() -> str:
-    """Return the fixed informational redirect after the selected Polar checkout."""
+    """Return the fixed informational redirect after the selected Polar checkout.
+
+    The default is on the app origin, which serves the confirmation page on the same host.
+    """
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
-        "https://fluctara.com/purchase/confirmation?checkout_id={CHECKOUT_ID}",
+        f"{app_base_url()}/api/v1/public-purchases/confirmation?checkout_id={{CHECKOUT_ID}}",
     )
 
 
@@ -350,7 +392,7 @@ def commerce_checkout_return_url() -> str:
 
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL",
-        "https://fluctara.com/programmes",
+        "https://fluctara.com/programmes/",
     )
 
 
@@ -500,6 +542,63 @@ def log_level() -> str:
         A level name such as ``"DEBUG"``, ``"INFO"``, ``"WARNING"`` or ``"ERROR"``.
     """
     return os.environ.get("FLUCTARA_LOG_LEVEL", "INFO")
+
+
+def _bounded_int_env(name: str, default: int, minimum: int, maximum: int) -> int:
+    """Read an integer setting, refusing malformed or out-of-range operator values."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be between {minimum} and {maximum}")
+    return value
+
+
+def audio_render_workers() -> int:
+    """Return the maximum simultaneous queued audio renders per server process.
+
+    ``FLUCTARA_AUDIO_RENDER_WORKERS`` accepts 1..8 and defaults to 1. The value
+    bounds concurrent native work; it is not a measured memory or CPU ceiling.
+
+    Raises
+    ------
+    ValueError
+        The configured value is malformed or outside 1..8.
+    """
+    return _bounded_int_env("FLUCTARA_AUDIO_RENDER_WORKERS", 1, 1, 8)
+
+
+def audio_render_wait_seconds() -> int:
+    """Return how long a render request waits for completion before answering 202.
+
+    ``FLUCTARA_AUDIO_RENDER_WAIT_SECONDS`` accepts 0..25 and defaults to 20, which
+    stays below common 60-second reverse-proxy read timeouts.
+
+    Raises
+    ------
+    ValueError
+        The configured value is malformed or outside 0..25.
+    """
+    return _bounded_int_env("FLUCTARA_AUDIO_RENDER_WAIT_SECONDS", 20, 0, 25)
+
+
+def audio_render_shutdown_seconds() -> int:
+    """Return how long application shutdown waits for running renders.
+
+    ``FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS`` accepts 0..3600 and defaults to 30.
+    Renders still running afterwards keep their stores open; queued work stays
+    queued for the next start.
+
+    Raises
+    ------
+    ValueError
+        The configured value is malformed or outside 0..3600.
+    """
+    return _bounded_int_env("FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS", 30, 0, 3600)
 
 
 def log_format_json() -> bool:
@@ -672,7 +771,6 @@ DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
     "https://app.fluctara.com",
-    "http://app.fluctara.com",
 ]
 
 DEV_CORS_ORIGINS = [
@@ -684,6 +782,8 @@ DEV_CORS_ORIGINS = [
 
 @dataclass
 class FluctaraConfig:
+    """Server settings resolved from ``FLUCTARA_*`` environment variables by :func:`load_config`."""
+
     sample_rate: int = 44100
     server_host: str = "0.0.0.0"  # nosec B104 — deploy bind; override via FLUCTARA_HOST
     server_port: int = 8000

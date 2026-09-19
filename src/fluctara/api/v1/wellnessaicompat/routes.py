@@ -5,15 +5,25 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Wellness AI Compat: FastAPI Route Handlers
-"""FastAPI route handlers for /api/v3/wellness-ai/* compat endpoints."""
+"""FastAPI route handlers for /api/v3/wellness-ai/* compat endpoints.
+
+Predictions and burnout/relapse risk are fixed-weight rules over supplied values and say so;
+crisis risk is refused with crisis contacts; a trajectory extrapolates the caller's own recorded
+ratings; trends word a change by the rating's direction (rising stress is declining).
+"""
 
 from __future__ import annotations
 
 import math
 import uuid
+from datetime import datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from fluctara.api.v1.deps import get_current_user_id, require_same_account
+from fluctara.wellness.fixed_weight_rules import BASIS, METHOD
+from fluctara.wellness.self_ratings import rating_extrapolation, rating_trend
 
 from .catalogues import (
     _INTERVENTION_LIBRARY,
@@ -43,6 +53,16 @@ from .state import (
 
 router = APIRouter(prefix="/api/v3/wellness-ai", tags=["wellness-ai"])
 
+#: Most data points kept per account; the oldest are dropped first.
+MAX_DATA_POINTS_PER_ACCOUNT = 10_000
+
+
+def _store(user_id: str, entry: dict[str, Any]) -> None:
+    """Append ``entry`` to the account's data, keeping the most recent points; lock held."""
+    points = _user_data.setdefault(user_id, [])
+    points.append(entry)
+    del points[:-MAX_DATA_POINTS_PER_ACCOUNT]
+
 
 # -----------------------------------------------------------------------------
 # Routes — Data
@@ -50,12 +70,16 @@ router = APIRouter(prefix="/api/v3/wellness-ai", tags=["wellness-ai"])
 
 
 @router.post("/data/record")
-def record_wellness_data(request: DataRecordRequest) -> dict[str, Any]:
+def record_wellness_data(
+    request: DataRecordRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Record one 0–10 wellness value for the caller."""
+    user_id = require_same_account(request.user_id, caller)
     if request.metric not in _SUPPORTED_METRICS:
         raise HTTPException(400, f"Unsupported metric: {request.metric}")
     entry = {
         "data_id": f"wd_{uuid.uuid4().hex[:10]}",
-        "user_id": request.user_id,
+        "user_id": user_id,
         "metric": request.metric,
         "value": request.value,
         "source": request.source,
@@ -63,29 +87,42 @@ def record_wellness_data(request: DataRecordRequest) -> dict[str, Any]:
         "timestamp": _now_iso(),
     }
     with _LOCK:
-        _user_data.setdefault(request.user_id, []).append(entry)
+        _store(user_id, entry)
     return {"success": True, **entry}
 
 
 @router.post("/data/batch")
-def record_batch_data(request: BatchDataRequest) -> dict[str, Any]:
+def record_batch_data(
+    request: BatchDataRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Record up to 500 wellness values for the caller; any invalid point refuses the batch."""
+    user_id = require_same_account(request.user_id, caller)
     results: list[dict[str, Any]] = []
     for dp in request.data_points:
         metric = dp.get("metric")
         if metric not in _SUPPORTED_METRICS:
             raise HTTPException(400, f"Unsupported metric: {metric}")
-        entry = {
-            "data_id": f"wd_{uuid.uuid4().hex[:10]}",
-            "user_id": request.user_id,
-            "metric": metric,
-            "value": float(dp.get("value", 5.0)),
-            "source": dp.get("source", "user_input"),
-            "metadata": dp.get("metadata") or {},
-            "timestamp": _now_iso(),
-        }
-        with _LOCK:
-            _user_data.setdefault(request.user_id, []).append(entry)
-        results.append(entry)
+        value = dp.get("value", 5.0)
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int | float)
+            or not 0.0 <= value <= 10.0
+        ):
+            raise HTTPException(400, "Each value must be a number from 0 to 10")
+        results.append(
+            {
+                "data_id": f"wd_{uuid.uuid4().hex[:10]}",
+                "user_id": user_id,
+                "metric": metric,
+                "value": float(value),
+                "source": dp.get("source", "user_input"),
+                "metadata": dp.get("metadata") or {},
+                "timestamp": _now_iso(),
+            }
+        )
+    with _LOCK:
+        for entry in results:
+            _store(user_id, entry)
     return {"success": True, "recorded_count": len(results), "results": results}
 
 
@@ -94,7 +131,10 @@ def get_data_history(
     user_id: str,
     metric: str | None = None,
     limit: int = Query(100, ge=1, le=1000),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's most recent data points, optionally for one metric."""
+    require_same_account(user_id, caller)
     with _LOCK:
         data = list(_user_data.get(user_id, ()))
     if metric is not None:
@@ -109,46 +149,59 @@ def get_data_history(
 
 
 @router.post("/predict")
-def get_predictions(request: PredictionRequest) -> dict[str, Any]:
-    predictions = [_predict(pt, request.features) for pt in request.prediction_types]
+def get_predictions(
+    request: PredictionRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Score the requested fixed-weight rules from the supplied features."""
+    require_same_account(request.user_id, caller)
+    try:
+        predictions = [_predict(pt, request.features) for pt in request.prediction_types]
+    except KeyError as exc:
+        raise HTTPException(400, f"Unknown prediction type: {exc.args[0]}") from None
     return {"success": True, "predictions": predictions}
 
 
 @router.post("/predict/trajectory")
-def get_trajectory(request: TrajectoryRequest) -> dict[str, Any]:
-    base = _predict(request.prediction_type, request.features)
-    trajectory = []
-    for day in range(1, request.days_ahead + 1):
-        # Deterministic damped oscillation around the base value
-        wobble = math.sin(day * 0.5) * 0.3
-        value = max(0.0, min(10.0, base["value"] + wobble))
-        trajectory.append({"day": day, "value": round(value, 2)})
+def get_trajectory(
+    request: TrajectoryRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Extrapolate the caller's recorded ratings of one type day by day.
+
+    The trajectory is empty until at least 3 ratings span a day; ``features`` are not used.
+    """
+    user_id = require_same_account(request.user_id, caller)
+    if request.prediction_type not in _PREDICTION_WEIGHTS:
+        raise HTTPException(400, f"Unknown prediction type: {request.prediction_type}")
+    with _LOCK:
+        readings = [
+            dp for dp in _user_data.get(user_id, ()) if dp["metric"] == request.prediction_type
+        ]
+    summary = rating_extrapolation(request.prediction_type, readings, request.days_ahead)
     return {
         "success": True,
         "prediction_type": request.prediction_type,
         "days_ahead": request.days_ahead,
-        "trajectory": trajectory,
+        "trajectory": [
+            {"day": day, "value": value}
+            for day, value in enumerate(summary["predicted_values"], start=1)
+        ],
+        "samples_used": summary["samples_used"],
+        "span_days": summary["span_days"],
+        "forecast_from": summary["forecast_from"],
+        "method": summary["method"],
+        "basis": summary["basis"],
     }
 
 
 @router.get("/predict/types")
 def get_prediction_types() -> dict[str, Any]:
+    """List the prediction types."""
     return {
         "prediction_types": [
-            {"id": "mood", "name": "Mood", "description": "Predict future mood levels"},
-            {"id": "stress", "name": "Stress", "description": "Predict stress levels"},
-            {
-                "id": "sleep_quality",
-                "name": "Sleep Quality",
-                "description": "Predict sleep quality",
-            },
-            {"id": "energy", "name": "Energy", "description": "Predict energy levels"},
-            {
-                "id": "focus",
-                "name": "Focus",
-                "description": "Predict focus and concentration",
-            },
-        ]
+            {"id": key, "name": key.replace("_", " ").title(), "description": BASIS}
+            for key in _PREDICTION_WEIGHTS
+        ],
+        "method": METHOD,
     }
 
 
@@ -158,39 +211,45 @@ def get_prediction_types() -> dict[str, Any]:
 
 
 @router.post("/risk/assess")
-def assess_risk_route(request: RiskAssessmentRequest) -> dict[str, Any]:
+def assess_risk_route(
+    request: RiskAssessmentRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Score one risk type from the supplied indicators."""
+    require_same_account(request.user_id, caller)
     assessment = _assess_risk(request.risk_type, request.indicators)
     return {"success": True, "assessment": assessment}
 
 
 @router.get("/risk/types")
 def get_risk_types() -> dict[str, Any]:
+    """List the scored risk types and their indicators; crisis risk is not scored."""
     return {
         "risk_types": [
             {
                 "id": "burnout",
                 "name": "Burnout Risk",
-                "description": "Risk of burnout from work and lifestyle factors",
+                "description": "Fixed-weight rule over work and lifestyle indicators",
                 "indicators": list(_RISK_WEIGHTS["burnout"].keys()),
             },
             {
                 "id": "relapse",
                 "name": "Relapse Risk",
-                "description": "Risk of symptom relapse",
+                "description": "Fixed-weight rule over trigger and coping indicators",
                 "indicators": list(_RISK_WEIGHTS["relapse"].keys()),
             },
-            {
-                "id": "crisis",
-                "name": "Crisis Risk",
-                "description": "Risk of mental health crisis",
-                "indicators": list(_RISK_WEIGHTS["crisis"].keys()),
-            },
-        ]
+        ],
+        "method": METHOD,
+        "basis": BASIS,
+        "not_scored": ["crisis"],
     }
 
 
 @router.post("/risk/monitor")
-def monitor_risk(request: RiskMonitorRequest) -> dict[str, Any]:
+def monitor_risk(
+    request: RiskMonitorRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Score several fixed-weight risk rules and report the highest level."""
+    require_same_account(request.user_id, caller)
     assessments = [_assess_risk(rt, request.indicators) for rt in request.risk_types]
     levels = [a["risk_level"] for a in assessments]
     if "critical" in levels:
@@ -206,6 +265,8 @@ def monitor_risk(request: RiskMonitorRequest) -> dict[str, Any]:
         "overall_risk_level": overall,
         "assessments": assessments,
         "requires_attention": overall in ("high", "critical"),
+        "method": METHOD,
+        "basis": BASIS,
     }
 
 
@@ -215,7 +276,11 @@ def monitor_risk(request: RiskMonitorRequest) -> dict[str, Any]:
 
 
 @router.post("/recommendations")
-def get_recommendations(request: RecommendationRequest) -> dict[str, Any]:
+def get_recommendations(
+    request: RecommendationRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Recommend interventions for a state, goals and available time."""
+    require_same_account(request.user_id, caller)
     recs = _collect_recommendations(request.current_state, request.goals, request.available_time)
     return {
         "success": True,
@@ -226,6 +291,7 @@ def get_recommendations(request: RecommendationRequest) -> dict[str, Any]:
 
 @router.get("/recommendations/goals")
 def get_available_goals() -> dict[str, Any]:
+    """List the recommendation goals."""
     return {
         "goals": [
             {"id": "reduce_stress", "name": "Reduce Stress"},
@@ -242,6 +308,7 @@ def get_available_goals() -> dict[str, Any]:
 
 @router.get("/recommendations/interventions")
 def get_intervention_library() -> dict[str, Any]:
+    """Return the intervention library by category."""
     return {
         "categories": list(_INTERVENTION_LIBRARY.keys()),
         "interventions": _INTERVENTION_LIBRARY,
@@ -254,37 +321,43 @@ def get_intervention_library() -> dict[str, Any]:
 
 
 @router.post("/trends")
-def analyse_trends_route(request: TrendAnalysisRequest) -> dict[str, Any]:
-    trends: dict[str, dict[str, Any]] = {}
+def analyse_trends_route(
+    request: TrendAnalysisRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Word each metric's change over the window by the metric's direction.
+
+    ``direction`` is the trend (``improving``/``declining`` for a rating with a direction, where
+    rising stress or anxiety is declining; ``rising``/``falling`` for others; ``stable``;
+    ``insufficient_data``), fitted over the caller's values of the last ``window_days`` days.
+    """
+    user_id = require_same_account(request.user_id, caller)
+    cutoff = datetime.fromisoformat(_now_iso()) - timedelta(days=request.window_days)
     with _LOCK:
-        user_data = list(_user_data.get(request.user_id, ()))
+        user_data = [
+            dp
+            for dp in _user_data.get(user_id, ())
+            if datetime.fromisoformat(dp["timestamp"]) >= cutoff
+        ]
+    trends: dict[str, dict[str, Any]] = {}
     for metric in request.metrics:
         values = [float(dp["value"]) for dp in user_data if dp["metric"] == metric]
-        if len(values) < 2:
-            trends[metric] = {"direction": "insufficient_data", "sample_count": len(values)}
-            continue
-        first_half = values[: len(values) // 2] or [values[0]]
-        second_half = values[len(values) // 2 :]
-        avg_first = sum(first_half) / len(first_half)
-        avg_second = sum(second_half) / len(second_half)
-        delta = avg_second - avg_first
-        if delta > 0.5:
-            direction = "improving"
-        elif delta < -0.5:
-            direction = "declining"
-        else:
-            direction = "stable"
+        summary = rating_trend(metric, values)
         trends[metric] = {
-            "direction": direction,
-            "delta": round(delta, 2),
+            "direction": summary["trend"],
+            "metric_direction": summary["direction"],
+            "change_pct": summary["change_pct"],
             "sample_count": len(values),
-            "mean": round(sum(values) / len(values), 2),
+            "mean": round(sum(values) / len(values), 2) if values else None,
         }
     return {"success": True, "window_days": request.window_days, "trends": trends}
 
 
 @router.get("/patterns/{user_id}/{metric}")
-def detect_patterns(user_id: str, metric: str) -> dict[str, Any]:
+def detect_patterns(
+    user_id: str, metric: str, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Describe the spread and latest value of one of the caller's metrics."""
+    require_same_account(user_id, caller)
     with _LOCK:
         values = [
             float(dp["value"]) for dp in _user_data.get(user_id, ()) if dp["metric"] == metric
@@ -320,22 +393,28 @@ def detect_patterns(user_id: str, metric: str) -> dict[str, Any]:
 
 
 @router.post("/insights/daily")
-def get_daily_insights(request: InsightRequest) -> dict[str, Any]:
+def get_daily_insights(
+    request: InsightRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Return rule-based suggestions for the values the caller supplied."""
+    user_id = require_same_account(request.user_id, caller)
     features = request.features
     insights: list[str] = []
     if features.get("stress_level", 5.0) > 7:
-        insights.append("High stress detected — consider a breathing or meditation session.")
+        insights.append(
+            "The stress you rated is above 7 — a breathing or meditation session may help."
+        )
     if features.get("sleep_quality", 5.0) < 4:
-        insights.append("Sleep quality is low — prioritise a wind-down routine tonight.")
+        insights.append("The sleep quality you rated is below 4 — try a wind-down routine tonight.")
     if features.get("previous_mood", 5.0) < 4:
-        insights.append("Mood is below baseline — try a brief walk or social connection.")
+        insights.append("The mood you rated is below 4 — a brief walk or a call may help.")
     if features.get("previous_energy", 5.0) > 7:
-        insights.append("Energy is high — use this time for demanding tasks or exercise.")
+        insights.append("The energy you rated is above 7 — a good time for demanding tasks.")
     if not insights:
-        insights.append("All wellness indicators look balanced today.")
+        insights.append("None of the values you rated crossed a suggestion threshold.")
     return {
         "success": True,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "insight_count": len(insights),
         "insights": insights,
         "generated_at": _now_iso(),
@@ -346,7 +425,10 @@ def get_daily_insights(request: InsightRequest) -> dict[str, Any]:
 def get_insights_summary(
     user_id: str,
     period: str = Query("week"),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Summarise the caller's values per metric."""
+    require_same_account(user_id, caller)
     with _LOCK:
         user_data = list(_user_data.get(user_id, ()))
     if not user_data:
@@ -383,7 +465,11 @@ def get_insights_summary(
 
 
 @router.get("/dashboard/{user_id}")
-def get_wellness_dashboard(user_id: str) -> dict[str, Any]:
+def get_wellness_dashboard(
+    user_id: str, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Return the caller's latest value per metric and fixed-weight scores from them."""
+    require_same_account(user_id, caller)
     with _LOCK:
         user_data = list(_user_data.get(user_id, ()))
     recent_by_metric: dict[str, dict[str, Any]] = {}
@@ -418,7 +504,10 @@ def get_wellness_dashboard(user_id: str) -> dict[str, Any]:
 def get_quick_actions(
     user_id: str,
     available_time: int = Query(15, ge=5, le=60),
+    caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return up to three interventions for the caller's latest state."""
+    require_same_account(user_id, caller)
     with _LOCK:
         user_data = list(_user_data.get(user_id, ()))
     current_state: dict[str, float] = {}
@@ -444,12 +533,15 @@ def get_quick_actions(
 
 @router.get("/model/info")
 def get_model_info() -> dict[str, Any]:
+    """Describe the fixed-weight rules and the disclaimer."""
     return {
         "model_version": "1.0.0",
         "supported_predictions": list(_PREDICTION_WEIGHTS.keys()),
         "supported_risks": list(_RISK_WEIGHTS.keys()),
         "features_used": list(_PREDICTION_WEIGHTS["mood"].keys()),
-        "update_frequency": "Real-time with batch learning",
+        "update_frequency": "Fixed weights; nothing is learned or updated",
+        "method": METHOD,
+        "basis": BASIS,
         "accuracy_disclaimer": (
             "Predictions are for informational purposes only. Not a substitute for "
             "professional medical advice."
@@ -459,6 +551,7 @@ def get_model_info() -> dict[str, Any]:
 
 @router.get("/model/features")
 def get_model_features() -> dict[str, Any]:
+    """List prediction features and risk indicators."""
     return {
         "prediction_features": {k: list(v.keys()) for k, v in _PREDICTION_WEIGHTS.items()},
         "risk_indicators": {k: list(v.keys()) for k, v in _RISK_WEIGHTS.items()},

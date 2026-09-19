@@ -2,7 +2,8 @@ Authentication & User Management
 ==================================
 
 **Modules:** ``src/fluctara/api/v1/auth.py`` and
-``src/fluctara/api/v1/auth_passkeys.py``
+``src/fluctara/api/v1/auth_passkeys.py`` and
+``src/fluctara/api/v1/auth_email_change.py``
 **Prefix:** ``/api/v1/auth``
 
 Endpoints
@@ -40,6 +41,29 @@ Endpoints
      - ``ResendEmailVerificationRequest``
      - Request another verification email if the account exists and still
        needs verification. The response is intentionally non-enumerating.
+   * - POST
+     - ``/email/change/request``
+     - ``EmailChangeRequest``
+     - With a current session and fresh password, queue an old-address
+       notice and a 30-minute new-address proof. The response does not
+       disclose address occupancy.
+   * - POST
+     - ``/email/change/confirm``
+     - ``EmailChangeConfirmation``
+     - Consume the proof from the requesting account's current session;
+       change the verified address, revoke prior sessions and passkey
+       ceremonies, and hold grant and operator authority separately.
+   * - POST
+     - ``/email/change/approve-role``
+     - ``EmailChangeApproval``
+     - A different active operator approves the new identity for the
+       operator-authority hold. Only configured IDs regain the role.
+   * - POST
+     - ``/email/change/approve-grant``
+     - ``EmailChangeApproval``
+     - A different active operator approves the product-grant hold. An old
+       direct grant moves only after its configuration source is retired;
+       ordinary accounts do not acquire an invented grant.
    * - POST
      - ``/password-reset/request``
      - ``PasswordResetRequest``
@@ -122,6 +146,38 @@ Endpoints
        must hold the operator role configured by ``FLUCTARA_OPERATOR_USERS``.
        Supports ``user_id``, ``event_type``, ``before_sequence``, and bounded
        ``limit`` filters.
+
+Verified Account Email Change
+-----------------------------
+
+The account holder starts the change from the app's Security page, proves the
+current password, and confirms the link sent to the new inbox while signed in
+to the same account. The old inbox receives a token-free security notice. The
+proof is stored only as a hash, expires after 30 minutes, and is consumed
+once. The old address stays reserved after confirmation, so another
+registration cannot inherit rights from stale external configuration.
+
+Confirmation rotates the account security epoch, closes existing browser
+sessions, revokes refresh tokens and passkey registration ceremonies, and
+rejects stale bearer tokens and WebSocket connections. Both durable authority
+holds require separate approval by a different active operator; self-approval
+is refused. Accounts without an operator role or direct grant can clear both
+holds without acquiring those rights.
+
+An operator must verify the new identity outside this API before approval.
+For a direct grant, first remove the old address from
+``FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS`` and
+``FLUCTARA_BILLING_GRANTED_ACCESS``. The billing database records a
+source-address retirement when the grant moves, preventing stale
+configuration from re-seeding it after restart. Never edit account emails or
+suspension flags directly in SQL. If no distinct active operator is
+available, the holds stay in place until one is activated through the
+separate governed operator-identity process.
+
+All four change endpoints require a current access session.
+Cookie-authenticated requests also require ``X-CSRF-Token`` matching the
+``fl_csrf`` cookie. Approval requests use ``target_user_id`` from an
+authorised operator workflow, not an email-address guess.
 
 Authentication Audit Trail
 --------------------------

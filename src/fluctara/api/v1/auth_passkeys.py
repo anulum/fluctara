@@ -223,7 +223,8 @@ def registration_verify(req: PasskeyRegistrationVerifyRequest, request: Request)
 @router.post("/passkeys/authentication/options")
 def authentication_options(req: PasskeyAuthenticationOptionsRequest, request: Request) -> Any:
     """Begin non-enumerating passwordless or password-step authentication."""
-    user_id = _mfa_challenge_user(request)
+    challenge_identity = _mfa_challenge_user(request)
+    user_id = challenge_identity[0] if challenge_identity is not None else None
     if user_id is None and req.email is not None:
         candidate = _users().get_by_email(normalise_email(req.email))
         if candidate is not None and candidate.email_verified_at is not None:
@@ -284,11 +285,16 @@ def authentication_verify(
     user = _users().get_user(stored.user_id)
     if user is None or user.email_verified_at is None:
         raise HTTPException(401, "Invalid passkey authentication") from None
+    snapshot = _users().session_identity_snapshot(user.id)
+    if snapshot is None or snapshot[0] != user.email:
+        raise HTTPException(401, "Account identity changed during authentication") from None
     response.delete_cookie(MFA_COOKIE, path=_REFRESH_PATH)
     _audit_event(request, "passkey_authenticated", "success", user_id=user.id)
     _audit_login_success(request, user, mfa_satisfied=True)
     return {
-        **_issue_session_with_login_alert(response, user, mfa_satisfied=True),
+        **_issue_session_with_login_alert(
+            response, user, mfa_satisfied=True, security_epoch=snapshot[1]
+        ),
         "user": _user_dict(user),
     }
 

@@ -27,7 +27,7 @@ graph LR
     subgraph Egress
         SMTP[WebHouse SMTP<br/>gated, evidence-required]
         STR[Stripe<br/>billing]
-        DEV[Device clouds<br/>Terra · Dexcom · LibreLink · wearables]
+        DEV[Device clouds<br/>none wired today]
         SW[NOAA SWPC · USGS<br/>space-weather collectors]
     end
 
@@ -49,7 +49,7 @@ graph LR
 | REST `/api/v*` | Bearer JWT per handler; auth endpoints (login/register/refresh) and apikey validation are deliberately token-free | 2,075 operations; anonymous → 401 on per-user surfaces (authz suites) |
 | WebSocket `/ws/*` | Token-carrying subscribe flows (`ws/auth`) | 25 endpoints |
 | Terra webhook | HMAC-SHA256, fail-closed (no secret → 503; bad signature → 400) | machine-to-machine, no user token by design |
-| OAuth callbacks (wearables, Huawei) | provider `code` exchange; response bodies carry NO token material | tokens stay server-side |
+| OAuth callbacks (wearables, Huawei) | refused with 501 — no provider `code` exchange is integrated | no token is created or stored |
 
 ## Data at rest
 
@@ -66,12 +66,12 @@ graph LR
 | --- | --- | --- |
 | WebHouse SMTP | transactional mail from role mailboxes | durable outbox → oneshot drain; REAL send requires seed-send evidence + role-mailbox inventory + legal review in a passing `fluctara ops mail-readiness` report; until then deterministic `sink:` records, zero network |
 | Stripe | checkout/webhook billing events | live mode only with SDK + keys present; demo fallback otherwise |
-| Device clouds (Terra, Dexcom, LibreLink, Garmin/Whoop/Polar/…) | OAuth token exchange, biometric pulls | tokens held server-side, stripped from all response bodies |
+| Device clouds (Terra, Dexcom, LibreLink, Garmin/Whoop/Polar/…) | none — no device-cloud client is wired; provider operations answer 501 | nothing leaves the box |
 | NOAA SWPC / USGS | none (read-only collectors IN) | public data sources |
 
 ## What never leaves the box
 
-JWT secret and all credentials (env-only), stored OAuth tokens, SQLite
+JWT secret and all credentials (env-only), any OAuth token (none is stored today), SQLite
 files (except into local backups), the Rust engine internals. The public
 artefact of every push is the OpenAPI schema on GitHub Pages (gap G2 —
 schema, never data).

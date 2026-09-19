@@ -13,10 +13,19 @@ marking, gap analysis, submissions, clinical trial templates and
 lifecycle, insurance code lookup, reimbursement calculation, and
 status.
 
+**Regulatory content is reference material, not a claim about Fluctara.** The roadmap,
+the 510(k) contents and the EU requirements come from
+:mod:`fluctara.clinicalcert.reference`, which cites the standard or article behind each
+item, and every regulatory answer carries ``regulatory_status``: no submission has been
+made, there is no clearance and no CE marking. Earlier versions published phases with
+statuses ("preclinical complete", "FDA 510(k) in progress"), a checklist with items
+ticked, and a gap analysis with severities, effort weeks and a readiness score of 0.62 —
+none of which anything had assessed. The gap analysis now answers 501.
+
 **Caveats (lead first):**
-- All regulatory content is static reference data, not legal advice.
-- Insurance reimbursement uses nominal rate multipliers — real payer
-  contracts are not consulted.
+- Reference content is not legal or regulatory advice.
+- No reimbursement amount is calculated: no fee schedule is loaded, so the route answers
+  501 and the codes are published without rates.
 - Trial lifecycle is in-memory; no real IRB or CRF tracking.
 - No real FDA / EU MDR / PMDA submissions are generated.
 """
@@ -33,6 +42,14 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.clinicalcert.reference import (
+    FDA_510K_CONTENTS,
+    NO_FEE_SCHEDULE,
+    REGULATORY_STATUS,
+    certification_route,
+    mdr_requirements,
+    procedure_codes,
+)
 
 router = APIRouter(prefix="/api/v3/clinical-cert", tags=["clinical-cert"])
 
@@ -99,49 +116,11 @@ _TRIAL_TEMPLATES: dict[str, dict[str, Any]] = {
     },
 }
 
-_INSURANCE_CODES: dict[str, list[dict[str, Any]]] = {
-    "biofeedback": [
-        {
-            "code": "90901",
-            "code_system": "CPT",
-            "description": "Biofeedback training, any modality",
-            "unit": "session",
-            "rate": 85.0,
-        },
-        {
-            "code": "90875",
-            "code_system": "CPT",
-            "description": "Individual psychophysiological therapy incorporating biofeedback",
-            "unit": "session",
-            "rate": 110.0,
-        },
-    ],
-    "neurofeedback": [
-        {
-            "code": "90876",
-            "code_system": "CPT",
-            "description": "Individual psychophysiological therapy, 45 min",
-            "unit": "session",
-            "rate": 130.0,
-        }
-    ],
-    "telehealth": [
-        {
-            "code": "99441",
-            "code_system": "CPT",
-            "description": "Telephone evaluation, 5-10 min",
-            "unit": "call",
-            "rate": 30.0,
-        }
-    ],
+_INSURANCE_CODES: dict[str, list[dict[str, str]]] = {
+    "biofeedback": [code for code in procedure_codes() if code["code"] in {"90901", "90875"}],
+    "neurofeedback": [code for code in procedure_codes() if code["code"] == "90876"],
 }
-
-_PAYER_MULTIPLIERS: dict[str, float] = {
-    "medicare": 1.0,
-    "commercial": 1.15,
-    "medicaid": 0.78,
-    "self_pay": 0.9,
-}
+"""Procedure codes by service type, from the shared reference; no rates are published."""
 
 
 class SubmissionRequest(BaseModel):
@@ -211,64 +190,51 @@ def _parse_region(value: str) -> RegulatoryRegion:
 
 @router.get("/roadmap")
 def get_certification_roadmap() -> dict[str, Any]:
+    """Return the steps a certification route takes, with the rules that set them."""
     return {
-        "roadmap": [
-            {"phase": "preclinical", "duration_months": 6, "status": "complete"},
-            {"phase": "fda_510k", "duration_months": 9, "status": "in_progress"},
-            {"phase": "ce_marking", "duration_months": 12, "status": "planned"},
-            {"phase": "pmda_submission", "duration_months": 18, "status": "planned"},
-            {"phase": "post_market_surveillance", "duration_months": 60, "status": "planned"},
-        ],
-        "current_phase": "fda_510k",
+        "roadmap": certification_route(),
+        "regulatory_status": REGULATORY_STATUS,
         "generated_at": _now_iso(),
     }
 
 
 @router.get("/regulatory/fda/510k-checklist")
-def get_510k_checklist() -> dict[str, Any]:
+def get_510k_contents() -> dict[str, Any]:
+    """List what a 510(k) submission contains; nothing here is claimed to be prepared."""
     return {
-        "checklist": [
-            {"item": "Device description", "complete": True},
-            {"item": "Substantial equivalence statement", "complete": True},
-            {"item": "Indications for use", "complete": False},
-            {"item": "Performance testing", "complete": False},
-            {"item": "Software documentation (IEC 62304)", "complete": False},
-            {"item": "Cybersecurity plan", "complete": False},
-            {"item": "Biocompatibility", "complete": True},
-            {"item": "Usability engineering file", "complete": False},
-            {"item": "Clinical data (if required)", "complete": False},
-            {"item": "Labeling", "complete": True},
-        ]
+        "checklist": [{"item": item} for item in FDA_510K_CONTENTS],
+        "regulatory_status": REGULATORY_STATUS,
     }
 
 
 @router.get("/regulatory/eu/ce-requirements")
 def get_ce_requirements() -> dict[str, Any]:
+    """List what Regulation (EU) 2017/745 requires, each with the article that says so.
+
+    Whether the Regulation applies to a given product depends on its intended purpose and
+    classification; the earlier answer marked every requirement ``applicable: true``, which
+    decided that question for Fluctara without anyone having assessed it.
+    """
     return {
-        "requirements": [
-            {"regulation": "EU MDR 2017/745", "applicable": True},
-            {"notified_body": "required for Class IIa+", "applicable": True},
-            {"udi": "Unique Device Identification required", "applicable": True},
-            {"eudamed": "Registration required", "applicable": True},
-            {"technical_file": "Complete technical documentation required", "applicable": True},
-            {"clinical_evaluation": "Clinical evaluation report required", "applicable": True},
-            {"post_market": "PMS and PMCF plans required", "applicable": True},
-        ]
+        "requirements": mdr_requirements(),
+        "regulatory_status": REGULATORY_STATUS,
     }
 
 
 @router.get("/regulatory/gap-analysis/{region}")
 def get_compliance_gap_analysis(region: str) -> dict[str, Any]:
-    reg = _parse_region(region)
-    return {
-        "region": reg.value,
-        "gaps": [
-            {"area": "clinical_data", "severity": "medium", "estimated_effort_weeks": 12},
-            {"area": "software_documentation", "severity": "low", "estimated_effort_weeks": 4},
-            {"area": "cybersecurity", "severity": "high", "estimated_effort_weeks": 8},
-        ],
-        "readiness_score": 0.62,
-    }
+    """Refuse a gap analysis; nothing here inspects the product or its documentation.
+
+    The earlier answer named three gaps with severities, effort in weeks and a readiness
+    score of 0.62, all fixed values. A real analysis compares the technical documentation
+    against the requirements of the chosen route, which is work for the people who hold it.
+    """
+    _parse_region(region)
+    raise HTTPException(
+        501,
+        "No gap analysis is performed: nothing here inspects the product, its technical "
+        "documentation or its quality system. " + REGULATORY_STATUS,
+    )
 
 
 @router.post("/regulatory/submission")
@@ -418,28 +384,16 @@ def calculate_reimbursement(
     units: int = Body(..., ge=1),
     payer: str = Body(...),
 ) -> dict[str, Any]:
-    # Find the code across all service types
-    matched: dict[str, Any] | None = None
-    for service_codes in _INSURANCE_CODES.values():
-        for entry in service_codes:
-            if entry["code"] == code:
-                matched = entry
-                break
-        if matched:
-            break
-    if matched is None:
+    """Refuse to state a reimbursement amount; no fee schedule is loaded.
+
+    The earlier answer multiplied an invented rate by an invented payer multiplier and
+    published the result as money.
+    """
+    known = {entry["code"] for codes in _INSURANCE_CODES.values() for entry in codes}
+    if code not in known:
         raise HTTPException(404, f"Code not found: {code}")
-    multiplier = _PAYER_MULTIPLIERS.get(payer.lower(), 1.0)
-    base_amount = float(matched["rate"]) * units
-    reimbursement = round(base_amount * multiplier, 2)
-    return {
-        "code": code,
-        "units": units,
-        "payer": payer,
-        "base_amount": round(base_amount, 2),
-        "multiplier": multiplier,
-        "reimbursement": reimbursement,
-    }
+    del units, payer
+    raise HTTPException(501, NO_FEE_SCHEDULE)
 
 
 # -----------------------------------------------------------------------------

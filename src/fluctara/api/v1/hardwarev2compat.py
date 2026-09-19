@@ -17,11 +17,13 @@ Authorisation: every per-user route derives the owner from the authenticated
 token (``get_current_user_id``), never from the request body or query. A
 client-supplied ``user_id`` is ignored, so one authenticated user cannot read
 or mutate another user's wearable connections, provider readings, or sessions.
+
+No provider integration stands behind either surface: connections, provider readings,
+complications and standalone sessions answer 501 with what the operator would need.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -35,23 +37,30 @@ router = APIRouter(prefix="/api/v3/hardware-v2", tags=["hardware-v2"])
 
 
 class ConnectRequest(BaseModel):
+    """Provider and token fields; the connection is refused and the token is not stored."""
+
     provider: str
     access_token: str
     refresh_token: str | None = None
 
 
 class ComplicationRequest(BaseModel):
+    """Apple Watch complication fields; the type is validated before the refusal."""
+
     complication_type: str = "hrv_gauge"
     data_source: str = "oura"
 
 
 class StandaloneSessionRequest(BaseModel):
+    """Standalone session fields; the session is refused."""
+
     device_type: str = "polar_h10"
     config: dict[str, Any] = Field(default_factory=dict)
 
 
 @router.get("/providers")
 def list_providers(suite: WearableIntegrationSuite = Depends(_suite)) -> dict[str, Any]:
+    """List the providers with their integration status and requirement."""
     return {"providers": suite.list_providers()}
 
 
@@ -61,11 +70,11 @@ def connect(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
+    """Refuse a provider connection with 501; an unknown provider is 404."""
     try:
-        conn = suite.connect(req.provider, user_id, req.access_token, req.refresh_token)
+        return suite.connect(req.provider, user_id, req.access_token, req.refresh_token)
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from None
-    return asdict(conn)
 
 
 @router.delete("/disconnect/{provider}")
@@ -74,6 +83,7 @@ def disconnect(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
+    """Mark the caller's stored connection disconnected; none stored is 404."""
     ok = suite.disconnect(provider, user_id)
     if not ok:
         raise HTTPException(404, "Connection not found")
@@ -82,10 +92,12 @@ def disconnect(
 
 @router.get("/status")
 def get_root_status(suite: WearableIntegrationSuite = Depends(_suite)) -> dict[str, Any]:
+    """Report that no provider integration is available, with the provider list."""
     return {
         "service": "Hardware Integration v2",
         "phase": 24,
-        "available": True,
+        "available": False,
+        "integration": "not_integrated",
         "providers": suite.list_providers(),
     }
 
@@ -96,7 +108,11 @@ def get_provider_status(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
-    return suite.get_status(provider, user_id)
+    """Report the caller's stored connection and the provider's integration."""
+    try:
+        return suite.get_status(provider, user_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.get("/oura/readiness")
@@ -104,10 +120,8 @@ def oura_readiness(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
-    try:
-        return suite.get_oura_readiness(user_id)
-    except PermissionError as exc:
-        raise HTTPException(403, str(exc)) from None
+    """Refuse Oura readiness with 501; no Oura data is read."""
+    return suite.get_oura_readiness(user_id)
 
 
 @router.get("/whoop/recovery")
@@ -115,10 +129,8 @@ def whoop_recovery(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
-    try:
-        return suite.get_whoop_recovery(user_id)
-    except PermissionError as exc:
-        raise HTTPException(403, str(exc)) from None
+    """Refuse WHOOP recovery with 501; no WHOOP data is read."""
+    return suite.get_whoop_recovery(user_id)
 
 
 @router.post("/apple-watch/complication")
@@ -127,10 +139,9 @@ def configure_complication(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
+    """Refuse a complication with 501; an unknown complication type is 400."""
     try:
         return suite.configure_complication(user_id, req.complication_type, req.data_source)
-    except PermissionError as exc:
-        raise HTTPException(403, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
 
@@ -141,6 +152,7 @@ def start_standalone_session(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
+    """Refuse a standalone session with 501; nothing would record it."""
     return suite.start_standalone_session(user_id, req.device_type, req.config)
 
 
@@ -150,6 +162,7 @@ def get_session(
     user_id: str = Depends(get_current_user_id),
     suite: WearableIntegrationSuite = Depends(_suite),
 ) -> dict[str, Any]:
+    """Return a stored session of the caller; another's or a missing one is 404."""
     session = suite.get_session(session_id, user_id=user_id)
     if session is None:
         raise HTTPException(404, "Session not found")

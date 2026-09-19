@@ -38,6 +38,7 @@ def _registered_paths(app: Any) -> set[str]:
     paths: set[str] = set()
 
     def walk(routes: Any) -> None:
+        """Collect every route path, descending into included routers."""
         for route in routes:
             path = getattr(route, "path", None)
             if path is not None:
@@ -53,6 +54,7 @@ def _registered_paths(app: Any) -> set[str]:
 
 
 def test_create_app_succeeds() -> None:
+    """create_app builds an application."""
     from fluctara.server import create_app
 
     app = create_app()
@@ -63,6 +65,7 @@ def test_create_app_fails_closed_without_production_auth_secret(
     monkeypatch: MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """In production, a missing auth secret stops the application from starting."""
     from fluctara.server import create_app
 
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
@@ -91,6 +94,7 @@ def test_create_app_fails_closed_without_production_rights_configuration(
     monkeypatch: MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """In production, missing data-rights configuration stops the application from starting."""
     from fluctara.server import create_app
 
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
@@ -134,6 +138,7 @@ def test_create_app_fails_closed_without_production_rights_configuration(
 def test_create_app_fails_closed_on_partial_token_signing_config(
     monkeypatch: MonkeyPatch,
 ) -> None:
+    """A signing key without its key id stops the application from starting."""
     from fluctara.server import create_app
 
     private = Ed25519PrivateKey.generate()
@@ -148,6 +153,7 @@ def test_create_app_fails_closed_on_partial_token_signing_config(
 def test_create_app_accepts_ed25519_with_legacy_window_closed(
     monkeypatch: MonkeyPatch,
 ) -> None:
+    """A complete Ed25519 signing configuration starts with legacy HMAC tokens refused."""
     from fluctara.server import create_app
 
     private = Ed25519PrivateKey.generate()
@@ -162,6 +168,7 @@ def test_create_app_accepts_ed25519_with_legacy_window_closed(
 def test_create_app_rejects_closed_legacy_window_without_ed25519(
     monkeypatch: MonkeyPatch,
 ) -> None:
+    """Refusing legacy tokens without an Ed25519 key stops the application from starting."""
     from fluctara.server import create_app
 
     monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", raising=False)
@@ -173,6 +180,7 @@ def test_create_app_rejects_closed_legacy_window_without_ed25519(
 
 
 def test_create_app_has_routes() -> None:
+    """The application registers at least 700 route paths."""
     from fluctara.server import create_app
 
     app = create_app()
@@ -181,6 +189,7 @@ def test_create_app_has_routes() -> None:
 
 
 def test_create_app_timing() -> None:
+    """create_app finishes within its time budget."""
     from fluctara.server import create_app
 
     start = time.perf_counter()
@@ -190,6 +199,7 @@ def test_create_app_timing() -> None:
 
 
 def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:
+    """A CORS preflight for PUT is allowed in development mode."""
     from fluctara.server import create_app
 
     monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
@@ -208,6 +218,7 @@ def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:
 
 
 def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> None:
+    """Development mode raises the default authentication rate limit."""
     from fluctara.middleware.rate_limiter import RateLimiterMiddleware
     from fluctara.server import _AUTH_RATE_LIMIT_PATHS, create_app
 
@@ -226,6 +237,7 @@ def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> No
 
 
 def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPatch) -> None:
+    """Authentication routes get the production aggregate rate limit by default."""
     from fluctara.middleware.rate_limiter import RateLimiterMiddleware
     from fluctara.server import _AUTH_RATE_LIMIT_PATHS, create_app
 
@@ -243,6 +255,7 @@ def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPat
 
 
 def test_purchase_rate_limits_cover_initiation_and_delivery(monkeypatch: MonkeyPatch) -> None:
+    """Purchase initiation and delivery paths are rate limited."""
     from fluctara.middleware.rate_limiter import RateLimiterMiddleware
     from fluctara.server import (
         _PURCHASE_DELIVERY_PATHS,
@@ -316,10 +329,12 @@ def test_server_import_does_not_load_route_modules() -> None:
     assert not any(name.startswith("fluctara.contracts") for name in loaded), loaded
 
     # Lazy registry: core platform/middleware imports only, not the 60+ route
-    # modules. Cap = 24 platform/middleware modules + platform.route_warmup
-    # (cold-start warm-up, not a route module) + the two fluctara_engine
-    # modules when the Rust extension is built (the with-rust CI lane).
-    assert len(loaded) <= 27, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
+    # modules. Cap = 23 platform/middleware modules + platform.route_warmup
+    # (cold-start warm-up, not a route module) + the capability policy middleware
+    # and its three platform tables (policy, rollout, route bindings; a route-to-
+    # capability map, not routers) + the two fluctara_engine modules when the Rust
+    # extension is built (the with-rust CI lane).
+    assert len(loaded) <= 30, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
     # No route modules should be imported at module level
     route_mods = [m for m in loaded if ".routes." in m or ".v1.routes" in m]
     assert route_mods == [], f"route modules imported eagerly: {route_mods}"
@@ -345,6 +360,7 @@ def test_server_import_total_module_count() -> None:
 
 
 def test_db_deps_import_defers_sqlalchemy_stack() -> None:
+    """Importing the db deps module defers the sqlalchemy stack until first use."""
     script = (
         "import sys, json; "
         "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.db.engine']; "
@@ -372,6 +388,7 @@ def test_temporal_route_import_defers_db_stack() -> None:
     # is runtime-light and the segment store import is deferred into the
     # dependency). A memory-mode ingest then pulls the persistence mixin —
     # sqlalchemy appears — but the DB ENGINE stays unconstructed.
+    """Importing the temporal module defers the db stack until first use."""
     script = (
         "import sys, json; "
         "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.db.engine']; "
@@ -400,6 +417,7 @@ def test_temporal_route_import_defers_db_stack() -> None:
 
 
 def test_sessions_route_import_defers_session_store() -> None:
+    """Importing the sessions module defers the session store until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.sessions as mod; "
@@ -420,6 +438,7 @@ def test_sessions_route_import_defers_session_store() -> None:
 
 
 def test_lif_route_import_defers_heavy_stack() -> None:
+    """Importing the lif module defers the heavy stack until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.lif as mod; "
@@ -440,6 +459,7 @@ def test_lif_route_import_defers_heavy_stack() -> None:
 
 
 def test_chakra_assessment_session_route_import_defers_heavy_stack() -> None:
+    """Importing the chakra assessment session module defers the heavy stack until first use."""
     script = (
         "import sys, json; "
         "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.analytics.orm_session_analytics']; "
@@ -462,6 +482,7 @@ def test_chakra_assessment_session_route_import_defers_heavy_stack() -> None:
 
 
 def test_intelligence_route_import_defers_heavy_modules() -> None:
+    """Importing the intelligence module defers the heavy modules until first use."""
     script = (
         "import sys, json; "
         "targets = ["
@@ -491,6 +512,7 @@ def test_intelligence_route_import_defers_heavy_modules() -> None:
 
 
 def test_devices_route_import_defers_device_stack() -> None:
+    """Importing the devices module defers the device stack until first use."""
     script = (
         "import sys, json; "
         "targets = ["
@@ -519,10 +541,11 @@ def test_devices_route_import_defers_device_stack() -> None:
 
 
 def test_protocols_route_import_defers_protocol_engine() -> None:
+    """Importing the protocols module defers the protocol engine until first use."""
     script = (
         "import sys, json; "
         "targets = ["
-        "'fluctara.protocols.generator', "
+        "'fluctara.protocols.protocol_generator_audio', "
         "'fluctara.protocols.orm_sessions'"
         "]; "
         "import fluctara.api.v1.protocols as mod; "
@@ -540,13 +563,14 @@ def test_protocols_route_import_defers_protocol_engine() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
     assert loaded["before"] == {
-        "fluctara.protocols.generator": False,
+        "fluctara.protocols.protocol_generator_audio": False,
         "fluctara.protocols.orm_sessions": False,
     }
-    assert loaded["after"]["fluctara.protocols.generator"] is True
+    assert loaded["after"]["fluctara.protocols.protocol_generator_audio"] is True
 
 
 def test_chakra_route_import_defers_atlas_engine() -> None:
+    """Importing the chakra module defers the atlas engine until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.chakrafreq as mod; "
@@ -567,6 +591,7 @@ def test_chakra_route_import_defers_atlas_engine() -> None:
 
 
 def test_bodyatlas_route_import_defers_atlas_engine() -> None:
+    """Importing the bodyatlas module defers the atlas engine until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.bodyatlas as mod; "
@@ -587,6 +612,7 @@ def test_bodyatlas_route_import_defers_atlas_engine() -> None:
 
 
 def test_profilesexport_route_import_defers_profile_io() -> None:
+    """Importing the profilesexport module defers the profile io until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.profilesexport as mod; "
@@ -607,6 +633,7 @@ def test_profilesexport_route_import_defers_profile_io() -> None:
 
 
 def test_circadian_route_import_defers_chronotype_stack() -> None:
+    """Importing the circadian module defers the chronotype stack until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.circadian as mod; "
@@ -627,6 +654,7 @@ def test_circadian_route_import_defers_chronotype_stack() -> None:
 
 
 def test_iaf_route_import_defers_protocol_stack() -> None:
+    """Importing the iaf module defers the protocol stack until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.iaf as mod; "
@@ -647,6 +675,7 @@ def test_iaf_route_import_defers_protocol_stack() -> None:
 
 
 def test_cymatics_route_import_defers_engine() -> None:
+    """Importing the cymatics module defers the engine until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.cymatics as mod; "
@@ -671,6 +700,7 @@ def test_immersive_route_import_defers_engine_stack() -> None:
     # (The dead ORM dependency — never wired to any route — was removed; the
     # persistent ORM backing is a pending architectural task, see the module
     # docstring, so the route no longer touches fluctara.immersive.orm_scenes.)
+    """Importing the immersive module defers the engine stack until first use."""
     script = (
         "import sys, json; "
         "target = 'fluctara.immersive.suite'; "
@@ -697,6 +727,7 @@ def test_mobile_route_import_defers_engine_stack() -> None:
     # persistence mixin's sqlalchemy stack); it stays deferred until the
     # request-scoped suite dependency runs, which lazily imports it. The dead
     # ORM store (fluctara.mobile.orm_devices) was removed with the wiring.
+    """Importing the mobile module defers the engine stack until first use."""
     script = (
         "import sys, json; "
         "target = 'fluctara.mobile.suite'; "
@@ -722,6 +753,7 @@ def test_voiceai_route_import_defers_engine_stack() -> None:
     # Importing the route module must not pull in the heavy suite stack
     # (numpy + acoustics); it stays deferred until the request-scoped suite
     # dependency runs, which lazily imports it. The dead ORM store was removed.
+    """Importing the voiceai module defers the engine stack until first use."""
     script = (
         "import sys, json; "
         "target = 'fluctara.voiceai.suite'; "
@@ -744,6 +776,7 @@ def test_voiceai_route_import_defers_engine_stack() -> None:
 
 
 def test_advancedai_route_import_defers_engine_stack() -> None:
+    """Importing the advancedai module defers the engine stack until first use."""
     script = (
         "import sys, json; "
         "targets = ['fluctara.advancedai.suite', 'fluctara.advancedai.orm_models']; "
@@ -766,6 +799,7 @@ def test_advancedai_route_import_defers_engine_stack() -> None:
 
 
 def test_crossmodal_route_import_defers_engine_module() -> None:
+    """Importing the crossmodal module defers the engine module until first use."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.crossmodal as mod; "
@@ -786,6 +820,7 @@ def test_crossmodal_route_import_defers_engine_module() -> None:
 
 
 def test_ws_devices_module_import_defers_device_stack() -> None:
+    """Importing the ws devices module defers the device stack until first use."""
     script = (
         "import sys, json; "
         "targets = ["
@@ -866,9 +901,9 @@ def test_cgp_space_weather_proxy_defer_engine() -> None:
     script = (
         "import sys, json, asyncio; "
         "import fluctara.api.v1.cgp as mod; "
-        "before = 'fluctara.spaceweather.simulator' in sys.modules; "
+        "before = 'fluctara.spaceweather.provider' in sys.modules; "
         "asyncio.run(mod.cgp_realtime_space_weather()); "
-        "after = 'fluctara.spaceweather.simulator' in sys.modules; "
+        "after = 'fluctara.spaceweather.provider' in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}))"
     )
     result = subprocess.run(
@@ -1072,6 +1107,7 @@ def test_temporal_route_import_defers_engine_stack() -> None:
     # temporal.py lazily imports the in-memory TemporalAnalyzer on first ingest;
     # the segments module keeps its analyzer import under TYPE_CHECKING, so
     # building a store does not pull the engine either — only the ingest does.
+    """Importing the temporal module defers the engine stack until first use."""
     script = (
         "import sys, json; "
         "targets = ['fluctara.temporal.analyzer']; "
@@ -1095,6 +1131,7 @@ def test_temporal_route_import_defers_engine_stack() -> None:
 
 
 def test_registry_load_produces_all_routers() -> None:
+    """The registry holds at least the expected number of REST and WebSocket routers."""
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
     assert len(ROUTERS) >= MIN_REST_ROUTER_REGISTRATIONS, (
@@ -1144,10 +1181,6 @@ def test_multi_router_modules_preserve_distinct_versioned_prefixes() -> None:
             "router_v1": "/api/v1/devices",
             "router_v3": "/api/v3/devices",
         },
-        "fluctara.api.v1.hubcompat": {
-            "router_v3_hub": "/api/v3/hub",
-            "router_v4": "/api/v4",
-        },
         "fluctara.api.v1.spaceweather": {
             "compat_router": "/api/v2/space-weather",
             "router": "/api/v1/spaceweather",
@@ -1174,11 +1207,12 @@ def test_registry_lazy_entries_are_not_preloaded() -> None:
 
 
 def test_progress_route_import_defers_engines() -> None:
+    """Importing the progress module defers the engines until first use."""
     script = (
         "import sys, json; "
         "targets = ["
         "'fluctara.analytics.orm_session_analytics', "
-        "'fluctara.gamification.orm_store', "
+        "'fluctara.rewards.store', "
         "'fluctara.db.persistent'"
         "]; "
         "import fluctara.api.v1.progress as mod; "
@@ -1196,11 +1230,12 @@ def test_progress_route_import_defers_engines() -> None:
     assert loaded == {
         "fluctara.analytics.orm_session_analytics": False,
         "fluctara.db.persistent": False,
-        "fluctara.gamification.orm_store": False,
+        "fluctara.rewards.store": False,
     }
 
 
 def test_visual_route_import_defers_engine() -> None:
+    """Importing the visual module defers the engine until first use."""
     script = (
         "import sys, json; "
         "target = 'fluctara.visualization.entrainment'; "
@@ -1222,6 +1257,7 @@ def test_visual_route_import_defers_engine() -> None:
 
 
 def test_analyticscharts_route_import_defers_engine() -> None:
+    """Importing the analyticscharts module defers the engine until first use."""
     script = (
         "import sys, json; "
         "target = 'fluctara.analytics.orm_session_analytics'; "

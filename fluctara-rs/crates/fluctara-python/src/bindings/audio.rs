@@ -112,8 +112,10 @@ impl PyGenerativeEngine {
         }
     }
 
-    fn generate(&mut self, latent: Vec<f32>) -> Vec<f32> {
-        self.inner.generate(latent)
+    fn generate(&mut self, latent: Vec<f32>) -> PyResult<Vec<f32>> {
+        self.inner
+            .generate(latent)
+            .map_err(pyo3::exceptions::PyRuntimeError::new_err)
     }
 
     fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {
@@ -162,6 +164,11 @@ impl PyChaosEngine {
 
     fn generate_modulation(&mut self, n: usize) -> Vec<f32> {
         self.inner.generate_modulation(n)
+    }
+
+    /// Advance `n` steps and return the raw projections, continuing the same trajectory.
+    fn raw_modulation(&mut self, n: usize) -> Vec<f64> {
+        self.inner.raw_modulation(n)
     }
 }
 #[pyclass(name = "RustBinauralGenerator")]
@@ -212,6 +219,35 @@ impl PyBinauralGenerator {
             phase_offset,
             &mut chaos_engine.inner,
             chaos_intensity,
+            num_samples,
+        )
+    }
+
+    /// Samples `start..start + num_samples` of a chaos-modulated beat, continuing the engine.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the Python method mirrors the engine call positionally, as the whole-render method does"
+    )]
+    #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, chaos_engine, chaos_intensity, start, num_samples))]
+    fn generate_chaos_modulated_from(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_offset: f64,
+        chaos_engine: &mut PyChaosEngine,
+        chaos_intensity: f32,
+        start: usize,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        self.inner.generate_chaos_modulated_from(
+            carrier_hz,
+            beat_hz,
+            amplitude,
+            phase_offset,
+            &mut chaos_engine.inner,
+            chaos_intensity,
+            start,
             num_samples,
         )
     }
@@ -281,6 +317,37 @@ impl PyIsochronicGenerator {
             edge_samples,
             &mut chaos_engine.inner,
             chaos_intensity,
+            num_samples,
+        )
+    }
+
+    /// Samples `start..start + num_samples` of a chaos-modulated tone, continuing the engine.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the Python method mirrors the engine call positionally, as the whole-render method does"
+    )]
+    #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, chaos_engine, chaos_intensity, start, num_samples))]
+    fn generate_chaos_modulated_from(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        edge_samples: usize,
+        chaos_engine: &mut PyChaosEngine,
+        chaos_intensity: f32,
+        start: usize,
+        num_samples: usize,
+    ) -> Vec<f32> {
+        self.inner.generate_chaos_modulated_from(
+            carrier_hz,
+            pulse_hz,
+            amplitude,
+            duty_cycle,
+            edge_samples,
+            &mut chaos_engine.inner,
+            chaos_intensity,
+            start,
             num_samples,
         )
     }
@@ -480,6 +547,23 @@ impl PyMultiCarrierMixer {
     }
     fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
         self.inner.generate(num_samples)
+    }
+
+    /// Samples `start..start + num_samples` of the mix of `frames` samples, equal to those
+    /// samples of `generate(frames)`.
+    fn generate_range(
+        &self,
+        frames: usize,
+        start: usize,
+        num_samples: usize,
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        if start
+            .checked_add(num_samples)
+            .is_none_or(|end| end > frames)
+        {
+            return Err(PyValueError::new_err("sample range must lie within frames"));
+        }
+        Ok(self.inner.generate_range(frames, start, num_samples))
     }
 }
 

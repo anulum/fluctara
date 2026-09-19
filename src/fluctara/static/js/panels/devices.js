@@ -74,36 +74,6 @@ window.devicesPanel = {
         el.textContent = text || '--';
     },
 
-    // ── Wearable integration: Huawei, Terra, EmotiBit, Dexcom ──
-    async loadWearableProviders() {
-        try {
-            const d = await api.get('/api/v1/hardwarev2/providers');
-            const el = document.getElementById('dev-wearables');
-            if (!el) return;
-            el.innerHTML = (d.providers || []).map(p => `
-                <div class="card" style="margin-bottom:4px">
-                    <div class="flex-between">
-                        <div>
-                            <strong>${p.name || p.provider_id}</strong>
-                            <span class="badge" style="margin-left:4px">${p.auth_method || 'oauth'}</span>
-                        </div>
-                        <button class="btn btn-sm btn-primary" onclick="devicesPanel.connectWearable('${p.provider_id}')">Pair</button>
-                    </div>
-                    <div class="text-sm text-muted">${(p.features || []).join(' · ')}</div>
-                </div>
-            `).join('') || '<p class="text-muted">No wearable providers available</p>';
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
-    async connectWearable(providerId) {
-        const token = prompt('Enter access token for ' + providerId);
-        if (!token) return;
-        try {
-            await api.post(`/api/v1/hardwarev2/providers/${providerId}/connect`, { user_id: 'demo_user', access_token: token });
-            toast(`${providerId} paired`, 'success');
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
     async loadBatteryStatus() {
         try {
             const d = await api.get('/api/v1/devices/status');

@@ -180,6 +180,41 @@ class CosmicLabStore:
         )
         return tuple(self._view(root, row) for row in rows)
 
+    def revision(self, owner_id: str, exploration_id: str, revision: int) -> LabExploration:
+        """Resolve one exact owned revision without loading its full history.
+
+        Parameters
+        ----------
+        owner_id : str
+            Authenticated account; foreign identities remain indistinguishable
+            from missing explorations.
+        exploration_id : str
+            Stable exploration root identifier.
+        revision : int
+            Exact immutable revision number, never replaced by the latest.
+
+        Returns
+        -------
+        LabExploration
+            Original encrypted snapshot projected through existing custody.
+
+        Raises
+        ------
+        LabNotFoundError
+            The root or exact owned revision does not exist.
+        """
+        root = self._root(owner_id, exploration_id)
+        row = self._db.scalar(
+            select(CosmicLabRevisionRecord).where(
+                CosmicLabRevisionRecord.owner_id == owner_id,
+                CosmicLabRevisionRecord.exploration_id == exploration_id,
+                CosmicLabRevisionRecord.revision == revision,
+            )
+        )
+        if row is None:
+            raise LabNotFoundError("Lab revision not found")
+        return self._view(root, row)
+
     def delete(
         self,
         owner_id: str,

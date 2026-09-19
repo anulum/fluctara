@@ -1,0 +1,271 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — COSMIC Ephemeris
+
+COSMIC Ephemeris
+================
+
+Every chart, transit, return, lunation scan and realtime position in the COSMIC
+surfaces reads body positions from ``fluctara.cosmic.ephemeris``. The positions
+are astronomy. What the product derives from them — signs, aspects, houses,
+dignities, entrainment or audio profiles — is cultural tradition or openly
+speculative, unvalidated exploration. It is never presented as evidence-based
+science and must not inform clinical decisions.
+
+What a position is
+------------------
+
+A longitude is the apparent geocentric ecliptic longitude referred to the true
+equinox of date: the tropical zodiac, as a chart reader expects it. Speed is
+that longitude's rate in degrees per day, and a negative speed is retrograde
+motion. A naive datetime is read as UTC; an aware datetime is converted by its
+offset.
+
+Until 2026-09-14 the module took heliocentric mean longitudes for geocentric
+positions. Mercury appeared up to 179.8° from the Sun (the real limit is about
+28°), Venus up to 179.9° (about 47°), and no planet was ever retrograde.
+Charts, aspects and scans computed before that date carry those errors.
+
+Sources
+-------
+
+**JPL development ephemeris.** When an SPK file is present, Skyfield observes
+the Sun, Moon and planets from the Earth with light time, aberration,
+gravitational deflection, precession and nutation. The file is found at
+``FLUCTARA_SKYFIELD_EPHEMERIS``, or as ``de421.bsp`` inside
+``FLUCTARA_SKYFIELD_CACHE`` (default ``~/.cgp_ephemeris``). Against JPL
+Horizons apparent longitudes sampled every 37 days over 1900–2052, DE421
+through this path is within 1.2″ for the Sun and planets and 1.8″ for the Moon.
+DE421 covers 1899-07-29 to 2053-10-09. A request whose moments fall outside the
+file is answered entirely by the approximate model, so one response never mixes
+sources. The server downloads nothing while serving requests unless
+``FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD=1``.
+
+**Approximate model.** Used without the file, or outside its coverage:
+
+- planets from the JPL approximate Keplerian elements of E. M. Standish
+  (Table 1 for 1800–2050, Tables 2a and 2b otherwise), with the Earth taken as
+  the Earth–Moon barycentre less the lunar offset;
+- the Moon from the ELP-2000/82 longitude and distance series in Meeus,
+  *Astronomical Algorithms*, chapter 47;
+- Pluto and Chiron from JPL Horizons osculating elements every four years,
+  1800–2200, propagated as two-body orbits from the nearest epoch;
+- light time, annual aberration, IAU 1976 precession, the four largest IAU 1980
+  nutation terms, and ΔT from the Espenak–Meeus polynomials.
+
+Chiron is absent from the JPL planetary files, and the lunar node is a defined
+point rather than a body, so both always come from the approximate model. The
+node is the mean ascending node with nutation added.
+
+Worst residuals of the approximate model against JPL Horizons, sampled every 37
+days over 1800–2200:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Body
+     - Worst residual
+     - Body
+     - Worst residual
+   * - Sun
+     - 53″
+     - Jupiter
+     - 694″
+   * - Moon
+     - 19″ to 2050, 237″ by 2200
+     - Saturn
+     - 1343″
+   * - Mercury
+     - 55″
+     - Uranus
+     - 944″
+   * - Venus
+     - 155″
+     - Neptune
+     - 343″
+   * - Mars
+     - 480″
+     - Pluto
+     - 18″
+   * - Chiron
+     - 104″
+     -
+     -
+
+The largest, Saturn's 1343″, is 0.37°. Outside 1800–2200 the Pluto and Chiron
+orbits are extrapolated from the end epochs and degrade quickly: Pluto is 8.7°
+off around AD 600. The planetary tables are published as valid for
+3000 BC–AD 3000.
+
+The compiled engine (``fluctara_engine.py_all_positions``) implements the same
+approximate model and returns identical numbers. On first use in each process
+the Python side compares one engine result with its own computation. An engine
+built from older sources fails that check, is logged, and is not used.
+
+Provenance in responses
+-----------------------
+
+Chart payloads (``POST /api/v1/cosmic/chart``,
+``POST /api/v1/cgp/temporal/natal-chart`` and the charts inside progressions),
+returns and the realtime position, lunar, aspect and bundle routes carry an
+``ephemeris`` object:
+
+.. code-block:: json
+
+   {"source": "approximate", "kernel": "", "extrapolated_bodies": []}
+
+``source`` is ``jpl_spk`` or ``approximate``. ``kernel`` names the SPK file when
+one served the request. ``extrapolated_bodies`` lists every body served outside
+the span its model is validated for: Pluto and Chiron outside 1800–2200 (only
+Chiron when a JPL file is in use), and every body after AD 3000.
+``GET /api/v1/cgp/realtime/status`` reports the source currently configured
+(``method``) and the kernel.
+
+Derived results
+---------------
+
+- **Aspects** are computed from the positions the chart shows. ``applying``
+  means the orb is shrinking at that moment, judged from both bodies' real
+  daily motion, including across 0°/360° and near 180°.
+- **Fixed stars** are tabulated at the J2000 equinox from SIMBAD positions with
+  proper motion and precessed to the chart's moment, so they share the chart's
+  equinox. Stellar proper motion after J2000 is ignored; for Arcturus, the
+  fastest of them, that is 0.064° per century.
+- **Returns** scan from one step after the birth moment. Earlier, the birth
+  moment itself matched with orb 0 and was reported as the return.
+- **Significant dates** report new moons as minima of the Sun–Moon separation
+  and full moons as minima of its distance from 180°. Earlier, full moons were
+  never reported.
+
+Observatory routes
+------------------
+
+All moments are ISO 8601 datetimes with a UTC offset, between 1000-01-01 and
+2999-12-31. A time without an offset is rejected with 422, so a birth time
+cannot silently lose its time zone. Every response carries the ``ephemeris``
+record and the experimental disclaimer.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Method
+     - Path
+     - Returns
+   * - GET
+     - ``/api/v1/cosmic/sky?at=&latitude=&longitude=&house_system=&include_minor=``
+     - Snapshot at ``at`` (default now). Includes every body's longitude, sign,
+       speed, retrograde state and traditional dignity (none for the node and
+       Chiron), plus aspects, patterns, lunar phase and fixed-star contacts.
+       With a place (``latitude`` and ``longitude`` together), also the
+       Ascendant, Midheaven, houses (``whole_sign``, ``equal`` or ``placidus``),
+       each body's house and the Arabic Parts.
+   * - POST
+     - ``/api/v1/cosmic/natal``
+     - The same snapshot for ``{moment, latitude, longitude, house_system =
+       "placidus", include_minor}``.
+   * - POST
+     - ``/api/v1/cosmic/natal/transits``
+     - Contacts from the bodies at ``transit_moment`` to the natal bodies
+       (``orb_factor`` 0–2). Carries the ephemeris records of both moments.
+   * - GET
+     - ``/api/v1/cosmic/lunations?start=&days=``
+     - New moons, first quarters, full moons and last quarters over 1–366 days.
+       Each is solved by Newton steps on the Moon's elongation.
+
+Polar observers
+~~~~~~~~~~~~~~~
+
+Within the polar circles (\|latitude\| ≥ 90° − 23.4393° ≈ 66.56°) some
+ecliptic degrees never rise or set, so Placidus houses do not exist. A Placidus
+request there uses Porphyry houses, as Swiss Ephemeris does:
+``place.house_system`` is ``porphyry`` and ``place.requested_house_system``
+stays ``placidus`` (``house_system`` and ``requested_house_system`` on
+``POST /api/v1/cosmic/chart``). The horizon formula can return the setting point
+there, so the Ascendant is kept within 180° after the Midheaven. Ascendants and
+Porphyry cusps agree with Swiss Ephemeris within 0.05° at latitudes ±66.6°,
+±70°, 78.22°, −77.85°, ±89.9° and at both poles.
+
+Until 2026-09-14 southern polar charts had the Ascendant 180° wrong (−70°: 305°
+instead of 125°), and Placidus cusps within the polar circles came out of order
+and repeated. ``POST /api/v1/cosmic/chart`` and ``/api/v1/cosmic/transits``
+also accepted coordinates off the globe; they now answer 422.
+
+The lunar phase's illumination is ``(1 − cos elongation) / 2``, which ignores
+the Moon's latitude. Lunation times agree with Skyfield's almanac on DE421
+within 1 second through the JPL file, and within about 45 seconds through the
+approximate model.
+
+In the provenance catalogue (``/api/v1/cosmic/catalogue/provenance/sources``),
+the computed-ephemeris layer lists the two sources above. It used to appear as
+an unconfigured, blocked provider. It has no static records, because positions
+are computed per request and each response carries its own record.
+
+Deep-sky catalogue sources
+--------------------------
+
+The deep-sky catalogue (``/api/v1/cosmic/catalogue/*``) and the
+``/api/v3/cosmic`` compatibility tables share one set of positions, checked on
+2026-09-14:
+
+- Equatorial J2000 coordinates and V magnitudes from SIMBAD; clusters at their
+  SIMBAD centres; the Great Attractor at its core, the Norma Cluster ACO 3627
+  (Kraan-Korteweg et al., *Nature* 379, 519, 1996); the Shapley Supercluster at
+  its core cluster ACO 3558; galactic poles and anticentre from the IAU galactic
+  frame. The Laniakea barycentre has no SIMBAD position and is unverified.
+- Distances from parallaxes better than 5 %; the seven Pleiades at the
+  cluster's Gaia distance (443 light years); other distances from the
+  literature values already in the catalogue.
+- Pulsar timing from the ATNF Pulsar Catalogue v2.6.1.
+- ``zodiac_tradition`` is the J2000 tropical position computed from the
+  coordinates, as ``26° Sagittarius``.
+
+Galactic coordinates follow Reid & Brunthaler (2004): north galactic pole at RA
+192.859508°, Dec +27.128336°, and the north celestial pole at galactic longitude
+122.932°. Until 2026-09-14 the conversion left that longitude out, putting
+Sagittarius A* at 57° instead of 359.94°. The lean body list of
+``/api/v1/cosmic/bodies`` and the alignment routes reads its positions from the
+same catalogue.
+
+The compatibility tables' ecliptic longitudes are those J2000 positions rounded
+to 0.01°. Until 2026-09-14 both sets were typed by hand: the Great Attractor
+stood 28° from any published position, the Crab pulsar's frequency was 1 % off,
+zodiac labels were up to 26° wrong and compatibility longitudes up to 300°
+wrong. The reference values are stored in
+``tests/fixtures/cosmic/catalogue_sources_2026-09-14.json``.
+
+CGP score helpers
+-----------------
+
+``GET /api/v1/cgp/score``, ``/temporal`` and ``/transits`` read the same
+positions. The score, its harmony and tension weights and the protocol mapped
+to each aspect are speculative design carried over from the predecessor
+application. ``dominant_element`` is the element of the dominant body's modern
+domicile (``unassigned`` for the lunar node and Chiron).
+``fluctara.cosmic.cgp.planetary_frequency_hz`` transposes ``1 / period`` by
+whole octaves into 100–1000 Hz (a sidereal year gives 136.10 Hz), the same with
+and without the compiled engine.
+
+Operating the JPL file
+----------------------
+
+Production runs on the approximate model until an operator provisions the file.
+To provision it, download
+``https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de421.bsp`` (16 788 480 bytes,
+SHA-256 ``a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc`` as
+fetched on 2026-09-14). Place it on the server and set
+``FLUCTARA_SKYFIELD_EPHEMERIS`` to its path. A file that exists but cannot be
+opened is logged once per process, and the approximate model serves in its
+place.
+
+Python API
+----------
+
+.. automodule:: fluctara.cosmic.ephemeris
+   :members:
+
+.. automodule:: fluctara.cosmic.sky
+   :members:

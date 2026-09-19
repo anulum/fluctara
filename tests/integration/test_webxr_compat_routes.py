@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -32,8 +33,13 @@ def _as(user_id: str) -> TestClient:
 
 
 class TestWebXRCompat:
-    def test_status(self, client: TestClient) -> None:
-        r = client.get("/api/v3/webxr/status")
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Session and room counts span the platform, so only an operator reads them."""
+        assert client.get("/api/v3/webxr/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "xr-operator")
+        r = _as("xr-operator").get("/api/v3/webxr/status")
         assert r.status_code == 200
         body = r.json()
         assert body["available"] is True

@@ -18,8 +18,9 @@
 //!
 //! The default `native` feature enables ONNX and parallel native components.
 //! WebAssembly consumers disable it and retain deterministic DSP generators.
-//! Some native generative-model constructors and inference paths currently
-//! panic when ONNX setup, tensor construction, or output extraction fails.
+//! The native generative-model adapter returns errors instead of audio when a
+//! model is missing or invalid, inference fails, or output is empty or
+//! non-finite; it never substitutes silence.
 //!
 //! Procedural comfort sound is an independent mix layer. Its presence does not
 //! establish carrier preservation, audibility, safe exposure, entrainment, or
@@ -48,6 +49,11 @@ pub mod ebu;
 pub mod fingerprint;
 #[cfg(feature = "native")]
 pub mod generative;
+/// Stateless granular render of recorded ambient material.
+/// Pinned recorded material a granular ambient source reads.
+pub mod grain_library;
+/// Stateless granular render of recorded ambient material.
+pub mod granular;
 pub mod isochronic;
 pub mod mixer;
 pub mod noise;
@@ -75,6 +81,10 @@ pub use fingerprint::{
 };
 #[cfg(feature = "native")]
 pub use generative::{GenerativeConfig, GenerativeEngine};
+pub use granular::{
+    GrainClipExtent, GrainSchedule, MAX_OVERLAP, MIN_OVERLAP, ROUGHNESS_BAND_HZ, active_grains,
+    admissible_offsets, grain_reads, grain_window, render_grains,
+};
 pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};
@@ -95,8 +105,9 @@ pub use soundscape::{
     BedRoute, ENVIRONMENTAL_INTEGRITY_ALGORITHM, ENVIRONMENTAL_MIX_SCHEMA,
     ENVIRONMENTAL_RECEIPT_SCHEMA, EnvironmentalCrossfade, EnvironmentalKind,
     EnvironmentalMixConfig, EnvironmentalMixOutcome, EnvironmentalMixReceipt, EnvironmentalSource,
-    IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType,
-    StemReceipt, generate_soundscape, mix_environmental_soundscape,
+    IntegrityProbe, LocalProbeObservation, LocalSignalChecks, MIN_OBSERVED_CYCLES,
+    ObservationInterval, PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType,
+    StemReceipt, generate_soundscape, mix_environmental_soundscape, observe_probe_interval,
     verify_environmental_mix_receipt,
 };
 pub use soundscape_library::{

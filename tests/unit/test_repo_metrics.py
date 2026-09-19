@@ -24,12 +24,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 # The maintenance tools live at the repository root, outside the installed
-# ``fluctara`` package, so make the repo root importable before importing them.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
+# ``fluctara`` package; ``[tool.pytest.ini_options] pythonpath`` makes it importable.
+from tools import repo_metrics
 
-from tools import repo_metrics  # noqa: E402
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

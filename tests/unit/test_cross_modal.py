@@ -247,8 +247,17 @@ class TestCrossModalStandalone:
         assert "harmonic_cascade" in PATTERNS
 
     def test_schumann_harmonics(self) -> None:
-        assert len(SCHUMANN_HARMONICS) == 7
-        assert SCHUMANN_HARMONICS[0] == 7.83
+        """The harmonics are the published modes, from the one module that holds them.
+
+        This list once read 7.83, 14.1, 20.3, 26.4, 32.5, 39.0 and 45.0 Hz while two other
+        modules used 7.83, 14.3, 20.8, 27.3 and 33.8 Hz. Both sets appear in print — a measured
+        peak moves with the station and the hour — but holding two of them as if each were the
+        value is what was wrong.
+        """
+        from fluctara.protocols.schumann import SCHUMANN_HARMONICS_HZ
+
+        assert list(SCHUMANN_HARMONICS_HZ) == SCHUMANN_HARMONICS
+        assert SCHUMANN_HARMONICS == [7.83, 14.3, 20.8, 27.3, 33.8]
 
     def test_solfeggio(self) -> None:
         assert SOLFEGGIO["ut"] == 396
@@ -363,3 +372,47 @@ class TestCrossModalPerformance:
         assert elapsed < perf_budget(3.0), (
             f"tick too slow: {elapsed:.3f}s for 5k ticks (3 modalities)"
         )
+
+
+class TestSchumannModes:
+    def test_every_mode_quotes_a_value_inside_its_published_range(self) -> None:
+        """Each mode's quoted frequency lies inside the spread reported for it."""
+        from fluctara.protocols.schumann import SCHUMANN_MODES
+
+        assert [m.order for m in SCHUMANN_MODES] == [1, 2, 3, 4, 5]
+        for entry in SCHUMANN_MODES:
+            low, high = entry.published_range_hz
+            assert low <= entry.frequency_hz <= high
+            assert low < high
+
+    def test_modes_rise_and_the_fundamental_is_the_first(self) -> None:
+        """The modes are ordered, and the fundamental is the one every surface quotes."""
+        from fluctara.protocols.schumann import (
+            SCHUMANN_FUNDAMENTAL_HZ,
+            SCHUMANN_HARMONICS_HZ,
+        )
+
+        assert list(SCHUMANN_HARMONICS_HZ) == sorted(SCHUMANN_HARMONICS_HZ)
+        assert SCHUMANN_FUNDAMENTAL_HZ == SCHUMANN_HARMONICS_HZ[0] == 7.83
+
+    def test_an_unpublished_mode_has_no_entry(self) -> None:
+        """Higher modes exist but are quoted inconsistently, so none is invented here."""
+        from fluctara.protocols.schumann import mode
+
+        assert mode(3) is not None
+        assert mode(6) is None
+
+    def test_every_surface_reads_the_same_modes(self) -> None:
+        """The surfaces that publish the harmonics all read the one module."""
+        import fluctara.api.v1.multiprotocolentrainmentcompat as multiprotocol
+        import fluctara.api.v1.scpn as scpn
+        from fluctara.learn.rhythms import SCHUMANN_FUNDAMENTAL_HZ as learn_fundamental
+        from fluctara.protocols.schumann import (
+            SCHUMANN_FUNDAMENTAL_HZ,
+            SCHUMANN_HARMONICS_HZ,
+        )
+
+        assert scpn._SCHUMANN_HARMONICS == SCHUMANN_HARMONICS_HZ
+        assert scpn._SCHUMANN_FUNDAMENTAL_HZ == SCHUMANN_FUNDAMENTAL_HZ
+        assert multiprotocol._SCHUMANN_HARMONICS == SCHUMANN_HARMONICS_HZ
+        assert learn_fundamental == SCHUMANN_FUNDAMENTAL_HZ

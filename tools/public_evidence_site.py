@@ -449,7 +449,7 @@ def render_index(inputs: EvidenceInputs) -> str:
         + lens_guide()
         + explorer
         + """<aside class="container catalogue-boundary evidence-boundary"><h2>No causal inference</h2><p><strong>Not inferred.</strong> These records preserve provenance, missing evidence, withdrawals, contradictions, and corrections. They do not convert association, implementation, measurement, or study context into proof that Fluctara caused a personal outcome.</p></aside>"""
-        + footer(1)
+        + footer(1, canonical)
     )
 
 
@@ -508,7 +508,7 @@ def render_claim(claim: dict[str, Any]) -> str:
     </aside>
   </div>
 </article>"""
-        + footer(2)
+        + footer(2, canonical)
     )
 
 

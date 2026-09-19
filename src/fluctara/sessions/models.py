@@ -11,10 +11,12 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SessionState(StrEnum):
+    """Phase of an orchestrated session, from idle through cooldown to complete."""
+
     IDLE = "idle"
     BASELINE = "baseline"
     ADAPTING = "adapting"
@@ -24,6 +26,8 @@ class SessionState(StrEnum):
 
 
 class SessionGoal(StrEnum):
+    """What a session aims for; it selects the protocol when none is given."""
+
     FOCUS = "focus"
     RELAX = "relax"
     SLEEP = "sleep"
@@ -31,10 +35,34 @@ class SessionGoal(StrEnum):
     CUSTOM = "custom"
 
 
+def known_device_type(value: str) -> str:
+    """Return ``value`` when it names a catalogue device type.
+
+    Raises
+    ------
+    ValueError
+        If the catalogue lists no device type with this identifier.
+    """
+    from fluctara.devices.catalog import DeviceType
+
+    try:
+        DeviceType(value)
+    except ValueError:
+        raise ValueError(f"Unknown device type: {value}") from None
+    return value
+
+
 class StartSessionRequest(BaseModel):
+    """Goal or protocol, catalogue device type and phase durations of one orchestrated session."""
+
     goal: SessionGoal = SessionGoal.RELAX
     protocol_id: str | None = None
     device_type: str = "synthetic_eeg"
     baseline_duration_s: float = Field(default=30.0, gt=0)
     target_duration_s: float = Field(default=600.0, gt=0)
     cooldown_s: float = Field(default=30.0, gt=0)
+
+    @field_validator("device_type")
+    @classmethod
+    def _device_type_in_catalogue(cls, value: str) -> str:
+        return known_device_type(value)

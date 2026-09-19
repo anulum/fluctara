@@ -120,7 +120,7 @@ impl Default for MixerConfig {
 
 /// ISO 226:2003 equal-loudness contour at 40 phon (reference listening level).
 /// Returns dB compensation to apply at a given frequency so that perceived
-/// loudness is constant across the spectrum. Negative = boost needed.
+/// loudness is constant across the spectrum. Positive = boost needed.
 ///
 /// Interpolates linearly between tabulated points. Frequencies outside
 /// 20–12500 Hz clamp to nearest endpoint.
@@ -165,10 +165,29 @@ pub fn iso226_compensation_db(freq_hz: f64) -> f64 {
     let spl = spl0 + t * (spl1 - spl0);
 
     // Compensation: reference is 40 dB at 1 kHz.
-    // A carrier at `freq_hz` needs (spl - 40) dB more to sound equally loud.
-    // We return the *gain adjustment* in dB: negative means attenuate, positive means boost.
-    // Since we want equal loudness: gain = -(spl - 40) = 40 - spl
-    40.0 - spl
+    // A carrier at `freq_hz` needs (spl - 40) dB more to sound equally loud, so that is the
+    // gain adjustment in dB: positive boosts carriers the ear hears less well (low and very
+    // high frequencies), negative attenuates carriers it hears better (around 3-4 kHz).
+    spl - 40.0
+}
+
+/// Linear equal-loudness gains for carriers at `frequencies_hz`, relative to the carrier that
+/// needs the most boost.
+///
+/// Each gain is `10^(iso226_compensation_db / 20)` clamped to 0.1..=3, then divided by the
+/// largest gain in the mix. The carriers are balanced against each other while no carrier is
+/// louder than it would be without compensation, so compensation cannot push a mix into
+/// clipping. A single carrier keeps unity gain.
+pub fn relative_loudness_gains(frequencies_hz: &[f64]) -> Vec<f64> {
+    let gains: Vec<f64> = frequencies_hz
+        .iter()
+        .map(|&freq| db_to_linear(iso226_compensation_db(freq)).clamp(0.1, 3.0))
+        .collect();
+    let loudest = gains.iter().copied().fold(0.0_f64, f64::max);
+    if loudest <= 0.0 {
+        return gains;
+    }
+    gains.iter().map(|gain| gain / loudest).collect()
 }
 
 /// Convert dB gain to linear amplitude multiplier.
@@ -256,7 +275,32 @@ impl MultiCarrierMixer {
         outputs
     }
 
+    /// Generate the mixed stereo output of `num_samples` samples as (left, right).
     pub fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
+        self.generate_range(num_samples, 0, num_samples)
+    }
+
+    /// Samples `start..start + num_samples` of the mix of `frames` samples.
+    ///
+    /// The samples equal those of `generate(frames)`: every carrier's phase and pulse
+    /// clock start advanced by `start` steps, and the fades are placed within `frames`,
+    /// so consecutive ranges join into the whole mix.
+    ///
+    /// # Panics
+    ///
+    /// When `start + num_samples` exceeds `frames`.
+    pub fn generate_range(
+        &self,
+        frames: usize,
+        start: usize,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        assert!(
+            start
+                .checked_add(num_samples)
+                .is_some_and(|end| end <= frames),
+            "sample range must lie within frames"
+        );
         if self.config.carriers.is_empty() {
             return (vec![0.0f32; num_samples], vec![0.0f32; num_samples]);
         }
@@ -264,8 +308,21 @@ impl MultiCarrierMixer {
         let n = self.config.carriers.len();
         let phase_offsets = &self.phase_offsets;
         let weight = self.config.master_amplitude / (n as f32).sqrt();
+        let loudness_gains = if self.config.loudness_normalise {
+            let frequencies: Vec<f64> = self
+                .config
+                .carriers
+                .iter()
+                .map(|cfg| cfg.carrier_hz)
+                .collect();
+            relative_loudness_gains(&frequencies)
+        } else {
+            vec![1.0; n]
+        };
         let sr = self.config.sample_rate as f64;
         let scale = 4294967296.0;
+        // A 32-bit phase after `start` steps of `d`, wrapping as the running sum does.
+        let advanced = |d: u32| (start as u64).wrapping_mul(d as u64) as u32;
 
         enum InternalCarrier {
             Binaural {
@@ -292,12 +349,7 @@ impl MultiCarrierMixer {
             .iter()
             .enumerate()
             .map(|(i, cfg)| {
-                let loudness_gain = if self.config.loudness_normalise {
-                    db_to_linear(iso226_compensation_db(cfg.carrier_hz)) as f32
-                } else {
-                    1.0
-                };
-                let amp = cfg.amplitude * weight * loudness_gain.clamp(0.1, 3.0);
+                let amp = cfg.amplitude * weight * loudness_gains[i] as f32;
                 let offset = phase_offsets[i];
 
                 match cfg.carrier_type {
@@ -309,8 +361,8 @@ impl MultiCarrierMixer {
                         InternalCarrier::Binaural {
                             d_l,
                             d_r,
-                            p_l: p,
-                            p_r: p,
+                            p_l: p.wrapping_add(advanced(d_l)),
+                            p_r: p.wrapping_add(advanced(d_r)),
                             amp,
                         }
                     }
@@ -323,10 +375,10 @@ impl MultiCarrierMixer {
                         let edge_phase = (cfg.edge_samples as f64 / sr * scale) as u32;
                         InternalCarrier::Isochronic {
                             d,
-                            p,
+                            p: p.wrapping_add(advanced(d)),
                             amp,
                             pulse_d,
-                            pulse_p: 0,
+                            pulse_p: advanced(pulse_d),
                             on_phase,
                             edge_phase,
                         }
@@ -475,28 +527,36 @@ impl MultiCarrierMixer {
             left[j] = l_acc;
             right[j] = r_acc;
         }
-        self.apply_ramp(&mut left, &mut right);
+        self.apply_ramp(frames, start, &mut left, &mut right);
         (left, right)
     }
-    /// Apply raised-cosine ramp at start and end of buffers.
-    fn apply_ramp(&self, left: &mut [f32], right: &mut [f32]) {
+
+    /// Apply the raised-cosine fades at both ends of a `frames`-sample mix to the samples
+    /// from `start` held in `left` and `right`.
+    fn apply_ramp(&self, frames: usize, start: usize, left: &mut [f32], right: &mut [f32]) {
         let ramp_samples = (self.config.ramp_seconds * self.config.sample_rate as f64) as usize;
-        let ramp_samples = ramp_samples.min(left.len() / 2);
+        let ramp_samples = ramp_samples.min(frames / 2);
         if ramp_samples == 0 {
             return;
         }
-        let n = left.len();
         let pi = std::f64::consts::PI;
         let inv_ramp = 1.0 / ramp_samples as f64;
-        for i in 0..ramp_samples {
-            let theta = pi * i as f64 * inv_ramp;
+        for (offset, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
+            let i = start + offset;
+            // The fades cover at most half the mix each, so they never overlap.
+            let from_edge = if i < ramp_samples {
+                i
+            } else if i >= frames - ramp_samples {
+                frames - 1 - i
+            } else {
+                continue;
+            };
+            let theta = pi * from_edge as f64 * inv_ramp;
             // fast_sin expects raw radians
             let env = 0.5 * (1.0 - crate::fast_sin(theta + std::f64::consts::FRAC_PI_2) as f64);
             let env_f32 = env as f32;
-            left[i] *= env_f32;
-            right[i] *= env_f32;
-            left[n - 1 - i] *= env_f32;
-            right[n - 1 - i] *= env_f32;
+            *l *= env_f32;
+            *r *= env_f32;
         }
     }
 }
@@ -623,21 +683,65 @@ mod tests {
 
     #[test]
     fn iso226_compensation_boosts_low_freq() {
-        // 100 Hz needs ~16 dB boost vs 1 kHz
+        // 100 Hz needs 16.4 dB more than 1 kHz to sound equally loud at 40 phon.
         let comp_100 = iso226_compensation_db(100.0);
         let comp_1k = iso226_compensation_db(1000.0);
         assert!(
-            comp_100 < comp_1k,
+            comp_100 > comp_1k,
             "100 Hz should need more boost than 1 kHz"
         );
         assert!(
-            comp_100 < -10.0,
-            "100 Hz compensation should be < -10 dB, got {comp_100}"
+            (comp_100 - 16.4).abs() < 1e-9,
+            "100 Hz compensation should be +16.4 dB, got {comp_100}"
         );
+        assert!(comp_1k.abs() < 1e-9, "1 kHz should be 0 dB, got {comp_1k}");
+    }
+
+    #[test]
+    fn iso226_compensation_attenuates_the_most_sensitive_band() {
+        // 4 kHz sounds as loud as 1 kHz at 13 dB less.
+        let comp_4k = iso226_compensation_db(4000.0);
         assert!(
-            (comp_1k).abs() < 1.0,
-            "1 kHz should be near 0 dB, got {comp_1k}"
+            (comp_4k + 13.0).abs() < 1e-9,
+            "4 kHz should be -13 dB, got {comp_4k}"
         );
+    }
+
+    #[test]
+    fn relative_loudness_gains_never_exceed_unity() {
+        let gains = relative_loudness_gains(&[100.0, 1000.0, 4000.0]);
+        assert_eq!(
+            gains[0], 1.0,
+            "the carrier needing most boost keeps unity gain"
+        );
+        assert!(gains.iter().all(|&gain| gain > 0.0 && gain <= 1.0));
+        assert!(gains[1] > gains[2], "4 kHz is attenuated more than 1 kHz");
+        assert_eq!(relative_loudness_gains(&[250.0]), vec![1.0]);
+        assert!(relative_loudness_gains(&[]).is_empty());
+    }
+
+    #[test]
+    fn loudness_compensation_cannot_push_a_mix_past_its_uncompensated_peak() {
+        let carriers = vec![
+            CarrierConfig::binaural(200.0, 10.0, 0.8),
+            CarrierConfig::binaural(4000.0, 10.0, 0.8),
+        ];
+        let compensated = MultiCarrierMixer::new(MixerConfig {
+            carriers: carriers.clone(),
+            ramp_seconds: 0.0,
+            loudness_normalise: true,
+            ..MixerConfig::default()
+        });
+        let plain = MultiCarrierMixer::new(MixerConfig {
+            carriers,
+            ramp_seconds: 0.0,
+            loudness_normalise: false,
+            ..MixerConfig::default()
+        });
+        let peak = |(l, r): (Vec<f32>, Vec<f32>)| {
+            l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()))
+        };
+        assert!(peak(compensated.generate(44_100)) <= peak(plain.generate(44_100)) + 1e-3);
     }
 
     #[test]
@@ -678,8 +782,41 @@ mod tests {
     }
 
     #[test]
+    fn ranges_join_into_the_whole_mix() {
+        let mut isochronic = CarrierConfig::isochronic(330.0, 11.0, 0.35);
+        isochronic.edge_samples = 90;
+        isochronic.duty_cycle = 0.4;
+        let mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![CarrierConfig::binaural(210.0, 7.5, 0.45), isochronic],
+            ramp_seconds: 0.2,
+            ..MixerConfig::default()
+        });
+        let frames = 20_011;
+        let (left, right) = mixer.generate(frames);
+        let mut joined = (Vec::new(), Vec::new());
+        for (start, stop) in [(0, 7), (7, 9_000), (9_000, frames)] {
+            let (l, r) = mixer.generate_range(frames, start, stop - start);
+            joined.0.extend(l);
+            joined.1.extend(r);
+        }
+        assert_eq!(joined.0, left);
+        assert_eq!(joined.1, right);
+        assert!(mixer.generate_range(frames, frames, 0).0.is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "sample range must lie within frames")]
+    fn range_beyond_the_mix_is_refused() {
+        let mixer = MultiCarrierMixer::new(test_config());
+        let _ = mixer.generate_range(100, 90, 11);
+    }
+
+    #[test]
     fn loudness_normalise_changes_output() {
-        let carriers = vec![CarrierConfig::binaural(100.0, 10.0, 0.8)];
+        let carriers = vec![
+            CarrierConfig::binaural(100.0, 10.0, 0.8),
+            CarrierConfig::binaural(1000.0, 10.0, 0.8),
+        ];
         let mixer_off = MultiCarrierMixer::new(MixerConfig {
             carriers: carriers.clone(),
             ramp_seconds: 0.0,
@@ -697,10 +834,10 @@ mod tests {
         let rms_off: f64 =
             l_off.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_off.len() as f64;
         let rms_on: f64 = l_on.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_on.len() as f64;
-        // 100 Hz carrier with loudness normalisation should be boosted
+        // The 1 kHz carrier is balanced down against the 100 Hz carrier, which keeps unity.
         assert!(
-            rms_on != rms_off,
-            "loudness normalisation should change output"
+            rms_on < rms_off,
+            "loudness normalisation should lower the better-heard carrier"
         );
     }
 }

@@ -5,24 +5,40 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — AI Voice Compatibility
-"""Standalone-compatible Phase 37 AI voice routes."""
+"""Standalone-compatible Phase 37 AI voice routes.
+
+``POST /generative-soundscape`` is a queued audio generator: it requires an
+``Idempotency-Key``, reserves one ``audio_generations`` unit through the durable render
+queue and answers like ``/api/v1/audio`` generators (200 with the WAV, 202 while
+rendering, 429 at capacity). The worker renders and seals the WAV block by block
+(:mod:`fluctara.voiceai.soundscape_audio`). The other routes are plain JSON.
+"""
 
 from __future__ import annotations
 
-from io import BytesIO
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.v1.audio_accounting import AudioResourceRoute
+from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
+from fluctara.voiceai.soundscape_audio import (
+    SoundscapeMood,
+    SoundscapeStyle,
+    render_soundscape,
+    soundscape_wav_bytes,
+)
 
 router = APIRouter(prefix="/api/v3/ai-voice", tags=["ai-voice"])
 
 
 class GenerativeSoundscapeRequest(BaseModel):
+    """Parameters of a generative soundscape render."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_minutes: float = Field(10, ge=5, le=60)
     style: str = Field(
         "ambient",
@@ -33,19 +49,13 @@ class GenerativeSoundscapeRequest(BaseModel):
 
 
 def _service() -> AIVoiceCompatService:
+    """Return the process-wide AI voice service."""
     return get_ai_voice_compat_service()
-
-
-def _wav_response(wav_bytes: bytes, filename: str) -> StreamingResponse:
-    return StreamingResponse(
-        BytesIO(wav_bytes),
-        media_type="audio/wav",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
-    )
 
 
 @router.get("/status")
 def ai_voice_status() -> dict[str, Any]:
+    """Report the service status and its features."""
     return {"available": True, "status": _service().get_status()}
 
 
@@ -57,19 +67,39 @@ def analyze_voice_biomarkers(
         pattern="^(mood|stress|fatigue|depression_indicators|anxiety_indicators)$",
     ),
 ) -> dict[str, Any]:
+    """Analyse a raw float32 or 16-bit PCM recording for voice biomarkers."""
     return _service().analyze_voice(audio_data, analysis_type)
 
 
-@router.post("/generative-soundscape")
-def generate_ai_soundscape(request: GenerativeSoundscapeRequest) -> StreamingResponse:
-    wav_bytes = _service().generate_soundscape_wav(
-        request.duration_minutes,
-        request.style,
-        request.mood,
-        request.evolution_rate,
+def _soundscape_wav_bytes(req: GenerativeSoundscapeRequest) -> int:
+    """Return the exact WAV size of a soundscape render."""
+    return soundscape_wav_bytes(req.duration_minutes)
+
+
+@estimated_output_bytes(_soundscape_wav_bytes)
+def generate_ai_soundscape(req: GenerativeSoundscapeRequest) -> RenderedStreamResponse:
+    """Stream the generative soundscape of the requested style and mood."""
+    stream = render_soundscape(
+        duration_minutes=req.duration_minutes,
+        style=SoundscapeStyle(req.style),
+        mood=SoundscapeMood(req.mood),
+        evolution_rate=req.evolution_rate,
     )
-    filename = f"generative_{request.style}_{request.mood}_{request.duration_minutes}min.wav"
-    return _wav_response(wav_bytes, filename)
+    filename = f"generative_{req.style}_{req.mood}_{req.duration_minutes}min.wav"
+    return RenderedStreamResponse(
+        stream.iter_bytes(),
+        media_type="audio/wav",
+        content_length=stream.content_length,
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+router.add_api_route(
+    "/generative-soundscape",
+    generate_ai_soundscape,
+    methods=["POST"],
+    route_class_override=AudioResourceRoute,
+)
 
 
 @router.post("/digital-twin/create")
@@ -77,6 +107,7 @@ def create_digital_twin(
     user_profile: dict[str, Any] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, str]:
+    """Create a digital twin in the caller's namespace."""
     twin_id = _service().create_twin(user_profile, owner=user_id)
     return {"twin_id": twin_id, "status": "created"}
 
@@ -87,4 +118,5 @@ def get_twin_recommendation(
     context: dict[str, Any] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Recommend a protocol from one of the caller's digital twins."""
     return _service().recommend(twin_id, context, owner=user_id)

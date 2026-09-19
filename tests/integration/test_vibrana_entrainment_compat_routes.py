@@ -272,17 +272,3 @@ class TestVibranaEntrainmentFeedback:
         )
         assert r.status_code == 200
         assert "Maintain" in r.json()["recommendation"]
-
-
-class TestVibranaProtocolRunnerCache:
-    """Cover both branches of the lazy engine helper."""
-
-    def test_get_engine_creates_then_caches(self) -> None:
-        from fluctara.api.v1 import vibranaentrainmentcompat as ve
-
-        # Reset to force creation branch
-        ve._engine = None
-        first = ve._get_engine()
-        # Second call hits cached branch (43 -> 45)
-        second = ve._get_engine()
-        assert first is second

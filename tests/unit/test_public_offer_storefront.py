@@ -200,8 +200,27 @@ def test_on_sale_refuses_a_sku_duration_that_drifted_from_its_offer(
         catalogue.require_sale_preconditions(offers, skus)
 
 
-def test_preview_offer_page_carries_no_purchase_control() -> None:
-    page = (SITE / "programmes/deep-sleep-induction/index.html").read_text(encoding="utf-8")
+@pytest.fixture
+def preview_site(tmp_path: Path) -> Path:
+    """Build the real catalogue in preview independently of the deployed sale state."""
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    inputs = replace(
+        validate_inputs(catalogue.load_json(SITE / "data/public_catalogue.json"), None, AT),
+        offers=catalogue.validate_offers(offers_document()),
+        plans=catalogue.validate_phase_plans(catalogue.load_json(PHASE_PLANS_FIXTURE)),
+        previews=catalogue.validate_previews(catalogue.load_json(PREVIEWS_FIXTURE)),
+        offer_state="preview",
+    )
+    catalogue.build(inputs, site)
+    catalogue.validate_output(inputs, site)
+    assert validate_public_site(site) == []
+    return site
+
+
+def test_preview_offer_page_carries_no_purchase_control(preview_site: Path) -> None:
+    """Preview remains non-purchasable after the live catalogue opens for sale."""
+    page = (preview_site / "programmes/deep-sleep-induction/index.html").read_text(encoding="utf-8")
 
     assert "<!-- fluctara-offer-state: preview -->" in page
     assert "Nothing is on sale yet" in page
@@ -302,9 +321,9 @@ def test_gate_refuses_duplicate_variant_sku_bindings(
     assert any("exact two variant SKUs" in error for error in errors)
 
 
-def test_gate_refuses_an_offer_page_that_declares_no_sale_state(tmp_path: Path) -> None:
-    site = tmp_path / "site"
-    shutil.copytree(SITE, site)
+def test_gate_refuses_an_offer_page_that_declares_no_sale_state(preview_site: Path) -> None:
+    """Removing the sale-state declaration invalidates an otherwise valid site."""
+    site = preview_site
     page = site / "programmes/deep-sleep-induction/index.html"
     page.write_text(
         page.read_text(encoding="utf-8").replace("<!-- fluctara-offer-state: preview -->", ""),
@@ -314,11 +333,10 @@ def test_gate_refuses_an_offer_page_that_declares_no_sale_state(tmp_path: Path) 
     assert any("exactly one sale state" in error for error in validate_public_site(site))
 
 
-def test_gate_refuses_an_on_sale_offer_with_no_purchase_control(tmp_path: Path) -> None:
+def test_gate_refuses_an_on_sale_offer_with_no_purchase_control(preview_site: Path) -> None:
     """A page that says it is for sale and offers no way to buy is the quiet failure."""
 
-    site = tmp_path / "site"
-    shutil.copytree(SITE, site)
+    site = preview_site
     page = site / "programmes/deep-sleep-induction/index.html"
     page.write_text(
         page.read_text(encoding="utf-8").replace(

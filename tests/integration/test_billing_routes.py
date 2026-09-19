@@ -119,6 +119,32 @@ def test_checkout_premium_monthly() -> None:
     assert "demo=true" in d["url"]
 
 
+def test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A configured but unqualified provider does not become a new-checkout fallback."""
+    billing_db = tmp_path / "billing.db"
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "synthetic-stripe-key")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "synthetic-webhook-secret")
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    billing_mod._engine = SubscriptionBilling()
+    client = _fresh_client()
+
+    checkout = _create_checkout(client)
+
+    assert checkout.status_code == 503
+    assert (
+        checkout.json()["detail"] == "New checkout requires Polar; Stripe fallback is unavailable"
+    )
+    with sqlite3.connect(billing_db) as db:
+        assert db.execute("SELECT count(*) FROM checkout_sessions").fetchone() == (0,)
+    event = {"id": "evt_signed", "type": "unhandled.future", "data": {"object": {}}}
+    webhook = _signed_webhook_post(client, "synthetic-webhook-secret", event)
+    assert webhook.status_code == 200
+    assert webhook.json()["action"] == "ignored"
+
+
 def test_checkout_creation_queues_billing_notice(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -496,9 +522,9 @@ def test_cancel_subscription() -> None:
     assert r.status_code == 200
     assert r.json()["ok"] is True
 
-    # tier falls back to FREE after cancel
+    # Cancellation retains access until the verified paid period ends.
     r2 = c.get("/api/v1/billing/tier")
-    assert r2.json()["tier"] == "FREE"
+    assert r2.json()["tier"] == "PREMIUM"
 
 
 def test_cancel_nonexistent_subscription() -> None:
@@ -939,6 +965,7 @@ def _polar_signed_post(
     client: TestClient,
     secret: str,
     event: Mapping[str, object],
+    msg_id: str = "",
 ) -> httpx.Response:
     """POST a Polar event with a valid standard-webhooks signature for `secret`."""
     from datetime import UTC, datetime
@@ -947,7 +974,7 @@ def _polar_signed_post(
 
     body = json.dumps(event).encode()
     data = cast(Mapping[str, object], event["data"])
-    msg_id = f"msg_{data['id']}"
+    msg_id = msg_id or f"msg_{data['id']}"
     ts = datetime.now(UTC)
     signature = Webhook(secret).sign(msg_id, ts, body.decode())
     return cast(
@@ -971,11 +998,11 @@ def test_polar_webhook_events_audit_distinctly(
 ) -> None:
     """Each verified Polar event is recorded under its own audit key.
 
-    Regression: the route passed an empty audit payload to ``record_webhook``, so
-    every Polar event of a given type hashed to one ``webhook_events`` key and all
-    but the first were dropped by ``INSERT OR IGNORE`` — blinding the audit trail
-    for the active provider. Two distinct ``subscription.active`` events must land
-    two distinct rows.
+    Regressions: the route once passed an empty audit payload, so every Polar event of
+    a type shared one ``webhook_events`` key; it then keyed on the object id, so
+    repeated updates of one subscription (seen in the sandbox: six checkout updates,
+    one row) still collapsed. The Standard Webhooks message id is the key: distinct
+    events land distinct rows and a redelivery of one event keeps one.
     """
     secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
     billing_db = tmp_path / "billing" / "billing.db"
@@ -1010,13 +1037,26 @@ def test_polar_webhook_events_audit_distinctly(
         assert body["provider"] == "polar"
         assert body["action"] == "ignored_unknown_user"
 
+    update = {
+        "type": "subscription.updated",
+        "data": {"id": "polar-sub-A", "metadata": {"user_id": "ghost-user"}},
+    }
+    for msg_id in ("msg-update-1", "msg-update-2", "msg-update-2"):
+        assert _polar_signed_post(client, secret, update, msg_id).status_code == 200
+
     with sqlite3.connect(billing_db) as conn:
         rows = conn.execute(
-            "SELECT event_key FROM webhook_events WHERE provider = 'polar'"
+            "SELECT event_key, payload_json FROM webhook_events WHERE provider = 'polar'"
         ).fetchall()
     assert {row[0] for row in rows} == {
-        "polar:subscription.active:polar-sub-A",
-        "polar:subscription.active:polar-sub-B",
+        "polar:subscription.active:msg_polar-sub-A",
+        "polar:subscription.active:msg_polar-sub-B",
+        "polar:subscription.updated:msg-update-1",
+        "polar:subscription.updated:msg-update-2",
+    }
+    assert json.loads(dict(rows)["polar:subscription.updated:msg-update-1"]) == {
+        "id": "msg-update-1",
+        "object_id": "polar-sub-A",
     }
     reset_user_store()
     reset_mail_provider(close_store=True)
@@ -1138,3 +1178,87 @@ def test_complete_already_completed() -> None:
     r = _complete(c, sid)
     assert r.status_code == 404
     assert "detail" in r.json()
+
+
+class _RevokingPolarBilling:
+    """Polar-mode engine stand-in: revokes at once and records audited webhook events."""
+
+    provider = "polar"
+    polar_webhook_secret = "whsec_" + base64.b64encode(b"fedcba9876543210fedcba9876543210").decode()
+
+    def __init__(self) -> None:
+        self.audited: list[tuple[str, dict[str, object]]] = []
+
+    def get_subscription(self, user_id: str) -> dict[str, object]:
+        """Return the live provider subscription captured before revocation."""
+        return {
+            "subscription_id": "polar-sub-revoke",
+            "user_id": user_id,
+            "tier": "PREMIUM",
+            "status": "active",
+            "interval": "monthly",
+            "current_period_start": "2026-09-13T00:00:00+00:00",
+            "current_period_end": "2026-10-13T00:00:00+00:00",
+            "created_at": "2026-09-13T00:00:00+00:00",
+        }
+
+    def cancel_subscription(self, _: str) -> bool:
+        """Report that the provider accepted the revocation."""
+        return True
+
+    def record_webhook(
+        self, event_type: str, data: dict[str, object], result: dict[str, object]
+    ) -> None:
+        """Keep the audit payload the route produced."""
+        self.audited.append((event_type, data))
+
+
+def test_polar_cancel_announces_the_end_of_access_once_with_the_provider_events(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Polar revokes immediately, so the notice must not promise access until the period end.
+
+    Found in the Polar sandbox: the route queued "access remains available until" the
+    period end for an immediate revocation. The customer's cancel and the provider's
+    ``subscription.canceled`` and ``subscription.revoked`` events now yield one ended notice.
+    """
+    _enable_polar_mode(monkeypatch, tmp_path)
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    engine = _RevokingPolarBilling()
+    billing_mod._engine = cast(SubscriptionBilling, engine)
+    user = get_user_store().create_user("polar-revoke@test.io", "Billing User", "supersecret1")
+    client = TestClient(create_app(), base_url="https://testserver")
+    client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+
+    assert client.post("/api/v1/billing/subscription/cancel").json() == {"ok": True}
+    ended = {
+        "id": "polar-sub-revoke",
+        "status": "canceled",
+        "ended_at": "2026-09-13T16:29:21Z",
+        "current_period_end": "2026-10-13T00:00:00+00:00",
+        "metadata": {"user_id": user.id, "tier": "PREMIUM", "interval": "monthly"},
+    }
+    for event_type, msg_id in (
+        ("subscription.canceled", "msg-c"),
+        ("subscription.revoked", "msg-r"),
+    ):
+        response = _polar_signed_post(
+            client, engine.polar_webhook_secret, {"type": event_type, "data": ended}, msg_id
+        )
+        assert response.json()["action"] == "subscription_ended_notified"
+
+    with sqlite3.connect(tmp_path / "mail.db") as conn:
+        rows = conn.execute(
+            "SELECT template_key, text_body FROM mail_outbox WHERE to_email = ?",
+            ("polar-revoke@test.io",),
+        ).fetchall()
+    assert [row[0] for row in rows] == ["billing.subscription_ended"]
+    assert "no longer available" in rows[0][1]
+    assert engine.audited == [
+        ("subscription.canceled", {"id": "msg-c", "object_id": "polar-sub-revoke"}),
+        ("subscription.revoked", {"id": "msg-r", "object_id": "polar-sub-revoke"}),
+    ]
+    reset_user_store()
+    reset_mail_provider(close_store=True)

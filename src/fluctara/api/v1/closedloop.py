@@ -5,29 +5,29 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Closedloop
-"""REST endpoints for closed-loop coordinator."""
+"""REST routes for the closed-loop coordinator, one loop per account.
+
+Each route acts on the caller's own coordinator, which is the same instance the WebSocket
+handler and the caller's session orchestrator use, so the status describes that account's
+adaptation and no one else's.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.closedloop.provider import get_coordinator
 
 router = APIRouter(prefix="/api/v1/closedloop", tags=["closedloop"])
 
 
-def _lazy_coordinator() -> ClosedLoopCoordinator:
-    # Shared across REST / WS / orchestrator via the provider, so /closedloop/
-    # status reflects adaptations made over the WebSocket or by the orchestrator.
-    return get_coordinator()
-
-
 @router.post("/start")
-def start_closedloop() -> Any:
-    coord = _lazy_coordinator()
+def start_closedloop(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Start the caller's closed loop; 503 when the compiled engine is absent."""
+    coord = get_coordinator(user_id)
     try:
         from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
 
@@ -40,17 +40,20 @@ def start_closedloop() -> Any:
 
 
 @router.post("/stop")
-def stop_closedloop() -> Any:
-    coord = _lazy_coordinator()
+def stop_closedloop(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Stop the caller's closed loop."""
+    coord = get_coordinator(user_id)
     coord.stop()
     return {"status": "stopped"}
 
 
 @router.get("/status")
-def get_status() -> Any:
-    return _lazy_coordinator().status()
+def get_status(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the state of the caller's closed loop."""
+    return get_coordinator(user_id).status()
 
 
 @router.get("/history")
-def get_history(n: int = 20) -> Any:
-    return {"events": _lazy_coordinator().history(n)}
+def get_history(n: int = 20, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the last ``n`` adaptation events of the caller's closed loop."""
+    return {"events": get_coordinator(user_id).history(n)}

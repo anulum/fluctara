@@ -13,10 +13,10 @@ back by a *different* ``VoiceCommandParser`` instance on a *different* session
 bound to the same database — the situation after a process restart. The former
 module-global in-memory parser lost the log on every restart.
 
-The history is a single shared, process-wide log (the surface carries no
-account), so it is stored as one ``history`` entity keyed by a constant with a
-NULL owner column; ``clear`` resets it. Pattern matching, wake-word detection and
-the catalogues are stateless and are not persisted.
+Each account's history is its own ``history`` entity, keyed and owned by that
+account, so the owner column carries it into personal-data export and erasure;
+``clear`` resets only the caller's. Pattern matching, wake-word detection and the
+catalogues are stateless and are not persisted.
 """
 
 from __future__ import annotations
@@ -65,9 +65,12 @@ def _fresh_db() -> Iterator[None]:
     yield
 
 
-def _client() -> TestClient:
+OWNER = "voice-user"
+
+
+def _client(user_id: str = OWNER) -> TestClient:
     c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {create_token('voice-user', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
@@ -79,7 +82,7 @@ class TestRestartSurvival:
 
         # "Restart": a brand-new parser on a brand-new session, same database.
         with _TestSession() as fresh_db:
-            revived = VoiceCommandParser(db=fresh_db).get_history()
+            revived = VoiceCommandParser(db=fresh_db).get_history(OWNER)
         assert [h["intent"] for h in revived] == ["start_session", "set_volume"]
         assert revived[1]["params"] == {"level": "7"}
 
@@ -90,12 +93,12 @@ class TestRestartSurvival:
         assert cleared.json() == {"cleared": 1}
 
         with _TestSession() as fresh_db:
-            assert VoiceCommandParser(db=fresh_db).get_history() == []
+            assert VoiceCommandParser(db=fresh_db).get_history(OWNER) == []
 
-    def test_history_is_one_shared_entity_with_null_owner(self) -> None:
-        c = _client()
-        c.post(f"{_BASE}/command", json={"text": "start session"})
-        c.post(f"{_BASE}/command", json={"text": "pause"})
+    def test_each_account_owns_its_own_history_row(self) -> None:
+        """One row per account, owned by it, so export and erasure reach the text."""
+        _client().post(f"{_BASE}/command", json={"text": "start session"})
+        _client("other-voice").post(f"{_BASE}/command", json={"text": "pause"})
         with _TestSession() as db:
             rows = (
                 db.query(GenericStore)
@@ -105,16 +108,18 @@ class TestRestartSurvival:
                 )
                 .all()
             )
-        # Exactly one row (the whole log is one entity), and it is unowned.
-        assert len(rows) == 1
-        assert rows[0].user_id is None
+        assert {(row.entity_id, row.user_id) for row in rows} == {
+            (OWNER, OWNER),
+            ("other-voice", "other-voice"),
+        }
 
-    def test_history_is_shared_across_callers(self) -> None:
-        """No per-user scoping: a second caller sees the same shared log."""
-        _client().post(f"{_BASE}/command", json={"text": "start session"})
-        other = TestClient(_app)
-        other.headers["Authorization"] = f"Bearer {create_token('other-voice', _AUTH_SECRET)}"
-        assert len(other.get(f"{_BASE}/history").json()["history"]) == 1
+    def test_another_account_neither_reads_nor_clears_the_history(self) -> None:
+        """A second caller sees nothing of the first and cannot delete it."""
+        _client().post(f"{_BASE}/command", json={"text": "start a sleep session"})
+        other = _client("other-voice")
+        assert other.get(f"{_BASE}/history").json()["history"] == []
+        assert other.delete(f"{_BASE}/history").json() == {"cleared": 0}
+        assert len(_client().get(f"{_BASE}/history").json()["history"]) == 1
 
     def test_limit_returns_the_most_recent(self) -> None:
         c = _client()

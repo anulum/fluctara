@@ -14,13 +14,14 @@ import os
 import sqlite3
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
 from fluctara.contracts.delivery import DeliveryEvent
-from fluctara.evidence.delivery import DeliveryReceiptStore, IdempotencyConflict
+from fluctara.evidence.delivery import DeliveryReceiptStore, IdempotencyConflict, _event_mac
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_PATH = ROOT / "tests/fixtures/delivery_receipt_v1_examples.json"
@@ -225,3 +226,98 @@ def test_mutation_and_truncation_are_detected(tmp_path: Path, tamper: str) -> No
     integrity = store.verify_integrity("owner", receipt_id)
     assert integrity is not None
     assert integrity.valid is False
+
+
+class _Clock:
+    """Time source advanced by the test."""
+
+    def __init__(self) -> None:
+        """Start at a fixed instant."""
+        self.now = datetime(2026, 9, 15, 10, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        """Return the current setting."""
+        return self.now
+
+
+def test_events_carry_server_receive_time_and_creation_uses_the_clock(tmp_path: Path) -> None:
+    """Receipt creation and every append are stamped with the server clock, not the event."""
+    clock = _Clock()
+    store = DeliveryReceiptStore(tmp_path / "delivery.db", clock=clock)
+    receipt = _create(store)
+    assert receipt["created_at"] == "2026-09-15T10:00:00+00:00"
+    clock.now += timedelta(minutes=3)
+    store.append_event("owner", receipt["receipt_id"], _event(2))
+    clock.now += timedelta(minutes=7)
+    replayed = store.append_event("owner", receipt["receipt_id"], _event(2))
+    assert replayed is not None
+    assert [event["received_at"] for event in replayed["events"]] == ["2026-09-15T10:03:00+00:00"]
+    integrity = store.verify_integrity("owner", receipt["receipt_id"])
+    assert integrity is not None
+    assert integrity.valid is True
+
+
+@pytest.mark.parametrize("forged", ["2026-09-15T09:00:00+00:00", None])
+def test_changed_or_removed_receive_time_fails_verification(
+    tmp_path: Path, forged: str | None
+) -> None:
+    """Moving the receive time, or erasing it to pose as an older link, breaks the chain."""
+    path = tmp_path / "delivery.db"
+    store = DeliveryReceiptStore(path, clock=_Clock())
+    receipt_id = _create(store)["receipt_id"]
+    store.append_event("owner", receipt_id, _event(2))
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "UPDATE delivery_events SET received_at=? WHERE receipt_id=?",
+            (forged, receipt_id),
+        )
+    integrity = store.verify_integrity("owner", receipt_id)
+    assert integrity is not None
+    assert (integrity.valid, integrity.first_invalid_sequence) == (False, 1)
+
+
+def test_events_stored_before_receive_times_existed_still_verify(tmp_path: Path) -> None:
+    """A database from before the column gains it, and its original links keep verifying."""
+    path = tmp_path / "delivery.db"
+    store = DeliveryReceiptStore(path)
+    receipt_id = _create(store)["receipt_id"]
+    store.close()
+    with sqlite3.connect(path) as conn:
+        conn.execute("ALTER TABLE delivery_events DROP COLUMN received_at")
+        assert "received_at" not in {
+            row[1] for row in conn.execute("PRAGMA table_info(delivery_events)")
+        }
+
+    migrated = DeliveryReceiptStore(path)
+    migrated.append_event("owner", receipt_id, _event(2))
+    with sqlite3.connect(path) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT * FROM delivery_events WHERE receipt_id=? AND sequence=1", (receipt_id,)
+        ).fetchone()
+        legacy_mac = _event_mac(
+            migrated._key,
+            {
+                "receipt_id": receipt_id,
+                "sequence": 1,
+                "event_json": row["event_json"],
+                "event_digest": row["event_digest"],
+                "previous_mac": row["previous_mac"],
+                "integrity_key_id": row["integrity_key_id"],
+            },
+            None,
+        )
+        conn.execute(
+            "UPDATE delivery_events SET received_at=NULL, event_mac=? WHERE receipt_id=?",
+            (legacy_mac, receipt_id),
+        )
+        conn.execute(
+            "UPDATE delivery_receipts SET head_event_mac=?, checkpoint_mac=? WHERE receipt_id=?",
+            (legacy_mac, migrated._checkpoint_mac(receipt_id, 1, legacy_mac), receipt_id),
+        )
+    receipt = migrated.get_receipt("owner", receipt_id)
+    assert receipt is not None
+    assert receipt["events"][0]["received_at"] is None
+    integrity = migrated.verify_integrity("owner", receipt_id)
+    assert integrity is not None
+    assert integrity.valid is True

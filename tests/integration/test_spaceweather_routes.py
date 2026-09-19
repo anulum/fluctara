@@ -5,25 +5,18 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Space Weather Route Contract Tests
-"""End-to-end contract tests for the ``/api/v1/spaceweather`` route module.
+"""HTTP contract of ``/api/v1/spaceweather``, ``/api/v2/space-weather`` and the alert routes.
 
-Drives the real space-weather HTTP surface through ``TestClient`` against the
-live ``SpaceWeatherSimulator`` (no mocks). The engine's snapshot is simulated but
-cached (300 s TTL), so within a test ``/current`` and every derived route see
-the SAME snapshot — the tests read ``/current`` and assert each derived payload
-is consistent with it (real e2e, deterministic without seeding). Covers the
-native ``/api/v1`` routes (current, history, correlations + user alias,
-recommendations + user alias, POST alerts/evaluate, alerts/hrv-correlation) and
-the ``/api/v2/space-weather`` compat router (current, kp, schumann,
-recommendations), plus the auth contract (no exempt prefix -> 401 anonymous).
-Engine simulation/estimation maths lives in ``tests/unit/test_spaceweather.py``;
-this file pins the HTTP route contract.
+The provider is replaced by one reading a fake feed, so a measured and an unavailable state
+can both be driven through the real application. Values appear only with a measurement;
+correlations with account data, recommendations, Schumann readings and HRV adjustments
+answer 501.
 """
 
 from __future__ import annotations
 
-import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import pytest
 from fastapi import FastAPI
@@ -32,203 +25,226 @@ from fastapi.testclient import TestClient
 import fluctara.api.v1.spaceweather as sw_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.spaceweather.simulator import (
-    KpIndex,
-    SchumannResonance,
-    SolarWind,
-    SpaceWeatherSimulator,
-    SpaceWeatherSnapshot,
-)
+from fluctara.spaceweather.noaa_feed import LiveReadings
+from fluctara.spaceweather.observation import BASIS, NOT_MEASURED, KpIndex, SolarWind
+from fluctara.spaceweather.provider import FEED_DISABLED, SpaceWeatherProvider
+
+_OBSERVED = 1_789_000_000.0
+
+
+class _Feed:
+    """A feed returning one preset reading pair, or nothing."""
+
+    def __init__(self, readings: LiveReadings | None) -> None:
+        """Serve ``readings``."""
+        self.readings = readings
+
+    def fetch(self) -> LiveReadings | None:
+        """Return the preset readings."""
+        return self.readings
+
+
+def _readings(kp: float = 6.33, speed: float = 650.0) -> LiveReadings:
+    """Return a measured storm with fast solar wind."""
+    return LiveReadings(
+        KpIndex(kp, _OBSERVED),
+        SolarWind(speed, 4.2, 150_000.0, _OBSERVED + 5, "SOLAR1"),
+    )
 
 
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
+    """Build the application once for the module."""
     return create_app()
 
 
 @pytest.fixture(autouse=True)
-def reset_engine() -> Iterator[None]:
-    """Each test starts from a fresh (re-simulated) snapshot and empty history."""
-    sw_module._engine = None
-    sw_module._history.clear()
+def reset_provider(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Start each test with a fresh provider and the live feed disabled."""
+    monkeypatch.delenv("FLUCTARA_SPACEWEATHER_LIVE", raising=False)
+    sw_module._provider = None
     yield
+    sw_module._provider = None
 
 
-def _as(app: FastAPI, uid: str = "sw-user") -> TestClient:
-    c = TestClient(app)
-    c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
-    return c
+def _measured(readings: LiveReadings | None = None) -> None:
+    """Install a provider whose feed returns ``readings`` (a storm by default)."""
+    sw_module._provider = SpaceWeatherProvider(feed=_Feed(readings or _readings()))
 
 
-def _pin_storm_snapshot() -> None:
-    """Fix the engine's cached snapshot to a severe-storm reading.
+def _client(app: FastAPI) -> TestClient:
+    """Return an authenticated client."""
+    client = TestClient(app)
+    client.headers["Authorization"] = f"Bearer {create_token('sw-user', _AUTH_SECRET)}"
+    return client
 
-    Drives the REAL alert-evaluation code through the REAL engine with a known
-    input (the simulation is otherwise random), so every alert-append branch is
-    reachable deterministically — not a mock of the route boundary.
-    """
-    now = time.time()
-    kp = KpIndex(value=8.0, timestamp=now)
-    wind = SolarWind(speed_km_s=650.0, density_cm3=8.0, temperature_k=1e5, timestamp=now)
-    schumann = SchumannResonance(primary_hz=7.9, amplitude=0.2, quality=0.4, timestamp=now)
-    eng = SpaceWeatherSimulator()
-    eng._cache = SpaceWeatherSnapshot(
-        kp=kp,
-        solar_wind=wind,
-        schumann=schumann,
-        cosmic_ray_flux=0.3,
-        geomagnetic_activity=eng._classify_activity(kp.value),
-        recommendations=eng._build_recommendations(kp, schumann, wind),
+
+def _iso(timestamp: float) -> str:
+    """Format a UTC epoch as ISO 8601."""
+    return datetime.fromtimestamp(timestamp, tz=UTC).isoformat()
+
+
+def test_current_reports_the_measurement(app: FastAPI) -> None:
+    """``/current`` returns the measured Kp, storm level and solar wind with their source."""
+    _measured()
+    body = _client(app).get("/api/v1/spaceweather/current").json()
+    assert body == {
+        "data_source": "noaa_swpc",
+        "kp": {
+            "value": 6.33,
+            "timestamp": _OBSERVED,
+            "storm_level": "G2",
+            "product": "planetary_k_index_1m estimated_kp",
+        },
+        "solar_wind": {
+            "speed_km_s": 650.0,
+            "density_cm3": 4.2,
+            "temperature_k": 150_000.0,
+            "timestamp": _OBSERVED + 5,
+            "spacecraft": "SOLAR1",
+        },
+        "geomagnetic_activity": "storm",
+        "unavailable_reason": None,
+        "not_measured": NOT_MEASURED,
+        "basis": BASIS,
+    }
+
+
+def test_current_without_a_feed_has_no_values(app: FastAPI) -> None:
+    """With the feed disabled, ``/current`` carries no values and the reason."""
+    body = _client(app).get("/api/v1/spaceweather/current").json()
+    assert body["data_source"] == "unavailable"
+    assert body["kp"] is None and body["solar_wind"] is None
+    assert body["geomagnetic_activity"] is None
+    assert body["unavailable_reason"] == FEED_DISABLED
+
+
+def test_history_is_empty_and_says_why(app: FastAPI) -> None:
+    """No history is kept, so none is invented; the day range is still validated."""
+    client = _client(app)
+    body = client.get("/api/v1/spaceweather/history?days=3").json()
+    assert body["days"] == 3 and body["count"] == 0 and body["history"] == []
+    assert "no space-weather history" in body["note"]
+    assert client.get("/api/v1/spaceweather/history?days=0").status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "phrase"),
+    [
+        ("get", "/api/v1/spaceweather/correlations", "No correlation"),
+        ("get", "/api/v1/spaceweather/correlations/someone", "No correlation"),
+        ("get", "/api/v1/spaceweather/recommendations", "no recommendation"),
+        ("get", "/api/v1/spaceweather/recommendations/someone", "no recommendation"),
+        ("get", "/api/v1/spaceweather/alerts/hrv-correlation", "No correlation"),
+        ("get", "/api/v2/space-weather/schumann", "No Schumann"),
+        ("get", "/api/v2/space-weather/recommendations", "no recommendation"),
+    ],
+)
+def test_unsupported_claims_answer_501(app: FastAPI, method: str, path: str, phrase: str) -> None:
+    """Correlations, recommendations and Schumann readings are not provided."""
+    _measured()
+    response = getattr(_client(app), method)(path)
+    assert response.status_code == 501
+    assert phrase in response.json()["detail"]
+
+
+def test_alerts_evaluate_reports_measured_conditions(app: FastAPI) -> None:
+    """A measured G2 storm with 650 km/s wind raises both alerts, without advice."""
+    _measured()
+    body = _client(app).post("/api/v1/spaceweather/alerts/evaluate").json()
+    assert body["alerts"] == [
+        {
+            "level": "warning",
+            "type": "geomagnetic_storm",
+            "message": "NOAA geomagnetic storm level G2 (Kp 6.33)",
+        },
+        {"level": "watch", "type": "high_speed_solar_wind", "message": "Solar wind at 650 km/s"},
+    ]
+    assert body["alert_count"] == 2
+    assert (body["kp"], body["geomagnetic_activity"], body["data_source"]) == (
+        6.33,
+        "storm",
+        "noaa_swpc",
     )
-    eng._cache_time = time.monotonic()
-    sw_module._engine = eng
+    assert body["high_speed_solar_wind_km_s"] == 600.0
 
 
-class TestNativeRoutes:
-    def test_current_snapshot_shape(self, app: FastAPI) -> None:
-        snap = _as(app).get("/api/v1/spaceweather/current").json()
-        assert set(snap) == {
-            "kp",
-            "solar_wind",
-            "schumann",
-            "cosmic_ray_flux",
-            "geomagnetic_activity",
-            "recommendations",
-            "data_source",
-        }
-        # The live feed is opt-in by env; the default posture stays simulated.
-        assert snap["data_source"] == "simulated"
-        # storm_level is a KpIndex @property, not a dataclass field, so asdict omits it.
-        assert set(snap["kp"]) == {"value", "timestamp"}
-        assert "optimal_score" in snap["recommendations"]
-
-    def test_history_synthesises_when_empty(self, app: FastAPI) -> None:
-        r = _as(app).get("/api/v1/spaceweather/history", params={"days": 7})
-        assert r.status_code == 200
-        body = r.json()
-        assert body["days"] == 7
-        # No route records history, so the response always synthesises one entry.
-        assert body["count"] == 1
-        assert len(body["history"]) == 1
-
-    def test_history_returns_recorded_entries_within_range(self, app: FastAPI) -> None:
-        # A recent entry is returned; one older than the day-window is filtered out.
-        sw_module._history.extend(
-            [
-                {"kp": 3.0, "recorded_at": time.time()},
-                {"kp": 4.0, "recorded_at": time.time() - 40 * 86400},
-            ]
-        )
-        body = _as(app).get("/api/v1/spaceweather/history", params={"days": 7}).json()
-        assert body["count"] == 1
-        assert body["history"][0]["kp"] == 3.0
-        assert "recorded_at" in body["history"][0]
-
-    def test_correlations_from_token_and_alias(self, app: FastAPI) -> None:
-        cm = _as(app, "alice")
-        own = cm.get("/api/v1/spaceweather/correlations").json()
-        assert own["user_id"] == "alice"
-        assert set(own) >= {
-            "user_id",
-            "kp_hrv_correlation",
-            "schumann_hrv_correlation",
-            "cosmic_ray_correlation",
-            "geomagnetic_activity",
-            "sample_size",
-            "confidence",
-            "note",
-        }
-        aliased = cm.get("/api/v1/spaceweather/correlations/bob").json()
-        assert aliased["user_id"] == "bob"
-
-    def test_recommendations_from_middleware_and_alias(self, app: FastAPI) -> None:
-        cm = _as(app, "carol")
-        generic = cm.get("/api/v1/spaceweather/recommendations").json()
-        assert generic["user_id"] == "carol"
-        assert "optimal_score" in generic
-        aliased = cm.get("/api/v1/spaceweather/recommendations/dave").json()
-        assert aliased["user_id"] == "dave"
-
-    def test_alerts_evaluate_consistent_with_current(self, app: FastAPI) -> None:
-        cm = _as(app)
-        current = cm.get("/api/v1/spaceweather/current").json()
-        r = cm.post("/api/v1/spaceweather/alerts/evaluate")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["alert_count"] == len(body["alerts"])
-        assert body["kp"] == current["kp"]["value"]
-        assert body["geomagnetic_activity"] == current["geomagnetic_activity"]
-        for alert in body["alerts"]:
-            assert set(alert) == {"level", "type", "message", "action"}
-
-    def test_alerts_evaluate_fires_every_condition_under_a_storm(self, app: FastAPI) -> None:
-        _pin_storm_snapshot()
-        body = _as(app).post("/api/v1/spaceweather/alerts/evaluate").json()
-        types = {a["type"] for a in body["alerts"]}
-        assert types == {"geomagnetic_storm", "low_schumann", "solar_wind", "forbush_decrease"}
-        assert body["alert_count"] == 4
-        assert body["kp"] == 8.0
-
-    def test_hrv_correlation_interpretation_matches_impact(self, app: FastAPI) -> None:
-        body = _as(app).get("/api/v1/spaceweather/alerts/hrv-correlation").json()
-        assert set(body) == {
-            "hrv_impact_estimate",
-            "kp",
-            "schumann_quality",
-            "schumann_hz",
-            "interpretation",
-            "confidence",
-            "note",
-        }
-        impact = body["hrv_impact_estimate"]
-        expected = "positive" if impact > 0.05 else "negative" if impact < -0.05 else "neutral"
-        assert body["interpretation"] == expected
+def test_alerts_evaluate_quiet_and_unavailable(app: FastAPI) -> None:
+    """Quiet conditions raise no alert; without a measurement there is nothing to report."""
+    client = _client(app)
+    unavailable = client.post("/api/v1/spaceweather/alerts/evaluate").json()
+    assert unavailable["alerts"] == [] and unavailable["kp"] is None
+    assert unavailable["unavailable_reason"] == FEED_DISABLED
+    sw_module._provider = None
+    _measured(_readings(kp=1.67, speed=380.0))
+    quiet = client.post("/api/v1/spaceweather/alerts/evaluate").json()
+    assert quiet["alerts"] == [] and quiet["geomagnetic_activity"] == "quiet"
 
 
-class TestCompatRoutes:
-    def test_compat_current_payload(self, app: FastAPI) -> None:
-        body = _as(app).get("/api/v2/space-weather/current").json()
-        assert body["source"] == "simulated"
-        assert set(body) == {
-            "timestamp",
-            "source",
-            "kp_index",
-            "solar_wind",
-            "schumann_resonance",
-            "cosmic_ray_flux",
-            "geomagnetic_activity",
-            "recent_flares",
-            "consciousness_correlation",
-        }
-        assert body["recent_flares"] == []
-        assert "optimal_score" in body["consciousness_correlation"]
-
-    def test_compat_kp_and_schumann(self, app: FastAPI) -> None:
-        cm = _as(app)
-        kp = cm.get("/api/v2/space-weather/kp").json()
-        assert kp["source"] == "simulated"
-        assert kp["kp_string"] == f"Kp {kp['kp_value']:.1f}"
-        sch = cm.get("/api/v2/space-weather/schumann").json()
-        assert set(sch) == {
-            "frequency_hz",
-            "amplitude",
-            "quality",
-            "deviation_percent",
-            "timestamp",
-            "note",
-        }
-
-    def test_compat_recommendations(self, app: FastAPI) -> None:
-        body = _as(app).get("/api/v2/space-weather/recommendations").json()
-        assert "optimal_score" in body
-        assert "recommended_frequencies" in body
-        # ``recommendations`` and ``notes`` mirror the same list.
-        assert body["recommendations"] == body["notes"]
+def test_compat_current_and_kp_use_the_measurement(app: FastAPI) -> None:
+    """The standalone field names carry the same measurement, or nulls without one."""
+    client = _client(app)
+    missing = client.get("/api/v2/space-weather/kp").json()
+    assert missing["kp_value"] is None and missing["source"] == "unavailable"
+    assert client.get("/api/v2/space-weather/current").json()["kp_index"] is None
+    _measured()
+    current = client.get("/api/v2/space-weather/current").json()
+    assert current["source"] == "noaa_swpc"
+    assert current["timestamp"] == _iso(_OBSERVED)
+    assert current["kp_index"] == {
+        "value": 6.33,
+        "string": "Kp 6.33",
+        "storm_level": "G2",
+        "timestamp": _iso(_OBSERVED),
+    }
+    assert current["solar_wind"]["spacecraft"] == "SOLAR1"
+    assert current["not_measured"] == NOT_MEASURED
+    kp = client.get("/api/v2/space-weather/kp").json()
+    assert (kp["kp_value"], kp["storm_level"], kp["source"]) == (6.33, "G2", "noaa_swpc")
 
 
-class TestAuthContract:
-    def test_no_token_is_rejected(self, app: FastAPI) -> None:
-        anon = TestClient(app)
-        assert anon.get("/api/v1/spaceweather/current").status_code == 401
-        assert anon.get("/api/v1/spaceweather/recommendations").status_code == 401
-        assert anon.get("/api/v2/space-weather/current").status_code == 401
+def test_supplied_values_are_evaluated_and_bounded(app: FastAPI) -> None:
+    """The alert evaluator reports conditions for supplied values and rejects impossible ones."""
+    client = _client(app)
+    alerts = client.get("/api/v1/spaceweather/alerts/evaluate?kp=9&solar_wind=700").json()
+    assert [a["event_type"] for a in alerts] == ["geomagnetic_storm", "high_speed_solar_wind"]
+    assert alerts[0]["severity"] == "alert"
+    assert client.get("/api/v1/spaceweather/alerts/evaluate?kp=12").status_code == 422
+    assert client.get("/api/v1/spaceweather/alerts/evaluate?solar_wind=-1").status_code == 422
+
+
+def test_supplied_readings_are_correlated_with_a_p_value(app: FastAPI) -> None:
+    """Pairs are correlated; malformed pairs and too few readings are refused."""
+    client = _client(app)
+    body = client.post(
+        "/api/v1/spaceweather/alerts/hrv-correlation",
+        json={"readings": [[1, 50], [2, 44], [3, 47], [5, 35]]},
+    ).json()
+    assert body["sample_count"] == 4
+    assert -1.0 < body["correlation_coefficient"] < 0.0
+    assert 0.0 < body["p_value"] < 1.0
+    short = client.post(
+        "/api/v1/spaceweather/alerts/hrv-correlation", json={"readings": [[1, 50], [2, 44]]}
+    )
+    assert short.json() == {"error": "Insufficient data (need >= 3 readings)"}
+    bad = client.post(
+        "/api/v1/spaceweather/alerts/hrv-correlation", json={"readings": [[1, 50, 3]]}
+    )
+    assert bad.status_code == 422
+
+
+def test_cgp_proxy_returns_the_same_observation(app: FastAPI) -> None:
+    """The CGP space-weather route serves the shared observation."""
+    _measured()
+    client = _client(app)
+    assert (
+        client.get("/api/v1/cgp/realtime/space-weather").json()
+        == client.get("/api/v1/spaceweather/current").json()
+    )
+
+
+def test_no_token_is_rejected(app: FastAPI) -> None:
+    """Anonymous requests to the space-weather routes answer 401."""
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/v1/spaceweather/current").status_code == 401
+    assert anonymous.get("/api/v2/space-weather/current").status_code == 401

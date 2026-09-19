@@ -39,7 +39,9 @@ html_theme_options = {
     "fixed_sidebar": True,
     "show_powered_by": False,
 }
-html_static_path = ["_static"]
+# No custom static assets: an empty _static directory is not tracked by Git, and listing it
+# makes a clean checkout fail the warnings-as-errors build.
+html_static_path: list[str] = []
 html_title = "Fluctara Documentation"
 
 autodoc_member_order = "bysource"

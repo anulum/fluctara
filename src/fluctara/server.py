@@ -15,24 +15,26 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 
-from fastapi import FastAPI
+import anyio
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import is_production, load_config
 from fluctara.middleware.auth import AuthMiddleware
+from fluctara.middleware.capability_policy import CapabilityPolicyMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
-from fluctara.middleware.validation_errors import validation_error_response
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.route_warmup import materialise_included_routers
 
@@ -68,6 +70,7 @@ _AUTH_RATE_LIMIT_PATHS = (
     "/api/v1/auth/register",
     "/api/v1/auth/password-reset",
     "/api/v1/auth/email/resend-verification",
+    "/api/v1/auth/email/change",
     "/api/v1/auth/passkeys/authentication",
     "/api/v1/auth/passkeys/registration",
 )
@@ -132,14 +135,25 @@ def _compose_lifespan(redis_url: str | None) -> Any:
 
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[None]:
-        materialise_included_routers(app_.routes)
-        if redis_url:
-            from fluctara.ws.backplane import make_lifespan
+        from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
 
-            async with make_lifespan(redis_url)(app_):
+        materialise_included_routers(app_.routes)
+        # Queued renders admitted before a restart continue once workers start.
+        resume_render_queue(app_)
+        try:
+            if redis_url:
+                from fluctara.ws.backplane import make_lifespan
+
+                async with make_lifespan(redis_url)(app_):
+                    yield
+            else:
                 yield
-        else:
-            yield
+        finally:
+            await anyio.to_thread.run_sync(stop_render_queue, app_)
+            listening_store = getattr(app_.state, "listening_store", None)
+            if listening_store is not None:
+                listening_store.close()
+                del app_.state.listening_store
 
     return _lifespan
 
@@ -220,10 +234,35 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         redoc_url="/redoc" if expose_schema else None,
         lifespan=lifespan,
     )
+
     # The default 422 handler echoes the offending input; a non-finite float
     # (JSON NaN/Infinity rejected by a bounded or allow_inf_nan=False field)
     # made that echo unserialisable and turned every such 422 into a 500.
-    app.add_exception_handler(RequestValidationError, validation_error_response)
+    async def purchase_validation_error(request: Request, exc: Exception) -> Response:
+        from fluctara.api.v1.purchase_pages import purchase_validation_error as render_error
+
+        return await render_error(request, exc)
+
+    async def purchase_http_error(request: Request, exc: Exception) -> Response:
+        # Preserve the lazy server import: purchase custody loads only on demand.
+        from fluctara.api.v1.purchase_pages import purchase_http_error as render_error
+
+        return await render_error(request, cast(StarletteHTTPException, exc))
+
+    app.add_exception_handler(RequestValidationError, purchase_validation_error)
+    app.add_exception_handler(StarletteHTTPException, purchase_http_error)
+
+    from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
+
+    async def provider_integration_unavailable(request: Request, exc: Exception) -> Response:
+        """Answer a refused provider operation with 501 and what it would need."""
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            status_code=501, content=cast(ProviderIntegrationUnavailable, exc).payload()
+        )
+
+    app.add_exception_handler(ProviderIntegrationUnavailable, provider_integration_unavailable)
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
     # Falls back to the Bearer secret when a dedicated one is not configured.
@@ -242,7 +281,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     purchase_delivery_global_rate_limit_default = 10000 if dev_mode else 600
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
-    app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
+    app.add_middleware(CapabilityPolicyMiddleware)
+    app.add_middleware(FrontendCompatMiddleware)  # Rewrite before capability lookup.
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
     app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
     # QuotaManager must sit INSIDE AuthMiddleware so it runs *after* auth in the
@@ -324,6 +364,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         allow_headers=[
             "Authorization",
             "Content-Type",
+            "Idempotency-Key",
+            "X-Fluctara-Account-ID",
             "Range",
             "X-CSRF-Token",
             "X-Fluctara-Delivery-Token",
@@ -334,10 +376,17 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "Content-Disposition",
             "Content-Range",
             "ETag",
+            "Retry-After",
+            "X-Fluctara-Operation-ID",
+            "X-Fluctara-Operation-State",
+            "X-Fluctara-Failure-Recorded",
         ],
     )
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
+    from fluctara.middleware.ws_epoch import WebSocketEpochGuard
+
+    app.add_middleware(WebSocketEpochGuard)
 
     # Prometheus metrics: only imported and wired when enabled and the SDK is
     # present, so the default request path — and every test — is unchanged and
@@ -361,18 +410,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, str]:
-        checks: dict[str, str] = {"api": "ok", "version": __version__}
-        try:
-            from fluctara.db.engine import get_engine
+        from fluctara.ops.service_health import service_health
 
-            engine = get_engine()
-            with engine.connect() as conn:
-                conn.execute(__import__("sqlalchemy").text("SELECT 1"))
-            checks["database"] = "ok"
-        except Exception:
-            checks["database"] = "unavailable"
-        checks["status"] = "ok" if checks.get("database") == "ok" else "degraded"
-        return checks
+        return service_health()
 
     if metrics is not None:
 

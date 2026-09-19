@@ -24,7 +24,7 @@ from tools.check_polar_product_map import ENVIRONMENT_KEY, check, skeleton, sku_
 
 
 def complete_map() -> str:
-    return json.dumps({sku: "prod_test" for sku in sku_ids()})
+    return json.dumps({sku: f"prod_{index}" for index, sku in enumerate(sku_ids())})
 
 
 def test_the_skeleton_names_every_sellable_unit_and_nothing_else() -> None:
@@ -158,3 +158,18 @@ def test_the_catalogue_must_exist_before_a_map_can_be_checked(
     monkeypatch.setattr(tool, "SKUS_PATH", tmp_path / "absent.json")
     with pytest.raises(SystemExit, match="run export_offer_skus"):
         tool.sku_ids()
+
+
+@pytest.mark.parametrize("kind", ["shared_product", "duplicate_sku", "whitespace"])
+def test_ambiguous_map_is_rejected(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    mapping = json.loads(complete_map())
+    first, second = sku_ids()[:2]
+    if kind == "shared_product":
+        mapping[second] = mapping[first]
+    elif kind == "whitespace":
+        mapping[first] = " " + mapping[first]
+    raw = json.dumps(mapping)
+    if kind == "duplicate_sku":
+        raw = raw[:-1] + f', "{first}": "another-product"' + "}"
+    monkeypatch.setenv(ENVIRONMENT_KEY, raw)
+    assert check() == 1

@@ -41,5 +41,9 @@ def operator_ids() -> frozenset[str]:
 
 
 def is_operator(user_id: str) -> bool:
-    """Return whether ``user_id`` holds the operator role."""
-    return user_id in operator_ids()
+    """Return the configured role only while identity approval is not suspended."""
+    if user_id not in operator_ids():
+        return False
+    from fluctara.platform.user_store_provider import get_user_store
+
+    return not get_user_store().has_operator_suspension(user_id)

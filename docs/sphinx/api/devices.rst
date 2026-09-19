@@ -1,11 +1,12 @@
 Devices & Hardware Integration
 ===============================
 
-This page documents both the core device-management API
-(``/api/v1/devices``) and the Hardware Integration v2 API
-(``/api/v1/hardwarev2``), which adds OAuth-based wearable provider
-connections, platform-specific features, and standalone recording
-sessions.
+This page documents the core device-management API (``/api/v1/devices``),
+the Hardware Integration v2 API (``/api/v1/hardwarev2`` and its
+``/api/v3/hardware-v2`` compatibility surface) and the wearable compatibility
+routes under ``/api/v2``. The last two keep their request shapes but have no
+provider integration behind them; they say so and answer 501 where a provider
+would be needed.
 
 ``/api/v1/devices`` — Device Management
 -----------------------------------------
@@ -22,6 +23,34 @@ The catalogue selects adapter implementations only and is returned with
 and WebSocket connections require an owner-scoped descriptor recorded through
 the :doc:`capabilities` API. Synthetic devices remain explicitly
 ``simulated_unqualified``.
+
+Integration status
+^^^^^^^^^^^^^^^^^^
+
+Every catalogue entry lists ``paths``: each way its data could reach FLUCTARA
+(``synthetic``, ``brainflow_local``, ``web_bluetooth``, ``web_serial``,
+``emotiv_cortex_local``, ``cloud_oauth``, ``vendor_sdk``, ``companion_app`` or
+``none``) with a ``status`` and a plain ``requirement``. The entry's
+``integration`` is its strongest path status:
+
+- ``simulated_unqualified`` — a generated source for testing, never a physical
+  signal.
+- ``adapter_implemented_unqualified`` — code exists that can reach the device;
+  no physical test has qualified it.
+- ``operator_access_required`` — a client exists, but the operator must
+  register an application, account or agreement.
+- ``not_integrated`` — nothing can reach the device yet; the requirement says
+  what is missing.
+
+No device is ``hardware_qualified``; that needs a record in the
+:doc:`qualification` registry. ``server_connectable`` is true only for a
+``brainflow_local`` adapter that this server process can run, which means a
+local installation with the device attached: OpenBCI Cyton (USB dongle, serial
+port), Muse 2 and Muse S (BrainFlow's native Bluetooth boards) and Neurosity
+Crown (on the same network). Every other physical type is refused with 409 and
+its requirements before any descriptor or consent check, and no physical type
+ever falls back to BrainFlow's synthetic board. A successful physical
+connection reports ``qualification: adapter_implemented_unqualified``.
 
 Replay, BrainFlow and LSL adapters emit canonical ``fluctara.frame.v1`` signal
 frames. The orchestrator's compatibility projection retains that record under
@@ -66,16 +95,22 @@ REST Endpoints
    * - GET
      - ``/catalog``
      - ---
-     - List every supported device type (EEG headsets, HR monitors,
-       synthetic sources). Returns
-       ``{"devices": [{"type": "...", "name": "...", ...}, ...]}``.
+     - List every catalogue device type with ``category``, ``board_id``,
+       ``eeg_channels``, ``sample_rate``, ``display_name``,
+       ``integration``, ``server_connectable`` and ``paths``. Returns
+       ``{"authority": "catalogue_only",
+       "negotiation_required_for_physical": true, "devices": [...]}``.
    * - POST
      - ``/connect``
      - ``ConnectRequest``
-     - Connect a device. Provide ``device_type`` (required), plus optional
-       ``serial_port``, ``mac_address``, ``eeg_frequency_hz`` (synthetic
-       EEG), or ``hr_bpm`` (synthetic HR). Returns connection metadata
-       including assigned ``device_id``.
+     - Connect a synthetic source (``eeg_frequency_hz`` or ``hr_bpm``) or a
+       server-connectable physical device. A physical device needs
+       ``discovery_device_id`` of a present or degraded descriptor with the
+       same ``catalogue_type``, a ``PUR-DEVICE`` grant, and
+       ``allow_unqualified_device`` for an unrecognised device; optional
+       ``serial_port`` and ``mac_address`` reach the adapter. 409 for a
+       device without an adapter or without a usable descriptor, 404 for an
+       unknown descriptor, 400 when the adapter cannot open the device.
    * - POST
      - ``/disconnect``
      - ``DisconnectRequest``
@@ -119,11 +154,19 @@ Request Models
 
 **Module:** ``src/fluctara/api/v1/hardwarev2.py``
 **Prefix:** ``/api/v1/hardwarev2``
+**Service:** ``src/fluctara/hardwarev2/wearables.py``
 
-Extends device management with OAuth-based wearable provider
-connections (Oura, WHOOP, Garmin, Polar, Apple Health), platform-specific
-features (Apple Watch complications), and standalone recording sessions
-for devices that operate without the full orchestrator.
+The same routes are served under ``/api/v3/hardware-v2`` by
+``src/fluctara/api/v1/hardwarev2compat.py``, with ``POST /connect`` (provider
+in the body), ``DELETE /disconnect/{provider}`` and a root ``GET /status``.
+Both surfaces use one store and take the account from the token; a
+``user_id`` in a body or query is ignored.
+
+No Oura, WHOOP, Garmin, Polar AccessLink or HealthKit client exists, and no
+watchOS app or standalone recorder. Earlier versions accepted any string as an
+access token, reported the provider as connected, returned readiness and
+recovery values derived from a hash of the user id and the date, and listed a
+fixed ``accuracy`` for each provider; none of that came from a device.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -139,64 +182,69 @@ REST Endpoints
    * - GET
      - ``/providers``
      - ---
-     - List available hardware providers (Oura, WHOOP, Garmin, Polar,
-       Apple Health, etc.) with their OAuth status and capabilities.
+     - The five providers with ``name``, ``features`` (what the vendor
+       offers), ``auth_method``, and the device catalogue's ``integration``
+       and ``requirement``.
    * - POST
      - ``/providers/{provider}/connect``
      - ``ConnectRequest``
-     - Connect to a wearable provider using OAuth credentials. Requires
-       ``access_token``; ``refresh_token`` and ``user_id`` are optional.
-       Returns connection details including sync status.
+     - 501. The token is not verified, stored or echoed. An unknown provider
+       is 404.
    * - POST
      - ``/providers/{provider}/disconnect``
-     - Query params
-     - Disconnect a provider for the given ``user_id`` (default
-       ``"default"``). Returns ``{"disconnected": true}``. 404 if no
-       active connection exists.
+     - ---
+     - Marks a connection stored by an earlier version as ``disconnected``;
+       404 if none is stored.
    * - GET
      - ``/status/{provider}``
-     - Query params
-     - Check connection status for a specific provider and ``user_id``.
-       Returns sync timestamps, data freshness, and error state.
+     - ---
+     - ``not_connected``, or a stored connection with ``status: unverified``
+       (stored as connected, never checked) or ``disconnected``; always with
+       ``integration`` and ``requirement``. An unknown provider is 404.
    * - GET
      - ``/oura/readiness``
-     - Query params
-     - Fetch the latest Oura readiness score for the given ``user_id``.
-       Requires an active Oura connection. 403 if not connected.
+     - ---
+     - 501; no Oura data is read.
    * - GET
      - ``/whoop/recovery``
-     - Query params
-     - Fetch the latest WHOOP recovery score for the given ``user_id``.
-       Requires an active WHOOP connection. 403 if not connected.
+     - ---
+     - 501; no WHOOP data is read.
    * - POST
      - ``/apple-watch/complication``
      - ``ComplicationRequest``
-     - Configure an Apple Watch complication. Specify ``complication_type``
-       (e.g. ``"hrv_gauge"``) and ``data_source`` (e.g. ``"oura"``).
-       Requires an active Apple Health connection.
+     - 400 for a ``complication_type`` other than ``hrv_gauge``,
+       ``readiness_ring``, ``strain_bar``, ``recovery_score`` or
+       ``sleep_quality``; otherwise 501, because complications need a
+       FLUCTARA watchOS app.
    * - POST
      - ``/standalone-session``
      - ``StandaloneSessionRequest``
-     - Start a standalone biometric recording session outside the
-       orchestrator. Provide ``device_type`` (e.g. ``"polar_h10"``) and
-       optional ``config`` dict. Returns session metadata with session ID.
+     - 501; nothing would record the session. Record devices through
+       ``/api/v1/devices``.
    * - GET
      - ``/standalone-session/{session_id}``
      - ---
-     - Retrieve the status and data of a standalone session. 404 if the
-       session does not exist.
+     - A session stored by an earlier version, reported with
+       ``status: not_recording`` and ``recording: false``; another account's
+       or a missing session is 404.
+
+A 501 body has the form shown in the ``/api/v2`` section below, with
+``provider`` set to the provider, ``apple_watch`` or ``standalone_recorder``.
+The operator dashboard's Wearables v2 panel shows the same status and
+requirement per provider and offers only the disconnect of a stored
+connection.
 
 Request Models
 ^^^^^^^^^^^^^^
 
-**ConnectRequest (hardwarev2):**
+**ConnectRequest (hardwarev2):** on ``/api/v3/hardware-v2/connect`` the body
+also carries ``provider``.
 
 .. code-block:: json
 
    {
-     "user_id": "user_42",
-     "access_token": "oauth_access_token_here",
-     "refresh_token": "oauth_refresh_token_here"
+     "access_token": "provider_access_token",
+     "refresh_token": "provider_refresh_token"
    }
 
 **ComplicationRequest:**
@@ -204,7 +252,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "complication_type": "hrv_gauge",
      "data_source": "oura"
    }
@@ -214,10 +261,225 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "device_type": "polar_h10",
      "config": {"sample_rate_hz": 130}
    }
+
+``/api/v2`` — Wearable compatibility routes
+---------------------------------------------
+
+**Module:** ``src/fluctara/api/v1/wearablescompat.py``
+**Service:** ``src/fluctara/devices/wearables_compat.py``
+
+These routes keep the request shapes of the standalone wearable bridge. Every
+route needs an authenticated account except ``GET /api/v2/terra/providers``
+and the signed ``POST /api/v2/terra/webhook``. No vendor account is reached
+from them: the server holds no provider OAuth client, token exchange or
+partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Prefix
+     - What works
+     - What is refused
+   * - ``/api/v2/apple-watch``
+     - Watches and HealthKit samples reported by a companion app; sessions and
+       summaries computed from those samples. ``POST /connect-simulated`` adds
+       a watch marked ``simulated: true``.
+     - ---
+   * - ``/api/v2/wearables`` (Garmin, WHOOP)
+     - ``POST /connect-simulated``; stress, recovery, sleep, activity, strain
+       and readiness then return generated values, each entry and summary
+       marked ``simulated: true``.
+     - ``GET /auth-url`` and ``POST /auth/callback`` answer 501; no token is
+       created. An unknown provider is 400.
+   * - ``/api/v2/huawei``
+     - ``POST /connect-simulated``; the data routes then return generated
+       values marked ``simulated: true``.
+     - ``GET /auth-url`` and ``POST /auth/callback`` answer 501.
+   * - ``/api/v2/terra``
+     - ``POST /connect/simulated`` creates a simulated Terra user owned by the
+       caller; its data routes return generated values marked
+       ``simulated: true``. Signed webhooks are verified and retained;
+       an ``auth`` event adds or replaces the Terra user, ``deauth`` and
+       ``access_revoked`` remove it, and other events only record their time. ``GET /status`` reports ``simulated_only``.
+     - ``POST /connect/widget`` answers 501 and returns no widget URL. Data
+       routes for a user added by a real webhook answer 501, because nothing
+       can read that user's data.
+   * - ``/api/v2/emotibit``
+     - A simulated EmotiBit only (``POST /connect/simulated``); snapshots and
+       signal views are generated, and ``GET /discover`` lists it with
+       ``ip_address: null``.
+     - ---
+   * - ``/api/v2/dexcom``
+     - ``GET /status`` reports ``connected: false`` with the requirement;
+       ``POST /disconnect`` succeeds and changes nothing.
+     - ``POST /connect``, ``GET /current``, ``GET /readings`` and both polling
+       routes answer 501. The connect route reads no body, so a Dexcom user
+       name or password is never accepted, logged or stored.
+
+A refusal has status 501 and this body; it names no credential or user value:
+
+.. code-block:: json
+
+   {
+     "detail": "Provider sign-in is not integrated for garmin. Needs Garmin Health API partner approval for the operator.",
+     "provider": "garmin",
+     "integration": "not_integrated",
+     "requirement": "Needs Garmin Health API partner approval for the operator."
+   }
+
+Without a connection, Garmin stress and WHOOP strain, the Huawei data routes
+and the EmotiBit views answer 400, while recovery, sleep and activity return
+an empty list. Sessions, Terra users and EmotiBit devices of another account
+answer exactly like missing ones.
+
+``/api/v2/eeg`` — Simulated EEG sessions
+-----------------------------------------
+
+**Modules:** ``src/fluctara/api/v1/eeg.py``, ``src/fluctara/api/v1/eeg_compat.py``
+
+``GET /devices`` lists ``simulated`` first and then every catalogued EEG device
+with its ``integration`` and ``connects_here``. Only ``simulated`` (the
+catalogue's ``synthetic_eeg``) connects on this route; a physical EEG type
+answers 501 with this route's limit and the catalogue requirement, and an
+unknown type answers 400. Physical EEG connects through ``/api/v1/devices``
+and streams over ``/ws/devices``.
+
+A session generates a signal at its ``target_frequency`` (default 10 Hz) with
+a 10 Hz component and a harmonic, and analyses it with a Hann-windowed
+256-sample spectrum at 256 Hz. Band powers, peak frequency, dominant band and
+``entrainment_ratio`` therefore describe the generator, not a person; every
+snapshot, summary and stop answer carries ``simulated: true`` and that
+``basis``. Without the Rust engine the same spectrum is computed in Python and
+matches the engine to within 1e-9 relative. Earlier versions connected any
+catalogued EEG type, labelled the generated signal with that device's name,
+and without the engine reported band powers from a curve centred on the target
+and the target itself as the peak.
+
+Band powers use the five contiguous bands ``GET /bands`` lists — delta
+[0.5, 4), theta [4, 8), alpha [8, 13), beta [13, 30), gamma [30, 100] Hz, a bin
+on a shared edge in the upper band — and add ``smr``, the 12–15 Hz sub-band,
+which overlaps alpha and beta and is not part of the total or the dominant
+band. Until 2026-09-15 the engine's beta started at 15 Hz, so power between 13
+and 15 Hz counted in no band.
+
+Glucose (CGM) routes
+--------------------
+
+**Modules:** ``src/fluctara/api/v1/cgmreports.py``,
+``src/fluctara/api/v1/cgmcompat.py``, ``src/fluctara/api/v1/cgmreportcompat.py``,
+``src/fluctara/devices/metabolic/cgm_reports.py``
+
+No glucose sensor is integrated (Dexcom and FreeStyle Libre need operator
+applications; see the catalogue). Every value on these routes is either supplied
+by the caller or explicitly simulated.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Prefix
+     - Behaviour
+   * - ``/api/v1/cgm``
+     - ``GET /adaptation`` applies the protocol rule (pause below 70 mg/dL,
+       shift to alpha above 180 mg/dL, otherwise continue) to
+       ``glucose_mg_dl`` and optional ``trend`` from the caller, answering
+       ``source: caller_supplied``, the reading's ``glucose_range``
+       (``below_range``, ``in_range``, ``above_range``), the rule's
+       ``protocol_action`` and ``recommendation``, and ``basis`` (the 70 and
+       180 mg/dL bounds come from the International Consensus on Time in
+       Range; the actions are this application's rule, not medical guidance);
+       without ``glucose_mg_dl`` it answers 501.
+       ``POST /demo-readings`` returns a fixed demonstration day of 96 readings
+       marked ``simulated: true``. ``POST /summary``, ``/hourly`` and
+       ``/export/csv`` work on the readings in the request; each reading needs
+       a finite ``value_mg_dl`` (422 otherwise). The hourly profile reports
+       ``null`` for an hour without readings and skips a timestamp without an
+       hour 00–23. The CSV export quotes text and prefixes cells that start
+       with ``=``, ``+``, ``-``, ``@``, tab or carriage return with an
+       apostrophe.
+   * - ``/api/v2/cgm``
+     - Nothing exists until ``POST /connect/simulated``, which adds 24 hours of
+       5-minute readings marked ``simulated: true``; ``POST /disconnect``
+       discards them. Views of the stream say ``simulated: true``:
+       ``statistics`` reports the glucose management indicator
+       (``gmi_percent`` = 3.31 + 0.02392 × mean mg/dL); ``agp`` groups the
+       readings by their hour in the IANA time zone ``tz`` (default ``UTC``;
+       an unknown zone is 422), computes each hour's median and quartiles, and
+       reports ``time_zone`` and the stream's actual span in
+       ``agp_window_days``; ``chart`` filters by ``hours``; ``daily-report``
+       covers the last 288 readings, names their first and last UTC instants in
+       ``window_start`` and ``window_end``, and reports
+       ``time_in_range_pct: null`` without readings.
+       ``GET /patterns`` answers 501.
+   * - ``/api/v2/cgm-report``
+     - ``GET /generate`` answers 501, because the account has no readings.
+       ``POST /generate-from-data`` builds the HTML or JSON report from the
+       readings sent, escaping every value in HTML; ``GET /status`` reports
+       ``account_readings_available: false``.
+
+Earlier versions generated a glucose trace on the first read of ``/api/v2/cgm``
+even without a connection and served it as the account's data, drew the AGP
+curves from fixed sines, reported an estimated A1c from an unsourced formula,
+returned fixed "detected" patterns with made-up confidences, drew a random
+glucose value on every ``/adaptation`` request and reported hypoglycaemia or
+hyperglycaemia from it, and built ``/api/v2/cgm-report/generate`` from a
+synthetic trace labelled ``dexcom_g7``.
+
+Standalone device compatibility routes
+--------------------------------------
+
+**Modules:** ``src/fluctara/api/v1/focuscalmcompat.py``,
+``src/fluctara/api/v1/apollocompat.py``, ``src/fluctara/api/v1/devicescompat.py``
+
+These routes keep the paths and request shapes of the standalone client. None
+of them reaches hardware and none stores anything; real connections use
+``/api/v1/devices`` and ``/ws/devices``. Earlier versions returned fixed scan
+results with made-up Bluetooth addresses and serial ports, created
+"connected" devices for any id or name, and served focus, calm, EEG, PPG,
+heart-rate and HRV values computed from sines of the clock, a random
+calibration noise floor and fixed library versions.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Prefix
+     - What works
+     - What is refused or empty
+   * - ``/api/v1/focuscalm``
+     - ``POST /scan`` answers ``available: false``, no devices, and the
+       catalogue requirement (no published protocol, no BrainFlow board).
+     - ``connect``, ``calibrate`` and ``session/start`` answer 501
+       (``provider: focuscalm``). ``session/stop``, ``metrics`` and
+       ``device/{id}`` answer 404; ``disconnect`` removes nothing.
+   * - ``/api/v1/apollo``
+     - ``POST /scan`` answers no devices with the catalogue requirement.
+       ``GET /vibes`` lists the fixed vibe entries; ``GET /recommend`` looks
+       up a fixed table by state and time of day and says in ``basis`` that
+       ``hrv`` and ``stress`` are not used.
+     - ``connect`` and ``vibe/start`` (after the vibe name is validated)
+       answer 501 (``provider: apollo_neuro``). ``vibe/stop``, ``intensity``
+       and ``session/{id}`` answer 404; ``disconnect`` removes nothing.
+   * - ``/api/v1/devices`` (compat)
+     - ``POST /scan`` answers no devices with the requirement; the list,
+       ``dashboard``, ``health`` and ``data/aggregated`` report no devices
+       and no values.
+     - ``POST /{device_id}/connect`` answers 501
+       (``provider: hardware_bridge``); every other per-device route answers
+       404.
+   * - ``/api/v3/devices``
+     - ``GET /available`` names the EEG devices ``/api/v1/devices`` can
+       connect in this server process; ``GET /eeg/supported`` lists the
+       catalogue's EEG devices with ``integration`` and
+       ``server_connectable``, giving channels and sample rate only where an
+       adapter reads them; ``GET /libraries/status`` reports whether
+       BrainFlow and bleak are installed and their versions; ``GET /status``
+       reports ``available: false``.
+     - ``eeg/connect``, ``ble/connect``, ``data/current``, ``data/eeg``,
+       ``data/hrv``, ``data/heart-rate``, ``calibrate`` and ``serial-ports``
+       answer 501. Disconnects and stream control report zero devices; a
+       named device is 404.
 
 WebSocket ``/ws/devices``
 --------------------------
@@ -246,11 +508,13 @@ Actions
      - Parameters
      - Server Response
    * - ``connect``
-     - ``device_type`` (required), ``serial_port``, ``mac_address``,
-       ``eeg_frequency_hz``, ``hr_bpm`` (all optional)
-     - ``{"type": "connected", "device_id": "...", ...}``. After
-       connection, the server begins pushing ``{"type": "eeg_data", ...}``
-       frames continuously.
+     - ``device_type`` (required); synthetic: ``eeg_frequency_hz`` or
+       ``hr_bpm``; physical: ``discovery_device_id``,
+       ``allow_unqualified_device``, ``serial_port``, ``mac_address``
+     - ``{"type": "connected", "device_id": "...", "qualification": "...",
+       ...}``, or ``{"type": "error", "msg": "..."}`` for the same refusals
+       as REST. After connection, the server pushes
+       ``{"type": "eeg_data", ...}`` frames.
    * - ``disconnect``
      - ``device_id``
      - ``{"type": "disconnected", "device_id": "..."}``. Stops data
@@ -292,13 +556,27 @@ Source Files
      - ``src/fluctara/api/v1/devices.py``
    * - Hardware v2 REST routes
      - ``src/fluctara/api/v1/hardwarev2.py``
+   * - Wearable compatibility routes
+     - ``src/fluctara/api/v1/wearablescompat.py``
+   * - Wearable compatibility service
+     - ``src/fluctara/devices/wearables_compat.py``
+   * - Provider refusal (HTTP 501)
+     - ``src/fluctara/devices/provider_integration.py``
+   * - Standalone device compatibility routes
+     - ``src/fluctara/api/v1/focuscalmcompat.py``, ``apollocompat.py``, ``devicescompat.py``
+   * - Simulated EEG sessions
+     - ``src/fluctara/api/v1/eeg.py``, ``eeg_compat.py``
+   * - Glucose (CGM) routes
+     - ``src/fluctara/api/v1/cgmreports.py``, ``cgmcompat.py``, ``cgmreportcompat.py``, ``src/fluctara/devices/metabolic/cgm_reports.py``
    * - Device WebSocket
      - ``src/fluctara/ws/devices.py``
    * - Device orchestrator
      - ``src/fluctara/devices/orchestrator.py``
    * - Device catalog
      - ``src/fluctara/devices/catalog.py``
-   * - Wearable integration suite
+   * - Wearable provider surface
      - ``src/fluctara/hardwarev2/wearables.py``
+   * - Hardware v3 compatibility routes
+     - ``src/fluctara/api/v1/hardwarev2compat.py``
    * - Hardware v2 ORM engine
      - ``src/fluctara/hardwarev2/orm_devices.py``

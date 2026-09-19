@@ -1,0 +1,388 @@
+{
+ "retrieved": "2026-09-14",
+ "simbad": "SIMBAD TAP (basic, ident, flux V), https://simbad.cds.unistra.fr/simbad/sim-tap/sync",
+ "atnf": "ATNF Pulsar Catalogue v2.6.1, https://www.atnf.csiro.au/research/pulsar/psrcat/",
+ "catalogue": {
+  "galactic_center": {
+   "simbad_id": "NAME Sgr A*",
+   "ra_deg": 266.41681662499997,
+   "dec_deg": -29.00782497222222,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": null
+  },
+  "andromeda": {
+   "simbad_id": "M  31",
+   "ra_deg": 10.684708333333333,
+   "dec_deg": 41.268750000000004,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": 3.44
+  },
+  "triangulum": {
+   "simbad_id": "M  33",
+   "ra_deg": 23.46206906218,
+   "dec_deg": 30.660175111980003,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": 5.72
+  },
+  "large_magellanic_cloud": {
+   "simbad_id": "NAME LMC",
+   "ra_deg": 80.89416666666666,
+   "dec_deg": -69.75611111111111,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": 0.4
+  },
+  "small_magellanic_cloud": {
+   "simbad_id": "NAME SMC",
+   "ra_deg": 13.158333333333333,
+   "dec_deg": -72.80027777777778,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": 2.2
+  },
+  "sagittarius_dwarf": {
+   "simbad_id": "NAME SDG",
+   "ra_deg": 283.8292,
+   "dec_deg": -30.545299999999997,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": 3.6
+  },
+  "pleiades": {
+   "simbad_id": "Cl Melotte   22",
+   "ra_deg": 56.600833333333334,
+   "dec_deg": 24.11388888888889,
+   "plx_mas": 7.364,
+   "plx_err_mas": 0.005,
+   "v_mag": null
+  },
+  "hyades": {
+   "simbad_id": "Cl Melotte   25",
+   "ra_deg": 67.44708333333334,
+   "dec_deg": 16.948055555555555,
+   "plx_mas": 21.052,
+   "plx_err_mas": 0.065,
+   "v_mag": null
+  },
+  "beehive": {
+   "simbad_id": "NGC  2632",
+   "ra_deg": 130.05416666666665,
+   "dec_deg": 19.62111111111111,
+   "plx_mas": 5.371,
+   "plx_err_mas": 0.003,
+   "v_mag": null
+  },
+  "coma_berenices": {
+   "simbad_id": "Cl Melotte  111",
+   "ra_deg": 186.01416666666668,
+   "dec_deg": 25.651944444444442,
+   "plx_mas": 11.64,
+   "plx_err_mas": 0.034,
+   "v_mag": null
+  },
+  "orion_nebula": {
+   "simbad_id": "M  42",
+   "ra_deg": 83.8201,
+   "dec_deg": -5.3876,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": null
+  },
+  "alcyone": {
+   "simbad_id": "* eta Tau",
+   "ra_deg": 56.871152303749994,
+   "dec_deg": 24.105135651944444,
+   "plx_mas": 8.09,
+   "plx_err_mas": 0.42,
+   "v_mag": 2.87
+  },
+  "atlas": {
+   "simbad_id": "*  27 Tau",
+   "ra_deg": 57.29059607421416,
+   "dec_deg": 24.053417133280284,
+   "plx_mas": 8.1184,
+   "plx_err_mas": 0.4791,
+   "v_mag": 3.63
+  },
+  "electra": {
+   "simbad_id": "*  17 Tau",
+   "ra_deg": 56.218904540787506,
+   "dec_deg": 24.11333785002,
+   "plx_mas": 8.3457,
+   "plx_err_mas": 0.4386,
+   "v_mag": 3.7
+  },
+  "maia": {
+   "simbad_id": "*  20 Tau",
+   "ra_deg": 56.45670064515208,
+   "dec_deg": 24.36774376828833,
+   "plx_mas": 7.6713,
+   "plx_err_mas": 0.3104,
+   "v_mag": 3.87
+  },
+  "merope": {
+   "simbad_id": "*  23 Tau",
+   "ra_deg": 56.58160786306708,
+   "dec_deg": 23.948358938116662,
+   "plx_mas": 7.067,
+   "plx_err_mas": 0.2862,
+   "v_mag": 4.18
+  },
+  "taygeta": {
+   "simbad_id": "* q Tau",
+   "ra_deg": 56.302083304839165,
+   "dec_deg": 24.46727376214722,
+   "plx_mas": 9.5444,
+   "plx_err_mas": 0.403,
+   "v_mag": 4.3
+  },
+  "celaeno": {
+   "simbad_id": "*  16 Tau",
+   "ra_deg": 56.20089556751999,
+   "dec_deg": 24.28946759207,
+   "plx_mas": 7.3852,
+   "plx_err_mas": 0.0724,
+   "v_mag": 5.46
+  },
+  "virgo_cluster_center": {
+   "simbad_id": "NAME Virgo Cluster",
+   "ra_deg": 187.69909999999996,
+   "dec_deg": 12.385200000000001,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": null
+  },
+  "crab_pulsar": {
+   "simbad_id": "V* CM Tau",
+   "ra_deg": 83.63311445609,
+   "dec_deg": 22.01448713834,
+   "plx_mas": 0.511,
+   "plx_err_mas": 0.0788,
+   "v_mag": null
+  },
+  "vela_pulsar": {
+   "simbad_id": "NAME Vela Pulsar",
+   "ra_deg": 128.83606354166668,
+   "dec_deg": -45.17643180555555,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": 15.1
+  },
+  "aldebaran": {
+   "simbad_id": "* alf Tau",
+   "ra_deg": 68.9801627900154,
+   "dec_deg": 16.5093023507718,
+   "plx_mas": 48.94,
+   "plx_err_mas": 0.77,
+   "v_mag": 0.86
+  },
+  "regulus": {
+   "simbad_id": "* alf Leo",
+   "ra_deg": 152.09296243828146,
+   "dec_deg": 11.967208776100023,
+   "plx_mas": 41.13,
+   "plx_err_mas": 0.35,
+   "v_mag": 1.4
+  },
+  "antares": {
+   "simbad_id": "* alf Sco",
+   "ra_deg": 247.3519154198264,
+   "dec_deg": -26.432002611950832,
+   "plx_mas": 5.89,
+   "plx_err_mas": 1,
+   "v_mag": 0.91
+  },
+  "fomalhaut": {
+   "simbad_id": "* alf PsA",
+   "ra_deg": 344.4126927211701,
+   "dec_deg": -29.622237033389442,
+   "plx_mas": 129.81,
+   "plx_err_mas": 0.47,
+   "v_mag": 1.16
+  },
+  "sirius": {
+   "simbad_id": "* alf CMa",
+   "ra_deg": 101.28715533333335,
+   "dec_deg": -16.71611586111111,
+   "plx_mas": 379.21,
+   "plx_err_mas": 1.58,
+   "v_mag": -1.46
+  },
+  "canopus": {
+   "simbad_id": "* alf Car",
+   "ra_deg": 95.98795782918306,
+   "dec_deg": -52.69566138386201,
+   "plx_mas": 10.55,
+   "plx_err_mas": 0.56,
+   "v_mag": -0.74
+  },
+  "arcturus": {
+   "simbad_id": "* alf Boo",
+   "ra_deg": 213.915300294925,
+   "dec_deg": 19.1824091615312,
+   "plx_mas": 88.83,
+   "plx_err_mas": 0.54,
+   "v_mag": -0.05
+  },
+  "vega": {
+   "simbad_id": "* alf Lyr",
+   "ra_deg": 279.234734787025,
+   "dec_deg": 38.783688956244,
+   "plx_mas": 130.23,
+   "plx_err_mas": 0.36,
+   "v_mag": 0.03
+  },
+  "capella": {
+   "simbad_id": "* alf Aur",
+   "ra_deg": 79.17232794433404,
+   "dec_deg": 45.99799146983673,
+   "plx_mas": 76.2,
+   "plx_err_mas": 0.46,
+   "v_mag": 0.08
+  },
+  "rigel": {
+   "simbad_id": "* bet Ori",
+   "ra_deg": 78.63446706693006,
+   "dec_deg": -8.201638364722209,
+   "plx_mas": 3.78,
+   "plx_err_mas": 0.34,
+   "v_mag": 0.13
+  },
+  "procyon": {
+   "simbad_id": "* alf CMi",
+   "ra_deg": 114.82549790798149,
+   "dec_deg": 5.224987557059477,
+   "plx_mas": 284.56,
+   "plx_err_mas": 1.26,
+   "v_mag": 0.37
+  },
+  "betelgeuse": {
+   "simbad_id": "* alf Ori",
+   "ra_deg": 88.79293899077537,
+   "dec_deg": 7.407063995272694,
+   "plx_mas": 6.55,
+   "plx_err_mas": 0.83,
+   "v_mag": 0.42
+  },
+  "altair": {
+   "simbad_id": "* alf Aql",
+   "ra_deg": 297.69582729638694,
+   "dec_deg": 8.868321196436963,
+   "plx_mas": 194.95,
+   "plx_err_mas": 0.57,
+   "v_mag": 0.76
+  },
+  "deneb": {
+   "simbad_id": "* alf Cyg",
+   "ra_deg": 310.35797975307673,
+   "dec_deg": 45.280338806527574,
+   "plx_mas": 2.31,
+   "plx_err_mas": 0.32,
+   "v_mag": 1.25
+  },
+  "polaris": {
+   "simbad_id": "* alf UMi",
+   "ra_deg": 37.954560670189856,
+   "dec_deg": 89.26410896994187,
+   "plx_mas": 7.54,
+   "plx_err_mas": 0.11,
+   "v_mag": 2.02
+  },
+  "spica": {
+   "simbad_id": "* alf Vir",
+   "ra_deg": 201.2982473615632,
+   "dec_deg": -11.161319485111932,
+   "plx_mas": 13.06,
+   "plx_err_mas": 0.7,
+   "v_mag": 0.97
+  },
+  "algol": {
+   "simbad_id": "* bet Per",
+   "ra_deg": 47.04221855625,
+   "dec_deg": 40.95564667027778,
+   "plx_mas": 36.27,
+   "plx_err_mas": 1.4,
+   "v_mag": 2.12
+  },
+  "great_attractor": {
+   "simbad_id": "ACO  3627",
+   "ra_deg": 243.59375,
+   "dec_deg": -60.86861111111111,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": null
+  },
+  "shapley_supercluster": {
+   "simbad_id": "ACO  3558",
+   "ra_deg": 202.01349999999996,
+   "dec_deg": -31.526500000000002,
+   "plx_mas": null,
+   "plx_err_mas": null,
+   "v_mag": null
+  }
+ },
+ "compat_pulsars": {
+  "geminga": {
+   "simbad_id": "PSR J0633+1746",
+   "ra_deg": 98.4756375,
+   "dec_deg": 17.770252777777777,
+   "plx_mas": 4
+  },
+  "millisecond_psr_b1937": {
+   "simbad_id": "PSR B1937+21.4",
+   "ra_deg": 294.9106670666667,
+   "dec_deg": 21.5830932,
+   "plx_mas": null
+  }
+ },
+ "pulsar_timing": {
+  "crab_pulsar": {
+   "psrj": "J0534+2200",
+   "p0_s": 0.0333924123,
+   "f0_hz": 29.946923,
+   "p1": 4.20972e-13,
+   "age_yr": 1260.0
+  },
+  "vela_pulsar": {
+   "psrj": "J0835-4510",
+   "p0_s": 0.089328385024,
+   "f0_hz": 11.1946499395,
+   "p1": 1.25008e-13,
+   "age_yr": 11300.0
+  },
+  "first_pulsar": {
+   "psrj": "J1921+2153",
+   "p0_s": 1.3373021601895,
+   "f0_hz": 0.7477741603725,
+   "p1": 1.348207e-15,
+   "age_yr": 15700000.0
+  },
+  "millisecond_pulsar": {
+   "psrj": "J1748-2446ad",
+   "p0_s": 0.00139595482,
+   "f0_hz": 716.35556,
+   "p1": null,
+   "age_yr": null
+  },
+  "double_pulsar": {
+   "psrj": "J0737-3039A",
+   "p0_s": 0.0226993785996239,
+   "f0_hz": 44.054069392744,
+   "p1": 1.75993e-18,
+   "age_yr": 204000000.0
+  },
+  "geminga": {
+   "psrj": "J0633+1746",
+   "p0_s": 0.237099441692,
+   "dist_kpc": 0.19
+  },
+  "millisecond_psr_b1937": {
+   "psrj": "J1939+2134",
+   "p0_s": 0.001557806567041489,
+   "dist_kpc": 3.5
+  }
+ }
+}

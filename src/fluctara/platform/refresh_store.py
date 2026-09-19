@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     family_id TEXT NOT NULL,
     expires_at REAL NOT NULL,
     revoked INTEGER NOT NULL DEFAULT 0,
+    security_epoch INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 )
 """
@@ -46,20 +48,37 @@ def _now() -> float:
 class RefreshTokenStore:
     """SQLite-backed refresh-token registry (shares the auth database file)."""
 
-    def __init__(self, db_path: str | Path = ":memory:"):
+    def __init__(
+        self, db_path: str | Path = ":memory:", epoch_resolver: Callable[[str], int] | None = None
+    ):
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
+        self._epoch_resolver = epoch_resolver or (lambda _user_id: 0)
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
             self._shared.row_factory = sqlite3.Row
             self._shared.execute(_CREATE_REFRESH)
+            self._ensure_epoch_column(self._shared)
             self._shared.commit()
         else:
             self._local = threading.local()
             ensure_sqlite_parent(self._db_path)
             conn = self._conn()
             conn.execute(_CREATE_REFRESH)
+            self._ensure_epoch_column(conn)
             conn.commit()
+
+    @staticmethod
+    def _ensure_epoch_column(conn: sqlite3.Connection) -> None:
+        """Upgrade legacy refresh rows without treating them as newly authenticated."""
+        columns = {
+            str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
+            for row in conn.execute("PRAGMA table_info(refresh_tokens)").fetchall()
+        }
+        if "security_epoch" not in columns:
+            conn.execute(
+                "ALTER TABLE refresh_tokens ADD COLUMN security_epoch INTEGER NOT NULL DEFAULT 0"
+            )
 
     def _conn(self) -> sqlite3.Connection:
         if self._in_memory:
@@ -69,23 +88,34 @@ class RefreshTokenStore:
             conn = sqlite3.connect(self._db_path)
             conn.row_factory = sqlite3.Row
             conn.execute(_CREATE_REFRESH)
+            self._ensure_epoch_column(conn)
             conn.commit()
             self._local.conn = conn
         return conn
 
-    def issue(self, user_id: str, raw: str, family_id: str | None = None) -> str:
+    def issue(
+        self,
+        user_id: str,
+        raw: str,
+        family_id: str | None = None,
+        security_epoch: int | None = None,
+    ) -> str:
         """Persist a new refresh token (by hash); returns its family id."""
         fam = family_id or uuid.uuid4().hex
         conn = self._conn()
+        epoch = self._epoch_resolver(user_id) if security_epoch is None else security_epoch
+        if epoch < 0:
+            raise ValueError("security_epoch must not be negative")
         conn.execute(
             "INSERT OR REPLACE INTO refresh_tokens "
-            "(token_hash, user_id, family_id, expires_at, revoked, created_at) "
-            "VALUES (?, ?, ?, ?, 0, ?)",
+            "(token_hash, user_id, family_id, expires_at, revoked, security_epoch, created_at) "
+            "VALUES (?, ?, ?, ?, 0, ?, ?)",
             (
                 hash_refresh(raw),
                 user_id,
                 fam,
                 _now() + REFRESH_TTL_S,
+                epoch,
                 datetime.now(UTC).isoformat(),
             ),
         )
@@ -99,29 +129,60 @@ class RefreshTokenStore:
         unknown, expired, or already revoked — and in the *revoked* case (a replay
         of a rotated token) the entire family is revoked as a theft response.
         """
+        result = self.rotate_with_epoch(old_raw, new_raw)
+        return result[0] if result is not None else None
+
+    def rotate_with_epoch(self, old_raw: str, new_raw: str) -> tuple[str, int] | None:
+        """Rotate atomically and return the proof's original account epoch."""
         conn = self._conn()
-        row = conn.execute(
-            "SELECT user_id, family_id, expires_at, revoked FROM refresh_tokens "
-            "WHERE token_hash = ?",
-            (hash_refresh(old_raw),),
-        ).fetchone()
-        if row is None:
-            return None
-        if row["revoked"]:
-            # Reuse of an already-rotated token → likely theft. Burn the family.
-            self._revoke_family(conn, row["family_id"])
-            return None
-        if row["expires_at"] < _now():
-            return None
-        user_id: str = row["user_id"]
-        family_id: str = row["family_id"]
-        conn.execute(
-            "UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ?",
-            (hash_refresh(old_raw),),
-        )
-        conn.commit()
-        self.issue(user_id, new_raw, family_id)
-        return user_id
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT user_id, family_id, expires_at, revoked, security_epoch "
+                "FROM refresh_tokens WHERE token_hash = ?",
+                (hash_refresh(old_raw),),
+            ).fetchone()
+            if row is None:
+                conn.rollback()
+                return None
+            user_id: str = row["user_id"]
+            if row["revoked"]:
+                conn.execute(
+                    "UPDATE refresh_tokens SET revoked = 1 WHERE family_id = ?",
+                    (row["family_id"],),
+                )
+                conn.commit()
+                return None
+            if row["expires_at"] < _now():
+                conn.rollback()
+                return None
+            epoch: int = row["security_epoch"]
+            if epoch != self._epoch_resolver(user_id):
+                conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
+                conn.commit()
+                return None
+            conn.execute(
+                "UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ?",
+                (hash_refresh(old_raw),),
+            )
+            conn.execute(
+                "INSERT INTO refresh_tokens "
+                "(token_hash, user_id, family_id, expires_at, revoked, security_epoch, created_at) "
+                "VALUES (?, ?, ?, ?, 0, ?, ?)",
+                (
+                    hash_refresh(new_raw),
+                    user_id,
+                    row["family_id"],
+                    _now() + REFRESH_TTL_S,
+                    epoch,
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return user_id, epoch
 
     def revoke(self, raw: str) -> None:
         """Revoke a single refresh token (logout of one session)."""
@@ -146,10 +207,6 @@ class RefreshTokenStore:
             (hash_refresh(raw),),
         ).fetchone()
         return bool(row) and not row["revoked"] and row["expires_at"] >= _now()
-
-    def _revoke_family(self, conn: sqlite3.Connection, family_id: str) -> None:
-        conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE family_id = ?", (family_id,))
-        conn.commit()
 
     def purge_expired(self) -> int:
         """Delete expired rows; returns the count removed (housekeeping)."""

@@ -17,7 +17,15 @@
 //! not evidence of a biological mechanism, consciousness state, or intervention
 //! effect.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: a scope that reaches zero closes permanently rather than staying
+// a figure someone has to re-check.
+#![deny(missing_docs)]
+
+/// Bipolar encoding of a real value as a pseudo-random bitstream, and the logic
+/// gates that approximate arithmetic on it.
 pub mod bipolar;
+/// Kuramoto oscillator integration carried out through the bipolar bitstreams.
 pub mod kuramoto;
 
 pub use bipolar::{BipolarStochastic, Bitstream};

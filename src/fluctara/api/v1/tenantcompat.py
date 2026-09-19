@@ -41,9 +41,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/tenant", tags=["multi-tenant"])
+
+#: Why a usage figure is absent: nothing attributes the activity to a tenant.
+USAGE_NOT_MEASURED = "not attributed to a tenant anywhere in this service"
 
 
 # -----------------------------------------------------------------------------
@@ -231,7 +234,12 @@ class AddDomainRequest(BaseModel):
 
 
 @router.get("/status")
-def get_tenant_status() -> dict[str, Any]:
+def get_tenant_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report tenants and members across the platform; operators only.
+
+    A tenant count is platform state: how many organisations exist and how many people
+    they hold is nobody's business but the operator's.
+    """
     with _LOCK:
         return {
             "status": "healthy",
@@ -485,18 +493,22 @@ def get_usage(
     period: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the tenant's counted usage against its tier limits.
+
+    Only the member count is counted here. Sessions, patients and API calls are not attributed
+    to a tenant anywhere in this service, so they are named as not measured rather than
+    answered with a zero a reader would take for a measurement.
+    """
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
         member_count = sum(1 for m in _members.values() if m["tenant_id"] == tenant_id)
     limits = dict(_TIER_LIMITS[tenant["tier"]])
     return {
         "usage": {
-            "sessions": 0,
-            "patients": 0,
-            "api_calls": 0,
             "members": member_count,
             "period": period or "current_month",
         },
+        "not_measured": {key: USAGE_NOT_MEASURED for key in ("sessions", "patients", "api_calls")},
         "limits": limits,
     }
 

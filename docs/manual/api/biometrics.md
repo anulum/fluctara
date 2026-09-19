@@ -1,0 +1,75 @@
+# Biometrics & Closed-Loop Control
+
+**Module:** `src/fluctara/api/v1/biometrics.py` **Prefix:** `/api/v1/biometrics`
+
+The biometrics API processes real-time physiological signals — HRV from R-R interval streams and EEG from raw voltage arrays — and exposes a closed-loop adaptation controller that adjusts entrainment parameters based on incoming metrics. All signal processing is delegated to the Rust `BiometricsAnalyzer` and `ClosedLoopController` via PyO3; endpoints return HTTP 503 when the Rust backend is unavailable.
+
+Every signed-in account has its own HRV buffer and closed-loop controller, held in server memory under the same bounds as the EVS scorer (1024 accounts, 30 minutes idle); one account's R-R intervals or loop commands never change another account's analysis or loop state.
+
+## Endpoints
+
+| Method | Path                  | Request Model       | Description                                                                                                                                                                                   |
+|--------|-----------------------|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/hrv/add`            | `RRIntervalRequest` | Append a single R-R interval (in milliseconds) to the internal HRV buffer. Returns the current buffer length.                                                                                 |
+| GET    | `/hrv/analyze`        | —                   | Run HRV analysis on the accumulated R-R buffer. Returns time-and frequency-domain metrics (RMSSD, SDNN, LF/HF ratio, etc.) or `{"status": "insufficient_data"}` when the buffer is too short. |
+| POST   | `/eeg/band_powers`    | `EEGSignalRequest`  | Compute absolute band powers of delta, theta, alpha, beta and gamma, the overlapping SMR sub-band, and the dominant band, from a raw EEG signal array.                                        |
+| POST   | `/eeg/peak_frequency` | `EEGSignalRequest`  | Detect the dominant spectral peak in the EEG signal. Returns `{"peak_hz": <float>}`.                                                                                                          |
+| POST   | `/eeg/artifact_check` | `EEGSignalRequest`  | Run artifact detection on the EEG signal. Returns `{"has_artifact": true|false}`.                                                                                                             |
+| POST   | `/coherence`          | `CoherenceRequest`  | Compute a cross-modality coherence index between an HRV signal and an EEG signal. Returns `{"coherence_index": <float>}`.                                                                     |
+| GET    | `/loop/state`         | —                   | Return the current state of the closed-loop controller (e.g. `idle`, `running`, `stopped`).                                                                                                   |
+| POST   | `/loop/start`         | —                   | Start the closed-loop controller. Returns the new state.                                                                                                                                      |
+| POST   | `/loop/stop`          | —                   | Stop the closed-loop controller. Returns the new state.                                                                                                                                       |
+| POST   | `/loop/adapt`         | `AdaptationRequest` | Evaluate adaptation rules against the supplied metric vector and elapsed time. Returns a list of adaptation outcomes (parameter adjustments the entrainment engine should apply).             |
+| GET    | `/observation/replay` | —                   | Authenticated fixed synthetic EDF-16 replay through the real `ReplayDevice` and `AcquisitionMonitor`; no personal data, signal persistence, hardware qualification or actuation.             |
+
+## Private observation workspace and exact synthetic replay
+
+`GET /api/v1/biometrics/observation/replay` requires a signed-in account (401 otherwise), returns schema `fluctara.observation-replay.v1`, and fails closed with 503 if its packaged fixture is missing, changed or invalid. It reads only the SHA-256-pinned, non-human 800-byte EDF asset. The bounded response has two four-sample frames, two channels, 8 Hz exact rate, UCUM `uV`, source/arrival clock epochs and ticks, sequence, quality codes, missing spans and raw channel-major values. The source time role is synthetic; physical acquisition time is unavailable and host-arrival uncertainty is unmeasured. Values are not resampled, filtered, retained or analysed into EEG bands. The fixture has only 4 Hz Nyquist and cannot support ordinary alpha/gamma claims. No client path or samples are accepted by this endpoint.
+
+The app's `/biometrics` workspace initially says disconnected and displays no trace. The user can explicitly load/restart the fixed synthetic replay, inspect source-relative values and a text table, and disconnect to clear browser state. Missing spans, sequence gaps and source-clock discontinuities break the plotted line rather than being silently interpolated. This is an acquisition/quality demonstration, not a connected sensor or a personal result. The older HRV/EEG generator on that page is separately labelled a **synthetic simulation lab**; its output is not retained as a health observation. Existing real personal observations and import-consent records are read from `/api/v1/health-data`, whose protected owner store, not this replay, governs them. The workspace delegates account export to the existing privacy export and per-observation deletion to the owning health-data route; consent withdrawal stops future imports while older rows remain until separately deleted. Account erasure remains at `/privacy`.
+
+Rollback disables this one read-only replay route and UI panel. No new sample database or migration exists, so rollback leaves all health-data, consent and privacy-rights records untouched. The live device orchestrator is not wired to the monitor by this work; no physical acquisition, calibration, filtering, artefact rejection, causal or clinical qualification is claimed.
+
+## Request Models
+
+**RRIntervalRequest:**
+
+``` json
+{
+  "rr_ms": 850.0
+}
+```
+
+`rr_ms` must be between 200.0 and 2500.0 ms (validated server-side).
+
+**EEGSignalRequest:**
+
+``` json
+{
+  "signal": [0.12, -0.05, 0.33, "... 64–65 536 floats ..."]
+}
+```
+
+The `signal` array must contain between 64 and 65 536 floating-point voltage samples.
+
+**CoherenceRequest:**
+
+``` json
+{
+  "hrv_signal": [820.0, 835.0, 810.0, 850.0],
+  "eeg_signal": [0.12, -0.05, 0.33, 0.21]
+}
+```
+
+Each array holds 4 to 65 536 finite values.
+
+**AdaptationRequest:**
+
+``` json
+{
+  "metrics": [0.72, 0.45, 0.88],
+  "time_s": 120.0
+}
+```
+
+`metrics` accepts 1–16 floats representing the current biometric feature vector. `time_s` is the elapsed session time (defaults to 0).

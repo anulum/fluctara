@@ -14,11 +14,12 @@ re-sampling the transiting planet a few hours later and checking whether the orb
 shrank — which correctly handles retrograde motion without sign bookkeeping.
 
 The natal positions and the transiting ephemeris both come from
-:func:`fluctara.cosmic.astrology.all_positions`, which is Rust-accelerated; the
+:mod:`fluctara.cosmic.ephemeris` through :mod:`fluctara.cosmic.astrology`: apparent
+longitudes of date from a JPL file or the documented approximate model. The
 pairing/aspect arithmetic here is light and stays in Python.
 
-DISCLAIMER: cultural/divinatory tradition, not science. The orbital mechanics are
-valid astronomy; the astrological reading is not. Not for clinical use.
+DISCLAIMER: cultural/divinatory tradition, not science. The positions are astronomy;
+the astrological reading is not. Not for clinical use.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from fluctara.cosmic.astrology import ASPECT_DEFS, Planet, all_positions
+from fluctara.cosmic.astrology import ASPECT_DEFS, Planet, position_series
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -119,8 +120,7 @@ def compute_transits(
         One entry per transiting planet × natal planet × aspect within orb,
         ordered by transiting planet then natal planet then aspect definition.
     """
-    now = all_positions(transit_dt)
-    later = all_positions(transit_dt + _APPLYING_PROBE)
+    now, later = position_series([transit_dt, transit_dt + _APPLYING_PROBE]).positions
     transits = []
     for transiting in TRANSITING:
         current = now.get(transiting)

@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.ambient_admission import AmbientAdmission
 from fluctara.audio.ambient_chunks import AmbientChunkError
-from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH, AmbientChunkRequest
+from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH, AmbientChunkRequestVersion
 
 router = APIRouter(tags=["audio"])
 _admission = AmbientAdmission()
@@ -45,7 +45,7 @@ def ambient_admission() -> AmbientAdmission:
     },
 )
 async def ambient_chunk(
-    body: AmbientChunkRequest,
+    body: AmbientChunkRequestVersion,
     request: Request,
     principal: Annotated[str, Depends(get_current_user_id)],
     admission: Annotated[AmbientAdmission, Depends(ambient_admission)],
@@ -54,6 +54,12 @@ async def ambient_chunk(
 
     Errors use a stable code and request_id; 429 includes Retry-After. Capacity
     is process-local and remains reserved while a disconnected render finishes.
+
+    Both request versions are served from one path. The version is the
+    discriminator, so a request declaring neither is refused as unprocessable
+    rather than read as the older one — a client sending a carrier this server
+    does not understand gets no audio, instead of audio whose bed level nothing
+    checked.
     """
     headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
     try:

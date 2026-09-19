@@ -22,8 +22,6 @@ customer somewhere unintended.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import hashlib
 import json
 from collections.abc import Mapping
@@ -43,6 +41,7 @@ from fluctara.commerce.checkout_endpoints import (
 from fluctara.commerce.checkout_endpoints import CheckoutEnvironment as CheckoutEnvironment
 from fluctara.commerce.checkout_endpoints import ProviderEndpoints as ProviderEndpoints
 from fluctara.contracts.checkout import ProviderEvent, ReceiptSummary
+from fluctara.platform.polar_signatures import PolarSignatureError, verify_polar_signature
 
 
 class CommerceProviderError(RuntimeError):
@@ -155,6 +154,7 @@ class PolarProvider:
                 "fluctara_attempt_id": attempt_id,
             },
             "allow_trial": False,
+            "allow_discount_codes": False,
         }
         if customer_email is not None:
             payload["customer_email"] = customer_email
@@ -208,23 +208,10 @@ class PolarProvider:
     def verify_event(self, payload: bytes, headers: Mapping[str, str]) -> ProviderEvent:
         """Verify a Polar signature before parsing any event field."""
 
-        from standardwebhooks import Webhook, WebhookVerificationError
-
-        verification_error: Exception | None = None
-        # Polar legacy endpoints sign with the literal configured secret as the
-        # HMAC key. Generic Standard Webhooks clients obtain that behaviour by
-        # base64-encoding the secret before construction. New/reset endpoints
-        # use the specification-native secret shape, so accept either verified
-        # derivation during the provider migration window.
-        candidates = (self._secret, base64.b64encode(self._secret.encode()).decode())
-        for candidate in candidates:
-            try:
-                raw = Webhook(candidate).verify(payload, dict(headers))
-                break
-            except (WebhookVerificationError, ValueError, binascii.Error) as exc:
-                verification_error = exc
-        else:
-            raise CommerceProviderError("invalid Polar webhook signature") from verification_error
+        try:
+            raw = verify_polar_signature(payload, headers, self._secret)
+        except PolarSignatureError as exc:
+            raise CommerceProviderError("invalid Polar webhook signature") from exc
         if not isinstance(raw, dict):
             raise CommerceProviderError("Polar webhook payload is not an object")
         return _polar_event(raw, payload_sha256=hashlib.sha256(payload).hexdigest())
@@ -295,7 +282,9 @@ def _polar_event(raw: Mapping[str, Any], *, payload_sha256: str) -> ProviderEven
         subtotal_amount_minor=_amount(data, "subtotal_amount"),
         tax_amount_minor=_amount(data, "tax_amount"),
         total_amount_minor=_amount(data, "total_amount"),
-        refunded_amount_minor=_amount(data, "refunded_amount"),
+        refunded_amount_minor=(
+            _amount(data, "refunded_amount") + _amount(data, "refunded_tax_amount")
+        ),
         receipt_available=bool(data.get("paid")) and bool(data.get("is_invoice_generated")),
     )
     event_id = _optional_string(raw, "id") or f"polar-{payload_sha256}"

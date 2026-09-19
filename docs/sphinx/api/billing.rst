@@ -12,8 +12,10 @@ stored in the SQLite database selected by ``FLUCTARA_BILLING_DB_PATH``.
 For real account rows, checkout creation, local subscription activation,
 successful cancellation, and verified payment-failure webhooks also queue
 mandatory ``billing.checkout_created``, ``billing.subscription_active``,
-``billing.subscription_cancelled``, ``billing.invoice_available``, and
-``billing.payment_failed`` notices in the durable mail outbox selected by
+``billing.subscription_cancelled`` (access continues to the period end),
+``billing.subscription_resumed`` (a cancellation was withdrawn),
+``billing.subscription_ended`` (paid access has ended),
+``billing.invoice_available``, and ``billing.payment_failed`` notices in the durable mail outbox selected by
 ``FLUCTARA_MAIL_DB_PATH``. Delivery remains sink-safe unless the separate mail
 transport readiness gates enable real sending.
 
@@ -29,35 +31,12 @@ It operates in three modes:
   without Polar product settings. Checkout sessions redirect to Stripe-hosted
   payment pages and webhooks require a verified ``Stripe-Signature`` header.
 
-Tiers & Pricing
----------------
+In Polar mode, a successful customer-state read with no recognised active subscription (including an absent customer) does not reactivate a retained local subscription. Only an independent valid access grant may provide rights in that case. Local billing records remain historical evidence and are not deleted. Provider failures remain unavailable rather than being interpreted as Free; effective policy can still honour an independent valid grant.
 
-Billing integrates with the membership tier system:
+Tiers and pricing
+-----------------
 
-.. list-table::
-   :header-rows: 1
-   :widths: 15 15 15 55
-
-   * - Tier
-     - Monthly
-     - Yearly
-     - Features unlocked
-   * - ``FREE``
-     - $0
-     - $0
-     - 3 sessions/week, basic protocols, 7-day history
-   * - ``PREMIUM``
-     - $9.99
-     - $99.99
-     - Unlimited sessions, all protocols, 3 devices, analytics
-   * - ``PRO``
-     - $19.99
-     - $199.99
-     - Unlimited devices, clinical protocols, SCPN bridge, FHIR export
-   * - ``ENTERPRISE``
-     - Custom
-     - Custom
-     - White-label SDK, HIPAA compliance, multi-tenant
+The supported tier identifiers are FREE, PREMIUM, PRO and ENTERPRISE. Effective access comes from current subscription/grant policy and the availability gate for each feature; a tier name alone is not evidence of clinical qualification, regulatory compliance or an integration being available. Use the checkout response and the provider checkout to verify the amount, currency and interval before payment. This API reference does not define a separate price catalogue.
 
 Checkout
 --------
@@ -93,15 +72,19 @@ Checkout
 .. code-block:: json
 
    {
-     "user_id": "usr_abc123",
      "tier": "PREMIUM",
      "interval": "monthly",
-     "success_url": "https://fluctara.com/app/billing?success=true",
-     "cancel_url": "https://fluctara.com/app/billing?canceled=true"
+     "success_url": "https://app.fluctara.com/membership?checkout=success",
+     "cancel_url": "https://app.fluctara.com/membership?checkout=canceled"
    }
 
-``tier`` must be ``PREMIUM``, ``PRO``, or ``ENTERPRISE``.
-``interval`` must be ``monthly`` or ``yearly``.
+``tier`` must be ``PREMIUM`` or ``PRO``. ``interval`` must be ``monthly`` or
+``yearly``. The account comes from the bearer token. ``success_url`` and
+``cancel_url`` are optional (at most 2048 characters); when given they must have
+exactly the scheme and host of ``FLUCTARA_APP_BASE_URL`` (default
+``https://app.fluctara.com``), otherwise the request is refused with 422, so a
+checkout link cannot send the payer to another site. Omitted, the provider
+returns to the app's membership screen.
 
 **Response:**
 
@@ -138,9 +121,16 @@ Subscriptions
      - ---
      - Cancel an active subscription. Returns ``{"ok": true}`` on
        success, ``{"ok": false}`` if no active subscription found. When a
-       stored account row exists, a successful cancellation queues
-       ``billing.subscription_cancelled`` using only bounded subscription
-       metadata captured before cancellation.
+       stored account row exists, a successful cancellation queues a notice
+       using only bounded subscription metadata captured before cancellation:
+       in Polar mode the subscription is revoked at once, so the notice is
+       ``billing.subscription_ended`` and shares its idempotency key with the
+       provider's own cancellation events; in Stripe mode the route asks Stripe
+       to cancel at the period end, and the provider's
+       ``customer.subscription.updated`` event announces it; demo and legacy rows
+       without a Stripe id keep access until the period end and queue
+       ``billing.subscription_cancelled`` here. A refused Stripe request returns
+       503 and changes nothing.
    * - GET
      - ``/tier``
      - ---
@@ -197,21 +187,70 @@ Webhooks
      - Description
    * - POST
      - ``/webhook``
-     - Stripe event JSON
-     - Handle Stripe webhook events. Supports
-       ``checkout.session.completed``,
-       ``customer.subscription.deleted``, ``invoice.paid``, and
-       ``invoice.payment_failed``.
+     - Provider event JSON
+     - Handle webhook events from the active provider: Polar events signed
+       with Standard Webhooks, or Stripe events signed with
+       ``Stripe-Signature``.
 
-Configure this URL in the Stripe Dashboard under Webhooks:
+Configure this URL at the provider:
 ``https://api.fluctara.com/api/v1/billing/webhook``
 
-Handled events:
+Polar events
+~~~~~~~~~~~~
 
-- ``checkout.session.completed`` — Creates subscription from checkout
-  session metadata (``fluctara_session_id``).
-- ``customer.subscription.deleted`` — Cancels the matching subscription
-  using user ID from metadata.
+The signature is verified before any field is read. Both Polar secret
+derivations are accepted: the specification-native ``whsec_`` secret of current
+endpoints and the literal secret of endpoints created before Polar's migration.
+Membership rights are never taken from the event; they are read from the live
+Polar customer state on each request, so a duplicated, late or out-of-order
+event cannot grant or remove access. Events only drive notices:
+
+- ``subscription.created``, ``subscription.active`` —
+  ``billing.subscription_active``, once per subscription.
+- ``subscription.canceled`` while the subscription is still active with a future
+  ``ends_at`` — ``billing.subscription_cancelled``, stating access until
+  ``ends_at``; keyed by the cancellation time, so a cancellation made again after
+  a withdrawal is announced again.
+- ``subscription.uncanceled`` — ``billing.subscription_resumed``, keyed by the
+  modification time.
+- ``subscription.revoked``, or ``subscription.canceled`` with status
+  ``canceled`` or an ``ended_at`` — ``billing.subscription_ended``, once per
+  subscription whatever reports the end.
+- ``subscription.past_due`` — ``billing.payment_failed``, keyed by
+  ``past_due_at`` so failures in different periods each notify.
+- ``order.paid`` — ``billing.invoice_available``, once per order.
+- All other events — acknowledged with ``{"action": "ignored"}``.
+
+Each Polar event is audited under its Standard Webhooks message id with the Polar
+object id beside it, so a redelivery keeps one row and every update of one
+subscription keeps its own.
+
+Stripe events
+~~~~~~~~~~~~~
+
+Stripe delivers events at least once and in no guaranteed order, and rights in
+Stripe mode come from the local subscription row, so that row follows the
+provider's own sequence. Checkouts are created with ``client_reference_id`` set
+to the local checkout id and with the account, tier, interval and checkout id in
+the metadata of both the session and the subscription it creates.
+
+- ``checkout.session.completed`` — Completes the checkout named by
+  ``client_reference_id`` (or ``metadata.fluctara_session_id``) and binds the
+  Stripe subscription and customer ids. A subscription state recorded before
+  completion applies at once: a subscription Stripe already ended is stored as
+  ended, grants nothing and is announced with ``billing.subscription_ended``;
+  otherwise ``billing.subscription_active`` is queued.
+- ``customer.subscription.created``, ``customer.subscription.updated``,
+  ``customer.subscription.deleted`` — Record the subscription object keyed by its
+  Stripe id and ordered by the event's ``created`` time; an older event, or any
+  non-ended event after the subscription ended, is acknowledged as
+  ``ignored_stale`` and changes nothing. The billing period is read from
+  ``items.data[].current_period_end``. ``active``, ``trialing`` and ``past_due``
+  keep access; ``cancel_at_period_end`` keeps access until the period end and
+  queues ``billing.subscription_cancelled`` (keyed by ``canceled_at``);
+  withdrawing it queues ``billing.subscription_resumed``; deletion or a terminal
+  status (``canceled``, ``incomplete_expired``, ``unpaid``) ends access at
+  ``ended_at`` at once and queues ``billing.subscription_ended``.
 - ``invoice.paid`` — Records the provider event and, when the signed invoice
   payload contains a stored ``metadata.user_id`` and usable invoice ID, queues
   ``billing.invoice_available`` without storing hosted invoice URLs, payment
@@ -222,8 +261,33 @@ Handled events:
   links, invoice PDFs, or provider customer email copies in mail metadata.
 - All other events — Ignored with ``{"action": "ignored"}``.
 
-Every processed provider webhook is recorded idempotently in the billing
+Every processed Stripe webhook is recorded idempotently in the billing
 database. Duplicate provider event IDs are kept as one ledger row.
+
+Export units
+------------
+
+A deliverable export consumes one ``exports`` unit from the account's daily
+technical allowance (``FREE`` 50, ``PREMIUM`` 100, ``PRO`` 500, ``ENTERPRISE``
+1 000), in the same durable 86 400-second window as audio renders. The unit is
+reserved in the resource ledger before the export runs, settled with the digest
+of the delivered body when it succeeds, and released when the handler refuses or
+fails, so a failed export costs nothing. An exhausted allowance answers ``429``
+with ``Retry-After`` until the window resets; unverifiable rights or storage
+answer ``503`` and the export does not run.
+
+Charged exports: ``POST /api/v2/research-export/export``,
+``POST /api/v2/cgm-report/generate-from-data`` and
+``POST /api/v1/cgm/export/csv``. The reporting routes
+(``POST /api/v1/reporting/reports``, ``POST /api/v3/reporting/reports``,
+``POST /api/v3/reporting/schedules/{schedule_id}/run``) charged a unit until
+2026-09-16; they record a request and compile no document, so they are free.
+
+Never charged: a data subject's own personal-data exports
+(``GET /api/v1/data/export``, ``GET /api/v3/data/export``,
+``/api/v1/profiles/export``) and every read, listing, schedule or submission
+route. Exports carry no idempotency key, so an uncertain retry of a successful
+export is a second export.
 
 Mode Detection
 --------------
@@ -279,3 +343,27 @@ Environment Variables
        Defaults to ``billing@fluctara.com``.
    * - ``FLUCTARA_MAIL_BILLING_REPLY_TO``
      - Optional reply-to override for billing notices.
+
+Grant eligibility reads the persisted row for the verified account address on
+each request. A committed database revocation is visible to a running billing
+worker on its next entitlement read. Remove a grant from both its configuration
+source and the persisted grants table: removing only configuration leaves the
+durable row active, while removing only the row allows startup to seed it again.
+The operator role is separate and must be removed and checked independently.
+A request already in progress may have resolved rights before revocation commits.
+
+Changing a verified account email is different from revocation: the direct
+grant is withheld immediately. After a distinct operator verifies the new
+identity, remove the old address from both configured grant sources; then
+``/api/v1/auth/email/change/approve-grant`` transfers any persisted grant
+and releases the account hold. A durable old-address retirement prevents
+stale configuration from re-seeding the source grant after restart. Approval
+without an old grant releases the hold but creates no entitlement. The old
+address stays reserved against registration. Polar and Stripe subscription
+records are not changed by this procedure.
+
+For JSON grants, an omitted or explicit ``null`` ``expires_at`` means no expiry.
+A present malformed, blank, or non-string expiry never creates a lifetime grant;
+an invalid configured entry is skipped, and a corrupt stored expiry is withheld
+on entitlement reads. Skipping an invalid entry does not revoke a previously
+persisted grant: use the two-source revocation procedure above.

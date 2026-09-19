@@ -114,7 +114,7 @@ def _passkeys() -> PasskeyStore:
     return get_passkey_store()
 
 
-def _set_mfa_cookie(response: Response, user_id: str) -> None:
+def _set_mfa_cookie(response: Response, user_id: str, security_epoch: int) -> None:
     """Set the short-lived challenge cookie proving the password step passed."""
     # "mfa" is a signed-token type label, not a credential.
     token = create_token(
@@ -122,6 +122,7 @@ def _set_mfa_cookie(response: Response, user_id: str) -> None:
         _secret(),
         ttl_s=MFA_TTL_S,
         token_type="mfa",  # nosec B106
+        security_epoch=security_epoch,
     )
     response.set_cookie(
         MFA_COOKIE,
@@ -134,15 +135,18 @@ def _set_mfa_cookie(response: Response, user_id: str) -> None:
     )
 
 
-def _mfa_challenge_user(request: Request) -> str | None:
-    """The user id carried by a valid, type-correct MFA challenge cookie."""
+def _mfa_challenge_user(request: Request) -> tuple[str, int] | None:
+    """The user and epoch carried by a valid, type-correct MFA challenge."""
     raw = request.cookies.get(MFA_COOKIE)
     if not raw:
         return None
     result = verify_token(raw, _secret(), expected_type="mfa")
     if result is None:
         return None
-    return str(result["user_id"])
+    user_id = str(result["user_id"])
+    if result["epoch"] != _lazy_store().session_epoch(user_id):
+        return None
+    return user_id, int(result["epoch"])
 
 
 def _secret() -> str:
@@ -239,7 +243,7 @@ def _clear_session_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
-def _issue_session(response: Response, user_id: str) -> dict[str, Any]:
+def _issue_session(response: Response, user_id: str, security_epoch: int) -> dict[str, Any]:
     """Mint an access + rotating refresh token for a user, set the cookies, and
     return the body (access token + csrf) for non-cookie clients."""
     # "access" is a signed-token type label, not a credential.
@@ -248,10 +252,11 @@ def _issue_session(response: Response, user_id: str) -> dict[str, Any]:
         _secret(),
         ttl_s=ACCESS_TTL_S,
         token_type="access",  # nosec B106
+        security_epoch=security_epoch,
     )
     refresh = new_refresh_token()
     csrf = new_csrf_token()
-    _refresh_store().issue(user_id, refresh)
+    _refresh_store().issue(user_id, refresh, security_epoch=security_epoch)
     _set_session_cookies(response, access, refresh, csrf)
     return {"token": access, "csrf": csrf}
 
@@ -377,8 +382,9 @@ def _issue_session_with_login_alert(
     user: User,
     *,
     mfa_satisfied: bool,
+    security_epoch: int,
 ) -> dict[str, Any]:
-    session = _issue_session(response, user.id)
+    session = _issue_session(response, user.id, security_epoch)
     _security_notification_flow().queue_login_alert(
         user=user,
         event_id=_security_event_id(),
@@ -463,6 +469,10 @@ def login(req: LoginRequest, request: Request, response: Response) -> Any:
                 "message": "Email verification required",
             },
         ) from None
+    snapshot = store.session_identity_snapshot(user.id)
+    if snapshot is None or snapshot[0] != email:
+        raise HTTPException(401, "Account identity changed during login") from None
+    security_epoch = snapshot[1]
     # If the account has a second factor, the password alone does not grant a
     # session — issue a short-lived challenge and require the TOTP step.
     if _mfa().is_enabled(user.id) or _passkeys().has_credentials(user.id):
@@ -473,11 +483,13 @@ def login(req: LoginRequest, request: Request, response: Response) -> Any:
             user_id=user.id,
             subject=email,
         )
-        _set_mfa_cookie(response, user.id)
+        _set_mfa_cookie(response, user.id, security_epoch)
         return {"mfa_required": True}
     _audit_login_success(request, user, mfa_satisfied=False)
     return {
-        **_issue_session_with_login_alert(response, user, mfa_satisfied=False),
+        **_issue_session_with_login_alert(
+            response, user, mfa_satisfied=False, security_epoch=security_epoch
+        ),
         "user": _user_dict(user),
     }
 
@@ -561,16 +573,18 @@ def refresh(request: Request, response: Response) -> Any:
     if not raw:
         raise HTTPException(401, "No refresh token") from None
     rotated = new_refresh_token()
-    user_id = _refresh_store().rotate(raw, rotated)
-    if user_id is None:
+    rotated_identity = _refresh_store().rotate_with_epoch(raw, rotated)
+    if rotated_identity is None:
         _clear_session_cookies(response)
         raise HTTPException(401, "Invalid or reused refresh token") from None
+    user_id, security_epoch = rotated_identity
     # "access" is a signed-token type label, not a credential.
     access = create_token(
         user_id,
         _secret(),
         ttl_s=ACCESS_TTL_S,
         token_type="access",  # nosec B106
+        security_epoch=security_epoch,
     )
     csrf = new_csrf_token()
     _set_session_cookies(response, access, rotated, csrf)
@@ -608,7 +622,7 @@ def _extract_user_id(request: Request) -> str:
         raise HTTPException(401, "Not authenticated") from None
     # A full ``access`` session only — never an ``mfa`` password-step challenge.
     result = verify_token(token, _secret(), expected_type="access")
-    if result is None:
+    if result is None or result["epoch"] != _lazy_store().session_epoch(result["user_id"]):
         raise HTTPException(401, "Invalid or expired token") from None
     uid_val: str = result["user_id"]
     return uid_val
@@ -700,8 +714,8 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
 def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any:
     """Second login step: exchange the MFA challenge cookie + a TOTP (or recovery)
     code for a real session."""
-    user_id = _mfa_challenge_user(request)
-    if user_id is None:
+    challenge = _mfa_challenge_user(request)
+    if challenge is None:
         _audit_event(
             request,
             "mfa_verify_failed",
@@ -709,6 +723,7 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
             metadata={"reason": "missing_or_expired_challenge"},
         )
         raise HTTPException(401, "No or expired MFA challenge") from None
+    user_id, security_epoch = challenge
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "verify")
     secret = _mfa().active_secret(user_id)
     ok = secret is not None and pyotp.TOTP(secret).verify(req.code, valid_window=1)
@@ -725,7 +740,9 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
     _audit_event(request, "mfa_verified", "success", user_id=user_id)
     _audit_login_success(request, user, mfa_satisfied=True)
     return {
-        **_issue_session_with_login_alert(response, user, mfa_satisfied=True),
+        **_issue_session_with_login_alert(
+            response, user, mfa_satisfied=True, security_epoch=security_epoch
+        ),
         "user": _user_dict(user),
     }
 

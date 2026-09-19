@@ -9,12 +9,15 @@
 
 from __future__ import annotations
 
+import sqlite3
 from io import StringIO
 from pathlib import Path
+from typing import cast
 
+import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import Connection, Engine, create_engine, event, inspect
 
 
 def test_alembic_online_environment_upgrades_sqlite_head(tmp_path: Path) -> None:
@@ -31,6 +34,34 @@ def test_alembic_online_environment_upgrades_sqlite_head(tmp_path: Path) -> None
     finally:
         engine.dispose()
     assert {"alembic_version", "users", "session_history_records"} <= tables
+
+
+def test_alembic_sqlite_connection_enforces_foreign_keys(tmp_path: Path) -> None:
+    """Migration connections reject an orphan before any revision can write one."""
+    database = tmp_path / "foreign-keys.db"
+    config = Config("alembic.ini")
+    config.attributes["fluctara_explicit_database_url"] = f"sqlite:///{database}"
+    observed: list[int] = []
+
+    def inspect_migration_connection(connection: Connection) -> None:
+        """Exercise SQLite's FK constraint on the actual online Alembic connection."""
+        if connection.engine.url.database != str(database):
+            return
+        dbapi = cast(sqlite3.Connection, connection.connection.driver_connection)
+        observed.append(int(dbapi.execute("PRAGMA foreign_keys").fetchone()[0]))
+        dbapi.execute("CREATE TEMP TABLE fk_parent (id INTEGER PRIMARY KEY)")
+        dbapi.execute("CREATE TEMP TABLE fk_child (parent_id INTEGER REFERENCES fk_parent(id))")
+        with pytest.raises(sqlite3.IntegrityError):
+            dbapi.execute("INSERT INTO fk_child (parent_id) VALUES (999)")
+        dbapi.execute("INSERT INTO fk_parent (id) VALUES (1)")
+        dbapi.execute("INSERT INTO fk_child (parent_id) VALUES (1)")
+
+    event.listen(Engine, "engine_connect", inspect_migration_connection)
+    try:
+        command.upgrade(config, "head")
+    finally:
+        event.remove(Engine, "engine_connect", inspect_migration_connection)
+    assert observed == [1]
 
 
 def test_alembic_offline_environment_emits_initial_schema() -> None:

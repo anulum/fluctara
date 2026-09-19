@@ -66,6 +66,10 @@ class TemporalSegmentStore(PersistentEngineMixin):
 
     _engine_name = "temporal"
 
+    _seal_at_rest = True
+
+    """These rows are a person's own signal history; they are sealed at rest."""
+
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)
 

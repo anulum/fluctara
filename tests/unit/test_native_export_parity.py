@@ -111,6 +111,7 @@ EXPECTED_EXPORTS = (
     "py_normal_ppf",
     "py_normalised_distance",
     "py_observe_codec_survival",
+    "py_observe_probe_interval",
     "py_pearson_r",
     "py_permutation_entropy",
     "py_phase_locking_value",

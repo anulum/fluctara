@@ -58,13 +58,19 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/legacy_api_policy.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/surface_ledger.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/surface_ledger_records.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/eeg.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/entrainment.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --include='src/fluctara/api/v1/gamification.py' \
+          coverage report --include='src/fluctara/api/v1/rewards.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/hrvextras.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/spaceweather/*.py,src/fluctara/api/v1/spaceweather.py,src/fluctara/api/v1/spaceweatheralerts.py,src/fluctara/api/v1/orchestrator.py,src/fluctara/sessions/orchestrator.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/lif.py' \
             --show-missing --precision=2 --fail-under=100
@@ -113,7 +119,7 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/federated/aggregation.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --include='src/fluctara/gamification/orm_store.py' \
+          coverage report --include='src/fluctara/rewards/*.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/immersive/compat.py' \
             --show-missing --precision=2 --fail-under=100
@@ -205,6 +211,20 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report \
             --include='src/fluctara/commerce/checkout_endpoints.py,src/fluctara/commerce/provider.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/billing.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/evs.py,src/fluctara/platform/account_state.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/billing/stripe_provider.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/deps.py,src/fluctara/api/v1/advancedaicompat/routes.py,src/fluctara/api/v1/advancedaicompat/models.py,src/fluctara/api/v1/wellnessaicompat/routes.py,src/fluctara/api/v1/wellnessaicompat/models.py,src/fluctara/api/v1/analyticscompat/routes.py,src/fluctara/api/v1/analyticscompat/aliases.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/coachcompat/models.py,src/fluctara/api/v1/coachcompat/state.py,src/fluctara/api/v1/coachcompat/v2_routes.py,src/fluctara/api/v1/coachcompat/v3_routes.py,src/fluctara/api/v1/predictive.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/sessions/models.py,src/fluctara/sessions/orchestrator.py,src/fluctara/api/v1/orchestrator.py,src/fluctara/ws/orchestrator.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/predictive/metrics.py,src/fluctara/predictive/trends.py,src/fluctara/predictive/health.py,src/fluctara/predictive/orm_store.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/commerce/purchase_access.py' \
             --show-missing --precision=2 --fail-under=100
@@ -303,6 +323,33 @@ jobs:
           coverage report --include='src/fluctara/ops/audio_routing_probe.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/mail/bootstrap.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/privacy/rights.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/privacy/adapters.py,src/fluctara/billing/resource_queue.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/devices/catalog.py,src/fluctara/devices/orchestrator.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/devices/wearables_compat.py,src/fluctara/api/v1/wearablescompat.py,src/fluctara/devices/provider_integration.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/hardwarev2/wearables.py,src/fluctara/hardwarev2/__init__.py,src/fluctara/api/v1/hardwarev2.py,src/fluctara/api/v1/hardwarev2compat.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/api/v1/focuscalmcompat.py,src/fluctara/api/v1/apollocompat.py,src/fluctara/api/v1/devicescompat.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/api/v1/eeg.py,src/fluctara/api/v1/eeg_compat.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/api/v1/cgmreports.py,src/fluctara/api/v1/cgmcompat.py,src/fluctara/api/v1/cgmreportcompat.py,src/fluctara/devices/metabolic/cgm_reports.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/api/v1/audio_accounting.py,src/fluctara/api/v1/audio_render_queue.py,src/fluctara/billing/resource_dispatcher.py,src/fluctara/billing/resource_execution.py,src/fluctara/billing/resource_results.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/audio/pcm_stream.py,src/fluctara/audio/block_render.py,src/fluctara/audio/carrier_mix.py,src/fluctara/audio/rhythm_delivery.py,src/fluctara/sacredgeometry/vibrana_audio.py,src/fluctara/api/v1/vibrana.py,src/fluctara/protocols/protocol_generator_audio.py,src/fluctara/protocols/clinical_protocol_audio.py,src/fluctara/protocols/clinical_protocols_compat.py,src/fluctara/api/v1/clinicalprotocolscompat.py,src/fluctara/audio/stateful_dsp.py,src/fluctara/voiceai/soundscape_audio.py,src/fluctara/voiceai/compat.py,src/fluctara/api/v1/aivoicecompat.py,src/fluctara/sleep/sleep_audio.py,src/fluctara/sleep/advanced_sleep_compat.py,src/fluctara/api/v1/advancedsleepcompat.py,src/fluctara/expansion/clinical_expansion_audio.py,src/fluctara/expansion/clinical_expansion_compat.py,src/fluctara/api/v1/clinicalexpansioncompat.py,src/fluctara/immersive/immersive_audio.py,src/fluctara/immersive/compat.py,src/fluctara/api/v1/immersivecompat.py,src/fluctara/audio/lut_oscillator.py,src/fluctara/audio/lut_mixer.py,src/fluctara/audio/zip_stream.py,src/fluctara/audio/generator_streams.py,src/fluctara/generation/multi_carrier_audio.py,src/fluctara/generation/multi_channel_audio.py,src/fluctara/api/v1/generationcompat.py,src/fluctara/api/v1/adaptiveprotocolcompat.py,src/fluctara/intelligence/adaptive_persistence.py,src/fluctara/mail/inbound.py,src/fluctara/mail/inbound_store.py,src/fluctara/mail/sqlite_store.py,src/fluctara/intelligence/continuous_monitor_compat.py,src/fluctara/api/v1/monitorcompat.py,src/fluctara/protocols/templates.py,src/fluctara/protocols/stream_cache.py,src/fluctara/api/v1/stream.py,src/fluctara/sacredgeometry/accounts.py,src/fluctara/api/v1/vibranaentrainmentcompat.py,src/fluctara/cosmic/ephemeris.py,src/fluctara/cosmic/ephemeris_data.py,src/fluctara/cosmic/astrology.py,src/fluctara/cosmic/realtime.py,src/fluctara/cosmic/transits.py,src/fluctara/api/v1/cgp.py,src/fluctara/api/v1/cosmic.py,src/fluctara/cosmic/sky.py,src/fluctara/cosmic/cgp.py,src/fluctara/cosmic/catalogue.py,src/fluctara/cosmic/geometry.py,src/fluctara/api/v1/cosmiccompat.py,src/fluctara/api/v1/cosmic_sky.py,src/fluctara/learn/*.py,src/fluctara/api/v1/learn.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \
             --include='src/fluctara/personalization/substitution_atlas.py,src/fluctara/personalization/substitution_contracts.py,src/fluctara/personalization/substitution_selection.py' \

@@ -14,9 +14,9 @@ body lookup and frequency mappings, conjunction and full-aspect alignment
 with the 180° wrap, pulsar subharmonic generation inside the 0.5–100 Hz
 brainwave range, the galactic-position summary, and a transform timing budget.
 
-The two transform paths agree exactly on the ecliptic result and on galactic
-latitude; the Rust galactic longitude is returned unwrapped, so parity there
-is asserted modulo 360. Those behaviours are pinned, not papered over.
+Galactic coordinates are held to published values (Sagittarius A*, Sirius, Deneb, the poles) on
+both paths, which evaluate the same expressions; the ecliptic paths differ only by their
+obliquity constants. The lean body list takes its positions from the catalogue.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ import pytest
 
 from fluctara.cosmic import geometry as geometry_module
 from fluctara.cosmic.astrology import AstrologyCalculator, all_positions
+from fluctara.cosmic.ephemeris import engine_function
 from fluctara.cosmic.geometry import (
     CosmicGeometry,
     EclipticCoord,
@@ -100,51 +101,76 @@ class TestCoordinateTransforms:
     """Equatorial→ecliptic and →galactic on both compute paths."""
 
     def test_ecliptic_rust_path(self) -> None:
-        if not geometry_module._HAS_RUST:
+        if engine_function("py_equatorial_to_ecliptic") is None:
             pytest.skip("Rust engine not built")
         ecl = equatorial_to_ecliptic(EquatorialCoord(12.0, 30.0))
         assert ecl.longitude == pytest.approx(167.0659, abs=1e-3)
         assert ecl.latitude == pytest.approx(27.3059, abs=1e-3)
 
     def test_ecliptic_numpy_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(geometry_module, "_HAS_RUST", False)
+        monkeypatch.setattr(geometry_module, "engine_function", lambda _name: None)
         ecl = equatorial_to_ecliptic(EquatorialCoord(12.0, 30.0))
         assert -90.0 <= ecl.latitude <= 90.0
         assert 0.0 <= ecl.longitude < 360.0
 
-    def test_galactic_rust_path(self) -> None:
-        if not geometry_module._HAS_RUST:
-            pytest.skip("Rust engine not built")
-        lon, lat = equatorial_to_galactic(EquatorialCoord(12.0, 30.0))
-        assert isinstance(lon, float)
-        assert lat == pytest.approx(78.3538, abs=1e-3)
+    @pytest.mark.parametrize(
+        ("ra_hours", "dec_degrees", "longitude", "latitude"),
+        [
+            (266.4168166 / 15.0, -29.007825, 359.944, -0.046),  # Sgr A*, Reid & Brunthaler 2004
+            (101.287155 / 15.0, -16.716116, 227.230, -8.890),  # Sirius
+            (310.357980 / 15.0, 45.280339, 84.285, 1.998),  # Deneb
+            (266.40499 / 15.0, -28.93617, 0.0, 0.0),  # origin of the galactic frame
+        ],
+    )
+    def test_galactic_reference_points_on_both_paths(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        ra_hours: float,
+        dec_degrees: float,
+        longitude: float,
+        latitude: float,
+    ) -> None:
+        eq = EquatorialCoord(ra_hours, dec_degrees)
+        engine = equatorial_to_galactic(eq)
+        monkeypatch.setattr(geometry_module, "engine_function", lambda _name: None)
+        python = equatorial_to_galactic(eq)
+        for lon, lat in (engine, python):
+            assert 0.0 <= lon < 360.0
+            assert abs((lon - longitude + 180.0) % 360.0 - 180.0) < 0.01
+            assert lat == pytest.approx(latitude, abs=0.01)
+        assert engine == pytest.approx(python, abs=1e-9)
 
-    def test_galactic_numpy_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(geometry_module, "_HAS_RUST", False)
-        lon, lat = equatorial_to_galactic(EquatorialCoord(12.0, 30.0))
-        assert 0.0 <= lon < 360.0
-        assert -90.0 <= lat <= 90.0
+    def test_galactic_poles(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        north = EquatorialCoord(
+            geometry_module.GALACTIC_NORTH_RA / 15.0, geometry_module.GALACTIC_NORTH_DEC
+        )
+        south = EquatorialCoord(
+            (geometry_module.GALACTIC_NORTH_RA - 180.0) / 15.0, -geometry_module.GALACTIC_NORTH_DEC
+        )
+        for use_engine in (True, False):
+            if not use_engine:
+                monkeypatch.setattr(geometry_module, "engine_function", lambda _name: None)
+            assert equatorial_to_galactic(north)[1] == pytest.approx(90.0, abs=1e-5)
+            assert equatorial_to_galactic(south)[1] == pytest.approx(-90.0, abs=1e-5)
 
-    def test_ecliptic_rust_python_parity(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        if not geometry_module._HAS_RUST:
-            pytest.skip("Rust engine not built")
+    def test_engine_results_are_used_when_present(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def fake(name: str) -> object:
+            if name == "py_equatorial_to_galactic":
+                return lambda ra, dec: (1.5, 2.5)
+            return lambda ra, dec: (-10.0, 3.0)
+
+        monkeypatch.setattr(geometry_module, "engine_function", fake)
+        assert equatorial_to_galactic(EquatorialCoord(1.0, 2.0)) == (1.5, 2.5)
+        ecliptic = equatorial_to_ecliptic(EquatorialCoord(1.0, 2.0))
+        assert (ecliptic.longitude, ecliptic.latitude) == (350.0, 3.0)
+
+    def test_ecliptic_paths_agree(self, monkeypatch: pytest.MonkeyPatch) -> None:
         eq = EquatorialCoord(12.0, 30.0)
-        rust = equatorial_to_ecliptic(eq)
-        monkeypatch.setattr(geometry_module, "_HAS_RUST", False)
-        py = equatorial_to_ecliptic(eq)
-        assert rust.longitude % 360 == pytest.approx(py.longitude % 360, abs=1e-4)
-        assert rust.latitude == pytest.approx(py.latitude, abs=1e-4)
-
-    def test_galactic_rust_python_parity_mod360(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        if not geometry_module._HAS_RUST:
-            pytest.skip("Rust engine not built")
-        eq = EquatorialCoord(12.0, 30.0)
-        rust_lon, rust_lat = equatorial_to_galactic(eq)
-        monkeypatch.setattr(geometry_module, "_HAS_RUST", False)
-        py_lon, py_lat = equatorial_to_galactic(eq)
-        assert rust_lat == pytest.approx(py_lat, abs=1e-4)
-        # Rust returns the longitude unwrapped; NumPy normalises to [0, 360).
-        assert rust_lon % 360 == pytest.approx(py_lon % 360, abs=1e-4)
+        engine = equatorial_to_ecliptic(eq)
+        monkeypatch.setattr(geometry_module, "engine_function", lambda _name: None)
+        python = equatorial_to_ecliptic(eq)
+        assert engine.longitude == pytest.approx(python.longitude, abs=1e-4)
+        assert engine.latitude == pytest.approx(python.latitude, abs=1e-4)
 
 
 class TestBodyCatalog:
@@ -155,6 +181,14 @@ class TestBodyCatalog:
 
     def test_get_body_miss(self) -> None:
         assert CosmicGeometry().get_body("nonexistent") is None
+
+    def test_positions_come_from_the_catalogue(self) -> None:
+        from fluctara.cosmic.catalogue import ALL_BODIES
+
+        for key, body in CosmicGeometry().get_all_bodies().items():
+            assert body.equatorial == ALL_BODIES[key].equatorial
+            assert body.magnitude == ALL_BODIES[key].magnitude
+            assert body.distance_ly == ALL_BODIES[key].distance_ly
 
     def test_frequency_mappings(self) -> None:
         mappings = CosmicGeometry().get_frequency_mappings()
@@ -215,8 +249,8 @@ class TestPulsarFrequencies:
 
     def test_contains_known_harmonics(self) -> None:
         freqs = CosmicGeometry().get_pulsar_brainwave_frequencies()
-        assert 29.85 in freqs  # Crab fundamental
-        assert 59.7 in freqs  # Crab second harmonic
+        assert 29.95 in freqs  # Crab fundamental (ATNF: 29.947 Hz)
+        assert 59.89 in freqs  # Crab second harmonic
         assert 4.22 in freqs  # Geminga fundamental
 
     def test_sorted_and_unique(self) -> None:
@@ -224,10 +258,17 @@ class TestPulsarFrequencies:
         assert freqs == sorted(freqs)
         assert len(freqs) == len(set(freqs))
 
+    def test_keeps_only_frequencies_inside_the_band(self) -> None:
+        cg = CosmicGeometry()
+        cg._pulsars = {"fast": {"period_ms": 4.0, "freq_hz": 250.0, "harmonics": [250.0, 0.25]}}
+        freqs = cg.get_pulsar_brainwave_frequencies()
+        assert 250.0 not in freqs and 125.0 not in freqs and 0.25 not in freqs
+        assert 83.33 in freqs and 12.5 in freqs
+
     def test_includes_subharmonics(self) -> None:
         freqs = CosmicGeometry().get_pulsar_brainwave_frequencies()
-        # 29.85 / 2 = 14.925 → rounded subharmonic.
-        assert 14.93 in freqs
+        # 29.947 / 2 = 14.97 → rounded subharmonic.
+        assert 14.97 in freqs
 
 
 class TestGalacticPosition:

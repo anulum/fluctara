@@ -12,8 +12,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.vibrana as vibrana_module
 from fluctara.platform.auth import create_token
+from fluctara.sacredgeometry.accounts import reset_visualizers
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -26,8 +26,8 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_engine() -> None:
-    """Reset module-level engine cache so each test starts with a clean state."""
-    vibrana_module._engine = None
+    """Forget every account's visualizer so each test starts with a clean state."""
+    reset_visualizers()
 
 
 class TestVibranaCompat:
@@ -146,29 +146,3 @@ class TestVibranaExisting:
     def test_state(self, client: TestClient) -> None:
         r = client.get("/api/v1/vibrana/state")
         assert r.status_code == 200
-
-    def test_audio_generation(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Audio generation route — Rust audio engine mocked with NumPy stub."""
-        from typing import Any
-
-        import numpy as np
-        from numpy.typing import NDArray
-
-        from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
-
-        def _fake_generate_audio(
-            self: SacredGeometryVisualizer, duration_s: float, sample_rate: int
-        ) -> tuple[NDArray[Any], NDArray[Any]]:
-            n = int(duration_s * sample_rate)
-            t = np.linspace(0.0, duration_s, n, endpoint=False, dtype=np.float32)
-            return np.sin(2 * np.pi * 440 * t), np.sin(2 * np.pi * 442 * t)
-
-        monkeypatch.setattr(SacredGeometryVisualizer, "generate_audio", _fake_generate_audio)
-
-        r = client.post(
-            "/api/v1/vibrana/audio",
-            json={"duration_s": 0.5, "sample_rate": 8000, "bit_depth": 16},
-        )
-        assert r.status_code == 200
-        assert r.headers["content-type"] == "audio/wav"
-        assert r.content[:4] == b"RIFF"

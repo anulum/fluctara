@@ -5,15 +5,22 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — HRV Extras
-"""Standalone-compatible HRV scan and adjustment routes."""
+"""Standalone-compatible HRV scan and adjustment routes.
+
+``/scan`` correlates the HRV readings a caller supplies with the Kp value paired with each,
+reporting Pearson's r and its two-sided p-value. ``/adjust`` answers 501: no effect of
+space weather on HRV or sessions is established, so no protocol adjustment is derived.
+Earlier versions paired every reading with a Schumann frequency fixed at 7.83 Hz and a
+cosmic-ray flux computed from Kp, filled missing SDNN and LF/HF with invented values, and
+chose protocols from the result.
+"""
 
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -23,32 +30,38 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/hrv", tags=["hrv"])
 
+NO_ADJUSTMENT = (
+    "No effect of space weather on HRV or sessions is established, so no protocol "
+    "adjustment is derived. POST /api/v1/hrv/scan reports the correlations of your readings."
+)
+
 
 class HRVPairInput(BaseModel):
+    """One HRV reading and the Kp value it was taken under."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     kp_index: float = Field(..., ge=0.0, le=9.0)
     rmssd_ms: float = Field(..., ge=0.0, le=300.0)
     sdnn_ms: float | None = Field(None, ge=0.0, le=300.0)
     lf_hf_ratio: float | None = Field(None, ge=0.0, le=20.0)
-    timestamp: float | None = Field(None, ge=0.0)
+    timestamp: float | None = Field(None, ge=0.0, description="Accepted and not used.")
 
 
 class HRVScanRequest(BaseModel):
+    """At least three readings to correlate."""
+
     samples: list[HRVPairInput] = Field(..., min_length=3)
 
 
 class HRVAdjustRequest(BaseModel):
+    """Readings and a solar-wind speed, as the standalone client sends them."""
+
     samples: list[HRVPairInput] = Field(..., min_length=3)
     solar_wind_speed: float = Field(400.0, ge=0.0, le=1500.0)
 
 
-def _report_payload(report: HRVGeomagReport) -> dict[str, Any]:
-    payload = asdict(report)
-    payload["correlations"] = [asdict(c) for c in report.correlations]
-    return payload
-
-
 def _build_report(samples: list[HRVPairInput], user_id: str) -> dict[str, Any]:
+    """Correlate each reading with the Kp value it carries."""
     from fluctara.spaceweather.hrv_correlation import (
         GeomagSample,
         HRVGeomagCorrelator,
@@ -56,74 +69,17 @@ def _build_report(samples: list[HRVPairInput], user_id: str) -> dict[str, Any]:
     )
 
     correlator = HRVGeomagCorrelator()
+    # Every reading carries its own Kp, so readings are placed two alignment windows apart
+    # and each pairs with exactly its own value; a supplied timestamp does not re-pair them.
+    spacing = 2 * HRVGeomagCorrelator.ALIGNMENT_WINDOW_S
     for index, sample in enumerate(samples):
-        timestamp = float(sample.timestamp if sample.timestamp is not None else index)
+        position = index * spacing
         correlator.add_hrv(
-            user_id,
-            HRVSample(
-                rmssd=sample.rmssd_ms,
-                sdnn=sample.sdnn_ms if sample.sdnn_ms is not None else sample.rmssd_ms,
-                lf_hf_ratio=sample.lf_hf_ratio if sample.lf_hf_ratio is not None else 1.0,
-                timestamp=timestamp,
-            ),
+            user_id, HRVSample(sample.rmssd_ms, sample.sdnn_ms, sample.lf_hf_ratio, position)
         )
-        correlator.add_geomag(
-            GeomagSample(
-                kp=sample.kp_index,
-                schumann_hz=7.83,
-                cosmic_ray_flux=max(0.0, min(1.0, sample.kp_index / 9.0)),
-                timestamp=timestamp,
-            )
-        )
-
-    report = correlator.analyze(user_id)
-    return _report_payload(cast("HRVGeomagReport", report))
-
-
-def _recommendation(report: dict[str, Any], solar_wind_speed: float) -> dict[str, Any]:
-    correlations = {c["metric_pair"]: c for c in report["correlations"]}
-    rmssd_corr = correlations.get("rmssd_vs_kp", {})
-    mean_rmssd = report["mean_rmssd"]
-    mean_kp = report["mean_kp"]
-
-    if mean_kp >= 5 or rmssd_corr.get("pearson_r", 0.0) < -0.3:
-        protocol = "calming_alpha"
-        adjustment = "reduce carrier intensity and shift towards alpha pacing"
-    elif mean_rmssd < 20:
-        protocol = "parasympathetic_recovery"
-        adjustment = "slow the breathing cadence and extend exhale"
-    elif solar_wind_speed > 600:
-        protocol = "grounding"
-        adjustment = "use lower intensity and shorter exposure windows"
-    else:
-        protocol = "balanced"
-        adjustment = "maintain the current programme"
-
-    if mean_kp >= 7:
-        severity = "alert"
-    elif mean_kp >= 5 or solar_wind_speed > 600:
-        severity = "warning"
-    else:
-        severity = "info"
-
-    return {
-        "recommended_protocol": protocol,
-        "adjustment": adjustment,
-        "severity": severity,
-        "mean_kp": mean_kp,
-        "mean_rmssd": mean_rmssd,
-        "solar_wind_speed": solar_wind_speed,
-        "alerts": [
-            {
-                "severity": severity,
-                "message": (
-                    "Elevated geomagnetic activity"
-                    if severity != "info"
-                    else "Geomagnetic conditions quiet"
-                ),
-            }
-        ],
-    }
+        correlator.add_geomag(GeomagSample(sample.kp_index, position))
+    # The request model requires three readings, so the correlator has its three pairs.
+    return asdict(cast("HRVGeomagReport", correlator.analyze(user_id)))
 
 
 @router.post("/scan")
@@ -131,22 +87,15 @@ def scan_hrv(
     request: HRVScanRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    report = _build_report(request.samples, user_id)
+    """Return the Kp correlations of the supplied readings."""
     return {
         "user_id": user_id,
         "sample_count": len(request.samples),
-        "report": report,
+        "report": _build_report(request.samples, user_id),
     }
 
 
 @router.post("/adjust")
-def adjust_hrv(
-    request: HRVAdjustRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    report = _build_report(request.samples, user_id)
-    recommendation = _recommendation(report, request.solar_wind_speed)
-    recommendation["generated_at"] = datetime.now(UTC).isoformat()
-    recommendation["user_id"] = user_id
-    recommendation["report"] = report
-    return recommendation
+def adjust_hrv(request: HRVAdjustRequest) -> None:
+    """Answer 501: no protocol adjustment is derived from space weather."""
+    raise HTTPException(status_code=501, detail=NO_ADJUSTMENT)

@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AmbientCarrier": {
+      "additionalProperties": false,
+      "description": "The whole carrier schedule a bed's admission is decided against.\n\nBounded at 64 scenes rather than the 1,024 a plan window may attest. A window\nis written once for a capture; this rides every two-second chunk request, and\na bound that costs nothing to a real plan keeps a hostile one from making the\nserver walk a schedule far larger than any session it could describe.\n\nThe scene sequence is a list where the plan-window contract uses a tuple. That\ncontract is validated from raw bytes and can insist on an immutable sequence;\nthis one is validated by the HTTP framework, which parses the body into Python\nobjects first, and under strict mode a tuple field will not accept the list a\nJSON array becomes. `frozen` here means the fields cannot be reassigned, which\nis true, and not that the sequence is deeply immutable, which it is not.",
+      "properties": {
+        "scenes": {
+          "items": {
+            "$ref": "#/$defs/CarrierScene"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Scenes",
+          "type": "array"
+        },
+        "loop": {
+          "title": "Loop",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "scenes",
+        "loop"
+      ],
+      "title": "AmbientCarrier",
+      "type": "object"
+    },
+    "BinauralBody": {
+      "additionalProperties": false,
+      "description": "Two carriers whose difference is the perceived beat.",
+      "properties": {
+        "type": {
+          "const": "binaural",
+          "title": "Type",
+          "type": "string"
+        },
+        "carrier_hz": {
+          "maximum": 20000,
+          "minimum": 20,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "beat_hz": {
+          "maximum": 100,
+          "minimum": 0.1,
+          "title": "Beat Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "carrier_hz",
+        "beat_hz",
+        "amplitude"
+      ],
+      "title": "BinauralBody",
+      "type": "object"
+    },
+    "CarrierScene": {
+      "additionalProperties": false,
+      "description": "One scene of the carrier a bed would be mixed under.\n\nThis is the plan as the *client declares it*, and it is the only description\nof the carrier the server gets. It is therefore treated as an assertion to\nreason from, never as a measurement: the request says what will be played,\nand admission answers whether a bed fits under that. A client that declares\na quieter carrier than it plays gets a bed admitted against a plan it did not\nhonour — which is why the declaration, not a client-computed peak, is what\ncrosses the wire. There is nothing here for a client to assert about the\n*outcome*; the outcome is derived here, from the declaration, every time.",
+      "properties": {
+        "duration_ms": {
+          "maximum": 21600000,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "transition_in_ms": {
+          "maximum": 21600000,
+          "minimum": 0,
+          "title": "Transition In Ms",
+          "type": "integer"
+        },
+        "transition_curve": {
+          "enum": [
+            "linear",
+            "logarithmic",
+            "raised-cosine",
+            "hold"
+          ],
+          "title": "Transition Curve",
+          "type": "string"
+        },
+        "body": {
+          "discriminator": {
+            "mapping": {
+              "binaural": "#/$defs/BinauralBody",
+              "isochronic": "#/$defs/IsochronicBody",
+              "noise": "#/$defs/NoiseBody",
+              "solfeggio": "#/$defs/SolfeggioBody"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/BinauralBody"
+            },
+            {
+              "$ref": "#/$defs/IsochronicBody"
+            },
+            {
+              "$ref": "#/$defs/SolfeggioBody"
+            },
+            {
+              "$ref": "#/$defs/NoiseBody"
+            }
+          ],
+          "title": "Body"
+        }
+      },
+      "required": [
+        "duration_ms",
+        "transition_in_ms",
+        "transition_curve",
+        "body"
+      ],
+      "title": "CarrierScene",
+      "type": "object"
+    },
+    "IsochronicBody": {
+      "additionalProperties": false,
+      "description": "One carrier gated by a pulse at a fixed duty.",
+      "properties": {
+        "type": {
+          "const": "isochronic",
+          "title": "Type",
+          "type": "string"
+        },
+        "carrier_hz": {
+          "maximum": 20000,
+          "minimum": 20,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "pulse_hz": {
+          "maximum": 100,
+          "minimum": 0.1,
+          "title": "Pulse Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        },
+        "duty_cycle": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Duty Cycle",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "carrier_hz",
+        "pulse_hz",
+        "amplitude",
+        "duty_cycle"
+      ],
+      "title": "IsochronicBody",
+      "type": "object"
+    },
+    "NoiseBody": {
+      "additionalProperties": false,
+      "description": "Shaped noise, the one body with no carrier or cycle to observe.",
+      "properties": {
+        "type": {
+          "const": "noise",
+          "title": "Type",
+          "type": "string"
+        },
+        "color": {
+          "enum": [
+            "white",
+            "pink",
+            "brown"
+          ],
+          "title": "Color",
+          "type": "string"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "color",
+        "amplitude"
+      ],
+      "title": "NoiseBody",
+      "type": "object"
+    },
+    "SolfeggioBody": {
+      "additionalProperties": false,
+      "description": "A named frequency, rendered as a binaural pair at the fixed solfeggio beat.",
+      "properties": {
+        "type": {
+          "const": "solfeggio",
+          "title": "Type",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "maximum": 20000,
+          "minimum": 20,
+          "title": "Frequency Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "frequency_hz",
+        "amplitude"
+      ],
+      "title": "SolfeggioBody",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sample_rate_hz": {
+            "const": 44100
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "frame_count": {
+            "maximum": 88200
+          }
+        }
+      }
+    }
+  ],
+  "description": "A chunk request that also declares what the bed will play under.\n\nv1 carries only the interval, which is why admission could never be decided\nserver-side: nothing in it names the carrier or the level. This version adds\nboth, so the peak ceiling is enforced where it cannot be edited out — the\napplication's own `headroom.ts` reaches the same verdict, but a client is\nfree not to run it.\n\n`bed_gain_db` is what the plan *asks for*, not what the client concluded it\nmay have. The answer comes back in the chunk header.",
+  "properties": {
+    "source_id": {
+      "maxLength": 80,
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]+$",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "source_version": {
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "title": "Source Version",
+      "type": "string"
+    },
+    "sample_rate_hz": {
+      "enum": [
+        44100,
+        48000
+      ],
+      "title": "Sample Rate Hz",
+      "type": "integer"
+    },
+    "start_frame": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Start Frame",
+      "type": "integer"
+    },
+    "frame_count": {
+      "maximum": 96000,
+      "minimum": 1,
+      "title": "Frame Count",
+      "type": "integer"
+    },
+    "request_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "playback_epoch": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Playback Epoch",
+      "type": "integer"
+    },
+    "selection_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Selection Revision",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "fluctara.ambient-chunk-request.v2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "carrier": {
+      "$ref": "#/$defs/AmbientCarrier"
+    },
+    "bed_gain_db": {
+      "maximum": 0,
+      "minimum": -60.0,
+      "title": "Bed Gain Db",
+      "type": "number"
+    }
+  },
+  "required": [
+    "source_id",
+    "source_version",
+    "sample_rate_hz",
+    "start_frame",
+    "frame_count",
+    "request_id",
+    "playback_epoch",
+    "selection_revision",
+    "schema_version",
+    "carrier",
+    "bed_gain_db"
+  ],
+  "title": "AmbientChunkRequestV2",
+  "type": "object"
+}

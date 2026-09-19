@@ -1,150 +1,153 @@
-Gamification System
-====================
+Rewards
+=======
 
-**Module:** ``src/fluctara/api/v1/gamification.py``
+**Module:** ``src/fluctara/api/v1/rewards.py``
 **Prefix:** ``/api/v1/gamification``
 
-XP, coins, streaks, levelling, achievements, skill trees, challenges,
-leaderboards, and rewards. All endpoints require authentication
-(``Authorization: Bearer <token>``). All endpoints are backed by the
-``ORMGamificationStore``.
+Levels, XP, coins, streaks, achievements, skill trees, challenges, the opt-in
+leaderboard and friendships. The prefix keeps the path the app already calls.
+All endpoints require authentication (``Authorization: Bearer <token>``) and
+act on the account in the token. State is persisted by ``RewardsStore``
+(``src/fluctara/rewards/store.py``).
 
-XP, Coins & Streak
--------------------
+Integrity rules
+---------------
 
-.. list-table::
-   :header-rows: 1
-   :widths: 10 30 22 38
+- **No request names an amount.** XP, coins, streak days, session counts and
+  earned achievements are written only by the server, from the server receive
+  times on a session's delivery receipt (see *Session awards* below). No route
+  adds XP or coins, extends a streak, evaluates achievements from client
+  statistics, or accepts a coin balance.
+- **No partner rewards or purchases.** There are no partner offers, vouchers or
+  coin purchases. Partner rewards will exist only through a partner programme
+  with signed agreements.
+- **The leaderboard is opt-in and anonymous.** An account appears only after it
+  chooses a display name. Rows carry the display name, the XP the server holds,
+  the level derived from it and whether the row is the caller's; never an
+  account identifier.
+- **Friendship needs both accounts.** A request is pending until the other
+  account asks too.
+- **Operators create challenges.** Participants record their own progress,
+  which is labelled ``self_reported`` and credits no reward.
 
-   * - Method
-     - Path
-     - Request Model
-     - Description
-   * - POST
-     - ``/xp/add``
-     - ``AddXPRequest``
-     - Award XP to a user. Provide ``user_id`` and ``amount`` (>= 1,
-       default 50). Triggers level-up checks automatically.
-   * - POST
-     - ``/coins/add``
-     - ``AddCoinsRequest``
-     - Award coins to a user. Provide ``user_id`` and ``amount``
-       (>= 1, default 10).
-   * - POST
-     - ``/streak/update``
-     - ``StreakUpdateRequest``
-     - Record a daily activity for streak tracking. Provide ``user_id``.
-       Extends the current streak if called on consecutive days; resets
-       it if a day was skipped.
-
-Request Models
-^^^^^^^^^^^^^^
-
-**AddXPRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_42",
-     "amount": 100
-   }
-
-**AddCoinsRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_42",
-     "amount": 25
-   }
+The routes ``POST /xp/add``, ``/coins/add``, ``/streak/update``,
+``/achievements/check``, ``/leaderboard/update``, ``GET /rewards/unlockables``,
+``POST /rewards/purchase/{id}``, ``GET /rewards/partners`` and
+``POST /rewards/redeem/{id}`` were removed: they let an account award itself or
+trusted a named balance, and no real unlockable or partner reward stood behind
+the reward routes.
 
 Progress & Levels
 -----------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 30 22 38
+   :widths: 10 25 65
 
    * - Method
      - Path
-     - Request Model
      - Description
    * - GET
-     - ``/progress/{user_id}``
-     - ---
-     - Retrieve a user's gamification progress: total XP, current level,
-       XP to next level, coins balance, current streak length, streak
-       record, unlocked skill nodes, and earned achievements.
+     - ``/progress``
+     - The caller's ``xp``, ``level``, ``coins``, ``streak_days``,
+       ``streak_best``, ``sessions_completed``, ``listening_minutes``, earned
+       ``achievements`` and ``skill_nodes_unlocked``. Reading creates no
+       record. The level is derived from XP and the streaks from the active
+       days.
    * - GET
      - ``/levels``
-     - ---
-     - Return the full level table. Each entry includes ``level``,
-       ``xp_required`` (cumulative), and ``xp_to_next`` (XP needed for
-       the following level).
+     - The level curve: for each of the 20 levels ``level``, ``xp_required``
+       (cumulative) and ``xp_to_next`` (XP between this level and the next;
+       ``0`` at level 20).
+   * - GET
+     - ``/summary``
+     - ``user_id``, the ``progress`` object above and ``achievements_count``.
+
+Levels are reached at 0, 100, 250, 500, 1000, 1750, 2750, 4000, 5500, 7500,
+10000, 13500, 18000, 23500, 30000, 38000, 47000, 57000, 68000 and 80000 XP
+(``src/fluctara/rewards/levels.py``).
+
+Session awards
+--------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 30 60
+
+   * - Method
+     - Path
+     - Description
+   * - POST
+     - ``/sessions/{history_id}/award``
+     - Award the caller for one of its session-history records. Returns
+       ``new_seconds``, ``xp`` and ``coins`` added (achievement rewards
+       included), ``session_counted``, ``achievements_earned`` and the
+       resulting ``progress``. 404 when the record or its receipt is not the
+       caller's; 409 when the receipt fails integrity verification, was
+       created more than 48 hours ago, or the account holds 2880 separate
+       covered intervals.
+
+How the time is measured (``src/fluctara/rewards/listening.py``):
+
+- Only the server's ``received_at`` on the receipt's observed ``delivered``
+  and ``stopped`` checkpoints from an executor or device count; the client's
+  ``observed_at`` does not. Per channel a ``delivered`` opens an interval and
+  the next ``stopped`` closes it; an interval never closed counts nothing.
+  Channels are merged, and the total is capped at the compiled session's
+  ``duration_ns``.
+- This is the time between two reports the server received, not proof of
+  listening. Time an earlier award already covered earns nothing again, so
+  repeated or overlapping sessions count once, and calling the route again
+  after more playback adds only the new time.
+- Each whole minute earns 10 XP and each 5 minutes one coin, up to 4 hours of
+  covered time per UTC day.
+- A session counts as completed once its own newly covered time reaches 60
+  seconds. A UTC day with at least 60 covered seconds is an active day;
+  ``streak_days`` is the run of active days ending today or yesterday,
+  ``streak_best`` the longest run.
+- Achievements whose requirement names ``sessions`` or ``streak`` are earned
+  in the same write. The others (focus minutes, protocol variety, sleep
+  sessions, connected devices, completed challenges, early sign-up) have no
+  server-side count yet and are listed with ``evaluated: false``.
+
+These numbers are product design values, not measurements of any effect.
 
 Achievements
 ------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 35 22 33
+   :widths: 10 30 60
 
    * - Method
      - Path
-     - Request Model
      - Description
-   * - POST
-     - ``/achievements/check``
-     - ``CheckAchievementsRequest``
-     - Evaluate whether a user has earned new achievements based on
-       provided ``stats`` dict (e.g. ``{"total_sessions": 50,
-       "streak_days": 14}``). Returns a list of newly earned
-       achievement IDs.
-   * - GET
-     - ``/achievements/user/{user_id}``
-     - ---
-     - List all achievements a user has earned, with unlock timestamps
-       and descriptions.
    * - GET
      - ``/achievements/all``
-     - Query params
-     - List all available achievements. Pass ``include_hidden=true`` to
-       include secret achievements. Returns ID, name, description,
-       category, rarity, and unlock criteria.
+     - The catalogue. ``include_hidden=true`` adds hidden achievements. Each
+       entry has its XP and coin reward, its ``requirement`` and ``evaluated``.
+   * - GET
+     - ``/achievements/user``
+     - The catalogue as the caller sees it, each entry flagged ``earned``; a
+       hidden achievement is listed once earned.
    * - GET
      - ``/achievements/categories``
-     - ---
-     - List achievement categories (e.g. ``"practice"``, ``"social"``,
-       ``"exploration"``, ``"mastery"``).
+     - Achievement categories.
    * - GET
      - ``/achievements/rarities``
-     - ---
-     - List achievement rarity tiers (e.g. ``"common"``, ``"uncommon"``,
-       ``"rare"``, ``"epic"``, ``"legendary"``).
-
-Request Models
-^^^^^^^^^^^^^^
-
-**CheckAchievementsRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_42",
-     "stats": {
-       "total_sessions": 50,
-       "streak_days": 14,
-       "protocols_tried": 8,
-       "community_shares": 3
-     }
-   }
+     - Rarity tiers: ``common``, ``uncommon``, ``rare``, ``epic``,
+       ``legendary``.
 
 Skill Trees
-------------
+-----------
+
+Nodes are progression markers on six practice themes. Unlocking a node records
+it on the account; it grants no session content, makes no claim about an effect
+and spends no XP.
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 35 22 33
+   :widths: 10 25 20 45
 
    * - Method
      - Path
@@ -153,41 +156,28 @@ Skill Trees
    * - GET
      - ``/skill-trees``
      - ---
-     - List available skill trees. Each tree has an ``id`` and ``name``
-       (e.g. ``"meditation"``, ``"biofeedback"``, ``"sleep"``,
-       ``"social"``).
+     - The trees: ``focus``, ``calm``, ``sleep``, ``energy``,
+       ``creativity``, ``resilience``.
    * - GET
      - ``/skill-trees/{tree}``
-     - Query params
-     - Retrieve all nodes in a skill tree with their unlock status for
-       ``user_id`` (default ``"default"``). Each node includes
-       prerequisites, cost, and unlocked flag. 404 if the tree does not
-       exist.
+     - ---
+     - The tree's nodes (``level_required``, ``xp_required``,
+       ``prerequisites``), each flagged ``unlocked`` and ``available``
+       (prerequisites held) for the caller. 404 for an unknown tree.
    * - POST
      - ``/skill-trees/unlock``
      - ``UnlockNodeRequest``
-     - Unlock a skill tree node. Provide ``user_id`` and ``node_id``.
-       Validates that prerequisites are met and the user has sufficient
-       XP. 404 if the node does not exist.
-
-Request Models
-^^^^^^^^^^^^^^
-
-**UnlockNodeRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_42",
-     "node_id": "meditation_advanced_focus"
-   }
+     - ``{"node_id": ...}`` (1–64 characters). 200 with the updated progress;
+       409 whose ``detail`` is ``already_unlocked``, ``level_too_low``,
+       ``prerequisites_missing`` or ``insufficient_xp``; 404 for an unknown
+       node.
 
 Challenges
 ----------
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 40 22 28
+   :widths: 10 30 20 40
 
    * - Method
      - Path
@@ -196,192 +186,130 @@ Challenges
    * - POST
      - ``/challenges/create``
      - ``CreateChallengeRequest``
-     - Create a gamification challenge. Provide ``name``,
-       ``description``, ``type`` (``"weekly"``, ``"monthly"``,
-       ``"special"``), ``goal`` dict, ``xp_reward`` (default 100),
-       ``coin_reward`` (default 20), optional ``badge_reward``,
-       ``start_time``, and ``end_time``.
-   * - POST
-     - ``/challenges/{challenge_id}/join``
-     - ``JoinChallengeRequest``
-     - Join a challenge. Provide ``user_id``. 404 if the challenge
-       does not exist.
-   * - POST
-     - ``/challenges/{challenge_id}/progress``
-     - ``ChallengeProgressRequest``
-     - Update progress toward a challenge goal. Provide ``user_id``
-       and ``value``. 404 if the challenge is not found.
-   * - GET
-     - ``/challenges/active``
-     - ---
-     - List all currently active challenges.
+     - Operators only (403 otherwise). ``name`` (1–80), ``description``
+       (≤ 500), ``type`` (``daily``, ``weekly``, ``monthly``, ``community``,
+       ``corporate``, ``seasonal``), ``goal`` with ``metric`` (``sessions`` or
+       ``minutes``) and ``target`` (1–10000), ``duration_days`` (1–92). Opens at creation. 201.
    * - GET
      - ``/challenges/templates``
      - ---
-     - List challenge templates (reusable challenge definitions).
+     - Ready-made bodies for ``/challenges/create``.
+   * - GET
+     - ``/challenges/active``
+     - ---
+     - Challenges open now, soonest ending first.
    * - GET
      - ``/challenges/{challenge_id}``
      - ---
-     - Retrieve a challenge by ID with participant list and progress.
-       404 if not found.
+     - One challenge. 404 when absent.
+   * - POST
+     - ``/challenges/{challenge_id}/join``
+     - ---
+     - Join an open challenge; joining twice changes nothing. 409 when the
+       challenge is not open; 404 when absent.
+   * - POST
+     - ``/challenges/{challenge_id}/progress``
+     - ``ChallengeProgressRequest``
+     - ``{"amount": ...}`` (finite, greater than 0, at most 1000) added to the
+       caller's progress. 409 when not joined or not open; 404 when absent.
 
-Request Models
-^^^^^^^^^^^^^^
-
-**CreateChallengeRequest:**
-
-.. code-block:: json
-
-   {
-     "name": "Weekly Meditation Master",
-     "description": "Complete 5 meditation sessions this week",
-     "type": "weekly",
-     "goal": {"metric": "sessions", "target": 5, "protocol_type": "meditation"},
-     "xp_reward": 200,
-     "coin_reward": 50,
-     "badge_reward": "weekly_master",
-     "start_time": "2026-03-24T00:00:00Z",
-     "end_time": "2026-03-30T23:59:59Z"
-   }
-
-**ChallengeProgressRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_42",
-     "value": 1.0
-   }
+A challenge view carries ``challenge_id``, ``name``, ``description``, ``type``,
+``goal``, ``starts_at``, ``ends_at``, ``open``, ``participant_count``,
+``joined``, ``your_progress``, ``completed``, ``progress_source``
+(``self_reported``) and ``rewards_credited`` (``false``). It never lists other
+participants.
 
 Leaderboard
 -----------
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 40 22 28
+   :widths: 10 28 22 40
 
    * - Method
      - Path
      - Request Model
      - Description
-   * - POST
-     - ``/leaderboard/update``
-     - ``LeaderboardUpdateRequest``
-     - Update a user's leaderboard score. Provide ``user_id``,
-       ``score_type`` (e.g. ``"total_xp"``, ``"weekly_sessions"``,
-       ``"streak_days"``), and ``value``.
    * - GET
      - ``/leaderboard/global``
-     - Query params
-     - Retrieve the global leaderboard. Paginate with ``limit``
-       (default 50) and ``offset`` (default 0). Returns ranked entries
-       with user IDs and scores.
-   * - POST
-     - ``/leaderboard/friends/{user_id}``
-     - ``AddFriendRequest``
-     - Add a friend to the user's friends leaderboard. Provide
-       ``friend_id``.
+     - Query ``limit`` (1–100, default 50), ``offset`` (0–100000)
+     - ``leaderboard`` rows (``rank``, ``display_name``, ``xp``, ``level``,
+       ``is_you``), ``total`` and ``you`` (the caller's row wherever it ranks,
+       or ``null``). Equal XP shares a rank.
    * - GET
-     - ``/leaderboard/friends/{user_id}``
+     - ``/leaderboard/participation``
      - ---
-     - Retrieve the friends-only leaderboard for a user. Returns
-       ranked entries for the user and their friends.
+     - ``participating``, ``display_name``, ``joined_at``.
+   * - PUT
+     - ``/leaderboard/participation``
+     - ``LeaderboardParticipationRequest``
+     - Join under ``display_name``, or rename (the join time is kept). 422
+       when the name breaks the policy below.
+   * - DELETE
+     - ``/leaderboard/participation``
+     - ---
+     - Leave the leaderboard.
+   * - GET
+     - ``/leaderboard/friends``
+     - ---
+     - The caller and its friends, opted-in accounts only, ranked as above.
 
-Request Models
-^^^^^^^^^^^^^^
+**Display names** are NFKC-normalised with whitespace collapsed, 2–32
+characters, without control, format (bidirectional or zero-width), private-use,
+surrogate or unassigned characters, and without ``@``
+(``src/fluctara/rewards/leaderboard.py``).
 
-**LeaderboardUpdateRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_42",
-     "score_type": "total_xp",
-     "value": 2450.0
-   }
-
-**AddFriendRequest:**
-
-.. code-block:: json
-
-   {
-     "friend_id": "user_99"
-   }
-
-Rewards
+Friends
 -------
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 40 22 28
+   :widths: 10 25 20 45
 
    * - Method
      - Path
      - Request Model
      - Description
    * - GET
-     - ``/rewards/unlockables``
-     - Query params
-     - List available unlockable rewards for ``user_id`` (default
-       ``"default"``). Filters based on the user's unlocked skill
-       nodes. Returns items with costs and descriptions.
-   * - POST
-     - ``/rewards/purchase/{unlock_id}``
-     - ``PurchaseRequest``
-     - Purchase an unlockable reward using coins. Provide ``user_id``
-       and ``user_coins`` (current balance for validation). 404 if the
-       reward does not exist.
-   * - GET
-     - ``/rewards/partners``
+     - ``/friends``
      - ---
-     - List partner rewards (third-party offers, discounts, etc.).
+     - ``friends`` (both asked), ``requested`` (the caller asked) and
+       ``incoming`` (asked the caller) account ids.
    * - POST
-     - ``/rewards/redeem/{reward_id}``
-     - ``RedeemRequest``
-     - Redeem a partner reward. Provide ``user_id``. Returns
-       redemption confirmation with any codes or links.
-
-Request Models
-^^^^^^^^^^^^^^
-
-**PurchaseRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "user_42",
-     "user_coins": 500
-   }
-
-Summary
--------
-
-.. list-table::
-   :header-rows: 1
-   :widths: 10 30 22 38
-
-   * - Method
-     - Path
-     - Request Model
-     - Description
-   * - GET
-     - ``/summary/{user_id}``
+     - ``/friends``
+     - ``FriendRequest``
+     - ``{"friend_id": ...}``. ``status`` is ``friends`` when the other account
+       had asked, otherwise ``requested``. 422 for the caller's own id; 409
+       beyond 200 requests.
+   * - DELETE
+     - ``/friends/{friend_id}``
      - ---
-     - Comprehensive gamification summary for a user. Aggregates XP,
-       level, coins, streak, achievement count, unlocked skill nodes,
-       active challenges, and leaderboard rank into a single response.
+     - End the friendship, withdraw a request or decline one; both directions
+       are removed.
+
+A request counts only while the requester's own record exists, so erasing an
+account's data withdraws its requests everywhere.
 
 Source Files
 ------------
 
 .. list-table::
    :header-rows: 1
+   :widths: 40 60
 
    * - Component
-     - Location
-   * - Gamification REST routes
-     - ``src/fluctara/api/v1/gamification.py``
-   * - Gamification suite (in-memory)
-     - ``src/fluctara/gamification/suite.py``
-   * - Gamification ORM engine
-     - ``src/fluctara/gamification/orm_store.py``
+     - Path
+   * - REST routes
+     - ``src/fluctara/api/v1/rewards.py``
+   * - Level curve
+     - ``src/fluctara/rewards/levels.py``
+   * - Achievement catalogue
+     - ``src/fluctara/rewards/achievements.py``
+   * - Skill trees and the unlock rule
+     - ``src/fluctara/rewards/skill_trees.py``
+   * - Challenge templates and views
+     - ``src/fluctara/rewards/challenges.py``
+   * - Display-name policy and ranking
+     - ``src/fluctara/rewards/leaderboard.py``
+   * - Persistence (``GenericStore``, engine ``gamification``)
+     - ``src/fluctara/rewards/store.py``

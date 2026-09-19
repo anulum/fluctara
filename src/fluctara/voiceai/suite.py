@@ -107,6 +107,8 @@ class DigitalTwinState:
 
 class VoiceAI(PersistentEngineMixin):
     _engine_name = "voiceai"
+    _seal_at_rest = True
+    """These rows describe a person's body or mind; they are sealed at rest."""
 
     def __init__(self, sample_rate: int = 44100, db: Session | None = None) -> None:
         self._init_persistent(db)

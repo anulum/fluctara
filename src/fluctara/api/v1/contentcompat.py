@@ -42,7 +42,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/content", tags=["content-library"])
 
@@ -248,7 +248,8 @@ class CreatePlaylistRequest(BaseModel):
 
 
 @router.get("/status")
-def content_status() -> dict[str, Any]:
+def content_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report catalogue size, plays and playlists across the platform; operators only."""
     with _LOCK:
         total_plays = sum(item["play_count"] for item in _CATALOGUE.values())
     return {

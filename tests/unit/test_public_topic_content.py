@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Public commercial explanation contracts
+"""Keep rendered commercial explanations consistent with purchase policy."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from tools.public_topic_content import TOPIC_PAGES
+from tools.public_topic_site import render
+
+from fluctara.commerce.purchase_policy import purchase_access_ends
+from fluctara.platform.membership import Tier, get_limits, get_tier_info
+
+SITE = Path(__file__).resolve().parents[2] / "docs/site"
+
+
+def test_membership_copy_matches_explicit_unlimited_policy() -> None:
+    """Bind the advertised personal-plan allowances to the canonical limits."""
+    page = next(page for page in TOPIC_PAGES if page.slug == "pricing")
+    section = next(
+        section
+        for section in page.sections
+        if section.heading == "Membership is a different thing entirely"
+    )
+    free, premium, pro, _enterprise = section.rows
+    assert get_limits(Tier.FREE).sessions_per_week == 3
+    assert "Three sessions a week" in free.detail
+    assert get_limits(Tier.PREMIUM).sessions_per_week is None
+    assert get_limits(Tier.PREMIUM).max_duration_min == 60
+    assert "Unlimited sessions up to 60 minutes" in premium.detail
+    assert get_limits(Tier.PRO).sessions_per_week is None
+    assert get_limits(Tier.PRO).device_integrations is None
+    assert get_limits(Tier.PRO).history_days is None
+    assert get_limits(Tier.PRO).max_duration_min == 120
+    assert "Unlimited sessions up to 120 minutes" in pro.detail
+    assert "unlimited device integrations" in pro.detail
+    assert "unlimited history" in pro.detail
+
+
+def test_membership_prices_match_the_application_catalogue() -> None:
+    """Keep bare-Python public copy bound to the application's price contract."""
+    page = next(page for page in TOPIC_PAGES if page.slug == "pricing")
+    html = render(page)
+    for tier in get_tier_info():
+        if tier["monthly"]:
+            currency = tier["currency"].upper()
+            assert (
+                f"{tier['tier'].title()} — {tier['monthly']:.2f} {currency} a month, "
+                f"or {tier['yearly']:.2f} {currency} a year"
+            ) in html
+    terms = (SITE / "terms.html").read_text(encoding="utf-8")
+    assert "limited sessions per month" not in terms
+    assert "See the application's membership page for the current plan limits" in terms
+
+
+def test_pricing_describes_access_expiry_not_master_deletion() -> None:
+    """Match the real access boundary without promising deletion of shared files."""
+    page = next(page for page in TOPIC_PAGES if page.slug == "pricing")
+    html = render(page)
+    activation = datetime(2026, 9, 5, tzinfo=UTC)
+    assert purchase_access_ends(activation) - activation == timedelta(days=90)
+    assert "Purchase access lasts ninety days" in html
+    assert "master is retained, not deleted when your access ends" in html
+    assert "then deleted" not in html
+    assert "preview alone does not mean it is on sale" in html
+    assert "Nothing on this page is for sale yet" not in html
+    assert html == (SITE / "pricing/index.html").read_text(encoding="utf-8")
+
+
+def test_licence_does_not_attribute_identical_bytes_to_an_order() -> None:
+    """Do not promise individual tracing when the published contract excludes it."""
+    page = next(page for page in TOPIC_PAGES if page.slug == "licence")
+    html = render(page)
+    assert "We do not mark copies individually" in html
+    assert "the uploaded file alone does not identify a buyer or an order" in html
+    assert "the reference tells us which order" not in html
+    assert html == (SITE / "licence/index.html").read_text(encoding="utf-8")
+
+
+def test_public_entrypoints_do_not_offer_unavailable_custom_downloads() -> None:
+    """Keep overview copy conditional on actual programme purchase controls."""
+    home = (SITE / "index.html").read_text(encoding="utf-8")
+    programmes = (SITE / "programmes/index.html").read_text(encoding="utf-8")
+    assert "Preview listings are not offers for sale" in home
+    assert "each programme page shows whether" in programmes
+    assert "Custom duration and beat choices belong to the application" in programmes
+    assert "three euro more" not in programmes

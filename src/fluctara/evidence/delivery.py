@@ -11,6 +11,12 @@ The SQLite authority stores no waveform or open payload. An immutable receipt
 header starts an HMAC-SHA256 event chain, and a separately authenticated
 chain-head checkpoint binds the current event count and head. Replaying both
 detects mutation, insertion, reordering, deletion and truncation.
+
+Each event appended by this version also carries ``received_at``, the server time the
+append was accepted, inside its authenticated link. The event's own ``observed_at`` is
+the client's claim; ``received_at`` is the only time on the receipt that the server
+measured. Events stored before the column existed have no ``received_at`` and keep
+verifying under the original link format.
 """
 
 from __future__ import annotations
@@ -21,7 +27,7 @@ import json
 import sqlite3
 import threading
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -84,6 +90,7 @@ CREATE TABLE IF NOT EXISTS delivery_events (
     previous_mac TEXT NOT NULL,
     event_mac TEXT NOT NULL,
     integrity_key_id TEXT NOT NULL,
+    received_at TEXT,
     PRIMARY KEY(receipt_id, sequence),
     UNIQUE(receipt_id, event_id),
     UNIQUE(receipt_id, idempotency_key),
@@ -132,10 +139,6 @@ def derive_delivery_integrity_key(material: str | None = None) -> bytes:
     ).digest()
 
 
-def _now() -> str:
-    return datetime.now(UTC).isoformat()
-
-
 def _canonical(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
@@ -152,11 +155,35 @@ def _mac(key: bytes, label: bytes, value: object) -> str:
     ).hexdigest()
 
 
+def _event_mac(key: bytes, record: dict[str, Any], received_at: str | None) -> str:
+    """Authenticate one event link, binding ``received_at`` when the event has one.
+
+    Links written before ``received_at`` existed use the original ``receipt-event-v1``
+    format. A link with a server receive time uses ``receipt-event-v2``, so removing or
+    changing that time fails verification instead of turning into an older link.
+    """
+    if received_at is None:
+        return _mac(key, b"receipt-event-v1", record)
+    return _mac(key, b"receipt-event-v2", {**record, "received_at": received_at})
+
+
 class DeliveryReceiptStore:
     """SQLite authority for immutable headers and append-only delivery events."""
 
-    def __init__(self, path: str | Path, *, integrity_key: bytes | None = None) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        integrity_key: bytes | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        """Open or create the authority at ``path``.
+
+        ``clock`` returns the current aware time and defaults to the UTC system clock;
+        it stamps receipt creation and every event's ``received_at``.
+        """
         self.path = str(path)
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._in_memory = self.path == ":memory:"
         self._key = bytes(integrity_key or derive_delivery_integrity_key())
         if len(self._key) < 32:
@@ -171,6 +198,11 @@ class DeliveryReceiptStore:
         with self._connection() as conn:
             conn.execute(_CREATE_RECEIPTS)
             conn.execute(_CREATE_EVENTS)
+            columns = {
+                str(row["name"]) for row in conn.execute("PRAGMA table_info(delivery_events)")
+            }
+            if "received_at" not in columns:
+                conn.execute("ALTER TABLE delivery_events ADD COLUMN received_at TEXT")
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_delivery_owner_created "
                 "ON delivery_receipts(owner_id, created_at DESC)"
@@ -249,7 +281,7 @@ class DeliveryReceiptStore:
                     conn.commit()
                     return self._receipt_from_row(conn, existing)
                 receipt_id = f"delivery-{uuid.uuid4().hex}"
-                created_at = _now()
+                created_at = self._clock().astimezone(UTC).isoformat()
                 header = {
                     "schema": DELIVERY_RECEIPT_SCHEMA_V1,
                     "receipt_id": receipt_id,
@@ -337,22 +369,26 @@ class DeliveryReceiptStore:
                     return self._receipt_from_row(conn, receipt)
                 sequence = int(receipt["event_count"]) + 1
                 previous_mac = str(receipt["head_event_mac"])
-                record = {
-                    "receipt_id": receipt_id,
-                    "sequence": sequence,
-                    "event_json": event_json,
-                    "event_digest": event_digest,
-                    "previous_mac": previous_mac,
-                    "integrity_key_id": self._key_id,
-                }
-                event_mac = _mac(self._key, b"receipt-event-v1", record)
+                received_at = self._clock().astimezone(UTC).isoformat()
+                event_mac = _event_mac(
+                    self._key,
+                    {
+                        "receipt_id": receipt_id,
+                        "sequence": sequence,
+                        "event_json": event_json,
+                        "event_digest": event_digest,
+                        "previous_mac": previous_mac,
+                        "integrity_key_id": self._key_id,
+                    },
+                    received_at,
+                )
                 conn.execute(
                     """
                     INSERT INTO delivery_events(
                         receipt_id, sequence, event_id, idempotency_key,
                         event_json, event_digest, previous_mac, event_mac,
-                        integrity_key_id
-                    ) VALUES(?,?,?,?,?,?,?,?,?)
+                        integrity_key_id, received_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?)
                     """,
                     (
                         receipt_id,
@@ -364,6 +400,7 @@ class DeliveryReceiptStore:
                         previous_mac,
                         event_mac,
                         self._key_id,
+                        received_at,
                     ),
                 )
                 checkpoint_mac = self._checkpoint_mac(receipt_id, sequence, event_mac)
@@ -467,15 +504,18 @@ class DeliveryReceiptStore:
                     previous_mac,
                     sequence,
                 )
-            record = {
-                "receipt_id": receipt_id,
-                "sequence": sequence,
-                "event_json": str(row["event_json"]),
-                "event_digest": str(row["event_digest"]),
-                "previous_mac": str(row["previous_mac"]),
-                "integrity_key_id": str(row["integrity_key_id"]),
-            }
-            expected_event_mac = _mac(self._key, b"receipt-event-v1", record)
+            expected_event_mac = _event_mac(
+                self._key,
+                {
+                    "receipt_id": receipt_id,
+                    "sequence": sequence,
+                    "event_json": str(row["event_json"]),
+                    "event_digest": str(row["event_digest"]),
+                    "previous_mac": str(row["previous_mac"]),
+                    "integrity_key_id": str(row["integrity_key_id"]),
+                },
+                None if row["received_at"] is None else str(row["received_at"]),
+            )
             if not hmac.compare_digest(str(row["event_mac"]), expected_event_mac):
                 return DeliveryIntegrity(
                     False,
@@ -548,6 +588,9 @@ class DeliveryReceiptStore:
                     "previous_mac": str(event_row["previous_mac"]),
                     "event_mac": str(event_row["event_mac"]),
                     "integrity_key_id": str(event_row["integrity_key_id"]),
+                    "received_at": (
+                        None if event_row["received_at"] is None else str(event_row["received_at"])
+                    ),
                 }
             )
         expected = list(json.loads(str(row["expected_channel_ids_json"])))

@@ -7,3 +7,10 @@ description = "Closed-loop controller — biometric→audio feedback, PID, predi
 
 [dependencies]
 fluctara-signal = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "closedloop_bench"
+harness = false

@@ -5,8 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test CGP realtime ephemeris endpoints
+"""Realtime CGP routes: positions, lunar phase, aspects and their ephemeris provenance."""
 
 from __future__ import annotations
+
+from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -25,9 +28,9 @@ def test_realtime_status_reports_provider() -> None:
     r = _client().get("/api/v1/cgp/realtime/status")
     assert r.status_code == 200
     body = r.json()
-    assert body["provider"] == "fluctara.cosmic.astrology"
-    assert body["method"] in {"skyfield", "native_low_precision"}
-    assert isinstance(body["skyfield_available"], bool)
+    assert body["provider"] == "fluctara.cosmic.ephemeris"
+    assert body["method"] in {"jpl_spk", "approximate"}
+    assert (body["kernel"] != "") is (body["method"] == "jpl_spk")
 
 
 def test_realtime_positions_contains_core_planets() -> None:
@@ -35,6 +38,9 @@ def test_realtime_positions_contains_core_planets() -> None:
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok"
+    assert body["ephemeris"]["source"] in {"jpl_spk", "approximate"}
+    assert body["ephemeris"]["extrapolated_bodies"] == []
+    assert datetime.fromisoformat(body["timestamp"]).utcoffset() == timedelta(0)
     positions = body["positions"]
     for planet in ("sun", "moon", "mercury", "venus", "mars"):
         assert planet in positions, f"missing planet {planet!r}"
@@ -48,6 +54,7 @@ def test_realtime_positions_contains_core_planets() -> None:
 def test_realtime_lunar_has_phase_and_illumination() -> None:
     r = _client().get("/api/v1/cgp/realtime/lunar")
     assert r.status_code == 200
+    assert r.json()["ephemeris"]["source"] in {"jpl_spk", "approximate"}
     lunar = r.json()["lunar"]
     assert 0 <= lunar["phase_angle_deg"] < 360
     assert 0 <= lunar["illumination"] <= 1
@@ -68,6 +75,7 @@ def test_realtime_aspects_returns_list() -> None:
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok"
+    assert body["ephemeris"]["source"] in {"jpl_spk", "approximate"}
     assert isinstance(body["current_aspects"], list)
     # If any aspect exists it has the full shape
     for asp in body["current_aspects"]:
@@ -98,3 +106,4 @@ def test_realtime_complete_bundles_all_sections() -> None:
     assert body["lunar"]["phase_name"]
     assert isinstance(body["current_aspects"], list)
     assert body["score"]
+    assert body["ephemeris"]["source"] in {"jpl_spk", "approximate"}

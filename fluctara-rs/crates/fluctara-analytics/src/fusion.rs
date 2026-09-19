@@ -15,10 +15,28 @@
 /// Result of fusing multiple sensor readings.
 #[derive(Debug, Clone)]
 pub struct FusedResult {
+    /// The fused reading, in whatever unit the inputs carried, rounded to four
+    /// decimal places.
     pub value: f64,
+    /// A heuristic score in `[0, 0.99]`, rounded to three decimals: the mean of
+    /// the retained input weights plus up to 0.1 for having several sources.
+    /// It is not a probability and not a calibrated uncertainty — it inherits
+    /// whatever the caller's per-device weights meant, and adds a bonus for
+    /// agreement between devices that may share the same bias.
     pub confidence: f64,
+    /// How many readings survived outlier rejection and were actually fused.
+    /// When rejection removed every reading, all of them are restored and this
+    /// equals the input count.
     pub source_count: usize,
+    /// `1 −` the weighted coefficient of variation of the retained readings,
+    /// clamped to `[0, 1]` and rounded to three decimals. The coefficient is
+    /// taken as zero whenever the fused value is within `1e-6` of zero, so a
+    /// quantity that legitimately fuses near zero reports perfect agreement
+    /// however far its readings were apart.
     pub agreement: f64,
+    /// How many readings were rejected as outliers. Zero when rejection removed
+    /// everything and the fallback restored them all, which is indistinguishable
+    /// here from nothing having been rejected.
     pub outliers_rejected: usize,
 }
 

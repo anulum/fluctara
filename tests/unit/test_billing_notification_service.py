@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.billing.subscriptions import CheckoutSession, Subscription
@@ -134,6 +135,7 @@ def test_subscription_cancelled_notice_is_idempotent_and_metadata_safe(tmp_path:
 
     first = flow.queue_subscription_cancelled(user=user, subscription=subscription)
     second = flow.queue_subscription_cancelled(user=user, subscription=subscription)
+    assert first is not None and second is not None
 
     assert first["id"] == second["id"]
     assert first["template_key"] == "billing.subscription_cancelled"
@@ -248,3 +250,124 @@ def test_invoice_available_notice_is_idempotent_and_metadata_safe(tmp_path: Path
     assert "customer_email" not in first["metadata"]
     assert "invoice_pdf" not in first["metadata"]
     assert [event["event_type"] for event in store.list_events(str(first["id"]))] == ["queued"]
+
+
+def _lifecycle_flow(
+    tmp_path: Path,
+) -> tuple[SQLiteMailStore, BillingNotificationFlow, User, Subscription]:
+    """Real mail store, flow, account and subscription for lifecycle transition tests."""
+    store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    flow = BillingNotificationFlow(mail_store=store, mail_service=MailService(store))
+    user = User(
+        id="user-billing-lifecycle",
+        email="lifecycle-billing@test.io",
+        display_name="Billing User",
+        created_at="2026-09-13T00:00:00+00:00",
+        email_verified_at="2026-09-13T00:00:00+00:00",
+    )
+    subscription = Subscription(
+        subscription_id="sub_lifecycle",
+        user_id=user.id,
+        tier="PREMIUM",
+        status="active",
+        interval="monthly",
+        current_period_start="2026-09-13T00:00:00+00:00",
+        current_period_end="2026-10-13T00:00:00+00:00",
+        created_at="2026-09-13T00:00:00+00:00",
+    )
+    return store, flow, user, subscription
+
+
+def test_repeated_cancellations_and_withdrawals_each_notify_once(tmp_path: Path) -> None:
+    """Cancel, withdraw, cancel again: three notices; redeliveries of each add none."""
+    _, flow, user, subscription = _lifecycle_flow(tmp_path)
+
+    def cancel(cancellation_id: str) -> dict[str, Any]:
+        row = flow.queue_subscription_cancelled(
+            user=user, subscription=subscription, cancellation_id=cancellation_id
+        )
+        assert row is not None
+        return row
+
+    def resume(resumed_at: str) -> dict[str, Any]:
+        row = flow.queue_subscription_resumed(
+            user=user, subscription=subscription, resumed_at=resumed_at
+        )
+        assert row is not None
+        return row
+
+    first = cancel("2026-09-13T16:28:33Z")
+    assert cancel("2026-09-13T16:28:33Z")["id"] == first["id"]
+    resumed = resume("2026-09-13T16:28:56Z")
+    assert resume("2026-09-13T16:28:56Z")["id"] == resumed["id"]
+    again = cancel("2026-09-14T09:00:00Z")
+
+    assert len({first["id"], resumed["id"], again["id"]}) == 3
+    assert first["metadata"]["cancellation_id"] == "2026-09-13T16:28:33Z"
+    assert resumed["template_key"] == "billing.subscription_resumed"
+    assert resumed["metadata"]["event"] == "subscription_resumed"
+    assert resumed["metadata"]["resumed_at"] == "2026-09-13T16:28:56Z"
+    assert resumed["metadata"]["current_period_end"] == "2026-10-13T00:00:00+00:00"
+    assert resumed["metadata"]["contains_marketing"] is False
+    assert "renews on 2026-10-13T00:00:00+00:00" in resumed["text_body"]
+
+
+def test_an_ended_subscription_notifies_once_whatever_reports_the_end(tmp_path: Path) -> None:
+    """The customer's cancel request and the provider's canceled/revoked events share one notice."""
+    store, flow, user, subscription = _lifecycle_flow(tmp_path)
+    scheduled = flow.queue_subscription_cancelled(
+        user=user, subscription=subscription, cancellation_id="2026-09-13T16:28:33Z"
+    )
+    assert scheduled is not None
+    ended = flow.queue_subscription_ended(
+        user=user, subscription=subscription, ended_at="2026-09-13T16:29:21Z"
+    )
+    repeat = flow.queue_subscription_ended(
+        user=user, subscription=subscription, ended_at="2026-09-13T16:29:22Z"
+    )
+
+    assert ended["id"] != scheduled["id"]
+    assert (
+        flow.queue_subscription_cancelled(
+            user=user, subscription=subscription, cancellation_id="2026-09-13T16:28:33Z"
+        )
+        is None
+    ), "a late scheduled-cancellation event must not say access remains"
+    assert (
+        flow.queue_subscription_resumed(
+            user=user, subscription=subscription, resumed_at="2026-09-13T16:28:56Z"
+        )
+        is None
+    ), "a late withdrawal event must not say the subscription continues"
+    assert repeat["id"] == ended["id"]
+    assert ended["template_key"] == "billing.subscription_ended"
+    assert ended["metadata"]["event"] == "subscription_ended"
+    assert ended["metadata"]["ended_at"] == "2026-09-13T16:29:21Z"
+    assert "no longer available" in ended["text_body"]
+    assert "remains available" not in ended["text_body"]
+    assert "remains available until 2026-10-13" in scheduled["text_body"]
+    assert "url" not in ended["metadata"]
+    assert [event["event_type"] for event in store.list_events(str(ended["id"]))] == ["queued"]
+
+
+def test_payment_failures_in_different_periods_of_one_subscription_each_notify(
+    tmp_path: Path,
+) -> None:
+    """A past-due subscription id is long-lived; the occurrence separates its failures."""
+    _, flow, user, _ = _lifecycle_flow(tmp_path)
+
+    def fail(occurrence: str) -> dict[str, Any]:
+        return flow.queue_payment_failed(
+            user=user,
+            provider="polar",
+            invoice_id="sub_lifecycle",
+            subscription_id="sub_lifecycle",
+            amount_due_cents=999,
+            currency="eur",
+            occurrence=occurrence,
+        )
+
+    august = fail("2026-08-01T00:00:00Z")
+    september = fail("2026-09-01T00:00:00Z")
+    assert fail("2026-09-01T00:00:00Z")["id"] == september["id"]
+    assert august["id"] != september["id"]

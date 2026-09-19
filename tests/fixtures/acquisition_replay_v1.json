@@ -1,0 +1,15 @@
+{
+  "schema": "fluctara.acquisition-replay-fixture.v1",
+  "origin": "Hand-authored deterministic synthetic EEG values for adapter conformance, 2026-09-19; no human recording",
+  "licence": "AGPL-3.0-or-later; commercial licence available from the FLUCTARA owner",
+  "format": "EDF-16 generated at test time from the digital samples below",
+  "sample_rate_hz": 8,
+  "record_duration_s": 1,
+  "batch_seconds": 0.5,
+  "channels": [
+    {"label": "SIM-F3", "unit_ucum": "uV", "digital_samples": [-2048, -1024, -512, 0, 512, 1024, 1536, 2047]},
+    {"label": "SIM-F4", "unit_ucum": "uV", "digital_samples": [2047, 1536, 1024, 512, 0, -512, -1024, -2048]}
+  ],
+  "expected_frame_sequences": [1, 2],
+  "expected_source_ticks_ns": [0, 500000000]
+}

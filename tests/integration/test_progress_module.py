@@ -5,24 +5,26 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Progress Module Tests
-"""End-to-end contract for the progress compatibility router at ``/api/v1/progress``.
+"""End-to-end contract for the progress router at ``/api/v1/progress``.
 
-Real e2e (no mocks); the routes assemble their payload from the real ORM
-gamification + analytics engines. Covered: the summary / achievements / level
-reads (all token-bound — a query ``user_id`` is ignored), and the exact
-level-boundary case where a whole level of XP leaves zero remaining to the next.
+Real e2e (no mocks); the routes assemble their payload from the real rewards and analytics
+stores. Covered: the summary / achievements / level reads (all token-bound — a query
+``user_id`` is ignored), and the level curve at a level boundary and at the top level.
 """
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.db.engine import get_session
 from fluctara.platform.auth import create_token
+from fluctara.rewards.store import RewardsStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 
 def test_progress_summary_route(client: Any) -> None:
-    # A query user_id is ignored; progress always belongs to the token user.
+    """The summary belongs to the token's account and carries every section."""
     resp = client.get("/api/v1/progress/summary?user_id=progress_user")
     assert resp.status_code == 200
     body = resp.json()
@@ -34,15 +36,17 @@ def test_progress_summary_route(client: Any) -> None:
 
 
 def test_progress_achievements_route(client: Any) -> None:
+    """Earned achievements and the visible catalogue belong to the token's account."""
     resp = client.get("/api/v1/progress/achievements?user_id=progress_user")
     assert resp.status_code == 200
     body = resp.json()
     assert body["user_id"] == "test_user"
-    assert "earned" in body
-    assert "available" in body
+    assert body["earned"] == []
+    assert "first_session" in {a["id"] for a in body["available"]}
 
 
 def test_progress_level_route(client: Any) -> None:
+    """The level read belongs to the token's account."""
     resp = client.get("/api/v1/progress/level?user_id=progress_user")
     assert resp.status_code == 200
     body = resp.json()
@@ -52,19 +56,22 @@ def test_progress_level_route(client: Any) -> None:
     assert "xp_to_next_level" in body
 
 
-def test_progress_level_at_exact_boundary_is_zero_to_next() -> None:
-    # Landing on a full 1000-XP level boundary makes xp_to_next_level collapse from
-    # a full 1000 to 0 (progress.py:84). The ORM gamification store is PERSISTENT, so
-    # this must be idempotent: read the current XP and top it up to the next boundary
-    # rather than assuming a fresh account (a fixed 1000 award accumulates across
-    # runs and breaks the exact-value assertions).
+@pytest.mark.parametrize(
+    ("xp", "level", "to_next"),
+    [(250, 3, 250), (249, 2, 1), (80_000, 20, 0), (95_000, 20, 0)],
+)
+def test_progress_level_follows_the_curve(xp: int, level: int, to_next: int) -> None:
+    """At a boundary the next level is a full span away; the top level has nothing to go."""
+    account = f"progress_curve_{xp}"
+    db = get_session()
+    try:
+        store = RewardsStore(db=db)
+        record = store._default_progress(account)
+        record["xp"] = xp
+        store._store("progress", account, record, user_id=account)
+    finally:
+        db.close()
     c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('progress_boundary', _AUTH_SECRET)}"
-    before = int(c.get("/api/v1/progress/level").json()["xp"])
-    delta = (1000 - before % 1000) % 1000 or 1000  # always lands on the next boundary
-    c.post("/api/v1/gamification/xp/add", json={"amount": delta})
+    c.headers["Authorization"] = f"Bearer {create_token(account, _AUTH_SECRET)}"
     body = c.get("/api/v1/progress/level").json()
-    assert body["xp"] > 0
-    assert body["xp"] % 1000 == 0
-    assert body["xp_to_next_level"] == 0
-    assert body["level"] == 1 + body["xp"] // 1000
+    assert (body["xp"], body["level"], body["xp_to_next_level"]) == (xp, level, to_next)

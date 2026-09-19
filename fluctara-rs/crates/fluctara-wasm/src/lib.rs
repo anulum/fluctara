@@ -19,9 +19,22 @@
 //! requested timing. The host must validate parameters, enforce exposure and
 //! channel constraints, and handle browser permission/suspension behavior.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: a scope that reaches zero closes permanently rather than staying
+// a figure someone has to re-check. Every item below is reached from JavaScript,
+// where the compiler checks nothing about how it is called, so what the
+// documentation says is the only contract a caller has.
+#![deny(missing_docs)]
+
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
 use wasm_bindgen::prelude::*;
 
+/// Deterministic audio generators bound to one sample rate, exposed to JavaScript.
+///
+/// The instance owns a binaural and an isochronic generator built for the rate
+/// given at construction, and nothing rebinds them afterwards. A host whose
+/// audio context runs at another rate must construct a new synthesizer rather
+/// than expect this one to follow.
 #[wasm_bindgen]
 pub struct WasmAudioSynthesizer {
     sample_rate: u32,
@@ -31,6 +44,14 @@ pub struct WasmAudioSynthesizer {
 
 #[wasm_bindgen]
 impl WasmAudioSynthesizer {
+    /// Construct a synthesizer generating at `sample_rate` hertz.
+    ///
+    /// Installs the hook that forwards a Rust panic to the browser console;
+    /// without it a panic in WebAssembly surfaces only as an `unreachable` trap
+    /// with nothing naming its cause. Installing it more than once is harmless.
+    ///
+    /// The rate is taken as given. It is not checked against the rate the host's
+    /// audio context actually runs at, so a mismatch is the host's to notice.
     #[wasm_bindgen(constructor)]
     pub fn new(sample_rate: u32) -> Self {
         console_error_panic_hook::set_once();
@@ -41,6 +62,7 @@ impl WasmAudioSynthesizer {
         }
     }
 
+    /// Return the sample rate this synthesizer generates for, in hertz.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }

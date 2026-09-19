@@ -415,6 +415,7 @@ dependencies = [
 name = "fluctara-closedloop"
 version = "0.1.0"
 dependencies = [
+ "criterion 0.8.2",
  "fluctara-signal",
 ]
 
@@ -422,6 +423,7 @@ dependencies = [
 name = "fluctara-consciousness"
 version = "0.1.0"
 dependencies = [
+ "criterion 0.8.2",
  "fluctara-types",
  "log",
  "serde",
@@ -440,6 +442,9 @@ dependencies = [
 [[package]]
 name = "fluctara-entrainment"
 version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+]
 
 [[package]]
 name = "fluctara-evs"
@@ -533,6 +538,7 @@ dependencies = [
 name = "fluctara-types"
 version = "0.1.0"
 dependencies = [
+ "criterion 0.8.2",
  "log",
  "serde",
  "serde_json",

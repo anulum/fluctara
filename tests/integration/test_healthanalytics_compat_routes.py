@@ -5,19 +5,30 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Health Analytics Compat Routes Tests
-"""Integration tests for the 21 /api/v3/health-analytics/* compat routes."""
+"""Integration tests for the /api/v3/health-analytics compatibility routes.
+
+Beyond the shapes, the tests hold the rules: a trend and a forecast are worded by the
+category's direction (a rising stress index declines, it does not improve), a forecast
+extrapolates recorded time in days and refuses readings that do not span a day, a risk
+level is published with its method and basis, and the platform-wide aggregates are
+operator-only.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.healthanalyticscompat as ha_module
+from fluctara.analytics.metric_categories import CATEGORIES, RISK_BASIS
+from fluctara.analytics.orm_compat_store import ORMHealthAnalyticsCompatStore
 from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import AuditEntry, GenericStore
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 _ENGINE = "healthanalytics_compat"
@@ -50,6 +61,39 @@ def _client_as(app_client: TestClient, user_id: str) -> TestClient:
     c = TestClient(app_client.app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
+
+
+OPERATOR = "ha-operator"
+
+
+@pytest.fixture
+def operator(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    """A client whose account holds the operator role."""
+    monkeypatch.setenv(OPERATOR_ENV, OPERATOR)
+    return _client_as(client, OPERATOR)
+
+
+def _seed_daily(user_id: str, category: str, values: tuple[float, ...]) -> None:
+    """Record ``values`` for ``user_id`` one day apart, oldest first."""
+    db = get_session()
+    try:
+        store = ORMHealthAnalyticsCompatStore(db=db)
+        start = datetime.now(UTC) - timedelta(days=len(values))
+        for index, value in enumerate(values):
+            store.append_metric(
+                user_id,
+                {
+                    "metric_id": f"hm_seed_{category}_{index}",
+                    "user_id": user_id,
+                    "category": category,
+                    "value": value,
+                    "unit": "",
+                    "recorded_at": (start + timedelta(days=index)).isoformat(),
+                },
+            )
+        db.commit()
+    finally:
+        db.close()
 
 
 @pytest.fixture(autouse=True)
@@ -99,8 +143,10 @@ def _audit_details() -> list[str | None]:
 
 
 class TestHealthAnalyticsStatus:
-    def test_status(self, client: TestClient) -> None:
-        r = client.get("/api/v3/health-analytics/status")
+    def test_status_is_operator_only(self, client: TestClient, operator: TestClient) -> None:
+        """Platform-wide counts are operator state, not something any account may read."""
+        assert client.get("/api/v3/health-analytics/status").status_code == 403
+        r = operator.get("/api/v3/health-analytics/status")
         assert r.status_code == 200
         body = r.json()
         assert body["service"] == "predictive-health-analytics"
@@ -243,7 +289,10 @@ class TestRisk:
         r = client.get("/api/v3/health-analytics/risk/u")
         assert r.status_code == 200
 
-    def test_risk_distribution(self, client: TestClient) -> None:
+    def test_risk_distribution_is_operator_only(
+        self, client: TestClient, operator: TestClient
+    ) -> None:
+        """How the whole platform's accounts are distributed is operator state."""
         for user in ("a", "b", "c"):
             uc = _client_as(client, user)
             uc.post(
@@ -251,8 +300,17 @@ class TestRisk:
                 json={"category": "hrv", "value": 55.0},
             )
             uc.post(f"/api/v3/health-analytics/risk/{user}/assess")
-        r = client.get("/api/v3/health-analytics/risk/distribution")
-        assert r.json()["total"] == 3
+        assert client.get("/api/v3/health-analytics/risk/distribution").status_code == 403
+        assert operator.get("/api/v3/health-analytics/risk/distribution").json()["total"] == 3
+
+    def test_risk_publishes_its_method_and_basis(self, client: TestClient) -> None:
+        """A level says what produced it and that it is not a clinical assessment."""
+        client.post("/api/v3/health-analytics/metrics", json={"category": "hrv", "value": 20.0})
+        body = client.post("/api/v3/health-analytics/risk/x/assess").json()
+        assert body["method"] == "fixed_weight_rule"
+        assert body["basis"] == RISK_BASIS
+        assert "not clinical cut-offs" in body["basis"]
+        assert body["risk_factors"] == ["low_hrv"]
 
 
 class TestCohorts:
@@ -500,20 +558,49 @@ class TestForecasting:
         )
         assert r.status_code == 400
 
-    def test_forecast_valid(self, client: TestClient) -> None:
-        for val in (40.0, 50.0, 60.0, 70.0, 80.0):
+    def test_forecast_extrapolates_recorded_days(self, client: TestClient) -> None:
+        """The slope is per day of recorded time and the wording follows the direction."""
+        _seed_daily("test_user", "hrv", (40.0, 50.0, 60.0, 70.0, 80.0))
+        r = client.post(
+            "/api/v3/health-analytics/forecasts",
+            json={"category": "hrv", "horizon_days": 7},
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["direction"] == "improving"
+        assert body["slope_per_day"] == pytest.approx(10.0, abs=0.01)
+        assert len(body["predicted_values"]) == 7
+        assert body["predicted_value"] == pytest.approx(150.0, abs=0.5)
+        assert body["samples_used"] == 5
+        assert body["span_days"] == pytest.approx(4.0, abs=0.01)
+        assert "confidence" not in body
+
+    def test_rising_stress_is_not_called_improving(self, client: TestClient) -> None:
+        """Lower is better for stress, so a rising series declines."""
+        _seed_daily("test_user", "stress", (30.0, 45.0, 60.0, 75.0))
+        forecast = client.post(
+            "/api/v3/health-analytics/forecasts",
+            json={"category": "stress", "horizon_days": 3},
+        ).json()
+        assert forecast["direction"] == "declining"
+        assert forecast["metric_direction"] == "lower_is_better"
+        trend = client.get("/api/v3/health-analytics/metrics/x/trend/stress").json()
+        assert trend["direction"] == "declining"
+        assert trend["metric_direction"] == "lower_is_better"
+
+    def test_readings_inside_one_day_forecast_nothing(self, client: TestClient) -> None:
+        """Readings that do not span a day cannot carry a per-day extrapolation."""
+        for val in (40.0, 50.0, 60.0):
             client.post(
                 "/api/v3/health-analytics/metrics",
-                json={"user_id": "u", "category": "hrv", "value": val},
+                json={"category": "hrv", "value": val},
             )
         r = client.post(
             "/api/v3/health-analytics/forecasts",
-            json={"user_id": "u", "category": "hrv", "horizon_days": 7},
+            json={"category": "hrv", "horizon_days": 7},
         )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["direction"] == "improving"
-        assert body["predicted_value"] > body["current_value"]
+        assert r.status_code == 400
+        assert "Insufficient data for forecast" in r.json()["detail"]
 
     def test_forecast_invalid_category(self, client: TestClient) -> None:
         r = client.post(
@@ -523,27 +610,27 @@ class TestForecasting:
         assert r.status_code == 400
 
     def test_get_forecasts(self, client: TestClient) -> None:
-        for val in (40.0, 50.0, 60.0):
-            client.post(
-                "/api/v3/health-analytics/metrics",
-                json={"user_id": "u", "category": "hrv", "value": val},
-            )
+        """A generated forecast is listed back to the account that asked for it."""
+        _seed_daily("test_user", "hrv", (40.0, 50.0, 60.0))
         client.post(
             "/api/v3/health-analytics/forecasts",
-            json={"user_id": "u", "category": "hrv", "horizon_days": 7},
+            json={"category": "hrv", "horizon_days": 7},
         )
         r = client.get("/api/v3/health-analytics/forecasts/u")
         assert len(r.json()["forecasts"]) == 1
 
 
 class TestPopulationSummary:
-    def test_summary_empty(self, client: TestClient) -> None:
-        r = client.get("/api/v3/health-analytics/population/summary")
-        body = r.json()
+    def test_summary_empty(self, operator: TestClient) -> None:
+        """With nothing recorded the operator summary counts nothing."""
+        body = operator.get("/api/v3/health-analytics/population/summary").json()
         assert body["total_users"] == 0
         assert body["assessed_users"] == 0
 
-    def test_summary_with_data(self, client: TestClient) -> None:
+    def test_summary_with_data_is_operator_only(
+        self, client: TestClient, operator: TestClient
+    ) -> None:
+        """Every account's risk distribution is visible to operators alone."""
         for user in ("a", "b"):
             uc = _client_as(client, user)
             uc.post(
@@ -551,36 +638,32 @@ class TestPopulationSummary:
                 json={"category": "hrv", "value": 55.0},
             )
             uc.post(f"/api/v3/health-analytics/risk/{user}/assess")
-        r = client.get("/api/v3/health-analytics/population/summary")
-        body = r.json()
+        assert client.get("/api/v3/health-analytics/population/summary").status_code == 403
+        body = operator.get("/api/v3/health-analytics/population/summary").json()
         assert body["total_users"] == 2
         assert body["assessed_users"] == 2
 
 
-class TestLinearTrendHelper:
-    def test_empty(self) -> None:
-        slope, direction = ha_module._linear_trend([])
-        assert slope == 0.0
-        assert direction == "stable"
+class TestCategoryVocabulary:
+    def test_every_route_category_has_a_direction(self) -> None:
+        """The wire vocabulary and the direction registry cannot drift apart."""
+        assert {c.value for c in ha_module.MetricCategory} == set(CATEGORIES)
 
-    def test_single(self) -> None:
-        slope, direction = ha_module._linear_trend([50.0])
-        assert direction == "stable"
+    def test_a_single_reading_has_no_trend(self, client: TestClient) -> None:
+        """One reading cannot be rising or falling."""
+        client.post("/api/v3/health-analytics/metrics", json={"category": "focus", "value": 50.0})
+        body = client.get("/api/v3/health-analytics/metrics/x/trend/focus").json()
+        assert (body["direction"], body["sample_count"]) == ("stable", 1)
 
 
 class TestPurePythonFallback:
     """Cover the ``_HAS_RUST is False`` scoring/trend paths regardless of whether
     the Rust engine is built in the running environment."""
 
-    def test_linear_trend_pure_python(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(ha_module, "_HAS_RUST", False)
-        slope, direction = ha_module._linear_trend([10.0, 20.0, 30.0, 40.0])
-        assert slope > 0.05
-        assert direction == "improving"
-
     def test_metric_trend_route_pure_python(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """The trend wording is the same whichever scoring path runs."""
         monkeypatch.setattr(ha_module, "_HAS_RUST", False)
         for val in (30.0, 45.0, 60.0, 75.0):
             client.post(

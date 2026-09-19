@@ -19,16 +19,21 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from fluctara.cosmic.astrology import PositionSeries
 
 # --- CGP ---
 cgp_router = APIRouter(prefix="/api/v1/cgp", tags=["cgp"])
 
 
 class NatalChartRequest(BaseModel):
+    """Birth moment and place for a chart; a naive datetime is read as UTC."""
+
     natal_datetime: datetime
     latitude: float = Field(..., ge=-90.0, le=90.0)
     longitude: float = Field(..., ge=-180.0, le=180.0)
@@ -36,11 +41,15 @@ class NatalChartRequest(BaseModel):
 
 
 class TransitsRequest(BaseModel):
+    """Birth moment and the moment whose positions aspect it."""
+
     natal_datetime: datetime
     transit_datetime: datetime
 
 
 class ProgressionsRequest(BaseModel):
+    """Birth data and age for secondary progressions (one day after birth per year of life)."""
+
     natal_datetime: datetime
     latitude: float = Field(..., ge=-90.0, le=90.0)
     longitude: float = Field(..., ge=-180.0, le=180.0)
@@ -49,6 +58,8 @@ class ProgressionsRequest(BaseModel):
 
 
 class ReturnsRequest(BaseModel):
+    """Birth moment and the scan window for the next solar and lunar return."""
+
     natal_datetime: datetime
     scan_days: int = Field(default=366, ge=1, le=366)
     step_hours: int = Field(default=6, ge=1, le=24)
@@ -59,7 +70,25 @@ def _now_utc() -> datetime:
 
 
 def _normalise_datetime(dt: datetime) -> datetime:
+    """Read a naive datetime as UTC; an aware one keeps its offset."""
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def _scan_moments(start: datetime, horizon_days: int, step_hours: int) -> list[datetime]:
+    """Moments from ``start`` to ``start + horizon_days`` inclusive, ``step_hours`` apart."""
+    return [
+        start + timedelta(hours=offset_hours)
+        for offset_hours in range(0, horizon_days * 24 + 1, step_hours)
+    ]
+
+
+def _ephemeris_record(series: PositionSeries) -> dict[str, Any]:
+    """Provenance of a position series: source, SPK file and extrapolated bodies."""
+    return {
+        "source": series.source.value,
+        "kernel": series.kernel,
+        "extrapolated_bodies": list(series.extrapolated),
+    }
 
 
 def _angular_separation(lon_a: float, lon_b: float) -> float:
@@ -107,7 +136,7 @@ def _chart_payload(
     )
     payload = engine.chart_to_dict(chart)
     payload["house_system"] = house_system
-    payload["fixed_stars"] = engine.fixed_star_conjunctions(chart.positions)
+    payload["fixed_stars"] = engine.fixed_star_conjunctions(chart.positions, chart.dt)
     return payload
 
 
@@ -118,10 +147,11 @@ def _cross_aspects(
     source_label: str = "source",
     target_label: str = "target",
 ) -> list[dict[str, Any]]:
-    from fluctara.cosmic.astrology import all_positions
+    """Aspects from every body at ``source_dt`` to every body at ``target_dt``."""
+    from fluctara.cosmic.astrology import position_series
 
-    source_positions = all_positions(_normalise_datetime(source_dt))
-    target_positions = all_positions(_normalise_datetime(target_dt))
+    series = position_series([_normalise_datetime(source_dt), _normalise_datetime(target_dt)])
+    source_positions, target_positions = series.positions
     records: list[dict[str, Any]] = []
     for source_planet, source_pos in source_positions.items():
         for target_planet, target_pos in target_positions.items():
@@ -149,34 +179,32 @@ def _best_return(
     scan_days: int,
     step_hours: int,
 ) -> dict[str, Any]:
-    from fluctara.cosmic.astrology import Planet, all_positions
+    """Scan sample closest to the natal longitude of ``body``, excluding the natal moment itself.
 
-    natal_positions = all_positions(_normalise_datetime(natal_dt))
-    natal_lon = natal_positions[Planet(body)].longitude
-    best: dict[str, Any] | None = None
-    for offset_hours in range(0, scan_days * 24 + 1, step_hours):
-        candidate_dt = _normalise_datetime(natal_dt) + timedelta(hours=offset_hours)
-        candidate_positions = all_positions(candidate_dt)
-        lon = candidate_positions[Planet(body)].longitude
-        orb = _angular_separation(lon, natal_lon)
-        if best is None or orb < best["orb"]:
-            best = {
-                "body": body,
-                "natal_longitude": round(natal_lon, 4),
-                "returned_longitude": round(lon, 4),
-                "best_datetime": candidate_dt.isoformat(),
-                "orb": round(orb, 4),
-                "scan_days": scan_days,
-                "step_hours": step_hours,
-            }
-    return best or {
+    The scan starts one step after birth: the natal moment always matches itself with orb 0 and
+    would otherwise be reported as the return.
+    """
+    from fluctara.cosmic.astrology import Planet, position_series
+
+    natal = _normalise_datetime(natal_dt)
+    moments = _scan_moments(natal, scan_days, step_hours)
+    series = position_series(moments)
+    planet = Planet(body)
+    natal_lon = series.positions[0][planet].longitude
+    candidates = [
+        (_angular_separation(positions[planet].longitude, natal_lon), moment, positions)
+        for moment, positions in zip(moments[1:], series.positions[1:], strict=True)
+    ]
+    orb, best_moment, best_positions = min(candidates, key=lambda candidate: candidate[0])
+    return {
         "body": body,
         "natal_longitude": round(natal_lon, 4),
-        "returned_longitude": round(natal_lon, 4),
-        "best_datetime": _normalise_datetime(natal_dt).isoformat(),
-        "orb": 0.0,
+        "returned_longitude": round(best_positions[planet].longitude, 4),
+        "best_datetime": best_moment.isoformat(),
+        "orb": round(orb, 4),
         "scan_days": scan_days,
         "step_hours": step_hours,
+        "ephemeris": _ephemeris_record(series),
     }
 
 
@@ -186,13 +214,14 @@ def _future_aspect_events(
     step_hours: int,
     include_minor: bool,
 ) -> list[dict[str, Any]]:
-    from fluctara.cosmic.astrology import all_positions, detect_aspects
+    """Tightest sample of every aspect pairing that occurs within the horizon."""
+    from fluctara.cosmic.astrology import detect_aspects, position_series
 
     best: dict[tuple[str, str, str], dict[str, Any]] = {}
-    start = _normalise_datetime(start_dt)
-    for offset_hours in range(0, horizon_days * 24 + 1, step_hours):
-        current_dt = start + timedelta(hours=offset_hours)
-        aspects = detect_aspects(all_positions(current_dt), include_minor=include_minor)
+    moments = _scan_moments(_normalise_datetime(start_dt), horizon_days, step_hours)
+    series = position_series(moments)
+    for current_dt, positions in zip(moments, series.positions, strict=True):
+        aspects = detect_aspects(positions, include_minor=include_minor)
         for aspect in aspects:
             planet1, planet2 = sorted((aspect.planet1.value, aspect.planet2.value))
             key: tuple[str, str, str] = (planet1, planet2, aspect.aspect_type)
@@ -219,71 +248,72 @@ def _future_aspect_events(
     )
 
 
+_LUNATION_ORB_DEG = 8.0
+
+
 def _significant_dates(
     start_dt: datetime,
     horizon_days: int,
     step_hours: int,
 ) -> list[dict[str, Any]]:
-    from fluctara.cosmic.astrology import Planet, all_positions
+    """New and full moons within the horizon, each at its sample closest to exact.
 
-    start = _normalise_datetime(start_dt)
-    samples: list[tuple[datetime, float]] = []
-    for offset_hours in range(0, horizon_days * 24 + 1, step_hours):
-        current_dt = start + timedelta(hours=offset_hours)
-        positions = all_positions(current_dt)
-        separation = _angular_separation(
-            positions[Planet.SUN].longitude,
-            positions[Planet.MOON].longitude,
-        )
-        samples.append((current_dt, separation))
+    A new moon is a local minimum of the Sun–Moon separation and a full moon a local minimum of
+    its distance from 180°; a minimum counts when it lies within 8°. Both are searched
+    separately: a full moon is a maximum of the separation itself.
+    """
+    from fluctara.cosmic.astrology import Planet, position_series
 
+    moments = _scan_moments(_normalise_datetime(start_dt), horizon_days, step_hours)
+    series = position_series(moments)
+    separations = [
+        _angular_separation(positions[Planet.SUN].longitude, positions[Planet.MOON].longitude)
+        for positions in series.positions
+    ]
+    orbs = {
+        "new_moon": separations,
+        "full_moon": [abs(separation - 180.0) for separation in separations],
+    }
     events: list[dict[str, Any]] = []
-    for index in range(1, len(samples) - 1):
-        current_dt, separation = samples[index]
-        prev_sep = samples[index - 1][1]
-        next_sep = samples[index + 1][1]
-        if separation > prev_sep or separation > next_sep:
-            continue
-        new_orb = separation
-        full_orb = abs(separation - 180.0)
-        if new_orb <= full_orb and new_orb <= 8.0:
-            events.append(
-                {
-                    "datetime": current_dt.isoformat(),
-                    "event": "new_moon",
-                    "orb": round(new_orb, 4),
-                    "phase_angle_deg": round(separation, 4),
-                }
-            )
-        elif full_orb < new_orb and full_orb <= 8.0:
-            events.append(
-                {
-                    "datetime": current_dt.isoformat(),
-                    "event": "full_moon",
-                    "orb": round(full_orb, 4),
-                    "phase_angle_deg": round(separation, 4),
-                }
-            )
+    for index in range(1, len(moments) - 1):
+        for event, series_orbs in orbs.items():
+            orb = series_orbs[index]
+            is_minimum = orb <= series_orbs[index - 1] and orb <= series_orbs[index + 1]
+            if is_minimum and orb <= _LUNATION_ORB_DEG:
+                events.append(
+                    {
+                        "datetime": moments[index].isoformat(),
+                        "event": event,
+                        "orb": round(orb, 4),
+                        "phase_angle_deg": round(separations[index], 4),
+                    }
+                )
     return events
 
 
 @cgp_router.get("/score")
 async def cgp_score() -> Any:
+    """Current speculative CGP harmony/tension score from the aspects of the moment."""
     from fluctara.cosmic.cgp import calculate_cgp
 
     return asdict(calculate_cgp())
 
 
 @cgp_router.get("/temporal")
-async def cgp_temporal(hours: int = 24, step: int = 1) -> list[dict[str, Any]]:
+async def cgp_temporal(
+    hours: int = Query(default=24, ge=1, le=168),
+    step: int = Query(default=1, ge=1, le=24),
+) -> list[dict[str, Any]]:
+    """CGP scores from now for ``hours`` hours, one every ``step`` hours (at most a week)."""
     from fluctara.cosmic.cgp import calculate_temporal_cgp
 
-    scores = calculate_temporal_cgp(datetime.utcnow(), hours, step)
+    scores = calculate_temporal_cgp(_now_utc(), hours, step)
     return [asdict(s) for s in scores]
 
 
 @cgp_router.get("/transits")
 async def cgp_transits() -> list[dict[str, Any]]:
+    """Aspects of the moment with the speculative protocol each is mapped to."""
     from fluctara.cosmic.cgp import interpret_transits
 
     return [asdict(t) for t in interpret_transits()]
@@ -291,6 +321,7 @@ async def cgp_transits() -> list[dict[str, Any]]:
 
 @cgp_router.get("/modulation")
 async def cgp_modulation() -> dict[str, Any]:
+    """Speculative audio modulation parameters from the realtime sky and space weather."""
     from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
 
     integration = get_cgp_babylon_integration()
@@ -299,6 +330,7 @@ async def cgp_modulation() -> dict[str, Any]:
 
 @cgp_router.get("/cosmic-context")
 async def cgp_cosmic_context() -> dict[str, Any]:
+    """Babylon-integration cosmic context of the moment."""
     from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
 
     context = await get_cgp_babylon_integration().get_cosmic_context()
@@ -310,6 +342,7 @@ async def cgp_ccw_modulation(
     base_carrier: float = Query(default=432.0, ge=20.0, le=20000.0),
     base_binaural: float = Query(default=10.0, ge=0.1, le=40.0),
 ) -> dict[str, Any]:
+    """Speculative carrier and beat adjustments applied to the given base frequencies."""
     from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
 
     modulation = await get_cgp_babylon_integration().get_ccw_modulation(
@@ -321,6 +354,7 @@ async def cgp_ccw_modulation(
 
 @cgp_router.get("/alignments")
 async def cgp_alignments() -> dict[str, Any]:
+    """Alignments, overall intensity and warnings from the cosmic context of the moment."""
     from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
 
     context = await get_cgp_babylon_integration().get_cosmic_context()
@@ -336,11 +370,13 @@ async def cgp_alignments() -> dict[str, Any]:
 
 @cgp_router.post("/temporal/natal-chart")
 async def cgp_temporal_natal_chart(req: NatalChartRequest) -> dict[str, Any]:
+    """Natal chart with fixed-star contacts and ephemeris provenance."""
     return _chart_payload(req.natal_datetime, req.latitude, req.longitude, req.house_system)
 
 
 @cgp_router.post("/temporal/transits")
 async def cgp_temporal_transits(req: TransitsRequest) -> dict[str, Any]:
+    """Aspects from every body at the transit moment to every natal body."""
     return {
         "status": "ok",
         "natal_datetime": _normalise_datetime(req.natal_datetime).isoformat(),
@@ -356,6 +392,7 @@ async def cgp_temporal_transits(req: TransitsRequest) -> dict[str, Any]:
 
 @cgp_router.post("/temporal/progressions")
 async def cgp_temporal_progressions(req: ProgressionsRequest) -> dict[str, Any]:
+    """Natal and secondary-progressed charts with the aspects between them."""
     progressed_dt = _normalise_datetime(req.natal_datetime) + timedelta(days=req.age_years)
     progressed_chart = _chart_payload(progressed_dt, req.latitude, req.longitude, req.house_system)
     natal_chart = _chart_payload(req.natal_datetime, req.latitude, req.longitude, req.house_system)
@@ -377,6 +414,7 @@ async def cgp_temporal_progressions(req: ProgressionsRequest) -> dict[str, Any]:
 
 @cgp_router.post("/temporal/returns")
 async def cgp_temporal_returns(req: ReturnsRequest) -> dict[str, Any]:
+    """Closest scan samples to the natal Sun and Moon after birth."""
     return {
         "status": "ok",
         "natal_datetime": _normalise_datetime(req.natal_datetime).isoformat(),
@@ -394,6 +432,7 @@ async def cgp_temporal_future_aspects(
     step_hours: int = Query(default=12, ge=1, le=24),
     include_minor: bool = True,
 ) -> dict[str, Any]:
+    """Tightest sample of every aspect pairing within the horizon."""
     start = _normalise_datetime(start_datetime or _now_utc())
     return {
         "status": "ok",
@@ -411,6 +450,7 @@ async def cgp_temporal_significant_dates(
     horizon_days: int = Query(default=366, ge=1, le=366),
     step_hours: int = Query(default=6, ge=1, le=24),
 ) -> dict[str, Any]:
+    """New and full moons within the horizon, each at its nearest scan sample."""
     start = _normalise_datetime(start_datetime or _now_utc())
     return {
         "status": "ok",
@@ -423,10 +463,10 @@ async def cgp_temporal_significant_dates(
 
 @cgp_router.get("/realtime/space-weather")
 async def cgp_realtime_space_weather() -> dict[str, Any]:
-    from fluctara.spaceweather.simulator import SpaceWeatherSimulator
+    """Measured Kp and solar wind from the shared space-weather provider, or why there is none."""
+    from fluctara.api.v1.spaceweather import get_current
 
-    engine = SpaceWeatherSimulator()
-    return asdict(engine.get_current())
+    return get_current()
 
 
 def _moon_phase_name(angle_deg: float) -> str:
@@ -452,34 +492,35 @@ def _moon_phase_name(angle_deg: float) -> str:
 
 @cgp_router.get("/realtime/status")
 async def cgp_realtime_status() -> dict[str, Any]:
-    """Provider status — flags which ephemeris layer is active.
+    """Provider status — which ephemeris actually serves positions right now.
 
-    Fluctara ships a native low-precision ephemeris in
-    `fluctara.cosmic.astrology`. A high-precision Skyfield path is
-    possible but optional; the status endpoint reports which is in
-    use so the UI can show a precision hint.
+    ``jpl_spk`` means a JPL development ephemeris file is open (named in ``kernel``); otherwise
+    positions come from the approximate model documented in :mod:`fluctara.cosmic.ephemeris`.
     """
-    import importlib.util
+    from fluctara.cosmic.ephemeris import EphemerisSource, spk_ephemeris
 
-    skyfield = importlib.util.find_spec("skyfield") is not None
+    ephemeris = spk_ephemeris()
+    source = EphemerisSource.APPROXIMATE if ephemeris is None else EphemerisSource.JPL_SPK
     return {
-        "provider": "fluctara.cosmic.astrology",
-        "method": "skyfield" if skyfield else "native_low_precision",
-        "skyfield_available": skyfield,
-        "last_update": datetime.utcnow().isoformat() + "Z",
+        "provider": "fluctara.cosmic.ephemeris",
+        "method": source.value,
+        "kernel": "" if ephemeris is None else ephemeris.path.name,
+        "last_update": _now_utc().isoformat(),
     }
 
 
 @cgp_router.get("/realtime/positions")
 async def cgp_realtime_positions() -> dict[str, Any]:
-    """Live ecliptic longitudes for every tracked planet."""
-    from fluctara.cosmic.astrology import all_positions
+    """Live apparent ecliptic longitudes of date for every tracked body."""
+    from fluctara.cosmic.astrology import position_series
 
-    now = datetime.utcnow()
-    positions = all_positions(now)
+    now = _now_utc()
+    series = position_series([now])
+    positions = series.positions[0]
     return {
         "status": "ok",
-        "timestamp": now.isoformat() + "Z",
+        "timestamp": now.isoformat(),
+        "ephemeris": _ephemeris_record(series),
         "positions": {
             planet.value: {
                 "longitude": round(pos.longitude, 4),
@@ -503,17 +544,19 @@ async def cgp_realtime_lunar() -> dict[str, Any]:
     """
     import math
 
-    from fluctara.cosmic.astrology import Planet, all_positions
+    from fluctara.cosmic.astrology import Planet, position_series
 
-    now = datetime.utcnow()
-    positions = all_positions(now)
+    now = _now_utc()
+    series = position_series([now])
+    positions = series.positions[0]
     sun_lon = positions[Planet.SUN].longitude
     moon_lon = positions[Planet.MOON].longitude
     phase_angle = (moon_lon - sun_lon) % 360
     illumination = 0.5 * (1 - math.cos(math.radians(phase_angle)))
     return {
         "status": "ok",
-        "timestamp": now.isoformat() + "Z",
+        "timestamp": now.isoformat(),
+        "ephemeris": _ephemeris_record(series),
         "lunar": {
             "sun_longitude": round(sun_lon, 4),
             "moon_longitude": round(moon_lon, 4),
@@ -529,14 +572,15 @@ async def cgp_realtime_lunar() -> dict[str, Any]:
 @cgp_router.get("/realtime/aspects")
 async def cgp_realtime_aspects(include_minor: bool = True) -> dict[str, Any]:
     """Every active aspect between tracked planets (within orb)."""
-    from fluctara.cosmic.astrology import all_positions, detect_aspects
+    from fluctara.cosmic.astrology import detect_aspects, position_series
 
-    now = datetime.utcnow()
-    positions = all_positions(now)
-    aspects = detect_aspects(positions, include_minor=include_minor)
+    now = _now_utc()
+    series = position_series([now])
+    aspects = detect_aspects(series.positions[0], include_minor=include_minor)
     return {
         "status": "ok",
-        "timestamp": now.isoformat() + "Z",
+        "timestamp": now.isoformat(),
+        "ephemeris": _ephemeris_record(series),
         "current_aspects": [
             {
                 "planet1": a.planet1.value,
@@ -556,20 +600,22 @@ async def cgp_realtime_complete() -> dict[str, Any]:
     """Bundle positions + lunar + aspects + score in one payload."""
     import math
 
-    from fluctara.cosmic.astrology import Planet, all_positions, detect_aspects
+    from fluctara.cosmic.astrology import Planet, detect_aspects, position_series
     from fluctara.cosmic.cgp import calculate_cgp
 
-    now = datetime.utcnow()
-    positions = all_positions(now)
+    now = _now_utc()
+    series = position_series([now])
+    positions = series.positions[0]
     aspects = detect_aspects(positions)
     sun_lon = positions[Planet.SUN].longitude
     moon_lon = positions[Planet.MOON].longitude
     phase_angle = (moon_lon - sun_lon) % 360
     illumination = 0.5 * (1 - math.cos(math.radians(phase_angle)))
-    score = calculate_cgp()
+    score = calculate_cgp(now)
     return {
         "status": "ok",
-        "timestamp": now.isoformat() + "Z",
+        "timestamp": now.isoformat(),
+        "ephemeris": _ephemeris_record(series),
         "positions": {
             planet.value: {
                 "longitude": round(pos.longitude, 4),

@@ -94,13 +94,17 @@ class TestStatusAndReports:
         r = client.get("/api/v3/reporting/reports?report_type=compliance_gdpr")
         assert r.json()["count"] == 1
 
-    def test_list_reports_filter_by_status(self, client: TestClient) -> None:
-        client.post(
+    def test_a_report_record_is_a_request_without_content(self, client: TestClient) -> None:
+        """No document is compiled, so the record says requested and why it is empty."""
+        created = client.post(
             "/api/v3/reporting/reports",
             json={"report_type": "compliance_gdpr", "title": "A"},
-        )
-        r = client.get("/api/v3/reporting/reports?status=generated")
-        assert r.json()["count"] == 1
+        ).json()
+        assert created["status"] == "requested"
+        assert created["content_status"] == "not_generated"
+        assert "No compliance rule is evaluated" in created["content_reason"]
+        assert client.get("/api/v3/reporting/reports?status=requested").json()["count"] == 1
+        assert client.get("/api/v3/reporting/reports?status=generated").json()["count"] == 0
 
     def test_list_reports_filter_by_tenant(self, client: TestClient) -> None:
         client.post(
@@ -148,30 +152,32 @@ class TestStatusAndReports:
 
 
 class TestComplianceChecks:
-    def test_run_checks(self, client: TestClient) -> None:
+    def test_run_checks_lists_them_as_not_evaluated(self, client: TestClient) -> None:
+        """The template names the checks; nothing evaluates them, so none passes."""
         r = client.post("/api/v3/reporting/checks/run?template_key=gdpr_monthly")
         body = r.json()
         assert body["count"] > 0
-        assert all(c["status"] == "pass" for c in body["checks"])
+        assert all(c["status"] == "not_evaluated" for c in body["checks"])
+        assert all("reason" in c for c in body["checks"])
+        assert body["evaluated"] is False
 
     def test_run_checks_unknown_template(self, client: TestClient) -> None:
         r = client.post("/api/v3/reporting/checks/run?template_key=BOGUS")
         assert r.status_code == 404
 
-    def test_compliance_score_with_template(self, client: TestClient) -> None:
+    def test_compliance_score_is_refused(self, client: TestClient) -> None:
+        """A score would be an invented regulatory claim, so the route refuses."""
         r = client.get("/api/v3/reporting/checks/score?template_key=gdpr_monthly")
-        body = r.json()
-        assert body["template_key"] == "gdpr_monthly"
-        assert body["score"] > 0
+        assert r.status_code == 501
+        assert "No compliance rule is evaluated" in r.json()["detail"]
 
     def test_compliance_score_unknown_template(self, client: TestClient) -> None:
         r = client.get("/api/v3/reporting/checks/score?template_key=BOGUS")
         assert r.status_code == 404
 
-    def test_compliance_score_overall(self, client: TestClient) -> None:
-        r = client.get("/api/v3/reporting/checks/score")
-        body = r.json()
-        assert "overall_score" in body
+    def test_overall_compliance_score_is_refused(self, client: TestClient) -> None:
+        """There is no overall score either."""
+        assert client.get("/api/v3/reporting/checks/score").status_code == 501
 
 
 class TestSchedules:

@@ -1,0 +1,41 @@
+# Audio Studio projects
+
+Creating or changing saved projects requires Studio writes to be enabled on the server. Existing saved projects remain readable when writes are disabled, provided their storage and encryption key are available. They store generator settings and source references, not generated audio files. Raw generator output and mixed programmes are separate workflows.
+
+## Save and reopen
+
+Open Audio Studio, choose Saved projects, then New project. Name the project and choose its generator and parameters. Settings are checked against the server catalogue before saving. Save project writes immediately; edits also autosave after a short pause. Wait for Saved and its revision number before leaving. Unsaved drafts and Undo history live only in the current page; reloading or closing it can lose them.
+
+Open an existing project from the library. Refresh projects reloads the list; Load more projects retrieves older entries. While a project is opening, importing or duplicating, its editing fields and Undo are temporarily locked. A failed operation restores editing with the existing draft retained. Duplicate project copies the committed revision into a separate project. Renaming or editing the copy does not change the original. Undo edit restores a prior draft, not a deleted project or an older server revision.
+
+## Failures and account changes
+
+A conflict means another tab changed the saved head. Your draft remains visible; Reload saved project asks before discarding unsaved edits. Export is available only for a committed, currently saved revision. If the network fails, Retry save reuses the original uncertain operation; newer draft edits remain separate. Offline does not mean the draft is backed up locally.
+
+Changing accounts clears private in-memory project state. A late response from the former account must not repopulate the new account workspace. If generator settings cannot load, keep the draft and use Retry settings before saving.
+
+## Portable files and audition
+
+Export project downloads a versioned JSON document containing canonical content_json and its SHA-256. Import validates that exact content text and creates a new project owned by the signed-in account; a file does not convey ownership, source rights or rendering admission. Unknown schema versions and corrupt hashes are rejected. Keep exported files private if their settings or source references are sensitive.
+
+Generate saved revision uses the committed settings. Draft edits cannot relabel previously generated audio. Playback requires an explicit Play action. Source references retain their authority, identifier, version and digest; Check sources again refreshes availability without replacing references. Linked-source audition is currently unavailable. A source marked available is metadata evidence, not permission to play or export it.
+
+## Delete and recovery
+
+Delete project asks for confirmation and removes the project and saved content from normal reads. There is no project Undelete action. Server deletion erases stored revision payloads and retains non-content replay tombstones; it is not proof of physical disk, WAL or backup erasure. Maintain backups and retention procedures separately.
+
+## Operator configuration
+
+The Studio migration c0d1e2f3a4b5 creates project roots and encrypted revision rows in the application ORM database. Deploy through the existing migration procedure after validating backups and database compatibility. Set FLUCTARA_STUDIO_WRITES_ENABLED=true only with configured FLUCTARA_PHI_ENCRYPTION_KEY and the intended application database. The default is false. Do not rotate or discard encryption keys without a qualified data migration.
+
+For application rollback, disable Studio writes while retaining the schema and encryption key so previous revisions remain readable. Write blocking also prevents deletion. Schema downgrade is always refused, including when the tables are empty, so an already admitted write cannot lose its schema during rollback. Do not bypass this guard to force rollback. Independent-process revision conflict and exact-retry behavior are locally qualified on SQLite and PostgreSQL 16.14. Verify migration, backup and deployment compatibility for the actual target environment separately.
+
+The authenticated API is /api/v1/studio/projects: create/list, import, and project read/revise/delete/export. Writes carry caller-generated idempotency keys; revisions and deletion compare the expected head. Ownership comes from authentication, never a supplied owner field. Export pins a revision. List uses an owner-scoped creation-order cursor; edits do not move the pagination boundary. A newly created project appears on refresh. Saving settings does not authorize a render.
+
+## Render capacity and earlier results
+
+The render panel shows current server capacity, work in progress and completed operations. Rendering does not use a listening start. Refresh retrieves current values; if capacity is unavailable, the app does not display an invented remaining count. Stop waiting does not cancel server computation. An unchanged retry retains its operation identity until a result or confirmed failure is known. For a signed-in account, this tab keeps only a request fingerprint and random retry ID in session storage, so reconstructing the client can reuse an unresolved request. It stores no audio or settings there. Explicitly clearing functional browser data removes retry metadata; recover any existing result from Retained renders before deliberately starting another render. Do not rely on retry metadata surviving closure of the tab or a new browser session.
+
+When the server is busy, Generate shows Queued with the number of renders ahead, then Rendering on the server. The render continues if you stop waiting, reload the page or close the tab, and it keeps its capacity reservation. Generate the same settings again in the same tab to reconnect to it, or download it later from Retained renders. Queued renders start in order and cannot be released with Recover interrupted render. If a render fails, the app shows the server's reason and the reservation is returned.
+
+Open Retained renders to download an earlier result without generating it again. Check result asks whether a running render has produced recoverable output. Recover interrupted render, offered for rendering and waiting rows, asks the server to resolve unfinished work: it preserves a finished result or releases the reservation only when the work is confirmed no longer running. It does not stop an active worker or start another render. After a reservation is released, an earlier tab may still hold its original retry. Generate first confirms that the old render ended; follow the displayed Generate again instruction to start a new render. Recovery never starts it automatically. If recovery remains unavailable, retry later or contact support; do not assume that waiting a fixed time returns capacity. Load more retrieves another page; the list is not sorted by completion time. A result request must return headers within 15 seconds. Once download data starts, each received chunk renews a separate 15-second inactivity limit, so an active slow transfer may continue for longer; a stalled transfer fails and deliberate navigation or account change still cancels it. Retrying the download does not consume another generation unit. Reloading the page loses local draft and playback state, but owned server results can be recovered from this panel. Another signed-in account cannot retrieve them.

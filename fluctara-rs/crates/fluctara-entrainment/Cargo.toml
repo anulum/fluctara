@@ -6,3 +6,10 @@ license.workspace = true
 description = "Protocol engine — brainwave targets, phase sequencing, adaptive transitions"
 
 [dependencies]
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "entrainment_bench"
+harness = false

@@ -94,6 +94,7 @@ class ReceiptSummary(CheckoutModel):
     subtotal_amount_minor: int = Field(ge=0, le=2_147_483_647)
     tax_amount_minor: int = Field(ge=0, le=2_147_483_647)
     total_amount_minor: int = Field(ge=0, le=2_147_483_647)
+    #: Total returned to the customer, including refunded tax.
     refunded_amount_minor: int = Field(ge=0, le=2_147_483_647)
     receipt_available: bool
 

@@ -1,0 +1,334 @@
+# Intelligence, Advanced AI, Personalisation & Predictive Health
+
+Four API groups covering protocol intelligence, AI-driven coaching, user personalisation, and predictive health analytics, plus the adaptive protocol compatibility routes.
+
+## `/api/v1/intelligence` — Protocol Intelligence
+
+**Module:** `src/fluctara/api/v1/intelligence.py` **Prefix:** `/api/v1/intelligence`
+
+Protocol recommendations, session insights, Bayesian optimisation, effectiveness scoring, and continuous biometric monitoring. Combines the `ProtocolRecommender`, `ProtocolOptimizer`, effectiveness scorer, and `ContinuousMonitor`.
+
+### REST Endpoints
+
+| Method | Path                           | Request Model          | Description                                                                                                                                                                                                                            |
+|--------|--------------------------------|------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| GET    | `/recommend`                   | Query params           | Get protocol recommendations based on recent session outcomes. `limit` controls how many past outcomes to consider (default 5). Returns a ranked list of recommended protocols with confidence scores.                                 |
+| GET    | `/insights/{session_id}`       | ---                    | Retrieve AI-generated insights for a specific session. Analyses the session outcome and returns observations, strengths, and improvement suggestions. 404 if the session is not found.                                                 |
+| POST   | `/optimize`                    | `OptimizeRequest`      | Run Bayesian optimisation to find optimal protocol parameters for a user and goal. `goal` values include `"maximize_entrainment"`, `"minimize_stress"`, `"optimize_sleep"`. Returns optimized parameter set with expected improvement. |
+| POST   | `/optimize/adapt`              | `AdaptRequest`         | Real-time parameter adaptation based on current biometric state. Send a `biometric_state` vector (e.g. `[hr, hrv, alpha_power, theta_power]`); receive an `action` dict with parameter adjustments.                                    |
+| POST   | `/optimize/outcome`            | `OutcomeRequest`       | Record an optimisation outcome for reinforcement learning. Provide the `params` used, the `reward` achieved (\>= 0), and optional `biometric_state`. Trains the optimizer's surrogate model.                                           |
+| POST   | `/effectiveness`               | `EffectivenessRequest` | Score a session's effectiveness by comparing `baseline` biometrics to `measurements` taken during/after the session. Optionally specify a `goal` (default `"relaxation"`). Returns composite score, sub-scores, and grade.             |
+| POST   | `/monitor/start`               | Query params           | Start a continuous monitoring session for `user_id` (default `"default"`). Returns the monitoring `session_id`.                                                                                                                        |
+| POST   | `/monitor/sample`              | `MonitorSampleRequest` | Submit a biometric sample to the monitor. Fields: `session_id`, `heart_rate`, `hrv_sdnn`, `hrv_rmssd`, `stress_level`, `coherence`, `source`. Returns any triggered `alerts` (threshold breaches, trend warnings).                     |
+| GET    | `/monitor/trends/{session_id}` | ---                    | Retrieve computed trends for a monitoring session. Returns time-series trend objects for each tracked metric.                                                                                                                          |
+| GET    | `/monitor/state/{session_id}`  | ---                    | Get the current aggregated state of a monitoring session: running averages, alert status, sample count.                                                                                                                                |
+| POST   | `/monitor/stop/{session_id}`   | ---                    | Stop a monitoring session and return the final summary with aggregate statistics.                                                                                                                                                      |
+
+### Request Models
+
+**OptimizeRequest:**
+
+``` json
+{
+  "user_id": "user_42",
+  "goal": "maximize_entrainment"
+}
+```
+
+**AdaptRequest:**
+
+``` json
+{
+  "biometric_state": [68.0, 42.5, 0.35, 0.18]
+}
+```
+
+**OutcomeRequest (intelligence):**
+
+``` json
+{
+  "user_id": "user_42",
+  "goal": "maximize_entrainment",
+  "params": {"carrier_hz": 400, "beat_hz": 10, "noise_amp": 0.15},
+  "reward": 0.87,
+  "biometric_state": [65.0, 48.2, 0.42, 0.22]
+}
+```
+
+**EffectivenessRequest:**
+
+``` json
+{
+  "baseline": {"heart_rate": 78, "hrv_rmssd": 32.0, "stress_level": 0.7},
+  "measurements": {"heart_rate": 65, "hrv_rmssd": 48.5, "stress_level": 0.3},
+  "goal": "relaxation"
+}
+```
+
+**MonitorSampleRequest:**
+
+``` json
+{
+  "session_id": "mon_abc123",
+  "heart_rate": 68.0,
+  "hrv_sdnn": 45.2,
+  "hrv_rmssd": 42.5,
+  "stress_level": 0.3,
+  "coherence": 0.78,
+  "source": "polar_h10"
+}
+```
+
+## `/api/v1/advancedai` — Advanced AI & Coaching
+
+**Module:** `src/fluctara/api/v1/advancedai.py` **Prefix:** `/api/v1/advancedai`
+
+Biorhythm analysis, AI-driven protocol generation, session learning, and conversational coaching. Combines the in-memory `AdvancedAISuite` with the ORM-backed `ORMModelStore` for persistence.
+
+### REST Endpoints
+
+| Method | Path                            | Request Model             | Description                                                                                                                                                                                              |
+|--------|---------------------------------|---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/biorhythm/set-birthdate`      | `BirthDateRequest`        | Set a user's birth date for biorhythm calculations. Required before any biorhythm queries.                                                                                                               |
+| GET    | `/biorhythm/{user_id}`          | Query params              | Get biorhythm values (physical, emotional, intellectual cycles) for a target date (default: today). 404 if birth date not set.                                                                           |
+| GET    | `/biorhythm/{user_id}/forecast` | Query params              | Get a multi-day biorhythm forecast. `days` controls the horizon (default 7).                                                                                                                             |
+| POST   | `/recommend`                    | `RecommendRequest`        | Get an AI recommendation based on user biometrics and goals. Returns recommended protocol, confidence, and reasoning.                                                                                    |
+| POST   | `/protocol/generate`            | `ProtocolGenerateRequest` | Generate a custom protocol for a given `goal`, optionally factoring in `user_profile` and `current_state`.                                                                                               |
+| POST   | `/learn/session`                | `SessionLearnRequest`     | Record a session outcome for the learning system. Provide `goal`, `protocol`, `effectiveness` (0.0--1.0), and `duration`. Trains both the in-memory model and the ORM persistence layer.                 |
+| GET    | `/learn/patterns/{user_id}`     | ---                       | Retrieve learned patterns for a user: preferred protocols, optimal times, effectiveness trends.                                                                                                          |
+| POST   | `/coach/chat`                   | `ChatRequest`             | Send a message to the AI coaching assistant. Specify `style` (encouraging, analytical, motivational, mindful, scientific) and optional `context`. Returns the coach response with any suggested actions. |
+| GET    | `/coach/styles`                 | ---                       | List available coaching styles.                                                                                                                                                                          |
+
+### Request Models
+
+**BirthDateRequest:**
+
+``` json
+{
+  "user_id": "user_42",
+  "birth_date": "1990-05-15"
+}
+```
+
+**ProtocolGenerateRequest:**
+
+``` json
+{
+  "goal": "deep_relaxation",
+  "user_id": "user_42",
+  "user_profile": {"experience_level": "intermediate"},
+  "current_state": {"stress": 0.7, "energy": 0.4}
+}
+```
+
+**ChatRequest:**
+
+``` json
+{
+  "user_id": "user_42",
+  "message": "I've been having trouble sleeping lately",
+  "style": "mindful",
+  "context": {"recent_sessions": 3, "avg_sleep_score": 62}
+}
+```
+
+## `/api/v1/personalization` — Personalization & Questionnaires
+
+**Module:** `src/fluctara/api/v1/personalization.py` **Prefix:** `/api/v1/personalization`
+
+Generate personalised protocol parameters based on user profiles, validate audio parameters against safety constraints, check contraindications, and manage research-backed questionnaires.
+
+### REST Endpoints
+
+| Method | Path                                     | Request Model                | Description                                                                                                                                                                                                                                                                                                                                |
+|--------|------------------------------------------|------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/personalize`                           | `PersonalizeRequest`         | Generate a personalised protocol profile. Factors include `intent` (e.g. `"relaxation"`, `"focus"`), `duration_min` (5--120), `current_hour`, `age`, `iaf_hz` (individual alpha frequency, 7--14 Hz), `chronotype`, `dosha`, `experience_sessions`, `sound_sensitivity` (0--1), and medical flags (`has_epilepsy`, `has_pacemaker`, etc.). |
+| GET    | `/research-presets`                      | ---                          | List all evidence-based parameter presets with citations and confidence levels.                                                                                                                                                                                                                                                            |
+| GET    | `/research-presets/{preset_id}`          | ---                          | Retrieve a specific research preset by ID. 404 if not found.                                                                                                                                                                                                                                                                               |
+| POST   | `/validate`                              | `ValidateRequest`            | Validate a `carrier_hz` and `beat_hz` combination against safety and efficacy bounds. Returns `valid` flag and any `warnings`.                                                                                                                                                                                                             |
+| POST   | `/contraindications`                     | `ContraindicationRequest`    | Check a set of medical conditions for contraindications. Pass a dict of `{condition: bool}` flags. Returns `safe` flag and any `warnings` about parameter restrictions.                                                                                                                                                                    |
+| GET    | `/questionnaires`                        | ---                          | List available questionnaire templates. Returns ID, name, timing (pre/post/both), and question count for each template.                                                                                                                                                                                                                    |
+| GET    | `/questionnaires/{template_id}`          | ---                          | Retrieve a full questionnaire template including all questions with types, options, and validation rules. 404 if not found.                                                                                                                                                                                                                |
+| POST   | `/questionnaires/submit`                 | `SubmitQuestionnaireRequest` | Submit questionnaire responses. Provide `template_id`, `responses` dict, and optional `session_id` and `user_id` to bind the submission.                                                                                                                                                                                                   |
+| GET    | `/questionnaires/responses/{session_id}` | ---                          | Retrieve all questionnaire responses linked to a session.                                                                                                                                                                                                                                                                                  |
+
+### Request Models
+
+**PersonalizeRequest:**
+
+``` json
+{
+  "user_id": "user_42",
+  "intent": "focus",
+  "duration_min": 25.0,
+  "current_hour": 14,
+  "age": 35,
+  "iaf_hz": 10.2,
+  "chronotype": "morning",
+  "experience_sessions": 50,
+  "sound_sensitivity": 0.3,
+  "has_epilepsy": false
+}
+```
+
+**ValidateRequest:**
+
+``` json
+{
+  "carrier_hz": 400.0,
+  "beat_hz": 10.0
+}
+```
+
+**SubmitQuestionnaireRequest:**
+
+``` json
+{
+  "template_id": "pre_session_anxiety",
+  "responses": {"q1": 4, "q2": 3, "q3": "moderate"},
+  "session_id": "sess_abc123",
+  "user_id": "user_42"
+}
+```
+
+## `/api/v1/predictive` — Predictive Health
+
+**Module:** `src/fluctara/api/v1/predictive.py` **Prefix:** `/api/v1/predictive`
+
+Readings of registered health metrics, their trends, a trend-based risk rule, per-day forecasts, interventions and research cohorts, stored by `ORMPredictiveHealthStore`. Every route acts on the signed-in account; the `/{path_user_id}` aliases ignore the path id. Cohort definitions and the population summary cover many accounts and require the operator role (`FLUCTARA_OPERATOR_USERS`); cohort membership is each account's own.
+
+### Metrics
+
+The registry (`src/fluctara/predictive/metrics.py`) is the only vocabulary: any other `metric_type` is refused with 422 when recording, reading, or asking for a trend or forecast. Each metric's direction words its trends; it is not a clinical judgement of a value. Directions and thresholds follow the continuous monitor.
+
+| `metric_type` | Unit | Direction | Significant change |
+|---|---|---|---|
+| `evs_score` | points | higher is better | 5 % |
+| `hrv_rmssd` | ms | higher is better | 5 % |
+| `hrv_coherence` | ratio | higher is better | 5 % |
+| `heart_rate` | bpm | lower is better | 3 % |
+| `sleep_score` | points | higher is better | 5 % |
+| `stress_index` | points | lower is better | 5 % |
+| `mood_score` | points | higher is better | 5 % |
+| `focus_score` | points | higher is better | 5 % |
+| `pain_level` | points | lower is better | 5 % |
+| `session_duration` | seconds | neutral | 5 % |
+| `adaptation_count` | count | neutral | 5 % |
+
+**Trend** (`src/fluctara/predictive/trends.py`): a least-squares line through the last `window` readings in recorded order; `change_pct` is the fitted change across them as a percentage of their mean. At least the significant change is `improving` or `declining` (by direction) or `rising`/`falling` (neutral); otherwise `stable`. Fewer than two readings are `stable` with `change_pct: null`.
+
+**Risk rule:** among metrics with a direction and at least two readings, the share whose trend over the last 14 readings is `declining` sets `overall_risk`: below 0.3 `low`, from 0.3 `moderate`, from 0.5 `high`, from 0.8 `critical`. The answer carries `factors` (declining metrics), `declining_share`, `metrics_assessed` and `basis`, which states that this is a rule over recorded trends, not a clinical risk assessment.
+
+**Forecast:** a least-squares line through the last 30 readings against recording time in days, extrapolated to each day after the last reading. It needs 3 readings spanning at least one day, otherwise `predicted_values` is empty. There is no interval and no bound on the values.
+
+### REST Endpoints
+
+| Method | Path | Request | Description |
+|---|---|---|---|
+| GET | `/metrics` | --- | The registry: `id`, `name`, `unit`, `direction` per metric. |
+| POST | `/metrics` | `MetricRequest` | Record a reading for the caller: `metric_type` (registered), finite `value`, optional `source` (at most 64 characters). The answer carries the registered `unit` and `recorded_at`. |
+| GET | `/metrics/{path_user_id}` | `metric_type`, `limit` (1–1000, default 100) | The caller's readings, newest first; the type filter applies before the limit. |
+| GET | `/trends/{metric_type}` and `/trends/{path_user_id}/{metric_type}` | `window` (2–365, default 14) | `metric_type`, `direction`, `trend`, `slope` (per reading), `change_pct`, `sample_size`. |
+| POST | `/risk` | --- | Apply the risk rule to the caller and store the result with `assessed_at`. |
+| GET | `/risk` and `/risk/{path_user_id}` | --- | The caller's stored result, or `null` before an assessment. |
+| GET | `/forecast/{metric_type}` and `/forecast/{path_user_id}/{metric_type}` | `horizon_days` (1–90, default 7) | `predicted_values` (one per day), `trend`, `slope_per_day`, `samples_used`, `span_days`, `forecast_from` (UTC instant of the last reading used, or `null`), `method`. |
+| POST | `/cohorts` | `CohortRequest` | Operator role. Define an empty cohort: `name` (1–128 characters), `description` (at most 2 000) and optional `criteria` (at most 64 keys). |
+| GET | `/cohorts` | --- | Operator role. List every cohort with its member ids. |
+| GET | `/cohorts/{cohort_id}` | --- | Operator role. Retrieve a cohort with its member ids. 404 if not found. |
+| POST | `/cohorts/{cohort_id}/members` | `CohortMemberRequest` (optional) | Enrol the caller. A `user_id` naming another account is refused with 403, for operators too. Answers `cohort_id`, `name`, `description`, `member_count` and `is_member`, never other members' ids. 404 if the cohort does not exist. |
+| DELETE | `/cohorts/{cohort_id}/members` | --- | Withdraw the caller; answers like enrolment. 404 if the cohort does not exist. |
+| POST | `/interventions` | `InterventionRequest` | Propose an intervention owned by the caller (`name`, optional `description`); status `proposed`. |
+| GET | `/interventions` | `status` | The caller's interventions, optionally in one status (`proposed`, `active`, `completed`, `cancelled`). |
+| GET | `/interventions/{intervention_id}` | --- | One of the caller's interventions; a foreign or unknown id is 404. |
+| POST | `/interventions/{intervention_id}/start` | --- | Mark it `active`; foreign or unknown id 404. |
+| POST | `/interventions/{intervention_id}/complete` | `EffectivenessRequest` | Mark it `completed` with `effectiveness` 0–1; foreign or unknown id 404. |
+| POST | `/interventions/{intervention_id}/cancel` | --- | Mark it `cancelled`; foreign or unknown id 404. |
+| GET | `/population` | --- | Operator role. Account count, risk distribution, the mean of each registered metric and active interventions across every account. |
+
+### Request Models
+
+**MetricRequest:**
+
+``` json
+{
+  "metric_type": "hrv_rmssd",
+  "value": 48.5,
+  "source": "chest strap"
+}
+```
+
+**CohortRequest:**
+
+``` json
+{
+  "name": "High Stress Cohort",
+  "description": "Accounts with stress index above 70 for 14 days",
+  "criteria": {"stress_index_min": 70, "min_days": 14}
+}
+```
+
+**InterventionRequest:**
+
+``` json
+{
+  "name": "Evening Relaxation Protocol",
+  "description": "4-week programme with daily 20-min alpha sessions"
+}
+```
+
+**EffectivenessRequest:**
+
+``` json
+{
+  "effectiveness": 0.82
+}
+```
+
+## `/api/v2/phase14/adaptive` — Adaptive Protocol Compatibility
+
+**Module:** `src/fluctara/api/v1/adaptiveprotocolcompat.py` **Prefix:** `/api/v2/phase14/adaptive`
+
+The CCW Standalone adaptive protocol routes: `GET /profile/{id}`, `GET /insights/{id}`, `POST /optimize`, `POST /generate`, `GET /recommend/{id}`, `POST /record-session`, `GET /export/{id}` and `POST /import`. Identity always comes from the bearer token; path and body user ids are ignored. Profiles, session history and optimiser observations are stored and survive a restart.
+
+Scores (entrainment, coherence, comfort, rating and modality scores) are sent as ratios (0–1) or percentages (above 1, up to 100); 1.0 means 100 %. Insights report percentages whatever unit the sessions used. Optimiser scores clamp each percentage to 0–100 on both backends, as the compiled engine does. Morning, afternoon and evening are UTC hours (05–12, 12–18, otherwise).
+
+Validation (422 before the service): `goal` is one of `maximize_entrainment`, `minimize_time`, `maximize_coherence`, `balance_comfort`, `deep_state`, `quick_recovery`; `duration_minutes` is above 0 and at most 1440; session scores are 0–100; the known `parameters` stay within the optimiser's bounds (`intensity` 0.1–1, `ramp_duration` 10–120 s, `frequency_offset` ±2 Hz, `adaptation_rate` 0.01–0.5, `phase_duration_multiplier` 0.5–2) and `alpha_peak` within 5–15 Hz, while unknown parameter keys are kept as sent; `max_modalities` is 1–11; an imported profile keeps the exported types and ranges (effectiveness values 0–1, alpha frequency 5–15 Hz, a known response pattern, an ISO timestamp). An import without profile fields returns `success: false`.
+
+Modality recommendations add each modality's effectiveness, a target-state bonus and synergy with the three best modalities scored before it, in catalogue order, as the original did; the order therefore affects which synergies count.
+
+## `/api/v2/monitor` — Continuous Monitor Compatibility
+
+**Module:** `src/fluctara/api/v1/monitorcompat.py` **Prefix:** `/api/v2/monitor`
+
+The CCW Standalone continuous monitor routes: `GET /status`, `POST /session/start`, `POST /session/{id}/sample`, `GET /session/{id}/state`, `POST /session/{id}/stop`, `POST /session/{id}/alert/{alert_id}/acknowledge`, `POST /baseline`, `GET /baseline/{id}` and `POST /baseline/calculate`. Identity comes from the bearer token; a session of another user answers 404 like a missing one, and the path user of `GET /baseline/{id}` is ignored. Sessions and baselines live in the serving process and do not survive a restart.
+
+Validation (422 before the service): `sources` lists one to five of `apple_watch`, `garmin`, `whoop`, `eeg` and `manual`; values are finite, with heart rate 20–300 bpm, SDNN, RMSSD and their baseline deviations 0–1000 ms, heart-rate deviation 0–300 bpm, stress and coherence 0–100 and breathing 0–80 per minute. A baseline calculation reads at most 10 000 historical samples and ignores fields other than `hrv_sdnn`, `heart_rate` and `stress_level`. A text value such as `"nan"` in the history used to produce a NaN baseline, which returned invalid JSON and derived a stress of 100 for every later sample.
+
+Limits (409): a user runs at most three active sessions and keeps at most 20 sessions, the oldest completed ones being forgotten first; a session holds at most 21 600 samples (six hours at one a second); a completed session accepts no further samples, which previously stored the sample and then failed with 500. Stopping a completed session returns it unchanged, and an alert can still be acknowledged after its session is completed.
+
+Means and standard deviations use the compiled engine when it is installed and exact Python forms of its arithmetic otherwise, so thresholds and trends are identical on both backends.
+
+## Source Files
+
+| Component                   | Location                                          |
+|-----------------------------|---------------------------------------------------|
+| Intelligence routes         | `src/fluctara/api/v1/intelligence.py`             |
+| Protocol recommender        | `src/fluctara/intelligence/recommender.py`        |
+| Protocol optimiser          | `src/fluctara/intelligence/optimizer.py`          |
+| Effectiveness scorer        | `src/fluctara/intelligence/effectiveness.py`      |
+| Continuous monitor          | `src/fluctara/intelligence/monitor.py`            |
+| Monitor compatibility       | `src/fluctara/intelligence/continuous_monitor_compat.py` |
+| Advanced AI routes          | `src/fluctara/api/v1/advancedai.py`               |
+| Advanced AI suite           | `src/fluctara/advancedai/suite.py`                |
+| Advanced AI ORM model store | `src/fluctara/advancedai/orm_models.py`           |
+| Personalisation routes      | `src/fluctara/api/v1/personalization.py`          |
+| Resonance profile builder   | `src/fluctara/personalization/profile_builder.py` |
+| Questionnaire manager       | `src/fluctara/personalization/questionnaire.py`   |
+| Research parameters         | `src/fluctara/personalization/research_params.py` |
+| Predictive routes           | `src/fluctara/api/v1/predictive.py`               |
+| Predictive ORM store        | `src/fluctara/predictive/orm_store.py`            |
+| Predictive metric registry  | `src/fluctara/predictive/metrics.py`              |
+| Predictive trend rules      | `src/fluctara/predictive/trends.py`               |
+| Adaptive compatibility routes | `src/fluctara/api/v1/adaptiveprotocolcompat.py` |
+| Adaptive compatibility service | `src/fluctara/intelligence/adaptive_compat.py` |
+| Adaptive persistence        | `src/fluctara/intelligence/adaptive_persistence.py` |

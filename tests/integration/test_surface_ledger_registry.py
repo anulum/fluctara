@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — API Surface Ledger Registry Tests
+"""Bind the surface ledger to the real application, app snapshot and website."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+
+from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
+from fluctara.api.v1.surface_ledger import (
+    ConsumedOperation,
+    RegistrationRecord,
+    RouteOperation,
+    disposition_counts,
+    load_app_consumption,
+    load_website_consumption,
+    reached_operations,
+    registration_findings,
+    router_operations,
+    server_route_findings,
+    shadowed_operations,
+    unreached_consumption,
+    validate_records,
+)
+from fluctara.api.v1.surface_ledger_records import (
+    REGISTRATION_RECORDS,
+    SERVER_ROUTE_RECORDS,
+    TRIAGE_PENDING_CEILING,
+)
+from fluctara.platform.route_warmup import materialise_included_routers
+from fluctara.server import create_app
+
+_SITE = Path(__file__).parents[2] / "docs" / "site"
+
+
+@dataclass(frozen=True)
+class _Surface:
+    """The mounted surface of one application instance and what its clients reach."""
+
+    app: FastAPI
+    registered: dict[tuple[str, str], tuple[RouteOperation, ...]]
+    mounted: tuple[RouteOperation, ...]
+    app_reached: frozenset[RouteOperation]
+    website_reached: frozenset[RouteOperation]
+
+
+def _reached(
+    consumed: tuple[ConsumedOperation, ...], mounted: tuple[RouteOperation, ...]
+) -> frozenset[RouteOperation]:
+    return frozenset(
+        route for routes in reached_operations(consumed, mounted).values() for route in routes
+    )
+
+
+@pytest.fixture(scope="module")
+def surface(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Surface]:
+    """Build the real application with every lazy router materialised."""
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("FLUCTARA_DB_PATH", str(tmp_path_factory.mktemp("ledger") / "app.db"))
+        app = create_app()
+        materialise_included_routers(app.routes)
+        registered = {
+            (registration._module, registration._attr): router_operations(registration.load())
+            for registration in (*ROUTERS, *WS_ROUTERS)
+        }
+        mounted = router_operations(app.router)
+        yield _Surface(
+            app,
+            registered,
+            mounted,
+            _reached(load_app_consumption(), mounted),
+            _reached(load_website_consumption(_SITE), mounted),
+        )
+
+
+def _server_level(surface: _Surface) -> tuple[RouteOperation, ...]:
+    registered = {
+        operation for operations in surface.registered.values() for operation in operations
+    }
+    return tuple(operation for operation in surface.mounted if operation not in registered)
+
+
+def _records() -> dict[tuple[str, str], RegistrationRecord]:
+    return {record.selector: record for record in REGISTRATION_RECORDS}
+
+
+def test_records_are_well_formed() -> None:
+    """Every record is unique and explains every decision it states."""
+
+    assert validate_records(REGISTRATION_RECORDS, SERVER_ROUTE_RECORDS) == ()
+
+
+def test_every_app_request_reaches_a_mounted_route(surface: _Surface) -> None:
+    """An app call to a route the server does not mount fails the ledger."""
+
+    reached = reached_operations(load_app_consumption(), surface.mounted)
+    assert unreached_consumption(reached) == ()
+
+
+def test_every_website_request_reaches_a_mounted_route(surface: _Surface) -> None:
+    """The public website's forms and links resolve to mounted routes."""
+
+    website = load_website_consumption(_SITE)
+    assert website, "the website sends no server operations; the scan no longer sees them"
+    assert unreached_consumption(reached_operations(website, surface.mounted)) == ()
+    assert surface.website_reached
+
+
+def test_registration_records_match_real_use(surface: _Surface) -> None:
+    """Each registration has one record and in_app holds exactly where the app reaches it."""
+
+    findings = registration_findings(
+        _records(), surface.registered, surface.app_reached, surface.website_reached
+    )
+    assert findings == ()
+
+
+def test_an_unrecorded_registration_is_caught(surface: _Surface) -> None:
+    """A registration added without a record is reported, proving the gate sees new items."""
+
+    registered = {
+        **surface.registered,
+        ("fluctara.api.v1.unrecorded", "router"): (RouteOperation("GET", "/api/v1/unrecorded"),),
+    }
+    findings = registration_findings(
+        _records(), registered, surface.app_reached, surface.website_reached
+    )
+    assert findings == (
+        "registration has no ledger record: ('fluctara.api.v1.unrecorded', 'router')",
+    )
+
+
+def test_server_level_routes_are_recorded(surface: _Surface) -> None:
+    """Routes mounted outside the registry each have a record, and a new one is caught."""
+
+    server_level = _server_level(surface)
+    assert server_route_findings(SERVER_ROUTE_RECORDS, server_level) == ()
+    extra = (*server_level, RouteOperation("GET", "/unrecorded"))
+    assert server_route_findings(SERVER_ROUTE_RECORDS, extra) == (
+        "server route has no ledger record: '/unrecorded'",
+    )
+
+
+def test_no_operation_is_mounted_twice(surface: _Surface) -> None:
+    """Two registrations serving one operation would leave one of them unreachable."""
+
+    assert shadowed_operations(surface.registered) == {}
+
+
+def test_triage_ceiling_is_the_measured_count() -> None:
+    """The pending-triage count equals its ceiling, so triage can only lower both."""
+
+    assert disposition_counts(REGISTRATION_RECORDS)["triage_pending"] == TRIAGE_PENDING_CEILING
+
+
+def test_registration_flattening_matches_the_openapi_contract(surface: _Surface) -> None:
+    """Flattened HTTP operations cover the published schema, so no include prefix is lost."""
+
+    schema = surface.app.openapi()["paths"]
+    published = {
+        RouteOperation(method.upper(), path)
+        for path, item in schema.items()
+        for method in item
+        if method in {"get", "post", "put", "patch", "delete"}
+    }
+    assert published <= set(surface.mounted)

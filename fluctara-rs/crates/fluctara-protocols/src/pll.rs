@@ -41,6 +41,13 @@ pub struct PhaseLockLoop {
 }
 
 impl PhaseLockLoop {
+    /// Build a loop with proportional gain `kp`, integral gain `ki`, and a
+    /// correction limit of `bandwidth` radians.
+    ///
+    /// No gain is validated and no stability condition is checked: a `kp` or
+    /// `ki` large for the caller's step size oscillates rather than locks, and
+    /// the only thing standing between that and an unbounded correction is the
+    /// `bandwidth` clamp.
     pub fn new(kp: f64, ki: f64, bandwidth: f64) -> Self {
         Self {
             kp,
@@ -60,10 +67,20 @@ impl PhaseLockLoop {
         correction.clamp(-self.bandwidth, self.bandwidth)
     }
 
+    /// Clear the accumulated integral term.
+    ///
+    /// Use this when the input is discontinuous — a new source, a resumed
+    /// session — because the integral otherwise carries error from before the
+    /// break into the corrections after it.
     pub fn reset(&mut self) {
         self.integral = 0.0;
     }
 
+    /// Return the accumulated integral term, in radian-seconds.
+    ///
+    /// Exposed for diagnosis: the term is clamped to `±π`, so one resting at
+    /// that bound means the loop has been asking for a correction it is not
+    /// allowed to make.
     pub fn integral(&self) -> f64 {
         self.integral
     }
@@ -89,6 +106,11 @@ pub struct FrequencyTracker {
 }
 
 impl FrequencyTracker {
+    /// Build a tracker retaining the most recent `window` samples.
+    ///
+    /// The window sets both the noise averaging and the lag: an estimate spans
+    /// the whole window, so it reports the average frequency over that span
+    /// rather than the current one.
     pub fn new(window: usize) -> Self {
         Self {
             window,
@@ -96,6 +118,13 @@ impl FrequencyTracker {
         }
     }
 
+    /// Record a phase in radians observed at `timestamp` in seconds, evicting
+    /// the oldest sample once the window is full.
+    ///
+    /// Timestamps are stored as given and never sorted. Unwrapping assumes
+    /// samples arrive in order and that consecutive phases advance by less than
+    /// π — out-of-order arrival, or sampling slower than twice the frequency
+    /// being tracked, aliases into a confidently wrong estimate.
     pub fn add(&mut self, phase: f64, timestamp: f64) {
         if self.samples.len() >= self.window {
             self.samples.pop_front();
@@ -129,14 +158,21 @@ impl FrequencyTracker {
         Some(total_phase / (TWO_PI * dt))
     }
 
+    /// Return how many samples are currently retained, at most the window size.
     pub fn len(&self) -> usize {
         self.samples.len()
     }
 
+    /// Report whether no samples are retained.
     pub fn is_empty(&self) -> bool {
         self.samples.is_empty()
     }
 
+    /// Discard every retained sample.
+    ///
+    /// Necessary across a discontinuity in the source: unwrapping is a running
+    /// sum over consecutive differences, so one gap in the series is absorbed
+    /// into every estimate that follows it.
     pub fn clear(&mut self) {
         self.samples.clear();
     }

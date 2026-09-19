@@ -5,15 +5,18 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Natural Language Standalone Compatibility (Batch C)
-"""Standalone-compatible /api/v2/natural-language/* routes.
+"""Compatibility routes for typed requests under ``/api/v2/natural-language``.
 
-Ports the 7 routes exposed by `add_phase6d_endpoints.py` in the CCW
-standalone application — NL status, text processing with intent
-detection, suggestions, structured protocol lookup, conversation
-context management, and intent catalogue.
+Intent detection is a keyword search over a catalogue: a phrase either contains one of an
+intent's keywords or it does not, so ``matched`` is a fact and the published
+``confidence`` is 1.0 or 0.0 rather than the old constants 0.85 and 0.35. Nothing here
+starts, stops or adjusts anything either, so a reply states what the text was understood
+to ask for and that the client performs it — it no longer answers "Starting a focus
+session." while nothing starts.
 
-Intent detection is keyword-based (closed form, no NLP model).
-Conversation context is stored in memory keyed by session id.
+Conversations are per-account process state (``user_id`` → ``session_id`` → messages),
+bounded by :data:`MAX_SESSIONS_PER_ACCOUNT` and :data:`MAX_MESSAGES_PER_SESSION`, and lost
+on restart.
 """
 
 from __future__ import annotations
@@ -21,10 +24,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -60,23 +63,35 @@ _GOAL_KEYWORDS: dict[str, list[str]] = {
 }
 
 
+PreferenceValue = bool | int | float | Annotated[str, Field(max_length=256)]
+"""A flat preference value; nested structures are not stored."""
+
+
 class NLProcessRequest(BaseModel):
+    """One typed request and the conversation it belongs to."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     text: str = Field(..., min_length=1, max_length=1000)
-    session_id: str = "default"
-    user_preferences: dict[str, Any] | None = None
-    language: str = "en"
+    session_id: str = Field("default", min_length=1, max_length=128)
+    user_preferences: Annotated[dict[str, PreferenceValue], Field(max_length=32)] | None = None
+    language: str = Field("en", max_length=16)
 
 
 class SuggestionsRequest(BaseModel):
-    partial_text: str = Field(..., min_length=1)
-    language: str = "en"
+    """A partially typed request to complete."""
+
+    partial_text: str = Field(..., min_length=1, max_length=1000)
+    language: str = Field("en", max_length=16)
 
 
 class StructuredProtocolRequest(BaseModel):
-    goal: str
+    """A goal, duration and intensity chosen in the interface rather than typed."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    goal: str = Field(min_length=1, max_length=64)
     duration: int = Field(..., ge=1, le=180)
     intensity: float = Field(0.5, ge=0.0, le=1.0)
-    modality: str = "audio"
+    modality: str = Field("audio", max_length=32)
 
 
 _LOCK = RLock()
@@ -86,6 +101,12 @@ _LOCK = RLock()
 # wellness prompts). A session_id belonging to another user is indistinguishable
 # from a missing one within the caller's own namespace.
 _conversations: dict[str, dict[str, list[dict[str, Any]]]] = {}
+
+MAX_SESSIONS_PER_ACCOUNT = 50
+"""Most conversations one account may hold."""
+
+MAX_MESSAGES_PER_SESSION = 200
+"""Most messages kept in one conversation; the oldest are dropped."""
 
 
 def _detect_intent(text: str) -> NLIntent:
@@ -128,6 +149,12 @@ def process_natural_language(
 ) -> dict[str, Any]:
     intent = _detect_intent(request.text)
     goal = _detect_goal(request.text)
+    with _LOCK:
+        sessions = _conversations.setdefault(user_id, {})
+        if request.session_id not in sessions and len(sessions) >= MAX_SESSIONS_PER_ACCOUNT:
+            raise HTTPException(
+                409, f"At most {MAX_SESSIONS_PER_ACCOUNT} conversations may be held"
+            )
     entry = {
         "role": "user",
         "text": request.text,
@@ -136,15 +163,19 @@ def process_natural_language(
         "timestamp": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _conversations.setdefault(user_id, {}).setdefault(request.session_id, []).append(entry)
+        messages = _conversations.setdefault(user_id, {}).setdefault(request.session_id, [])
+        messages.append(entry)
+        del messages[:-MAX_MESSAGES_PER_SESSION]
     response_text = {
-        NLIntent.START_SESSION: f"Starting a {goal or 'default'} session.",
-        NLIntent.STOP_SESSION: "Session stopped.",
-        NLIntent.GET_RECOMMENDATION: f"I recommend a {goal or 'relaxation'} protocol.",
-        NLIntent.SHOW_PROGRESS: "Showing your recent progress.",
-        NLIntent.ADJUST_INTENSITY: "Intensity adjusted.",
-        NLIntent.HELP: "I can help you start sessions, get recommendations, or show progress.",
-        NLIntent.UNKNOWN: "I didn't catch that. Try asking for a session or recommendation.",
+        NLIntent.START_SESSION: f"Understood: start a {goal or 'default'} session.",
+        NLIntent.STOP_SESSION: "Understood: stop the session.",
+        NLIntent.GET_RECOMMENDATION: f"Understood: suggest a {goal or 'relaxation'} protocol.",
+        NLIntent.SHOW_PROGRESS: "Understood: open your recent progress.",
+        NLIntent.ADJUST_INTENSITY: "Understood: adjust the intensity.",
+        NLIntent.HELP: (
+            "I can read requests to start a session, suggest a protocol or open progress."
+        ),
+        NLIntent.UNKNOWN: "I didn't catch that. Try asking for a session or a recommendation.",
     }[intent]
     assistant_entry = {
         "role": "assistant",
@@ -152,15 +183,18 @@ def process_natural_language(
         "timestamp": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _conversations.setdefault(user_id, {}).setdefault(request.session_id, []).append(
-            assistant_entry
-        )
+        messages = _conversations.setdefault(user_id, {}).setdefault(request.session_id, [])
+        messages.append(assistant_entry)
+        del messages[:-MAX_MESSAGES_PER_SESSION]
     return {
         "session_id": request.session_id,
         "intent": intent.value,
         "detected_goal": goal,
         "response": response_text,
-        "confidence": 0.85 if intent != NLIntent.UNKNOWN else 0.35,
+        "matched": intent is not NLIntent.UNKNOWN,
+        "confidence": 0.0 if intent is NLIntent.UNKNOWN else 1.0,
+        "performed": False,
+        "method": "keyword_catalogue",
         "language": request.language,
     }
 

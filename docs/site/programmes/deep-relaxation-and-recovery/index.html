@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://api.fluctara.com; upgrade-insecure-requests">
   <script src="../../js/boot.js"></script>
   <title>Deep Relaxation &amp; Recovery — Fluctara</title>
   <meta name="description" content="Deep Relaxation &amp; Recovery: a 30-minute theta session in 3 phases, 6 Hz beat on a 396 Hz carrier. What it is, its full phase plan, and what it does not claim.">
@@ -30,6 +30,7 @@
   <link rel="alternate" hreflang="x-default" href="https://fluctara.com/programmes/deep-relaxation-and-recovery/">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../css/main.css">
+  <link rel="stylesheet" href="../../css/storefront.css">
   <link rel="stylesheet" href="../../css/preview.css">
   <script src="../../js/main.js" defer></script>
   <script src="../../js/preview.js" defer></script>
@@ -51,7 +52,7 @@
     ]
   }
   </script>
-</head><!-- fluctara-page-kind: build-offer --><!-- fluctara-offer-state: preview --><body>
+</head><!-- fluctara-page-kind: build-offer --><!-- fluctara-offer-state: on_sale --><body>
 <div class="site-field" aria-hidden="true"></div>
 <canvas id="site-canvas" aria-hidden="true"></canvas>
 <a href="#main-content" class="skip-link">Skip to content</a>
@@ -84,8 +85,50 @@
 <section class="container offer-plan"><h2>The full phase plan</h2><p>Three phases across thirty minutes: eight minutes of unwinding at ten hertz, fifteen at six, then seven minutes back at ten. Symmetrical, and half the session is the middle — the plainest arch in the catalogue.</p><div class="phase-table-scroll"><table class="phase-table"><thead><tr><th>Phase</th><th>Role</th><th>When</th><th>Beat</th><th>Band</th><th>Carrier</th></tr></thead><tbody><tr><td>Unwinding</td><td>induction</td><td>0&ndash;8 min</td><td>10 Hz</td><td>Alpha</td><td>432 Hz</td></tr><tr><td>Deep Rest</td><td>main</td><td>8&ndash;23 min</td><td>6 Hz</td><td>Theta</td><td>396 Hz</td></tr><tr><td>Renewal</td><td>emergence</td><td>23&ndash;30 min</td><td>10 Hz</td><td>Alpha</td><td>528 Hz</td></tr></tbody></table></div></section>
 <section class="container"><h2>Where the 396 Hz carrier comes from</h2><p><strong>Solfeggio.</strong> The first tone of the classic six, sung as UT, associated in the tradition with releasing fear.</p><p>A twentieth-century assignment to a medieval hymn tone. The hymn is documented; the hertz value is a later addition and is not a historical measurement.</p><p>The carrier is the pitch you actually hear. The binaural difference — the part that makes this a structured session rather than a tone — lives between the two channels and is set by the beat, not by the carrier. Choosing one carrier over another is a tonal choice, the way picking a key is a tonal choice. It is not a functional one.</p></section>
 <section class="container offer-refusal"><h2>What this is</h2><p>Recovery here names a use, not a physiological process. Nothing is being repaired, restored, or measured. What it is, is half an hour of theta in the plainest arch in the catalogue — eight minutes down, fifteen at the bottom, seven back up.</p></section>
-<section class="container"><h2>Who it is for</h2><p>The end of a demanding day, or the gap after something strenuous. The plainest arch in the catalogue, and the one that asks least of you.</p><p>This is one of the starting points a session is built from, published in full — phase plan, parameters and an excerpt you can hear — so the whole range is visible before anything is priced. Nothing is on sale yet; when it is, what you buy is built to the plan on this page.</p></section>
-<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
+<section class="container"><h2>Who it is for</h2><p>The end of a demanding day, or the gap after something strenuous. The plainest arch in the catalogue, and the one that asks least of you.</p><p>This is one of the starting points a session is built from, published in full — phase plan, parameters and an excerpt you can hear — so you can see what you are buying before you buy it. What arrives is rendered to the plan on this page, in three formats, at one price.</p></section>
+<section class="container offer-purchase"><h2>Choose your download</h2><div class="purchase-variants"><div class="purchase-panel" itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="Deep Relaxation &amp; Recovery — Audio">
+  <meta itemprop="priceCurrency" content="EUR">
+  <meta itemprop="price" content="7.00">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h3>Audio</h3>
+  <p class="programme-price">7 EUR</p>
+  <p>WAV, FLAC, and MP3. The files are rendered in advance to the plan above, so they are available immediately; Polar takes the payment and Fluctara sends a one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="https://api.fluctara.com/api/v1/public-purchases/checkout" method="post">
+    <input type="hidden" name="sku_id" value="deep-relaxation-and-recovery-audio">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="2026-09-04">
+    <input type="hidden" name="media_licence_version" value="2026-08-29">
+    <input type="hidden" name="statutory_rights_notice_version" value="2026-09-04">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required><span>I request delivery of the file immediately after payment.</span></label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and understand that asking for immediate delivery ends my right to withdraw.</span></label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the <a href="/licence/">personal use licence</a>. Your statutory rights are otherwise unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure checkout</button>
+  </form>
+</div>
+<div class="purchase-panel" itemscope itemtype="https://schema.org/Offer">
+  <meta itemprop="name" content="Deep Relaxation &amp; Recovery — Audio + video">
+  <meta itemprop="priceCurrency" content="EUR">
+  <meta itemprop="price" content="14.00">
+  <link itemprop="availability" href="https://schema.org/InStock">
+  <h3>Audio + video</h3>
+  <p class="programme-price">14 EUR</p>
+  <p>WAV, FLAC, MP3, and 1080p MP4. The files are rendered in advance to the plan above, so they are available immediately; Polar takes the payment and Fluctara sends a one-use download link to the purchase email. No account is required.</p>
+  <form class="purchase-form" action="https://api.fluctara.com/api/v1/public-purchases/checkout" method="post">
+    <input type="hidden" name="sku_id" value="deep-relaxation-and-recovery-audiovisual">
+    <input type="hidden" name="locale" value="en-GB">
+    <input type="hidden" name="terms_version" value="2026-09-04">
+    <input type="hidden" name="media_licence_version" value="2026-08-29">
+    <input type="hidden" name="statutory_rights_notice_version" value="2026-09-04">
+    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
+    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required><span>I request delivery of the file immediately after payment.</span></label>
+    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required><span>I have read the <a href="/statutory-rights/">statutory rights notice</a> and understand that asking for immediate delivery ends my right to withdraw.</span></label>
+    <p>Sold under the <a href="/terms-of-sale/">terms of sale</a> and licensed under the <a href="/licence/">personal use licence</a>. Your statutory rights are otherwise unaffected.</p>
+    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure checkout</button>
+  </form>
+</div>
+</div></section><section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
 </main>
 <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
   <div class="preview-head">
@@ -142,7 +185,7 @@
   </div>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
   <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
-  <p class="preview-note">The Lissajous figure rotates once per beat cycle, so its rotation rate is the beat itself. This excerpt is taken byte-for-byte from the rendered programme; it is not a separately compiled clip. Start at a low volume.</p>
+  <p class="preview-note">Explore the sound with audio-driven figures and simulated plate patterns. These visualisations are not measurements of your hearing. This player loads only a short preview, never the full paid programme. Start at a low volume.</p>
 </dialog>
 </main>
 <footer id="support" class="footer">
@@ -150,12 +193,22 @@
     <div class="footer-grid footer-grid-expanded">
       <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
       <div><h3>System</h3><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
-      <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="/collections/">Collections</a><a href="/licence/">File licence</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover">My purchases</a><a href="/collections/">Collections</a><a href="/licence/">File licence</a><a href="https://app.fluctara.com/session">Open App</a></div>
       <div><h3>Trust</h3><a href="/evidence-architecture/">Evidence architecture</a><a href="/evidence/">Evidence Lens</a><a href="/reliability/">Reliability</a><a href="/safety/">Safety</a><a href="/data-and-privacy/">Data and privacy</a></div>
       <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="../../accessibility.html">Accessibility</a><a href="../../privacy-policy.html">Privacy Policy</a><a href="../../terms.html">Terms of Service</a></div>
     </div>
     <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+    <p class="footer-signature"><span>Swiss technology</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> <span>Engineered in Switzerland</span></p>
+    <div class="footer-share" data-share-url="https://fluctara.com/programmes/deep-relaxation-and-recovery/">
+      <span>Recommend Fluctara</span>
+      <button type="button" data-share-native hidden>Share</button>
+      <button type="button" data-share-copy hidden>Copy link</button>
+      <a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fprogrammes%2Fdeep-relaxation-and-recovery%2F">Email a link</a>
+      <input type="text" aria-label="Link to share" value="https://fluctara.com/programmes/deep-relaxation-and-recovery/" readonly hidden>
+      <span role="status" aria-live="polite"></span>
+    </div>
   </div>
 </footer>
+<script src="../../js/share.js" defer></script>
 </body>
 </html>

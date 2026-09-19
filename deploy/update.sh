@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fluctara Production Update — backup, pull, build, rehearse migration, migrate, restart
-# Run as root: bash update.sh
+# Fluctara Production Update — exact-source gate, backup, build, migrate, restart.
+# Run as root with FLUCTARA_RELEASE_SHA set to the full green-CI commit ID.
 #
 # Layout-robust: APP_DIR holds the venv and is the systemd WorkingDirectory; the
 # git checkout is derived from it at runtime and may be APP_DIR itself (unified
@@ -10,6 +10,12 @@ set -euo pipefail
 
 main() {
   echo "=== Fluctara Update ==="
+
+  local release_sha="${FLUCTARA_RELEASE_SHA:-}"
+  if [[ ! "${release_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ABORT: FLUCTARA_RELEASE_SHA must be a full lowercase 40-character commit SHA." >&2
+    return 1
+  fi
 
   APP_DIR="${FLUCTARA_APP_DIR:-/opt/fluctara/app}"
   ENV_FILE="${FLUCTARA_ENV_FILE:-/etc/fluctara/fluctara.env}"
@@ -27,6 +33,25 @@ main() {
   # Git commands run as the app user (the checkout owner) so root's
   # safe.directory protection cannot trip.
   REPO_DIR="$(run_as_app git -C "${APP_DIR}" rev-parse --show-toplevel)"
+
+  # Refuse local overlays before fetching or backing up. Runtime data must be
+  # gitignored or listed in the checkout's local .git/info/exclude.
+  if [[ "$(run_as_app git -C "${REPO_DIR}" symbolic-ref --quiet --short HEAD)" != main ]] \
+      || [[ -n "$(run_as_app git -C "${REPO_DIR}" status --porcelain --untracked-files=all)" ]]; then
+    echo "ABORT: deployment checkout must be clean and on main." >&2
+    return 1
+  fi
+  OLD_SHA="$(run_as_app git -C "${REPO_DIR}" rev-parse HEAD)"
+  run_as_app git -C "${REPO_DIR}" fetch --no-tags origin main
+  FETCHED_SHA="$(run_as_app git -C "${REPO_DIR}" rev-parse FETCH_HEAD)"
+  if [[ "${FETCHED_SHA}" != "${release_sha}" ]]; then
+    echo "ABORT: origin/main tip differs from FLUCTARA_RELEASE_SHA." >&2
+    return 1
+  fi
+  if ! run_as_app git -C "${REPO_DIR}" merge-base --is-ancestor "${OLD_SHA}" "${release_sha}"; then
+    echo "ABORT: selected release is not a fast-forward of the deployed checkout." >&2
+    return 1
+  fi
 
   # The env file is root-only readable; export it here and let runuser carry
   # the environment into the app user's processes (runuser without --login
@@ -85,10 +110,13 @@ main() {
     --database "claim-lifecycle=${CLAIM_LIFECYCLE_DB}" \
     --database "app=${APP_DB}"
 
-  # Pull latest (fast-forward only — anything else on prod is a red flag).
-  OLD_SHA="$(run_as_app git -C "${REPO_DIR}" rev-parse HEAD)"
-  run_as_app git -C "${REPO_DIR}" pull --ff-only
+  # Deploy only the fetched, verified commit, even if remote main moves later.
+  run_as_app git -C "${REPO_DIR}" merge --ff-only "${release_sha}"
   NEW_SHA="$(run_as_app git -C "${REPO_DIR}" rev-parse HEAD)"
+  if [[ "${NEW_SHA}" != "${release_sha}" ]]; then
+    echo "ABORT: checkout differs from FLUCTARA_RELEASE_SHA." >&2
+    return 1
+  fi
   echo "Checkout: ${OLD_SHA:0:7} -> ${NEW_SHA:0:7}"
 
   # Update Python deps + refresh the editable install (repo root -> app venv).
@@ -154,7 +182,7 @@ run_as_app() {
   runuser -u "${APP_USER:-${FLUCTARA_APP_USER:-fluctara}}" -- "$@"
 }
 
-# git pull rewrites this file mid-run; main() is fully parsed before execution
+# git merge rewrites this file mid-run; main() is fully parsed before execution
 # and the trailing exit stops bash reading any further (possibly shifted) bytes.
 main "$@"
 exit

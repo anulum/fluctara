@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.tenantcompat as tenant_module
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -21,6 +22,13 @@ from fluctara.server import _AUTH_SECRET, create_app
 def client() -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+def _as(user_id: str) -> TestClient:
+    """Return a client authenticated as ``user_id``."""
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
@@ -53,8 +61,13 @@ def _create_tenant(
 
 
 class TestStatus:
-    def test_status_shape(self, client: TestClient) -> None:
-        body = client.get("/api/v3/tenant/status").json()
+    def test_status_is_operator_only(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """How many organisations exist on the platform is operator state."""
+        assert client.get("/api/v3/tenant/status").status_code == 403
+        monkeypatch.setenv(OPERATOR_ENV, "tenant-operator")
+        body = _as("tenant-operator").get("/api/v3/tenant/status").json()
         assert body["status"] == "healthy"
         assert "professional" in body["supported_tiers"]
         assert body["total_tenants"] == 0
@@ -338,6 +351,23 @@ class TestUsageAndAudit:
         body = client.get(f"/api/v3/tenant/tenants/{tid}/usage").json()
         assert body["limits"]["sessions"] == 500
         assert body["usage"]["members"] == 0
+
+    def test_uncounted_usage_is_named_not_answered_with_zero(self, client: TestClient) -> None:
+        tid = _create_tenant(client)
+        body = client.get(f"/api/v3/tenant/tenants/{tid}/usage").json()
+        assert set(body["not_measured"]) == {"sessions", "patients", "api_calls"}
+        assert all("not attributed" in reason for reason in body["not_measured"].values())
+        assert "sessions" not in body["usage"]
+
+    def test_member_usage_counts_the_members_that_were_added(self, client: TestClient) -> None:
+        tid = _create_tenant(client)
+        added = client.post(
+            f"/api/v3/tenant/tenants/{tid}/members",
+            json={"email": "usage@x.test", "display_name": "Usage", "role": "staff"},
+        )
+        assert added.status_code == 200, added.text
+        body = client.get(f"/api/v3/tenant/tenants/{tid}/usage").json()
+        assert body["usage"]["members"] == 1
 
     def test_usage_with_period(self, client: TestClient) -> None:
         tid = _create_tenant(client)

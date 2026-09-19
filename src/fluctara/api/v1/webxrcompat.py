@@ -41,7 +41,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/webxr", tags=["webxr"])
 
@@ -136,7 +136,11 @@ def _new_session(user_id: str, environment: str, mode: str) -> dict[str, Any]:
 
 
 @router.get("/status")
-def webxr_status() -> dict[str, Any]:
+def webxr_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
+    """Report how many sessions and rooms run across the platform; operators only.
+
+    Availability is answered for everyone by the public ``/health`` route.
+    """
     with _LOCK:
         return {
             "service": "WebXR",

@@ -15,6 +15,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
+from tests.migration_support import REVERSIBLE_HEAD
+
 
 def test_session_history_upgrade_downgrade_reupgrade(tmp_path: Path) -> None:
     """The history revision adds and removes only its three owned tables."""
@@ -31,7 +33,7 @@ def test_session_history_upgrade_downgrade_reupgrade(tmp_path: Path) -> None:
     assert "session_history_records" not in inspect(engine).get_table_names()
     engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(url)
     inspector = inspect(engine)
     assert {

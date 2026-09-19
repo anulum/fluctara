@@ -2,9 +2,9 @@ Lazy Router Registry
 ====================
 
 The lazy router registry (``src/fluctara/api/v1/registry.py``) defines
-all 74 API routers as deferred-import descriptors. This keeps
-``import fluctara.server`` cheap — only 11 fluctara modules load at
-import time instead of 60+, halving the server's module import cost.
+every API router as a deferred-import descriptor. This keeps
+``import fluctara.server`` cheap: router modules are imported when
+``create_app()`` loads them, not when the server module is imported.
 
 LazyRouter
 ----------
@@ -34,86 +34,38 @@ After the first ``load()``, the router is cached in ``_router`` —
 subsequent calls return the cached reference without re-importing.
 
 Registry Contents
-------------------
+-----------------
 
-**REST routers (67):**
+On 2026-09-15 the registry holds 215 registrations: 200 in ``ROUTERS``
+and 15 WebSocket routers in ``WS_ROUTERS``. Most modules export a single
+``router``; some export several named routers, and a registration may
+include further routers of its own. ``src/fluctara/api/v1/registry.py``
+is the list; the :doc:`api-surface-ledger` records who consumes each
+registration and what happens to it next, and its tests fail when a
+registration has no record.
 
-The ``ROUTERS`` list contains one ``LazyRouter`` per API route module.
-Most modules export a single ``router`` object; the CGP module exports
-seven named routers (``cgp_router``, ``sw_alerts_router``,
-``group_router``, ``edu_router``, ``kb_router``, ``coach_router``,
-``cgm_router``).
-
-Full list of registered modules (alphabetical):
-
-``advancedai``, ``analytics``, ``auth``, ``audio``, ``biometrics``,
-``cgp`` (×7 routers), ``clinical``, ``clinicalcert``,
-``clinicalvalidation``, ``closedloop``, ``collab``, ``community``,
-``content``, ``cosmic``, ``crossmodal``, ``cymatics``,
-``datacollection``, ``devices``, ``enterprise``, ``entrainment``,
-``evs``, ``expansion``, ``federated``, ``fnirs``, ``gamification``,
-``globalexp``, ``hardwarev2``, ``hub``, ``i18n``, ``immersive``,
-``intelligence``, ``marketplace``, ``membership``, ``mobile``,
-``multitenant``, ``notifications``, ``onboarding``, ``orchestrator``,
-``personalization``, ``presets``, ``privacy``, ``profileio``,
-``protocolgen``, ``protocols``, ``predictive``, ``reporting``,
-``research``, ``researchcollab``, ``scpn``, ``sdk``, ``sessions``,
-``sleep``, ``spaceweather``, ``ssgf``, ``sync``, ``temporal``,
-``therapy``, ``voice``, ``voiceai``, ``webxr``, ``wellnessai``
-
-**WebSocket routers (7):**
-
-The ``WS_ROUTERS`` list contains routers for real-time streaming:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Module
-     - WebSocket path
-   * - ``fluctara.ws.closedloop``
-     - ``/ws/closedloop``
-   * - ``fluctara.ws.devices``
-     - ``/ws/devices``
-   * - ``fluctara.ws.entrainment``
-     - ``/ws/entrainment``
-   * - ``fluctara.ws.evs``
-     - ``/ws/evs``
-   * - ``fluctara.ws.orchestrator``
-     - ``/ws/orchestrator``
-   * - ``fluctara.ws.scpn``
-     - ``/ws/scpn``
-   * - ``fluctara.ws.ssgf``
-     - ``/ws/ssgf``
-
-Startup Impact
+Startup Budgets
 ---------------
 
-Measured via subprocess-isolated import tests
-(``tests/unit/test_startup.py``):
+``tests/unit/test_startup.py`` measures the import cost in isolated
+subprocesses and enforces:
 
 .. list-table::
    :header-rows: 1
-   :widths: 40 30 30
+   :widths: 60 40
 
-   * - Metric
-     - Before lazy registry
-     - After
-   * - fluctara modules at import
-     - 60+
-     - 11
-   * - Total new ``sys.modules``
-     - 500+
-     - 349
-   * - ``create_app()`` route count
-     - 748
-     - 748 (unchanged)
-   * - REST routers
-     - 67
-     - 67 (unchanged)
-   * - WebSocket routers
-     - 7
-     - 7 (unchanged)
+   * - Budget
+     - Limit
+   * - fluctara modules loaded by ``import fluctara.server``
+     - at most 30
+   * - All new ``sys.modules`` entries on that import
+     - fewer than 500
+   * - ``create_app()`` wall-clock time
+     - under 30 s, scaled for coverage and hosted CI
+   * - Routes registered by ``create_app()``
+     - at least 700
 
-The lazy registry preserves full functionality while cutting the
-cold-import cost roughly in half. The startup benchmark test suite
-enforces these budgets — see ``tests/unit/test_startup.py``.
+When the registry was introduced it cut the modules loaded at import from
+more than 60 to 11 and the total new modules from more than 500 to 349,
+without changing the route count. Those figures describe that change, not
+the current tree; the budgets above are what the tests hold today.

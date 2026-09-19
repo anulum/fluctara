@@ -268,7 +268,11 @@ Clinical & Protocols
    * - ``sleep``
      - Sleep stage analysis, sleep protocols
    * - ``therapy``
-     - 6 therapy frameworks: CBT, ACT, DBT, MI, MBCT, SF
+     - Scripted sessions in 6 frameworks (CBT, ACT, DBT, MI, MBCT, SF),
+       exercises, profiles, mood entries
+   * - ``wellness``
+     - Questionnaires, crisis contacts, self-harm and distortion cues,
+       self-rating trends, fixed-weight rule statements
    * - ``fnirs``
      - fNIRS (near-infrared spectroscopy) signal processing
 
@@ -294,7 +298,8 @@ Intelligence & Analytics
    * - ``reporting``
      - Report generation and export (JSON, CSV, PDF)
    * - ``wellnessai``
-     - Wellness recommendations engine
+     - Recorded wellness values, direction-aware trends, fixed-weight scores,
+       suggestions
 
 Devices & Hardware
 -------------------
@@ -314,7 +319,7 @@ Devices & Hardware
        EmotiBit, HeartMath, Lief, Spire, Apollo Neuro (biofeedback);
        Dexcom, FreeStyle Libre (CGM).
    * - ``hardwarev2``
-     - Hardware integration v2 (next-gen adapter framework)
+     - Hardware v2 provider listing and refusals; no provider integration
    * - ``mobile``
      - Mobile-specific optimisations and features
 
@@ -331,9 +336,9 @@ Social & Platform
      - Protocol sharing, group sessions, challenges, social profiles
    * - ``collab``
      - Real-time collaboration channels and messaging
-   * - ``gamification``
-     - XP, levels, achievements, streaks, leaderboards, challenges,
-       skill trees, rewards
+   * - ``rewards``
+     - Levels, achievements, skill trees, challenges, opt-in leaderboard,
+       friendships
    * - ``marketplace``
      - Developer registration, plugin publishing, installs, reviews,
        collections
@@ -410,9 +415,8 @@ Experimental
    * - ``cosmic``
      - Astrology, sacred geometry, CGP orbital mechanics
    * - ``spaceweather``
-     - Space weather integration: Kp index, Schumann resonance,
-       solar wind, cosmic ray flux correlation (experimental,
-       unvalidated)
+     - Measured NOAA SWPC Kp and solar wind, storm-level alerts, and
+       Kp correlation of supplied HRV readings
    * - ``coherencehealing``
      - Kuramoto coherence-healing simulator, 16-layer architecture (public surface branded Lazarus Protocol)
    * - ``webxr``

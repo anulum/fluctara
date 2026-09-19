@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,7 +22,9 @@ from uuid import uuid4
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, stereo_to_wav_bytes
+from fluctara.audio.block_render import block_ranges
+from fluctara.audio.lut_oscillator import lut_binaural
+from fluctara.audio.pcm_stream import BLOCK_FRAMES, PcmWavStream
 
 
 @dataclass(frozen=True)
@@ -506,15 +509,171 @@ def _phase_sample_counts(template: ProtocolTemplate, n_samples: int) -> list[int
     return counts
 
 
-def _edge_fade(samples: npt.NDArray[np.floating[Any]], sample_rate: int) -> npt.NDArray[np.float32]:
-    fade_n = min(max(1, int(0.005 * sample_rate)), len(samples) // 2)
+@dataclass(frozen=True)
+class TemplateSegment:
+    """One rendered phase: where it starts, how many samples it has and its tone."""
+
+    start: int
+    length: int
+    carrier_hz: float
+    beat_hz: float
+    amplitude: float
+
+
+def template_segments(
+    protocol_id: str, *, duration_s: float | None, sample_rate: int, amplitude_scale: float
+) -> tuple[TemplateSegment, ...]:
+    """Return the phases of a template render in order.
+
+    Each phase is allotted ``floor(n · minutes / total)`` samples plus a share of the
+    remainder, and renders ``int(allotted / sample_rate · sample_rate)`` samples, which
+    floating-point division can make one fewer: the delivered files were rendered that
+    way, and their digests address them, so the length rule is kept.
+
+    Raises
+    ------
+    KeyError
+        If ``protocol_id`` is not in the built-in catalogue.
+    ValueError
+        If the duration or a phase's length is not positive.
+    """
+    template = PROTOCOL_TEMPLATES.get(protocol_id)
+    if template is None:
+        raise KeyError(protocol_id)
+    if duration_s is None:
+        duration_s = template.total_duration_minutes * 60.0
+    if not duration_s > 0.0:
+        raise ValueError("duration_s must be positive")
+    n_samples = max(1, int(duration_s * sample_rate))
+    segments: list[TemplateSegment] = []
+    start = 0
+    for phase, count in zip(
+        template.phases, _phase_sample_counts(template, n_samples), strict=True
+    ):
+        length = int(count / sample_rate * sample_rate)
+        if length <= 0:
+            raise ValueError(f"duration_s is too short for phase {phase.name!r}")
+        amplitude = float(np.clip(phase.volume * phase.modulation_depth * amplitude_scale, 0, 1))
+        segments.append(TemplateSegment(start, length, phase.carrier_hz, phase.beat_hz, amplitude))
+        start += length
+    return tuple(segments)
+
+
+#: Largest RIFF ``data`` size a 32-bit WAV header can describe with its 36-byte preamble.
+MAX_WAV_DATA_BYTES = 0xFFFF_FFFF - 36
+
+
+def protocol_template_wav_bytes(
+    protocol_id: str,
+    *,
+    duration_s: float | None,
+    sample_rate: int,
+    bit_depth: Literal[16, 24, 32],
+    amplitude_scale: float = 1.0,
+) -> int:
+    """Return the exact size of a template WAV without an info chunk.
+
+    Raises
+    ------
+    KeyError
+        If ``protocol_id`` is not in the built-in catalogue.
+    ValueError
+        If the duration is not positive, a phase would be empty, or the file would
+        exceed the 4 GiB size a WAV header can describe.
+    """
+    segments = template_segments(
+        protocol_id, duration_s=duration_s, sample_rate=sample_rate, amplitude_scale=amplitude_scale
+    )
+    data = (segments[-1].start + segments[-1].length) * 2 * (bit_depth // 8)
+    if data > MAX_WAV_DATA_BYTES:
+        raise ValueError("the render would exceed the 4 GiB WAV size limit")
+    return 44 + data
+
+
+def _edge_fade_gain(
+    local: npt.NDArray[np.int64], length: int, sample_rate: int
+) -> npt.NDArray[np.float64] | None:
+    """Return the 5 ms raised-cosine fade at each end of a phase, or ``None`` when too short."""
+    fade_n = min(max(1, int(0.005 * sample_rate)), length // 2)
     if fade_n <= 1:
-        return samples
+        return None
     fade = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade_n, endpoint=True)))
-    out = samples.astype(np.float64, copy=True)
-    out[:fade_n] *= fade
-    out[-fade_n:] *= fade[::-1]
-    return out.astype(np.float32)
+    gain = np.ones(local.size)
+    head = local < fade_n
+    gain[head] = fade[local[head]]
+    tail = local >= length - fade_n
+    gain[tail] = fade[::-1][local[tail] - (length - fade_n)]
+    return gain
+
+
+def protocol_template_stream(
+    protocol_id: str,
+    *,
+    duration_s: float | None = None,
+    sample_rate: int = 44100,
+    bit_depth: Literal[16, 24, 32] = 16,
+    amplitude_scale: float = 1.0,
+    info_chunk: bytes = b"",
+) -> PcmWavStream:
+    """Measure a template render that is encoded block by block.
+
+    Each phase is the compiled engine's wavetable binaural beat
+    (:func:`fluctara.audio.lut_oscillator.lut_binaural`) starting from phase zero at
+    ``volume × modulation depth × amplitude_scale`` (clamped to 0–1), with a 5 ms
+    raised-cosine fade at each end. Samples are written at their rendered level, so the
+    file equals the one-shot render byte for byte.
+
+    ``info_chunk`` is a complete RIFF ``LIST``/``INFO`` chunk, built with
+    :func:`fluctara.audio.tagging.riff_info_chunk`. It exists so a file that is
+    sold and a file that is streamed come out of the *same* renderer: a delivered
+    session has to carry its description, and the alternative — a second render
+    path in the build tool — is how the thing people pay for quietly stops being
+    the thing that was tested.
+    """
+    segments = template_segments(
+        protocol_id, duration_s=duration_s, sample_rate=sample_rate, amplitude_scale=amplitude_scale
+    )
+    frames = segments[-1].start + segments[-1].length
+
+    def blocks() -> Iterator[npt.NDArray[np.float64]]:
+        """Yield both ears of every phase that overlaps each block."""
+        for start, stop in block_ranges(frames, BLOCK_FRAMES):
+            block = np.empty((2, stop - start))
+            for segment in segments:
+                low = max(start, segment.start)
+                high = min(stop, segment.start + segment.length)
+                if low >= high:
+                    continue
+                left, right = lut_binaural(
+                    carrier_hz=segment.carrier_hz,
+                    beat_hz=segment.beat_hz,
+                    amplitude=segment.amplitude,
+                    phase_offset=0.0,
+                    sample_rate=sample_rate,
+                    start=low - segment.start,
+                    stop=high - segment.start,
+                )
+                gain = _edge_fade_gain(
+                    np.arange(low - segment.start, high - segment.start, dtype=np.int64),
+                    segment.length,
+                    sample_rate,
+                )
+                if gain is not None:
+                    left = (left.astype(np.float64) * gain).astype(np.float32)
+                    right = (right.astype(np.float64) * gain).astype(np.float32)
+                block[0, low - start : high - start] = left
+                block[1, low - start : high - start] = right
+            yield block
+
+    return PcmWavStream.measure(
+        sample_rate=sample_rate,
+        frame_count=frames,
+        channels=2,
+        peak=None,
+        blocks=blocks,
+        bit_depth=bit_depth,
+        info_chunk=info_chunk,
+    )
 
 
 def render_protocol_template_wav(
@@ -526,43 +685,13 @@ def render_protocol_template_wav(
     amplitude_scale: float = 1.0,
     info_chunk: bytes = b"",
 ) -> bytes:
-    """Render a whole template to WAV bytes.
-
-    ``info_chunk`` is a complete RIFF ``LIST``/``INFO`` chunk, built with
-    :func:`fluctara.audio.tagging.riff_info_chunk`. It exists so a file that is
-    sold and a file that is streamed come out of the *same* renderer: a delivered
-    session has to carry its description, and the alternative — a second render
-    path in the build tool — is how the thing people pay for quietly stops being
-    the thing that was tested.
-    """
-
-    template = PROTOCOL_TEMPLATES.get(protocol_id)
-    if template is None:
-        raise KeyError(protocol_id)
-    if duration_s is None:
-        duration_s = template.total_duration_minutes * 60.0
-    if duration_s <= 0.0:
-        raise ValueError("duration_s must be positive")
-
-    n_samples = max(1, int(duration_s * sample_rate))
-    engine = AudioSynthesizer(sample_rate=sample_rate)
-    left_parts: list[npt.NDArray[np.float32]] = []
-    right_parts: list[npt.NDArray[np.float32]] = []
-    for phase, count in zip(
-        template.phases, _phase_sample_counts(template, n_samples), strict=True
-    ):
-        amplitude = float(np.clip(phase.volume * phase.modulation_depth * amplitude_scale, 0, 1))
-        left, right = engine.binaural(
-            BinauralParams(
-                carrier_hz=phase.carrier_hz,
-                beat_hz=phase.beat_hz,
-                amplitude=amplitude,
-            ),
-            count / sample_rate,
-        )
-        left_parts.append(_edge_fade(left, sample_rate))
-        right_parts.append(_edge_fade(right, sample_rate))
-
-    left_out = np.concatenate(left_parts).astype(np.float32)
-    right_out = np.concatenate(right_parts).astype(np.float32)
-    return stereo_to_wav_bytes(left_out, right_out, sample_rate, bit_depth, info_chunk)
+    """Render a whole template to WAV bytes (see :func:`protocol_template_stream`)."""
+    stream = protocol_template_stream(
+        protocol_id,
+        duration_s=duration_s,
+        sample_rate=sample_rate,
+        bit_depth=bit_depth,
+        amplitude_scale=amplitude_scale,
+        info_chunk=info_chunk,
+    )
+    return b"".join(stream.iter_bytes())

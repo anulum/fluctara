@@ -13,6 +13,7 @@ from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
+from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -21,19 +22,16 @@ class WHOOPAdapter(WearableAdapter):
         super().__init__(device_info)
 
     def _on_notification(self, _sender: Any, data: bytes) -> None:
-        if self._callback is None:
-            return
-        parsed = self.parse_hr_notification(data)
-        payload = {"hr_bpm": parsed["hr_bpm"]}
-        for rr in parsed["rr_intervals_ms"]:
-            payload["hr_rr_ms"] = rr
-        self._callback(payload)
+        """Deliver every R-R interval the packet carries."""
+        self.deliver_hr_notification(data)
 
 
 class WhoopCloudClient(OAuthClient):
-    AUTH_URL = "https://api.prod.whoop.com/oauth/oauth2/auth"
-    TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token"
-    API_BASE = "https://api.prod.whoop.com/developer/v1/"
+    """WHOOP data API, version 2; version 1 is retired and its webhooks removed."""
+
+    AUTH_URL = PROVIDER_ENDPOINTS["whoop"].authorize_url
+    TOKEN_URL = PROVIDER_ENDPOINTS["whoop"].token_url
+    API_BASE = PROVIDER_ENDPOINTS["whoop"].api_base
     ENV_PREFIX = "WHOOP"
 
     async def get_recovery(self) -> dict[str, Any]:

@@ -316,14 +316,22 @@ deleted by a lifecycle transition.
 Migrations
 ----------
 
-Alembic migrations live in ``src/fluctara/db/migrations/``. To generate
-a new migration after modifying models:
+Alembic migrations live in ``src/fluctara/db/migrations/``. Run Alembic
+from the repository root, where ``alembic.ini`` lives. To generate a new
+migration after modifying models:
 
 .. code-block:: bash
 
-   cd src/fluctara/db
    alembic revision --autogenerate -m "description"
    alembic upgrade head
+
+Online SQLite migrations enable ``PRAGMA foreign_keys=ON`` on their
+connection before revisions run, matching the application ORM connection.
+An invalid new child row fails instead of becoming detached from its parent.
+The pragma does not repair an orphan already present; preserve that evidence
+and use the isolated backup/rehearsal gate below before any production
+migration. PostgreSQL retains its native foreign-key enforcement; offline SQL
+generation does not open a connection.
 
 Connection
 -----------

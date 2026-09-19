@@ -1,7 +1,7 @@
 {
   "schema_id": "fluctara.public-build-offers.v1",
   "generated_at": "2026-08-29T08:00:00+02:00",
-  "offer_state": "preview",
+  "offer_state": "on_sale",
   "offers": [
     {"slug": "deep-sleep-induction", "name": "Deep Sleep Induction", "band": "delta", "category": "sleep", "phases": 3, "minutes": 45, "difficulty": "beginner", "beat_hz": 2.5, "carrier_hz": 285.0, "carrier_origin": "solfeggio"},
     {"slug": "instant-calm", "name": "Instant Calm", "band": "alpha", "category": "stress relief", "phases": 3, "minutes": 10, "difficulty": "beginner", "beat_hz": 10.0, "carrier_hz": 432.0, "carrier_origin": "natural_tuning"},

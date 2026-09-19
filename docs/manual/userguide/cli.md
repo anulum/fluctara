@@ -1,0 +1,271 @@
+# CLI Reference
+
+Fluctara provides a command-line interface for server management, audio generation, device calibration, deterministic adapter replay conformance, smartwatch edge-sync replay, and local encrypted edge-runtime custody. The entry point is the `fluctara` command (installed via `pip install -e .`).
+
+## Global Options
+
+``` text
+fluctara --version    Print version and exit
+fluctara --help       Show help message
+```
+
+## Commands
+
+### serve
+
+Start the FastAPI server with uvicorn:
+
+``` bash
+fluctara serve
+```
+
+The server binds to `0.0.0.0:8000` by default. Configuration options are set via environment variables or `src/fluctara/config.py`.
+
+### generate
+
+Generate an audio session and write it to a WAV file:
+
+``` bash
+fluctara generate -o SESSION.wav [options]
+```
+
+| Flag             | Default    | Description                                            |
+|------------------|------------|--------------------------------------------------------|
+| `-o, --output`   | (required) | Output WAV file path                                   |
+| `-d, --duration` | 60         | Duration in seconds                                    |
+| `--carrier`      | 400        | Carrier frequency in Hz                                |
+| `--beat`         | 10         | Binaural beat frequency in Hz                          |
+| `--noise`        | (none)     | Noise type: `white`, `pink`, `brown`, `blue`, `violet` |
+| `--noise-amp`    | 0.15       | Noise amplitude (0–1)                                  |
+
+**Examples:**
+
+``` bash
+# 10 Hz alpha session, 5 minutes
+fluctara generate -o alpha.wav --carrier 400 --beat 10 -d 300
+
+# 40 Hz gamma with pink noise, 1 hour
+fluctara generate -o gamma.wav --carrier 250 --beat 40 \
+  --noise pink --noise-amp 0.1 -d 3600
+
+# 2 Hz delta for sleep, brown noise, 30 minutes
+fluctara generate -o sleep.wav --carrier 250 --beat 2 \
+  --noise brown --noise-amp 0.25 -d 1800
+```
+
+### calibrate
+
+Run EEG baseline calibration:
+
+``` bash
+fluctara calibrate [options]
+```
+
+| Flag            | Default | Description                     |
+|-----------------|---------|---------------------------------|
+| `--duration`    | 10      | Calibration duration in seconds |
+| `--sample-rate` | 256     | EEG sample rate in Hz           |
+
+The calibration records resting-state EEG and computes per-band power baselines used by the EVS scoring engine.
+
+### conformance
+
+Run a versioned vendor-neutral adapter replay suite and optionally write its canonical hash-bound receipt:
+
+``` bash
+fluctara conformance \
+  --fixture tests/fixtures/conformance_suite_v1.json \
+  --output replay-conformance-receipt.json
+```
+
+`--json` prints canonical receipt JSON. The command exits non-zero when the suite is malformed, a lifecycle transition fails, a pathology outcome differs from its expectation, or receipt construction fails. A passing result is `replay` evidence only. It cannot qualify physical hardware, firmware, a site, calibration, protocol, safety or human effect. See [Adapter Replay Conformance](../api/device_conformance.md).
+
+### edge-sync
+
+Replay the versioned smartwatch edge-node sync fixture and optionally write its canonical hash-bound receipt:
+
+``` bash
+fluctara edge-sync \
+  --fixture tests/fixtures/edge_sync_suite_v1.json \
+  --output edge-sync-receipt.json
+```
+
+`--json` prints canonical receipt JSON. The replay covers permissions, bounded offline buffering, relay acknowledgements, duplicates, corrections, clock epochs, retention and cursor reset. A passing receipt remains documented architecture and replay evidence only; see [Smartwatch Edge Sync](../api/edge_sync.md).
+
+## edge runtime
+
+The privacy-sovereign edge runtime has a separate local process entry point so that its database key is never mixed with the server command surface:
+
+``` bash
+python -m fluctara.edge_runtime \
+  --database edge.db \
+  --key-file /path/from/secure-storage/edge.key \
+  --runtime-id approved-client-1 \
+  --trusted-keys trusted-package-keys.json \
+  status
+```
+
+The key file contains exactly 32 raw bytes or 64 hexadecimal characters. `trusted-package-keys.json` is a non-empty mapping from release key IDs to base64-encoded Ed25519 public keys. Do not place either file in the repository.
+
+Available operations are `status`, `install`, `compile`, `stop`, `sync-batch`, `acknowledge` and `delete`. JSON input is validated against the same closed records as the embedded API. For example:
+
+``` bash
+python -m fluctara.edge_runtime [shared options] \
+  install --update signed-update.json --attestation host-proof.json
+python -m fluctara.edge_runtime [shared options] \
+  compile --request exact-compilation-request.json
+python -m fluctara.edge_runtime [shared options] \
+  sync-batch --policy owner-purpose-policy.json
+```
+
+Every invocation opens and verifies encrypted custody in safe `idle` state. The `compile` command proves that one exact request compiles but does not leave output running after the process exits. Approved applications that regulate a live session keep `EdgeRuntime` in-process and retain their own permission, output and stop controls. See [Privacy-Sovereign Edge Runtime](../api/edge_runtime.md) for custody, recovery, attestation and selective-disclosure boundaries.
+
+### ops sqlite-backup
+
+Create verified online backups of one or more SQLite databases. This command uses SQLite's backup API, writes one backup file per role, and creates a `manifest.json` containing file sizes, SHA-256 checksums, integrity-check results, host, timestamp, and operational reason.
+
+``` bash
+fluctara ops sqlite-backup \
+  --reason predeploy \
+  --backup-root /var/backups/fluctara/predeploy/2026-06-26T2200Z \
+  --database auth=/var/lib/fluctara/auth.db \
+  --database billing=/var/lib/fluctara/billing.db \
+  --database mail=/var/lib/fluctara/mail.db \
+  --database app=/var/lib/fluctara/app.db
+```
+
+Use this before production deploys and migrations. Do not copy live SQLite files with `cp` or `rsync` while the service is running.
+
+### ops recovery-bundle, recovery-verify, recovery-drill, recovery-rollback
+
+Create an encrypted provider-neutral bundle, authenticate it without decrypting, restore it into a new isolated target, reconcile privacy and commerce continuity, then remove only that marker-owned drill target:
+
+``` bash
+fluctara ops recovery-bundle \
+  --plan /secure/recovery-plan.json \
+  --bundle-root /secure/backups/fluctara/20260827T220000Z
+fluctara ops recovery-verify \
+  --plan /secure/recovery-plan.json \
+  --manifest /secure/backups/fluctara/20260827T220000Z/recovery-manifest.json
+fluctara ops recovery-drill \
+  --plan /secure/recovery-plan.json \
+  --manifest /secure/backups/fluctara/20260827T220000Z/recovery-manifest.json \
+  --drill-root /srv/fluctara-recovery/drill-20260827 \
+  --report /secure/evidence/recovery-drill-20260827.json
+fluctara ops recovery-rollback \
+  --drill-root /srv/fluctara-recovery/drill-20260827
+```
+
+Plans contain environment-variable names, never secret values. A passing drill requires primary-key loss, authenticated payload checksums, complete database and resource restore, zero pending deletion tombstones, an active-entitlement download and purchase export, and measured RPO/RTO compliance. No command sends continuity messages or changes live infrastructure. See [Disaster recovery and provider exit](../operations/disaster-recovery.md) for the complete contract and operator boundary.
+
+### ops sqlite-verify-backup
+
+Verify every file referenced by a backup manifest. Verification checks manifest schema, file presence, byte size, SHA-256 digest, and SQLite `PRAGMA integrity_check`.
+
+``` bash
+fluctara ops sqlite-verify-backup \
+  --manifest /var/backups/fluctara/predeploy/2026-06-26T2200Z/manifest.json
+```
+
+The command exits with status `0` only when every referenced backup is intact.
+
+### ops sqlite-restore
+
+Restore a verified manifest into explicit target database paths. A target must be supplied for every manifest role so restore drills cannot skip the auth or billing database by accident. Existing targets are refused unless `--replace` is passed.
+
+``` bash
+fluctara ops sqlite-restore \
+  --manifest /var/backups/fluctara/predeploy/2026-06-26T2200Z/manifest.json \
+  --target auth=/tmp/fluctara-restore/auth.db \
+  --target billing=/tmp/fluctara-restore/billing.db \
+  --target mail=/tmp/fluctara-restore/mail.db \
+  --target app=/tmp/fluctara-restore/app.db
+```
+
+Use `--replace` only after confirming the target path is a restore-drill or planned recovery location, not the live production path.
+
+### ops sqlite-safety-gate
+
+Run the production migration safety gate. The command creates a verified backup, restores every database into a staging directory, runs an optional migration rehearsal command against the restored `app` database, and then runs optional smoke commands. The live database paths are not used as migration targets.
+
+``` bash
+fluctara ops sqlite-safety-gate \
+  --reason premigration \
+  --backup-root /var/backups/fluctara/premigration/2026-06-26T2200Z \
+  --staging-root /var/backups/fluctara/staging/2026-06-26T2200Z \
+  --database auth=/var/lib/fluctara/auth.db \
+  --database billing=/var/lib/fluctara/billing.db \
+  --database mail=/var/lib/fluctara/mail.db \
+  --database app=/var/lib/fluctara/app.db \
+  --migration-command "alembic upgrade head" \
+  --smoke-command "python validation/scripts/smoke_test.py"
+```
+
+During command execution the gate sets:
+
+- `FLUCTARA_GATE_MANIFEST`
+- `FLUCTARA_GATE_STAGING_ROOT`
+- `FLUCTARA_GATE_DB_<ROLE>`
+- `FLUCTARA_DB_PATH` and `FLUCTARA_DB_URL` for the restored `app` DB
+
+The command exits non-zero if backup, manifest verification, restore, migration rehearsal, or any smoke command fails.
+
+### ops mail-readiness
+
+Check the mail-provider readiness gates before enabling real SMTP delivery. The command verifies MX, SPF, DMARC, DKIM, SMTP STARTTLS, IMAP TLS, role-mailbox inventory evidence, legal-review evidence, and controlled seed-message evidence. It refuses `FLUCTARA_MAIL_ALLOW_REAL_SEND=true` unless all activation evidence is supplied.
+
+``` bash
+fluctara ops mail-readiness \
+  --domain fluctara.com \
+  --smtp-host mail.webhouse.sk \
+  --imap-host mail.webhouse.sk \
+  --output /var/backups/fluctara/evidence/mail-readiness.json \
+  --json
+```
+
+Use `--seed-evidence` only with an internal evidence file captured from a controlled test message. That file must contain `Authentication-Results`, `dmarc=pass`, at least one of `dkim=pass` or `spf=pass`, and a message ID. Use `--role-mailbox-inventory` and `--legal-review` with internal evidence files for controlled activation gates. Use `--require-real-send-ready` in production gates that must fail until all activation evidence is present. The command never sends email.
+
+### ops mail-intake-once
+
+Poll one bounded IMAP role-mailbox batch. The command fails closed unless `FLUCTARA_IMAP_ALLOW_REAL_POLL=true`, TLS is required, the role is allowlisted, role credentials are configured, and the mail-readiness JSON report has `deployment_safe` and `dns_tls_ready` set. The mailbox is read without changing flags, and each run takes the oldest messages not yet ingested.
+
+``` bash
+fluctara ops mail-intake-once \
+  --role support \
+  --limit 10 \
+  --readiness-report /var/backups/fluctara/evidence/mail-readiness.json
+```
+
+Inbound mail creates review events, bounce suppressions, and hash-only metadata. It never auto-executes support, billing, privacy, or security actions.
+
+### ops audio-routing-inventory
+
+Inspect the exact PipeWire playback and capture nodes named by a private routing plan. This command emits no audio and writes a mode-0600 inventory artefact.
+
+``` bash
+fluctara ops audio-routing-inventory \
+  --plan /var/lib/fluctara/calibration/studio-eight-channel.json \
+  --output /var/lib/fluctara/evidence/studio-eight-channel-inventory.json
+```
+
+### ops audio-routing-probe
+
+Measure a physical 2-, 4-, or 8-route setup using a bounded sequential probe. The command refuses incompatible endpoint formats, concurrent playback in exclusive mode, implicit downmixing, missing routes and receipt overwrites.
+
+``` bash
+fluctara ops audio-routing-probe \
+  --plan /var/lib/fluctara/calibration/studio-eight-channel.json \
+  --receipt /var/lib/fluctara/evidence/studio-eight-channel-receipt.json
+```
+
+Raw capture is deleted by default. `--raw-capture` is accepted only when the plan explicitly enables retention and always creates a new mode-0600 file.
+
+### ops audio-routing-verify
+
+Verify that a routing receipt is intact and bound to the exact plan digest.
+
+``` bash
+fluctara ops audio-routing-verify \
+  --plan /var/lib/fluctara/calibration/studio-eight-channel.json \
+  --receipt /var/lib/fluctara/evidence/studio-eight-channel-receipt.json
+```

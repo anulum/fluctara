@@ -20,6 +20,13 @@
 //! or clinical meaning to a Rust result. API compatibility is governed jointly
 //! by the Python package surface and the compiled extension version.
 
+// This crate measures zero undocumented public items, so the ratchet becomes a
+// denial here: the cross-language documentation standard requires a scope that
+// reaches zero to close permanently rather than remain a figure someone has to
+// keep re-checking. Its surface is reached from Python through PyO3, so it is
+// public API rather than an internal layer.
+#![deny(missing_docs)]
+
 use std::sync::Arc;
 
 use pyo3::exceptions::PyValueError;

@@ -26,6 +26,10 @@ class ORMSleepStore(PersistentEngineMixin):
 
     _engine_name = "sleep"
 
+    _seal_at_rest = True
+
+    """These rows describe a person's sleep; they are sealed at rest."""
+
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 

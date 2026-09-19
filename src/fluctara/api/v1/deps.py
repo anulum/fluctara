@@ -41,3 +41,16 @@ def require_operator(request: Request) -> str:
     if not getattr(request.state, "is_operator", False):
         raise HTTPException(status_code=403, detail="Operator role required")
     return uid
+
+
+def require_same_account(claimed: str | None, caller: str) -> str:
+    """Return ``caller``; a client-named account must be the caller's own.
+
+    Legacy wire formats carry a ``user_id`` in the path, query or body. Behind the
+    authentication middleware the token is authoritative: a request that names another
+    account is refused with 403 whether or not that account exists, and a request that
+    names none acts on the caller.
+    """
+    if claimed is not None and claimed != caller:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return caller

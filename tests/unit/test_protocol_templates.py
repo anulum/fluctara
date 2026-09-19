@@ -12,8 +12,11 @@ search across id, name, category and phase fields, single-template lookup with
 the not-found return, the session lifecycle (start, get, advance through phases
 to completion, advancing a non-active or unknown-template session, stop) with
 their not-found guards, and WAV rendering including the default and explicit
-duration, the non-positive-duration guard, the not-found guard, and the
-short-buffer edge-fade path. Renders use small buffers for speed.
+duration, the non-positive-duration guard, the not-found guard, the edge fades,
+the phase-length rule the delivered files carry, block independence, the info
+chunk and the WAV size limit. Renders use small buffers for speed. Byte equality
+with the previous in-memory renderer is measured separately
+(``docs/internal/reviews/avail01-20260913/evidence/template_parity.json``).
 """
 
 from __future__ import annotations
@@ -26,7 +29,6 @@ import pytest
 import fluctara.protocols.templates as tpl
 from fluctara.protocols.templates import (
     PROTOCOL_TEMPLATES,
-    _edge_fade,
     advance_protocol_template_session,
     get_protocol_template,
     get_protocol_template_session,
@@ -35,10 +37,13 @@ from fluctara.protocols.templates import (
     list_protocol_templates,
     list_protocol_templates_by_category,
     protocol_template_sha256,
+    protocol_template_stream,
+    protocol_template_wav_bytes,
     render_protocol_template_wav,
     search_protocol_templates,
     start_protocol_template_session,
     stop_protocol_template_session,
+    template_segments,
 )
 
 
@@ -213,14 +218,89 @@ class TestPhaseSampleCounts:
 
 
 class TestEdgeFade:
-    def test_short_buffer_unchanged(self) -> None:
-        short = np.array([1.0, 2.0], dtype=np.float32)
-        out = _edge_fade(short, 44100)
-        np.testing.assert_array_equal(out, short)
+    def test_short_phase_has_no_fade(self) -> None:
+        """A phase of fewer than four samples is not faded."""
+        index = np.arange(2, dtype=np.int64)
+        assert tpl._edge_fade_gain(index, 2, 44100) is None
 
-    def test_long_buffer_fades_edges(self) -> None:
-        samples = np.ones(2000, dtype=np.float32)
-        out = _edge_fade(samples, 44100)
-        assert out[0] < 1.0  # leading edge faded
-        assert out[-1] < 1.0  # trailing edge faded
-        assert out[1000] == pytest.approx(1.0)  # middle untouched
+    def test_long_phase_fades_both_edges_only(self) -> None:
+        """A 2 000-sample phase starts and ends at zero gain and is untouched in the middle."""
+        gain = tpl._edge_fade_gain(np.arange(2000, dtype=np.int64), 2000, 44100)
+        assert gain is not None
+        assert gain[0] == 0.0 and gain[-1] == 0.0
+        assert gain[1000] == pytest.approx(1.0)
+        assert gain[219] == 1.0 and gain[218] < 1.0
+
+
+class TestStreamedRender:
+    def test_phase_lengths_follow_the_delivered_rounding_rule(self) -> None:
+        """A phase renders int(count / rate * rate) samples, which can be one short."""
+        segments = template_segments(
+            "instant_calm", duration_s=3.0, sample_rate=44100, amplitude_scale=1.0
+        )
+        counts = tpl._phase_sample_counts(PROTOCOL_TEMPLATES["instant_calm"], 3 * 44100)
+        assert [s.length for s in segments] == [int(c / 44100 * 44100) for c in counts]
+        assert all(
+            b.start == a.start + a.length for a, b in zip(segments, segments[1:], strict=False)
+        )
+
+    def test_amplitude_is_volume_times_depth_times_scale_clamped(self) -> None:
+        """Every phase's level is its volume × modulation depth × scale, at most 1."""
+        template = PROTOCOL_TEMPLATES["deep_focus"]
+        segments = template_segments(
+            "deep_focus", duration_s=10.0, sample_rate=8000, amplitude_scale=0.5
+        )
+        for phase, segment in zip(template.phases, segments, strict=True):
+            assert segment.amplitude == pytest.approx(
+                min(1.0, phase.volume * phase.modulation_depth * 0.5)
+            )
+
+    def test_render_does_not_depend_on_block_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Cutting the render into 997-sample blocks yields the same bytes."""
+        whole = render_protocol_template_wav("deep_focus", duration_s=20.0, sample_rate=8000)
+
+        def small_blocks(frames: int, size: int) -> object:
+            """Yield 997-sample ranges."""
+            from fluctara.audio.block_render import block_ranges
+
+            return block_ranges(frames, 997)
+
+        monkeypatch.setattr(tpl, "block_ranges", small_blocks)
+        assert (
+            render_protocol_template_wav("deep_focus", duration_s=20.0, sample_rate=8000) == whole
+        )
+
+    def test_info_chunk_sits_between_fmt_and_data_and_counts_in_sizes(self) -> None:
+        """The RIFF size and content length include the info chunk."""
+        chunk = b"LIST" + (12).to_bytes(4, "little") + b"INFOINAM" + (0).to_bytes(4, "little")
+        plain = protocol_template_stream("power_nap", duration_s=1.0, sample_rate=8000)
+        tagged = protocol_template_stream(
+            "power_nap", duration_s=1.0, sample_rate=8000, info_chunk=chunk
+        )
+        body = b"".join(tagged.iter_bytes())
+        assert tagged.content_length == plain.content_length + len(chunk) == len(body)
+        assert (
+            body[36 : 36 + len(chunk)] == chunk
+            and body[36 + len(chunk) : 40 + len(chunk)] == b"data"
+        )
+        assert int.from_bytes(body[4:8], "little") == len(body) - 8
+
+    def test_size_helper_matches_the_render_and_refuses_oversized_files(self) -> None:
+        """The exact size equals the file; a file beyond 4 GiB is refused."""
+        wav = render_protocol_template_wav(
+            "power_nap", duration_s=2.0, sample_rate=8000, bit_depth=24
+        )
+        assert protocol_template_wav_bytes(
+            "power_nap", duration_s=2.0, sample_rate=8000, bit_depth=24
+        ) == len(wav)
+        with pytest.raises(ValueError, match="4 GiB"):
+            protocol_template_wav_bytes(
+                "deep_focus", duration_s=3600.0, sample_rate=192000, bit_depth=32
+            )
+
+    def test_a_duration_too_short_for_a_phase_is_refused(self) -> None:
+        """Every phase needs at least one sample."""
+        with pytest.raises(ValueError, match="too short"):
+            template_segments(
+                "deep_focus", duration_s=0.0003, sample_rate=8000, amplitude_scale=1.0
+            )

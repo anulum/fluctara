@@ -9,10 +9,17 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.intelligence import continuous_monitor_compat
 
-def test_monitor_routes_support_baselines_session_alerts_and_summary(client: TestClient) -> None:
+
+def test_monitor_routes_support_baselines_session_alerts_and_summary(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Baselines, a session with alerts, acknowledgement and a summary work end to end."""
+    monkeypatch.setattr(continuous_monitor_compat, "_service", None)
     status = client.get("/api/v2/monitor/status")
     assert status.status_code == 200
     assert status.json()["service"] == "continuous_monitor"
@@ -137,3 +144,55 @@ def test_monitor_routes_support_baselines_session_alerts_and_summary(client: Tes
         "good",
         "excellent",
     }
+
+
+def test_monitor_routes_refuse_undefined_or_implausible_values(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """NaN, out-of-range values and unknown sources are 422; history ignores unknown fields.
+
+    A history value of "nan" used to become a NaN baseline, which served invalid JSON and
+    derived a stress of 100 for every later sample.
+    """
+    monkeypatch.setattr(continuous_monitor_compat, "_service", None)
+    for path, body in (
+        ("/api/v2/monitor/baseline/calculate", {"samples": [{"heart_rate": "nan"}]}),
+        ("/api/v2/monitor/baseline/calculate", {"samples": [{"hrv_sdnn": -1.0}]}),
+        ("/api/v2/monitor/baseline", {"avg_heart_rate": 1e308}),
+        ("/api/v2/monitor/session/start", {"sources": []}),
+        ("/api/v2/monitor/session/start", {"sources": ["fitbit"]}),
+    ):
+        assert client.post(path, json=body).status_code == 422, (path, body)
+    session_id = client.post("/api/v2/monitor/session/start", json={"sources": ["manual"]}).json()[
+        "session_id"
+    ]
+    refused = client.post(f"/api/v2/monitor/session/{session_id}/sample", json={"heart_rate": 900})
+    assert refused.status_code == 422
+    calculated = client.post(
+        "/api/v2/monitor/baseline/calculate",
+        json={"samples": [{"heart_rate": 64.0, "device": "strap"}, {"heart_rate": 66.0}]},
+    )
+    assert calculated.status_code == 200 and calculated.json()["avg_heart_rate"] == 65.0
+
+
+def test_monitor_limits_and_completed_sessions_answer_409(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fourth active session and a sample for a completed session are 409, not 500."""
+    monkeypatch.setattr(continuous_monitor_compat, "_service", None)
+    started = [
+        client.post("/api/v2/monitor/session/start", json={"sources": ["manual"]}).json()[
+            "session_id"
+        ]
+        for _ in range(3)
+    ]
+    fourth = client.post("/api/v2/monitor/session/start", json={"sources": ["manual"]})
+    assert fourth.status_code == 409
+    assert "at most 3 monitoring sessions" in fourth.json()["detail"]
+    assert client.post(f"/api/v2/monitor/session/{started[0]}/stop").status_code == 200
+    late = client.post(f"/api/v2/monitor/session/{started[0]}/sample", json={"heart_rate": 70.0})
+    assert late.status_code == 409
+    assert (
+        client.get(f"/api/v2/monitor/session/{started[0]}/state").json()["session"]["sample_count"]
+        == 0
+    )

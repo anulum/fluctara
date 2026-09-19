@@ -5,38 +5,31 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Apollo Neuro Compatibility (Phase 13)
-"""Standalone-compatible /api/v1/apollo/* routes for Apollo Neuro vibrotactile device.
+"""Standalone-compatible /api/v1/apollo/* routes for the Apollo Neuro vibrotactile wearable.
 
-In-memory device + session store. The standalone client can drive the full
-Vibe lifecycle without hardware; real BLE adapter integration plugs in later.
+The routes keep the standalone client's paths and request shapes. Apollo Neuro has no
+published device protocol (see the device catalogue), so nothing can reach one: a scan
+finds nothing; connecting and starting a vibe answer 501 with the catalogue requirement;
+and a device or session id is always 404, because none can exist. Earlier versions
+returned a stub device with a made-up Bluetooth address and ran vibe sessions with no
+device behind them. The vibe list and the recommendation table are fixed reference data.
+
+Every route sits behind the global authentication middleware. Nothing is stored, so no
+account can reach another account's records.
 """
 
 from __future__ import annotations
 
-import time
-import uuid
-from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.provider_integration import catalogue_requirement, device_unavailable
 
 router = APIRouter(prefix="/api/v1/apollo", tags=["apollo"])
-
-_LOCK = RLock()
-_devices: dict[str, dict[str, Any]] = {}
-_sessions: dict[str, dict[str, Any]] = {}
-
-
-def _owned_session(session_id: str, user_id: str) -> dict[str, Any] | None:
-    # Caller must hold _LOCK. A session belongs to the user who started it; a
-    # non-owner is refused as if it were missing so session ids cannot be probed.
-    session = _sessions.get(session_id)
-    if session is None or session["user_id"] != user_id:
-        return None
-    return session
 
 
 _VIBES: dict[str, dict[str, Any]] = {
@@ -72,38 +65,47 @@ _RECOMMENDATIONS: dict[tuple[str, str], str] = {
     ("anxious", "night"): "sleep_renew",
 }
 
+_RECOMMENDATION_BASIS = (
+    "Fixed table keyed by state and time of day; hrv and stress are not used, and an "
+    "unlisted combination falls back to clear_focused."
+)
+
 
 class DeviceConnectRequest(BaseModel):
+    """Bluetooth address of the wearable to connect; the connection is refused."""
+
     device_address: str | None = None
 
 
 class ApolloVibeRequest(BaseModel):
+    """Vibe, intensity and duration for a session; the session is refused."""
+
     vibe: str
     intensity: float = Field(0.5, ge=0.0, le=1.0)
     duration_minutes: int = Field(15, ge=1, le=120)
 
 
 class SessionStopRequest(BaseModel):
+    """Session to stop."""
+
     session_id: str
 
 
 class ApolloIntensityRequest(BaseModel):
+    """New intensity for a session."""
+
     session_id: str
     intensity: float = Field(..., ge=0.0, le=1.0)
 
 
 @router.post("/scan")
 def scan_apollo_devices(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Report that no Apollo Neuro can be found, with what a scan would need."""
     return {
-        "devices": [
-            {
-                "device_id": "ap_stub_1",
-                "address": "AA:BB:CC:DD:EE:01",
-                "rssi": -55,
-                "model": "Apollo Neuro",
-            }
-        ],
-        "count": 1,
+        "devices": [],
+        "count": 0,
+        "integration": DEVICE_CATALOG[DeviceType.APOLLO_NEURO].integration.value,
+        "requirement": catalogue_requirement(DeviceType.APOLLO_NEURO),
     }
 
 
@@ -112,15 +114,8 @@ def connect_apollo(
     request: DeviceConnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    device_id = f"ap_{uuid.uuid4().hex[:10]}"
-    with _LOCK:
-        _devices[device_id] = {
-            "device_id": device_id,
-            "user_id": user_id,
-            "address": request.device_address or "AA:BB:CC:DD:EE:01",
-            "connected_at": time.time(),
-        }
-    return {"connected": True, "device_id": device_id}
+    """Refuse a connection with 501; the address is not stored."""
+    raise device_unavailable(DeviceType.APOLLO_NEURO, "Connecting an Apollo Neuro wearable")
 
 
 @router.post("/disconnect")
@@ -128,24 +123,15 @@ def disconnect_apollo(
     device_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    with _LOCK:
-        if device_id:
-            device = _devices.get(device_id)
-            if device is not None and device["user_id"] == user_id:
-                del _devices[device_id]
-                return {"disconnected": True, "device_id": device_id}
-        else:
-            # Disconnect only the caller's own devices — never another user's,
-            # and never a blanket wipe of every connected device.
-            own = [did for did, d in _devices.items() if d["user_id"] == user_id]
-            for did in own:
-                del _devices[did]
-            return {"disconnected": True, "removed_count": len(own)}
-    raise HTTPException(status_code=404, detail="Device not found")
+    """Disconnect nothing: a named device is 404 and no device of the caller exists."""
+    if device_id:
+        raise HTTPException(status_code=404, detail="Device not found")
+    return {"disconnected": True, "removed_count": 0}
 
 
 @router.get("/vibes")
 def get_apollo_vibes(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List the fixed vibe reference entries."""
     return {"vibes": [{"id": vid, **payload} for vid, payload in _VIBES.items()]}
 
 
@@ -154,20 +140,10 @@ def start_apollo_vibe(
     request: ApolloVibeRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Refuse a vibe session with 501; an unknown vibe is 400."""
     if request.vibe not in _VIBES:
         raise HTTPException(status_code=400, detail=f"Unknown vibe: {request.vibe}")
-    session_id = f"avs_{uuid.uuid4().hex[:10]}"
-    with _LOCK:
-        _sessions[session_id] = {
-            "session_id": session_id,
-            "user_id": user_id,
-            "vibe": request.vibe,
-            "intensity": request.intensity,
-            "duration_minutes": request.duration_minutes,
-            "started_at": time.time(),
-            "stopped_at": None,
-        }
-    return _sessions[session_id]
+    raise device_unavailable(DeviceType.APOLLO_NEURO, "Delivering an Apollo Neuro vibe")
 
 
 @router.post("/vibe/stop")
@@ -175,13 +151,8 @@ def stop_apollo_vibe(
     request: SessionStopRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    with _LOCK:
-        session = _owned_session(request.session_id, user_id)
-        if not session:
-            raise HTTPException(status_code=404, detail="Session not found")
-        session["stopped_at"] = time.time()
-        session["duration_seconds"] = session["stopped_at"] - session["started_at"]
-    return {"status": "stopped", "summary": session}
+    """Answer 404: no Apollo Neuro session can exist."""
+    raise HTTPException(status_code=404, detail="Session not found")
 
 
 @router.post("/intensity")
@@ -189,12 +160,8 @@ def adjust_apollo_intensity(
     request: ApolloIntensityRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    with _LOCK:
-        session = _owned_session(request.session_id, user_id)
-        if not session:
-            raise HTTPException(status_code=404, detail="Session not found")
-        session["intensity"] = request.intensity
-    return {"adjusted": True, "session_id": request.session_id, "intensity": request.intensity}
+    """Answer 404: no Apollo Neuro session can exist."""
+    raise HTTPException(status_code=404, detail="Session not found")
 
 
 @router.get("/session/{session_id}")
@@ -202,11 +169,8 @@ def get_apollo_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    with _LOCK:
-        session = _owned_session(session_id, user_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    return session
+    """Answer 404: no Apollo Neuro session can exist."""
+    raise HTTPException(status_code=404, detail="Session not found")
 
 
 @router.get("/recommend")
@@ -217,10 +181,12 @@ def get_apollo_recommendation(
     stress: float | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Look up a vibe in the fixed recommendation table and say how it was chosen."""
     vibe_id = _RECOMMENDATIONS.get((state, time_of_day), "clear_focused")
     vibe = _VIBES[vibe_id]
     return {
         "recommended_vibe": vibe_id,
         "vibe_details": vibe,
         "context": {"state": state, "time_of_day": time_of_day, "hrv": hrv, "stress": stress},
+        "basis": _RECOMMENDATION_BASIS,
     }

@@ -13,6 +13,7 @@ import sys
 import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -82,60 +83,93 @@ class TestBiofeedbackInit:
 # ---------------------------------------------------------------------------
 class TestApolloNeuro:
     def test_init_state(self) -> None:
+        """A fresh adapter reports no connection, because none can exist."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
         a = ApolloNeuroAdapter(_make_info())
         assert a.is_connected is False
-        assert a.active_mode is None
 
-    def test_connect_disconnect(self) -> None:
+    def test_connect_is_refused_with_the_catalogue_requirement(self) -> None:
+        """Connecting refuses and names what a real connection would need."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
         a = ApolloNeuroAdapter(_make_info())
-        a.connect()
-        assert a.is_connected is True
-        a.disconnect()
+        with pytest.raises(ProviderIntegrationUnavailable) as refusal:
+            a.connect()
+        assert refusal.value.provider == "apollo_neuro"
+        assert refusal.value.requirement
         assert a.is_connected is False
-        assert a.active_mode is None
+        a.disconnect()  # closing nothing is not an error
+        assert a.is_connected is False
 
-    def test_start_mode_valid(self) -> None:
+    def test_modes_are_published_without_claiming_delivery(self) -> None:
+        """The mode catalogue is readable; delivering one is refused."""
         from fluctara.devices.biofeedback.apollo_neuro import (
             APOLLO_MODES,
             ApolloNeuroAdapter,
         )
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
         a = ApolloNeuroAdapter(_make_info())
-        for mode, label in APOLLO_MODES.items():
-            result = a.start_mode(mode, intensity=75)
-            assert result["mode"] == mode
-            assert result["intensity"] == 75
-            assert result["label"] == label
-            assert a.active_mode == mode
+        assert a.modes() == APOLLO_MODES
+        for mode in APOLLO_MODES:
+            with pytest.raises(ProviderIntegrationUnavailable):
+                a.start_mode(mode, intensity=75)
 
     def test_start_mode_invalid(self) -> None:
+        """An unknown mode is refused as unknown before the integration refusal."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
         a = ApolloNeuroAdapter(_make_info())
         with pytest.raises(ValueError, match="Unknown mode"):
             a.start_mode("nonexistent")
 
-    def test_stop_mode(self) -> None:
+    def test_stop_mode_is_harmless(self) -> None:
+        """Stopping is accepted and does nothing; no mode can be running."""
         from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
         a = ApolloNeuroAdapter(_make_info())
-        a.start_mode("energy")
-        assert a.active_mode == "energy"
         a.stop_mode()
-        assert a.active_mode is None
 
-    def test_disconnect_clears_mode(self) -> None:
-        from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 
-        a = ApolloNeuroAdapter(_make_info())
-        a.connect()
-        a.start_mode("focus")
-        a.disconnect()
-        assert a.active_mode is None
+# ---------------------------------------------------------------------------
+# BrainFlow guard
+# ---------------------------------------------------------------------------
+class TestBrainFlowCatalogueGuard:
+    def test_a_device_without_a_local_board_is_refused(self) -> None:
+        """A device the catalogue gives no BrainFlow path is refused, not opened as synthetic.
+
+        BrainFlow reads board ``-1`` as its synthetic board, so opening one for a device whose
+        catalogue entry carries no board would stream generated samples under that device's name.
+        """
+        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+        from fluctara.devices.errors import DeviceNotIntegratedError
+        from fluctara.devices.neuro.focuscalm import FocusCalmAdapter
+
+        info = DEVICE_CATALOG[DeviceType.FOCUSCALM]
+        assert info.board_id == -1
+        assert info.server_connectable is False
+        adapter = FocusCalmAdapter(info)
+        with pytest.raises(DeviceNotIntegratedError, match="cannot be connected by this server"):
+            adapter.connect()
+        assert adapter.is_connected is False
+
+    def test_a_catalogued_local_board_passes_the_guard(self) -> None:
+        """A device with a local BrainFlow path reaches the SDK check rather than the refusal."""
+        from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+        from fluctara.devices.errors import DeviceNotIntegratedError
+        from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+
+        info = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
+        assert info.server_connectable is True
+        adapter = BrainFlowAdapter(info)
+        if HAS_BRAINFLOW:
+            pytest.skip("with the SDK present this opens a real board")
+        with pytest.raises(RuntimeError) as failure:
+            adapter.connect(serial_port="/dev/null")
+        assert not isinstance(failure.value, DeviceNotIntegratedError)
+        assert "brainflow" in str(failure.value)
 
 
 # ---------------------------------------------------------------------------
@@ -146,16 +180,16 @@ class TestEmotiBit:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
         e = EmotiBitAdapter(_make_info())
-        assert e.is_connected is False
+        assert e.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 
         e = EmotiBitAdapter(_make_info())
-        e.connect()
-        assert e.is_connected is True
-        e.disconnect()
-        assert e.is_connected is False
+        e.open_session()
+        assert e.session_open is True
+        e.close_session()
+        assert e.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
@@ -334,16 +368,16 @@ class TestSpire:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
         s = SpireAdapter(_make_info())
-        assert s.is_connected is False
+        assert s.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
 
         s = SpireAdapter(_make_info())
-        s.connect()
-        assert s.is_connected is True
-        s.disconnect()
-        assert s.is_connected is False
+        s.open_session()
+        assert s.session_open is True
+        s.close_session()
+        assert s.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.biofeedback.spire import SpireAdapter
@@ -426,11 +460,11 @@ class TestEmotiv:
         from fluctara.devices.neuro.emotiv import EmotivAdapter
 
         e = EmotivAdapter(_make_info())
-        assert e.is_connected is False
-        e.connect()
-        assert e.is_connected is True
-        e.disconnect()
-        assert e.is_connected is False
+        assert e.session_open is False
+        e.open_session()
+        assert e.session_open is True
+        e.close_session()
+        assert e.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.neuro.emotiv import EmotivAdapter
@@ -469,18 +503,18 @@ class TestMendi:
         from fluctara.devices.neuro.mendi import MendiAdapter
 
         m = MendiAdapter(_make_info())
-        assert m.is_connected is False
+        assert m.session_open is False
 
     def test_connect_disconnect(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter
 
         m = MendiAdapter(_make_info())
-        m.connect()
-        assert m.is_connected is True
-        m.connect(mac_address="AA:BB:CC:DD:EE:FF")
-        assert m.is_connected is True
-        m.disconnect()
-        assert m.is_connected is False
+        m.open_session()
+        assert m.session_open is True
+        m.open_session(mac_address="AA:BB:CC:DD:EE:FF")
+        assert m.session_open is True
+        m.close_session()
+        assert m.session_open is False
 
     def test_start_stop_stream(self) -> None:
         from fluctara.devices.neuro.mendi import MendiAdapter
@@ -558,12 +592,14 @@ class TestAppleWatch:
 # OAuthClient subclasses (EightSleep, Fitbit, Garmin, Huawei, Samsung, Withings)
 # ---------------------------------------------------------------------------
 class TestOAuthClients:
-    def test_eightsleep_attrs(self) -> None:
+    def test_eightsleep_publishes_no_endpoint_to_call(self) -> None:
+        """Eight Sleep documents no API, so the client holds no address and refuses."""
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
-        c = EightSleepClient()
-        assert c.ENV_PREFIX == "EIGHTSLEEP"
-        assert "8slp.net" in c.API_BASE
+        client = EightSleepClient()
+        assert client.ENV_PREFIX == "EIGHTSLEEP"
+        assert not hasattr(client, "API_BASE")
+        assert client.is_authenticated is False
 
     def test_fitbit_attrs_and_auth_url(self) -> None:
         from fluctara.devices.wearables.fitbit import FitbitClient
@@ -589,12 +625,15 @@ class TestOAuthClients:
         assert c.ENV_PREFIX == "HUAWEI_HEALTH"
         assert "huawei.com" in c.API_BASE
 
-    def test_samsung_attrs(self) -> None:
-        from fluctara.devices.wearables.samsung import SamsungHealthClient
+    def test_samsung_declares_no_server_endpoints(self) -> None:
+        """Samsung publishes no cloud interface, so the client carries no API base."""
+        from fluctara.devices.wearables.samsung import ACCESS_PATH, SamsungHealthClient
 
         c = SamsungHealthClient()
         assert c.ENV_PREFIX == "SAMSUNG_HEALTH"
-        assert "samsunghealth.com" in c.API_BASE
+        assert not hasattr(c, "API_BASE")
+        assert not hasattr(c, "AUTH_URL")
+        assert ACCESS_PATH == "android_health_data_sdk"
 
     def test_withings_attrs(self) -> None:
         from fluctara.devices.wearables.withings import WithingsClient
@@ -727,11 +766,50 @@ class TestOAuthClient:
 
         c = TestClient()
         url = c.get_auth_url("http://localhost/cb", "read write", "state123")
-        assert "response_type=code" in url
-        assert "client_id=cid" in url
-        assert "redirect_uri=http://localhost/cb" in url
-        assert "scope=read write" in url
-        assert "state=state123" in url
+        query = parse_qs(urlsplit(url).query)
+        assert urlsplit(url)._replace(query="").geturl() == "https://example.com/auth"
+        assert query["response_type"] == ["code"]
+        assert query["client_id"] == ["cid"]
+        assert query["redirect_uri"] == ["http://localhost/cb"]
+        assert query["scope"] == ["read write"]
+        assert query["state"] == ["state123"]
+
+    def test_auth_url_encodes_every_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A value carrying reserved characters is encoded, not spliced into the query.
+
+        An unencoded state or redirect URI containing ``&`` would add parameters of its own to
+        the authorization request — a second ``redirect_uri`` among them, which some
+        authorization servers read as the last one given.
+        """
+        monkeypatch.setenv("TEST_CLIENT_ID", "cid")
+        from fluctara.devices.oauth import OAuthClient
+
+        class TestClient(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            ENV_PREFIX = "TEST"
+
+        url = TestClient().get_auth_url(
+            "https://app.example.test/cb?next=/session",
+            "heartrate sleep",
+            "abc&redirect_uri=https://attacker.example.test",
+        )
+        query = parse_qs(urlsplit(url).query)
+        assert query["redirect_uri"] == ["https://app.example.test/cb?next=/session"]
+        assert query["scope"] == ["heartrate sleep"]
+        assert query["state"] == ["abc&redirect_uri=https://attacker.example.test"]
+        assert "attacker.example.test" not in urlsplit(url).query.split("state=")[0]
+
+    def test_auth_url_omits_an_empty_state(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """No state means no state parameter, rather than an empty one."""
+        monkeypatch.setenv("TEST_CLIENT_ID", "cid")
+        from fluctara.devices.oauth import OAuthClient
+
+        class TestClient(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            ENV_PREFIX = "TEST"
+
+        query = parse_qs(urlsplit(TestClient().get_auth_url("http://localhost/cb", "read")).query)
+        assert "state" not in query
 
     def test_not_authenticated_by_default(self) -> None:
         from fluctara.devices.oauth import OAuthClient
@@ -949,3 +1027,69 @@ class TestOAuthClientAsync:
             await c._refresh()
 
         assert c.credentials.refresh_token == "new_ref"
+
+
+# ---------------------------------------------------------------------------
+# Heart-rate delivery: every R-R interval reaches the pipeline
+# ---------------------------------------------------------------------------
+class TestHeartRateDelivery:
+    @staticmethod
+    def _packet(hr: int, *rr_raw: int) -> bytes:
+        flags = 0x10 if rr_raw else 0x00
+        body = bytearray([flags, hr])
+        for value in rr_raw:
+            body += bytes([value & 0xFF, (value >> 8) & 0xFF])
+        return bytes(body)
+
+    @staticmethod
+    def _adapters() -> list[Any]:
+        from fluctara.devices.biofeedback.lief import LiefAdapter
+        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
+        from fluctara.devices.wearables.oura import OuraAdapter
+        from fluctara.devices.wearables.polar import PolarAdapter
+        from fluctara.devices.wearables.whoop import WHOOPAdapter
+
+        return [PolarAdapter, WHOOPAdapter, OuraAdapter, GenericHRAdapter, LiefAdapter]
+
+    def test_every_interval_in_one_packet_is_delivered(self) -> None:
+        """A packet carrying three intervals yields three payloads from every heart-rate adapter.
+
+        Keeping only the last interval of a packet shortens the beat-to-beat series that every
+        HRV measure is computed from, and nothing downstream could tell the samples were lost.
+        """
+        for adapter_class in self._adapters():
+            adapter = adapter_class(_make_info())
+            received: list[dict[str, Any]] = []
+            adapter.start_stream(received.append)
+            adapter._on_notification(None, self._packet(72, 1024, 512, 1536))
+            assert [round(p["hr_rr_ms"]) for p in received] == [1000, 500, 1500], adapter_class
+            assert {p["hr_bpm"] for p in received} == {72}
+
+    def test_a_packet_without_intervals_still_reports_the_rate(self) -> None:
+        """Without R-R data one payload carries the heart rate and no interval."""
+        from fluctara.devices.wearables.generic_hr import GenericHRAdapter
+
+        adapter = GenericHRAdapter(_make_info())
+        received: list[dict[str, Any]] = []
+        adapter.start_stream(received.append)
+        adapter._on_notification(None, self._packet(64))
+        assert received == [{"hr_bpm": 64}]
+
+    def test_extra_fields_ride_on_every_payload(self) -> None:
+        """A device's own reading, such as coherence, is carried on each interval."""
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+
+        adapter = HeartMathAdapter(_make_info())
+        adapter._coherence = 3.5
+        received: list[dict[str, Any]] = []
+        adapter.start_stream(received.append)
+        adapter._on_notification(None, self._packet(80, 1024, 512))
+        assert len(received) == 2
+        assert all(payload["coherence"] == 3.5 for payload in received)
+
+    def test_nothing_is_delivered_without_a_listener(self) -> None:
+        """A notification before any stream started is dropped without error."""
+        from fluctara.devices.wearables.whoop import WHOOPAdapter
+
+        adapter = WHOOPAdapter(_make_info())
+        adapter._on_notification(None, self._packet(70, 1024))

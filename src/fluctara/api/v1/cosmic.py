@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.cosmic.astrology import AstrologyCalculator
+from fluctara.cosmic.astrology import AstrologyCalculator, effective_house_system
 from fluctara.cosmic.catalogue import (
     CatalogueBody,
     CosmicBodyType,
@@ -38,11 +38,9 @@ from fluctara.cosmic.sonification import (
     compile_sonification,
     sonification_schema_bundle,
 )
+from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
 
-_DISCLAIMER = (
-    "Experimental/entertainment. Astrological interpretations are cultural tradition, "
-    "not evidence-based science. Do not use for clinical decisions."
-)
+_DISCLAIMER = TRADITION_DISCLAIMER
 
 router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic (experimental)"])
 UserId = Annotated[str, Depends(get_current_user_id)]
@@ -102,25 +100,29 @@ def _birth_moment(year: int, month: int, day: int, hour: float) -> datetime:
 
 
 class ChartRequest(BaseModel):
+    """Birth date, decimal UT hour and place for a chart."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     year: int
     month: int = Field(ge=1, le=12)
     day: int = Field(ge=1, le=31)
     hour: float = 12.0
-    latitude: float = 0.0
-    longitude: float = 0.0
+    latitude: float = Field(0.0, ge=-90.0, le=90.0)
+    longitude: float = Field(0.0, ge=-180.0, le=180.0)
     house_system: str = Field("whole_sign", pattern="^(whole_sign|equal|placidus)$")
 
 
 class TransitRequest(BaseModel):
+    """Birth data plus the moment whose transiting positions aspect the chart."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     # Natal (birth) moment and place.
     year: int
     month: int = Field(ge=1, le=12)
     day: int = Field(ge=1, le=31)
     hour: float = 12.0
-    latitude: float = 0.0
-    longitude: float = 0.0
+    latitude: float = Field(0.0, ge=-90.0, le=90.0)
+    longitude: float = Field(0.0, ge=-180.0, le=180.0)
     # The moment to evaluate transiting planets at.
     transit_year: int
     transit_month: int = Field(ge=1, le=12)
@@ -178,15 +180,19 @@ def pulsar_brainwave() -> Any:
 def calculate_chart(req: ChartRequest) -> Any:
     """Full natal chart for a birth moment and place in the chosen house system.
 
-    Accepts ``whole_sign``, ``equal`` or ``placidus``; the response echoes the
-    house system used and carries the experimental-use disclaimer.
+    Accepts ``whole_sign``, ``equal`` or ``placidus``. ``house_system`` in the response is the
+    system used — ``porphyry`` for a Placidus request within the polar circles, where Placidus
+    does not exist — and ``requested_house_system`` the one asked for. Coordinates outside
+    ±90° latitude or ±180° longitude are refused. The response carries the experimental-use
+    disclaimer.
     """
     dt = _birth_moment(req.year, req.month, req.day, req.hour)
     chart = _lazy_astro().calculate_chart(
         dt, req.latitude, req.longitude, house_system=req.house_system
     )
     result = _lazy_astro().chart_to_dict(chart)
-    result["house_system"] = req.house_system
+    result["house_system"] = effective_house_system(req.house_system, req.latitude)
+    result["requested_house_system"] = req.house_system
     result["disclaimer"] = _DISCLAIMER
     return result
 
@@ -268,12 +274,12 @@ def current_positions() -> Any:
 @router.get("/fixed-stars")
 def fixed_star_conjunctions(orb: float = 1.5) -> Any:
     """Planets currently conjunct a fixed star within ``orb`` degrees."""
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     from fluctara.cosmic.astrology import all_positions
 
-    positions = all_positions(datetime.utcnow())
-    return {"conjunctions": _lazy_astro().fixed_star_conjunctions(positions, orb)}
+    now = datetime.now(UTC)
+    return {"conjunctions": _lazy_astro().fixed_star_conjunctions(all_positions(now), now, orb)}
 
 
 @router.get("/catalogue/bodies")

@@ -349,12 +349,17 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
 
     _engine_name = "fnirs"
 
+    _seal_at_rest = True
+
+    """These rows describe a person's body or mind; they are sealed at rest."""
+
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)
 
     def start_training(
         self, session_id: str, protocol: str, user_id: str, difficulty: int = 3
     ) -> dict[str, Any]:
+        """Create an owner-bound fNIRS training session with bounded difficulty."""
         cfg = _PROTOCOL_CONFIGS.get(
             protocol, _PROTOCOL_CONFIGS[NeurofeedbackProtocol.FOCUS_TRAINING]
         )

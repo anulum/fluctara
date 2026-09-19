@@ -31,6 +31,7 @@ class _StubManager:
         self.last_connect_kwargs: dict[str, Any] = {}
 
     def connect(self, **kwargs: Any) -> dict[str, Any]:
+        """Record the connect arguments and return a new device id."""
         if self.raise_on_connect is not None:
             raise self.raise_on_connect
         self.last_connect_kwargs = kwargs
@@ -39,17 +40,20 @@ class _StubManager:
         return {"device_id": did, "device_type": "x", "status": "connected"}
 
     def disconnect(self, device_id: str, owner: str | None = None) -> None:
+        """Remove a recorded device or raise KeyError."""
         if device_id not in self.ids:
             raise KeyError(device_id)
         self.ids.remove(device_id)
         self.disconnected.append((device_id, owner))
 
     def status(self, owner: str | None = None) -> dict[str, Any]:
+        """Record the owner and return no connections."""
         self.status_owner = owner
         return {"connections": {}}
 
 
 def test_connect_returns_connected_and_requests_drain() -> None:
+    """A connect answers connected and asks for the data drain."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     owned: set[str] = set()
@@ -64,6 +68,7 @@ def test_connect_returns_connected_and_requests_drain() -> None:
 
 
 def test_connect_with_eeg_frequency_builds_config() -> None:
+    """An EEG frequency becomes the synthetic configuration."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(
@@ -77,6 +82,7 @@ def test_connect_with_eeg_frequency_builds_config() -> None:
 
 
 def test_connect_with_hr_bpm_builds_config() -> None:
+    """A heart rate becomes the synthetic configuration."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(
@@ -90,6 +96,7 @@ def test_connect_with_hr_bpm_builds_config() -> None:
 
 
 def test_connect_unknown_type_returns_error() -> None:
+    """An unknown device type answers an error without a drain."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     responses, start_drain = _handle_action(
@@ -101,6 +108,7 @@ def test_connect_unknown_type_returns_error() -> None:
 
 
 def test_connect_physical_requires_discovered_descriptor() -> None:
+    """A physical device without a discovery id answers an error."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     responses, start_drain = _handle_action(
@@ -114,7 +122,23 @@ def test_connect_physical_requires_discovered_descriptor() -> None:
     assert start_drain is False
 
 
+def test_connect_physical_without_an_adapter_is_refused_before_discovery() -> None:
+    """A physical device without an adapter is refused before the descriptor check."""
+    stub = _StubManager()
+    mgr = cast(DeviceOrchestrator, stub)
+    responses, start_drain = _handle_action(
+        mgr,
+        "alice",
+        {"action": "connect", "device_type": "polar_h10", "discovery_device_id": "device_alpha"},
+        set(),
+    )
+    assert responses[0]["type"] == "error"
+    assert "Polar H10 cannot be connected by this server (not_integrated)" in responses[0]["msg"]
+    assert start_drain is False
+
+
 def test_connect_manager_error_returns_error() -> None:
+    """A manager error becomes an error answer."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     stub.raise_on_connect = ValueError("bad config")
@@ -127,6 +151,7 @@ def test_connect_manager_error_returns_error() -> None:
 
 
 def test_disconnect_owned_device() -> None:
+    """The socket's own device is disconnected with its owner."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     owned: set[str] = set()
@@ -141,6 +166,7 @@ def test_disconnect_owned_device() -> None:
 
 
 def test_disconnect_unknown_device_returns_error() -> None:
+    """Disconnecting an unknown device answers not found."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(
@@ -151,6 +177,7 @@ def test_disconnect_unknown_device_returns_error() -> None:
 
 
 def test_status_is_owner_scoped() -> None:
+    """Status is requested for the socket's account."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     responses, start_drain = _handle_action(mgr, "alice", {"action": "status"}, set())
@@ -160,6 +187,7 @@ def test_status_is_owner_scoped() -> None:
 
 
 def test_unknown_action_returns_error() -> None:
+    """An unknown action answers an error."""
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
     responses, _ = _handle_action(mgr, "alice", {"action": "bogus"}, set())
@@ -168,6 +196,7 @@ def test_unknown_action_returns_error() -> None:
 
 
 def test_lazy_manager_initialises_and_caches() -> None:
+    """The lazy manager is created once and reused."""
     ws_devices._manager = None
     first = ws_devices._lazy_manager()
     assert first is not None

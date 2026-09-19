@@ -1,0 +1,147 @@
+# Configuration
+
+Fluctara uses a minimal configuration approach with sensible defaults. Most settings are configured at server startup or via API endpoints at runtime.
+
+## Environment Variables
+
+| Variable                             | Default                                                   | Description                                                                                                                                                                                                                    |
+|--------------------------------------|-----------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `FLUCTARA_DB_PATH`                   | `fluctara.db`                                             | Primary application SQLite database path. In production this should point outside the code tree, normally `/var/lib/fluctara/app.db`.                                                                                          |
+| `FLUCTARA_AUTH_DB_PATH`              | `auth.db` beside `FLUCTARA_DB_PATH`                       | Auth and account-security SQLite database path. Users, password hashes, MFA state, WebAuthn public credentials and one-use challenges, refresh tokens, login guard rows, and tamper-evident auth audit events are stored here. |
+| `FLUCTARA_BILLING_DB_PATH`           | `billing.db` beside `FLUCTARA_DB_PATH`                    | Dedicated billing SQLite database path for subscriptions, checkout sessions, invoices, granted-access entitlements, webhook ledgers, and audio render operations, queued requests and retained results.                                                                                       |
+| `FLUCTARA_AUDIO_RENDER_WORKERS`      | `1`                                                       | Simultaneous native audio renders per server process, 1–8. Not a memory or CPU limit; see the audio render capacity runbook.                                                                                                   |
+| `FLUCTARA_AUDIO_RENDER_WAIT_SECONDS` | `20`                                                      | Seconds a render request waits for completion before answering 202 with its queue state, 0–25.                                                                                                                                |
+| `FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS` | `30`                                                  | Seconds shutdown waits for running renders, 0–3600.                                                                                                                                                                            |
+| `FLUCTARA_RESOURCE_STORAGE_BYTES`    | `1073741824`                                              | Shared budget for retained encrypted audio results in the billing database. Results are never deleted automatically.                                                                                                          |
+| `FLUCTARA_RIGHTS_DB_PATH`            | `rights.db` beside `FLUCTARA_DB_PATH`                     | CTX-RIGHTS jobs, component state, consent decisions, restrictions, legal-hold instructions, rectification evidence, and backup tombstones.                                                                                     |
+| `FLUCTARA_DELIVERY_DB_PATH`          | `delivery.db` beside `FLUCTARA_DB_PATH`                   | Owner-scoped append-only delivery receipts, synchronisation evidence and authenticated chain-head checkpoints.                                                                                                                 |
+| `FLUCTARA_EVIDENCE_GRAPH_DB_PATH`    | `evidence-graph.db` beside `FLUCTARA_DB_PATH`             | Pseudonymous immutable intervention graph revisions, corrections, exports, subject mappings and authenticated chain heads.                                                                                                     |
+| `FLUCTARA_SKYFIELD_EPHEMERIS`        | unset                                                     | Path to a JPL SPK planetary ephemeris (for example DE421). When the file exists, chart and realtime positions come from it through Skyfield; see [COSMIC Ephemeris](../api/cosmic-ephemeris.md).                          |
+| `FLUCTARA_SKYFIELD_CACHE`            | `~/.cgp_ephemeris`                                        | Directory searched for `de421.bsp` when `FLUCTARA_SKYFIELD_EPHEMERIS` is unset.                                                                                                                                                |
+| `FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD`  | unset                                                     | `1` lets the first position request download `de421.bsp` (16.8 MB) from JPL into the configured location. Leave unset in production and provision the file at deploy time.                                                    |
+| `FLUCTARA_CORS_ORIGINS`              | Fluctara production origins                               | Comma-separated list of allowed CORS origins.                                                                                                                                                                                  |
+| `FLUCTARA_APP_BASE_URL`             | `https://app.fluctara.com`                                | App origin used in account emails and the only origin accepted for subscription checkout return URLs. |
+| `FLUCTARA_HOST`                      | `0.0.0.0`                                                 | Server bind address.                                                                                                                                                                                                           |
+| `FLUCTARA_PORT`                      | `8000`                                                    | Server bind port.                                                                                                                                                                                                              |
+| `FLUCTARA_AUTH_SECRET`               | ephemeral dev secret                                      | Required in production for MFA-secret encryption and verification of legacy HMAC auth tokens during the migration window.                                                                                                      |
+| `FLUCTARA_PRIVACY_HMAC_KEY`          | development fallback only                                 | Key for non-reversible subject references in privacy evidence. Production requires an explicit value of at least 32 bytes, separate from auth keys.                                                                            |
+| `FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY` | unset (legacy HMAC minting)                               | Raw 32-byte Ed25519 private seed encoded as unpadded URL-safe base64. When set with a key ID, new access and MFA challenge tokens use Ed25519.                                                                                 |
+| `FLUCTARA_TOKEN_SIGNING_KID`         | unset                                                     | Active key identifier (1--64 letters, digits, `.`, `_`, or `-`) placed in each protected token header.                                                                                                                         |
+| `FLUCTARA_TOKEN_VERIFY_KEYS`         | active public key derived locally                         | Optional JSON object mapping retired or verify-only `kid` values to raw 32-byte Ed25519 public keys in unpadded URL-safe base64.                                                                                               |
+| `FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC`  | `true`                                                    | Accept old two-part HMAC tokens during the bounded rotation window. Set to `false` only after their maximum lifetime has elapsed.                                                                                              |
+| `FLUCTARA_OPERATOR_USERS`            | unset (no operators)                                      | Comma-separated user IDs permitted to query the authentication audit endpoint and other operator-only surfaces. The empty default fails closed.                                                                                |
+| `FLUCTARA_WEBAUTHN_RP_ID`            | `localhost` in development; required in production        | Bare relying-party domain bound into passkey credentials, for example `fluctara.com`. Do not include a scheme, port, or path.                                                                                                  |
+| `FLUCTARA_WEBAUTHN_ORIGIN`           | `http://localhost` in development; required in production | Exact browser origin accepted during passkey verification, for example `https://app.fluctara.com`. HTTPS is mandatory outside localhost; the host must equal or be below the RP ID.                                            |
+| `FLUCTARA_WEBAUTHN_RP_NAME`          | `Fluctara`                                                | Human-readable relying-party name shown by browsers and authenticators during passkey registration.                                                                                                                            |
+
+## Database Configuration
+
+**In-memory auxiliary stores (default):** with no `FLUCTARA_DB_PATH` set, auth-related auxiliary stores use `:memory:` for local test isolation. Production must set explicit file paths.
+
+**SQLite (development):**
+
+``` bash
+export FLUCTARA_DB_PATH="./fluctara.db"
+```
+
+**SQLite (production):**
+
+``` bash
+export FLUCTARA_DB_PATH="/var/lib/fluctara/app.db"
+export FLUCTARA_DB_URL="sqlite:////var/lib/fluctara/app.db"
+export FLUCTARA_AUTH_DB_PATH="/var/lib/fluctara/auth.db"
+export FLUCTARA_BILLING_DB_PATH="/var/lib/fluctara/billing.db"
+export FLUCTARA_MAIL_DB_PATH="/var/lib/fluctara/mail.db"
+export FLUCTARA_RIGHTS_DB_PATH="/var/lib/fluctara/rights.db"
+export FLUCTARA_DELIVERY_DB_PATH="/var/lib/fluctara/delivery.db"
+export FLUCTARA_EVIDENCE_GRAPH_DB_PATH="/var/lib/fluctara/evidence-graph.db"
+export FLUCTARA_PRIVACY_HMAC_KEY="<at-least-32-random-bytes>"
+export FLUCTARA_PRODUCTION="true"
+export FLUCTARA_MAIL_TRANSPORT="sink"
+export FLUCTARA_MAIL_ALLOW_REAL_SEND="false"
+export FLUCTARA_IMAP_ALLOW_REAL_POLL="false"
+export FLUCTARA_MAIL_READINESS_REPORT_PATH="/var/backups/fluctara/evidence/mail-readiness.json"
+```
+
+Auth state follows `FLUCTARA_AUTH_DB_PATH`. When `FLUCTARA_PRODUCTION=true`, `FLUCTARA_AUTH_DB_PATH`, `FLUCTARA_BILLING_DB_PATH`, `FLUCTARA_MAIL_DB_PATH`, `FLUCTARA_RIGHTS_DB_PATH`, `FLUCTARA_DELIVERY_DB_PATH` and `FLUCTARA_EVIDENCE_GRAPH_DB_PATH` must all be explicit; the service refuses implicit sibling database paths. Production also refuses a missing or shorter-than-32-byte `FLUCTARA_PRIVACY_HMAC_KEY` when the rights or either evidence authority is initialized.
+
+## Auth Token Signing and Rotation
+
+With no Ed25519 private key configured, Fluctara preserves legacy HMAC minting so an upgrade does not invalidate live sessions before an operator coordinates the fleet. Configure the private seed and `kid` together to begin minting the new three-part format. Startup rejects partial keys, malformed key maps, a public key that conflicts with the active private key, and disabling legacy verification before an Ed25519 signer exists.
+
+Generate the raw key material into a root-readable file rather than terminal or shell history output:
+
+``` bash
+umask 077
+/opt/fluctara/app/.venv/bin/python - <<'PY' > /root/fluctara-token-key.env
+import base64
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+key = Ed25519PrivateKey.generate()
+encode = lambda raw: base64.urlsafe_b64encode(raw).decode().rstrip("=")
+print("FLUCTARA_TOKEN_SIGNING_KID=auth-2026-07")
+print("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY=" + encode(key.private_bytes_raw()))
+print("PUBLIC_KEY=" + encode(key.public_key().public_bytes_raw()))
+PY
+```
+
+Copy the two `FLUCTARA_*` lines into the protected service environment. The `PUBLIC_KEY` line is distribution material, not a service variable by itself; verification-only adapters receive it in a quoted map such as `FLUCTARA_TOKEN_VERIFY_KEYS='{"auth-2026-07":"<PUBLIC_KEY>"}'`.
+
+For rotation, retain the previous public key in `FLUCTARA_TOKEN_VERIFY_KEYS`, install a new private seed and `kid` on minting services, distribute the new public key to verification-only adapters, and restart the coordinated fleet. Leave legacy HMAC acceptance enabled until at least the maximum old access/MFA token lifetime has passed; then set it to `false` and restart. Never distribute the private seed to verification-only adapters.
+
+Billing state follows `FLUCTARA_BILLING_DB_PATH` when it is set. When it is not set, checkout sessions, local subscriptions, invoices, granted-access entitlements, and webhook ledgers fall back to `billing.db` beside `FLUCTARA_DB_PATH`. With no application DB path configured, auxiliary stores use `:memory:` for local test isolation only.
+
+One-time programme checkout is fail-closed to the explicitly selected Polar environment. `FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT` defaults to `sandbox`; set it to `production` only with the matching production token, webhook secret, products, and approved publication. Set `FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN` and `FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET` from that protected environment, plus a JSON local-SKU mapping in `FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON`. The mapped Polar products must already exist; Fluctara never creates or changes them. The adapter refuses the wrong API and checkout-host pair for the selected environment. `FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL` and `FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL` must be fixed HTTPS URLs. The success redirect is informational and cannot grant access.
+
+Paid asset delivery additionally requires `FLUCTARA_COMMERCE_ASSET_ROOT` as an absolute protected directory. Each regular file is addressed as `<root>/<first-two-sha256-characters>/<sha256>`. Ticket issuance fails closed when the root is absent, relative, missing the file, or disagrees with the catalogue byte length or digest. The root contains immutable assets only; the database stores delivery state and bearer-token digests, never bearer values. Passwordless sales additionally require `FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON` as the complete SKU-to-asset-list mapping, `FLUCTARA_COMMERCE_TOKEN_SECRET` for encrypted guest custody and domain-separated signed tickets, and fixed HTTPS directories in `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL` and `FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL`. Keep all five values server-only.
+
+After setting the application database path, run migrations explicitly:
+
+``` bash
+alembic upgrade head
+```
+
+## Middleware Defaults
+
+These defaults are applied by `create_app()`. The purchase budgets can be overridden with the named server-only environment variables:
+
+| Setting                                                 | Default                  | Description                                                     |
+|---------------------------------------------------------|--------------------------|-----------------------------------------------------------------|
+| Rate limit                                              | 30 req/60s               | Applied to `/api/v1/audio/*` endpoints                          |
+| `FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS`                 | 10 req/300s per client   | Shared by guest checkout creation, form checkout, and recovery  |
+| `FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS`          | 100 req/300s per process | Aggregate guest checkout and recovery budget                    |
+| `FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS`        | 60 req/60s per client    | Shared by passwordless download authorization and byte delivery |
+| `FLUCTARA_PURCHASE_DELIVERY_GLOBAL_RATE_LIMIT_REQUESTS` | 600 req/60s per process  | Aggregate protected-delivery budget                             |
+| Body size limit                                         | 1 MB                     | Maximum request body size                                       |
+| HSTS                                                    | Enabled                  | Strict-Transport-Security header                                |
+| Security headers                                        | Full set                 | X-Frame-Options, CSP, X-Content-Type-Options                    |
+
+`FLUCTARA_PURCHASE_RATE_LIMIT_WINDOW_SECONDS` and `FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_WINDOW_SECONDS` override the two window lengths. These in-memory budgets are process-local; multiplying API workers multiplies the aggregate deployment capacity.
+
+## Audio Defaults
+
+| Setting           | Default  | Description                   |
+|-------------------|----------|-------------------------------|
+| Sample rate       | 44100 Hz | CD-quality audio output       |
+| Bit depth         | 16-bit   | WAV output format             |
+| Carrier frequency | 400 Hz   | Default binaural carrier      |
+| Beat frequency    | 10 Hz    | Default binaural beat (alpha) |
+| Noise amplitude   | 0.15     | Default noise mix level       |
+
+## EVS Configuration
+
+EVS parameters are configurable per-session via the API:
+
+``` bash
+curl -X PUT http://localhost:8000/api/v1/evs/config \
+  -H "Content-Type: application/json" \
+  -d '{
+    "sample_rate": 256,
+    "window_size": 5.0,
+    "fft_window": 2048,
+    "update_interval_ms": 500,
+    "artifact_threshold_uv": 150
+  }'
+```
+
+See [EVS — Entrainment Verification Score](../theory/evs.md) for parameter descriptions.

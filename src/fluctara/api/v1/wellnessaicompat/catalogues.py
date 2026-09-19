@@ -7,8 +7,9 @@
 # Fluctara — Wellness AI Compat: Static Catalogues
 """Static data tables for the wellness-ai compat router.
 
-All weights and intervention data match the CCW standalone
-``add_phase35_endpoints.py`` implementation exactly.
+The weights and intervention data are the hand-chosen values of the standalone
+implementation; they are not fitted to any data (see
+:mod:`fluctara.wellness.fixed_weight_rules`). Crisis risk has no weights: it is not scored.
 """
 
 from __future__ import annotations
@@ -78,12 +79,6 @@ _RISK_WEIGHTS: dict[str, dict[str, float]] = {
         "support_system": -0.3,
         "stress_level": 0.35,
         "mood_stability": -0.4,
-    },
-    "crisis": {
-        "distress_level": 0.5,
-        "hopelessness": 0.45,
-        "social_support": -0.4,
-        "coping_ability": -0.35,
     },
 }
 

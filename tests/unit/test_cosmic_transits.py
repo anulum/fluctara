@@ -9,19 +9,27 @@
 
 The subtle part is applying vs separating — decided by re-sampling the transiting
 planet a few hours later. These tests inject a deterministic two-sample ephemeris
-(via ``all_positions``) so the orb maths, the applying/separating verdict, the
+(via ``position_series``) so the orb maths, the applying/separating verdict, the
 stationary (zero-speed) path and the missing-body guards are all exercised
 exactly, then a real-ephemeris smoke test confirms end-to-end wiring.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 import fluctara.cosmic.transits as transits_mod
-from fluctara.cosmic.astrology import Planet, PlanetPosition, ZodiacSign, all_positions
+from fluctara.cosmic.astrology import (
+    Planet,
+    PlanetPosition,
+    PositionSeries,
+    ZodiacSign,
+    all_positions,
+)
+from fluctara.cosmic.ephemeris import EphemerisSource
 from fluctara.cosmic.transits import Transit, _separation, compute_transits
 
 _BASE = datetime(2026, 6, 30, 12, 0, tzinfo=UTC)
@@ -50,10 +58,11 @@ def _install_ephemeris(
     now: dict[Planet, PlanetPosition],
     later: dict[Planet, PlanetPosition],
 ) -> None:
-    def fake(dt: datetime) -> dict[Planet, PlanetPosition]:
-        return now if dt == _BASE else later
+    def fake(moments: Sequence[datetime]) -> PositionSeries:
+        assert list(moments) == [_BASE, _BASE + timedelta(hours=6)]
+        return PositionSeries(EphemerisSource.APPROXIMATE, "", (now, later))
 
-    monkeypatch.setattr(transits_mod, "all_positions", fake)
+    monkeypatch.setattr(transits_mod, "position_series", fake)
 
 
 def test_applying_transit_detected(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -17,8 +17,16 @@
 Add these records at your registrar:
 
 ```
+app.fluctara.com    A    <server-ip>
 api.fluctara.com    A    <server-ip>
 ```
+
+`app.fluctara.com` serves the app and proxies `/api/` and `/ws/` to the same
+backend process (`fluctara-app/operations/nginx/app.fluctara.com.conf`), so the
+app, its API and the customer-facing purchase routes share one origin. The
+`api.fluctara.com` host stays while providers still call the URLs registered on
+it; customer-facing defaults (access links, download tickets, the checkout
+confirmation) follow `FLUCTARA_APP_BASE_URL` and therefore the app host.
 
 ## Step 3: Run Setup Script
 
@@ -63,9 +71,43 @@ npm run build
 
 ## Updating
 
+First bind the selected backend SHA to a successful hosted CI run and confirm
+that the private remote `main` points to that same SHA. Record the run ID and
+conclusion in the release receipt. The updater checks source identity, not CI.
+Do not invoke it while release scope, backups, migration rehearsal or operator
+authority are unresolved.
+
+For the **first** release containing the exact-source guard, the on-server
+checkout still has the old updater, which pulls an unselected tip. Do not run
+that copy. From the canonical local backend repository, stream the updater
+stored in the selected committed object over the authorised SSH connection:
+
 ```bash
-ssh root@<server-ip>
-bash /opt/fluctara/deploy/update.sh   # always the copy inside the git checkout
+set -euo pipefail
+release_sha='REPLACE_WITH_FULL_40_CHARACTER_GREEN_CI_SHA'
+deploy_host='root@REPLACE_WITH_APPROVED_SERVER'
+[[ "${release_sha}" =~ ^[0-9a-f]{40}$ ]]
+git cat-file -e "${release_sha}^{commit}"
+remote_sha="$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')"
+[[ "${remote_sha}" == "${release_sha}" ]]
+git show "${release_sha}:deploy/update.sh" |
+  ssh -T "${deploy_host}" "FLUCTARA_RELEASE_SHA=${release_sha} bash -s"
+```
+
+This reads source only from the selected Git object; untracked workstation
+files cannot alter the transmitted script. The script checks the production
+checkout and fetched remote tip before creating backups, then advances only to
+that SHA. A changed remote tip or dirty production checkout aborts rather than
+selecting another commit. Preserve the full command result and actual deployed
+SHA in the private release receipt. This command is an operator procedure,
+not permission to connect or deploy now.
+
+Once the guarded updater is present in the production checkout, later releases
+may use that checked-in copy:
+
+```bash
+ssh root@REPLACE_WITH_APPROVED_SERVER
+FLUCTARA_RELEASE_SHA='REPLACE_WITH_FULL_40_CHARACTER_GREEN_CI_SHA' bash /opt/fluctara/deploy/update.sh
 ```
 
 The script is layout-robust: `FLUCTARA_APP_DIR` (default `/opt/fluctara/app`)
@@ -73,10 +115,15 @@ holds the venv and runtime databases, while the git checkout is derived from it
 at runtime — it may be the same directory (as `setup.sh` provisions) or an
 ancestor (the current prod box keeps the checkout at `/opt/fluctara` with the
 venv in `/opt/fluctara/app`). Run the copy inside the git checkout; a stale
-copy under a non-checkout directory will not receive fixes.
+copy under a non-checkout directory will not receive fixes. Set the full
+40-character lowercase commit SHA whose exact hosted CI run is green; the
+script does not verify CI itself. It requires a clean `main` checkout, fetches
+`origin/main`, refuses a different tip or non-fast-forward, and deploys only
+the selected object. Ignore runtime-only files in the local checkout's
+`.git/info/exclude` if needed; do not hide unreviewed source changes.
 
 The update creates a pre-deploy SQLite backup under
-`/var/backups/fluctara/predeploy/`, pulls (fast-forward only) and reinstalls
+`/var/backups/fluctara/predeploy/`, fast-forwards to the selected SHA and reinstalls
 the app into the venv, rebuilds the Rust extension only when `fluctara-rs/`
 changed, rehearses Alembic migration against restored staging copies under
 `/var/backups/fluctara/staging/` and runs the live migration only when the

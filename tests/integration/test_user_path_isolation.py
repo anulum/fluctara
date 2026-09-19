@@ -47,6 +47,7 @@ BOB = "bob_isolation"
 
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
+    """Return one application shared by the module's tests."""
     return create_app()
 
 
@@ -79,11 +80,13 @@ def _client(app: Any, subject: str) -> TestClient:
 
 @pytest.fixture
 def alice(app: FastAPI) -> TestClient:
+    """Return a client signed in as Alice."""
     return _client(app, ALICE)
 
 
 @pytest.fixture
 def bob(app: FastAPI) -> TestClient:
+    """Return a client signed in as Bob."""
     return _client(app, BOB)
 
 
@@ -91,24 +94,26 @@ def bob(app: FastAPI) -> TestClient:
 
 
 def test_predictive_metrics_reads_token_user_not_path(alice: TestClient, bob: TestClient) -> None:
+    """Naming Alice in the metrics path shows Bob only his own readings."""
     alice.post(
         "/api/v1/predictive/metrics",
-        json={"user_id": ALICE, "metric_type": "evs", "value": 0.99},
+        json={"user_id": ALICE, "metric_type": "evs_score", "value": 0.99},
     )
 
     alice_view = alice.get(f"/api/v1/predictive/metrics/{ALICE}").json()
-    assert any(m.get("metric_type") == "evs" for m in alice_view.get("metrics", []))
+    assert any(m.get("metric_type") == "evs_score" for m in alice_view.get("metrics", []))
 
     # Bob names Alice in the URL; middleware strips it and the handler
     # reads Bob's identity from the JWT. Alice's metric must not leak.
     bob_view = bob.get(f"/api/v1/predictive/metrics/{ALICE}").json()
     assert not any(
-        m.get("metric_type") == "evs" and m.get("value") == 0.99
+        m.get("metric_type") == "evs_score" and m.get("value") == 0.99
         for m in bob_view.get("metrics", [])
     )
 
 
 def test_predictive_risk_reads_token_user_not_path(alice: TestClient, bob: TestClient) -> None:
+    """Naming Alice in the risk path shows Bob only his own risk record."""
     alice.post("/api/v1/predictive/risk")
     alice_risk = alice.get(f"/api/v1/predictive/risk/{ALICE}").json()
     bob_risk = bob.get(f"/api/v1/predictive/risk/{ALICE}").json()
@@ -128,6 +133,7 @@ def test_predictive_risk_reads_token_user_not_path(alice: TestClient, bob: TestC
 def test_notifications_unread_count_reads_token_user_not_path(
     isolated_notification_app: Any,
 ) -> None:
+    """Each account counts only its own unread notifications whatever the path names."""
     alice = _client(isolated_notification_app, ALICE)
     bob = _client(isolated_notification_app, BOB)
     assert _send_notification(alice, "Alice").status_code == 200
@@ -145,6 +151,7 @@ def test_notifications_unread_count_reads_token_user_not_path(
 def test_notifications_mark_all_read_reads_token_user_not_path(
     isolated_notification_app: Any,
 ) -> None:
+    """Marking all read through another account's path marks only the caller's notifications."""
     alice = _client(isolated_notification_app, ALICE)
     bob = _client(isolated_notification_app, BOB)
     assert _send_notification(alice, "Alice").status_code == 200
@@ -178,6 +185,7 @@ def test_personalization_profile_reads_token_user_not_path(
 ) -> None:
     # Alice names Bob in the URL; the middleware strips the segment and the
     # write lands on ALICE's persisted profile. Bob's profile never sees it.
+    """A profile update through Bob's path lands on Alice's profile."""
     updated = alice.patch(f"/api/v1/personalization/profile/{BOB}", json={"intent": "calm"})
 
     assert updated.status_code == 200
@@ -189,6 +197,7 @@ def test_personalization_profile_reads_token_user_not_path(
 def test_personalization_preferences_reads_token_user_not_path(
     alice: TestClient, bob: TestClient
 ) -> None:
+    """Preferences saved through Bob's path land on Alice's preferences."""
     saved = alice.post(f"/api/v1/personalization/preferences/{BOB}", json={"soundscape": "forest"})
 
     assert saved.status_code == 200
@@ -205,7 +214,7 @@ def test_personalization_preferences_reads_token_user_not_path(
 def test_analytics_insight_dismiss_reads_token_user_not_path(
     alice: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-
+    """Dismissing an insight through Bob's path dismisses it for Alice."""
     seen: list[tuple[str, str]] = []
 
     def fake_dismiss(_self: object, user_id: str, insight_id: str) -> bool:
@@ -220,6 +229,7 @@ def test_analytics_insight_dismiss_reads_token_user_not_path(
 
 
 def test_billing_tier_reads_token_user_not_path(alice: TestClient) -> None:
+    """The tier read through Bob's path answers for the caller."""
     resp = alice.get(f"/api/v1/billing/tier/{BOB}")
     assert resp.status_code == 200
     # The engine tier query mirrors the JWT subject; the path id is
@@ -231,6 +241,7 @@ def test_billing_tier_reads_token_user_not_path(alice: TestClient) -> None:
 
 
 def test_community_profile_patch_reads_token_user_not_path(alice: TestClient) -> None:
+    """A community profile patch through Bob's path updates Alice's profile."""
     alice.post(
         "/api/v1/community/profiles",
         json={"user_id": ALICE, "display_name": "Alice Iso"},
@@ -245,6 +256,7 @@ def test_community_profile_patch_reads_token_user_not_path(alice: TestClient) ->
 
 
 def test_therapy_profile_patch_reads_token_user_not_path(alice: TestClient) -> None:
+    """A therapy profile patch through Bob's path updates Alice's profile."""
     updated = alice.patch(
         f"/api/v1/therapy/profile/{BOB}",
         json={"preferred_framework": "cbt", "goals": ["focus"]},
@@ -259,6 +271,7 @@ def test_therapy_profile_patch_reads_token_user_not_path(alice: TestClient) -> N
 def test_privacy_withdraw_reads_token_user_not_path(
     alice: TestClient,
 ) -> None:
+    """Withdrawing consent through Bob's path withdraws Alice's consent."""
     purpose = "PUR-MAIL-OPTIONAL"
     granted = alice.post(
         "/api/v1/privacy/consent",

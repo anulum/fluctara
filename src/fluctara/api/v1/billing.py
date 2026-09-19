@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.notification_service import BillingNotificationFlow
@@ -23,7 +26,9 @@ from fluctara.billing.polar_webhook import (
     PolarWebhookProcessor,
     verify_polar_event,
 )
+from fluctara.billing.stripe_lifecycle import stripe_id
 from fluctara.billing.subscriptions import BillingProviderError, Subscription, SubscriptionBilling
+from fluctara.config import app_base_url
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
 
@@ -183,11 +188,28 @@ def _queue_invoice_available_notice(data: dict[str, Any]) -> None:
     )
 
 
+def _on_app_origin(url: str) -> bool:
+    """Return whether ``url`` has exactly the app's scheme and host, with no user information."""
+    app = urlsplit(app_base_url())
+    target = urlsplit(url)
+    return (target.scheme, target.netloc) == (app.scheme, app.netloc)
+
+
 class CheckoutRequest(BaseModel):
-    tier: str = Field(..., pattern="^(PREMIUM|PRO|ENTERPRISE)$")
+    """Subscription checkout request; the provider may only send the payer back to the app."""
+
+    tier: str = Field(..., pattern="^(PREMIUM|PRO)$")
     interval: str = Field("monthly", pattern="^(monthly|yearly)$")
-    success_url: str = ""
-    cancel_url: str = ""
+    success_url: str = Field("", max_length=2048)
+    cancel_url: str = Field("", max_length=2048)
+
+    @field_validator("success_url", "cancel_url")
+    @classmethod
+    def _return_to_app(cls, value: str) -> str:
+        """Refuse a return URL off the app origin, so a checkout link cannot redirect elsewhere."""
+        if value and not _on_app_origin(value):
+            raise ValueError("checkout return URLs must be on the app origin")
+        return value
 
 
 # --- Checkout ---
@@ -201,7 +223,8 @@ async def create_checkout(
     """Create a payment checkout session for a subscription tier."""
     engine = _get_engine()
     try:
-        session = engine.create_checkout_session(
+        session = await run_in_threadpool(
+            engine.create_checkout_session,
             user_id=user_id,
             tier=req.tier,
             interval=req.interval,
@@ -233,10 +256,14 @@ async def complete_checkout(
     The completion is bound to the caller: a checkout session belonging to another
     account is indistinguishable from a missing or already-completed one (same 404),
     so a foreign token can neither activate another user's subscription nor read its
-    tier/status back. Provider-verified webhooks complete unscoped via the engine.
+    tier/status back. Customer completion is available only in non-production demo
+    mode. Live payment activation belongs to verified provider webhooks.
     """
     engine = _get_engine()
-    sub = engine.complete_checkout(session_id, owner=user_id)
+    try:
+        sub = engine.complete_checkout(session_id, owner=user_id)
+    except BillingProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if not sub:
         raise HTTPException(status_code=404, detail="Invalid or already-completed checkout session")
     user = get_user_store().get_user(sub.user_id)
@@ -264,7 +291,7 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the caller's current subscription record."""
     engine = _get_engine()
     try:
-        sub = engine.get_subscription(user_id)
+        sub = await run_in_threadpool(engine.get_subscription, user_id)
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if not sub:
@@ -274,30 +301,45 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.post("/subscription/cancel", summary="Cancel the subscription")
 async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Cancel the caller's active subscription."""
+    """Cancel the caller's active subscription.
+
+    Polar revokes the subscription at once, so the notice says paid access has ended and
+    shares its idempotency key with the provider's own cancellation events. A Stripe
+    subscription is scheduled to end at the provider, whose ``customer.subscription.updated``
+    event announces it with the provider's cancellation time, so the route adds no second
+    notice. Demo and legacy rows without a Stripe id keep access until the period end and
+    are announced here.
+    """
     engine = _get_engine()
     try:
-        existing_subscription = engine.get_subscription(user_id)
-        ok = engine.cancel_subscription(user_id)
+        existing_subscription = await run_in_threadpool(engine.get_subscription, user_id)
+        ok = await run_in_threadpool(engine.cancel_subscription, user_id)
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if ok and existing_subscription is not None:
         user = get_user_store().get_user(user_id)
         snapshot = _subscription_snapshot(existing_subscription)
         if user is not None and snapshot is not None:
-            _billing_notification_flow().queue_subscription_cancelled(
-                user=user,
-                subscription=snapshot,
-            )
+            if engine.provider == "polar":
+                _billing_notification_flow().queue_subscription_ended(
+                    user=user, subscription=snapshot, ended_at=datetime.now(UTC).isoformat()
+                )
+            elif engine.provider != "stripe" or not snapshot.stripe_subscription_id:
+                _billing_notification_flow().queue_subscription_cancelled(
+                    user=user,
+                    subscription=snapshot,
+                )
     return {"ok": ok}
 
 
 @router.get("/tier", summary="Get the caller's tier")
-async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Return the caller's current entitlement tier."""
+async def get_user_tier(request: Request, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the same effective tier used for listening admission."""
+    if getattr(request.state, "tier", None) == "enterprise":
+        return {"tier": "ENTERPRISE"}
     engine = _get_engine()
     try:
-        return {"tier": engine.user_tier(user_id)}
+        return {"tier": await run_in_threadpool(engine.user_tier, user_id)}
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -344,11 +386,18 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
     except PolarWebhookError as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
     outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(event)
-    # Record each event under its own audit key. The event's Polar object id is
-    # the bounded payload the webhook-audit key derives from; passing an empty
-    # payload would collapse every event of a type onto one row (all but the
-    # first dropped by INSERT OR IGNORE). No customer PII is persisted here.
-    audit_payload = {"id": outcome.entity_id} if outcome.entity_id else {}
+    # Record each provider event under its own audit key: the Standard Webhooks
+    # message id identifies one event, so a redelivery keeps one row while repeated
+    # updates of the same object each keep theirs. The Polar object id is kept for
+    # tracing. No customer PII is persisted here.
+    audit_payload = {
+        key: value
+        for key, value in (
+            ("id", request.headers.get("webhook-id", "")),
+            ("object_id", outcome.entity_id),
+        )
+        if value
+    }
     engine.record_webhook(
         outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
     )
@@ -370,12 +419,62 @@ def _handle_stripe_webhook(engine: SubscriptionBilling, raw: bytes, request: Req
     event_type = _string_field(body, "type")
     event_data = _mapping_field(body, "data")
     data = _mapping_field(event_data, "object")
-    result = engine.handle_webhook(event_type, data)
+    created = body.get("created")
+    result = engine.handle_webhook(
+        event_type,
+        data,
+        event_id=_string_field(body, "id"),
+        event_created=created if isinstance(created, int) and not isinstance(created, bool) else 0,
+    )
     if event_type == "invoice.payment_failed" and result.get("ok") is True:
         _queue_payment_failed_notice(data)
     if event_type == "invoice.paid" and result.get("ok") is True:
         _queue_invoice_available_notice(data)
+    if event_type == "checkout.session.completed" and result.get("status") in {"active", "ended"}:
+        # A subscription Stripe ended before its checkout completed is announced as ended.
+        subscription_id = stripe_id(data.get("subscription"))
+        _queue_stripe_lifecycle_notice(engine, subscription_id, str(result["status"]), result)
+    transition = result.get("transition")
+    if isinstance(transition, str):
+        _queue_stripe_lifecycle_notice(
+            engine, str(result["stripe_subscription_id"]), transition, result
+        )
     return result
+
+
+def _queue_stripe_lifecycle_notice(
+    engine: SubscriptionBilling,
+    stripe_subscription_id: str,
+    transition: str,
+    result: dict[str, Any],
+) -> None:
+    """Queue the notice for one Stripe subscription transition once its account is known.
+
+    A state that arrives before its checkout completes has no local subscription or
+    account yet and queues nothing; the completion then stores the provider's state and
+    announces it.
+    """
+    subscription = engine.stripe_subscription(stripe_subscription_id)
+    user = None if subscription is None else get_user_store().get_user(subscription.user_id)
+    if subscription is None or user is None:
+        return
+    flow = _billing_notification_flow()
+    if transition == "active":
+        flow.queue_subscription_active(
+            user=user, subscription=subscription, session_id=stripe_subscription_id
+        )
+    elif transition == "ended":
+        flow.queue_subscription_ended(
+            user=user, subscription=subscription, ended_at=str(result["ended_at"])
+        )
+    elif transition == "scheduled":
+        flow.queue_subscription_cancelled(
+            user=user, subscription=subscription, cancellation_id=str(result["canceled_at"])
+        )
+    else:
+        flow.queue_subscription_resumed(
+            user=user, subscription=subscription, resumed_at=str(result["observed_at"])
+        )
 
 
 # --- Mode ---

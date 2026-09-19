@@ -5,13 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
+"""Therapy: scripted sessions, exercises, profiles, mood entries and questionnaire results."""
+
 from __future__ import annotations
 
 from fluctara.therapy.suite import (
     ConversationPhase,
     CrisisLevel,
     EmotionalState,
-    OutcomeMeasure,
     TherapeuticExercise,
     TherapyFramework,
     TherapyMessage,
@@ -26,7 +27,6 @@ __all__ = [
     "EmotionalState",
     "ConversationPhase",
     "CrisisLevel",
-    "OutcomeMeasure",
     "TherapyMessage",
     "TherapySession",
     "UserTherapyProfile",

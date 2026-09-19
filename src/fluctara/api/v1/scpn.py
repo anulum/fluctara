@@ -17,6 +17,7 @@ from typing import Any, TypeGuard
 
 from fastapi import APIRouter, HTTPException
 
+from fluctara.protocols.schumann import SCHUMANN_FUNDAMENTAL_HZ, SCHUMANN_HARMONICS_HZ
 from fluctara.scpn.bridge import (
     _HAS_RUST,
     SCPNBridge,
@@ -43,8 +44,8 @@ _SOLFEGGIO_FREQUENCIES: tuple[float, ...] = (
     963.0,
 )
 
-_SCHUMANN_HARMONICS: tuple[float, ...] = (7.83, 14.3, 20.8, 27.3, 33.8)
-_SCHUMANN_FUNDAMENTAL_HZ = 7.83
+_SCHUMANN_HARMONICS: tuple[float, ...] = SCHUMANN_HARMONICS_HZ
+_SCHUMANN_FUNDAMENTAL_HZ = SCHUMANN_FUNDAMENTAL_HZ
 
 
 def _get_bridge() -> SCPNBridge | StochasticSCPNBridge | SCPNSolverAdapter:

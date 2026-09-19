@@ -165,6 +165,7 @@ class TestGenericHRAdapter:
         assert "hr_rr_ms" in result
 
     def test_on_notification_multiple_rr(self) -> None:
+        """Both intervals in the packet are delivered; HRV is computed from all of them."""
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
@@ -174,10 +175,11 @@ class TestGenericHRAdapter:
         rr2 = int(900 * 1024 / 1000)
         data = bytes([0x10, 70, rr1 & 0xFF, (rr1 >> 8) & 0xFF, rr2 & 0xFF, (rr2 >> 8) & 0xFF])
         a._on_notification(None, data)
-        cb.assert_called_once()
-        result = cb.call_args[0][0]
-        # The last RR interval wins (loop overwrites hr_rr_ms)
-        assert "hr_rr_ms" in result
+        assert cb.call_count == 2
+        delivered = [call[0][0]["hr_rr_ms"] for call in cb.call_args_list]
+        # 1/1024 s resolution, so each value is the packet's raw count converted back.
+        assert delivered == [rr1 * 1000.0 / 1024.0, rr2 * 1000.0 / 1024.0]
+        assert {call[0][0]["hr_bpm"] for call in cb.call_args_list} == {70}
 
 
 # ===================================================================
@@ -348,80 +350,48 @@ class TestTerraClientAsync:
 
 
 class TestGarminClient:
-    @pytest.mark.asyncio
-    async def test_get_stress(self) -> None:
-        from fluctara.devices.wearables.garmin import GarminClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"stress": 42})
-
-        c = GarminClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_stress("2024-01-15")
-        assert result == {"stress": 42}
+    """Garmin's Health API needs partner approval, so every operation refuses."""
 
     @pytest.mark.asyncio
-    async def test_get_body_battery(self) -> None:
+    async def test_every_read_refuses_and_names_the_programme(self) -> None:
+        """Stress, Body Battery, sleep, activity and heart rate all refuse with the reason."""
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.garmin import GarminClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"bb": 85})
-
-        c = GarminClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_body_battery("2024-01-15")
-        assert result == {"bb": 85}
+        client = GarminClient()
+        assert client.is_authenticated is False
+        for call in (
+            client.get_stress("2026-09-16"),
+            client.get_body_battery("2026-09-16"),
+            client.get_sleep("2026-09-16"),
+            client.get_activity("2026-09-16"),
+            client.get_heart_rate("2026-09-16"),
+        ):
+            with pytest.raises(ProviderIntegrationUnavailable) as refusal:
+                await call
+            assert refusal.value.provider == "garmin"
+            assert "Developer Program" in refusal.value.requirement
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self) -> None:
+    async def test_sign_in_refuses_too(self) -> None:
+        """No authorization URL is built and no code is exchanged without the programme."""
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.garmin import GarminClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": "deep"})
+        client = GarminClient()
+        with pytest.raises(ProviderIntegrationUnavailable):
+            client.get_auth_url("https://app.example.test/cb", "sleep")
+        with pytest.raises(ProviderIntegrationUnavailable):
+            await client.exchange_code("code", "https://app.example.test/cb")
 
-        c = GarminClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
+    def test_the_private_web_endpoints_are_gone(self) -> None:
+        """The client holds Garmin's documented base and no address it may call today."""
+        from fluctara.devices.wearables import garmin
 
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep("2024-01-15")
-        assert result == {"sleep": "deep"}
-
-    @pytest.mark.asyncio
-    async def test_get_activity(self) -> None:
-        from fluctara.devices.wearables.garmin import GarminClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"steps": 10000})
-
-        c = GarminClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_activity("2024-01-15")
-        assert result == {"steps": 10000}
-
-    @pytest.mark.asyncio
-    async def test_get_heart_rate(self) -> None:
-        from fluctara.devices.wearables.garmin import GarminClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr": 72})
-
-        c = GarminClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_heart_rate("2024-01-15")
-        assert result == {"hr": 72}
-
-
-# ===================================================================
-# 10. FitbitClient
-# ===================================================================
+        assert garmin.GarminClient.API_BASE == "https://healthapi.garmin.com/wellness-api/rest"
+        assert garmin.ENDPOINTS.authorize_url == ""
+        assert garmin.ENDPOINTS.token_url == ""
+        assert not hasattr(garmin.GarminClient, "TOKEN_URL")
 
 
 class TestFitbitClient:
@@ -546,52 +516,32 @@ class TestWithingsClient:
 
 
 class TestEightSleepClient:
-    @pytest.mark.asyncio
-    async def test_get_user_device(self) -> None:
-        from fluctara.devices.wearables.eightsleep import EightSleepClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"devices": ["pod_pro"]})
-
-        c = EightSleepClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_user_device()
-        assert result == {"devices": ["pod_pro"]}
+    """Eight Sleep publishes no API, so the client holds no address and refuses."""
 
     @pytest.mark.asyncio
-    async def test_get_sleep_fitness(self) -> None:
+    async def test_every_read_refuses_and_names_the_reason(self) -> None:
+        """Listing the Pod and reading sleep fitness or intervals all refuse."""
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"score": 85})
+        client = EightSleepClient()
+        for call in (
+            client.get_user_device(),
+            client.get_sleep_fitness("2026-09-16"),
+            client.get_intervals("2026-09-16"),
+        ):
+            with pytest.raises(ProviderIntegrationUnavailable) as refusal:
+                await call
+            assert refusal.value.provider == "eightsleep"
+            assert "publishes no API" in refusal.value.requirement
 
-        c = EightSleepClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
+    def test_the_private_app_endpoints_are_gone(self) -> None:
+        """The client holds no address at all: Eight Sleep documents none."""
+        from fluctara.devices.wearables import eightsleep
 
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep_fitness("2024-01-15")
-        assert result == {"score": 85}
-
-    @pytest.mark.asyncio
-    async def test_get_intervals(self) -> None:
-        from fluctara.devices.wearables.eightsleep import EightSleepClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"intervals": []})
-
-        c = EightSleepClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_intervals("2024-01-15")
-        assert result == {"intervals": []}
-
-
-# ===================================================================
-# 13. HuaweiHealthClient
-# ===================================================================
+        assert not hasattr(eightsleep.EightSleepClient, "API_BASE")
+        assert not hasattr(eightsleep.EightSleepClient, "TOKEN_URL")
+        assert eightsleep.ENDPOINTS.api_base == ""
 
 
 class TestHuaweiHealthClient:
@@ -644,44 +594,16 @@ class TestHuaweiHealthClient:
 
 
 class TestSamsungHealthClient:
-    @pytest.mark.asyncio
-    async def test_get_steps(self) -> None:
-        from fluctara.devices.wearables.samsung import SamsungHealthClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"steps": 8500})
-
-        c = SamsungHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_steps("2024-01-15")
-        assert result == {"steps": 8500}
+    """Samsung Health data reaches an app through an Android SDK, never through a server."""
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self) -> None:
+    @pytest.mark.parametrize("operation", ["get_steps", "get_sleep", "get_heart_rate"])
+    async def test_every_read_refuses_with_the_real_requirement(self, operation: str) -> None:
+        """Each read raises the provider refusal naming what the catalogue requires."""
+        from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
         from fluctara.devices.wearables.samsung import SamsungHealthClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": "good"})
-
-        c = SamsungHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep("2024-01-15")
-        assert result == {"sleep": "good"}
-
-    @pytest.mark.asyncio
-    async def test_get_heart_rate(self) -> None:
-        from fluctara.devices.wearables.samsung import SamsungHealthClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr_avg": 70})
-
-        c = SamsungHealthClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_heart_rate("2024-01-15")
-        assert result == {"hr_avg": 70}
+        client = SamsungHealthClient()
+        with pytest.raises(ProviderIntegrationUnavailable) as refusal:
+            await getattr(client, operation)("2024-01-15")
+        assert "approved Android app" in str(refusal.value)

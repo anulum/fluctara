@@ -93,6 +93,16 @@ dev = [
     "pyswisseph>=2.10.3",  # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
 docs = [
+    # The manual is MkDocs Material with mkdocstrings in place of Sphinx autodoc;
+    # griffe reads the source statically, so building the manual imports none of
+    # this package's own code.
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.27",
+    "pymdown-extensions>=10",
+    # Sphinx stays only until the owner accepts the converted tree, so that
+    # docs/sphinx/ can still be built and compared against docs/manual/. These
+    # four go with that directory.
     "sphinx>=8.0",
     "sphinx-rtd-theme>=3.0",
     "sphinxcontrib-httpdomain>=1.8",
@@ -130,6 +140,7 @@ packages = ["src/fluctara"]
 [tool.hatch.build.targets.wheel.force-include]
 "privacy/profile_field_taxonomy_v1.json" = "fluctara/profiles/profile_field_taxonomy_v1.json"
 "src/fluctara/personalization/substitution_atlas_v1.json" = "fluctara/personalization/substitution_atlas_v1.json"
+"src/fluctara/biometrics/data/synthetic_observation_v1.edf" = "fluctara/biometrics/data/synthetic_observation_v1.edf"
 
 [tool.ruff]
 target-version = "py311"
@@ -207,6 +218,14 @@ ignore_missing_imports = true
 module = ["brainflow.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# These exact installed dependencies lack typing metadata in the committed CI
+# environment. Existing adapters narrow their results at the application boundary.
+# This replaces the former global CLI exemption; all other missing imports fail.
+# Keep the debt explicit until version-matched upstream stubs are qualified.
+module = ["scipy", "scipy.signal", "scipy.special", "pylsl", "soundfile", "yaml"]
+ignore_missing_imports = true
+
 [tool.coverage.run]
 source = ["src/fluctara"]
 branch = true
@@ -217,3 +236,7 @@ relative_files = true
 
 [tool.coverage.report]
 fail_under = 97.00
+# Compare the total at two decimals, as the combined CI gate does. With the
+# default precision of 0, coverage.py rounds the total before comparing, so
+# 96.97 % rounds to 97 and passes a 97.00 floor locally while CI rejects it.
+precision = 2

@@ -9,9 +9,19 @@
 //! EEG band power extraction, peak frequency detection, artifact rejection.
 //!
 //! Ported from CCW's eeg_integration.py FFTProcessor + BandPower.
+//!
+//! Two band models live here and they answer different questions.
+//! [`BrainwaveBand`] classifies a *target* frequency: 13–15 Hz is SMR and beta
+//! targets start at 15 Hz, as in the entrainment crate. [`BandPower`] *measures*
+//! a spectrum: the five primary bands are contiguous and half-open, as in the
+//! CCW source — delta [0.5, 4), theta [4, 8), alpha [8, 13), beta [13, 30),
+//! gamma [30, 100] — so every bin between 0.5 and 100 Hz is counted exactly
+//! once. SMR, 12–15 Hz, is measured separately because it overlaps alpha and
+//! beta.
 
 use crate::fft::FFTProcessor;
 
+/// Band a target frequency belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BrainwaveBand {
     Delta,
@@ -23,6 +33,10 @@ pub enum BrainwaveBand {
 }
 
 impl BrainwaveBand {
+    /// Frequency range of the band as a target class, in Hz.
+    ///
+    /// Beta starts at 15 Hz here because 13–15 Hz targets classify as SMR; the
+    /// beta *power* in [`BandPower`] still covers 13–30 Hz.
     pub fn freq_range(self) -> (f64, f64) {
         match self {
             Self::Delta => (0.5, 4.0),
@@ -34,6 +48,7 @@ impl BrainwaveBand {
         }
     }
 
+    /// Classify a target frequency.
     pub fn from_frequency(hz: f64) -> Self {
         if hz < 4.0 {
             Self::Delta
@@ -62,20 +77,32 @@ impl BrainwaveBand {
     }
 }
 
+/// Power of one spectrum in the five primary bands and the SMR sub-band.
 #[derive(Debug, Clone)]
 pub struct BandPower {
+    /// Delta, [0.5, 4) Hz.
     pub delta: f64,
+    /// Theta, [4, 8) Hz.
     pub theta: f64,
+    /// Alpha, [8, 13) Hz.
     pub alpha: f64,
+    /// Beta, [13, 30) Hz.
     pub beta: f64,
+    /// Gamma, [30, 100] Hz.
     pub gamma: f64,
+    /// Sensorimotor rhythm, [12, 15] Hz. It overlaps alpha and beta, so it is
+    /// not part of [`Self::total`] or [`Self::dominant_band`].
+    pub smr: f64,
 }
 
 impl BandPower {
+    /// Sum of the five primary bands: the spectrum's power from 0.5 to 100 Hz.
     pub fn total(&self) -> f64 {
         self.delta + self.theta + self.alpha + self.beta + self.gamma
     }
 
+    /// Every band as a fraction of [`Self::total`]; the five primary fractions
+    /// sum to one and SMR is the share of the same total that lies in 12–15 Hz.
     pub fn relative(&self) -> BandPower {
         let total = self.total();
         if total < 1e-15 {
@@ -87,9 +114,11 @@ impl BandPower {
             alpha: self.alpha / total,
             beta: self.beta / total,
             gamma: self.gamma / total,
+            smr: self.smr / total,
         }
     }
 
+    /// The primary band with the most power.
     pub fn dominant_band(&self) -> BrainwaveBand {
         let powers = [
             (self.delta, BrainwaveBand::Delta),
@@ -105,19 +134,31 @@ impl BandPower {
             .1
     }
 
+    /// Measured power for a target band; SMR reads the 12–15 Hz sub-band.
     pub fn power_for_band(&self, band: BrainwaveBand) -> f64 {
         match band {
             BrainwaveBand::Delta => self.delta,
             BrainwaveBand::Theta => self.theta,
             BrainwaveBand::Alpha => self.alpha,
-            BrainwaveBand::Smr => 0.0,
+            BrainwaveBand::Smr => self.smr,
             BrainwaveBand::Beta => self.beta,
             BrainwaveBand::Gamma => self.gamma,
         }
     }
 }
 
-/// Artifact threshold: peak-to-peak > 150 µV (Welch 1967).
+/// Sum the power of bins with `lo <= f < hi`.
+fn half_open_power(freqs: &[f64], power: &[f64], lo: f64, hi: f64) -> f64 {
+    freqs
+        .iter()
+        .zip(power.iter())
+        .filter(|(f, _)| **f >= lo && **f < hi)
+        .map(|(_, p)| *p)
+        .sum()
+}
+
+/// Default artifact threshold: a window whose peak-to-peak amplitude exceeds
+/// 150 µV is rejected. A fixed heuristic; no source for the value is recorded.
 const ARTIFACT_THRESHOLD_UV: f64 = 150.0;
 
 pub struct EEGProcessor {
@@ -144,25 +185,40 @@ impl EEGProcessor {
         self.fft.power_spectrum(signal)
     }
 
-    /// Check for artifact contamination.
+    /// Check for artifact contamination at the default 150 µV peak-to-peak.
     pub fn has_artifact(&self, signal: &[f64]) -> bool {
+        self.has_artifact_above(signal, ARTIFACT_THRESHOLD_UV)
+    }
+
+    /// Check whether the peak-to-peak amplitude exceeds `threshold_uv`.
+    pub fn has_artifact_above(&self, signal: &[f64], threshold_uv: f64) -> bool {
         if signal.is_empty() {
             return false;
         }
         let min = signal.iter().cloned().reduce(f64::min).unwrap();
         let max = signal.iter().cloned().reduce(f64::max).unwrap();
-        (max - min) > ARTIFACT_THRESHOLD_UV
+        (max - min) > threshold_uv
     }
 
     /// Extract band powers from a single-channel EEG segment.
     pub fn band_powers(&self, signal: &[f64]) -> BandPower {
         let (freqs, power) = self.fft.power_spectrum(signal);
+        self.band_powers_from_spectrum(&freqs, &power)
+    }
+
+    /// Band powers of an already computed spectrum.
+    ///
+    /// The primary bands are half-open so a bin on a shared edge (4, 8, 13 or
+    /// 30 Hz) belongs to the upper band only; gamma includes 100 Hz and SMR both
+    /// of its edges.
+    pub fn band_powers_from_spectrum(&self, freqs: &[f64], power: &[f64]) -> BandPower {
         BandPower {
-            delta: self.fft.band_power(&freqs, &power, 0.5, 4.0),
-            theta: self.fft.band_power(&freqs, &power, 4.0, 8.0),
-            alpha: self.fft.band_power(&freqs, &power, 8.0, 13.0),
-            beta: self.fft.band_power(&freqs, &power, 15.0, 30.0),
-            gamma: self.fft.band_power(&freqs, &power, 30.0, 100.0),
+            delta: half_open_power(freqs, power, 0.5, 4.0),
+            theta: half_open_power(freqs, power, 4.0, 8.0),
+            alpha: half_open_power(freqs, power, 8.0, 13.0),
+            beta: half_open_power(freqs, power, 13.0, 30.0),
+            gamma: self.fft.band_power(freqs, power, 30.0, 100.0),
+            smr: self.fft.band_power(freqs, power, 12.0, 15.0),
         }
     }
 
@@ -409,6 +465,7 @@ mod tests {
             alpha: 0.5,
             beta: 0.15,
             gamma: 0.05,
+            smr: 0.9,
         };
         assert_eq!(bp.dominant_band(), BrainwaveBand::Alpha);
     }
@@ -421,9 +478,39 @@ mod tests {
             alpha: 3.0,
             beta: 2.0,
             gamma: 1.0,
+            smr: 1.5,
         };
         let rel = bp.relative();
         assert!((rel.total() - 1.0).abs() < 1e-10);
+        assert!((rel.smr - 1.5 / 9.0).abs() < 1e-12);
+        assert_eq!(bp.power_for_band(BrainwaveBand::Smr), 1.5);
+    }
+
+    #[test]
+    fn test_primary_bands_count_every_bin_once() {
+        // 256 Hz with 2048 samples puts bins on 4, 8, 13 and 30 Hz exactly.
+        let proc = EEGProcessor::new(256.0, 2048);
+        let freqs: Vec<f64> = (0..=1024).map(|i| i as f64 * 0.125).collect();
+        let power = vec![1.0; freqs.len()];
+        let bp = proc.band_powers_from_spectrum(&freqs, &power);
+        let in_range = freqs.iter().filter(|f| **f >= 0.5 && **f <= 100.0).count();
+        assert_eq!(bp.total(), in_range as f64);
+        assert_eq!(bp.alpha, 40.0, "8.0 up to 12.875 Hz");
+        assert_eq!(bp.beta, 136.0, "13.0 up to 29.875 Hz");
+        assert_eq!(bp.gamma, 561.0, "30.0 through 100.0 Hz");
+        assert_eq!(bp.smr, 25.0, "12.0 through 15.0 Hz");
+    }
+
+    #[test]
+    fn test_smr_tone_is_beta_power_and_smr_power() {
+        let signal: Vec<f64> = (0..2048)
+            .map(|i| (2.0 * PI * 14.0 * i as f64 / 256.0).sin())
+            .collect();
+        let proc = EEGProcessor::new(256.0, 2048);
+        let bp = proc.band_powers(&signal);
+        assert_eq!(bp.dominant_band(), BrainwaveBand::Beta);
+        assert!(bp.smr > 0.99 * bp.beta, "smr {} beta {}", bp.smr, bp.beta);
+        assert!(bp.smr / bp.total() > 0.9);
     }
 
     #[test]
@@ -451,6 +538,9 @@ mod tests {
         artifact[0] = -100.0;
         artifact[1] = 100.0;
         assert!(proc.has_artifact(&artifact));
+        assert!(!proc.has_artifact_above(&artifact, 250.0));
+        assert!(proc.has_artifact_above(&artifact, 199.0));
+        assert!(!proc.has_artifact_above(&[], 0.0));
     }
 
     #[test]

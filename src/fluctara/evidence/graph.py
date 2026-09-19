@@ -430,6 +430,46 @@ class EvidenceGraphStore:
             ).fetchall()
             return [self._revision_payload(row) for row in rows]
 
+    def comparison_sources(
+        self,
+        owner_id: str,
+        graph_id: str,
+        base_revision: int,
+        target_revision: int,
+        expected_current_revision: int,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]] | None:
+        """Read three revisions in one owner-scoped integrity-checked snapshot.
+
+        A stale expected head is a conflict, not a request to compare whatever
+        happens to be current. Historical revisions remain immutable.
+        """
+        with self._lock, self._connection() as conn:
+            conn.execute("BEGIN")
+            try:
+                head = conn.execute(
+                    "SELECT * FROM evidence_graph_heads WHERE graph_id=? AND owner_id=?",
+                    (graph_id, owner_id),
+                ).fetchone()
+                if head is None:
+                    return None
+                self._require_integrity(conn, head)
+                current_revision = int(head["latest_revision"])
+                if current_revision != expected_current_revision:
+                    raise EvidenceRevisionConflict(
+                        "Evidence graph revision changed; reload comparison"
+                    )
+                if not 1 <= base_revision < target_revision <= current_revision:
+                    raise ValueError(
+                        "comparison revisions must be ascending and at or below current"
+                    )
+                return (
+                    self._revision_payload(self._revision_row(conn, graph_id, base_revision)),
+                    self._revision_payload(self._revision_row(conn, graph_id, target_revision)),
+                    self._revision_payload(self._revision_row(conn, graph_id, current_revision)),
+                )
+            finally:
+                conn.rollback()
+
     def query_graphs(
         self,
         owner_id: str,

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
-from fluctara.closedloop.provider import set_coordinator
+from fluctara.closedloop.provider import reset_coordinators, set_coordinator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -33,7 +33,8 @@ def _ws_url(path: str) -> str:
 
 def _fresh_client() -> TestClient:
     global _token
-    set_coordinator(ClosedLoopCoordinator())
+    reset_coordinators()
+    set_coordinator("test", ClosedLoopCoordinator())
     c = TestClient(create_app())
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)

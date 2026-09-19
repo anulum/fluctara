@@ -5,20 +5,28 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical Protocols Compatibility
-"""Standalone-compatible Phase 36 clinical protocols service."""
+"""Standalone-compatible Phase 36 clinical protocols service.
+
+Audio renders are delegated to :mod:`fluctara.protocols.clinical_protocol_audio`, which
+returns bounded-memory WAV streams. GENUS consistency tracking is held in process memory
+per account and evaluated against the service clock.
+"""
 
 from __future__ import annotations
 
-import hashlib
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from threading import RLock
 from typing import Any
 
-import numpy as np
-import numpy.typing as npt
-
-from fluctara.audio.synthesizer import mono_to_wav_bytes, stereo_to_wav_bytes
+from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.protocols.clinical_protocol_audio import (
+    render_gamma,
+    render_hrv,
+    render_tinnitus,
+    render_vagus,
+)
 
 _SAMPLE_RATE = 44_100
 _GENUS_TARGET_AGE = 55
@@ -92,40 +100,13 @@ _GENUS_PREVENTION_CONFIG: dict[str, Any] = {
 }
 
 
-def _now() -> datetime:
+def _utc_now() -> datetime:
+    """Return the current wall-clock time in UTC; the service's default clock."""
     return datetime.now(UTC)
 
 
-def _seed(*parts: object) -> int:
-    digest = hashlib.sha256("::".join(str(part) for part in parts).encode("utf-8")).digest()
-    return int.from_bytes(digest[:8], "big")
-
-
-def _fade(n_samples: int, sample_rate: int, ramp_seconds: float = 0.5) -> npt.NDArray[np.float32]:
-    envelope = np.ones(n_samples, dtype=np.float32)
-    ramp = min(n_samples // 2, int(sample_rate * ramp_seconds))
-    if ramp <= 0:
-        return envelope
-    curve = np.linspace(0.0, 1.0, ramp, dtype=np.float32)
-    envelope[:ramp] = curve
-    envelope[-ramp:] = curve[::-1]
-    return envelope
-
-
-def _normalise(
-    signal: npt.NDArray[np.floating[Any]], peak: float = 0.85
-) -> npt.NDArray[np.float32]:
-    max_abs = float(np.max(np.abs(signal))) if signal.size else 0.0
-    if max_abs <= 0.0:
-        return signal.astype(np.float32)
-    return (signal / max_abs * peak).astype(np.float32)
-
-
-def _today_str() -> str:
-    return _now().date().isoformat()
-
-
 def _prevention_duration_minutes() -> float:
+    """Return the full GENUS prevention session length in minutes."""
     return (
         float(_GENUS_PREVENTION_CONFIG["preparation_duration"])
         + float(_GENUS_PREVENTION_CONFIG["ramp_up_duration"])
@@ -136,6 +117,7 @@ def _prevention_duration_minutes() -> float:
 
 
 def _contraindications_payload() -> dict[str, list[dict[str, str]]]:
+    """Return fresh copies of the absolute and relative contraindication lists."""
     return {
         "absolute": [dict(item) for item in _ABSOLUTE_CONTRAINDICATIONS],
         "relative": [dict(item) for item in _RELATIVE_CONTRAINDICATIONS],
@@ -144,6 +126,8 @@ def _contraindications_payload() -> dict[str, list[dict[str, str]]]:
 
 @dataclass
 class GenusSessionRecord:
+    """One recorded GENUS session of one account."""
+
     session_id: str
     user_id: str
     date: str
@@ -157,8 +141,12 @@ class GenusSessionRecord:
 
 
 class GenusConsistencyTracker:
-    def __init__(self, user_id: str) -> None:
+    """In-memory GENUS session history, streaks and efficacy metrics for one account."""
+
+    def __init__(self, user_id: str, clock: Callable[[], datetime] = _utc_now) -> None:
+        """Track ``user_id``'s sessions, judging "today" by ``clock``."""
         self.user_id = user_id
+        self._clock = clock
         self._sessions: list[GenusSessionRecord] = []
 
     def record_session(
@@ -169,6 +157,7 @@ class GenusConsistencyTracker:
         modality: str = "audiovisual",
         date_value: str | None = None,
     ) -> GenusSessionRecord:
+        """Record one session, dated ``date_value`` (ISO date) or today."""
         if date_value is not None:
             # Validate the ISO date BEFORE the record is stored: an unvalidated
             # bad date would be persisted and then poison every later read that
@@ -180,8 +169,9 @@ class GenusConsistencyTracker:
                 raise ValueError(
                     f"Invalid session date '{date_value}': expected ISO format YYYY-MM-DD"
                 ) from exc
-        session_date = date_value or _today_str()
-        timestamp = _now().isoformat()
+        now = self._clock()
+        session_date = date_value or now.date().isoformat()
+        timestamp = now.isoformat()
         record = GenusSessionRecord(
             session_id=session_id,
             user_id=self.user_id,
@@ -196,6 +186,11 @@ class GenusConsistencyTracker:
         return record
 
     def get_streak(self) -> dict[str, Any]:
+        """Return current and longest runs of consecutive days with a qualifying session.
+
+        A day qualifies when it holds a completed session of at least 30 minutes. The
+        current streak counts only if its latest day is today or yesterday.
+        """
         if not self._sessions:
             return {
                 "current_streak": 0,
@@ -220,7 +215,7 @@ class GenusConsistencyTracker:
                 "last_session_date": None,
             }
 
-        today = _now().date()
+        today = self._clock().date()
         yesterday = today - timedelta(days=1)
         parsed = [date.fromisoformat(item) for item in valid_dates]
 
@@ -254,6 +249,7 @@ class GenusConsistencyTracker:
         }
 
     def get_efficacy_metrics(self) -> dict[str, Any]:
+        """Return completion, duration, recency and modality metrics with the streak."""
         if not self._sessions:
             return {
                 "total_sessions": 0,
@@ -271,7 +267,7 @@ class GenusConsistencyTracker:
         completed = [session for session in self._sessions if session.completed]
         total_minutes = sum(session.duration_minutes for session in completed)
         optimal = [session for session in completed if session.duration_minutes >= 60]
-        today = _now().date()
+        today = self._clock().date()
         week_cutoff = today - timedelta(days=7)
         month_cutoff = today - timedelta(days=30)
 
@@ -305,6 +301,7 @@ class GenusConsistencyTracker:
         }
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the account, its sessions and their metrics."""
         return {
             "user_id": self.user_id,
             "sessions": [asdict(session) for session in self._sessions],
@@ -313,12 +310,26 @@ class GenusConsistencyTracker:
 
 
 class ClinicalProtocolsCompatService:
-    def __init__(self, sample_rate: int = _SAMPLE_RATE) -> None:
+    """Clinical-protocol catalogue, audio renders and GENUS prevention tracking."""
+
+    def __init__(
+        self, sample_rate: int = _SAMPLE_RATE, clock: Callable[[], datetime] = _utc_now
+    ) -> None:
+        """Render audio at ``sample_rate`` and date sessions by ``clock``."""
+        if sample_rate <= 0:
+            raise ValueError("sample_rate must be positive")
         self._sample_rate = sample_rate
+        self._clock = clock
         self._lock = RLock()
         self._trackers: dict[str, GenusConsistencyTracker] = {}
 
+    @property
+    def sample_rate(self) -> int:
+        """Return the sample rate every audio render of this service uses."""
+        return self._sample_rate
+
     def get_status(self) -> dict[str, Any]:
+        """Return the service identity, its components and protocol identifiers."""
         return {
             "phase": 36,
             "name": "Clinical Protocols",
@@ -333,6 +344,7 @@ class ClinicalProtocolsCompatService:
         }
 
     def get_available_protocols(self) -> dict[str, Any]:
+        """Return the catalogue entry of every available protocol."""
         return {
             "gamma_40hz": {
                 "name": "40Hz Gamma Stimulation",
@@ -365,134 +377,68 @@ class ClinicalProtocolsCompatService:
         duration_minutes: float,
         frequency: float,
         modulation_type: str,
-    ) -> bytes:
-        duration_seconds = duration_minutes * 60.0
-        n_samples = max(1, int(self._sample_rate * duration_seconds))
-        t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        carrier_hz = 250.0
-        carrier = np.sin(2 * np.pi * carrier_hz * t)
-        beat = np.sin(2 * np.pi * (carrier_hz + frequency) * t)
-        gamma = np.sin(2 * np.pi * frequency * t)
-
-        envelope: npt.NDArray[np.float32]
-        left: npt.NDArray[np.float32]
-        right: npt.NDArray[np.float32]
-        if modulation_type == "continuous":
-            envelope = (0.5 * (1.0 + 0.8 * gamma)).astype(np.float32)
-            left = (0.55 * carrier * envelope + 0.25 * np.sin(2 * np.pi * carrier_hz * t)).astype(
-                np.float32
-            )
-            right = (0.55 * carrier * envelope + 0.25 * beat).astype(np.float32)
-        elif modulation_type == "pulsed":
-            gate = (gamma >= 0).astype(np.float32)
-            envelope = (0.15 + 0.85 * gate).astype(np.float32)
-            left = (envelope * carrier).astype(np.float32)
-            right = (envelope * beat).astype(np.float32)
-        else:
-            half_cycles = (np.floor(t * frequency) % 2).astype(np.float32)
-            left = ((0.2 + 0.8 * (1.0 - half_cycles)) * carrier).astype(np.float32)
-            right = ((0.2 + 0.8 * half_cycles) * beat).astype(np.float32)
-
-        fade = _fade(n_samples, self._sample_rate)
-        left = _normalise(left * fade)
-        right = _normalise(right * fade)
-        return stereo_to_wav_bytes(left, right, self._sample_rate, 16)
+    ) -> PcmWavStream:
+        """Return a measured stereo gamma-stimulation WAV stream."""
+        return render_gamma(
+            duration_minutes=duration_minutes,
+            frequency=frequency,
+            modulation_type=modulation_type,
+            sample_rate=self._sample_rate,
+        )
 
     def generate_vagus_wav(
         self,
         duration_minutes: float,
         protocol: str,
         intensity: str,
-    ) -> bytes:
-        duration_seconds = duration_minutes * 60.0
-        n_samples = max(1, int(self._sample_rate * duration_seconds))
-        t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        amp = {"gentle": 0.35, "moderate": 0.55, "strong": 0.75}[intensity]
+        carrier_hz: float | None = None,
+        delivery: str = "amplitude_modulation",
+    ) -> PcmWavStream:
+        """Return a measured vagal-stimulation WAV stream.
 
-        signal: npt.NDArray[np.floating[Any]]
-        if protocol == "anti_stress":
-            carrier = np.sin(2 * np.pi * 500.0 * t)
-            mod = 0.5 + 0.5 * np.sin(2 * np.pi * 0.1 * t)
-            signal = amp * carrier * mod
-        elif protocol == "anti_inflammatory":
-            pulse = (np.sin(2 * np.pi * 0.5 * t) >= 0).astype(np.float32)
-            signal = amp * np.sin(2 * np.pi * 10.0 * t) * pulse
-        elif protocol == "digestive":
-            carrier = np.sin(2 * np.pi * 240.0 * t)
-            tremor = np.sin(2 * np.pi * 30.0 * t)
-            signal = amp * carrier * (0.5 + 0.5 * tremor)
-        else:
-            carrier = np.sin(2 * np.pi * 180.0 * t)
-            breath = 0.5 + 0.5 * np.sin(2 * np.pi * 0.08 * t - np.pi / 2)
-            signal = amp * carrier * breath
-
-        signal = _normalise(signal * _fade(n_samples, self._sample_rate))
-        return mono_to_wav_bytes(signal, self._sample_rate, 16)
+        ``carrier_hz`` replaces the protocol's own carrier when given; ``delivery`` is
+        ``amplitude_modulation`` or ``binaural``.
+        """
+        return render_vagus(
+            duration_minutes=duration_minutes,
+            protocol=protocol,
+            intensity=intensity,
+            sample_rate=self._sample_rate,
+            carrier_hz=carrier_hz,
+            delivery=delivery,
+        )
 
     def generate_hrv_wav(
         self,
         duration_minutes: float,
         breathing_rate: float,
         target_coherence: float,
-    ) -> bytes:
-        duration_seconds = duration_minutes * 60.0
-        n_samples = max(1, int(self._sample_rate * duration_seconds))
-        t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        breath_hz = breathing_rate / 60.0
-        breath_wave = 0.5 * (1.0 + np.cos(2 * np.pi * breath_hz * t + np.pi))
-        base_freq = 280.0 + 160.0 * float(np.clip(target_coherence, 0.5, 1.0) - 0.5)
-        inst_freq = base_freq + 90.0 * breath_wave
-        phase = 2 * np.pi * np.cumsum(inst_freq, dtype=np.float64) / self._sample_rate
-        tone = 0.32 * np.sin(phase)
-        drone = 0.08 * np.sin(2 * np.pi * (base_freq / 2.0) * t)
-        signal = _normalise((tone + drone) * _fade(n_samples, self._sample_rate))
-        return mono_to_wav_bytes(signal, self._sample_rate, 16)
+    ) -> PcmWavStream:
+        """Return a measured HRV-coherence breathing-guide WAV stream."""
+        return render_hrv(
+            duration_minutes=duration_minutes,
+            breathing_rate=breathing_rate,
+            target_coherence=target_coherence,
+            sample_rate=self._sample_rate,
+        )
 
     def generate_tinnitus_wav(
         self,
         duration_minutes: float,
         tinnitus_frequency: float,
         protocol_type: str,
-    ) -> bytes:
-        duration_seconds = duration_minutes * 60.0
-        n_samples = max(1, int(self._sample_rate * duration_seconds))
-        t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        rng = np.random.default_rng(
-            _seed(duration_minutes, tinnitus_frequency, protocol_type, self._sample_rate)
+    ) -> PcmWavStream:
+        """Return a measured tinnitus-management WAV stream."""
+        return render_tinnitus(
+            duration_minutes=duration_minutes,
+            tinnitus_frequency=tinnitus_frequency,
+            protocol_type=protocol_type,
+            sample_rate=self._sample_rate,
         )
-
-        if protocol_type == "masking":
-            signal = rng.normal(0.0, 1.0, n_samples).astype(np.float32)
-        elif protocol_type == "residual_inhibition":
-            signal = np.zeros(n_samples, dtype=np.float32)
-            burst_len = int(10 * self._sample_rate)
-            cycle_len = int(30 * self._sample_rate)
-            mask_signal = rng.normal(0.0, 1.0, burst_len).astype(np.float32)
-            for start in range(0, n_samples, cycle_len):
-                stop = min(start + burst_len, n_samples)
-                signal[start:stop] = mask_signal[: stop - start]
-        elif protocol_type == "neuromodulation":
-            signal = (
-                0.45 * np.sin(2 * np.pi * tinnitus_frequency * t)
-                + 0.2 * np.sin(2 * np.pi * (tinnitus_frequency / 2.0) * t)
-            ).astype(np.float32)
-            signal = (signal * (0.5 + 0.5 * np.sin(2 * np.pi * 8.0 * t))).astype(np.float32)
-        else:
-            noise = rng.normal(0.0, 1.0, n_samples).astype(np.float32)
-            spectrum = np.fft.rfft(noise)
-            freqs = np.fft.rfftfreq(n_samples, d=1.0 / self._sample_rate)
-            notch_half_width = 250.0
-            mask = (freqs < tinnitus_frequency - notch_half_width) | (
-                freqs > tinnitus_frequency + notch_half_width
-            )
-            spectrum *= mask
-            signal = np.fft.irfft(spectrum, n_samples).astype(np.float32)
-
-        signal = _normalise(signal * _fade(n_samples, self._sample_rate), peak=0.6)
-        return mono_to_wav_bytes(signal, self._sample_rate, 16)
 
     @staticmethod
     def get_prevention_info() -> dict[str, Any]:
+        """Return the GENUS prevention protocol description and contraindications."""
         return {
             "name": "GENUS Prevention Protocol",
             "description": "Brain Health Maintenance for Adults 55+",
@@ -523,6 +469,7 @@ class ClinicalProtocolsCompatService:
     def assess_prevention_eligibility(
         self, age: int, conditions: list[str] | None = None
     ) -> dict[str, Any]:
+        """Return whether ``age`` and ``conditions`` allow the prevention protocol."""
         safety = self._check_prevention_safety(conditions or [])
         age_eligible = age >= _GENUS_TARGET_AGE
         return {
@@ -546,8 +493,9 @@ class ClinicalProtocolsCompatService:
     def start_prevention_session(
         self, age: int, conditions: list[str] | None = None
     ) -> dict[str, Any]:
+        """Return the initial state of a prevention session with its safety check."""
         eligibility = self.assess_prevention_eligibility(age, conditions)
-        session_id = f"gamma_{_now().strftime('%Y%m%d_%H%M%S')}"
+        session_id = f"gamma_{self._clock().strftime('%Y%m%d_%H%M%S')}"
         total_duration_minutes = _prevention_duration_minutes()
         total_duration_seconds = int(total_duration_minutes * 60)
         return {
@@ -578,9 +526,11 @@ class ClinicalProtocolsCompatService:
         }
 
     def get_consistency(self, user_id: str) -> dict[str, Any]:
+        """Return ``user_id``'s GENUS sessions and metrics."""
         return self._tracker(user_id).to_dict()
 
     def get_streak(self, user_id: str) -> dict[str, Any]:
+        """Return ``user_id``'s GENUS streak."""
         return self._tracker(user_id).get_streak()
 
     def record_genus_session(
@@ -592,6 +542,7 @@ class ClinicalProtocolsCompatService:
         modality: str,
         date_value: str | None,
     ) -> dict[str, Any]:
+        """Record one GENUS session for ``user_id`` and return the updated metrics."""
         tracker = self._tracker(user_id)
         record = tracker.record_session(
             session_id=session_id,
@@ -612,6 +563,7 @@ class ClinicalProtocolsCompatService:
         }
 
     def get_genus_recommendations(self, user_id: str) -> dict[str, Any]:
+        """Return prioritised practice recommendations from ``user_id``'s metrics."""
         tracker = self._tracker(user_id)
         metrics = tracker.get_efficacy_metrics()
         streak = metrics.get("streak", {})
@@ -699,14 +651,16 @@ class ClinicalProtocolsCompatService:
         }
 
     def _tracker(self, user_id: str) -> GenusConsistencyTracker:
+        """Return ``user_id``'s tracker, creating it on first use."""
         with self._lock:
             tracker = self._trackers.get(user_id)
             if tracker is None:
-                tracker = GenusConsistencyTracker(user_id)
+                tracker = GenusConsistencyTracker(user_id, self._clock)
                 self._trackers[user_id] = tracker
             return tracker
 
     def _check_prevention_safety(self, conditions: list[str]) -> dict[str, Any]:
+        """Classify ``conditions`` against the absolute and relative contraindications."""
         normalized = {condition.strip().lower() for condition in conditions}
         blockers = [
             {
@@ -750,6 +704,7 @@ _service: ClinicalProtocolsCompatService | None = None
 
 
 def get_clinical_protocols_compat_service() -> ClinicalProtocolsCompatService:
+    """Return the process-wide clinical protocols service."""
     global _service
     if _service is None:
         _service = ClinicalProtocolsCompatService()

@@ -145,7 +145,9 @@ def test_the_seller_and_the_seller_of_record_are_distinguished() -> None:
     """Polar answers for the money, we answer for the files. Both are named."""
 
     terms = text_of(TERMS)
-    assert "Einzelunternehmen" in terms
+    assert "Miroslav Šotek, trading as Sotek Schafft" in terms
+    assert "Swiss sole proprietor (Einzelunternehmer)" in terms
+    assert "Obergasse 8" in terms
     assert "CH-9437 Marbach SG" in terms
     assert "Seller of record" in terms
     assert "not registered for value-added tax" in terms

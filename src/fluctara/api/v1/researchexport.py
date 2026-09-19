@@ -27,6 +27,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.export_accounting import charges_export_unit
 from fluctara.clinicalvalidation.research_export_compat import (
     DataType,
     DeidentificationLevel,
@@ -93,10 +94,15 @@ def list_deidentification_levels() -> dict[str, Any]:
 
 
 @router.post("/export")
+@charges_export_unit("/api/v2/research-export/export")
 def export_data(
     payload: dict[str, Any] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Produce a de-identified research export from the supplied data.
+
+    Charges one export unit when the export is produced.
+    """
     service = get_research_export_compat_service(user_id)
     try:
         request = _parse_export_payload(payload)

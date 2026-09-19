@@ -66,6 +66,8 @@ impl BinauralGenerator {
         }
     }
 
+    /// A binaural beat of `num_samples` samples whose level follows `chaos_engine` by
+    /// `chaos_intensity`, starting at sample zero.
     #[allow(clippy::too_many_arguments)]
     pub fn generate_chaos_modulated(
         &self,
@@ -77,6 +79,38 @@ impl BinauralGenerator {
         chaos_intensity: f32,
         num_samples: usize,
     ) -> (Vec<f32>, Vec<f32>) {
+        self.generate_chaos_modulated_from(
+            carrier_hz,
+            beat_hz,
+            amplitude,
+            phase_offset,
+            chaos_engine,
+            chaos_intensity,
+            0,
+            num_samples,
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the block form takes the whole-render arguments plus the start sample and length"
+    )]
+    /// Samples `start..start + num_samples` of a chaos-modulated binaural beat.
+    ///
+    /// The oscillator phases are those the beat has reached at sample `start`, and the chaos
+    /// engine continues from its current state, so consecutive blocks with the same engine
+    /// equal one long render.
+    pub fn generate_chaos_modulated_from(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_offset: f64,
+        chaos_engine: &mut crate::chaos::ChaosEngine,
+        chaos_intensity: f32,
+        start: usize,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
         let sr = self.sample_rate as f64;
@@ -85,10 +119,13 @@ impl BinauralGenerator {
         let d_phase_l = (carrier_hz / sr * scale) as u32;
         let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
 
-        let mut phase_l =
+        let phase_0 =
             (phase_offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * scale) as u32;
-        let mut phase_r = phase_l;
-
+        // Accumulating `start` wrapping additions of an increment is `start × increment` mod 2^32.
+        let mut phase_l =
+            phase_0.wrapping_add((start as u64).wrapping_mul(d_phase_l as u64) as u32);
+        let mut phase_r =
+            phase_0.wrapping_add((start as u64).wrapping_mul(d_phase_r as u64) as u32);
         let amp = amplitude as f64;
         let intensity = chaos_intensity as f64;
 
@@ -194,6 +231,34 @@ impl Default for BinauralGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chaos::{AttractorType, ChaosEngine};
+
+    #[test]
+    fn chaos_modulated_blocks_equal_one_render() {
+        let bg = BinauralGenerator::new(48_000);
+        let mut whole_engine = ChaosEngine::new(AttractorType::Lorenz, 0.01);
+        let (left, right) =
+            bg.generate_chaos_modulated(432.0, 6.5, 0.8, 1.3, &mut whole_engine, 0.7, 10_007);
+        let mut block_engine = ChaosEngine::new(AttractorType::Lorenz, 0.01);
+        let mut block_left = Vec::new();
+        let mut block_right = Vec::new();
+        for (start, stop) in [(0usize, 4_096usize), (4_096, 8_192), (8_192, 10_007)] {
+            let (l, r) = bg.generate_chaos_modulated_from(
+                432.0,
+                6.5,
+                0.8,
+                1.3,
+                &mut block_engine,
+                0.7,
+                start,
+                stop - start,
+            );
+            block_left.extend(l);
+            block_right.extend(r);
+        }
+        assert_eq!(left, block_left);
+        assert_eq!(right, block_right);
+    }
 
     #[test]
     fn stereo_output_length() {

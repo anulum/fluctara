@@ -5,11 +5,17 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Hrv Correlation
-"""Space weather ↔ HRV correlation analysis.
+"""Correlation of caller-supplied HRV metrics with the geomagnetic Kp index.
 
-DISCLAIMER: The hypothesis that geomagnetic activity correlates with human HRV
-is based on early-stage research (McCraty et al. 2017, Gmitrov & Ohkubo 2002).
-Correlations computed here are exploratory — not clinical evidence.
+Associations between geomagnetic activity and heart-rate variability have been reported
+(for example McCraty et al. 2017) but are not established, and a correlation in a handful
+of a person's own readings is not evidence of any effect. This module computes Pearson's
+r with its two-sided p-value for each HRV metric against Kp and draws no conclusion or
+recommendation from them.
+
+Earlier versions also correlated HRV with a Schumann frequency fixed at 7.83 Hz and a
+"cosmic-ray flux" computed from Kp, reported strength labels without significance, and
+turned the numbers into protocol advice.
 """
 
 from __future__ import annotations
@@ -19,210 +25,162 @@ import statistics
 from dataclasses import dataclass
 from typing import Any
 
+from fluctara.stats import student_t_two_tailed_p
 
-@dataclass
+
+@dataclass(frozen=True)
 class HRVSample:
-    rmssd: float  # Root mean square of successive differences (ms)
-    sdnn: float  # Standard deviation of NN intervals (ms)
-    lf_hf_ratio: float  # Low-frequency / high-frequency power ratio
-    timestamp: float  # Unix epoch
+    """One HRV measurement of a person; SDNN and LF/HF are optional."""
 
-
-@dataclass
-class GeomagSample:
-    kp: float  # Planetary K-index (0–9)
-    schumann_hz: float  # Schumann resonance fundamental (≈7.83 Hz)
-    cosmic_ray_flux: float  # Normalized 0–1
+    rmssd: float
+    sdnn: float | None
+    lf_hf_ratio: float | None
     timestamp: float
 
 
-@dataclass
+@dataclass(frozen=True)
+class GeomagSample:
+    """One Kp value and the UTC epoch it applies to."""
+
+    kp: float
+    timestamp: float
+
+
+@dataclass(frozen=True)
 class CorrelationResult:
+    """Pearson's r of one metric pair, with its two-sided p-value.
+
+    ``pearson_r`` and ``p_value`` are ``None`` when either series is constant, because the
+    coefficient is then undefined.
+    """
+
     metric_pair: str
-    pearson_r: float
+    pearson_r: float | None
+    p_value: float | None
     sample_count: int
-    interpretation: str
-    confidence: str
 
 
-@dataclass
+@dataclass(frozen=True)
 class HRVGeomagReport:
-    """Summary of HRV–geomagnetic correlations for a user's data window."""
+    """Correlations of one person's HRV readings with Kp over the aligned samples.
+
+    SDNN and LF/HF are correlated only when every aligned reading carries them.
+    """
 
     user_id: str
     sample_count: int
     correlations: list[CorrelationResult]
-    recommendations: list[str]
     mean_rmssd: float
     mean_kp: float
 
 
+def pearson_with_p(xs: list[float], ys: list[float]) -> tuple[float | None, float | None]:
+    """Return Pearson's r and its two-sided p-value, or ``(None, None)`` if undefined.
+
+    The p-value tests r against zero with Student's t on ``n - 2`` degrees of freedom.
+
+    Raises
+    ------
+    ValueError
+        If the series differ in length or hold fewer than three values.
+    """
+    n = len(xs)
+    if n != len(ys) or n < 3:
+        raise ValueError("correlation needs two series of equal length, at least three values")
+    mean_x = statistics.fmean(xs)
+    mean_y = statistics.fmean(ys)
+    sxx = sum((x - mean_x) ** 2 for x in xs)
+    syy = sum((y - mean_y) ** 2 for y in ys)
+    if sxx == 0.0 or syy == 0.0:
+        return None, None
+    sxy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True))
+    r = max(-1.0, min(1.0, sxy / math.sqrt(sxx * syy)))
+    if abs(r) == 1.0:
+        return r, 0.0
+    t = r * math.sqrt((n - 2) / (1.0 - r * r))
+    return r, student_t_two_tailed_p(t, float(n - 2))
+
+
 class HRVGeomagCorrelator:
-    """Computes correlations between HRV metrics and geomagnetic indices."""
+    """Pairs each person's HRV readings with the nearest Kp value and correlates them."""
+
+    ALIGNMENT_WINDOW_S = 3600.0
 
     def __init__(self) -> None:
+        """Start with no readings."""
         self._hrv: dict[str, list[HRVSample]] = {}
         self._geomag: list[GeomagSample] = []
 
     def add_hrv(self, user_id: str, sample: HRVSample) -> None:
+        """Record one HRV reading for ``user_id``."""
         self._hrv.setdefault(user_id, []).append(sample)
 
     def add_geomag(self, sample: GeomagSample) -> None:
+        """Record one Kp value."""
         self._geomag.append(sample)
 
     def analyze(self, user_id: str) -> HRVGeomagReport | None:
-        hrv_samples = self._hrv.get(user_id)
-        if not hrv_samples or len(hrv_samples) < 3 or len(self._geomag) < 3:
-            return None
+        """Correlate RMSSD, and SDNN and LF/HF where supplied, with Kp.
 
-        # Align samples by nearest timestamp
-        pairs = self._align(hrv_samples, self._geomag)
+        Returns ``None`` with fewer than three aligned pairs.
+        """
+        pairs = self._align(self._hrv.get(user_id, []), self._geomag)
         if len(pairs) < 3:
             return None
-
-        rmssd_vals = [h.rmssd for h, _ in pairs]
-        sdnn_vals = [h.sdnn for h, _ in pairs]
-        lf_hf_vals = [h.lf_hf_ratio for h, _ in pairs]
-        kp_vals = [g.kp for _, g in pairs]
-        schumann_vals = [g.schumann_hz for _, g in pairs]
-        cosmic_vals = [g.cosmic_ray_flux for _, g in pairs]
-
+        kp_values = [geomag.kp for _, geomag in pairs]
+        rmssd = [hrv.rmssd for hrv, _ in pairs]
+        series: dict[str, list[float]] = {"rmssd_vs_kp": rmssd}
+        sdnn = [hrv.sdnn for hrv, _ in pairs if hrv.sdnn is not None]
+        if len(sdnn) == len(pairs):
+            series["sdnn_vs_kp"] = sdnn
+        lf_hf = [hrv.lf_hf_ratio for hrv, _ in pairs if hrv.lf_hf_ratio is not None]
+        if len(lf_hf) == len(pairs):
+            series["lf_hf_vs_kp"] = lf_hf
         correlations = []
-
-        # RMSSD vs Kp
-        correlations.append(self._compute("rmssd_vs_kp", rmssd_vals, kp_vals))
-        # SDNN vs Kp
-        correlations.append(self._compute("sdnn_vs_kp", sdnn_vals, kp_vals))
-        # LF/HF vs Kp (sympathovagal balance vs geomagnetic disturbance)
-        correlations.append(self._compute("lf_hf_vs_kp", lf_hf_vals, kp_vals))
-        # RMSSD vs Schumann resonance
-        correlations.append(self._compute("rmssd_vs_schumann", rmssd_vals, schumann_vals))
-        # SDNN vs cosmic ray flux
-        correlations.append(self._compute("sdnn_vs_cosmic_rays", sdnn_vals, cosmic_vals))
-
-        mean_rmssd = statistics.mean(rmssd_vals)
-        mean_kp = statistics.mean(kp_vals)
-        recs = self._recommendations(correlations, mean_kp, mean_rmssd)
-
+        for label, values in series.items():
+            r, p = pearson_with_p(values, kp_values)
+            correlations.append(
+                CorrelationResult(
+                    metric_pair=label,
+                    pearson_r=None if r is None else round(r, 4),
+                    p_value=None if p is None else round(p, 6),
+                    sample_count=len(pairs),
+                )
+            )
         return HRVGeomagReport(
             user_id=user_id,
             sample_count=len(pairs),
             correlations=correlations,
-            recommendations=recs,
-            mean_rmssd=round(mean_rmssd, 2),
-            mean_kp=round(mean_kp, 2),
+            mean_rmssd=round(statistics.fmean(rmssd), 2),
+            mean_kp=round(statistics.fmean(kp_values), 2),
         )
 
     def get_hrv_history(self, user_id: str) -> list[dict[str, Any]]:
-        samples = self._hrv.get(user_id, [])
+        """Return the recorded HRV readings of ``user_id``."""
         return [
             {
-                "rmssd": s.rmssd,
-                "sdnn": s.sdnn,
-                "lf_hf_ratio": s.lf_hf_ratio,
-                "timestamp": s.timestamp,
+                "rmssd": sample.rmssd,
+                "sdnn": sample.sdnn,
+                "lf_hf_ratio": sample.lf_hf_ratio,
+                "timestamp": sample.timestamp,
             }
-            for s in samples
+            for sample in self._hrv.get(user_id, [])
         ]
 
     def get_geomag_history(self) -> list[dict[str, Any]]:
-        return [
-            {
-                "kp": g.kp,
-                "schumann_hz": g.schumann_hz,
-                "cosmic_ray_flux": g.cosmic_ray_flux,
-                "timestamp": g.timestamp,
-            }
-            for g in self._geomag
-        ]
+        """Return the recorded Kp values."""
+        return [{"kp": sample.kp, "timestamp": sample.timestamp} for sample in self._geomag]
 
-    @staticmethod
+    @classmethod
     def _align(
-        hrv: list[HRVSample],
-        geomag: list[GeomagSample],
+        cls, hrv: list[HRVSample], geomag: list[GeomagSample]
     ) -> list[tuple[HRVSample, GeomagSample]]:
-        """Match each HRV sample to the nearest geomagnetic sample by timestamp."""
-        geo_sorted = sorted(geomag, key=lambda g: g.timestamp)
+        """Match each HRV reading to the nearest Kp value within the alignment window."""
+        if not geomag:
+            return []
         pairs: list[tuple[HRVSample, GeomagSample]] = []
-        for h in hrv:
-            best = min(geo_sorted, key=lambda g: abs(g.timestamp - h.timestamp))
-            if abs(best.timestamp - h.timestamp) < 3600:  # within 1 hour
-                pairs.append((h, best))
+        for sample in hrv:
+            nearest = min(geomag, key=lambda item: abs(item.timestamp - sample.timestamp))
+            if abs(nearest.timestamp - sample.timestamp) < cls.ALIGNMENT_WINDOW_S:
+                pairs.append((sample, nearest))
         return pairs
-
-    @staticmethod
-    def _pearson(xs: list[float], ys: list[float]) -> float:
-        n = len(xs)
-        if n < 3:
-            return 0.0
-        mx = statistics.mean(xs)
-        my = statistics.mean(ys)
-        num = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
-        dx = math.sqrt(sum((x - mx) ** 2 for x in xs))
-        dy = math.sqrt(sum((y - my) ** 2 for y in ys))
-        if dx < 1e-12 or dy < 1e-12:
-            return 0.0
-        return num / (dx * dy)
-
-    def _compute(self, label: str, xs: list[float], ys: list[float]) -> CorrelationResult:
-        r = self._pearson(xs, ys)
-        abs_r = abs(r)
-        if abs_r >= 0.7:
-            interp = "strong"
-        elif abs_r >= 0.4:
-            interp = "moderate"
-        elif abs_r >= 0.2:
-            interp = "weak"
-        else:
-            interp = "negligible"
-
-        direction = "positive" if r > 0 else "negative" if r < 0 else "none"
-        confidence = "high" if len(xs) >= 30 else "moderate" if len(xs) >= 10 else "low"
-
-        return CorrelationResult(
-            metric_pair=label,
-            pearson_r=round(r, 4),
-            sample_count=len(xs),
-            interpretation=f"{interp} {direction} correlation",
-            confidence=confidence,
-        )
-
-    @staticmethod
-    def _recommendations(
-        correlations: list[CorrelationResult],
-        mean_kp: float,
-        mean_rmssd: float,
-    ) -> list[str]:
-        recs: list[str] = []
-        kp_corr = next((c for c in correlations if c.metric_pair == "rmssd_vs_kp"), None)
-
-        if kp_corr and kp_corr.pearson_r < -0.3:
-            recs.append(
-                "Your HRV decreases during geomagnetic disturbances — "
-                "consider scheduling sessions during quiet geomagnetic periods (Kp < 3)"
-            )
-
-        if mean_kp >= 5:
-            recs.append("Elevated geomagnetic activity detected — grounding protocols recommended")
-
-        if mean_rmssd < 20:
-            recs.append(
-                "Low average RMSSD — parasympathetic activity may benefit from alpha entrainment"
-            )
-
-        schumann_corr = next(
-            (c for c in correlations if c.metric_pair == "rmssd_vs_schumann"),
-            None,
-        )
-        if schumann_corr and schumann_corr.pearson_r > 0.3:
-            recs.append(
-                "Positive RMSSD–Schumann correlation observed — "
-                "Schumann-locked protocols (7.83 Hz) may amplify your response"
-            )
-
-        if not recs:
-            recs.append(
-                "Insufficient correlation signal — continue collecting data for stronger insights"
-            )
-
-        return recs

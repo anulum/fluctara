@@ -18,13 +18,49 @@ use num_complex::Complex64;
 /// PAC measurement result.
 #[derive(Debug, Clone)]
 pub struct PACResult {
+    /// `|mean(gamma_amplitude · e^{i·theta_phase})|`, rounded to four decimals.
+    ///
+    /// This is Canolty's **raw** modulation index, so it carries the scale of
+    /// the gamma amplitude: it grows with signal amplitude and is comparable
+    /// only between recordings on the same scale. No surrogate distribution is
+    /// computed here, so a non-zero value is not a significant one — even
+    /// uncoupled noise gives a positive index.
     pub modulation_index: f64,
+    /// The theta phase at which gamma amplitude concentrates, in radians on
+    /// `(−π, π]`, rounded to four decimals. Meaningful only to the extent that
+    /// `modulation_index` is: when coupling is absent this is the direction of
+    /// a sum of noise.
     pub preferred_phase: f64,
+    /// `modulation_index × 10`, capped at 1.
+    ///
+    /// A presentation-facing rescaling with no reference behind the factor of
+    /// ten, kept because callers display it. It is not a normalised PAC
+    /// statistic and reaching 1 means the raw index passed 0.1, not that
+    /// coupling is complete.
     pub coupling_strength: f64,
+    /// Mean squared magnitude of the theta-band analytic signal, rounded to two
+    /// decimals, in the square of the input's units.
     pub theta_power: f64,
+    /// Mean squared magnitude of the gamma-band analytic signal, on the same
+    /// convention as `theta_power`.
     pub gamma_power: f64,
 }
 
+/// Measure phase-amplitude coupling between two bands of one EEG channel.
+///
+/// The band signals are isolated by zeroing the spectrum outside each band and
+/// inverting — a brick-wall filter, which rings; a band edge placed on real
+/// signal spreads it across the window rather than removing it. `sample_rate` is
+/// in hertz and both bands are `(low, high)` in hertz; neither is checked
+/// against the Nyquist limit or against the other.
+///
+/// Fewer than eight samples returns an all-zero result rather than an error, so
+/// a caller that does not check its own input length cannot distinguish "no
+/// coupling" from "not enough data".
+///
+/// The result summarises one channel of one recording. It is not evidence of a
+/// cognitive state, and it carries no correction for the multiple comparisons a
+/// band search performs.
 pub fn measure_pac(
     eeg_data: &[f64],
     sample_rate: f64,

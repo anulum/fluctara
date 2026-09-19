@@ -17,7 +17,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Lock
 
 from fluctara.audio.ambient_chunks import AmbientChunkError, render_ambient_chunk
-from fluctara.contracts.ambient_playback import AmbientChunkRequest
+from fluctara.contracts.ambient_playback import AmbientChunkRequest, AmbientChunkRequestV2
 
 _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fluctara-ambient")
 
@@ -75,7 +75,9 @@ class AmbientAdmission:
             if isinstance(error, AmbientChunkError) and error.status in (404, 410):
                 self._observations["source_rejected"] += 1
 
-    async def render(self, principal: str, request: AmbientChunkRequest) -> bytes:
+    async def render(
+        self, principal: str, request: AmbientChunkRequest | AmbientChunkRequestV2
+    ) -> bytes:
         """Admit one bounded render and retain ownership if its caller disconnects."""
         self._reserve(principal)
         started = self._clock()

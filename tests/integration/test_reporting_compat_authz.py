@@ -89,9 +89,9 @@ class TestReportOwnership:
         rid = _report(client, ALICE)
         expire = client.post(f"/api/v3/reporting/reports/{rid}/expire", headers=BOB)
         assert expire.status_code == 404
-        # Report survives, still generated.
+        # Report survives, still the owner's request record.
         owner_view = client.get(f"/api/v3/reporting/reports/{rid}", headers=ALICE).json()
-        assert owner_view["status"] == "generated"
+        assert owner_view["status"] == "requested"
 
     def test_list_reports_scoped_to_owner(self, client: TestClient) -> None:
         _report(client, ALICE)

@@ -1,0 +1,448 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Reward store tests
+"""The rewards store: progress, skill unlocks, challenges, leaderboard and friendships.
+
+Each behaviour runs against the in-memory fallback and a real SQLite ``GenericStore`` so the
+persisted path is the one asserted, not a mock.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.models import Base
+from fluctara.rewards import store as store_module
+from fluctara.rewards.challenges import ChallengeMetric, ChallengeType
+from fluctara.rewards.listening import CLAIM_WINDOW, ClaimWindowClosedError, Interval
+from fluctara.rewards.store import (
+    MAX_PENDING_FRIEND_REQUESTS,
+    ChallengeClosedError,
+    ChallengeNotJoinedError,
+    FriendRequestLimitError,
+    RewardsStore,
+)
+
+START = datetime(2026, 9, 15, 12, 0, tzinfo=UTC)
+
+
+class _Clock:
+    """Settable time source patched over :meth:`RewardsStore._now`."""
+
+    def __init__(self) -> None:
+        """Start at ``START``."""
+        self.now = START
+
+    def __call__(self) -> datetime:
+        """Return the current setting."""
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    """Patch the store clock and return the controller."""
+    controller = _Clock()
+    monkeypatch.setattr(RewardsStore, "_now", staticmethod(controller))
+    return controller
+
+
+@pytest.fixture(params=["memory", "sqlite"])
+def store(request: pytest.FixtureRequest) -> Iterator[RewardsStore]:
+    """Yield a store backed by memory or by a private SQLite database."""
+    if request.param == "memory":
+        yield RewardsStore()
+        return
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(bind=engine)
+    session: Session = sessionmaker(bind=engine, expire_on_commit=False)()
+    try:
+        yield RewardsStore(db=session)
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def _set_xp(store: RewardsStore, user_id: str, xp: int) -> None:
+    """Write XP the way server-side awarding does, bypassing every route."""
+    record = store._default_progress(user_id)
+    record["xp"] = xp
+    record["level"] = 99  # a stored level is never trusted
+    store._store("progress", user_id, record, user_id=user_id)
+
+
+def test_store_clock_is_timezone_aware() -> None:
+    """The real clock returns an aware UTC time."""
+    assert RewardsStore._now().tzinfo is UTC
+
+
+class TestProgress:
+    """Reading progress."""
+
+    def test_unknown_account_reads_empty_without_writing(self, store: RewardsStore) -> None:
+        """A fresh account reads as level 1 with nothing earned, and no row is created."""
+        assert store.progress("fresh") == {
+            "user_id": "fresh",
+            "xp": 0,
+            "level": 1,
+            "coins": 0,
+            "streak_days": 0,
+            "streak_best": 0,
+            "sessions_completed": 0,
+            "listening_minutes": 0,
+            "achievements": [],
+            "skill_nodes_unlocked": [],
+        }
+        assert store._load("progress", "fresh") is None
+
+    def test_level_is_derived_from_xp(self, store: RewardsStore) -> None:
+        """A stored level is ignored; the level follows the XP."""
+        _set_xp(store, "u", 1000)
+        assert store.progress("u")["level"] == 5
+
+    def test_legacy_record_without_counters(self, store: RewardsStore) -> None:
+        """A record missing counters reads them as zero."""
+        store._store("progress", "old", {"user_id": "old", "xp": 120}, user_id="old")
+        view = store.progress("old")
+        assert view["coins"] == 0
+        assert view["skill_nodes_unlocked"] == []
+        assert view["level"] == 2
+
+
+class TestListeningAwards:
+    """Awards from server-timed session intervals."""
+
+    @staticmethod
+    def _minutes(start: float, end: float) -> Interval:
+        """Return the interval between two minute offsets from ``START``."""
+        return Interval(START + timedelta(minutes=start), START + timedelta(minutes=end))
+
+    def test_first_session_earns_time_and_the_first_achievement(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Ten minutes earn 100 XP and 2 coins plus First Step's 50 XP and 10 coins."""
+        clock.now = START + timedelta(minutes=10)
+        outcome = store.award_listening(
+            "u", receipt_id="r1", receipt_created_at=START, intervals=[self._minutes(0, 10)]
+        )
+        assert {k: v for k, v in outcome.items() if k != "progress"} == {
+            "new_seconds": 600.0,
+            "xp": 150,
+            "coins": 12,
+            "session_counted": True,
+            "achievements_earned": ["first_session"],
+        }
+        progress = store.progress("u")
+        assert progress == outcome["progress"]
+        assert (progress["xp"], progress["coins"], progress["level"]) == (150, 12, 2)
+        assert (progress["streak_days"], progress["streak_best"]) == (1, 1)
+        assert (progress["sessions_completed"], progress["listening_minutes"]) == (1, 10)
+        assert progress["achievements"] == ["first_session"]
+
+    def test_repeat_award_is_harmless(self, store: RewardsStore, clock: _Clock) -> None:
+        """Awarding the same intervals again adds nothing and earns no achievement twice."""
+        clock.now = START + timedelta(minutes=10)
+        kwargs: dict[str, Any] = {
+            "receipt_id": "r1",
+            "receipt_created_at": START,
+            "intervals": [self._minutes(0, 10)],
+        }
+        store.award_listening("u", **kwargs)
+        again = store.award_listening("u", **kwargs)
+        assert (again["xp"], again["coins"], again["achievements_earned"]) == (0, 0, [])
+        assert store.progress("u")["xp"] == 150
+
+    def test_three_days_earn_the_streak_achievement(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Sessions on three consecutive UTC days earn Three-Day Habit; a gap resets the streak."""
+        for day in range(3):
+            begin = START + timedelta(days=day)
+            clock.now = begin + timedelta(minutes=2)
+            outcome = store.award_listening(
+                "u",
+                receipt_id=f"r{day}",
+                receipt_created_at=begin,
+                intervals=[Interval(begin, begin + timedelta(minutes=2))],
+            )
+        assert outcome["achievements_earned"] == ["streak_3"]
+        assert store.progress("u")["streak_days"] == 3
+        clock.now = START + timedelta(days=5)
+        progress = store.progress("u")
+        assert (progress["streak_days"], progress["streak_best"]) == (0, 3)
+
+    def test_refused_award_writes_nothing(self, store: RewardsStore, clock: _Clock) -> None:
+        """A receipt outside the claim window leaves no record."""
+        clock.now = START + CLAIM_WINDOW + timedelta(minutes=1)
+        with pytest.raises(ClaimWindowClosedError):
+            store.award_listening(
+                "u", receipt_id="r1", receipt_created_at=START, intervals=[self._minutes(0, 5)]
+            )
+        assert store._load("progress", "u") is None
+
+    def test_legacy_streak_fields_are_not_trusted(self, store: RewardsStore, clock: _Clock) -> None:
+        """Stored ``streak_days`` and ``streak_best`` are ignored and earn no streak achievement."""
+        store._store(
+            "progress",
+            "old",
+            {"user_id": "old", "xp": 0, "streak_days": 40, "streak_best": 90},
+            user_id="old",
+        )
+        progress = store.progress("old")
+        assert (progress["streak_days"], progress["streak_best"]) == (0, 0)
+        clock.now = START + timedelta(minutes=2)
+        outcome = store.award_listening(
+            "old", receipt_id="r1", receipt_created_at=START, intervals=[self._minutes(0, 2)]
+        )
+        assert outcome["achievements_earned"] == ["first_session"]
+        assert outcome["progress"]["streak_best"] == 1
+
+
+class TestSkillUnlock:
+    """Unlocking skill nodes."""
+
+    def test_refusal_writes_nothing(self, store: RewardsStore) -> None:
+        """A refused unlock returns the reason and creates no record."""
+        assert store.unlock_skill_node("u", "focus_1") == {
+            "unlocked": False,
+            "error": "insufficient_xp",
+            "required": 100,
+            "available": 0,
+        }
+        assert store._load("progress", "u") is None
+
+    def test_unlock_keeps_xp(self, store: RewardsStore, clock: _Clock) -> None:
+        """A permitted unlock records the node and spends no XP."""
+        _set_xp(store, "u", 300)
+        outcome = store.unlock_skill_node("u", "focus_1")
+        assert outcome["unlocked"] is True
+        assert outcome["node_id"] == "focus_1"
+        assert outcome["progress"]["xp"] == 300
+        assert outcome["progress"]["skill_nodes_unlocked"] == ["focus_1"]
+        assert store.unlock_skill_node("u", "focus_1")["error"] == "already_unlocked"
+
+    def test_unknown_node(self, store: RewardsStore) -> None:
+        """An unknown node raises KeyError."""
+        with pytest.raises(KeyError):
+            store.unlock_skill_node("u", "nope")
+
+
+def _challenge(store: RewardsStore, days: int = 7) -> str:
+    """Create a sessions challenge and return its identifier."""
+    view = store.create_challenge(
+        name="Five",
+        description="Five sessions.",
+        challenge_type=ChallengeType.WEEKLY,
+        metric=ChallengeMetric.SESSIONS,
+        target=5,
+        duration_days=days,
+        created_by="ops",
+    )
+    return str(view["challenge_id"])
+
+
+class TestChallenges:
+    """Creating, joining and progressing challenges."""
+
+    def test_create_and_read(self, store: RewardsStore, clock: _Clock) -> None:
+        """A created challenge is open, readable and listed."""
+        challenge_id = _challenge(store)
+        view = store.challenge(challenge_id, "alice")
+        assert view["open"] is True
+        assert view["participant_count"] == 0
+        assert [c["challenge_id"] for c in store.open_challenges("alice")] == [challenge_id]
+
+    def test_listing_orders_by_end_and_drops_closed_and_retired(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Open challenges list soonest ending first; closed and retired shapes are dropped."""
+        long_id = _challenge(store, days=30)
+        short_id = _challenge(store, days=2)
+        closing_id = _challenge(store, days=1)
+        store._store("challenge", "legacy", {"challenge_id": "legacy", "participants": []})
+        clock.now = START + timedelta(days=1, hours=1)
+        listed = [c["challenge_id"] for c in store.open_challenges("alice")]
+        assert listed == [short_id, long_id]
+        assert closing_id not in listed
+
+    def test_absent_and_retired_challenges_are_not_found(self, store: RewardsStore) -> None:
+        """A missing id and a retired-shape record both raise KeyError everywhere."""
+        store._store("challenge", "legacy", {"challenge_id": "legacy", "participants": []})
+        for challenge_id in ("missing", "legacy"):
+            with pytest.raises(KeyError):
+                store.challenge(challenge_id, "alice")
+            with pytest.raises(KeyError):
+                store.join_challenge(challenge_id, "alice")
+            with pytest.raises(KeyError):
+                store.record_challenge_progress(challenge_id, "alice", 1.0)
+
+    def test_join_is_idempotent_and_progress_accumulates(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Joining twice keeps one entry; progress adds up and completes at the target."""
+        challenge_id = _challenge(store)
+        store.join_challenge(challenge_id, "alice")
+        joined = store.join_challenge(challenge_id, "alice")
+        assert joined["participant_count"] == 1
+        store.record_challenge_progress(challenge_id, "alice", 3.0)
+        view = store.record_challenge_progress(challenge_id, "alice", 2.0)
+        assert view["your_progress"] == 5.0
+        assert view["completed"] is True
+        assert store.progress("alice")["xp"] == 0
+
+    def test_progress_requires_joining(self, store: RewardsStore, clock: _Clock) -> None:
+        """Progress from an account that has not joined is refused."""
+        challenge_id = _challenge(store)
+        with pytest.raises(ChallengeNotJoinedError):
+            store.record_challenge_progress(challenge_id, "bob", 1.0)
+
+    def test_closed_challenge_refuses_join_and_progress(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """After the window ends, joining and progress are refused but the view remains."""
+        challenge_id = _challenge(store, days=1)
+        store.join_challenge(challenge_id, "alice")
+        clock.now = START + timedelta(days=2)
+        with pytest.raises(ChallengeClosedError):
+            store.join_challenge(challenge_id, "bob")
+        with pytest.raises(ChallengeClosedError):
+            store.record_challenge_progress(challenge_id, "alice", 1.0)
+        assert store.challenge(challenge_id, "alice")["open"] is False
+
+
+class TestLeaderboard:
+    """Opt-in participation and ranking."""
+
+    def test_participation_lifecycle(self, store: RewardsStore, clock: _Clock) -> None:
+        """Joining sets the name, renaming keeps the opt-in time, leaving clears it."""
+        assert store.leaderboard_participation("u") == {
+            "participating": False,
+            "display_name": None,
+            "joined_at": None,
+        }
+        joined = store.join_leaderboard("u", "  Calm   River ")
+        assert joined == {
+            "participating": True,
+            "display_name": "Calm River",
+            "joined_at": START.isoformat(),
+        }
+        clock.now = START + timedelta(hours=1)
+        renamed = store.join_leaderboard("u", "River")
+        assert renamed["display_name"] == "River"
+        assert renamed["joined_at"] == START.isoformat()
+        assert store.leave_leaderboard("u")["participating"] is False
+        assert store.leave_leaderboard("u")["participating"] is False
+
+    def test_policy_violation_writes_nothing(self, store: RewardsStore) -> None:
+        """A refused display name raises and leaves the account out."""
+        with pytest.raises(ValueError, match="'@'"):
+            store.join_leaderboard("u", "me@example.org")
+        assert store.leaderboard_participation("u")["participating"] is False
+
+    def test_global_board_lists_opted_in_accounts_by_stored_xp(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Only opted-in accounts rank, by server XP, without account ids, with the caller's row."""
+        _set_xp(store, "alice", 500)
+        _set_xp(store, "bob", 900)
+        _set_xp(store, "hidden", 10_000)
+        store.join_leaderboard("alice", "Alice")
+        store.join_leaderboard("bob", "Bob")
+        store.join_leaderboard("carol", "Carol")
+        board = store.global_leaderboard("alice", limit=2, offset=0)
+        assert board["total"] == 3
+        assert [r["display_name"] for r in board["leaderboard"]] == ["Bob", "Alice"]
+        assert board["you"] == {
+            "rank": 2,
+            "display_name": "Alice",
+            "xp": 500,
+            "level": 4,
+            "is_you": True,
+        }
+        page_two = store.global_leaderboard("alice", limit=2, offset=2)
+        assert [r["display_name"] for r in page_two["leaderboard"]] == ["Carol"]
+        assert page_two["leaderboard"][0]["xp"] == 0
+        assert "alice" not in repr(board) and "bob" not in repr(board)
+        assert store.global_leaderboard("hidden", limit=10, offset=0)["you"] is None
+
+
+class TestFriends:
+    """Friendship by mutual request."""
+
+    def test_mutual_request_makes_friends(self, store: RewardsStore, clock: _Clock) -> None:
+        """A request is pending until the other account asks too."""
+        assert store.request_friend("alice", "bob") == {"friend_id": "bob", "status": "requested"}
+        assert store.request_friend("alice", "bob")["status"] == "requested"
+        assert store.friends("alice") == {"friends": [], "requested": ["bob"], "incoming": []}
+        assert store.friends("bob") == {"friends": [], "requested": [], "incoming": ["alice"]}
+        assert store.request_friend("bob", "alice") == {"friend_id": "alice", "status": "friends"}
+        assert store.friends("alice") == {"friends": ["bob"], "requested": [], "incoming": []}
+        assert store.friends("bob")["friends"] == ["alice"]
+
+    def test_self_request_refused(self, store: RewardsStore) -> None:
+        """An account cannot befriend itself."""
+        with pytest.raises(ValueError, match="itself"):
+            store.request_friend("alice", "alice")
+
+    def test_removal_ends_both_directions(self, store: RewardsStore, clock: _Clock) -> None:
+        """Removing a friend leaves neither account related to the other."""
+        store.request_friend("alice", "bob")
+        store.request_friend("bob", "alice")
+        empty: dict[str, list[str]] = {"friends": [], "requested": [], "incoming": []}
+        assert store.remove_friend("bob", "alice") == empty
+        assert store.friends("alice") == empty
+
+    def test_declining_an_incoming_request(self, store: RewardsStore, clock: _Clock) -> None:
+        """The recipient can decline; the requester's request is withdrawn with it."""
+        store.request_friend("alice", "bob")
+        store.remove_friend("bob", "alice")
+        assert store.friends("alice")["requested"] == []
+
+    def test_request_counts_only_while_the_requester_row_exists(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Deleting the requester's own rows withdraws its request from the recipient's view."""
+        store.request_friend("alice", "bob")
+        store.request_friend("bob", "alice")
+        for row in store._list_entities("friend_request", user_id="alice", limit=None):
+            store._delete_owned(
+                "friend_request", store_module._pair_key("alice", row["to_id"]), "alice"
+            )
+        assert store.friends("bob") == {"friends": [], "requested": ["alice"], "incoming": []}
+
+    def test_request_limit(
+        self, store: RewardsStore, clock: _Clock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A new request beyond the limit is refused; repeating an existing one is not."""
+        monkeypatch.setattr(store_module, "MAX_PENDING_FRIEND_REQUESTS", 2)
+        store.request_friend("alice", "b1")
+        store.request_friend("alice", "b2")
+        with pytest.raises(FriendRequestLimitError):
+            store.request_friend("alice", "b3")
+        assert store.request_friend("alice", "b1")["status"] == "requested"
+        assert MAX_PENDING_FRIEND_REQUESTS == 200
+
+    def test_friends_board_includes_only_opted_in_friends_and_caller(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """The friends board ranks the caller and mutual friends who opted in."""
+        for account, xp in (("alice", 100), ("bob", 300), ("carol", 200), ("dave", 50)):
+            _set_xp(store, account, xp)
+            store.join_leaderboard(account, account.title())
+        store.request_friend("alice", "bob")
+        store.request_friend("bob", "alice")
+        store.request_friend("alice", "carol")
+        board = store.friends_leaderboard("alice")["leaderboard"]
+        assert [r["display_name"] for r in board] == ["Bob", "Alice"]

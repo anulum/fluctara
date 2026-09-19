@@ -132,23 +132,59 @@ def test_protocol_template_session_accepts_standalone_route_shape(client: TestCl
     assert next_phase.json()["current_phase"]["name"] == "Focus Block 1"
 
 
-def test_protocol_template_audio_generates_phase_scheduled_wav(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
+def test_protocol_template_audio_is_a_queued_phase_scheduled_wav(
+    render_client: TestClient,
 ) -> None:
-    from fluctara.audio import synthesizer as audio_engine_module
+    """The template render passes admission and custody and equals the direct render."""
+    from fluctara.protocols.templates import render_protocol_template_wav
 
-    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-
-    response = client.post(
+    response = render_client.post(
         "/api/v1/protocols/templates/deep_sleep_induction/audio",
         json={"duration_s": 0.3, "sample_rate": 8000, "bit_depth": 24},
+        headers={"Idempotency-Key": "template-audio"},
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "audio/wav"
+    assert response.headers["x-fluctara-operation-id"]
     wav = response.content
     assert wav[:4] == b"RIFF"
     assert struct.unpack_from("<I", wav, 24)[0] == 8000
     assert struct.unpack_from("<H", wav, 34)[0] == 24
-    assert struct.unpack_from("<I", wav, 40)[0] == int(0.3 * 8000) * 2 * 3
+    assert int(response.headers["content-length"]) == len(wav)
+    assert wav == render_protocol_template_wav(
+        "deep_sleep_induction", duration_s=0.3, sample_rate=8000, bit_depth=24
+    )
+
+
+def test_protocol_template_audio_refuses_unknown_ids_and_unrenderable_requests(
+    render_client: TestClient,
+) -> None:
+    """Unknown ids are 404 before admission; a missing key is 428; bounds and size are 422."""
+    path = "/api/v1/protocols/templates/{}/audio"
+    assert render_client.post(path.format("nope"), json={}).status_code == 404
+    assert render_client.post(path.format("power_nap"), json={}).status_code == 428
+    headers = {"Idempotency-Key": "template-invalid"}
+    for body in (
+        {"duration_s": 3601},
+        {"duration_s": 3600, "sample_rate": 192000, "bit_depth": 32},
+        {"duration_s": 0.0003, "sample_rate": 8000},
+        {"sample_rate": 7999},
+    ):
+        response = render_client.post(path.format("deep_focus"), json=body, headers=headers)
+        assert response.status_code == 422, (body, response.text)
+
+
+def test_template_request_refuses_an_unknown_id_when_built_directly() -> None:
+    """A stored request naming a template that no longer exists fails validation."""
+    from pydantic import ValidationError
+
+    from fluctara.api.v1.protocols import TemplateAudioRequest
+
+    with pytest.raises(ValidationError, match="unknown protocol template"):
+        TemplateAudioRequest.model_validate({"protocol_id": "retired_template"})
+
+
+def test_standalone_session_start_refuses_an_unknown_template(client: TestClient) -> None:
+    """Starting a session for an unknown template id is 404."""
+    assert client.post("/api/v1/protocols/session/start/nope").status_code == 404

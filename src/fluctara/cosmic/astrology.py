@@ -5,51 +5,46 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Astrology
-"""Astrological chart calculator — ephemeris, houses, aspects, patterns, dignities.
+"""Astrological chart calculator — positions, houses, aspects, patterns, dignities.
 
-DISCLAIMER: This module is experimental/entertainment. Astrological interpretations
-(zodiac signs, aspects, house rulerships) are NOT evidence-based science. The orbital
-mechanics (simplified Meeus ephemeris) are valid astronomy; the astrological layer
-is cultural tradition. Do not use for clinical or medical decisions.
+DISCLAIMER: This module is experimental and exploratory. Astrological interpretation (zodiac
+signs, aspects, house rulerships, dignities) is cultural tradition, not evidence-based science,
+and nothing here may inform clinical or medical decisions.
 
-Ephemeris uses simplified mean orbital elements (Meeus, Ch. 31).
-Aspect orbs follow standard practice (Houlding 2006).
+The astronomy underneath is real: body positions come from :mod:`fluctara.cosmic.ephemeris` —
+apparent geocentric ecliptic longitudes of the true equinox of date (tropical zodiac) with real
+daily motion, from a JPL development ephemeris when one is installed and from a documented
+approximate model otherwise. Every chart records which source produced it. House angles use
+analytical formulas validated against Swiss Ephemeris. Aspect orbs follow standard practice
+(Houlding 2006).
 
-Rust path: _julian_day → py_julian_day, _planet_longitude → py_planet_longitude,
-all_positions → py_all_positions, detect_aspects → py_compute_aspects,
-_ascendant → py_ascendant."""
+Rust path: _ascendant → py_ascendant; body positions → py_all_positions through the ephemeris
+module's approximate model.
+"""
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime
 from enum import StrEnum
+from itertools import combinations
 from typing import Any
 
-try:
-    from fluctara_engine import (
-        py_all_positions as _rust_all_positions,
-    )
-    from fluctara_engine import (
-        py_ascendant as _rust_ascendant,
-    )
-    from fluctara_engine import (
-        py_compute_aspects as _rust_compute_aspects,
-    )
-    from fluctara_engine import (
-        py_julian_day as _rust_julian_day,
-    )
-    from fluctara_engine import (
-        py_planet_longitude as _rust_planet_longitude,
-    )
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+from fluctara.cosmic.ephemeris import (
+    BodyState,
+    EphemerisSource,
+    body_states,
+    engine_function,
+    julian_day_ut,
+    precession_in_longitude_deg,
+)
 
 
 class Planet(StrEnum):
+    """Chart bodies: the Sun, Moon, planets, Pluto, the mean lunar node and Chiron."""
+
     SUN = "sun"
     MOON = "moon"
     MERCURY = "mercury"
@@ -65,6 +60,8 @@ class Planet(StrEnum):
 
 
 class ZodiacSign(StrEnum):
+    """The twelve 30° tropical signs, counted from the equinox of date."""
+
     ARIES = "aries"
     TAURUS = "taurus"
     GEMINI = "gemini"
@@ -80,6 +77,7 @@ class ZodiacSign(StrEnum):
 
 
 SIGN_LIST = list(ZodiacSign)
+_PLANET_ORDER = {planet: index for index, planet in enumerate(Planet)}
 
 # Aspect: (angle, orb) — standard practice
 ASPECT_DEFS: dict[str, tuple[float, float]] = {
@@ -90,19 +88,6 @@ ASPECT_DEFS: dict[str, tuple[float, float]] = {
     "sextile": (60.0, 6.0),
     "quincunx": (150.0, 3.0),
     "semisextile": (30.0, 2.0),
-}
-
-# Mean orbital elements: (L0_deg at J2000, rate_deg_per_day) — Meeus Ch.31
-ELEMENTS: dict[Planet, tuple[float, float]] = {
-    Planet.MERCURY: (252.251, 4.09233),
-    Planet.VENUS: (181.980, 1.60217),
-    Planet.MARS: (355.433, 0.52403),
-    Planet.JUPITER: (34.351, 0.08309),
-    Planet.SATURN: (50.077, 0.03346),
-    Planet.URANUS: (314.055, 0.01173),
-    Planet.NEPTUNE: (304.349, 0.00598),
-    Planet.PLUTO: (238.929, 0.00397),
-    Planet.CHIRON: (209.0, 0.01971),
 }
 
 RULERSHIPS: dict[ZodiacSign, Planet] = {
@@ -130,15 +115,19 @@ EXALTATIONS: dict[Planet, tuple[ZodiacSign, int]] = {
     Planet.SATURN: (ZodiacSign.LIBRA, 21),
 }
 
+# Ecliptic longitudes (degrees) referred to the J2000 equinox, computed with Skyfield from the
+# SIMBAD ICRS positions, proper motions, parallaxes and radial velocities (queried 2026-09-14),
+# then the traditional nature and meaning. :meth:`AstrologyCalculator.fixed_star_conjunctions`
+# precesses them to the moment of the chart.
 FIXED_STARS: dict[str, tuple[float, str, str]] = {
-    "Regulus": (149.83, "Mars/Jupiter", "success, fame"),
-    "Spica": (203.83, "Venus/Mercury", "brilliance"),
-    "Antares": (249.77, "Mars/Jupiter", "intensity"),
-    "Aldebaran": (69.95, "Mars", "courage"),
-    "Fomalhaut": (333.85, "Venus/Mercury", "idealism"),
-    "Algol": (56.17, "Saturn/Jupiter", "transformation"),
-    "Sirius": (104.07, "Jupiter/Mars", "ambition"),
-    "Vega": (285.27, "Venus/Mercury", "artistic talent"),
+    "Regulus": (149.829, "Mars/Jupiter", "success, fame"),
+    "Spica": (203.841, "Venus/Mercury", "brilliance"),
+    "Antares": (249.762, "Mars/Jupiter", "intensity"),
+    "Aldebaran": (69.789, "Mars", "courage"),
+    "Fomalhaut": (333.860, "Venus/Mercury", "idealism"),
+    "Algol": (56.168, "Saturn/Jupiter", "transformation"),
+    "Sirius": (104.082, "Jupiter/Mars", "ambition"),
+    "Vega": (285.316, "Venus/Mercury", "artistic talent"),
 }
 
 J2000 = 2451545.0
@@ -146,6 +135,8 @@ J2000 = 2451545.0
 
 @dataclass
 class PlanetPosition:
+    """Apparent longitude of date, sign, and daily motion (negative while retrograde)."""
+
     planet: Planet
     longitude: float
     sign: ZodiacSign
@@ -156,6 +147,8 @@ class PlanetPosition:
 
 @dataclass
 class Aspect:
+    """An aspect within orb: rounded orb, whether it is tightening, and a 0–1 strength."""
+
     planet1: Planet
     planet2: Planet
     aspect_type: str
@@ -166,6 +159,8 @@ class Aspect:
 
 @dataclass
 class House:
+    """A house cusp: house number 1–12, cusp longitude in degrees, and its sign."""
+
     number: int
     cusp: float
     sign: ZodiacSign
@@ -173,6 +168,8 @@ class House:
 
 @dataclass
 class NatalChart:
+    """A computed chart with its angles, houses, aspects, patterns and ephemeris provenance."""
+
     dt: datetime
     latitude: float
     longitude: float
@@ -182,152 +179,126 @@ class NatalChart:
     ascendant: float = 0.0
     midheaven: float = 0.0
     patterns: list[str] = field(default_factory=list)
+    ephemeris_source: EphemerisSource = EphemerisSource.APPROXIMATE
+    ephemeris_kernel: str = ""
+    ephemeris_extrapolated: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PositionSeries:
+    """Chart positions for a sequence of moments, all from one ephemeris source."""
+
+    source: EphemerisSource
+    kernel: str
+    positions: tuple[dict[Planet, PlanetPosition], ...]
+    extrapolated: tuple[str, ...] = ()
 
 
 def _julian_day(dt: datetime) -> float:
-    """Rust path: py_julian_day (Meeus Ch. 7)."""
-    if _HAS_RUST:
-        return float(_rust_julian_day(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second))
-    y, m = dt.year, dt.month
-    if m <= 2:
-        y -= 1
-        m += 12
-    A = y // 100
-    B = 2 - A + A // 4
-    day_frac = (dt.hour + dt.minute / 60 + dt.second / 3600) / 24
-    return int(365.25 * (y + 4716)) + int(30.6001 * (m + 1)) + dt.day + B - 1524.5 + day_frac
+    """UTC Julian day of ``dt``; an aware datetime is converted, a naive one is read as UTC."""
+    return julian_day_ut(dt)
 
 
 def _days_j2000(dt: datetime) -> float:
+    """Days from J2000.0 (2000-01-01 12:00 UT) to ``dt``."""
     return _julian_day(dt) - J2000
 
 
 def _sign(lon: float) -> ZodiacSign:
+    """Zodiac sign of an ecliptic longitude in ``[0, 360)``."""
     return SIGN_LIST[int(lon / 30) % 12]
 
 
-def _sun_longitude(d: float) -> float:
-    L = (280.460 + 0.9856474 * d) % 360
-    g = math.radians((357.528 + 0.9856003 * d) % 360)
-    return (L + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g)) % 360
+def _position(planet: Planet, state: BodyState) -> PlanetPosition:
+    """Chart position of ``planet`` from its ephemeris state."""
+    return PlanetPosition(
+        planet=planet,
+        longitude=state.longitude,
+        sign=_sign(state.longitude),
+        degree_in_sign=state.longitude % 30,
+        retrograde=state.speed < 0,
+        speed=state.speed,
+    )
 
 
-def _moon_longitude(d: float) -> float:
-    L = (218.316 + 13.176396 * d) % 360
-    M = math.radians((134.963 + 13.064993 * d) % 360)
-    return (L + 6.289 * math.sin(M)) % 360
+def position_series(moments: Sequence[datetime]) -> PositionSeries:
+    """Positions of every :class:`Planet` at each moment, with the ephemeris source used.
 
-
-def _planet_longitude(planet: Planet, d: float) -> float:
-    """Rust path: py_planet_longitude (Meeus Ch. 31, simplified elements)."""
-    if _HAS_RUST:
-        jd = d + J2000
-        result = _rust_planet_longitude(planet.value, jd)
-        if result is not None:
-            return float(result)
-    if planet == Planet.SUN:
-        return _sun_longitude(d)
-    if planet == Planet.MOON:
-        return _moon_longitude(d)
-    if planet == Planet.NORTH_NODE:
-        return (125.044 - 0.0529539 * d) % 360
-    elem = ELEMENTS.get(planet)
-    if not elem:
-        return 0.0
-    return (elem[0] + elem[1] * d) % 360
-
-
-def _planet_speed(planet: Planet) -> float:
-    if planet == Planet.SUN:
-        return 0.9856
-    if planet == Planet.MOON:
-        return 13.176
-    if planet == Planet.NORTH_NODE:
-        return -0.0530
-    elem = ELEMENTS.get(planet)
-    return elem[1] if elem else 0.0
-
-
-def _is_retrograde(planet: Planet, dt: datetime) -> bool:
-    if planet in (Planet.SUN, Planet.MOON):
-        return False
-    if planet == Planet.NORTH_NODE:
-        return True
-    d1 = _days_j2000(dt)
-    d2 = _days_j2000(dt + timedelta(days=1))
-    diff = (_planet_longitude(planet, d2) - _planet_longitude(planet, d1) + 180) % 360 - 180
-    return diff < 0
+    Scans should pass all their moments at once: a JPL ephemeris then evaluates the whole series
+    in one vectorised call instead of one call per moment.
+    """
+    series = body_states(moments)
+    return PositionSeries(
+        source=series.source,
+        kernel=series.kernel,
+        positions=tuple(
+            {planet: _position(planet, states[planet.value]) for planet in Planet}
+            for states in series.states
+        ),
+        extrapolated=series.extrapolated,
+    )
 
 
 def all_positions(dt: datetime) -> dict[Planet, PlanetPosition]:
-    """Rust path: py_all_positions (all planets at Julian Day)."""
-    if _HAS_RUST:
-        jd = _julian_day(dt)
-        raw = _rust_all_positions(jd)
-        positions = {}
-        for name, lon, sign_str, deg, speed in raw:
-            try:
-                planet = Planet(name)
-            except ValueError:
-                continue
-            positions[planet] = PlanetPosition(
-                planet=planet,
-                longitude=lon,
-                sign=(
-                    ZodiacSign(sign_str)
-                    if sign_str in ZodiacSign.__members__.values()
-                    else _sign(lon)
-                ),
-                degree_in_sign=deg,
-                retrograde=speed < 0,
-                speed=speed,
-            )
-        return positions
-    d = _days_j2000(dt)
-    positions = {}
-    for p in Planet:
-        lon = _planet_longitude(p, d)
-        positions[p] = PlanetPosition(
-            planet=p,
-            longitude=lon,
-            sign=_sign(lon),
-            degree_in_sign=lon % 30,
-            retrograde=_is_retrograde(p, dt),
-            speed=_planet_speed(p),
-        )
-    return positions
+    """Positions of every :class:`Planet` at ``dt`` (naive datetimes are read as UTC)."""
+    return position_series([dt]).positions[0]
 
 
 def _local_sidereal_time(dt: datetime, longitude: float) -> float:
+    """Local mean sidereal time in hours at east ``longitude`` (IAU 1982 GMST, linear term)."""
     d = _days_j2000(dt)
     gst = (280.46061837 + 360.98564736629 * d) % 360
     return ((gst + longitude) % 360) / 15.0
 
 
+OBLIQUITY_DEG = 23.4393
+"""Mean obliquity of the ecliptic used by the house and angle formulas (J2000)."""
+
+POLAR_CIRCLE_LATITUDE = 90.0 - OBLIQUITY_DEG
+"""Latitude from which some ecliptic degrees never rise or set, so Placidus is undefined."""
+
+
 def _ascendant(lst_h: float, lat: float, jd: float = 0.0, lon: float = 0.0) -> float:
-    """Rust path: py_ascendant (rising sign calculation)."""
-    if _HAS_RUST and jd > 0:
-        return float(_rust_ascendant(jd, lon, lat))
-    lst = math.radians(lst_h * 15)
+    """Ecliptic longitude of the Ascendant in degrees.
+
+    With a positive Julian day and the engine installed, ``py_ascendant`` computes the sidereal
+    time itself from ``jd`` and ``lon``; otherwise the local sidereal time ``lst_h`` (hours) is
+    used directly. Both paths evaluate the same expressions in the same order.
+
+    Within the polar circles the horizon formula can return the setting point instead of the
+    rising one; there the Ascendant is kept within 180° after the Midheaven, as Swiss Ephemeris
+    does. Until 2026-09-14 southern polar charts (for example latitude −70°) had the Ascendant
+    180° wrong.
+    """
+    rust_ascendant: Callable[[float, float, float], float] | None = engine_function("py_ascendant")
+    if rust_ascendant is not None and jd > 0:
+        return float(rust_ascendant(jd, lon, lat))
+    lst = math.radians(lst_h * 15.0)
     la = math.radians(lat)
-    obl = math.radians(23.4393)
+    obl = math.radians(OBLIQUITY_DEG)
     # atan2(cos, -(…)) places the ascendant on the eastern (rising) horizon; the
     # earlier atan2(-cos, +(…)) returned the point 180° away (the descendant),
     # confirmed against Swiss Ephemeris `swe.houses`.
-    return (
+    asc = (
         math.degrees(
             math.atan2(
                 math.cos(lst),
                 -(math.sin(lst) * math.cos(obl) + math.tan(la) * math.sin(obl)),
             )
         )
-        % 360
-    )
+        + 360.0
+    ) % 360.0
+    if abs(lat) >= POLAR_CIRCLE_LATITUDE:
+        from_midheaven = (asc - _midheaven(lst_h) + 540.0) % 360.0 - 180.0
+        if from_midheaven < 0.0:
+            asc = (asc + 180.0) % 360.0
+    return asc
 
 
 def _midheaven(lst_h: float) -> float:
-    lst = math.radians(lst_h * 15)
-    obl = math.radians(23.4393)
+    """Ecliptic longitude of the Midheaven for local sidereal time ``lst_h`` (hours)."""
+    lst = math.radians(lst_h * 15.0)
+    obl = math.radians(OBLIQUITY_DEG)
     return (
         math.degrees(
             math.atan2(
@@ -335,11 +306,12 @@ def _midheaven(lst_h: float) -> float:
                 math.cos(lst) * math.cos(obl),
             )
         )
-        % 360
-    )
+        + 360.0
+    ) % 360.0
 
 
 def whole_sign_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
+    """Ascendant, Midheaven and whole-sign houses: house 1 is the whole sign of the Ascendant."""
     lst = _local_sidereal_time(dt, lon)
     asc = _ascendant(lst, lat, _julian_day(dt), lon)
     mc = _midheaven(lst)
@@ -349,6 +321,7 @@ def whole_sign_houses(dt: datetime, lat: float, lon: float) -> tuple[float, floa
 
 
 def equal_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
+    """Ascendant, Midheaven and equal houses: 30° cusps counted from the Ascendant."""
     lst = _local_sidereal_time(dt, lon)
     asc = _ascendant(lst, lat, _julian_day(dt), lon)
     mc = _midheaven(lst)
@@ -356,7 +329,7 @@ def equal_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, li
     return asc, mc, houses
 
 
-_OBLIQUITY_RAD = math.radians(23.4393)
+_OBLIQUITY_RAD = math.radians(OBLIQUITY_DEG)
 # Placidus intermediate cusps as (semi-arc fraction, below-horizon flag).
 # Above-horizon (11, 12) sit on the diurnal semi-arc measured east of the MC;
 # below-horizon (2, 3) sit on the nocturnal semi-arc measured back from the IC.
@@ -414,15 +387,44 @@ def _placidus_cusp(ramc_rad: float, lat_rad: float, fraction: float, below: bool
     return math.degrees(longitude) % 360.0
 
 
+def placidus_defined(lat: float) -> bool:
+    """Whether Placidus cusps exist at ``lat``: only outside the polar circles."""
+    return abs(lat) < POLAR_CIRCLE_LATITUDE
+
+
+def porphyry_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
+    """House cusps in the Porphyry system: each quadrant between the angles divided in three.
+
+    Defined at every latitude. Validated cusp for cusp against Swiss Ephemeris.
+    """
+    lst = _local_sidereal_time(dt, lon)
+    asc = _ascendant(lst, lat, _julian_day(dt), lon)
+    mc = _midheaven(lst)
+    cusps: dict[int, float] = {}
+    for first, start, end in ((10, mc, asc), (1, asc, (mc + 180.0) % 360.0)):
+        width = (end - start) % 360.0
+        for step in range(3):
+            cusp = (start + step * width / 3.0) % 360.0
+            number = (first + step - 1) % 12 + 1
+            cusps[number] = cusp
+            cusps[(number + 5) % 12 + 1] = (cusp + 180.0) % 360.0
+    houses = [House(n, cusps[n], _sign(cusps[n])) for n in range(1, 13)]
+    return asc, mc, houses
+
+
 def placidus_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
-    """House cusps in the Placidus system (time-trisected semi-arcs).
+    """House cusps in the Placidus system (time-trisected semi-arcs), Porphyry where undefined.
 
     The angles (1/ASC, 10/MC, and their opposites 7/4) are exact; the four
     intermediate cusps 11, 12, 2, 3 are solved iteratively from the semi-arc
     relation and their opposites (5, 6, 8, 9) mirror them by 180°. Validated cusp
-    for cusp against Swiss Ephemeris. Placidus is undefined above the polar circle;
-    there the ascensional difference is clamped and cusps degrade rather than raise.
+    for cusp against Swiss Ephemeris. Within the polar circles (see :func:`placidus_defined`)
+    Placidus does not exist and, like Swiss Ephemeris, this returns :func:`porphyry_houses`;
+    callers report the system used with :func:`effective_house_system`. Until 2026-09-14 the
+    clamped semi-arc produced out-of-order and repeated cusps there.
     """
+    if not placidus_defined(lat):
+        return porphyry_houses(dt, lat, lon)
     lst = _local_sidereal_time(dt, lon)
     asc = _ascendant(lst, lat, _julian_day(dt), lon)
     mc = _midheaven(lst)
@@ -441,10 +443,48 @@ def placidus_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float,
     return asc, mc, houses
 
 
+def effective_house_system(house_system: str, lat: float) -> str:
+    """The house system a chart at ``lat`` actually uses: Porphyry replaces undefined Placidus."""
+    if house_system == "placidus" and not placidus_defined(lat):
+        return "porphyry"
+    return house_system
+
+
+def _direction(value: float) -> int:
+    """Sign of ``value`` as -1, 0 or 1."""
+    return (value > 0) - (value < 0)
+
+
+def aspect_is_applying(
+    first_longitude: float,
+    first_speed: float,
+    second_longitude: float,
+    second_speed: float,
+    angle: float,
+) -> bool:
+    """Whether the aspect ``angle`` between two bodies is tightening at this moment.
+
+    The separation is ``|Δ|`` with ``Δ`` the signed longitude difference wrapped to
+    ``(-180, 180]``; it changes at ``sign(Δ)·(v₁ − v₂)``. The orb ``|separation − angle|`` shrinks
+    when that rate points toward the exact angle. An exact aspect, or two bodies at the same
+    speed, is not applying.
+    """
+    signed = (first_longitude - second_longitude + 180.0) % 360.0 - 180.0
+    separation_rate = _direction(signed) * (first_speed - second_speed)
+    orb_rate = _direction(abs(signed) - angle) * separation_rate
+    return orb_rate < 0
+
+
 def detect_aspects(
     positions: dict[Planet, PlanetPosition],
     include_minor: bool = True,
 ) -> list[Aspect]:
+    """Every aspect within orb between each pair of ``positions``.
+
+    ``applying`` uses the bodies' real daily motion (see :func:`aspect_is_applying`), and
+    ``strength`` falls linearly from 1 at exact to 0 at the edge of the orb. Quincunx and
+    semisextile are skipped unless ``include_minor``.
+    """
     planets = list(positions.keys())
     results = []
     for i, p1 in enumerate(planets):
@@ -457,22 +497,38 @@ def detect_aspects(
                     continue
                 error = abs(diff - angle)
                 if error <= orb:
-                    applying = (
-                        positions[p1].speed > positions[p2].speed
-                        if not positions[p1].retrograde
-                        else positions[p1].speed < positions[p2].speed
-                    )
                     results.append(
                         Aspect(
                             p1,
                             p2,
                             atype,
                             round(error, 2),
-                            applying,
+                            aspect_is_applying(
+                                positions[p1].longitude,
+                                positions[p1].speed,
+                                positions[p2].longitude,
+                                positions[p2].speed,
+                                angle,
+                            ),
                             round(1.0 - error / orb, 3),
                         )
                     )
     return results
+
+
+def _pairs(aspects: list[Aspect], kind: str) -> set[frozenset[Planet]]:
+    """Unordered pairs of two distinct bodies joined by aspects of ``kind``."""
+    return {
+        frozenset((a.planet1, a.planet2))
+        for a in aspects
+        if a.aspect_type == kind and a.planet1 != a.planet2
+    }
+
+
+def _in_planet_order(pair: frozenset[Planet]) -> tuple[Planet, Planet]:
+    """The two bodies of ``pair`` in :class:`Planet` declaration order."""
+    first, second = sorted(pair, key=_PLANET_ORDER.__getitem__)
+    return first, second
 
 
 def detect_patterns(aspects: list[Aspect]) -> list[str]:
@@ -483,6 +539,9 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
     "Finger of God": two planets in sextile that are both quincunx a common
     apex). The aspect list must already include the minor aspects — quincunxes
     and sextiles — for Yods to surface (see :func:`detect_aspects`).
+
+    Each configuration is reported once, with bodies in :class:`Planet` order, and the list
+    order is deterministic: Grand Trines, then T-Squares, then Yods.
 
     Parameters
     ----------
@@ -495,23 +554,27 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
         One human-readable label per configuration found, e.g.
         ``"Yod: mars apex, venus-jupiter"``.
     """
-    patterns = []
-    trines = [(a.planet1, a.planet2) for a in aspects if a.aspect_type == "trine"]
-    for i, (a, b) in enumerate(trines):
-        for c, d in trines[i + 1 :]:
-            planets = {a, b, c, d}
-            if len(planets) == 3:
-                patterns.append(f"Grand Trine: {', '.join(p.value for p in planets)}")
+    trines = _pairs(aspects, "trine")
+    patterns = [
+        f"Grand Trine: {first.value}, {second.value}, {third.value}"
+        for first, second, third in combinations(Planet, 3)
+        if {
+            frozenset((first, second)),
+            frozenset((second, third)),
+            frozenset((first, third)),
+        }
+        <= trines
+    ]
 
-    squares = {(a.planet1, a.planet2) for a in aspects if a.aspect_type == "square"}
-    opps = {(a.planet1, a.planet2) for a in aspects if a.aspect_type == "opposition"}
-    for p1, p2 in opps:
+    squares = _pairs(aspects, "square")
+    for p1, p2 in sorted(
+        (_in_planet_order(pair) for pair in _pairs(aspects, "opposition")),
+        key=lambda ends: (_PLANET_ORDER[ends[0]], _PLANET_ORDER[ends[1]]),
+    ):
         for apex in Planet:
             if apex in (p1, p2):
                 continue
-            has_sq1 = (apex, p1) in squares or (p1, apex) in squares
-            has_sq2 = (apex, p2) in squares or (p2, apex) in squares
-            if has_sq1 and has_sq2:
+            if frozenset((apex, p1)) in squares and frozenset((apex, p2)) in squares:
                 patterns.append(f"T-Square: {apex.value} apex, {p1.value}-{p2.value}")
 
     patterns.extend(_detect_yods(aspects))
@@ -520,8 +583,11 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
 
 def _detect_yods(aspects: list[Aspect]) -> list[str]:
     """Find Yods: a sextile whose two planets are each quincunx a shared apex."""
-    sextiles = [(a.planet1, a.planet2) for a in aspects if a.aspect_type == "sextile"]
-    quincunxes = {frozenset((a.planet1, a.planet2)) for a in aspects if a.aspect_type == "quincunx"}
+    sextiles = sorted(
+        (_in_planet_order(pair) for pair in _pairs(aspects, "sextile")),
+        key=lambda ends: (_PLANET_ORDER[ends[0]], _PLANET_ORDER[ends[1]]),
+    )
+    quincunxes = _pairs(aspects, "quincunx")
     yods = []
     for base1, base2 in sextiles:
         for apex in Planet:
@@ -533,6 +599,10 @@ def _detect_yods(aspects: list[Aspect]) -> list[str]:
 
 
 def dignity(planet: Planet, sign: ZodiacSign) -> str:
+    """Dignity of ``planet`` in ``sign``: domicile, exaltation, detriment, fall or peregrine.
+
+    Uses the modern rulerships (Pluto, Uranus and Neptune for Scorpio, Aquarius and Pisces).
+    """
     if RULERSHIPS.get(sign) == planet:
         return "domicile"
     if planet in EXALTATIONS and EXALTATIONS[planet][0] == sign:
@@ -556,35 +626,20 @@ class AstrologyCalculator:
         tz_offset: float = 0,
         house_system: str = "whole_sign",
     ) -> NatalChart:
-        """Rust path: py_all_positions + py_compute_aspects for chart data."""
-        positions = all_positions(dt)
+        """Chart for ``dt`` at a site; aspects are derived from the positions the chart shows.
+
+        ``tz_offset`` is accepted for call compatibility and unused: the moment is ``dt`` itself,
+        and a naive ``dt`` is read as UTC.
+        """
+        series = position_series([dt])
+        positions = series.positions[0]
         if house_system == "placidus":
             asc, mc, houses = placidus_houses(dt, lat, lon)
         elif house_system == "equal":
             asc, mc, houses = equal_houses(dt, lat, lon)
         else:
             asc, mc, houses = whole_sign_houses(dt, lat, lon)
-        if _HAS_RUST:
-            jd = _julian_day(dt)
-            raw_aspects = _rust_compute_aspects(jd)
-            aspects = []
-            for p1_name, p2_name, asp_type, orb_val, strength in raw_aspects:
-                try:
-                    aspects.append(
-                        Aspect(
-                            Planet(p1_name),
-                            Planet(p2_name),
-                            asp_type,
-                            round(orb_val, 2),
-                            False,
-                            round(strength, 3),
-                        )
-                    )
-                except ValueError:
-                    continue
-        else:
-            aspects = detect_aspects(positions)
-        patterns = detect_patterns(aspects)
+        aspects = detect_aspects(positions)
         return NatalChart(
             dt=dt,
             latitude=lat,
@@ -594,11 +649,15 @@ class AstrologyCalculator:
             aspects=aspects,
             ascendant=asc,
             midheaven=mc,
-            patterns=patterns,
+            patterns=detect_patterns(aspects),
+            ephemeris_source=series.source,
+            ephemeris_kernel=series.kernel,
+            ephemeris_extrapolated=series.extrapolated,
         )
 
     def current_positions(self) -> dict[str, dict[str, Any]]:
-        now = datetime.utcnow()
+        """Rounded positions of every body at the current UTC moment."""
+        now = datetime.now(UTC)
         return {
             p.value: {
                 "longitude": round(pos.longitude, 2),
@@ -610,10 +669,20 @@ class AstrologyCalculator:
         }
 
     def fixed_star_conjunctions(
-        self, positions: dict[Planet, PlanetPosition], orb: float = 1.5
+        self,
+        positions: dict[Planet, PlanetPosition],
+        moment: datetime,
+        orb: float = 1.5,
     ) -> list[dict[str, Any]]:
+        """Bodies within ``orb`` degrees of a fixed star at ``moment``.
+
+        Star longitudes are precessed from J2000 to ``moment`` so they share the equinox of date
+        with the positions; the reported ``longitude`` is that precessed value.
+        """
+        precession = precession_in_longitude_deg(_julian_day(moment))
         results = []
-        for star, (lon, nature, meaning) in FIXED_STARS.items():
+        for star, (j2000_longitude, nature, meaning) in FIXED_STARS.items():
+            lon = (j2000_longitude + precession) % 360.0
             for planet, pos in positions.items():
                 diff = abs(pos.longitude - lon)
                 if diff > 180:
@@ -624,6 +693,7 @@ class AstrologyCalculator:
                             "star": star,
                             "planet": planet.value,
                             "orb": round(diff, 2),
+                            "longitude": round(lon, 3),
                             "nature": nature,
                             "meaning": meaning,
                         }
@@ -631,6 +701,7 @@ class AstrologyCalculator:
         return results
 
     def chart_to_dict(self, chart: NatalChart) -> dict[str, Any]:
+        """JSON payload of ``chart`` with dignities, Arabic Parts and ephemeris provenance."""
         # Local import avoids a circular dependency (arabic_parts imports from
         # this module for its Planet/sign primitives).
         from fluctara.cosmic.arabic_parts import compute_all_parts
@@ -668,6 +739,11 @@ class AstrologyCalculator:
                 for a in chart.aspects
             ],
             "patterns": chart.patterns,
+            "ephemeris": {
+                "source": chart.ephemeris_source.value,
+                "kernel": chart.ephemeris_kernel,
+                "extrapolated_bodies": list(chart.ephemeris_extrapolated),
+            },
             "arabic_parts": [
                 {
                     "key": part.key,

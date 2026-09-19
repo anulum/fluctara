@@ -46,6 +46,7 @@ from tools.public_offer_skus import (
 )
 from tools.public_purchase_controls import (
     PUBLIC_PURCHASE_ENDPOINT,
+    render_featured_downloads,
 )
 from tools.public_purchase_controls import (
     render_offer_purchase as _render_offer_purchase,
@@ -592,6 +593,9 @@ def format_price(price: dict[str, Any]) -> str:
 def render_landing_catalogue(inputs: CatalogueInputs) -> str:
     """Render the landing catalogue shelf from the exact publication authority."""
     cards: list[str] = []
+    if inputs.offer_state == "on_sale" and inputs.offers:
+        require_sale_preconditions(inputs.offers, inputs.skus)
+        cards.append(render_featured_downloads(inputs.offers, inputs.skus))
     if inputs.projection is not None:
         products = {product_key(item): item for item in inputs.projection["products"]}
         for approval in inputs.publication["programmes"]:
@@ -636,6 +640,9 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
 
 def render_landing_cta(inputs: CatalogueInputs) -> str:
     """Render landing actions without implying that an unavailable offer exists."""
+    has_sale_offers = inputs.offer_state == "on_sale" and bool(inputs.offers)
+    if has_sale_offers:
+        require_sale_preconditions(inputs.offers, inputs.skus)
     has_published_programme = any(
         approval["publication_status"] == "published"
         for approval in inputs.publication["programmes"]
@@ -644,7 +651,7 @@ def render_landing_cta(inputs: CatalogueInputs) -> str:
         approval["publication_status"] == "published" and approval["price"] is not None
         for approval in inputs.publication["programmes"]
     )
-    if has_direct_offer:
+    if has_direct_offer or has_sale_offers:
         primary = (
             '<a href="/programmes/" class="btn btn-primary" '
             'data-conversion="explore-programmes">Browse direct downloads</a>'
@@ -736,7 +743,7 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
 <header class="section-intro">
 <p class="eyebrow"><span>02</span> Starting points</p>
 <h2 id="offer-title">Fifteen ways in.</h2>
-<p>These are the sessions on offer. Most are rendered in advance and download the moment you buy them; any of them can also be built to a length and a beat you choose, for three euro more. The band and the beat are what the construction is set by; the length and the phase plan are where one differs from another. Nothing here claims an outcome, and none of it is a medical device.</p>
+<p>Explore the programme plans and hear their previews. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
 </header>
 <div class="intro-grid offer-grid">{"".join(cards)}</div>
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
@@ -745,6 +752,21 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
 
 
 def render_index(inputs: CatalogueInputs, kind: str) -> str:
+    """Render a catalogue index with a manifest-backed programme preview.
+
+    Parameters
+    ----------
+    inputs : CatalogueInputs
+        Validated publication, offers and preview manifests.
+    kind : str
+        Catalogue family: ``programmes`` or ``collections``.
+
+    Returns
+    -------
+    str
+        Complete HTML; the demo and player assets appear only for programmes
+        when the Instant Calm preview is present.
+    """
     is_programmes = kind == "programmes"
     approvals = inputs.publication["programmes" if is_programmes else "collections"]
     title = "Programmes — Fluctara" if is_programmes else "Collections — Fluctara"
@@ -787,7 +809,18 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
     # than looking broken. A page that leads with fifteen starting points is not
     # that page, and the notice contradicts what sits above it. The publication
     # boundary further down still states that nothing is approved.
-    if not cards and not offers_section:
+    if not cards and not is_programmes and inputs.offer_state == "on_sale" and inputs.offers:
+        description = "Explore Fluctara downloads available individually while programme collections are in preparation."
+        cards.append(
+            f"""<section class="catalogue-empty" aria-labelledby="empty-title">
+  <div><span class="status-pill status-unavailable">Collections in preparation</span>
+  <h2 id="empty-title">Start with an individual programme</h2>
+  <p>Programme bundles are not available yet. You can buy {len(inputs.offers)} individual programmes now, each as Audio or Audio + video. Choose a programme to hear a preview, review its full plan, and see the download options and price.</p>
+  <a class="text-link" href="/programmes/">Browse all programmes <span aria-hidden="true">&rarr;</span></a></div>
+  <aside class="catalogue-empty-next" aria-label="About programme downloads"><strong>No subscription required</strong><p>Purchase a programme and receive a one-use download link by email. Already bought a download?</p><a href="https://api.fluctara.com/api/v1/public-purchases/recover">Access my purchases</a></aside>
+</section>"""
+        )
+    elif not cards and not offers_section:
         cards.append(
             f"""<section class="catalogue-empty" aria-labelledby="empty-title">
   <div><span class="status-pill status-unavailable">First release in preparation</span>
@@ -798,15 +831,44 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
 </section>"""
         )
     canonical = f"https://fluctara.com/{kind}/"
+    preview = inputs.previews.get("instant-calm") if is_programmes else None
+    demo = ""
+    if preview is not None:
+        seconds = f"{float(preview['seconds']):g}"
+        carrier = f"{float(preview['carrier_hz']):g}"
+        beat = f"{float(preview['beat_hz']):g}"
+        demo = (
+            '<div class="catalogue-demo"><h2>Hear it. See the signal.</h2>'
+            f"<p>Try a {seconds}-second Instant Calm preview with interactive visualisations. "
+            "Use headphones for the binaural effect and start at a low volume.</p>"
+            '<button type="button" class="btn btn-outline preview-trigger" '
+            f'data-preview-src="{escape(str(preview["file"]), quote=True)}" '
+            f'data-preview-title="Instant Calm &middot; {seconds}-second preview" '
+            'data-preview-meta="A short preview rendered at the main-phase parameters, '
+            f'not the full paid programme. {carrier} Hz carrier, {beat} Hz beat." '
+            f'data-preview-beat-hz="{beat}">Play the interactive demo</button>'
+            "<noscript><p>The interactive visualisations need JavaScript. "
+            f'<a href="{escape(str(preview["file"]), quote=True)}">Listen to the audio preview</a>'
+            "</p></noscript></div>"
+        )
     return (
-        page_head(title, description, canonical, 1, marker=MARKER, catalogue_forms=True)
+        page_head(
+            title,
+            description,
+            canonical,
+            1,
+            marker=MARKER,
+            catalogue_forms=True,
+            preview_player=preview is not None,
+        )
         + navigation(f"/{kind}/")
         + f"""<main id="main-content" class="route-main catalogue-index-main">
 <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
-<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p></div></section>
+<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p>{demo}</div></section>
 {offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
 """
-        + footer(1)
+        + (preview_dialog() + "\n" if preview is not None else "")
+        + footer(1, canonical)
     )
 
 
@@ -887,7 +949,7 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
   </div>
 </article>
 """
-        + footer(2)
+        + footer(2, canonical)
     )
 
 
@@ -915,7 +977,7 @@ def render_collection(
 <section class="container collection-members"><h2>Included programme versions</h2><ol>{members}</ol></section>
 <aside class="container catalogue-boundary"><h2>Collection boundary</h2><p>A collection does not broaden the evidence, safety, accessibility, availability, or purchase status of any member programme.</p></aside>
 """
-        + footer(2)
+        + footer(2, canonical)
     )
 
 
@@ -1106,7 +1168,7 @@ def render_offer_page(
         # load and the control is inert, which is how all fifteen of these pages
         # shipped a "Hear the main phase" button that did nothing.
         + (preview_dialog() + "\n" if trigger else "")
-        + footer(2)
+        + footer(2, canonical)
     )
 
 

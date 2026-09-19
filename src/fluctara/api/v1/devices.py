@@ -37,6 +37,8 @@ def _lazy_manager() -> DeviceOrchestrator:
 
 
 class ConnectRequest(BaseModel):
+    """Connect a synthetic source, or a physical device through its discovered descriptor."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     device_type: str
     serial_port: str | None = None
@@ -48,11 +50,14 @@ class ConnectRequest(BaseModel):
 
 
 class DisconnectRequest(BaseModel):
+    """Disconnect one of the caller's devices."""
+
     device_id: str
 
 
 @router.get("/catalog")
 def get_catalog() -> Any:
+    """Return the device catalogue with each device's transport paths and integration status."""
     return {
         "authority": "catalogue_only",
         "negotiation_required_for_physical": True,
@@ -79,6 +84,12 @@ def connect_device(
     synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
     capability_device_id = None
     if not synthetic:
+        from fluctara.devices.catalog import DEVICE_CATALOG
+        from fluctara.devices.errors import DeviceNotIntegratedError
+
+        info = DEVICE_CATALOG[dt]
+        if not info.server_connectable:
+            raise HTTPException(status_code=409, detail=str(DeviceNotIntegratedError(info)))
         require_processing_allowed(
             user_id,
             "PUR-DEVICE",
@@ -143,6 +154,7 @@ def disconnect_device(
     req: DisconnectRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Disconnect one owned device; a foreign or unknown id is 404."""
     try:
         _lazy_manager().disconnect(req.device_id, owner=user_id)
     except KeyError:
@@ -152,11 +164,13 @@ def disconnect_device(
 
 @router.get("/status")
 def get_status(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the caller's connections."""
     return _lazy_manager().status(owner=user_id)
 
 
 @router.get("/data")
 def get_data(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the latest sample from the caller's devices, or empty fields."""
     data = _lazy_manager().latest_data(owner=user_id)
     if data is None:
         return {"eeg_channels": None, "hr_rr_ms": None, "timestamp": None}

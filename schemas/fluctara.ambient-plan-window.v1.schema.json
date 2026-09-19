@@ -1,0 +1,621 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "BinauralBody": {
+      "additionalProperties": false,
+      "description": "Two carriers whose difference is the perceived beat.",
+      "properties": {
+        "type": {
+          "const": "binaural",
+          "title": "Type",
+          "type": "string"
+        },
+        "carrier_hz": {
+          "maximum": 20000,
+          "minimum": 20,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "beat_hz": {
+          "maximum": 100,
+          "minimum": 0.1,
+          "title": "Beat Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "carrier_hz",
+        "beat_hz",
+        "amplitude"
+      ],
+      "title": "BinauralBody",
+      "type": "object"
+    },
+    "ChannelRouteApplication": {
+      "additionalProperties": false,
+      "description": "The exact stereo matrix the window was routed through.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "stereo-identity",
+            "mono-dual"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "pan": {
+          "maximum": 0.95,
+          "minimum": -0.95,
+          "title": "Pan",
+          "type": "number"
+        },
+        "matrix": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          ],
+          "title": "Matrix",
+          "type": "array"
+        },
+        "transport_epoch": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Transport Epoch",
+          "type": "integer"
+        },
+        "applied_at_frame": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applied At Frame"
+        }
+      },
+      "required": [
+        "mode",
+        "pan",
+        "matrix",
+        "transport_epoch"
+      ],
+      "title": "ChannelRouteApplication",
+      "type": "object"
+    },
+    "IsochronicBody": {
+      "additionalProperties": false,
+      "description": "One carrier gated by a pulse at a fixed duty.",
+      "properties": {
+        "type": {
+          "const": "isochronic",
+          "title": "Type",
+          "type": "string"
+        },
+        "carrier_hz": {
+          "maximum": 20000,
+          "minimum": 20,
+          "title": "Carrier Hz",
+          "type": "number"
+        },
+        "pulse_hz": {
+          "maximum": 100,
+          "minimum": 0.1,
+          "title": "Pulse Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        },
+        "duty_cycle": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Duty Cycle",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "carrier_hz",
+        "pulse_hz",
+        "amplitude",
+        "duty_cycle"
+      ],
+      "title": "IsochronicBody",
+      "type": "object"
+    },
+    "NoiseBody": {
+      "additionalProperties": false,
+      "description": "Shaped noise, the one body with no carrier or cycle to observe.",
+      "properties": {
+        "type": {
+          "const": "noise",
+          "title": "Type",
+          "type": "string"
+        },
+        "color": {
+          "enum": [
+            "white",
+            "pink",
+            "brown"
+          ],
+          "title": "Color",
+          "type": "string"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "color",
+        "amplitude"
+      ],
+      "title": "NoiseBody",
+      "type": "object"
+    },
+    "PhaseAnchor": {
+      "additionalProperties": false,
+      "description": "Oscillator phase and rate carried into a scene occurrence.",
+      "properties": {
+        "left_rad": {
+          "maximum": 6.283185307179586,
+          "minimum": -6.283185307179586,
+          "title": "Left Rad",
+          "type": "number"
+        },
+        "right_rad": {
+          "maximum": 6.283185307179586,
+          "minimum": -6.283185307179586,
+          "title": "Right Rad",
+          "type": "number"
+        },
+        "pulse_rad": {
+          "maximum": 6.283185307179586,
+          "minimum": -6.283185307179586,
+          "title": "Pulse Rad",
+          "type": "number"
+        },
+        "left_hz": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Left Hz",
+          "type": "number"
+        },
+        "right_hz": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Right Hz",
+          "type": "number"
+        },
+        "pulse_hz": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Pulse Hz",
+          "type": "number"
+        }
+      },
+      "required": [
+        "left_rad",
+        "right_rad",
+        "pulse_rad",
+        "left_hz",
+        "right_hz",
+        "pulse_hz"
+      ],
+      "title": "PhaseAnchor",
+      "type": "object"
+    },
+    "PlanWindowScene": {
+      "additionalProperties": false,
+      "description": "One scene of the plan the captured window was produced from.",
+      "properties": {
+        "scene_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "duration_ms": {
+          "maximum": 21600000,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "transition_in_ms": {
+          "maximum": 21600000,
+          "minimum": 0,
+          "title": "Transition In Ms",
+          "type": "integer"
+        },
+        "transition_curve": {
+          "enum": [
+            "linear",
+            "logarithmic",
+            "raised-cosine",
+            "hold"
+          ],
+          "title": "Transition Curve",
+          "type": "string"
+        },
+        "body": {
+          "discriminator": {
+            "mapping": {
+              "binaural": "#/$defs/BinauralBody",
+              "isochronic": "#/$defs/IsochronicBody",
+              "noise": "#/$defs/NoiseBody",
+              "solfeggio": "#/$defs/SolfeggioBody"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/BinauralBody"
+            },
+            {
+              "$ref": "#/$defs/IsochronicBody"
+            },
+            {
+              "$ref": "#/$defs/SolfeggioBody"
+            },
+            {
+              "$ref": "#/$defs/NoiseBody"
+            }
+          ],
+          "title": "Body"
+        }
+      },
+      "required": [
+        "scene_id",
+        "duration_ms",
+        "transition_in_ms",
+        "transition_curve",
+        "body"
+      ],
+      "title": "PlanWindowScene",
+      "type": "object"
+    },
+    "SceneOccurrence": {
+      "additionalProperties": false,
+      "description": "One scene as it actually appeared inside the captured window.",
+      "properties": {
+        "scene_index": {
+          "maximum": 1023,
+          "minimum": 0,
+          "title": "Scene Index",
+          "type": "integer"
+        },
+        "cycle": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Cycle",
+          "type": "integer"
+        },
+        "window_start_frame": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Window Start Frame",
+          "type": "integer"
+        },
+        "active_frames": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Active Frames",
+          "type": "integer"
+        },
+        "tail_frames": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Tail Frames",
+          "type": "integer"
+        },
+        "content_start_frame": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Content Start Frame",
+          "type": "integer"
+        },
+        "phase": {
+          "$ref": "#/$defs/PhaseAnchor"
+        }
+      },
+      "required": [
+        "scene_index",
+        "cycle",
+        "window_start_frame",
+        "active_frames",
+        "tail_frames",
+        "content_start_frame",
+        "phase"
+      ],
+      "title": "SceneOccurrence",
+      "type": "object"
+    },
+    "SeekOrigin": {
+      "additionalProperties": false,
+      "description": "The window began after a resolved seek, and carries its receipt.",
+      "properties": {
+        "kind": {
+          "const": "seek",
+          "title": "Kind",
+          "type": "string"
+        },
+        "transport_epoch": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Transport Epoch",
+          "type": "integer"
+        },
+        "requested_ms": {
+          "maximum": 21600000,
+          "minimum": 0,
+          "title": "Requested Ms",
+          "type": "integer"
+        },
+        "resolved_plan_ms": {
+          "maximum": 21600000,
+          "minimum": 0,
+          "title": "Resolved Plan Ms",
+          "type": "integer"
+        },
+        "plan_frame": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Plan Frame",
+          "type": "integer"
+        },
+        "absolute_frame": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Absolute Frame",
+          "type": "integer"
+        },
+        "audio_start_frame": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Audio Start Frame",
+          "type": "integer"
+        },
+        "cycle": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Cycle",
+          "type": "integer"
+        },
+        "scene_index": {
+          "maximum": 1023,
+          "minimum": 0,
+          "title": "Scene Index",
+          "type": "integer"
+        },
+        "seek_ramp_frames": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Seek Ramp Frames",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "transport_epoch",
+        "requested_ms",
+        "resolved_plan_ms",
+        "plan_frame",
+        "absolute_frame",
+        "audio_start_frame",
+        "cycle",
+        "scene_index",
+        "seek_ramp_frames"
+      ],
+      "title": "SeekOrigin",
+      "type": "object"
+    },
+    "SolfeggioBody": {
+      "additionalProperties": false,
+      "description": "A named frequency, rendered as a binaural pair at the fixed solfeggio beat.",
+      "properties": {
+        "type": {
+          "const": "solfeggio",
+          "title": "Type",
+          "type": "string"
+        },
+        "frequency_hz": {
+          "maximum": 20000,
+          "minimum": 20,
+          "title": "Frequency Hz",
+          "type": "number"
+        },
+        "amplitude": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Amplitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "frequency_hz",
+        "amplitude"
+      ],
+      "title": "SolfeggioBody",
+      "type": "object"
+    },
+    "StartOrigin": {
+      "additionalProperties": false,
+      "description": "The window began at ordinary playback start.",
+      "properties": {
+        "kind": {
+          "const": "start",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "StartOrigin",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A captured window bound to the plan semantics it claims to contain.",
+  "properties": {
+    "schema_version": {
+      "const": "fluctara.ambient-plan-window.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "capture_schema_version": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Capture Schema Version",
+      "type": "string"
+    },
+    "plan_id": {
+      "maxLength": 80,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "sample_rate_hz": {
+      "title": "Sample Rate Hz",
+      "type": "integer"
+    },
+    "context_start_frame": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Context Start Frame",
+      "type": "integer"
+    },
+    "frame_count": {
+      "maximum": 1920000,
+      "minimum": 1,
+      "title": "Frame Count",
+      "type": "integer"
+    },
+    "master_volume": {
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "title": "Master Volume",
+      "type": "number"
+    },
+    "worklet_identity": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Worklet Identity",
+      "type": "string"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/PlanWindowScene"
+      },
+      "maxItems": 1024,
+      "minItems": 1,
+      "title": "Scenes",
+      "type": "array"
+    },
+    "occurrences": {
+      "items": {
+        "$ref": "#/$defs/SceneOccurrence"
+      },
+      "maxItems": 4096,
+      "minItems": 1,
+      "title": "Occurrences",
+      "type": "array"
+    },
+    "route": {
+      "$ref": "#/$defs/ChannelRouteApplication"
+    },
+    "origin": {
+      "discriminator": {
+        "mapping": {
+          "seek": "#/$defs/SeekOrigin",
+          "start": "#/$defs/StartOrigin"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StartOrigin"
+        },
+        {
+          "$ref": "#/$defs/SeekOrigin"
+        }
+      ],
+      "title": "Origin"
+    },
+    "pcm_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Pcm Sha256",
+      "type": "string"
+    },
+    "capture_metadata_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Capture Metadata Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "capture_schema_version",
+    "plan_id",
+    "sample_rate_hz",
+    "context_start_frame",
+    "frame_count",
+    "master_volume",
+    "worklet_identity",
+    "scenes",
+    "occurrences",
+    "route",
+    "origin",
+    "pcm_sha256",
+    "capture_metadata_sha256"
+  ],
+  "title": "AmbientPlanWindow",
+  "type": "object"
+}

@@ -5,30 +5,41 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Wellnessai
-"""REST endpoints for predictive wellness AI: data, predictions, risk, recommendations.
+"""REST endpoints for recorded wellness values, trends, fixed-weight scores and suggestions.
+
+**Honesty (lead first):**
+- Nothing here is learned. Predictions and burnout/relapse risk are hand-weighted rules over the
+  values in the request; every result carries ``method`` and ``basis``.
+- Crisis risk is not scored: a request for it is refused with 400 and crisis contacts.
+- A trajectory extrapolates the caller's own recorded values; a type without at least 3 values
+  spanning a day is listed in ``insufficient_history``.
+- Trends word a change by the metric's direction: rising stress is ``declining``.
 
 Persistence
 -----------
-Each user's recorded wellness time series is ORM-backed (``GenericStore``,
-engine ``"wellnessai"``): every route that reads or writes user data resolves a
-request-scoped ``WellnessAI`` suite behind ``Depends(get_db)``, so recorded
-metrics survive restarts. The former module-global in-memory suite is gone. The
-stateless catalogues (prediction/risk types, goals, interventions, model info)
-hold no per-user data and read module constants directly.
+Each user's recorded wellness time series is ORM-backed (``GenericStore``, engine
+``"wellnessai"``) and capped at 10 000 points per account; every route that reads or writes user
+data resolves a request-scoped ``WellnessAI`` suite behind ``Depends(get_db)``. The catalogues
+hold no per-user data.
 """
 
 from __future__ import annotations
 
-import contextlib
-from typing import Any
+from datetime import datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import get_db
+from fluctara.wellness.fixed_weight_rules import BASIS, METHOD, crisis_risk_refusal
 from fluctara.wellnessai.suite import (
+    _FEATURE_WEIGHTS,
+    _INTERVENTION_LIBRARY,
+    _RISK_CONFIGS,
+    CrisisRiskNotScoredError,
     PredictionType,
     RecommendationType,
     RiskLevel,
@@ -37,61 +48,88 @@ from fluctara.wellnessai.suite import (
 
 router = APIRouter(prefix="/api/v1/wellnessai", tags=["wellnessai"])
 
+MetricId = Annotated[str, StringConstraints(min_length=1, max_length=64)]
+Features = Annotated[dict[MetricId, float], Field(max_length=64)]
+Limit = Annotated[int, Query(ge=1, le=1000)]
+
 
 def _suite(db: Session = Depends(get_db)) -> WellnessAI:
     """Request-scoped ORM-backed wellness suite."""
     return WellnessAI(db=db)
 
 
-class RecordDataRequest(BaseModel):
+class _Body(BaseModel):
+    """Request body refusing non-finite numbers."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    metric: str
-    value: float
-    source: str = "manual"
 
 
-class BatchDataPoint(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    metric: str
-    value: float
-    source: str = "manual"
-    timestamp: str | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
+class RecordDataRequest(_Body):
+    """One value of a metric."""
+
+    metric: MetricId
+    value: float = Field(ge=-1_000_000, le=1_000_000)
+    source: str = Field("manual", max_length=64)
 
 
-class BatchRequest(BaseModel):
-    data_points: list[BatchDataPoint]
+class BatchDataPoint(_Body):
+    """One value of a metric at its own time (ISO-8601), or now."""
+
+    metric: MetricId
+    value: float = Field(ge=-1_000_000, le=1_000_000)
+    source: str = Field("manual", max_length=64)
+    timestamp: datetime | None = None
+    metadata: dict[MetricId, Any] = Field(default_factory=dict, max_length=32)
 
 
-class PredictRequest(BaseModel):
-    types: list[str] = Field(default_factory=lambda: ["mood", "stress", "sleep"])
-    features: dict[str, float] = Field(default_factory=dict)
+class BatchRequest(_Body):
+    """Up to 500 values."""
+
+    data_points: list[BatchDataPoint] = Field(max_length=500)
 
 
-class TrajectoryRequest(BaseModel):
-    types: list[str] = Field(default_factory=lambda: ["mood", "stress"])
-    features: dict[str, float] = Field(default_factory=dict)
+class PredictRequest(_Body):
+    """Score types and the feature values they weight."""
+
+    types: list[MetricId] = Field(
+        default_factory=lambda: ["mood", "stress", "sleep"], max_length=16
+    )
+    features: Features = Field(default_factory=dict)
+
+
+class TrajectoryRequest(_Body):
+    """Metrics to extrapolate from recorded values over 1–30 days."""
+
+    types: list[MetricId] = Field(default_factory=lambda: ["mood", "stress"], max_length=16)
     days_ahead: int = Field(7, ge=1, le=30)
 
 
-class RiskRequest(BaseModel):
-    risk_type: str = "burnout"
-    indicators: dict[str, float] = Field(default_factory=dict)
+class RiskRequest(_Body):
+    """Risk type and its indicators (0–10)."""
+
+    risk_type: MetricId = "burnout"
+    indicators: Features = Field(default_factory=dict)
 
 
-class RecommendRequest(BaseModel):
-    goals: list[str] = Field(default_factory=lambda: ["stress", "sleep"])
-    available_time: int | None = None
-    features: dict[str, float] = Field(default_factory=dict)
+class RecommendRequest(_Body):
+    """Goals, available minutes and optional feature values."""
+
+    goals: list[MetricId] = Field(default_factory=lambda: ["stress", "sleep"], max_length=16)
+    available_time: int | None = Field(None, ge=0, le=1440)
+    features: Features = Field(default_factory=dict)
 
 
-class TrendsRequest(BaseModel):
-    metrics: list[str] = Field(default_factory=lambda: ["mood", "stress"])
+class TrendsRequest(_Body):
+    """Metrics and the window in days."""
+
+    metrics: list[MetricId] = Field(default_factory=lambda: ["mood", "stress"], max_length=16)
     window_days: int = Field(14, ge=1, le=90)
 
 
-class InsightsRequest(BaseModel):
-    features: dict[str, float] = Field(default_factory=dict)
+class InsightsRequest(_Body):
+    """Feature values to check against the suggestion thresholds."""
+
+    features: Features = Field(default_factory=dict)
 
 
 @router.post("/data/record")
@@ -100,6 +138,7 @@ def record_data(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Record one value for the caller."""
     return suite.record_data(user_id, req.metric, req.value, req.source)
 
 
@@ -109,17 +148,18 @@ def record_batch(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
-    points = [p.model_dump() for p in req.data_points]
-    return suite.record_batch(user_id, points)
+    """Record up to 500 values for the caller."""
+    return suite.record_batch(user_id, [p.model_dump() for p in req.data_points])
 
 
 @router.get("/data/history")
 def get_history(
     user_id: str = Depends(get_current_user_id),
-    metric: str | None = None,
-    limit: int = 100,
+    metric: Annotated[str | None, Query(max_length=64)] = None,
+    limit: Limit = 100,
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return the caller's latest recorded values."""
     return {"history": suite.get_history(user_id, metric, limit)}
 
 
@@ -129,7 +169,11 @@ def get_predictions(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
-    return {"predictions": suite.get_predictions(user_id, req.types, req.features)}
+    """Return fixed-weight scores of the supplied features."""
+    try:
+        return {"predictions": suite.get_predictions(user_id, req.types, req.features)}
+    except KeyError as exc:
+        raise HTTPException(400, f"Unknown prediction type: {exc.args[0]}") from None
 
 
 @router.post("/predict/trajectory")
@@ -138,12 +182,14 @@ def get_trajectory(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
-    return {"trajectory": suite.get_trajectory(user_id, req.types, req.features, req.days_ahead)}
+    """Extrapolate the caller's recorded values of each type day by day."""
+    return suite.get_trajectory(user_id, req.types, req.days_ahead)
 
 
 @router.get("/predict/types")
 def prediction_types() -> Any:
-    return {"types": [t.value for t in PredictionType]}
+    """Return the fixed-weight score types."""
+    return {"types": [t.value for t in PredictionType], "method": METHOD, "basis": BASIS}
 
 
 @router.post("/risk/assess")
@@ -152,15 +198,19 @@ def assess_risk(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return a fixed-weight risk score; crisis risk is refused with crisis contacts."""
     try:
         return suite.get_risk(user_id, req.risk_type, req.indicators)
+    except CrisisRiskNotScoredError:
+        raise HTTPException(400, crisis_risk_refusal()) from None
     except KeyError as exc:
         raise HTTPException(400, str(exc)) from None
 
 
 @router.get("/risk/types")
 def risk_types() -> Any:
-    return {"types": list(_RISK_CONFIGS := {"burnout", "relapse", "crisis"})}
+    """Return the scored risk types; crisis risk is not scored."""
+    return {"types": list(_RISK_CONFIGS), "not_scored": ["crisis"], "basis": BASIS}
 
 
 @router.post("/risk/monitor")
@@ -169,12 +219,10 @@ def monitor_risk(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
-    """Assess all known risk types for a user."""
-    results = []
-    for rtype in ("burnout", "relapse", "crisis"):
-        with contextlib.suppress(KeyError):
-            results.append(suite.get_risk(user_id, rtype, req.indicators))
-    return {"assessments": results}
+    """Return every scored risk type for the supplied indicators."""
+    return {
+        "assessments": [suite.get_risk(user_id, rtype, req.indicators) for rtype in _RISK_CONFIGS]
+    }
 
 
 @router.post("/recommendations")
@@ -183,6 +231,7 @@ def get_recommendations(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return recommendations for the goals."""
     return {
         "recommendations": suite.get_recommendations(
             user_id, req.goals, req.available_time, req.features
@@ -192,6 +241,7 @@ def get_recommendations(
 
 @router.get("/recommendations/goals")
 def available_goals() -> Any:
+    """Return the recommendation goals."""
     return {
         "goals": ["mood", "stress", "sleep", "energy", "focus", "anxiety", "burnout", "relapse"]
     }
@@ -199,8 +249,7 @@ def available_goals() -> Any:
 
 @router.get("/recommendations/interventions")
 def list_interventions() -> Any:
-    from fluctara.wellnessai.suite import _INTERVENTION_LIBRARY
-
+    """Return the intervention library."""
     return {"interventions": _INTERVENTION_LIBRARY}
 
 
@@ -210,6 +259,7 @@ def get_trends(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return the direction-aware trend of each metric."""
     return {"trends": suite.get_trends(user_id, req.metrics, req.window_days)}
 
 
@@ -219,6 +269,7 @@ def get_patterns(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return the weekday averages of one metric."""
     return suite.get_patterns(user_id, metric)
 
 
@@ -228,6 +279,7 @@ def daily_insights(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return threshold suggestions for supplied values."""
     return {"insights": suite.get_daily_insights(user_id, req.features)}
 
 
@@ -246,6 +298,7 @@ def insights_summary(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return threshold suggestions for the caller's latest values."""
     recent_features, n = _recent_features(suite, user_id)
     return {
         "user_id": user_id,
@@ -259,6 +312,7 @@ def get_dashboard(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
+    """Return the caller's metrics, latest values and recorded span."""
     return suite.get_dashboard(user_id)
 
 
@@ -268,7 +322,7 @@ def get_dashboard_for_user(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
-    # The path segment is ignored; a caller only ever reads their own dashboard.
+    """Return the caller's dashboard; the path segment is ignored."""
     del path_user_id
     return suite.get_dashboard(user_id)
 
@@ -276,8 +330,8 @@ def get_dashboard_for_user(
 @router.get("/data/{path_user_id}/history")
 def get_history_for_user(
     path_user_id: str,
-    metric: str | None = None,
-    limit: int = 100,
+    metric: Annotated[str | None, Query(max_length=64)] = None,
+    limit: Limit = 100,
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
@@ -316,12 +370,13 @@ def get_patterns_for_user(
 
 @router.get("/model/info")
 def model_info() -> Any:
-    from fluctara.wellnessai.suite import _FEATURE_WEIGHTS
-
+    """Describe the fixed-weight rules: types, features, recommendation types and levels."""
     return {
         "prediction_types": list(_FEATURE_WEIGHTS.keys()),
         "features": sorted({f for weights in _FEATURE_WEIGHTS.values() for f in weights}),
         "recommendation_types": [t.value for t in RecommendationType],
         "risk_levels": [level.value for level in RiskLevel],
         "version": "1.0.0",
+        "method": METHOD,
+        "basis": BASIS,
     }

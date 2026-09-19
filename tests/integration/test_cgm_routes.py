@@ -7,23 +7,16 @@
 # Fluctara — CGM Reports Route Contract Tests
 """Route-level contract for the CGM report surface at ``/api/v1/cgm``.
 
-Real end-to-end tests against ``create_app()`` — no mocks of the business logic;
-the routes run the real ``CGMReportBuilder``. The glucose-adaptation banner and
-the demo-reading stream are intentionally randomised (documented in the module
-as a simulated demo, not a physical sensor), so the adaptation branch matrix is
-exercised by seeding the module's ``random`` with deterministic gauss/choice
-stubs — the branch logic under test is real, only the demo input is pinned.
+Real end-to-end tests against ``create_app()`` — no mocks of the business logic; the
+routes run the real ``CGMReportBuilder``. No glucose sensor is integrated, so the
+adaptation rule runs only on a caller-supplied reading and answers 501 without one.
 
-Covers: the glucose-adaptation recommendation across all three glucose bands
-(hypo / hyper / in-range) and all three trend windows (falling / stable /
-rising), the demo-reading generator, the summary (with readings + the
-no-readings error), the hourly profile, and the CSV export.
+Covers: the adaptation refusal, the rule across all three glucose bands (hypo / hyper /
+in-range) and all trend windows, the fixed demonstration day, the summary (with readings,
+without readings, and malformed readings), the hourly profile, and the CSV export.
 """
 
 from __future__ import annotations
-
-import random as _random
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -36,87 +29,170 @@ _BASE = "/api/v1/cgm"
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Return a client authenticated as ``cgm-user``."""
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('cgm-user', _AUTH_SECRET)}"
     return c
 
 
-def _seed_adaptation(monkeypatch: pytest.MonkeyPatch, glucose: float, trend: str) -> None:
-    # ``cgmreports`` does ``import random`` and calls ``random.gauss``/``random.choice``
-    # on the shared module object, so patching the global ``random`` seeds the route
-    # deterministically. The branch logic is real; only the simulated demo input is pinned.
-    def _gauss(mu: float, sigma: float) -> float:
-        return glucose
-
-    def _choice(seq: Any) -> str:
-        return trend
-
-    monkeypatch.setattr(_random, "gauss", _gauss)
-    monkeypatch.setattr(_random, "choice", _choice)
-
-
 class TestAdaptation:
-    def test_hypoglycaemia_falling(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _seed_adaptation(monkeypatch, glucose=55.0, trend="falling")
-        body = client.get(f"{_BASE}/adaptation").json()
-        assert body["severity"] == "critical"
-        assert body["protocol_action"] == "pause"
-        assert body["optimal_session_window"] == "post-meal 60–90 min"
+    """The adaptation rule runs only on a supplied reading."""
 
-    def test_hyperglycaemia_stable(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _seed_adaptation(monkeypatch, glucose=210.0, trend="stable")
-        body = client.get(f"{_BASE}/adaptation").json()
-        assert body["severity"] == "warning"
-        assert body["protocol_action"] == "shift_alpha"
-        assert body["optimal_session_window"] == "anytime"
+    def test_without_a_reading_is_refused(self, client: TestClient) -> None:
+        """No reading answers 501 naming the missing sensor integrations."""
+        r = client.get(f"{_BASE}/adaptation")
+        assert r.status_code == 501
+        body = r.json()
+        assert body["provider"] == "cgm"
+        assert "glucose_mg_dl" in body["requirement"]
+        assert "Dexcom" in body["requirement"]
 
-    def test_in_range_rising(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-        _seed_adaptation(monkeypatch, glucose=105.0, trend="rising")
-        body = client.get(f"{_BASE}/adaptation").json()
-        assert body["severity"] == "normal"
-        assert body["protocol_action"] == "continue"
-        assert body["optimal_session_window"] == "wait 30 min"
+    @pytest.mark.parametrize(
+        ("glucose", "trend", "glucose_range", "action", "recommendation"),
+        [
+            (
+                55.0,
+                "falling",
+                "below_range",
+                "pause",
+                "Below 70 mg/dL: the rule pauses entrainment",
+            ),
+            (69.9, None, "below_range", "pause", "Below 70 mg/dL: the rule pauses entrainment"),
+            (
+                70.0,
+                "stable",
+                "in_range",
+                "continue",
+                "Within 70-180 mg/dL: the rule continues the session",
+            ),
+            (
+                180.0,
+                "rising",
+                "in_range",
+                "continue",
+                "Within 70-180 mg/dL: the rule continues the session",
+            ),
+            (
+                180.1,
+                "stable",
+                "above_range",
+                "shift_alpha",
+                "Above 180 mg/dL: the rule shifts to alpha-band protocols",
+            ),
+            (
+                105.0,
+                None,
+                "in_range",
+                "continue",
+                "Within 70-180 mg/dL: the rule continues the session",
+            ),
+        ],
+    )
+    def test_rule_applies_to_the_supplied_reading(
+        self,
+        client: TestClient,
+        glucose: float,
+        trend: str | None,
+        glucose_range: str,
+        action: str,
+        recommendation: str,
+    ) -> None:
+        """Each position against the consensus range maps to the rule's action, with its basis."""
+        params: dict[str, object] = {"glucose_mg_dl": glucose}
+        if trend is not None:
+            params["trend"] = trend
+        body = client.get(f"{_BASE}/adaptation", params=params).json()
+        assert body["current_glucose_mg_dl"] == glucose
+        assert body["trend"] == trend
+        assert body["source"] == "caller_supplied"
+        assert body["glucose_range"] == glucose_range
+        assert body["protocol_action"] == action
+        assert body["recommendation"] == recommendation
+        assert "Battelino" in body["basis"]
+        assert "not medical guidance" in body["basis"]
+        assert "severity" not in body
+        assert "optimal_session_window" not in body
+
+    @pytest.mark.parametrize(
+        "params",
+        [{"glucose_mg_dl": 0}, {"glucose_mg_dl": "nan"}, {"glucose_mg_dl": 100, "trend": "up"}],
+    )
+    def test_invalid_inputs_are_422(self, client: TestClient, params: dict[str, object]) -> None:
+        """A non-positive or non-finite glucose value or an unknown trend is 422."""
+        assert client.get(f"{_BASE}/adaptation", params=params).status_code == 422
 
 
 class TestDemoReadings:
-    def test_generates_a_full_day(self, client: TestClient) -> None:
+    """The fixed demonstration day."""
+
+    def test_generates_a_labelled_fixed_day(self, client: TestClient) -> None:
+        """Ninety-six labelled readings are identical on every call."""
         body = client.post(f"{_BASE}/demo-readings").json()
         assert body["count"] == 24 * 4  # 15-minute cadence over 24 hours
         assert len(body["readings"]) == body["count"]
+        assert body["simulated"] is True
         assert all(r["device"] == "demo_cgm" for r in body["readings"])
+        assert client.post(f"{_BASE}/demo-readings").json() == body
 
 
 class TestSummary:
+    """Summaries of supplied readings."""
+
     def test_summary_with_readings(self, client: TestClient) -> None:
+        """Two readings are summarised."""
         r = client.post(
             f"{_BASE}/summary",
             json={"readings": [{"value_mg_dl": 100}, {"value_mg_dl": 110}]},
         )
         assert r.status_code == 200
         body = r.json()
-        assert "error" not in body
-        assert isinstance(body, dict)
+        assert body["readings_count"] == 2
+        assert body["mean_mg_dl"] == 105.0
 
     def test_summary_without_readings_is_an_error(self, client: TestClient) -> None:
+        """No readings answers the no-readings error."""
         r = client.post(f"{_BASE}/summary", json={"readings": []})
         assert r.status_code == 200
         assert r.json() == {"error": "No readings"}
 
+    @pytest.mark.parametrize(
+        "reading",
+        [{"timestamp": "t"}, {"value_mg_dl": "high"}, {"value_mg_dl": "NaN"}],
+    )
+    def test_malformed_readings_are_422(
+        self, client: TestClient, reading: dict[str, object]
+    ) -> None:
+        """A reading without a finite numeric value is 422 on every route."""
+        for path in ("summary", "hourly", "export/csv"):
+            r = client.post(f"{_BASE}/{path}", json={"readings": [reading]})
+            assert r.status_code == 422, path
+
 
 class TestHourlyAndExport:
+    """Hourly profile and CSV export of supplied readings."""
+
     def test_hourly_profile(self, client: TestClient) -> None:
+        """All 24 hours of the demonstration day have an average."""
         demo = client.post(f"{_BASE}/demo-readings").json()["readings"]
         r = client.post(f"{_BASE}/hourly", json={"readings": demo})
         assert r.status_code == 200
-        assert isinstance(r.json(), dict)
+        profile = r.json()
+        assert len(profile) == 24
+        assert all(value is not None for value in profile.values())
+
+    def test_hourly_profile_leaves_empty_hours_null(self, client: TestClient) -> None:
+        """An hour without readings is null."""
+        r = client.post(
+            f"{_BASE}/hourly",
+            json={"readings": [{"value_mg_dl": 90, "timestamp": "2026-01-01T05:00:00Z"}]},
+        )
+        assert r.json()["5"] == 90.0
+        assert r.json()["6"] is None
 
     def test_csv_export(self, client: TestClient) -> None:
+        """The export has a header and one row per reading."""
         demo = client.post(f"{_BASE}/demo-readings").json()["readings"]
         r = client.post(f"{_BASE}/export/csv", json={"readings": demo})
         assert r.status_code == 200
         assert r.headers["content-type"].startswith("text/csv")
-        assert r.text  # a non-empty CSV body
+        assert len(r.text.splitlines()) == 97

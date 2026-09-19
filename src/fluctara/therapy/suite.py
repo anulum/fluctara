@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Therapy Suite
-"""AI therapy suite — CBT/ACT/DBT session management, emotional analysis, outcomes.
+"""Therapy suite — scripted CBT/ACT/DBT sessions, word-list text analysis, questionnaires, mood.
 
 Persistence
 -----------
@@ -24,7 +24,11 @@ the mixin falls back to an in-memory store. Entity model:
   (:class:`OutcomeScorer`); appends under ``_mutate``.
 
 The analyzer, intervention recommender and content generator are stateless
-and hold nothing.
+and hold nothing. Nothing here is a language model: replies are templates, text
+analysis is word lists, self-harm language is recognised by
+:func:`fluctara.wellness.crisis_support.mentions_self_harm` and answered with verified
+crisis contacts, and questionnaires are scored by
+:mod:`fluctara.wellness.questionnaires`.
 """
 
 from __future__ import annotations
@@ -39,9 +43,19 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.wellness.crisis_support import crisis_reply, crisis_support, mentions_self_harm
+from fluctara.wellness.distortion_cues import possible_distortions
+from fluctara.wellness.questionnaires.catalogue import ScoreDirection, questionnaire
+from fluctara.wellness.questionnaires.scoring import (
+    ResponseError,
+    require_available,
+    score_responses,
+)
 
 
 class TherapyFramework(StrEnum):
+    """Therapeutic approach a session's scripted replies and exercises follow."""
+
     CBT = "cbt"
     ACT = "act"
     DBT = "dbt"
@@ -51,6 +65,8 @@ class TherapyFramework(StrEnum):
 
 
 class EmotionalState(StrEnum):
+    """Coarse emotional state used to narrow exercise recommendations."""
+
     VERY_LOW = "very_low"
     LOW = "low"
     NEUTRAL = "neutral"
@@ -59,6 +75,8 @@ class EmotionalState(StrEnum):
 
 
 class ConversationPhase(StrEnum):
+    """Stage of a scripted session; each message advances one stage."""
+
     GREETING = "greeting"
     CHECK_IN = "check_in"
     EXPLORATION = "exploration"
@@ -69,48 +87,14 @@ class ConversationPhase(StrEnum):
 
 
 class CrisisLevel(StrEnum):
+    """Crisis level recorded on a session."""
+
     NONE = "none"
     LOW = "low"
     MODERATE = "moderate"
     HIGH = "high"
     CRITICAL = "critical"
 
-
-class OutcomeMeasure(StrEnum):
-    PHQ9 = "phq9"
-    GAD7 = "gad7"
-    PCL5 = "pcl5"
-    ISI = "isi"
-    PSS10 = "pss10"
-    WEMWBS = "wemwbs"
-
-
-COGNITIVE_DISTORTIONS: dict[str, dict[str, str]] = {
-    "all_or_nothing": {
-        "description": "Seeing things in binary terms with no middle ground.",
-        "example": "If I'm not perfect, I'm a total failure.",
-    },
-    "catastrophizing": {
-        "description": "Predicting the worst-case outcome as inevitable.",
-        "example": "I made a mistake — my career is over.",
-    },
-    "mind_reading": {
-        "description": "Assuming knowledge of others' thoughts without evidence.",
-        "example": "They didn't reply; they must hate me.",
-    },
-    "should_statements": {
-        "description": "Rigid rules about how the world or self must operate.",
-        "example": "I should always be productive.",
-    },
-    "emotional_reasoning": {
-        "description": "Treating feelings as facts.",
-        "example": "I feel stupid, therefore I am stupid.",
-    },
-    "personalization": {
-        "description": "Assuming excessive personal responsibility for external events.",
-        "example": "My team failed because of me.",
-    },
-}
 
 _POSITIVE_WORDS = frozenset(
     {
@@ -160,21 +144,12 @@ _STRESS_WORDS = frozenset(
         "worried",
     }
 )
-_CRISIS_WORDS = frozenset(
-    {
-        "suicide",
-        "kill myself",
-        "end my life",
-        "don't want to live",
-        "self-harm",
-        "hurt myself",
-        "no point living",
-    }
-)
 
 
 @dataclass
 class TherapyMessage:
+    """One message in a session."""
+
     id: str
     session_id: str
     role: str
@@ -186,6 +161,8 @@ class TherapyMessage:
 
 @dataclass
 class TherapySession:
+    """One scripted session with its messages and recorded tones."""
+
     id: str
     user_id: str
     framework: str
@@ -200,6 +177,8 @@ class TherapySession:
 
 @dataclass
 class UserTherapyProfile:
+    """An account's therapy preferences, goals and mood entries."""
+
     user_id: str
     preferred_framework: str = TherapyFramework.CBT
     presenting_concerns: list[str] = field(default_factory=list)
@@ -212,6 +191,8 @@ class UserTherapyProfile:
 
 @dataclass
 class TherapeuticExercise:
+    """A guided exercise drawn from a therapeutic approach."""
+
     id: str
     name: str
     description: str
@@ -219,7 +200,6 @@ class TherapeuticExercise:
     category: str
     steps: list[str]
     duration_minutes: int
-    evidence_level: str
 
 
 _EXERCISES: list[TherapeuticExercise] = [
@@ -238,7 +218,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Re-rate emotion",
         ],
         20,
-        "strong",
     ),
     TherapeuticExercise(
         "cbt_behavioral_activation",
@@ -253,7 +232,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Complete and record actual mood",
         ],
         15,
-        "strong",
     ),
     TherapeuticExercise(
         "cbt_cognitive_restructuring",
@@ -268,7 +246,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Adopt the most realistic view",
         ],
         20,
-        "strong",
     ),
     TherapeuticExercise(
         "act_values_clarification",
@@ -283,7 +260,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Choose one committed action this week",
         ],
         30,
-        "strong",
     ),
     TherapeuticExercise(
         "act_defusion",
@@ -298,7 +274,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Return attention to the present",
         ],
         10,
-        "strong",
     ),
     TherapeuticExercise(
         "dbt_wise_mind",
@@ -314,7 +289,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Trust the quiet knowing",
         ],
         10,
-        "strong",
     ),
     TherapeuticExercise(
         "dbt_distress_tolerance",
@@ -329,7 +303,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Paired muscle relaxation",
         ],
         25,
-        "moderate",
     ),
     TherapeuticExercise(
         "mi_change_talk",
@@ -344,7 +317,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "Ask: what would change look like?",
         ],
         20,
-        "moderate",
     ),
     TherapeuticExercise(
         "mbct_body_scan",
@@ -360,7 +332,6 @@ _EXERCISES: list[TherapeuticExercise] = [
             "End with whole-body awareness",
         ],
         20,
-        "strong",
     ),
     TherapeuticExercise(
         "sf_miracle_question",
@@ -375,20 +346,22 @@ _EXERCISES: list[TherapeuticExercise] = [
             "What small step moves toward that today?",
         ],
         15,
-        "moderate",
     ),
 ]
 
 
 class EmotionalAnalyzer:
+    """Word-list analysis of a message: valence, arousal, tone, distortion cues, self-harm."""
+
     def analyze_text(self, text: str) -> dict[str, Any]:
+        """Return the word-list analysis of ``text``; ``crisis_indicated`` is the self-harm rule."""
         lower = text.lower()
         words = set(lower.split())
 
         pos = len(words & _POSITIVE_WORDS)
         neg = len(words & _NEGATIVE_WORDS)
         stress = len(words & _STRESS_WORDS)
-        crisis = any(phrase in lower for phrase in _CRISIS_WORDS)
+        crisis = mentions_self_harm(text)
 
         valence = (pos - neg) / max(pos + neg, 1) if (pos + neg) > 0 else 0.0
         arousal = min((stress + neg) / max(len(words), 1) * 10, 1.0)
@@ -404,9 +377,7 @@ class EmotionalAnalyzer:
         else:
             dominant = "neutral"
 
-        distortions = [
-            k for k, v in COGNITIVE_DISTORTIONS.items() if any(w in lower for w in k.split("_"))
-        ]
+        distortions = possible_distortions(text)
 
         return {
             "valence": round(valence, 3),
@@ -427,6 +398,7 @@ class InterventionRecommender:
         framework: str,
         context: str | None = None,
     ) -> list[dict[str, Any]]:
+        """Return up to four exercises of ``framework``; only regulation ones for a low state."""
         matches = [e for e in _EXERCISES if e.framework == framework]
         if emotional_state in (EmotionalState.VERY_LOW, EmotionalState.LOW):
             matches = [
@@ -438,6 +410,8 @@ class InterventionRecommender:
 
 
 class ContentGenerator:
+    """Template affirmations, journaling prompts, meditation scripts and reframe prompts."""
+
     _AFFIRMATIONS: dict[str, list[str]] = {
         "self_worth": [
             "I am enough exactly as I am.",
@@ -472,18 +446,21 @@ class ContentGenerator:
     }
 
     def generate_affirmation(self, category: str, context: str | None = None) -> dict[str, str]:
+        """Return a random affirmation of ``category`` (self-worth when unknown)."""
         pool = self._AFFIRMATIONS.get(category, self._AFFIRMATIONS["self_worth"])
         import random
 
         return {"category": category, "affirmation": random.choice(pool)}
 
     def generate_journaling_prompt(self, category: str) -> dict[str, str]:
+        """Return a random journaling prompt of ``category`` (gratitude when unknown)."""
         pool = self._JOURNAL_PROMPTS.get(category, self._JOURNAL_PROMPTS["gratitude"])
         import random
 
         return {"category": category, "prompt": random.choice(pool)}
 
     def generate_meditation_script(self, theme: str, duration: int) -> dict[str, Any]:
+        """Return the script of ``theme`` (breath when unknown) for ``duration`` minutes."""
         scripts = {
             "breath": (
                 f"Settle into a comfortable position. For the next"
@@ -513,6 +490,7 @@ class ContentGenerator:
         }
 
     def generate_cognitive_reframe(self, thought: str, distortions: list[str]) -> dict[str, Any]:
+        """Return reframe prompts for the named distortions, or a general prompt."""
         reframes = {
             "all_or_nothing": "Consider what a middle-ground version of this situation looks like.",
             "catastrophizing": "What is the realistic most likely outcome, not the worst case?",
@@ -532,124 +510,6 @@ class ContentGenerator:
         }
 
 
-_MEASURES: dict[str, dict[str, Any]] = {
-    "phq9": {
-        "name": "PHQ-9",
-        "full_name": "Patient Health Questionnaire-9",
-        "min": 0,
-        "max": 27,
-        "higher_is_better": False,
-        "cutoffs": [
-            {"score": 5, "label": "Mild"},
-            {"score": 10, "label": "Moderate"},
-            {"score": 15, "label": "Moderately Severe"},
-            {"score": 20, "label": "Severe"},
-        ],
-        "questions": [
-            "Little interest or pleasure in doing things",
-            "Feeling down, depressed, or hopeless",
-            "Trouble falling or staying asleep, or sleeping too much",
-            "Feeling tired or having little energy",
-            "Poor appetite or overeating",
-            "Feeling bad about yourself",
-            "Trouble concentrating on things",
-            "Moving or speaking slowly/being restless",
-            "Thoughts of being better off dead or hurting yourself",
-        ],
-    },
-    "gad7": {
-        "name": "GAD-7",
-        "full_name": "Generalized Anxiety Disorder-7",
-        "min": 0,
-        "max": 21,
-        "higher_is_better": False,
-        "cutoffs": [
-            {"score": 5, "label": "Mild"},
-            {"score": 10, "label": "Moderate"},
-            {"score": 15, "label": "Severe"},
-        ],
-        "questions": [
-            "Feeling nervous, anxious, or on edge",
-            "Not being able to stop or control worrying",
-            "Worrying too much about different things",
-            "Trouble relaxing",
-            "Being so restless it's hard to sit still",
-            "Becoming easily annoyed or irritable",
-            "Feeling afraid as if something awful might happen",
-        ],
-    },
-    "pss10": {
-        "name": "PSS-10",
-        "full_name": "Perceived Stress Scale-10",
-        "min": 0,
-        "max": 40,
-        "higher_is_better": False,
-        "cutoffs": [{"score": 14, "label": "Moderate"}, {"score": 27, "label": "High"}],
-        "questions": [
-            "Upset because of something unexpected",
-            "Unable to control important things",
-            "Felt nervous and stressed",
-            "Confident about handling personal problems",
-            "Things going your way",
-            "Could not cope with all the things you had to do",
-            "Able to control irritations",
-            "Felt on top of things",
-            "Angry because of things outside your control",
-            "Difficulties piling up so high you could not overcome them",
-        ],
-    },
-    "isi": {
-        "name": "ISI",
-        "full_name": "Insomnia Severity Index",
-        "min": 0,
-        "max": 28,
-        "higher_is_better": False,
-        "cutoffs": [
-            {"score": 8, "label": "Sub-threshold"},
-            {"score": 15, "label": "Moderate"},
-            {"score": 22, "label": "Severe"},
-        ],
-        "questions": [
-            "Difficulty falling asleep",
-            "Difficulty staying asleep",
-            "Early morning awakenings",
-            "Satisfied with current sleep pattern",
-            "Noticeable impairment of daytime functioning",
-            "Concerned/distressed about sleep problem",
-            "Extent sleep problem interferes with daily functioning",
-        ],
-    },
-    "wemwbs": {
-        "name": "WEMWBS",
-        "full_name": "Warwick-Edinburgh Mental Wellbeing Scale",
-        "min": 14,
-        "max": 70,
-        "higher_is_better": True,
-        "cutoffs": [
-            {"score": 40, "label": "Low wellbeing"},
-            {"score": 55, "label": "Moderate wellbeing"},
-            {"score": 70, "label": "High wellbeing"},
-        ],
-        "questions": [
-            "I've been feeling optimistic about the future",
-            "I've been feeling useful",
-            "I've been feeling relaxed",
-            "I've been feeling interested in other people",
-            "I've had energy to spare",
-            "I've been dealing with problems well",
-            "I've been thinking clearly",
-            "I've been feeling good about myself",
-            "I've been feeling close to other people",
-            "I've been feeling confident",
-            "I've been able to make up my own mind about things",
-            "I've been feeling loved",
-            "I've been interested in new things",
-            "I've been feeling cheerful",
-        ],
-    },
-}
-
-
 class OutcomeScorer(PersistentEngineMixin):
     """Scores standardised outcome measures and reports progress trends.
 
@@ -659,32 +519,50 @@ class OutcomeScorer(PersistentEngineMixin):
 
     _engine_name = "therapy"
 
+    _seal_at_rest = True
+
+    """These rows describe a person's body or mind; they are sealed at rest."""
+
     def __init__(self, db: Session | None = None) -> None:
+        """Bind to ``db``, or keep state in memory when no session is given."""
         self._init_persistent(db)
 
     def get_assessment(self, measure_id: str) -> dict[str, Any]:
-        m = _MEASURES.get(measure_id)
-        if not m:
-            raise KeyError(measure_id)
-        return m
+        """Return the definition of questionnaire ``measure_id``.
+
+        Raises
+        ------
+        KeyError
+            If no questionnaire has that identifier.
+        """
+        return questionnaire(measure_id).definition()
 
     def score_assessment(
         self, measure_id: str, responses: list[int], user_id: str
     ) -> dict[str, Any]:
-        m = _MEASURES.get(measure_id)
-        if not m:
-            raise KeyError(measure_id)
-        total = sum(responses)
-        severity = "minimal"
-        for cutoff in reversed(m["cutoffs"]):
-            if total >= cutoff["score"]:
-                severity = cutoff["label"]
-                break
+        """Score one response set for ``user_id`` and store it.
+
+        A result with a safety flag carries ``crisis_support``.
+
+        Raises
+        ------
+        KeyError
+            If no questionnaire has that identifier.
+        QuestionnaireUnavailableError
+            If Fluctara may not use the questionnaire.
+        ResponseError
+            If the responses do not fit it; nothing is stored.
+        """
+        measure = questionnaire(measure_id)
+        require_available(measure)
+        result = score_responses(measure, responses)
         record = {
             "measure_id": measure_id,
-            "score": total,
-            "severity": severity,
-            "responses": responses,
+            "score": result["score"],
+            "band": result["band"],
+            "severity": result["severity"],
+            "responses": result["responses"],
+            "safety_flags": result["safety_flags"],
             "date": datetime.now(UTC).isoformat(),
         }
 
@@ -699,21 +577,54 @@ class OutcomeScorer(PersistentEngineMixin):
             user_id=user_id,
             create_default=lambda: {"records": []},
         )
-        return record
+        answer = {
+            **record,
+            "item_scores": result["item_scores"],
+            "bands_basis": result["bands_basis"],
+        }
+        if result["safety_flags"]:
+            answer["crisis_support"] = crisis_support()
+        return answer
 
     def get_progress(self, user_id: str, measure_id: str) -> dict[str, Any]:
+        """Return the user's results for ``measure_id``, rescored by the current rules.
+
+        Stored responses are scored again, so results recorded before a scoring correction
+        read correctly; records whose responses no longer fit the questionnaire are left out
+        and counted in ``excluded_records``.
+
+        Raises
+        ------
+        KeyError
+            If no questionnaire has that identifier.
+        """
+        measure = questionnaire(measure_id)
         row = self._load("outcome", user_id)
         records = row["records"] if row is not None else []
-        entries = [e for e in records if e["measure_id"] == measure_id]
+        entries: list[dict[str, Any]] = []
+        excluded = 0
+        for stored in (r for r in records if r["measure_id"] == measure_id):
+            try:
+                scored = score_responses(measure, stored.get("responses", []))
+            except ResponseError:
+                excluded += 1
+                continue
+            entries.append(
+                {
+                    "score": scored["score"],
+                    "band": scored["band"],
+                    "severity": scored["severity"],
+                    "date": stored["date"],
+                }
+            )
         if len(entries) < 2:
-            return {"entries": entries, "trend": "insufficient_data"}
+            return {"entries": entries, "trend": "insufficient_data", "excluded_records": excluded}
         delta = entries[-1]["score"] - entries[0]["score"]
-        m = _MEASURES[measure_id]
-        if m["higher_is_better"]:
+        if measure.direction is ScoreDirection.BETTER:
             trend = "improving" if delta > 0 else "declining" if delta < 0 else "stable"
         else:
             trend = "improving" if delta < 0 else "declining" if delta > 0 else "stable"
-        return {"entries": entries, "trend": trend, "delta": delta}
+        return {"entries": entries, "trend": trend, "delta": delta, "excluded_records": excluded}
 
 
 class TherapySuite(PersistentEngineMixin):
@@ -727,6 +638,7 @@ class TherapySuite(PersistentEngineMixin):
     _engine_name = "therapy"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind to ``db``, or keep state in memory when no session is given."""
         self._init_persistent(db)
         self._analyzer = EmotionalAnalyzer()
         self._interventions = InterventionRecommender()
@@ -737,6 +649,7 @@ class TherapySuite(PersistentEngineMixin):
         return asdict(UserTherapyProfile(user_id=user_id))
 
     def start_session(self, user_id: str, framework: str) -> dict[str, Any]:
+        """Start a session for ``user_id`` with a greeting and count it on the profile."""
         session = TherapySession(
             id=uuid.uuid4().hex[:16],
             user_id=user_id,
@@ -787,7 +700,20 @@ class TherapySuite(PersistentEngineMixin):
             raise KeyError(session_id)
         return session
 
-    def process_message(self, session_id: str, text: str, user_id: str) -> dict[str, Any]:
+    def process_message(
+        self, session_id: str, text: str, user_id: str, region: str | None = None
+    ) -> dict[str, Any]:
+        """Append a user message and the scripted reply, and advance the session phase.
+
+        A message mentioning self-harm raises the session's crisis level and is answered with
+        crisis contacts for ``region`` (ISO 3166-1 alpha-2), which the result also carries as
+        ``crisis_support``.
+
+        Raises
+        ------
+        KeyError
+            If ``user_id`` owns no session ``session_id``.
+        """
         self._owned_session(session_id, user_id)
         out: dict[str, Any] = {}
 
@@ -807,12 +733,8 @@ class TherapySuite(PersistentEngineMixin):
 
             if analysis["crisis_indicated"]:
                 session["crisis_level"] = CrisisLevel.HIGH
-                response_text = (
-                    "I hear that you're in significant pain."
-                    " Your safety is the priority right now."
-                    " Please contact a crisis line:"
-                    " 988 (US) or text HOME to 741741."
-                )
+                response_text = crisis_reply(region)
+                out["crisis_support"] = crisis_support(region)
             elif analysis["dominant_emotion"] == "negative":
                 exercises = self._interventions.recommend(
                     session["user_id"], EmotionalState.LOW, session["framework"]
@@ -860,14 +782,18 @@ class TherapySuite(PersistentEngineMixin):
         updated = self._mutate("session", session_id, _converse)
         if updated is None:
             raise KeyError(session_id)
-        return {
+        result = {
             "analysis": out["analysis"],
             "response": out["response"],
             "session_phase": updated["phase"],
             "crisis_level": updated["crisis_level"],
         }
+        if "crisis_support" in out:
+            result["crisis_support"] = out["crisis_support"]
+        return result
 
     def end_session(self, session_id: str, user_id: str) -> dict[str, Any]:
+        """Close the caller's session; ``KeyError`` when the caller owns none with that id."""
         self._owned_session(session_id, user_id)
 
         def _close(session: dict[str, Any]) -> dict[str, Any]:
@@ -881,14 +807,18 @@ class TherapySuite(PersistentEngineMixin):
         return updated
 
     def get_session(self, session_id: str, user_id: str) -> dict[str, Any]:
+        """Return the caller's session; ``KeyError`` when the caller owns none with that id."""
         return self._owned_session(session_id, user_id)
 
     def get_profile(self, user_id: str) -> dict[str, Any]:
+        """Return the caller's profile, creating the empty one on first read."""
         return self._store_if_absent(
             "profile", user_id, self._default_profile(user_id), user_id=user_id
         )
 
     def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+        """Replace the profile fields named in ``updates`` and return the profile."""
+
         def _apply(data: dict[str, Any]) -> dict[str, Any]:
             for k, v in updates.items():
                 if k in data:
@@ -908,6 +838,7 @@ class TherapySuite(PersistentEngineMixin):
     def log_mood(
         self, user_id: str, score: int, energy: int, anxiety: int, sleep_hours: float
     ) -> dict[str, Any]:
+        """Record one mood entry, scores clamped to 1-10, and return it."""
         entry: dict[str, Any] = {
             "id": uuid.uuid4().hex[:12],
             "score": max(1, min(10, score)),
@@ -931,6 +862,7 @@ class TherapySuite(PersistentEngineMixin):
         return entry
 
     def get_mood_entries(self, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
+        """Return the caller's latest ``limit`` mood entries, oldest first."""
         profile = self._load("profile", user_id)
         if profile is None:
             return []
@@ -938,6 +870,7 @@ class TherapySuite(PersistentEngineMixin):
         return entries
 
     def get_mood_summary(self, user_id: str, days: int = 7) -> dict[str, Any]:
+        """Return averages of the caller's mood entries of the last ``days`` days."""
         profile = self._load("profile", user_id)
         if profile is None:
             return {"user_id": user_id, "period_days": days, "entries": 0}
@@ -958,16 +891,20 @@ class TherapySuite(PersistentEngineMixin):
     # Delegation to sub-systems
     @property
     def analyzer(self) -> EmotionalAnalyzer:
+        """The word-list text analysis."""
         return self._analyzer
 
     @property
     def interventions(self) -> InterventionRecommender:
+        """The exercise recommender."""
         return self._interventions
 
     @property
     def content(self) -> ContentGenerator:
+        """The template content generator."""
         return self._content
 
     @property
     def outcomes(self) -> OutcomeScorer:
+        """The questionnaire scorer."""
         return self._outcomes

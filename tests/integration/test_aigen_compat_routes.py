@@ -43,10 +43,11 @@ class TestAIGenStatus:
         r = client.get("/api/v3/ai-gen/status")
         assert r.status_code == 200
         body = r.json()
-        assert body["service"] == "ai-protocol-gen"
-        assert body["phase"] == 55
+        assert body["service"] == "session-blueprints"
         assert body["blueprint_count"] == 0
         assert "focus" in body["supported_goals"]
+        assert body["method"] == "stage_catalogue"
+        assert "product design values" in body["basis"]
 
 
 class TestBlueprintGeneration:
@@ -353,7 +354,8 @@ class TestOutcomes:
         r = client.get("/api/v3/ai-gen/outcomes/efficacy?user_id=ghost")
         body = r.json()
         assert body["sample_count"] == 0
-        assert body["best_goal"] is None
+        assert body["best_rated_goal"] is None
+        assert body["mean_rating_by_goal"] == {}
 
     def test_efficacy_summary_with_data(self, client: TestClient) -> None:
         bp_focus = self._seed_blueprint(client, user="alice", goal="focus")
@@ -369,7 +371,9 @@ class TestOutcomes:
         r = client.get("/api/v3/ai-gen/outcomes/efficacy?user_id=alice")
         body = r.json()
         assert body["sample_count"] == 2
-        assert body["best_goal"] == "focus"
+        assert body["best_rated_goal"] == "focus"
+        assert body["mean_rating_by_goal"] == {"focus": 5.0, "relaxation": 3.0}
+        assert "not a measured outcome" in body["basis"]
 
 
 class TestUserHistoryAndRecommend:
@@ -399,7 +403,8 @@ class TestUserHistoryAndRecommend:
         r = client.get("/api/v3/ai-gen/users/ghost/recommend")
         body = r.json()
         assert body["recommended_goal"] == "relaxation"
-        assert body["confidence"] == 0.3
+        assert body["rated_sessions"] == 0
+        assert "confidence" not in body
 
     def test_recommend_with_history(self, client: TestClient) -> None:
         bp_focus = client.post(
@@ -421,4 +426,72 @@ class TestUserHistoryAndRecommend:
         r = client.get("/api/v3/ai-gen/users/alice/recommend")
         body = r.json()
         assert body["recommended_goal"] == "focus"
-        assert body["confidence"] > 0.3
+        assert body["rated_sessions"] == 2
+        assert "Best average rating" in body["reason"]
+
+
+class TestOwnershipAndBounds:
+    """Templates belong to their creator and every store has a bound."""
+
+    def test_templates_are_not_shared_between_accounts(self, client: TestClient) -> None:
+        """A template one account creates is invisible and unusable to another."""
+        template = client.post(
+            "/api/v3/ai-gen/templates",
+            json={"name": "Evening wind-down", "goal": "relaxation"},
+        ).json()
+        stranger = _as("stranger")
+        assert stranger.get("/api/v3/ai-gen/templates").json()["templates"] == []
+        assert (
+            stranger.get(f"/api/v3/ai-gen/templates/{template['template_id']}").status_code == 404
+        )
+        used = stranger.post(
+            "/api/v3/ai-gen/generate/from-template",
+            json={"template_id": template["template_id"]},
+        )
+        assert used.status_code == 404
+        assert client.get("/api/v3/ai-gen/templates").json()["count"] == 1
+
+    def test_stores_are_bounded(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Blueprints, templates and outcomes each stop at their bound with 409."""
+        monkeypatch.setattr(gen_module, "MAX_BLUEPRINTS", 1)
+        monkeypatch.setattr(gen_module, "MAX_TEMPLATES", 1)
+        monkeypatch.setattr(gen_module, "MAX_OUTCOMES", 1)
+        first = client.post("/api/v3/ai-gen/generate", json={"goal": "focus"})
+        assert first.status_code == 200
+        assert client.post("/api/v3/ai-gen/generate", json={"goal": "focus"}).status_code == 409
+        assert (
+            client.post(
+                "/api/v3/ai-gen/templates", json={"name": "One", "goal": "focus"}
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/v3/ai-gen/templates", json={"name": "Two", "goal": "focus"}
+            ).status_code
+            == 409
+        )
+        blueprint_id = first.json()["blueprint_id"]
+        outcome = {"blueprint_id": blueprint_id, "rating": 4}
+        assert client.post("/api/v3/ai-gen/outcomes", json=outcome).status_code == 200
+        assert client.post("/api/v3/ai-gen/outcomes", json=outcome).status_code == 409
+
+    def test_free_text_and_context_are_bounded(self, client: TestClient) -> None:
+        """Over-long notes and nested context are refused before they are stored."""
+        blueprint = client.post("/api/v3/ai-gen/generate", json={"goal": "focus"}).json()
+        too_long = client.post(
+            "/api/v3/ai-gen/outcomes",
+            json={"blueprint_id": blueprint["blueprint_id"], "rating": 4, "notes": "x" * 2001},
+        )
+        assert too_long.status_code == 422
+        nested = client.post(
+            "/api/v3/ai-gen/generate",
+            json={"goal": "focus", "context": {"where": {"room": "studio"}}},
+        )
+        assert nested.status_code == 422
+
+    def test_a_blueprint_claims_no_adaptation(self, client: TestClient) -> None:
+        """Stages carry no adaptive conditions, because nothing acts on them."""
+        blueprint = client.post("/api/v3/ai-gen/generate", json={"goal": "sleep"}).json()
+        assert blueprint["method"] == "stage_catalogue"
+        assert all("adaptive_conditions" not in stage for stage in blueprint["stages"])

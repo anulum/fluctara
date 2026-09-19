@@ -5,36 +5,39 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Protocols
-"""REST endpoints for clinical protocols (gamma, vagus, HRV, tinnitus) — ORM-backed."""
+"""REST endpoints for clinical protocols (gamma, vagus, HRV, tinnitus) — ORM-backed.
+
+The four ``/…/generate`` routes are queued audio generators: they require an
+``Idempotency-Key``, reserve one ``audio_generations`` unit through the durable render
+queue and return a 44.1 kHz WAV rendered block by block
+(:mod:`fluctara.protocols.protocol_generator_audio`).
+"""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fluctara.api.v1.audio_accounting import AudioResourceRoute
+from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.audio.block_render import frame_count
+from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.audio.rhythm_delivery import CARRIER_MAX_HZ, CARRIER_MIN_HZ, DEFAULT_CARRIER_HZ
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
-    from fluctara.protocols.generator import ClinicalProtocolGenerator
     from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
     from fluctara.protocols.template_persistence import PersistedTemplateSessions
 
 router = APIRouter(prefix="/api/v1/protocols", tags=["protocols"])
 
-_audio_engine: ClinicalProtocolGenerator | None = None
-
-
-def _lazy_audio() -> ClinicalProtocolGenerator:
-    global _audio_engine
-    if _audio_engine is None:
-        from fluctara.protocols.generator import ClinicalProtocolGenerator
-
-        _audio_engine = ClinicalProtocolGenerator()
-    return _audio_engine
+#: Sample rate of every generated protocol render.
+GENERATOR_SAMPLE_RATE = 44_100
+#: Longest admitted generated render, matching the other queued audio generators.
+MAX_GENERATE_SECONDS = 3600.0
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMProtocolSessionStore:
@@ -51,33 +54,61 @@ def _template_sessions(db: Session = Depends(get_db)) -> PersistedTemplateSessio
     return PersistedTemplateSessions(db)
 
 
-class GammaRequest(BaseModel):
+class _GenerateRequest(BaseModel):
+    """Duration shared by every generated protocol render."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    duration_s: float = Field(30.0, gt=0)
-    carrier_frequency: float = 250.0
-    modulation_depth: float = 0.8
+    duration_s: float = Field(30.0, gt=0, le=MAX_GENERATE_SECONDS)
+
+
+class GammaRequest(_GenerateRequest):
+    """Parameters of a 40 Hz gamma render."""
+
+    carrier_frequency: float = Field(250.0, ge=20.0, le=16000.0)
+    modulation_depth: float = Field(0.8, ge=0.0, le=1.0)
     include_binaural: bool = True
 
 
-class VagusRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    duration_s: float = Field(30.0, gt=0)
-    mode: str = "ssp_inspired"
-    intensity: float = 0.7
+class VagusRequest(_GenerateRequest):
+    """Parameters of a vagal stimulation render."""
+
+    mode: Literal["ssp_inspired", "low_frequency", "anti_stress", "anti_inflammatory"] = (
+        "ssp_inspired"
+    )
+    intensity: float = Field(0.7, gt=0.0, le=1.0)
+    carrier_hz: int = Field(
+        DEFAULT_CARRIER_HZ,
+        ge=CARRIER_MIN_HZ,
+        le=CARRIER_MAX_HZ,
+        description="Audible carrier of the rhythm in whole hertz.",
+    )
+    delivery: Literal["amplitude_modulation", "binaural"] = Field(
+        "amplitude_modulation",
+        description="Rhythm as loudness modulation (mono) or as the L/R difference (stereo).",
+    )
 
 
-class HRVRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    duration_s: float = Field(30.0, gt=0)
-    breathing_rate: float = 6.0
+class HRVRequest(_GenerateRequest):
+    """Parameters of a breathing-pacer render."""
+
+    breathing_rate: float = Field(6.0, ge=3.0, le=12.0)
 
 
-class TinnitusRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    duration_s: float = Field(30.0, gt=0)
-    protocol: str = "notched_music"
-    tinnitus_frequency: float = 4000.0
-    notch_width: float = 500.0
+class TinnitusRequest(_GenerateRequest):
+    """Parameters of a tinnitus sound render."""
+
+    protocol: Literal["notched_music", "residual_inhibition", "masking", "neuromodulation"] = (
+        "notched_music"
+    )
+    tinnitus_frequency: float = Field(4000.0, ge=250.0, le=16000.0)
+    notch_width: float = Field(500.0, ge=50.0, le=2000.0)
+
+    @model_validator(mode="after")
+    def _notch_above_zero(self) -> TinnitusRequest:
+        """Refuse a notch that would reach down to 0 Hz; only notched noise has a notch."""
+        if self.protocol == "notched_music" and self.tinnitus_frequency - self.notch_width / 2 <= 0:
+            raise ValueError("the notch tinnitus_frequency ± notch_width / 2 must stay above 0 Hz")
+        return self
 
 
 class SessionStartRequest(BaseModel):
@@ -85,59 +116,135 @@ class SessionStartRequest(BaseModel):
     config: dict[str, Any] | None = None
 
 
-class TemplateAudioRequest(BaseModel):
+class TemplateAudioBody(BaseModel):
+    """Render options of a protocol template; the template itself is named in the path."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    duration_s: float | None = Field(default=None, gt=0)
+    duration_s: float | None = Field(
+        default=None, gt=0, le=3600, description="Seconds; omitted, the template's own length."
+    )
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
     amplitude_scale: float = Field(1.0, ge=0.0, le=1.0)
 
 
-# --- Audio generation (delegates to original numpy engine) ---
+class TemplateAudioRequest(TemplateAudioBody):
+    """A template render as queued: the path's template id with its render options."""
+
+    protocol_id: str
+
+    @model_validator(mode="after")
+    def _renderable(self) -> TemplateAudioRequest:
+        """Refuse a render with an empty phase or beyond the 4 GiB WAV size limit."""
+        from fluctara.protocols.templates import protocol_template_wav_bytes
+
+        try:
+            protocol_template_wav_bytes(
+                self.protocol_id,
+                duration_s=self.duration_s,
+                sample_rate=self.sample_rate,
+                bit_depth=self.bit_depth,
+            )
+        except KeyError:
+            # An unknown id is answered with 404 before validation reaches here.
+            raise ValueError("unknown protocol template") from None
+        return self
 
 
-@router.post("/gamma/generate", summary="Generate a 40 Hz gamma protocol")
-def generate_gamma(req: GammaRequest) -> Any:
-    """Generate a 40 Hz gamma-entrainment protocol."""
-    from fluctara.protocols.generator import GammaConfig
+# --- Audio generation (queued; rendered block by block) ---
 
-    cfg = GammaConfig(
+
+def _generated_wav_bytes(req: _GenerateRequest) -> int:
+    """Return the exact WAV size of a generated render: 44 bytes plus 4 per frame.
+
+    Every render is written as 16-bit stereo; mono sound fills both channels.
+    """
+    return 44 + frame_count(req.duration_s, GENERATOR_SAMPLE_RATE) * 4
+
+
+def _generated_wav(stream: PcmWavStream, name: str, duration_s: float) -> RenderedStreamResponse:
+    """Return a measured protocol render that a queue worker seals block by block."""
+    return RenderedStreamResponse(
+        stream.iter_bytes(),
+        media_type="audio/wav",
+        content_length=stream.content_length,
+        headers={"Content-Disposition": f"attachment; filename=protocol_{name}_{duration_s}s.wav"},
+    )
+
+
+@estimated_output_bytes(_generated_wav_bytes)
+def generate_gamma(req: GammaRequest) -> RenderedStreamResponse:
+    """Generate a 40 Hz gamma-entrainment WAV."""
+    from fluctara.protocols.protocol_generator_audio import render_gamma
+
+    stream = render_gamma(
+        duration_seconds=req.duration_s,
         carrier_frequency=req.carrier_frequency,
         modulation_depth=req.modulation_depth,
         include_binaural=req.include_binaural,
+        sample_rate=GENERATOR_SAMPLE_RATE,
     )
-    return _lazy_audio().generate_gamma(req.duration_s, cfg)
+    return _generated_wav(stream, "gamma", req.duration_s)
 
 
-@router.post("/vagus/generate", summary="Generate a vagus-nerve protocol")
-def generate_vagus(req: VagusRequest) -> Any:
-    """Generate a vagal / parasympathetic stimulation protocol."""
-    from fluctara.protocols.generator import VagusConfig, VagusMode
+@estimated_output_bytes(_generated_wav_bytes)
+def generate_vagus(req: VagusRequest) -> RenderedStreamResponse:
+    """Generate a vagal stimulation WAV."""
+    from fluctara.protocols.protocol_generator_audio import render_vagus
 
-    cfg = VagusConfig(mode=VagusMode(req.mode), intensity=req.intensity)
-    return _lazy_audio().generate_vagus(req.duration_s, cfg)
+    stream = render_vagus(
+        duration_seconds=req.duration_s,
+        mode=req.mode,
+        intensity=req.intensity,
+        carrier_hz=req.carrier_hz,
+        delivery=req.delivery,
+        sample_rate=GENERATOR_SAMPLE_RATE,
+    )
+    name = f"vagus_{req.mode}_{req.carrier_hz}hz_{req.delivery}"
+    return _generated_wav(stream, name, req.duration_s)
 
 
-@router.post("/hrv/generate", summary="Generate an HRV-coherence protocol")
-def generate_hrv(req: HRVRequest) -> Any:
-    """Generate a heart-rate-variability coherence breathing protocol."""
-    from fluctara.protocols.generator import HRVConfig
+@estimated_output_bytes(_generated_wav_bytes)
+def generate_hrv(req: HRVRequest) -> RenderedStreamResponse:
+    """Generate a breathing-pacer WAV for HRV coherence training."""
+    from fluctara.protocols.protocol_generator_audio import render_hrv_guide
 
-    cfg = HRVConfig(breathing_rate=req.breathing_rate)
-    return _lazy_audio().generate_hrv_guide(req.duration_s, cfg)
+    stream = render_hrv_guide(
+        duration_seconds=req.duration_s,
+        breathing_rate=req.breathing_rate,
+        sample_rate=GENERATOR_SAMPLE_RATE,
+    )
+    return _generated_wav(stream, "hrv", req.duration_s)
 
 
-@router.post("/tinnitus/generate", summary="Generate a tinnitus protocol")
-def generate_tinnitus(req: TinnitusRequest) -> Any:
-    """Generate a notched-audio tinnitus-relief protocol."""
-    from fluctara.protocols.generator import TinnitusConfig, TinnitusProtocol
+@estimated_output_bytes(_generated_wav_bytes)
+def generate_tinnitus(req: TinnitusRequest) -> RenderedStreamResponse:
+    """Generate a tinnitus sound WAV."""
+    from fluctara.protocols.protocol_generator_audio import render_tinnitus
 
-    cfg = TinnitusConfig(
-        protocol=TinnitusProtocol(req.protocol),
+    stream = render_tinnitus(
+        duration_seconds=req.duration_s,
+        protocol=req.protocol,
         tinnitus_frequency=req.tinnitus_frequency,
         notch_width=req.notch_width,
+        sample_rate=GENERATOR_SAMPLE_RATE,
     )
-    return _lazy_audio().generate_tinnitus(req.duration_s, cfg)
+    return _generated_wav(stream, f"tinnitus_{req.protocol}", req.duration_s)
+
+
+for _path, _endpoint, _summary in (
+    ("/gamma/generate", generate_gamma, "Generate a 40 Hz gamma protocol"),
+    ("/vagus/generate", generate_vagus, "Generate a vagus-nerve protocol"),
+    ("/hrv/generate", generate_hrv, "Generate an HRV-coherence protocol"),
+    ("/tinnitus/generate", generate_tinnitus, "Generate a tinnitus protocol"),
+):
+    router.add_api_route(
+        _path,
+        _endpoint,
+        methods=["POST"],
+        summary=_summary,
+        route_class_override=AudioResourceRoute,
+    )
 
 
 # --- Protocol info & types (ORM engine has the same data) ---
@@ -315,24 +422,58 @@ def stop_template_session(
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
-@router.post("/templates/{protocol_id}/audio", summary="Generate template audio")
-def generate_template_audio(protocol_id: str, req: TemplateAudioRequest) -> Response:
-    """Render the audio for a protocol template."""
-    from fluctara.protocols.templates import render_protocol_template_wav
+def _template_audio_request(protocol_id: str, body: TemplateAudioBody) -> TemplateAudioRequest:
+    """Bind the path's template id to the render options, answering 404 for an unknown id."""
+    from pydantic import ValidationError
 
-    if req.bit_depth not in (16, 24, 32):
-        raise HTTPException(422, "bit_depth must be 16, 24, or 32")
+    from fluctara.protocols.templates import PROTOCOL_TEMPLATES
+
+    if protocol_id not in PROTOCOL_TEMPLATES:
+        raise HTTPException(404, "Protocol template not found")
     try:
-        wav = render_protocol_template_wav(
-            protocol_id,
-            duration_s=req.duration_s,
-            sample_rate=req.sample_rate,
-            bit_depth=req.bit_depth,
-            amplitude_scale=req.amplitude_scale,
-        )
-    except KeyError as exc:
-        raise HTTPException(404, "Protocol template not found") from exc
-    return Response(content=wav, media_type="audio/wav")
+        return TemplateAudioRequest(protocol_id=protocol_id, **body.model_dump())
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors(include_url=False, include_context=False)) from exc
+
+
+def _template_wav_bytes(req: TemplateAudioRequest) -> int:
+    """Return the exact WAV size of a template render."""
+    from fluctara.protocols.templates import protocol_template_wav_bytes
+
+    return protocol_template_wav_bytes(
+        req.protocol_id,
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+    )
+
+
+@estimated_output_bytes(_template_wav_bytes)
+def generate_template_audio(
+    req: TemplateAudioRequest = Depends(_template_audio_request),
+) -> RenderedStreamResponse:
+    """Stream the phase-scheduled audio of a protocol template."""
+    from fluctara.protocols.templates import protocol_template_stream
+
+    stream = protocol_template_stream(
+        req.protocol_id,
+        duration_s=req.duration_s,
+        sample_rate=req.sample_rate,
+        bit_depth=req.bit_depth,
+        amplitude_scale=req.amplitude_scale,
+    )
+    return RenderedStreamResponse(
+        stream.iter_bytes(), media_type="audio/wav", content_length=stream.content_length
+    )
+
+
+router.add_api_route(
+    "/templates/{protocol_id}/audio",
+    generate_template_audio,
+    methods=["POST"],
+    summary="Generate template audio",
+    route_class_override=AudioResourceRoute,
+)
 
 
 # --- IAF ---

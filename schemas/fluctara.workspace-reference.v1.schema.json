@@ -1,0 +1,58 @@
+{
+  "additionalProperties": false,
+  "description": "Pin validated identity to the authority-defined original content digest.\n\nA matching SHA-256 is integrity evidence, never permission to execute.",
+  "properties": {
+    "schema_version": {
+      "const": "fluctara.workspace-reference.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "source",
+        "project",
+        "render"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "authority": {
+      "enum": [
+        "soundscape",
+        "cosmic-lab",
+        "session-history"
+      ],
+      "title": "Authority",
+      "type": "string"
+    },
+    "id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+      "title": "Version",
+      "type": "string"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "authority",
+    "id",
+    "version",
+    "sha256"
+  ],
+  "title": "WorkspaceReference",
+  "type": "object"
+}

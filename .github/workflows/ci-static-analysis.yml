@@ -34,15 +34,22 @@ jobs:
         # complete workflow graph remain checked; shell scripts execute in CI.
         run: |
           "$RUNNER_TEMP/actionlint-bin/actionlint" -shellcheck=
+      - name: Audit the contract between what each job installs and runs
+        # Static, so it needs no runner: every `python -m` a job invokes must be
+        # pinned by a requirement file that job installs, a job running the tests
+        # must expose the package, and an action used twice must agree with
+        # itself. None of these is a syntax error, so Actionlint accepts them all.
+        run: python tools/ci_environment_gate.py
       - name: Enforce exact workflow-governance coverage
         env:
           COVERAGE_FILE: ${{ runner.temp }}/ci-workflow-policy.coverage
         run: |
           python -m coverage run --branch \
-            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity \
-            -m pytest tests/unit/test_ci_workflow_modularity.py -q --timeout=30
+            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate \
+            -m pytest tests/unit/test_ci_workflow_modularity.py \
+            tests/unit/test_ci_environment_gate.py -q --timeout=30
           python -m coverage report \
-            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py' \
+            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py' \
             --show-missing --precision=2 --fail-under=100
 
   python-lint:
@@ -64,12 +71,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install --require-hashes -r requirements-ci-typing-py3.12.txt
       - run: pip install -e . --no-deps
       - name: mypy (strict)
         # The WHOLE tree is strict-clean and gated: src plus every test
         # directory (the post-py.typed legacy backlog was worked off in
         # directory slices). Keep it whole; never loosen the config.
-        run: mypy src/fluctara/ tests --ignore-missing-imports
+        run: mypy --strict src/fluctara/ tests
 
   rust-lint:
     runs-on: ubuntu-latest

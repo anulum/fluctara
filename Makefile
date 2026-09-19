@@ -1,7 +1,7 @@
-.PHONY: lint format test test-rust test-all build clean preflight safety-gate
+.PHONY: lint format test test-rust test-all build clean preflight safety-gate lane-parity
 
 lint:
-	ruff check src/ tests/
+	ruff check src/ tests/ tools/
 	cd fluctara-rs && cargo clippy --all-targets -- -D warnings
 
 format:
@@ -24,7 +24,12 @@ clean:
 	rm -rf .pytest_cache build dist *.egg-info
 	cd fluctara-rs && cargo clean
 
-preflight: format lint test-rust test
+# The registry owns card state; the TODO table projects it by hand. Nothing
+# checked they agreed until one said READY for a card that was blocked.
+lane-parity:
+	python tools/check_todo_registry_parity.py
+
+preflight: format lint lane-parity test-rust test
 	@echo "Preflight complete — ready to commit"
 
 coverage:

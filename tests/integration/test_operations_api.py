@@ -27,6 +27,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base, OperationalObservationRecord, OperationalPageRecord
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.migration_support import REVERSIBLE_HEAD
 
 NOW = datetime(2026, 8, 9, 1, 45, tzinfo=UTC)
 API = "/api/v1/operations"
@@ -282,7 +283,7 @@ def test_operational_migration_upgrade_downgrade_reupgrade(tmp_path: Path) -> No
     config = Config(str(repo_root / "alembic.ini"))
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
     config.set_main_option("sqlalchemy.url", url)
-    command.upgrade(config, "head")
+    command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(url)
     assert {
         "operational_observations",

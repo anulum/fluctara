@@ -83,23 +83,32 @@ class TestQuotaWiredAfterAuth:
     def test_resource_quota_is_metered_per_authenticated_user(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # A path under a RESOURCE_PATHS prefix consumes a per-resource quota on top
-        # of the global one. Cap audio generations at 2 for the free tier; the third
-        # audio request trips the resource quota (routing 404s, but the resource is
-        # metered first). This also depends on the auth-before-quota order.
-        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "audio_generations", 2)
+        """Request-counted resource protection stays account-scoped.
+
+        Sessions are the remaining request-counted resource; exports moved to durable units
+        charged only on successful deliverable exports.
+        """
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "sessions", 2)
         client = TestClient(create_app())
-
-        audio_path = "/api/v1/audio/zzz-nonexistent"  # matches the "/api/v1/audio/" prefix
+        path = "/api/v1/sessions/zzz-nonexistent"
         alice = _bearer("alice")
-        assert client.get(audio_path, headers=alice).status_code == 404
-        assert client.get(audio_path, headers=alice).status_code == 404
-        trip = client.get(audio_path, headers=alice)
+        assert client.get(path, headers=alice).status_code == 404
+        assert client.get(path, headers=alice).status_code == 404
+        trip = client.get(path, headers=alice)
         assert trip.status_code == 429
-        assert trip.json()["resource"] == "audio_generations"
+        assert trip.json()["resource"] == "sessions"
+        assert client.get(path, headers=_bearer("bob")).status_code == 404
 
-        # Bob's resource counter is independent.
-        assert client.get(audio_path, headers=_bearer("bob")).status_code == 404
+    def test_reporting_and_personal_data_exports_are_not_request_counted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Reporting reads and the personal-data export path never trip a request counter."""
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "exports", 1)
+        client = TestClient(create_app())
+        alice = _bearer("alice")
+        for path in ("/api/v1/reporting/zzz-nonexistent", "/api/v1/data/export/zzz"):
+            statuses = {client.get(path, headers=alice).status_code for _ in range(4)}
+            assert 429 not in statuses
 
     def test_enterprise_tier_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Free tier is capped at 1, but the enterprise user must not be limited —

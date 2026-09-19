@@ -930,8 +930,12 @@ def test_module_entrypoint_exits_with_main_result(
 
 
 def test_public_site_gate_rejects_mislabeled_availability_primary(tmp_path: Path) -> None:
+    """Reject a misleading preview CTA independently of the current sale state."""
     site = tmp_path / "site"
     shutil.copytree(SITE, site)
+    publication = load_json(SITE / "data/public_catalogue.json")
+    build(validate_inputs(publication, None, AT), site)
+    assert validate_public_site(site) == []
     index = site / "index.html"
     index.write_text(
         index.read_text(encoding="utf-8").replace(
@@ -988,6 +992,31 @@ def test_public_site_gate_rejects_purchase_csp_without_api_origin(tmp_path: Path
 OFFERS_FIXTURE = ROOT / "operations/catalogue/build_offers.json"
 PHASE_PLANS_FIXTURE = ROOT / "operations/catalogue/offer_phase_plans.json"
 PREVIEWS_FIXTURE = ROOT / "operations/catalogue/offer_previews.json"
+
+
+def test_programmes_hero_demo_uses_manifest_and_shared_player() -> None:
+    """Publish a usable demo in the requested hero, only when a preview exists."""
+    inputs = validate_inputs(load_json(SITE / "data/public_catalogue.json"), None, AT)
+    previews = catalogue.validate_previews(load_json(PREVIEWS_FIXTURE))
+    inputs = replace(inputs, previews=previews)
+    html = catalogue.render_index(inputs, "programmes")
+    demo = html.index('class="catalogue-demo"')
+    assert html.index("<h1>Programmes</h1>") < demo < html.index("</section>", demo)
+    assert html.count('id="preview-dialog"') == 1
+    assert html.count('src="../js/preview.js"') == 1
+    assert 'href="../css/preview.css"' in html
+    assert previews["instant-calm"]["file"] in html
+    assert 'data-preview-beat-hz="10"' in html
+    assert "432 Hz carrier, 10 Hz beat" in html
+    assert "Listen to the audio preview" in html
+    assert "byte-for-byte" not in html
+    assert "autoplay" not in html
+    for missing in (replace(inputs, previews={}), inputs):
+        kind = "programmes" if not missing.previews else "collections"
+        without_demo = catalogue.render_index(missing, kind)
+        assert "catalogue-demo" not in without_demo
+        assert 'id="preview-dialog"' not in without_demo
+        assert 'src="../js/preview.js"' not in without_demo
 
 
 def offers_document() -> dict[str, Any]:
@@ -1131,6 +1160,41 @@ def test_load_inputs_reads_offers_only_when_asked(tmp_path: Path) -> None:
     assert load_inputs(arguments).offers == []
     arguments.offers = OFFERS_FIXTURE
     assert len(load_inputs(arguments).offers) == 15
+
+
+@pytest.mark.parametrize("state", ["preview", "on_sale"])
+def test_collections_index_follows_individual_download_availability(
+    tmp_path: Path, state: str
+) -> None:
+    """Build both release states without advertising unapproved bundles."""
+    offers = offers_document()
+    offers["offer_state"] = state
+    manifest = tmp_path / "offers.json"
+    manifest.write_text(json.dumps(offers), encoding="utf-8")
+    inputs = load_inputs(
+        Namespace(
+            publication=SITE / "data/public_catalogue.json",
+            projection=None,
+            offers=manifest,
+            phase_plans=PHASE_PLANS_FIXTURE,
+            previews=PREVIEWS_FIXTURE,
+            skus=ROOT / "operations/catalogue/offer_skus.json",
+            at="2026-09-06T00:00:00Z",
+        )
+    )
+    site = tmp_path / "site"
+    build(inputs, site)
+    validate_output(inputs, site)
+    html = (site / "collections/index.html").read_text(encoding="utf-8")
+    assert "<form" not in html
+    if state == "on_sale":
+        assert "Programme bundles are not available yet" in html
+        assert f"buy {len(inputs.offers)} individual programmes now" in html
+        assert 'href="/programmes/">Browse all programmes' in html
+        assert "First release in preparation" not in html
+    else:
+        assert "First release in preparation" in html
+        assert "individual programmes now" not in html
 
 
 def test_shipped_offer_pages_render_their_phase_plans_and_measured_previews() -> None:

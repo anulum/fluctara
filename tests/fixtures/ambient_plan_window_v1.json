@@ -1,0 +1,128 @@
+{
+  "valid": {
+    "schema_version": "fluctara.ambient-plan-window.v1",
+    "capture_schema_version": "fluctara.browser-plan-capture.v1",
+    "plan_id": "instant-calm",
+    "sample_rate_hz": 48000,
+    "context_start_frame": 1024,
+    "frame_count": 120000,
+    "master_volume": 0.7,
+    "worklet_identity": "fluctara-tonal-worklet@1",
+    "scenes": [
+      {
+        "scene_id": "calm-entry",
+        "duration_ms": 2500,
+        "transition_in_ms": 100,
+        "transition_curve": "raised-cosine",
+        "body": {
+          "type": "binaural",
+          "carrier_hz": 237.25,
+          "beat_hz": 1.6,
+          "amplitude": 0.31
+        }
+      }
+    ],
+    "occurrences": [
+      {
+        "scene_index": 0,
+        "cycle": 0,
+        "window_start_frame": 0,
+        "active_frames": 120000,
+        "tail_frames": 0,
+        "content_start_frame": 0,
+        "phase": {
+          "left_rad": 0.0,
+          "right_rad": 0.0,
+          "pulse_rad": 0.0,
+          "left_hz": 0.0,
+          "right_hz": 0.0,
+          "pulse_hz": 0.0
+        }
+      }
+    ],
+    "route": {
+      "mode": "stereo-identity",
+      "pan": 0.0,
+      "matrix": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "transport_epoch": 0,
+      "applied_at_frame": null
+    },
+    "origin": {
+      "kind": "start"
+    },
+    "pcm_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "capture_metadata_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "invalid": {
+    "schema_version": "fluctara.ambient-plan-window.v1",
+    "capture_schema_version": "fluctara.browser-plan-capture.v1",
+    "plan_id": "instant-calm",
+    "sample_rate_hz": 48000,
+    "context_start_frame": 1024,
+    "frame_count": 1920001,
+    "master_volume": 0.7,
+    "worklet_identity": "fluctara-tonal-worklet@1",
+    "scenes": [
+      {
+        "scene_id": "calm-entry",
+        "duration_ms": 2500,
+        "transition_in_ms": 100,
+        "transition_curve": "raised-cosine",
+        "body": {
+          "type": "binaural",
+          "carrier_hz": 237.25,
+          "beat_hz": 1.6,
+          "amplitude": 0.31
+        }
+      }
+    ],
+    "occurrences": [
+      {
+        "scene_index": 0,
+        "cycle": 0,
+        "window_start_frame": 0,
+        "active_frames": 120000,
+        "tail_frames": 0,
+        "content_start_frame": 0,
+        "phase": {
+          "left_rad": 0.0,
+          "right_rad": 0.0,
+          "pulse_rad": 0.0,
+          "left_hz": 0.0,
+          "right_hz": 0.0,
+          "pulse_hz": 0.0
+        }
+      }
+    ],
+    "route": {
+      "mode": "stereo-identity",
+      "pan": 0.0,
+      "matrix": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "transport_epoch": 0,
+      "applied_at_frame": null
+    },
+    "origin": {
+      "kind": "start"
+    },
+    "pcm_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "capture_metadata_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+  }
+}

@@ -5,7 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Phase 14 Adaptive Compatibility
-"""Standalone Phase 14 adaptive compatibility backed by FLUCTARA's optimiser core."""
+"""Standalone Phase 14 adaptive compatibility backed by FLUCTARA's optimiser core.
+
+The service learns a per-user profile from recorded sessions (modality effectiveness,
+response pattern, intensity, ramp and alpha-peak preferences, time-of-day effectiveness)
+and feeds one Bayesian optimiser per user, protocol and goal.
+
+Units
+    Session scores (entrainment, coherence, comfort, modality scores) arrive either as
+    ratios (0–1) or as percentages (above 1, up to 100); 1.0 means 100 %. Profile values
+    are kept as ratios. Optimiser scores and insight figures are percentages, clamped to
+    0–100 exactly as the compiled engine's ``score_session_record`` clamps them, so both
+    backends score a session identically.
+
+Time of day
+    Morning is 05:00–11:59, afternoon 12:00–17:59 and evening the rest, in UTC: the
+    service is not told a user's time zone.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +43,8 @@ except ImportError:
 
 
 class ResponsePattern(StrEnum):
+    """How a user responds to stimulation, as inferred from recorded sessions."""
+
     AUDIO_DOMINANT = "audio_dominant"
     VISUAL_DOMINANT = "visual_dominant"
     HAPTIC_DOMINANT = "haptic_dominant"
@@ -37,8 +55,31 @@ class ResponsePattern(StrEnum):
     ADAPTIVE = "adaptive"
 
 
+#: Modalities every profile rates, neutral (0.5) until sessions say otherwise.
+DEFAULT_MODALITIES: tuple[str, ...] = (
+    "audio_binaural",
+    "audio_isochronic",
+    "audio_spatial",
+    "visual_photic",
+    "visual_color",
+    "visual_geometric",
+    "haptic_apollo",
+    "haptic_vibrotactile",
+    "neurofeedback_eeg",
+    "neurofeedback_hrv",
+    "neurofeedback_fnirs",
+)
+
+
+def _neutral_modalities() -> dict[str, float]:
+    """Return every default modality at neutral effectiveness."""
+    return {modality: 0.5 for modality in DEFAULT_MODALITIES}
+
+
 @dataclass
 class AdaptiveSessionRecord:
+    """One recorded session as the service keeps it."""
+
     session_id: str
     user_id: str
     timestamp: datetime
@@ -59,6 +100,8 @@ class AdaptiveSessionRecord:
 
 @dataclass
 class UserProfile:
+    """What the service has learned about one user."""
+
     user_id: str
     created_at: datetime
     updated_at: datetime
@@ -66,7 +109,7 @@ class UserProfile:
     optimal_ramp_duration: float = 30.0
     intensity_preference: float = 0.5
     frequency_sensitivity: float = 1.0
-    modality_effectiveness: dict[str, float] = field(default_factory=dict)
+    modality_effectiveness: dict[str, float] = field(default_factory=_neutral_modalities)
     morning_effectiveness: float = 0.5
     afternoon_effectiveness: float = 0.5
     evening_effectiveness: float = 0.5
@@ -76,20 +119,25 @@ class UserProfile:
 
 
 def _mean(values: list[float]) -> float:
+    """Return the mean of ``values``, or 0 when there are none."""
     return fmean(values) if values else 0.0
 
 
 def _score_ratio(value: float | None) -> float:
+    """Return a ratio (0–1) or percentage (above 1) score as a ratio; ``None`` is 0."""
     if value is None:
         return 0.0
     return value / 100.0 if value > 1.0 else value
 
 
 def _score_percent(value: float | None) -> float:
-    return round(_score_ratio(value) * 100.0, 3)
+    """Return a score as a percentage clamped to 0–100, rounded to three decimals."""
+    return round(min(100.0, max(0.0, _score_ratio(value) * 100.0)), 3)
 
 
 class AdaptiveCompatibilityService:
+    """Per-user adaptive profiles, session history and protocol optimisers."""
+
     PARAMETER_BOUNDS: dict[str, tuple[float, float]] = {
         "intensity": (0.1, 1.0),
         "ramp_duration": (10.0, 120.0),
@@ -98,19 +146,7 @@ class AdaptiveCompatibilityService:
         "phase_duration_multiplier": (0.5, 2.0),
     }
 
-    DEFAULT_MODALITIES: tuple[str, ...] = (
-        "audio_binaural",
-        "audio_isochronic",
-        "audio_spatial",
-        "visual_photic",
-        "visual_color",
-        "visual_geometric",
-        "haptic_apollo",
-        "haptic_vibrotactile",
-        "neurofeedback_eeg",
-        "neurofeedback_hrv",
-        "neurofeedback_fnirs",
-    )
+    DEFAULT_MODALITIES: tuple[str, ...] = DEFAULT_MODALITIES
 
     MODALITY_SYNERGIES: dict[tuple[str, str], float] = {
         ("audio_binaural", "haptic_apollo"): 0.2,
@@ -152,22 +188,24 @@ class AdaptiveCompatibilityService:
     }
 
     def __init__(self) -> None:
+        """Start without profiles, history or optimisers."""
         self._profiles: dict[str, UserProfile] = {}
         self._history: dict[str, list[AdaptiveSessionRecord]] = defaultdict(list)
         self._optimizers: dict[tuple[str, str, OptimizationGoal], BayesianOptimizer] = {}
 
     def get_or_create_profile(self, user_id: str) -> UserProfile:
+        """Return ``user_id``'s profile, creating a neutral one on first use."""
         if user_id not in self._profiles:
             now = datetime.now(UTC)
             self._profiles[user_id] = UserProfile(
                 user_id=user_id,
                 created_at=now,
                 updated_at=now,
-                modality_effectiveness={modality: 0.5 for modality in self.DEFAULT_MODALITIES},
             )
         return self._profiles[user_id]
 
     def get_profile_payload(self, user_id: str) -> dict[str, Any]:
+        """Return the user's profile as JSON-ready values."""
         profile = self.get_or_create_profile(user_id)
         return {
             "profile": {
@@ -188,6 +226,7 @@ class AdaptiveCompatibilityService:
         }
 
     def record_session(self, **payload: Any) -> dict[str, Any]:
+        """Store a session, update the profile and feed every goal's optimiser."""
         record = AdaptiveSessionRecord(
             session_id=str(payload["session_id"]),
             user_id=str(payload["user_id"]),
@@ -230,6 +269,7 @@ class AdaptiveCompatibilityService:
     def optimize_protocol(
         self, user_id: str, protocol_name: str, goal: OptimizationGoal
     ) -> dict[str, Any]:
+        """Suggest parameters for a protocol; fewer than three sessions give profile defaults."""
         profile = self.get_or_create_profile(user_id)
         relevant = [item for item in self._history[user_id] if item.protocol_name == protocol_name]
         rationale: list[str] = []
@@ -258,6 +298,7 @@ class AdaptiveCompatibilityService:
     def recommend_modalities(
         self, user_id: str, target_state: str, max_modalities: int = 4
     ) -> list[dict[str, Any]]:
+        """Rank modalities for a target state by effectiveness, target bonus and synergy."""
         profile = self.get_or_create_profile(user_id)
         scores: dict[str, float] = {}
         for modality in self.DEFAULT_MODALITIES:
@@ -285,6 +326,7 @@ class AdaptiveCompatibilityService:
     def generate_custom_protocol(
         self, user_id: str, target_state: str, duration_minutes: float, goal: OptimizationGoal
     ) -> dict[str, Any]:
+        """Build a phased protocol for a target state, shaped by the goal and the profile."""
         profile = self.get_or_create_profile(user_id)
         modalities = self.recommend_modalities(user_id, target_state, max_modalities=5)
         if goal == OptimizationGoal.DEEP_STATE:
@@ -353,6 +395,7 @@ class AdaptiveCompatibilityService:
         }
 
     def get_user_insights(self, user_id: str) -> dict[str, Any]:
+        """Summarise the user's history in percentages with recommendations."""
         profile = self.get_or_create_profile(user_id)
         history = self._history[user_id]
         if not history:
@@ -363,18 +406,21 @@ class AdaptiveCompatibilityService:
                 "recommendations": ["Complete a few sessions to build your profile"],
             }
 
-        avg_entrainment = round(_mean([item.average_entrainment for item in history]), 3)
-        best_session = max(history, key=lambda item: item.average_entrainment)
+        avg_entrainment = round(
+            _mean([_score_percent(item.average_entrainment) for item in history]), 3
+        )
+        best_session = max(history, key=lambda item: _score_percent(item.average_entrainment))
         best_modality = max(profile.modality_effectiveness.items(), key=lambda item: item[1])[0]
         time_buckets: dict[str, list[float]] = {"morning": [], "afternoon": [], "evening": []}
         for session in history:
             hour = session.timestamp.hour
+            score = _score_percent(session.average_entrainment)
             if 5 <= hour < 12:
-                time_buckets["morning"].append(session.average_entrainment)
+                time_buckets["morning"].append(score)
             elif 12 <= hour < 18:
-                time_buckets["afternoon"].append(session.average_entrainment)
+                time_buckets["afternoon"].append(score)
             else:
-                time_buckets["evening"].append(session.average_entrainment)
+                time_buckets["evening"].append(score)
         best_time = max(time_buckets.items(), key=lambda item: _mean(item[1]))[0]
         insights = [
             f"Your response pattern: {profile.response_pattern.value}",
@@ -404,7 +450,7 @@ class AdaptiveCompatibilityService:
             "average_entrainment": avg_entrainment,
             "best_session": {
                 "protocol": best_session.protocol_name,
-                "score": best_session.average_entrainment,
+                "score": _score_percent(best_session.average_entrainment),
                 "date": best_session.timestamp.isoformat(),
             },
             "response_pattern": profile.response_pattern.value,
@@ -417,6 +463,7 @@ class AdaptiveCompatibilityService:
         }
 
     def export_profile(self, user_id: str) -> dict[str, Any]:
+        """Return the user's profile in the import format with the session count."""
         profile = self.get_or_create_profile(user_id)
         return {
             "profile": {
@@ -467,7 +514,7 @@ class AdaptiveCompatibilityService:
                 key: float(value)
                 for key, value in dict(profile_data.get("modality_effectiveness") or {}).items()
             }
-            or {modality: 0.5 for modality in self.DEFAULT_MODALITIES},
+            or _neutral_modalities(),
             morning_effectiveness=float(profile_data.get("morning_effectiveness", 0.5)),
             afternoon_effectiveness=float(profile_data.get("afternoon_effectiveness", 0.5)),
             evening_effectiveness=float(profile_data.get("evening_effectiveness", 0.5)),
@@ -509,7 +556,7 @@ class AdaptiveCompatibilityService:
                 )
 
     def last_replay_entry(self, user_id: str) -> tuple[AdaptiveSessionRecord, dict[str, float]]:
-        """The newest recorded session and its resolved optimiser parameters.
+        """Return the newest recorded session and its resolved optimiser parameters.
 
         Valid immediately after :meth:`record_session` — the profile has not
         moved since the optimisers were fed, so the recomputed parameters equal
@@ -521,12 +568,14 @@ class AdaptiveCompatibilityService:
     def _get_optimizer(
         self, user_id: str, protocol_name: str, goal: OptimizationGoal
     ) -> BayesianOptimizer:
+        """Return the optimiser of one user, protocol and goal, creating it on first use."""
         key = (user_id, protocol_name, goal)
         if key not in self._optimizers:
             self._optimizers[key] = BayesianOptimizer(self.PARAMETER_BOUNDS)
         return self._optimizers[key]
 
     def _update_profile(self, profile: UserProfile, record: AdaptiveSessionRecord) -> None:
+        """Move the profile toward the session by the user's learning rate."""
         learning_rate = max(0.02, min(0.25, profile.adaptation_rate))
         for modality, value in record.modality_scores.items():
             current = profile.modality_effectiveness.get(modality, 0.5)
@@ -586,6 +635,7 @@ class AdaptiveCompatibilityService:
     def _optimizer_params(
         self, record: AdaptiveSessionRecord, profile: UserProfile
     ) -> dict[str, float]:
+        """Return the optimiser parameters of a session, filling gaps from the profile."""
         params = dict(record.parameters)
         intensity = float(params.get("intensity", profile.intensity_preference))
         duration_min = max(record.duration_seconds / 60.0, 1.0)
@@ -611,6 +661,7 @@ class AdaptiveCompatibilityService:
     }
 
     def _score_record(self, record: AdaptiveSessionRecord, goal: OptimizationGoal) -> float:
+        """Score a session for ``goal`` with the compiled engine or its identical NumPy rule."""
         peak_entrainment = _score_percent(record.peak_entrainment)
         avg_entrainment = _score_percent(record.average_entrainment)
         final_entrainment = _score_percent(record.final_entrainment)
@@ -646,6 +697,7 @@ class AdaptiveCompatibilityService:
         goal: OptimizationGoal,
         rationale: list[str],
     ) -> dict[str, Any]:
+        """Return profile-based parameters when the history is too short to optimise."""
         params = {
             "intensity": profile.intensity_preference,
             "ramp_duration": profile.optimal_ramp_duration,
@@ -677,6 +729,7 @@ class AdaptiveCompatibilityService:
         goal: OptimizationGoal,
         profile: UserProfile,
     ) -> dict[str, float]:
+        """Return ``params`` shifted toward what ``goal`` needs."""
         adjusted = dict(params)
         if goal is OptimizationGoal.MAXIMIZE_ENTRAINMENT:
             adjusted["intensity"] = min(1.0, adjusted["intensity"] * 1.2)
@@ -697,12 +750,13 @@ class AdaptiveCompatibilityService:
                 2.0, adjusted["phase_duration_multiplier"] * 1.5
             )
             adjusted["ramp_duration"] = min(120.0, adjusted["ramp_duration"] * 1.5)
-        elif goal is OptimizationGoal.QUICK_RECOVERY:
+        else:  # QUICK_RECOVERY, the remaining goal; tests pin the goal set.
             adjusted["ramp_duration"] = max(10.0, adjusted["ramp_duration"] * 0.5)
             adjusted["intensity"] = max(0.3, adjusted["intensity"] * 0.8)
         return adjusted
 
     def _time_of_day_factor(self, profile: UserProfile) -> tuple[float, str]:
+        """Return the profile's effectiveness for the current UTC time of day and a note."""
         hour = datetime.now(UTC).hour
         if 5 <= hour < 12:
             return profile.morning_effectiveness, "Applied morning effectiveness adjustment"
@@ -711,6 +765,7 @@ class AdaptiveCompatibilityService:
         return profile.evening_effectiveness, "Applied evening effectiveness adjustment"
 
     def _suggest_alternatives(self, profile: UserProfile, current_protocol: str) -> list[str]:
+        """Return the two other catalogue protocols whose modalities suit the user best."""
         candidates = [name for name in self.PROTOCOL_MODALITIES if name != current_protocol]
         ranked = sorted(
             candidates,
@@ -720,14 +775,14 @@ class AdaptiveCompatibilityService:
         return ranked[:2]
 
     def _protocol_profile_match(self, profile: UserProfile, protocol_name: str) -> float:
-        modalities = self.PROTOCOL_MODALITIES.get(protocol_name, ())
-        if not modalities:
-            return 0.5
+        """Return the user's mean effectiveness over a catalogue protocol's modalities."""
+        modalities = self.PROTOCOL_MODALITIES[protocol_name]
         return _mean([profile.modality_effectiveness.get(name, 0.5) for name in modalities])
 
     def _classify_response_pattern(
         self, modality_effectiveness: dict[str, float], duration_seconds: float
     ) -> ResponsePattern:
+        """Classify the user by modality group spread, dominance and session length."""
         audio_avg = _mean(
             [value for key, value in modality_effectiveness.items() if "audio" in key]
         )
@@ -761,6 +816,7 @@ class AdaptiveCompatibilityService:
         return ResponsePattern.MULTIMODAL
 
     def _parse_datetime(self, value: Any, fallback: datetime) -> datetime:
+        """Return an ISO timestamp as an aware datetime; empty values give ``fallback``."""
         if not value:
             return fallback
         parsed = datetime.fromisoformat(str(value))
@@ -773,6 +829,7 @@ _service: AdaptiveCompatibilityService | None = None
 
 
 def get_adaptive_service() -> AdaptiveCompatibilityService:
+    """Return the process-wide adaptive service."""
     global _service
     if _service is None:
         _service = AdaptiveCompatibilityService()

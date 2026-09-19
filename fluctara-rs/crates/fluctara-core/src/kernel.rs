@@ -6,6 +6,18 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Safety Kernel (Output Gate) + Streaming Kernel
 
+//! Output gates that stop a generation when its coherence falls.
+//!
+//! Both kernels sit between a token source and a caller and decide, per token,
+//! whether to keep emitting. [`SafetyKernel`] enforces a single hard limit;
+//! [`StreamingKernel`] adds a sliding-window average and a downward-trend test
+//! and records the whole decision trace in a `StreamSession`.
+//!
+//! The word "safety" here means a configured numeric gate on a score the caller
+//! supplies. It is not a semantic, factual, medical, or actuator guarantee, and
+//! a kernel that never halts is evidence that the callback never returned a
+//! score below the configured limit and of nothing else.
+
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -25,6 +37,11 @@ pub struct SafetyKernel {
 }
 
 impl SafetyKernel {
+    /// Build a kernel that halts as soon as a token scores below `hard_limit`.
+    ///
+    /// The limit is compared against whatever the caller's coherence callback
+    /// returns and is not validated or bounded here: a limit below every
+    /// reachable score is a kernel that never fires.
     pub fn new(hard_limit: f64) -> Self {
         Self {
             hard_limit,
@@ -32,6 +49,10 @@ impl SafetyKernel {
         }
     }
 
+    /// Build a kernel from the `hard_limit` recorded in a configuration.
+    ///
+    /// Only that one field is read; the streaming thresholds in the same
+    /// configuration are [`StreamingKernel`]'s and are ignored here.
     pub fn from_config(config: &FluctaraConfig) -> Self {
         Self::new(config.hard_limit)
     }
@@ -87,6 +108,11 @@ impl SafetyKernel {
         log::info!("Safety kernel reactivated");
     }
 
+    /// Report whether the kernel is still permitting output.
+    ///
+    /// False once a halt has fired and until [`Self::reactivate`] is called.
+    /// This is a point reading of a shared flag: another thread may halt the
+    /// kernel between this returning true and the caller acting on it.
     pub fn is_active(&self) -> bool {
         self.is_active.load(Ordering::SeqCst)
     }
@@ -106,6 +132,11 @@ pub struct StreamingKernel {
 }
 
 impl StreamingKernel {
+    /// Build a streaming kernel from a full configuration.
+    ///
+    /// Unlike [`SafetyKernel::from_config`] this retains the whole
+    /// configuration: the window length, the trend test and the hard limit are
+    /// all read from it during a stream.
     pub fn new(config: FluctaraConfig) -> Self {
         Self {
             config,
@@ -226,10 +257,17 @@ impl StreamingKernel {
         }
     }
 
+    /// Report whether the kernel is still permitting output, with the same
+    /// point-reading caveat as [`SafetyKernel::is_active`].
     pub fn is_active(&self) -> bool {
         self.is_active.load(Ordering::SeqCst)
     }
 
+    /// Permit output again after a halt.
+    ///
+    /// This clears the flag and nothing else. The session that halted is not
+    /// rolled back and the condition that caused the halt is not re-checked, so
+    /// calling this without addressing that condition resumes straight into it.
     pub fn reactivate(&self) {
         self.is_active.store(true, Ordering::SeqCst);
     }

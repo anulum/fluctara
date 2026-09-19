@@ -28,7 +28,23 @@ Environment Variables
    * - ``FLUCTARA_BILLING_DB_PATH``
      - ``billing.db`` beside ``FLUCTARA_DB_PATH``
      - Dedicated billing SQLite database path for subscriptions, checkout
-       sessions, invoices, granted-access entitlements, and webhook ledgers.
+       sessions, invoices, granted-access entitlements, webhook ledgers, and
+       audio render operations, queued requests and retained results.
+   * - ``FLUCTARA_AUDIO_RENDER_WORKERS``
+     - ``1``
+     - Simultaneous native audio renders per server process, 1–8. Not a memory
+       or CPU limit; see the audio render capacity runbook.
+   * - ``FLUCTARA_AUDIO_RENDER_WAIT_SECONDS``
+     - ``20``
+     - Seconds a render request waits for completion before answering 202 with
+       its queue state, 0–25.
+   * - ``FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS``
+     - ``30``
+     - Seconds shutdown waits for running renders, 0–3600.
+   * - ``FLUCTARA_RESOURCE_STORAGE_BYTES``
+     - ``1073741824``
+     - Shared budget for retained encrypted audio results in the billing
+       database. Results are never deleted automatically.
    * - ``FLUCTARA_RIGHTS_DB_PATH``
      - ``rights.db`` beside ``FLUCTARA_DB_PATH``
      - CTX-RIGHTS jobs, component state, consent decisions, restrictions,
@@ -41,9 +57,27 @@ Environment Variables
      - ``evidence-graph.db`` beside ``FLUCTARA_DB_PATH``
      - Pseudonymous immutable intervention graph revisions, corrections,
        exports, subject mappings and authenticated chain heads.
+   * - ``FLUCTARA_SKYFIELD_EPHEMERIS``
+     - unset
+     - Path to a JPL SPK planetary ephemeris (for example DE421). When the file
+       exists, chart and realtime positions come from it through Skyfield; see
+       :doc:`../api/cosmic-ephemeris`.
+   * - ``FLUCTARA_SKYFIELD_CACHE``
+     - ``~/.cgp_ephemeris``
+     - Directory searched for ``de421.bsp`` when ``FLUCTARA_SKYFIELD_EPHEMERIS``
+       is unset.
+   * - ``FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD``
+     - unset
+     - ``1`` lets the first position request download ``de421.bsp`` (16.8 MB)
+       from JPL into the configured location. Leave unset in production and
+       provision the file at deploy time.
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
      - Comma-separated list of allowed CORS origins.
+   * - ``FLUCTARA_APP_BASE_URL``
+     - ``https://app.fluctara.com``
+     - App origin used in account emails and the only origin accepted for
+       subscription checkout return URLs.
    * - ``FLUCTARA_HOST``
      - ``0.0.0.0``
      - Server bind address.

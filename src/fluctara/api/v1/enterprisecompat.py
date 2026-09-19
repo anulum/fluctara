@@ -34,19 +34,27 @@ router = APIRouter(prefix="/api/v3/enterprise", tags=["enterprise"])
 
 
 @router.get("/status")
-def get_phase25_status() -> dict[str, Any]:
-    # Contract-locked: the JSON key `organizations` matches the
+def get_enterprise_status() -> dict[str, Any]:
+    """Report that no enterprise surface exists behind this path.
+
+    The answer used to list ``hipaa_compliance``, ``ehr_integration``, ``telehealth`` and
+    ``provider_dashboard`` as features, next to zero organisations and zero providers.
+    There is no enterprise backend here: no organisation can be created, no provider
+    exists, nothing integrates with an EHR and no telehealth session runs. The counts stay
+    at zero because they always were; the feature list is gone, and the reason is stated.
+    """
+    # Contract-locked: the JSON keys `organizations` and `providers` match the
     # standalone /api/v3/enterprise/status response exactly.
     return {
-        "phase": 25,
         "name": "Enterprise & Telehealth",
-        "status": "active",
+        "status": "not_implemented",
         "organizations": 0,
         "providers": 0,
-        "features": [
-            "hipaa_compliance",
-            "ehr_integration",
-            "telehealth",
-            "provider_dashboard",
-        ],
+        "features": [],
+        "reason": (
+            "No enterprise surface stands behind this path: no organisation or provider "
+            "record exists, nothing integrates with an EHR, and no telehealth session runs. "
+            "Enterprise accounts, if they are offered, will be built on the platform's own "
+            "accounts, membership and billing."
+        ),
     }
