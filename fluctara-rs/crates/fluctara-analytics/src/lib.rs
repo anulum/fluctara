@@ -30,7 +30,9 @@ pub mod causal;
 pub mod correlation;
 pub mod distributions;
 pub mod dp;
+/// Ephemeris computation and astronomy-facing primitives.
 pub mod ephemeris;
+/// Versioned ephemeris input data and lookup helpers.
 pub mod ephemeris_data;
 pub mod federated;
 pub mod fusion;

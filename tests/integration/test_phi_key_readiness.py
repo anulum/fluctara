@@ -10,9 +10,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import Table, create_engine
 from sqlalchemy.orm import Session
 from tools.check_phi_key_readiness import main
 
@@ -23,7 +24,7 @@ from fluctara.db.models import GenericStore
 def _database(path: Path, payload: str | None) -> None:
     """Create the production GenericStore schema with one sealed row or none."""
     engine = create_engine(f"sqlite:///{path}")
-    GenericStore.__table__.create(engine)
+    cast(Table, GenericStore.__table__).create(engine)
     with Session(engine) as session:
         if payload is not None:
             session.add(

@@ -13,11 +13,11 @@ import json
 import sqlite3
 import tempfile
 import wave
-from collections.abc import Buffer
 from pathlib import Path
 from typing import cast
 
 import pytest
+from typing_extensions import Buffer
 
 from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, stereo_to_wav_bytes
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger

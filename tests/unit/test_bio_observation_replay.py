@@ -69,8 +69,12 @@ def test_simulation_provenance_is_required(monkeypatch: pytest.MonkeyPatch) -> N
         retention_policy_ref: str | None,
     ) -> AcquisitionObservation:
         assessed = original(
-            monitor, frame, stream_key=stream_key, arrival_ns=arrival_ns,
-            arrival_epoch_id=arrival_epoch_id, retention_policy_ref=retention_policy_ref,
+            monitor,
+            frame,
+            stream_key=stream_key,
+            arrival_ns=arrival_ns,
+            arrival_epoch_id=arrival_epoch_id,
+            retention_policy_ref=retention_policy_ref,
         )
         return assessed.model_copy(update={"source_simulated": False})
 

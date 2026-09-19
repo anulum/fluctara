@@ -78,6 +78,12 @@ def _bound(db: Session, owner: str = "owner") -> tuple[HealthDataStore, Connecto
     return observations, connections, consent["id"]
 
 
+def _has_cursor(connections: ConnectorAccountStore) -> bool:
+    status = connections.status("owner", "oura")
+    assert status is not None
+    return status["has_cursor"] is True
+
+
 def test_sealed_owner_custody_incremental_resume_and_local_disconnect(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -106,11 +112,11 @@ def test_sealed_owner_custody_incremental_resume_and_local_disconnect(
     assert (receipt.processed, receipt.pages, receipt.has_more) == (3, 2, False)
     assert adapter.calls == [None, "cursor-1"]
     assert observations.count_observations("owner") == 3
-    assert connections.status("owner", "oura")["has_cursor"] is True
+    assert _has_cursor(connections) is True
     replay = sync_incremental("owner", adapter, connections=connections, observations=observations)
     assert replay.processed == 0
     assert observations.count_observations("owner") == 3
-    assert connections.status("owner", "oura")["has_cursor"] is True
+    assert _has_cursor(connections) is True
 
     exported = (
         GenericStoreRightsAdapter(db)
@@ -138,7 +144,7 @@ def test_failed_page_keeps_cursor_and_replay_deduplicates(db: Session) -> None:
     with pytest.raises(ObservationRefused):
         sync_incremental("owner", adapter, connections=connections, observations=observations)
     assert observations.count_observations("owner") == 1
-    assert connections.status("owner", "oura")["has_cursor"] is False
+    assert _has_cursor(connections) is False
     adapter.pages[None] = SyncPage(
         (first, ImportRecord("hrv_rmssd", "retry-2", _moment(1), 45.0)), "after", False
     )
@@ -257,7 +263,7 @@ def test_reauthorization_during_fetch_cannot_advance_old_connection(db: Session)
             observations=observations,
         )
     assert observations.count_observations("owner") == 0
-    assert connections.status("owner", "oura")["has_cursor"] is False
+    assert _has_cursor(connections) is False
 
 
 def test_account_erasure_removes_only_subjects_connector(db: Session) -> None:

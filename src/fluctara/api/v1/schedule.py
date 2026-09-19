@@ -27,17 +27,20 @@ Db = Annotated[Session, Depends(get_db)]
 
 @router.get("/preferences")
 def get_preferences(user_id: UserId, db: Db) -> dict[str, Any]:
+    """Return the caller's saved audio schedule preferences, if present."""
     preferences = AudioScheduleStore(db).get(user_id)
     return {"preferences": preferences.model_dump(mode="json") if preferences else None}
 
 
 @router.put("/preferences")
 def save_preferences(request: SchedulePreferences, user_id: UserId, db: Db) -> SchedulePreferences:
+    """Replace the caller's audio schedule preferences."""
     return AudioScheduleStore(db).save(user_id, request)
 
 
 @router.delete("/preferences")
 def delete_preferences(user_id: UserId, db: Db) -> dict[str, bool]:
+    """Delete the caller's saved audio schedule preferences."""
     return {"deleted": AudioScheduleStore(db).delete(user_id)}
 
 
@@ -45,6 +48,7 @@ def delete_preferences(user_id: UserId, db: Db) -> dict[str, bool]:
 def week(
     user_id: UserId, db: Db, week_start: Annotated[str | None, Query(max_length=10)] = None
 ) -> dict[str, Any]:
+    """Build a requested local-calendar week from saved preferences and recent observations."""
     preferences = AudioScheduleStore(db).get(user_id)
     if preferences is None:
         raise HTTPException(404, "Save your schedule preferences first")

@@ -44,6 +44,7 @@ class SchedulePreferences(BaseModel):
     @field_validator("time_zone")
     @classmethod
     def valid_zone(cls, value: str) -> str:
+        """Require an IANA time zone known to this runtime."""
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -53,6 +54,7 @@ class SchedulePreferences(BaseModel):
     @field_validator("wake_time", "sleep_time", "quiet_start", "quiet_end")
     @classmethod
     def minute_precision(cls, value: time) -> time:
+        """Reject seconds, microseconds, and offsets in local wall times."""
         if value.second or value.microsecond or value.tzinfo is not None:
             raise ValueError("use local HH:MM time without seconds or offset")
         return value
@@ -60,6 +62,7 @@ class SchedulePreferences(BaseModel):
     @field_validator("goals")
     @classmethod
     def valid_goals(cls, value: list[str]) -> list[str]:
+        """Require a non-duplicated subset of supported scheduling goals."""
         if len(value) != len(set(value)) or not set(value) <= GOALS:
             raise ValueError("goals must be unique and supported")
         return value
@@ -67,6 +70,7 @@ class SchedulePreferences(BaseModel):
     @field_validator("rules")
     @classmethod
     def valid_rules(cls, value: dict[str, bool]) -> dict[str, bool]:
+        """Require one value for every named scheduling rule."""
         if set(value) != set(RULES):
             raise ValueError("provide each named rule once")
         return value
@@ -82,6 +86,7 @@ class AudioScheduleStore(PersistentEngineMixin):
         self._init_persistent(db)
 
     def get(self, user_id: str) -> SchedulePreferences | None:
+        """Load the owner's preferences, adding defaults for older stored rows."""
         record = self._load_owned("preferences", user_id, user_id)
         if record is None:
             return None
@@ -90,10 +95,12 @@ class AudioScheduleStore(PersistentEngineMixin):
         return SchedulePreferences.model_validate(record)
 
     def save(self, user_id: str, preferences: SchedulePreferences) -> SchedulePreferences:
+        """Persist the owner's validated preferences at rest."""
         self._store("preferences", user_id, preferences.model_dump(mode="json"), user_id=user_id)
         return preferences
 
     def delete(self, user_id: str) -> bool:
+        """Remove the owner's preference row and report whether it existed."""
         return self._delete_owned("preferences", user_id, user_id)
 
 

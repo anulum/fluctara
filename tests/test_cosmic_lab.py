@@ -14,7 +14,7 @@ import io
 import json
 import zipfile
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
@@ -427,7 +427,7 @@ def test_workspace_reference_reads_exact_revision_without_cross_owner_disclosure
     from fluctara.api.v1.workspace_references import router as reference_router
 
     client, owner, _ = lab_runtime
-    client.app.include_router(reference_router)
+    cast(FastAPI, client.app).include_router(reference_router)
     created = client.post("/api/v1/cosmic/lab/explorations", json=_create()).json()
     identity = created["exploration_id"]
     path = f"/api/v1/workspace-references/cosmic-lab/{identity}"
@@ -484,7 +484,7 @@ def test_reference_rollout_rollback_reupgrade_preserves_legacy_project_custody(
     upgraded = FastAPI()
     upgraded.include_router(router)
     upgraded.include_router(reference_router)
-    upgraded.dependency_overrides.update(legacy.app.dependency_overrides)
+    upgraded.dependency_overrides.update(cast(FastAPI, legacy.app).dependency_overrides)
     with TestClient(upgraded) as current:
         response = current.get(reference_path)
         assert response.status_code == 200

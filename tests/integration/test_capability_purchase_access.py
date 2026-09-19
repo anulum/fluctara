@@ -8,9 +8,11 @@
 """Keep acquired asset delivery independent of current subscription policy."""
 
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlparse
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing
@@ -18,8 +20,9 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-from tests.integration.test_purchase_access_routes import ASSET_ID, RouteHarness, _paid_session
+from tests.integration.test_purchase_access_routes import RouteHarness, _paid_session
 from tests.integration.test_purchase_access_routes import routes as routes
+from tests.unit.test_purchase_access import ASSET_ID
 
 
 def test_acquired_file_survives_expiry_and_policy_unavailability(
@@ -44,7 +47,7 @@ def test_acquired_file_survives_expiry_and_policy_unavailability(
     checkout = engine.create_checkout_session("account-alice", "PRO")
     assert engine.complete_checkout(checkout.session_id) is not None
     app = create_app()
-    app.dependency_overrides.update(routes.client.app.dependency_overrides)
+    app.dependency_overrides.update(cast(FastAPI, routes.client.app).dependency_overrides)
     app.dependency_overrides.pop(get_current_user_id, None)
     headers = {
         "Authorization": f"Bearer {create_token('account-alice', _AUTH_SECRET)}",

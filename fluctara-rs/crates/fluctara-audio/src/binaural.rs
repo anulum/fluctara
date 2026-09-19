@@ -91,15 +91,15 @@ impl BinauralGenerator {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the block form takes the whole-render arguments plus the start sample and length"
+    )]
     /// Samples `start..start + num_samples` of a chaos-modulated binaural beat.
     ///
     /// The oscillator phases are those the beat has reached at sample `start`, and the chaos
     /// engine continues from its current state, so consecutive blocks with the same engine
     /// equal one long render.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the block form takes the whole-render arguments plus the start sample and length"
-    )]
     pub fn generate_chaos_modulated_from(
         &self,
         carrier_hz: f64,

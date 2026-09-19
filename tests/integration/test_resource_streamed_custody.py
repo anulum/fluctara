@@ -18,10 +18,11 @@ import io
 import sqlite3
 import tempfile
 import tracemalloc
-from collections.abc import Buffer, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from typing_extensions import Buffer
 
 from fluctara.billing.resource_execution import render_started, retrieve_resource_stream
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger, ResourceOperation

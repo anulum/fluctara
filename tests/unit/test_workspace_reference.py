@@ -58,7 +58,7 @@ def test_project_revision_is_exact_and_safe(version: str) -> None:
 def test_projection_preserves_units_and_refuses_inconsistent_authority() -> None:
     """Inspectors cannot change artifact class, imply execution or round nanoseconds."""
     reference = WorkspaceReference.model_validate(pointer())
-    data = {
+    data: dict[str, Any] = {
         "reference": reference,
         "artifact": "procedural_source",
         "lifecycle": "active",
@@ -67,12 +67,13 @@ def test_projection_preserves_units_and_refuses_inconsistent_authority() -> None
     projected = WorkspaceInspection.model_validate(data)
     assert projected.duration_ns == "9007199254740993123"
     assert WorkspaceInspection.model_validate_json(projected.model_dump_json()) == projected
-    for change in [
+    changes: list[dict[str, Any]] = [
         {"artifact": "compiled_ir"},
         {"duration_ns": None},
         {"execution_authorised": True},
         {"execution_authorised": 0},
-    ]:
+    ]
+    for change in changes:
         with pytest.raises(ValidationError):
             WorkspaceInspection.model_validate({**data, **change})
     project = WorkspaceReference.model_validate(

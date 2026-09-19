@@ -359,6 +359,7 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
     def start_training(
         self, session_id: str, protocol: str, user_id: str, difficulty: int = 3
     ) -> dict[str, Any]:
+        """Create an owner-bound fNIRS training session with bounded difficulty."""
         cfg = _PROTOCOL_CONFIGS.get(
             protocol, _PROTOCOL_CONFIGS[NeurofeedbackProtocol.FOCUS_TRAINING]
         )
