@@ -654,38 +654,26 @@ def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatc
 
 
 # ---------------------------------------------------------------------------
-# _stripe_checkout — live-mode Stripe SDK path + no-stripe (ImportError) fallback.
-# Relocated from the dissolved test_coverage_push.py bucket: the SOLE cover of the
-# live checkout path (every other billing test runs in demo mode, is_live False),
-# exercising the Stripe SDK at its import boundary.
+# New checkouts must not use an unqualified Stripe fallback.
 # ---------------------------------------------------------------------------
 
 
-class TestBillingStripeDelegation:
-    """The engine must delegate live checkout to the Stripe adapter, not reimplement it.
+class TestBillingStripeCheckoutPolicy:
+    """Retain legacy Stripe configuration without admitting new checkouts."""
 
-    The adapter's own transport behaviour is covered by tests/unit/test_stripe_provider.py.
-    """
-
-    def test_live_mode_checkout_uses_the_stripe_adapter(self) -> None:
-        """create_checkout_session delegates to the adapter when is_live is True."""
-        from fluctara.billing.subscriptions import SubscriptionBilling
+    def test_live_mode_checkout_refuses_unqualified_stripe(self) -> None:
+        """A configured Stripe adapter cannot create a new checkout."""
+        from fluctara.billing.subscriptions import BillingProviderError, SubscriptionBilling
 
         engine = SubscriptionBilling()
         engine._stripe_key = "sk_test_fake"
         assert engine.is_live
 
         adapter = MagicMock()
-        adapter.create_checkout.return_value = "https://checkout.stripe.com/sess"
-        with patch.object(engine, "_stripe", return_value=adapter):
-            mock_sc = adapter.create_checkout
-            session = engine.create_checkout_session(
-                "u1",
-                "PRO",
-                "monthly",
-                success_url="https://app.fluctara.com/ok",
-                cancel_url="https://app.fluctara.com/no",
-            )
+        with (
+            patch.object(engine, "_stripe", return_value=adapter),
+            pytest.raises(BillingProviderError, match="New checkout requires Polar"),
+        ):
+            engine.create_checkout_session("u1", "PRO", "monthly")
 
-        mock_sc.assert_called_once()
-        assert session.url == "https://checkout.stripe.com/sess"
+        adapter.create_checkout.assert_not_called()

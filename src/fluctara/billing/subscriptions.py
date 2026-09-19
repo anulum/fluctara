@@ -253,7 +253,7 @@ class SubscriptionBilling:
         -------
         CheckoutSession
             Pending checkout with integer minor-unit amount and currency.
-            Polar supplies its checkout quote; demo and Stripe use the catalogue.
+            Polar supplies its checkout quote; non-production demo uses the catalogue.
 
         Raises
         ------
@@ -268,6 +268,10 @@ class SubscriptionBilling:
             raise ValueError("Unknown membership tier") from exc
         if parsed not in {Tier.PREMIUM, Tier.PRO}:
             raise ValueError("Only Premium and Pro support self-service checkout")
+        if self.provider == "stripe":
+            raise BillingProviderError(
+                "New checkout requires Polar; Stripe fallback is unavailable"
+            )
         if self.provider == "demo" and is_production():
             raise BillingProviderError("Payment provider is unavailable; demo checkout is disabled")
         prices = PRICING[parsed]
@@ -288,16 +292,6 @@ class SubscriptionBilling:
                 cancel_url=cancel_url,
             )
             url, amount, currency = quote.url, quote.amount_minor, quote.currency
-        elif self.provider == "stripe":
-            url = self._stripe().create_checkout(
-                user_id=user_id,
-                tier=parsed,
-                interval=interval,
-                amount_minor=amount,
-                local_session_id=sid,
-                success_url=success_url,
-                cancel_url=cancel_url,
-            )
         else:
             url = f"/billing/success?session_id={sid}&tier={tier}&demo=true"
 

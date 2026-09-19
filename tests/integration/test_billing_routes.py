@@ -119,6 +119,32 @@ def test_checkout_premium_monthly() -> None:
     assert "demo=true" in d["url"]
 
 
+def test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A configured legacy provider does not become a new-checkout fallback."""
+    billing_db = tmp_path / "billing.db"
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "synthetic-stripe-key")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "synthetic-webhook-secret")
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    billing_mod._engine = SubscriptionBilling()
+    client = _fresh_client()
+
+    checkout = _create_checkout(client)
+
+    assert checkout.status_code == 503
+    assert (
+        checkout.json()["detail"] == "New checkout requires Polar; Stripe fallback is unavailable"
+    )
+    with sqlite3.connect(billing_db) as db:
+        assert db.execute("SELECT count(*) FROM checkout_sessions").fetchone() == (0,)
+    event = {"id": "evt_legacy", "type": "unhandled.legacy", "data": {"object": {}}}
+    webhook = _signed_webhook_post(client, "synthetic-webhook-secret", event)
+    assert webhook.status_code == 200
+    assert webhook.json()["action"] == "ignored"
+
+
 def test_checkout_creation_queues_billing_notice(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
