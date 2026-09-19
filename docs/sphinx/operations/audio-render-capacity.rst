@@ -115,9 +115,10 @@ Monitoring
      - Raise the budget after checking filesystem capacity, or keep refusing
        new work
    * - 503 "Audio result custody is unavailable"
-     - A result, receipt or recorded reason cannot be read or verified
-     - Check the encryption key and the database; never delete or edit rows to
-       force a refund
+     - A queued request, result, receipt or recorded reason cannot be read or
+       verified
+     - Check the encryption key and the database; the reservation remains
+       charged. Never delete or edit rows to force a refund
    * - 503 "Audio render queue configuration is invalid"
      - A render setting is malformed
      - Correct the setting and restart

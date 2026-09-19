@@ -42,7 +42,7 @@ Local measurements recorded during development are engineering evidence for one 
 |---|---|---|
 | 429 on a render request, with Retry-After | The account's technical window is exhausted | None; the window reopens at its end |
 | 503 with `X-Fluctara-Operation-State: released` and detail "Audio result storage capacity is exhausted" | The retained ciphertext budget is full; the render was refunded | Raise the budget after checking filesystem capacity, or keep refusing new work |
-| 503 "Audio result custody is unavailable" | A result, receipt or recorded reason cannot be read or verified | Check the encryption key and the database; never delete or edit rows to force a refund |
+| 503 "Audio result custody is unavailable" | A queued request, result, receipt or recorded reason cannot be read or verified | Check the encryption key and the database; the reservation remains charged. Never delete or edit rows to force a refund |
 | 503 "Audio render queue configuration is invalid" | A render setting is malformed | Correct the setting and restart |
 | Log `render_queue_resume_failed` | Startup could not open queued work | Other routes keep serving; inspect the database and schema versions |
 | Log `render_queue_entry_unreadable` | A queued request cannot be decrypted or no longer matches its admission | It stays queued and charged; restore the original key or investigate |

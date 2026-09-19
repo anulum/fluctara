@@ -18,8 +18,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing
-from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
-from fluctara.billing.resource_queue import ResourceQueue
+from fluctara.api.v1.audio import NoiseRequest
+from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger, ResourceOperation
+from fluctara.billing.resource_queue import ResourceQueue, request_digest
 from fluctara.billing.resource_results import ResourceResults
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.db.field_seal import seal, unseal
@@ -48,6 +49,76 @@ def test_unknown_schema_refuses_http_without_downgrade(
             "SELECT version FROM schema_version WHERE component=?", (component,)
         ).fetchone() == (2,)
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (0,)
+
+
+def test_unreadable_queued_request_refuses_owned_status_without_release(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A sealed request that cannot validate is not advertised as runnable HTTP work."""
+    assert client.get("/api/v1/audio/usage").status_code == 200
+    path = str(tmp_path / "billing.db")
+    ledger, queue = ResourceLedger(path), ResourceQueue(path)
+    request = {
+        "schema": "audio-render.v1",
+        "path": "/api/v1/audio/noise",
+        "body": NoiseRequest.model_validate({"duration_s": 1}).model_dump(mode="json"),
+    }
+    admitted = queue.admission(request)
+
+    def corrupt_before_commit(db: sqlite3.Connection, operation: ResourceOperation) -> None:
+        """Persist malformed custody in the real admission transaction before workers can see it."""
+        admitted(db, operation)
+        db.execute(
+            "UPDATE resource_queue SET request=? WHERE operation_id=?",
+            (seal("{}"), operation.operation_id),
+        )
+
+    try:
+        now = int(time.time())
+        window_start, window_end = ledger.technical_window("resource-reader", now=now)
+        operation = ledger.reserve(
+            ResourceIntent(
+                "resource-reader",
+                "unreadable-status",
+                "audio_generations",
+                request_digest(request),
+                "technical-capacity.v1",
+                "FREE",
+                window_start,
+                window_end,
+                100,
+            ),
+            now=now,
+            within=corrupt_before_commit,
+        )
+        [work] = queue.pending(limit=1)
+        assert work.request is None and work.error is not None
+        for response in (
+            client.get(f"/api/v1/audio/operations/{operation.operation_id}"),
+            client.get("/api/v1/audio/operations"),
+            client.post(f"/api/v1/audio/operations/{operation.operation_id}/reconcile"),
+        ):
+            assert response.status_code == 503, response.text
+            assert response.json() == {"detail": "Audio result custody is unavailable"}
+        monkeypatch.setenv("FLUCTARA_AUDIO_RENDER_WAIT_SECONDS", "0")
+        replay = client.post(
+            "/api/v1/audio/noise",
+            json={"duration_s": 1},
+            headers={"Idempotency-Key": "unreadable-status"},
+        )
+        assert replay.status_code == 503, replay.text
+        assert replay.json() == {"detail": "Audio result custody is unavailable"}
+        assert ledger.get("resource-reader", operation.operation_id).status == "reserved"
+        assert client.get("/api/v1/audio/usage").json()["remaining"] == 99
+        with sqlite3.connect(path) as db:
+            assert db.execute(
+                "SELECT request IS NOT NULL, failure IS NULL FROM resource_queue "
+                "WHERE operation_id=?",
+                (operation.operation_id,),
+            ).fetchone() == (1, 1)
+    finally:
+        queue.close()
+        ledger.close()
 
 
 @pytest.mark.parametrize("state", ["started", "succeeded"])

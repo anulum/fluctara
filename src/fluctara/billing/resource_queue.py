@@ -391,13 +391,15 @@ class ResourceQueue:
         """Project queue position and failure reasons for owned operations.
 
         Foreign or unknown IDs are omitted. Unreadable failure custody raises
-        PHISealCorruption instead of being shown as an absent reason.
+        PHISealCorruption instead of being shown as an absent reason. A reserved
+        request is decrypted and checked against its admission before it can be
+        reported as runnable; unreadable request custody raises PHISealError.
         """
         if not operation_ids:
             return {}
         with self._lock:
             rows = self._db.execute(
-                "SELECT o.operation_id, o.status, q.request IS NOT NULL AS runnable, "
+                "SELECT o.*, q.request AS queued_request, "
                 "q.failure, (SELECT COUNT(*) FROM resource_queue q2 "
                 "JOIN resource_operations o2 USING(operation_id) "
                 "WHERE o2.status='reserved' AND q2.request IS NOT NULL "
@@ -408,7 +410,9 @@ class ResourceQueue:
             ).fetchall()
         states: dict[str, QueueState] = {}
         for row in rows:
-            queued = row["status"] == "reserved" and bool(row["runnable"])
+            queued = row["status"] == "reserved" and row["queued_request"] is not None
+            if queued:
+                self.decode_request(_projection(row), row["request_sha256"], row["queued_request"])
             states[row["operation_id"]] = QueueState(
                 queued=queued,
                 ahead=int(row["ahead"]) if queued else None,

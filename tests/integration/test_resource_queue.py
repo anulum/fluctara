@@ -36,7 +36,7 @@ from fluctara.billing.resource_queue import (
     request_digest,
 )
 from fluctara.billing.resource_schema import ResourceSchemaError
-from fluctara.db.field_seal import PHISealCorruption, PHISealKeyUnset, seal
+from fluctara.db.field_seal import PHISealCorruption, PHISealError, PHISealKeyUnset, seal
 
 KEY = "synthetic-queue-key"
 
@@ -298,12 +298,19 @@ def test_unreadable_entries_are_reported_not_rendered_or_released(
         valid.operation_id,
     ]
     assert work[0].request is None and work[0].error is not None
+    assert [row.operation.operation_id for row in queue.pending(limit=1)] == [broken.operation_id]
+    assert [
+        row.operation.operation_id for row in queue.pending(limit=1, exclude={broken.operation_id})
+    ] == [valid.operation_id]
     if damage == "wrong-key":
         assert work[1].error is not None
     else:
         assert work[1].request == _request(2.0)
     assert ledger.get("owner", broken.operation_id).status == "reserved"
     assert ledger.used("owner", "audio_generations", 100, 86500) == 2
+    with pytest.raises(PHISealError):
+        queue.states("owner", [broken.operation_id])
+    assert queue.states("intruder", [broken.operation_id]) == {}
 
 
 def test_failure_reason_is_recorded_before_release_and_kept_once(
