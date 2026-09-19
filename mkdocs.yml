@@ -115,6 +115,7 @@ nav:
   - "API Reference":
     - "Authentication & User Management": api/authentication.md
     - "Audio Generation": api/audio.md
+    - "Personal Audio Schedule": api/audio-schedule.md
     - "Biometrics & Closed-Loop Control": api/biometrics.md
     - "Personal Wellness Tracker": api/wellness-tracker.md
     - "Clinical Outcomes, Certification & Validation": api/clinical.md

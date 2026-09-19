@@ -80,6 +80,9 @@ class ReferenceFrame(StrEnum):
     ICRS = "icrs"
     GALACTIC_IAU1958 = "galactic_iau1958"
     TOPOCENTRIC_APPARENT = "topocentric_apparent"
+    HELIOCENTRIC_MEAN_ECLIPTIC_J2000 = "heliocentric_mean_ecliptic_j2000"
+    GEOCENTRIC_MEAN_ECLIPTIC_OF_DATE = "geocentric_mean_ecliptic_of_date"
+    GEOCENTRIC_APPARENT_ECLIPTIC_OF_DATE = "geocentric_apparent_ecliptic_of_date"
 
 
 class CoordinateKind(StrEnum):
@@ -87,6 +90,7 @@ class CoordinateKind(StrEnum):
 
     EQUATORIAL = "equatorial"
     LONGITUDE_LATITUDE = "longitude_latitude"
+    ECLIPTIC_LONGITUDE = "ecliptic_longitude"
 
 
 class TimeScale(StrEnum):
@@ -226,11 +230,23 @@ class CosmicCoordinate(BaseModel):
                 raise ValueError("equatorial coordinates require right ascension and declination")
             if self.longitude_degrees is not None or self.latitude_degrees is not None:
                 raise ValueError("equatorial coordinates cannot carry longitude/latitude axes")
-        else:
+        elif self.kind == CoordinateKind.LONGITUDE_LATITUDE:
             if self.longitude_degrees is None or self.latitude_degrees is None:
                 raise ValueError("longitude/latitude coordinates require both angular axes")
             if self.right_ascension_hours is not None or self.declination_degrees is not None:
                 raise ValueError("longitude/latitude coordinates cannot carry equatorial axes")
+        else:
+            if self.frame != ReferenceFrame.GEOCENTRIC_APPARENT_ECLIPTIC_OF_DATE:
+                raise ValueError("longitude-only coordinates require an apparent geocentric frame")
+            if self.longitude_degrees is None or any(
+                axis is not None
+                for axis in (
+                    self.latitude_degrees,
+                    self.right_ascension_hours,
+                    self.declination_degrees,
+                )
+            ):
+                raise ValueError("longitude-only coordinates cannot invent other angular axes")
         if self.frame == ReferenceFrame.TOPOCENTRIC_APPARENT and self.observer is None:
             raise ValueError("topocentric coordinates require an observer")
         if self.frame != ReferenceFrame.TOPOCENTRIC_APPARENT and self.observer is not None:

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -78,6 +79,61 @@ def test_sky_at_a_moment_and_place(client: TestClient) -> None:
     assert all(aspect["aspect"] not in {"quincunx", "semisextile"} for aspect in body["aspects"])
 
 
+def test_sky_position_records_preserve_geocentric_scope_and_unknown_error(
+    client: TestClient,
+) -> None:
+    """Real sky responses bind each longitude to a source, epoch and honest uncertainty."""
+    response = client.get(
+        "/api/v1/cosmic/sky",
+        params={"at": "2026-03-21T12:00:00Z", "latitude": 46.95, "longitude": 7.45},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["bodies"]) == 12
+    for placement in body["bodies"]:
+        record = placement["record"]
+        coordinate = record["coordinates"][0]
+        assert record["layer"] == "computed_ephemeris"
+        assert record["subject_id"] == placement["body"]
+        assert record["time"]["observed_at"] == body["moment"]
+        assert record["astronomical_data"]["observer"] == "earth_geocentre"
+        assert coordinate["frame"] == "geocentric_apparent_ecliptic_of_date"
+        assert coordinate["kind"] == "ecliptic_longitude"
+        assert coordinate["longitude_degrees"] == placement["longitude"]
+        assert coordinate["latitude_degrees"] is None
+        assert coordinate["observer"] is None
+        assert coordinate["uncertainty_status"] == "unknown"
+        assert coordinate["uncertainty_arcsec"] is None
+        assert record["transformations"]
+        assert record["freshness"]["availability"] == "available"
+    assert body["bodies"][0]["record"]["source_id"] == "fluctara.ephemeris.approximate.v1"
+
+
+def test_real_spk_route_marks_unserved_bodies_approximate(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real local SPK serves planets while Chiron and the node retain their own source."""
+    kernel = (
+        Path(__file__).resolve().parents[1] / "fixtures/ephemeris/de421_2025-12-15_2026-04-15.bsp"
+    )
+    monkeypatch.setattr(eph, "spk_ephemeris", lambda: eph.SpkEphemeris(kernel))
+    params = {"at": "2026-03-21T12:00:00Z"}
+    response = client.get("/api/v1/cosmic/sky", params=params)
+    assert response.status_code == 200
+    body = response.json()
+    records = {entry["body"]: entry["record"] for entry in body["bodies"]}
+    assert body["ephemeris"]["source"] == "jpl_spk"
+    assert records["sun"]["source_id"] == "fluctara.ephemeris.jpl-spk.v1"
+    assert records["sun"]["transformations"][0]["input_frame"] == "icrs"
+    for name in ("north_node", "chiron"):
+        assert records[name]["source_id"] == "fluctara.ephemeris.approximate.v1"
+        assert records[name]["astronomical_data"]["kernel"] is None
+    again = client.get("/api/v1/cosmic/sky", params=params).json()
+    assert [entry["record"]["record_id"] for entry in body["bodies"]] == [
+        entry["record"]["record_id"] for entry in again["bodies"]
+    ]
+
+
 @pytest.mark.parametrize(
     "params",
     [
@@ -144,6 +200,10 @@ def test_transits_report_contacts_and_both_ephemeris_records(client: TestClient)
     assert set(first) >= {"transiting", "natal", "aspect", "applying", "days_to_exact"}
     assert body["natal_ephemeris"]["source"] == "approximate"
     assert body["transit_ephemeris"]["source"] == "approximate"
+    assert len(body["natal_records"]) == 12
+    assert len(body["transit_records"]) == 12
+    assert body["natal_records"][0]["time"]["observed_at"] == body["natal_moment"]
+    assert body["transit_records"][0]["time"]["observed_at"] == body["transit_moment"]
 
 
 @pytest.mark.parametrize(

@@ -22,6 +22,8 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.cosmic.astrology import position_series
+from fluctara.cosmic.ephemeris_records import position_records
+from fluctara.cosmic.provenance import CosmicRecord
 from fluctara.cosmic.sky import (
     HouseSystem,
     LunationCalendar,
@@ -61,7 +63,7 @@ class EphemerisRecord(BaseModel):
 
 
 class BodyModel(BaseModel):
-    """One body: apparent longitude of date, sign, motion, house and traditional dignity."""
+    """One body with its typed position record and separate traditional interpretation."""
 
     body: str
     longitude: float
@@ -71,6 +73,7 @@ class BodyModel(BaseModel):
     retrograde: bool
     house: int | None
     dignity: str | None
+    record: CosmicRecord
 
 
 class AspectModel(BaseModel):
@@ -205,13 +208,15 @@ class TransitModel(BaseModel):
 
 
 class TransitsResponse(BaseModel):
-    """Transit contacts with the ephemeris records of both charts."""
+    """Transit contacts and typed positions for both calculated moments."""
 
     natal_moment: datetime
     transit_moment: datetime
     transits: list[TransitModel]
     natal_ephemeris: EphemerisRecord
     transit_ephemeris: EphemerisRecord
+    natal_records: list[CosmicRecord]
+    transit_records: list[CosmicRecord]
     disclaimer: str
 
 
@@ -242,6 +247,13 @@ def _ephemeris(source: str, kernel: str, extrapolated: tuple[str, ...]) -> Ephem
 def _sky_response(snapshot: SkySnapshot) -> SkyResponse:
     """Serialise a snapshot."""
     place = snapshot.place
+    records = position_records(
+        snapshot.moment,
+        {placement.position.planet: placement.position for placement in snapshot.placements},
+        snapshot.source,
+        snapshot.kernel,
+        snapshot.extrapolated,
+    )
     return SkyResponse(
         moment=snapshot.moment,
         bodies=[
@@ -254,6 +266,7 @@ def _sky_response(snapshot: SkySnapshot) -> SkyResponse:
                 retrograde=placement.position.retrograde,
                 house=placement.house,
                 dignity=placement.dignity,
+                record=records[placement.position.planet],
             )
             for placement in snapshot.placements
         ],
@@ -357,6 +370,16 @@ def natal_transits(req: TransitRequest) -> TransitsResponse:
     natal = position_series([req.natal_moment])
     transit = position_series([req.transit_moment])
     contacts = compute_transits(natal.positions[0], req.transit_moment, req.orb_factor)
+    natal_records = position_records(
+        req.natal_moment, natal.positions[0], natal.source, natal.kernel, natal.extrapolated
+    )
+    transit_records = position_records(
+        req.transit_moment,
+        transit.positions[0],
+        transit.source,
+        transit.kernel,
+        transit.extrapolated,
+    )
     return TransitsResponse(
         natal_moment=req.natal_moment,
         transit_moment=req.transit_moment,
@@ -376,6 +399,8 @@ def natal_transits(req: TransitRequest) -> TransitsResponse:
         ],
         natal_ephemeris=_ephemeris(natal.source, natal.kernel, natal.extrapolated),
         transit_ephemeris=_ephemeris(transit.source, transit.kernel, transit.extrapolated),
+        natal_records=list(natal_records.values()),
+        transit_records=list(transit_records.values()),
         disclaimer=DISCLAIMER,
     )
 

@@ -64,6 +64,21 @@ All moments are ISO 8601 datetimes with a UTC offset, between 1000-01-01 and 299
 | POST | `/api/v1/cosmic/natal/transits` | Contacts from the bodies at `transit_moment` to the natal bodies (`orb_factor` 0–2). Carries the ephemeris records of both moments. |
 | GET | `/api/v1/cosmic/lunations?start=&days=` | New moons, first quarters, full moons and last quarters over 1–366 days. Each is solved by Newton steps on the Moon's elongation. |
 
+Each body in a sky or natal response also carries a `record` using the existing
+`fluctara.cosmic-record.v1` schema. Transit responses carry `natal_records` and
+`transit_records` for all chart bodies, not only those forming a contact. These
+records bind the computed longitude to its UTC instant, source ID, kernel name
+where applicable, Earth-centre observer, generation time and calculation path.
+The SPK source applies only to bodies actually served by the file; Chiron and
+the mean lunar node retain the approximate source even in an SPK-backed chart.
+The coordinate kind is `ecliptic_longitude`: the solver does **not** supply
+latitude or a calibrated per-body numerical uncertainty, so both remain absent
+or explicitly unknown. A geographic chart place affects houses and angles, not
+the geocentric body positions. The transformation step describes the calculation
+performed; it is not an additional measured coordinate. The existing top-level
+`ephemeris` object remains for older consumers. A generated-at time describes
+the response calculation, not when the JPL source file was retrieved or updated.
+
 ### Polar observers
 
 Within the polar circles (|latitude| ≥ 90° − 23.4393° ≈ 66.56°) some ecliptic degrees never rise or set, so Placidus houses do not exist. A Placidus request there uses Porphyry houses, as Swiss Ephemeris does: `place.house_system` is `porphyry` and `place.requested_house_system` stays `placidus` (on `POST /api/v1/cosmic/chart`, `house_system` and `requested_house_system`). The horizon formula can return the setting point there, so the Ascendant is kept within 180° after the Midheaven, again as Swiss Ephemeris does. Ascendants and Porphyry cusps agree with Swiss Ephemeris within 0.05° at latitudes ±66.6°, ±70°, 78.22°, −77.85°, ±89.9° and at both poles.
