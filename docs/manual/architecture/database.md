@@ -116,6 +116,8 @@ Events retain declared, observed and explicitly unavailable evidence separately.
 
 `FLUCTARA_EVIDENCE_GRAPH_DB_PATH` isolates immutable intervention evidence graphs from application, account, billing, mail, rights and delivery records. The graph links exact pseudonymous profile, context, programme, package, compiler, qualification, receipt, measure, outcome, adverse-event, consent and claim-state references. Explicit absence, withdrawal, support and contradiction remain visible; the relation vocabulary has no causal edge and every graph declares `causal_conclusion=not_inferred`.
 
+Read-only comparison reuses that store's owner-scoped, HMAC-verified immutable revision chain. It does not join delivery, qualification, claim or study databases, nor does it claim that a graph reference is the current external source state. A source-declared interval is presented only when the graph recorded valid endpoints; otherwise the interval and study inference remain unavailable. The digest-bound redacted comparison export contains no subject mapping, graph-local source IDs, parameter values, route names or interval values. Disabling comparison leaves graph history and the other stores untouched.
+
 Raw subject identifiers exist only as keyed lookup material in a separate owner-scoped mapping table. Graph revisions contain random 128-bit subject pseudonyms. Pseudonymisation deletes the mapping but retains immutable evidence; later use of the same raw subject receives a new pseudonym. Whole-graph revisions bind the previous digest and an HMAC-authenticated chain head, making mutation, insertion, reordering, deletion and truncation detectable.
 
 ## Normalized Programme Catalogue

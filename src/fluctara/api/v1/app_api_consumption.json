@@ -675,6 +675,34 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/evidence-graphs/{}",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/evidence-graphs/{}/comparison",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/evidence-graphs/{}/comparison/export",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/evidence-graphs/{}/inspection",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/evs/baseline/finalize",
       "sources": [
@@ -1491,6 +1519,20 @@
       "path": "/api/v1/therapy/mood/summary",
       "sources": [
         "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/visual/catalogue",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/visual/previews/{}.svg",
+      "sources": [
+        "src/components/visuals/VisualGallery.tsx"
       ]
     },
     {

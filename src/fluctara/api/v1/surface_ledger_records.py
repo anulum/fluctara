@@ -60,7 +60,7 @@ REGISTRATION_RECORDS: tuple[_R, ...] = (
     _R("fluctara.api.v1.spatialcompat", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.vibranaentrainmentcompat", "router", _A.PRACTICE, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.focuscalmcompat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.visual", "router", _A.PRACTICE, _D.TRIAGE_PENDING),
+    _R("fluctara.api.v1.visual", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.apollocompat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.hardwarev2compat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
     _R("fluctara.api.v1.xrcompat", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
@@ -352,5 +352,5 @@ SERVER_ROUTE_RECORDS: tuple[_S, ...] = (
 )
 """Ledger records for routes the server mounts outside the registry."""
 
-TRIAGE_PENDING_CEILING = 162
+TRIAGE_PENDING_CEILING = 161
 """Measured count of ``triage_pending`` registrations; lower it as triage proceeds."""
