@@ -1,11 +1,11 @@
-.PHONY: lint format test test-rust test-all build clean preflight safety-gate lane-parity
+.PHONY: lint format test test-rust test-all build clean preflight safety-gate lane-parity licence
 
 lint:
-	ruff check src/ tests/ tools/
+	ruff check src/ tests/ tools/ benchmarks/ examples/ validation/
 	cd fluctara-rs && cargo clippy --all-targets -- -D warnings
 
 format:
-	ruff format src/ tests/
+	ruff format src/ tests/ tools/ benchmarks/ examples/ validation/
 	cd fluctara-rs && cargo fmt --all
 
 test:
@@ -29,7 +29,10 @@ clean:
 lane-parity:
 	python tools/check_todo_registry_parity.py
 
-preflight: format lint lane-parity test-rust test
+licence:
+	reuse lint
+
+preflight: format lint licence lane-parity test-rust test
 	@echo "Preflight complete — ready to commit"
 
 coverage:

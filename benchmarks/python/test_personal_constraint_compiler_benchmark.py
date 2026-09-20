@@ -37,6 +37,9 @@ from fluctara.personalization.constraint_contracts import (
     ConstraintCandidate,
     PersonalConstraintInput,
 )
+from fluctara.personalization.substitution_atlas import (
+    load_accessibility_substitution_atlas,
+)
 from fluctara.profiles.contracts import SelectiveProfileResponse
 
 FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
@@ -74,6 +77,7 @@ def _request() -> PersonalConstraintInput:
         for index in range(32)
     )
     return PersonalConstraintInput(
+        substitution_atlas=load_accessibility_substitution_atlas(),
         programme=ProgrammeVersion(
             programme_id="programme.focus",
             version="1.0.0",

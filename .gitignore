@@ -21,6 +21,7 @@ venv/
 # Testing
 .pytest_cache/
 .playwright-cli/
+.playwright-mcp/
 .tmp/
 .coverage
 .coverage.*

@@ -323,7 +323,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, commit conventions
 GNU Affero General Public License v3.0 ([AGPL-3.0-or-later](LICENSE)).
 
 Commercial licensing available for proprietary use, OEM embedding, and closed-source derivatives.
-Contact: licensing@fluctara.com | www.anulum.li
+Contact: protoscience@anulum.li | www.anulum.li
 
 ## Citation
 

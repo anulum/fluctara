@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import tomllib
 from pathlib import Path
@@ -18,6 +19,8 @@ import fluctara
 
 ROOT = Path(__file__).parents[2]
 SHORT_IDENTITY = "Rust-first SCPN audio engine with biometric feedback and Python"
+# sha256 of the verbatim GNU Affero General Public License v3, LF line endings.
+AGPL3_SHA256 = "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
 PUBLIC_TEXT_PATHS = (
     Path(".zenodo.json"),
     Path("ARCHITECTURE.md"),
@@ -104,13 +107,50 @@ def test_licence_and_citation_semantics_are_unchanged() -> None:
     assert "either version 3 of the License" in licence
     assert "(at your option) any later version" in licence
     assert "COMMERCIAL LICENSING" in licence
-    assert "Copyright (C) 1998-2026 Miroslav Sotek / Anulum Institute" in licence
+
+    # The copyright statement must agree with the SPDX header every source file
+    # carries. An earlier revision asserted "1998-2026 Miroslav Sotek", which
+    # contradicted those headers on both the year and the spelling of the name.
+    assert "© Concepts 1996–2026 Miroslav Šotek. All rights reserved." in licence
+    assert "© Code 2020–2026 Miroslav Šotek. All rights reserved." in licence
+    assert "Miroslav Sotek" not in licence
 
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     assert "license: AGPL-3.0-or-later" in citation
     assert 'orcid: "https://orcid.org/0009-0009-3560-0851"' in citation
     assert "family-names: Šotek" in citation
     assert 'title: "Fluctara"' in citation
+
+
+def test_licence_text_is_delivered_not_merely_referenced() -> None:
+    """The repository ships the licence itself, byte for byte.
+
+    The AGPL requires that a copy accompany the program, and both `README.md`
+    and `CONTRIBUTING.md` link `LICENSE` as that copy. An earlier revision of
+    `LICENSE` carried the line "[Full AGPL-3.0 text at ...]" in place of the
+    licence, so the repository referenced a licence it did not deliver. This
+    pins the delivery rather than the reference.
+    """
+
+    verbatim = (ROOT / "LICENSES" / "AGPL-3.0-or-later.txt").read_bytes()
+    assert hashlib.sha256(verbatim).hexdigest() == AGPL3_SHA256
+
+    licence = (ROOT / "LICENSE").read_bytes()
+    # The root LICENSE opens with the same verbatim document and then states how
+    # it applies to this work, so the licence text is a prefix of it.
+    assert licence.startswith(verbatim)
+
+    text = licence.decode("utf-8")
+    assert "Full AGPL-3.0 text at" not in text
+    assert "https://www.gnu.org/licenses/agpl-3.0.txt]" not in text
+
+    # Section 13 is what makes this the Affero licence rather than the GPL.
+    assert "13. Remote Network Interaction" in text
+
+    # Every SPDX identifier the tree declares needs a matching licence file, or
+    # a recipient cannot obtain the licence named in the header they read.
+    declared = {path.stem for path in (ROOT / "LICENSES").iterdir() if path.is_file()}
+    assert declared == {"AGPL-3.0-or-later"}
 
 
 def test_technical_entrainment_contracts_remain_named() -> None:

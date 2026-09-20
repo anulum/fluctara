@@ -32,3 +32,37 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = ["schemas/*.json", "tools/documentation-ceiling.json"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Repository dotfiles and tool configuration. None of these has a comment form
+# the tools that read them will tolerate at the top, or any at all.
+[[annotations]]
+path = [".dockerignore", ".editorconfig", ".gitignore", ".pre-commit-config.yaml"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Machine-readable citation and archive metadata, consumed by GitHub and Zenodo.
+[[annotations]]
+path = [".zenodo.json", "CITATION.cff"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Hash-locked dependency sets. A comment would be read as a requirement line.
+[[annotations]]
+path = ["requirements-ci-py3.11.txt", "requirements-ci-py3.12.txt", "requirements-ci-py3.13.txt", "requirements-ci-browser-py3.12.txt", "requirements-ci-hdf5-py3.12.txt"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Operations data, evidence records and policy documents in strict JSON, plus the
+# notebook, which is a JSON document for the same reason.
+[[annotations]]
+path = ["operations/**/*.json", "privacy/**/*.json", "tools/*.json", "examples/notebooks/*.ipynb"]
+SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The root LICENSE reproduces the Free Software Foundation's document verbatim
+# and then states how it applies to this work. LICENSES/ holds the licence text
+# alone, which is the file REUSE reads; neither is the copyright holder's work.
+[[annotations]]
+path = ["LICENSE", "LICENSES/AGPL-3.0-or-later.txt"]
+SPDX-FileCopyrightText = "2007 Free Software Foundation, Inc. <https://fsf.org/>"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

@@ -1,9 +1,10 @@
-# Fluctara Engine
-# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
-# ORCID: https://orcid.org/0009-0009-3560-0851
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# License: GNU AGPL v3 | Commercial licensing available
+# Fluctara — Subsystem smoke test
 """Smoke test: verify all Fluctara subsystems are functional.
 
 Usage:
@@ -15,9 +16,10 @@ Usage:
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 
 
-def check(label: str, fn) -> bool:
+def check(label: str, fn: Callable[[], None]) -> bool:
     try:
         fn()
         print(f"  [PASS] {label}")
@@ -27,17 +29,17 @@ def check(label: str, fn) -> bool:
         return False
 
 
-def test_python_import():
+def test_python_import() -> None:
     from fluctara import __version__
 
     assert __version__, "version string is empty"
 
 
-def test_rust_engine():
+def test_rust_engine() -> None:
     import fluctara_engine  # noqa: F401 — Rust availability probe
 
 
-def test_audio_generation():
+def test_audio_generation() -> None:
     from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, stereo_to_wav_bytes
 
     engine = AudioSynthesizer()
@@ -47,7 +49,7 @@ def test_audio_generation():
     assert wav[:4] == b"RIFF"
 
 
-def test_session_store():
+def test_session_store() -> None:
     from fluctara.db.sessions import SessionStore
 
     store = SessionStore()
@@ -58,7 +60,7 @@ def test_session_store():
     store.close()
 
 
-def test_server_health():
+def test_server_health() -> None:
     from fastapi.testclient import TestClient
 
     from fluctara.server import create_app
@@ -69,7 +71,7 @@ def test_server_health():
     assert resp.json()["status"] == "ok"
 
 
-def test_entrainment_engine():
+def test_entrainment_engine() -> None:
     from fluctara.entrainment.runner import ProtocolRunner
 
     runner = ProtocolRunner("instant_calm")
@@ -79,7 +81,7 @@ def test_entrainment_engine():
     assert runner.progress >= 0.0
 
 
-def test_biometrics_engine():
+def test_biometrics_engine() -> None:
     from fluctara.biometrics.processing import BiometricsAnalyzer
 
     analyzer = BiometricsAnalyzer()

@@ -5,6 +5,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Licence delivery and compliance (2026-09-20)
+
+- `LICENSE` reproduces the GNU AGPL v3 verbatim instead of carrying a link in
+  place of the licence text, and `LICENSES/AGPL-3.0-or-later.txt` supplies the
+  same document for per-file SPDX resolution.
+- Aligned the `LICENSE` copyright statement with the SPDX header every source
+  file carries; the previous statement disagreed on both the year range and the
+  spelling of the copyright holder's name.
+- Split the collapsed `SPDX-License-Identifier` line in `CONTRIBUTING.md`,
+  `CONTRIBUTORS.md` and `NOTICE.md`, which had made the expression unparseable.
+- Replaced a residual legacy attribution block in fourteen package modules that
+  contradicted the canonical header above it, and migrated six benchmark,
+  example and validation files that carried no SPDX identifier at all.
+- `fluctara-llm`, `fluctara-sc` and `fluctara-wasm` declared no licence; all
+  sixteen crates now inherit `AGPL-3.0-or-later` from the workspace.
+- Corrected the commercial-licensing contact in `README.md`, which named an
+  address that appears nowhere else in the repository and that no mail role
+  serves.
+- Supplied the required `substitution_atlas` input in the personal-constraint
+  compiler benchmark, which could not run, and guarded an unchecked optional
+  session in the session-management example.
+
+### Added — Licence compliance gate (2026-09-20)
+
+- `reuse lint` runs as a fail-closed `licence` job in CI static analysis and as
+  `make licence` inside `make preflight`, against a hash-locked dependency set
+  in `requirements-ci-licence-py3.12.txt`.
+- Extended `REUSE.toml` to cover repository dotfiles, citation and archive
+  metadata, hash-locked dependency sets, operations and privacy JSON, and the
+  notebook; the tree is REUSE 3.3 compliant at 2821 of 2821 files.
+- Widened the strict mypy and Ruff scopes to the benchmark, example and
+  validation trees, which were previously unchecked.
+- Pinned licence delivery by test: the root `LICENSE` must open with the
+  verbatim licence document, so a reference cannot substitute for delivery.
+
 ### Fixed — CI contract alignment (2026-09-20)
 
 - Kept Stripe-only new checkout fail-closed while exercising signed event ordering

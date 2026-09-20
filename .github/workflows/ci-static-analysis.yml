@@ -60,8 +60,8 @@ jobs:
         with:
           python-version: "3.12.14"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
-      - run: ruff check src/ tests/ tools/
-      - run: ruff format --check src/ tests/ tools/
+      - run: ruff check src/ tests/ tools/ benchmarks/ examples/ validation/
+      - run: ruff format --check src/ tests/ tools/ benchmarks/ examples/ validation/
 
   mypy:
     runs-on: ubuntu-latest
@@ -76,8 +76,23 @@ jobs:
       - name: mypy (strict)
         # The WHOLE tree is strict-clean and gated: src plus every test
         # directory (the post-py.typed legacy backlog was worked off in
-        # directory slices). Keep it whole; never loosen the config.
-        run: mypy --strict src/fluctara/ tests
+        # directory slices), plus the benchmark, example and validation
+        # trees. Keep it whole; never loosen the config.
+        run: mypy --strict src/fluctara/ tests benchmarks examples validation
+
+  licence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.14"
+      - run: pip install --require-hashes -r requirements-ci-licence-py3.12.txt
+      - name: REUSE compliance
+        # Every file must carry copyright and a licence the repository actually
+        # ships, so a recipient can obtain the licence named in the header they
+        # read. Fail closed; never narrow this to a subset of the tree.
+        run: reuse lint
 
   rust-lint:
     runs-on: ubuntu-latest
