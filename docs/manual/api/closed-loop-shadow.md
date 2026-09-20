@@ -49,6 +49,14 @@ Faults are introduced into frames before the monitor sees them, so the acquisiti
 
 `report.qualified` aggregates envelope, step bound, refusal of untrusted data, latency and jitter. It judges the **control path**, not the recording's usability: a latched refusal on a broken stream is correct behaviour, so the generator states the latched state in its own column beside the verdict rather than folding it in.
 
+### Through the controller, and through the coordinator
+
+`qualify_shadow_run` drives the real `FrequencyController` and the real gate, and builds its own receipts. `qualify_coordinator_shadow_run` drives the whole `ClosedLoopCoordinator` instead and reports from the coordinator's **own** two receipt stores — `trust_receipts()` and `history()` — so the report describes what the coordinator did rather than what a recorder beside it observed. That is the run that answers whether the recorded input passed through the actual coordinator.
+
+The coordinator is supplied already configured, so the function makes no decision about which engines are attached. Production attaches the compiled `ClosedLoopController` and a `BiometricsAnalyzer`; `start()` clears both receipt stores, so a previous run cannot leak into a new one. Only the beat envelope of the expectation applies to a coordinator run, because the coordinator reports a target rather than per-step latency, and a commanded beat is read from its own `adjust_frequency:<target>` action — any other action, or a malformed one, commands no beat.
+
+Without the compiled rule engine there is nothing to turn metrics into commands, so a coordinator run measures and receipts every frame and produces no command at all. An empty command set trivially respects the envelope; the report says so without implying a command was checked.
+
 ### Measured quantities and their limits
 
 - **Saturation** is counted where the controller's own clamp binds, at `FrequencyController.MIN_BEAT_HZ`/`MAX_BEAT_HZ`. It is reachable through `protocol_switches` with a delta large enough to reach the band edge, so the count is falsifiable rather than decorative.

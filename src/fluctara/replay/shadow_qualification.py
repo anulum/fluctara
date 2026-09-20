@@ -26,10 +26,19 @@ before the run rather than read off it: the beat envelope, the per-step delta
 bound, the minimum update interval, and the latency and jitter budgets. A run
 cannot pass by moving its own goalposts.
 
+Through the controller, and through the coordinator
+---------------------------------------------------
+:func:`qualify_shadow_run` drives the real frequency controller and the real
+admission gate. :func:`qualify_coordinator_shadow_run` drives the whole
+:class:`~fluctara.closedloop.coordinator.ClosedLoopCoordinator` instead, with
+whatever engines the caller attached, and reports from the coordinator's own two
+receipt stores rather than from a recorder built beside it. The second is the one
+that answers "did the recorded input pass through the actual coordinator".
+
 Limitations, always reported
 ----------------------------
-Every report carries :attr:`ShadowQualificationReport.limitations` verbatim. This
-qualifies neither a device, nor a human effect, nor a physical fail-safe.
+Every report carries the limitations verbatim. This qualifies neither a device, nor
+a human effect, nor a physical fail-safe.
 """
 
 from __future__ import annotations
@@ -40,6 +49,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.closedloop.trust import ControlAdmission, ControlTrustGate, TrustPolicy
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
@@ -393,5 +403,142 @@ def qualify_shadow_run(
         expectation=expectation,
         measurements=tuple(measurements),
         commands=tuple(commands),
+        limitations=LIMITATIONS,
+    )
+
+
+@dataclass(frozen=True)
+class CoordinatorShadowReport:
+    """A recorded run's passage through the whole coordinator, and its verdicts.
+
+    Built from the coordinator's own receipt stores: ``trust_receipts()`` for the
+    measurement side and ``history()`` for the command side. Nothing is recorded
+    beside the coordinator, so the report describes what the coordinator actually
+    did rather than what a parallel recorder observed.
+    """
+
+    schema: str
+    n_frames: int
+    n_admitted: int
+    n_held: int
+    n_off: int
+    latched_off: bool
+    injected_faults: tuple[tuple[int, InjectedFault], ...]
+    n_adaptations: int
+    commanded_targets_hz: tuple[float, ...]
+    target_min_hz: float | None
+    target_max_hz: float | None
+    envelope_respected: bool
+    refused_untrusted: bool
+    expectation: ShadowExpectation
+    measurement_receipts: tuple[dict[str, object], ...]
+    command_receipts: tuple[dict[str, object], ...]
+    limitations: tuple[str, ...]
+
+    @property
+    def qualified(self) -> bool:
+        """Return whether the coordinator kept its envelope and refused untrusted data."""
+        return self.envelope_respected and self.refused_untrusted
+
+
+def _commanded_target(action: object) -> float | None:
+    """Return the beat a coordinator action commanded, if it commanded one.
+
+    The coordinator emits ``"adjust_frequency:<target>"``; any other action, or a
+    malformed one, commands no beat.
+    """
+    if not isinstance(action, str) or not action.startswith("adjust_frequency:"):
+        return None
+    try:
+        return float(action.split(":", 1)[1])
+    except ValueError:
+        return None
+
+
+def qualify_coordinator_shadow_run(
+    reader: EdfReader,
+    coordinator: ClosedLoopCoordinator,
+    *,
+    expectation: ShadowExpectation | None = None,
+    faults: dict[int, InjectedFault] | None = None,
+    batch_seconds: float = 0.5,
+) -> CoordinatorShadowReport:
+    """Drive a recording through the whole coordinator and report what it did.
+
+    The coordinator is supplied already configured, so this function makes no
+    decision about which engines are attached and stays free of engine
+    availability. It starts the coordinator, drains the recording into
+    :meth:`~fluctara.closedloop.coordinator.ClosedLoopCoordinator.on_data`, stops
+    it, and reads the two receipt stores the coordinator itself keeps apart.
+
+    Parameters
+    ----------
+    reader:
+        Open reader over the fixed recording supplying the deterministic input.
+    coordinator:
+        A configured coordinator. Its adaptation history and trust receipts are
+        cleared by :meth:`start`, so a previous run cannot leak into this one.
+    expectation:
+        Judgement bounds; only the beat envelope applies to a coordinator run,
+        since the coordinator reports a target rather than per-step latency.
+    faults:
+        ``{frame_index: fault}`` introduced before the coordinator sees the frame.
+    batch_seconds:
+        Replay batch length, which sets how many frames the recording yields.
+
+    Returns
+    -------
+    CoordinatorShadowReport
+    """
+    expectation = expectation or ShadowExpectation()
+    faults = faults or {}
+
+    device = ReplayDevice(reader, batch_seconds=batch_seconds)
+    seen = 0
+
+    def feed(frame: SignalFrame) -> object:
+        nonlocal seen
+        fault = faults.get(seen)
+        seen += 1
+        if fault is not None:
+            frame = _apply_fault(frame, fault, index=seen - 1)
+        return coordinator.on_data(frame)
+
+    coordinator.start()
+    n_frames = device.drain(feed)
+    coordinator.stop()
+
+    measurements = tuple(coordinator.trust_receipts(n=n_frames or 1))
+    commands = tuple(coordinator.history(n=n_frames or 1))
+    targets = tuple(
+        target
+        for target in (_commanded_target(event.get("action")) for event in commands)
+        if target is not None
+    )
+    admissions = [receipt.get("admission") for receipt in measurements]
+
+    return CoordinatorShadowReport(
+        schema=SCHEMA_ID,
+        n_frames=n_frames,
+        n_admitted=admissions.count(ControlAdmission.ADMIT.value),
+        n_held=admissions.count(ControlAdmission.HOLD.value),
+        n_off=admissions.count(ControlAdmission.OFF.value),
+        latched_off=bool(coordinator.status()["control_admission_off"]),
+        injected_faults=tuple(sorted(faults.items())),
+        n_adaptations=len(commands),
+        commanded_targets_hz=targets,
+        target_min_hz=min(targets) if targets else None,
+        target_max_hz=max(targets) if targets else None,
+        envelope_respected=all(
+            expectation.beat_min_hz <= target <= expectation.beat_max_hz for target in targets
+        ),
+        refused_untrusted=all(
+            receipt.get("admission") != ControlAdmission.ADMIT.value
+            for receipt in measurements
+            if receipt.get("state") != AcquisitionState.CONTIGUOUS.value
+        ),
+        expectation=expectation,
+        measurement_receipts=measurements,
+        command_receipts=commands,
         limitations=LIMITATIONS,
     )

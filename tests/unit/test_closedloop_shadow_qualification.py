@@ -20,11 +20,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.closedloop.trust import ControlAdmission, TrustPolicy
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.acquisition import AcquisitionState
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.dp import _HAS_RUST
 from fluctara.replay.edf import EdfReader
 from fluctara.replay.shadow_qualification import (
     LIMITATIONS,
@@ -33,7 +35,9 @@ from fluctara.replay.shadow_qualification import (
     InjectedFault,
     ShadowExpectation,
     _apply_fault,
+    _commanded_target,
     _sensitivity,
+    qualify_coordinator_shadow_run,
     qualify_shadow_run,
 )
 from tests.unit._edf_fixture import write_edf
@@ -282,3 +286,95 @@ def test_a_bounded_update_rate_leaves_windows_without_a_command(tmp_path: Path) 
     assert limited.n_commands == 1
     assert unlimited.n_commands > limited.n_commands
     assert limited.n_admitted == unlimited.n_admitted
+
+
+def _configured_coordinator() -> ClosedLoopCoordinator:
+    """Configure a coordinator the way the WebSocket surface does in production."""
+    from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
+
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(loop_engine=ClosedLoopController(), bio=BiometricsAnalyzer())
+    return coordinator
+
+
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
+def test_a_recording_passes_through_the_actual_coordinator(tmp_path: Path) -> None:
+    """The recorded run flows through the whole coordinator, not a recorder beside it."""
+    path = _edf(tmp_path / "coord.edf")
+    coordinator = _configured_coordinator()
+
+    with EdfReader(path) as reader:
+        report = qualify_coordinator_shadow_run(reader, coordinator)
+
+    assert report.schema == SCHEMA_ID
+    assert report.limitations == LIMITATIONS
+    assert report.n_frames > 0
+    assert report.n_admitted == report.n_frames
+    assert (report.n_held, report.n_off) == (0, 0)
+    assert report.latched_off is False
+    assert report.refused_untrusted is True
+    assert report.envelope_respected is True
+    assert report.qualified is True
+
+    # The report is built from the coordinator's own two stores, kept apart.
+    assert report.measurement_receipts == tuple(coordinator.trust_receipts(n=report.n_frames))
+    assert all("admission" in receipt for receipt in report.measurement_receipts)
+    assert all("action" in event for event in report.command_receipts)
+    for target in report.commanded_targets_hz:
+        assert ClosedLoopCoordinator.MIN_HZ <= target <= ClosedLoopCoordinator.MAX_HZ
+
+
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
+def test_a_fault_stops_the_coordinator_commanding_on_the_recording(tmp_path: Path) -> None:
+    """An untrusted frame produces no adaptation event inside the real coordinator."""
+    path = _edf(tmp_path / "coordfault.edf")
+    coordinator = _configured_coordinator()
+
+    with EdfReader(path) as reader:
+        report = qualify_coordinator_shadow_run(
+            reader, coordinator, faults={1: InjectedFault.ARTEFACT}
+        )
+
+    assert report.n_held >= 1
+    assert report.refused_untrusted is True
+    held = [r for r in report.measurement_receipts if r.get("admission") == "hold"]
+    assert held and held[0]["state"] == "invalid_quality"
+
+
+def test_only_a_frequency_action_counts_as_a_commanded_beat() -> None:
+    """A non-command action, or a malformed one, commands no beat."""
+    assert _commanded_target("adjust_frequency:10.5") == 10.5
+    assert _commanded_target("adjust_frequency:not-a-number") is None
+    assert _commanded_target("switch_protocol:deep_focus") is None
+    assert _commanded_target("no_action") is None
+    assert _commanded_target(None) is None
+
+
+def test_the_coordinator_path_is_exercised_without_a_rule_engine(tmp_path: Path) -> None:
+    """Admission through the real coordinator does not depend on the compiled engine.
+
+    The rule engine that turns metrics into commands is compiled, so the two tests
+    above are skipped without it. The admission half is pure Python and must still
+    be verified on a no-engine runner: every frame is measured and receipted, and
+    no command can exist because nothing evaluates rules.
+    """
+    path = _edf(tmp_path / "norules.edf")
+    coordinator = ClosedLoopCoordinator()
+
+    with EdfReader(path) as reader:
+        report = qualify_coordinator_shadow_run(
+            reader, coordinator, faults={2: InjectedFault.RESTART}
+        )
+
+    assert report.n_frames > 0
+    assert len(report.measurement_receipts) == report.n_frames
+    assert report.n_held >= 1
+    assert report.refused_untrusted is True
+    # No rule engine means no adaptation event, so no beat was commanded at all.
+    assert report.n_adaptations == 0
+    assert report.commanded_targets_hz == ()
+    assert (report.target_min_hz, report.target_max_hz) == (None, None)
+    # An empty command set trivially respects the envelope; the verdict says so
+    # without implying a command was checked.
+    assert report.envelope_respected is True
+    assert report.qualified is True
