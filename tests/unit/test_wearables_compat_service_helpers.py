@@ -50,6 +50,12 @@ class TestModuleLevelHelpers:
         monkeypatch.setattr(wc, "_HAS_RUST", False)
         assert _mean([2.0, 4.0]) == 3.0
 
+    def test_mean_compiled_engine(self) -> None:
+        """An installed native engine computes the same non-empty aggregate."""
+        pytest.importorskip("fluctara_engine")
+        assert wc._HAS_RUST
+        assert _mean([2.0, 4.0]) == 3.0
+
     @pytest.mark.parametrize("good", ["88", 72, 99.5, "120.5"])
     def test_numeric_sample_value_valid(self, good: str | int | float) -> None:
         """Valid values convert to float."""

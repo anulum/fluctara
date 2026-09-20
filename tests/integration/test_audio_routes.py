@@ -521,6 +521,25 @@ def test_multichannel_returns_zip(client: TestClient) -> None:
     assert resp.content[:2] == b"PK"  # zip local-file-header / EOCD signature
 
 
+def test_multichannel_isochronic_returns_one_wav_stem(client: TestClient) -> None:
+    """The queued route budgets and renders a single isochronic carrier stem."""
+    from fluctara.api.v1.audio import MixRequest
+    from fluctara.api.v1.audio_render_queue import minimum_pcm_bytes
+
+    body = {"duration_s": 0.1, "sample_rate": 8000, "carriers": [_ISOCHRONIC]}
+    request = MixRequest.model_validate(body)
+    assert minimum_pcm_bytes("/api/v1/audio/multichannel", request) == 1600
+    resp = client.post(
+        "/api/v1/audio/multichannel",
+        json=body,
+    )
+    assert resp.status_code == 200, resp.text
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as archive:
+        names = archive.namelist()
+        assert len(names) == 1
+        assert archive.read(names[0])[:4] == b"RIFF"
+
+
 def test_lazy_engine_reports_503_when_engine_construction_fails(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

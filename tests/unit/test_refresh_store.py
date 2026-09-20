@@ -12,6 +12,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from fluctara.platform.auth import hash_refresh, new_refresh_token
 from fluctara.platform.refresh_store import RefreshTokenStore
 
@@ -115,3 +117,54 @@ def test_purge_expired_removes_dead_rows() -> None:
     assert not s.is_active(tok)
     assert s.purge_expired() == 1
     assert s._conn().execute("SELECT COUNT(*) c FROM refresh_tokens").fetchone()["c"] == 0
+
+
+def test_legacy_store_adds_security_epoch_before_issuing_tokens(tmp_path: Path) -> None:
+    db_path = tmp_path / "legacy-auth.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE refresh_tokens ("
+            "token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, family_id TEXT NOT NULL, "
+            "expires_at REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, "
+            "created_at TEXT NOT NULL)"
+        )
+
+    store = RefreshTokenStore(db_path)
+    old, new = new_refresh_token(), new_refresh_token()
+    store.issue("u1", old)
+    assert store.rotate_with_epoch(old, new) == ("u1", 0)
+    assert store.is_active(new)
+    with sqlite3.connect(db_path) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(refresh_tokens)")}
+    assert "security_epoch" in columns
+
+
+def test_issue_rejects_negative_security_epoch() -> None:
+    store = _store()
+    with pytest.raises(ValueError, match="security_epoch must not be negative"):
+        store.issue("u1", new_refresh_token(), security_epoch=-1)
+    assert store._conn().execute("SELECT COUNT(*) FROM refresh_tokens").fetchone()[0] == 0
+
+
+def test_epoch_change_revokes_existing_refresh_token() -> None:
+    epoch = {"value": 0}
+    store = RefreshTokenStore(epoch_resolver=lambda _user_id: epoch["value"])
+    old, replacement = new_refresh_token(), new_refresh_token()
+    store.issue("u1", old)
+
+    epoch["value"] = 1
+    assert store.rotate_with_epoch(old, replacement) is None
+    assert not store.is_active(old)
+    assert not store.is_active(replacement)
+
+
+def test_rotation_rolls_back_when_replacement_hash_already_exists() -> None:
+    store = _store()
+    old, collision = new_refresh_token(), new_refresh_token()
+    store.issue("u1", old)
+    store.issue("u2", collision)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        store.rotate_with_epoch(old, collision)
+    assert store.is_active(old)
+    assert store.is_active(collision)

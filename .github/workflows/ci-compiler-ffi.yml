@@ -56,6 +56,8 @@ jobs:
           . .venv/bin/activate
           coverage run --branch --source=src/fluctara -m pytest \
             tests/unit/test_biometrics_processing.py \
+            tests/unit/test_wearables_compat_service_helpers.py \
+            tests/unit/test_eeg_compat_spectrum.py \
             tests/integration/test_biometrics_routes.py \
             tests/integration/test_bio_observation_workspace_api.py \
             tests/unit/test_protocol_runner.py \
