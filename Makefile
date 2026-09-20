@@ -1,4 +1,4 @@
-.PHONY: lint format test test-rust test-all build clean preflight safety-gate lane-parity licence
+.PHONY: lint format test test-rust test-all build clean preflight safety-gate lane-parity licence alignment
 
 lint:
 	ruff check src/ tests/ tools/ benchmarks/ examples/ validation/
@@ -32,7 +32,10 @@ lane-parity:
 licence:
 	reuse lint
 
-preflight: format lint licence lane-parity test-rust test
+alignment:
+	python tools/check_environment_alignment.py
+
+preflight: format lint licence alignment lane-parity test-rust test
 	@echo "Preflight complete — ready to commit"
 
 coverage:

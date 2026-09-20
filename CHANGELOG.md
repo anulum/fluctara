@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Container environment alignment (2026-09-20)
+
+- `Dockerfile` built the Rust extension on `rust:1.84-slim`, below the
+  workspace's own declared `rust-version = "1.85"` with `edition = "2024"`, so
+  that stage could not compile this workspace at all while six workflows agreed
+  on toolchain `1.98.1`. Aligned to `rust:1.98.1-slim`.
+- `Dockerfile` installed `maturin` unpinned while `pyproject.toml` and all four
+  hash-locked CI requirement sets pin `1.15.0`. Aligned.
+- `Dockerfile` used the floating `python:3.12-slim` tag against CI's exact
+  `3.12.14`. Aligned.
+
+### Added — Environment alignment gate (2026-09-20)
+
+- `tools/check_environment_alignment.py` requires every declaration of one tool
+  to give one answer, reading the pre-commit revisions, `pyproject.toml` pins and
+  floors, every generated hash lock, the workflow toolchain fields and the
+  container base images as one set. It additionally refuses a container Rust
+  image below the workspace's declared minimum, which comparing the CI fields
+  against each other would never notice. Runs in CI static analysis and as
+  `make alignment` inside `make preflight`.
+- Documented the three public items the new tools added, so the `tools`
+  documentation-debt ceiling is met rather than raised.
+
 ### Added — Closed-loop control admission and shadow qualification (2026-09-20)
 
 - `fluctara.closedloop.trust` decides whether acquired data may drive a command,

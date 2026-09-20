@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Environment alignment gate
+
+"""Require every declaration of the same tool in this repository to agree.
+
+`BROADCAST_2026-09-20_complete_environment_alignment_not_selective.md` makes the
+whole environment one chain: a pre-commit hook `rev`, a `pyproject.toml` pin, a
+hash-locked `requirements-*.txt` line, a workflow's toolchain field and a
+container base image that name the same tool are one declaration set with one
+answer. A dependency refresh regenerates the locks and leaves the hand-maintained
+declarations behind, which is how a repository ends up split while every
+individual file looks deliberate.
+
+This gate enumerates each set and fails when its members disagree. It does not
+decide what the answer should be — that is the dependency work's job under the
+full-chain and remote-alignment rules — it only refuses a repository that gives
+two answers at once.
+
+It also checks the container's Rust toolchain against the workspace's own
+declared minimum, because a base image below `rust-version` cannot compile the
+workspace at all and no version-comparison of the two CI fields would notice.
+
+Run from anywhere inside the working tree::
+
+    python3 tools/check_environment_alignment.py
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Declaration:
+    """One place a version is declared, and what it says."""
+
+    where: str
+    value: str
+
+
+@dataclass
+class DeclarationSet:
+    """Every declaration of one tool, and whether they agree."""
+
+    tool: str
+    declarations: list[Declaration] = field(default_factory=list)
+
+    @property
+    def values(self) -> set[str]:
+        """Return the distinct answers this set gives."""
+        return {declaration.value for declaration in self.declarations}
+
+    @property
+    def agrees(self) -> bool:
+        """Return whether every declaration gives the same answer."""
+        return len(self.values) <= 1
+
+
+def repository_root() -> Path:
+    """Return the top level of the working tree this script sits in."""
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        check=True,
+        cwd=Path(__file__).resolve().parent,
+        text=True,
+    ).stdout.strip()
+    return Path(top)
+
+
+def _read(root: Path, relative: str) -> str:
+    path = root / relative
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _find(text: str, pattern: str) -> list[str]:
+    """Return every capture of ``pattern``, anchoring ``^`` per line.
+
+    MULTILINE matters: the generated hash locks declare one pin per line, and
+    without it a gate that means to read them silently reads nothing — which
+    under-reports exactly the files the alignment rule says drift.
+    """
+    return re.findall(pattern, text, flags=re.MULTILINE)
+
+
+def python_tool_sets(root: Path) -> list[DeclarationSet]:
+    """Build the declaration set for each pinned Python tool."""
+    precommit = _read(root, ".pre-commit-config.yaml")
+    pyproject = _read(root, "pyproject.toml")
+    dockerfile = _read(root, "Dockerfile")
+    locks = sorted((root).glob("requirements-ci-*.txt"))
+
+    sets: list[DeclarationSet] = []
+    for tool in ("ruff", "mypy", "bandit", "maturin"):
+        collected = DeclarationSet(tool)
+        for rev in _find(precommit, rf"{tool}-pre-commit\s*\n\s*rev:\s*v?([0-9][^\s#]*)"):
+            collected.declarations.append(Declaration(".pre-commit-config.yaml", rev))
+        for pin in _find(pyproject, rf'"{tool}==([^"]+)"'):
+            collected.declarations.append(Declaration("pyproject.toml", pin))
+        for floor in _find(pyproject, rf'"{tool}>=([^",]+)"'):
+            # A floor is a minimum, not a competing answer, but it must not sit
+            # above the pinned answer.
+            collected.declarations.append(Declaration("pyproject.toml (floor)", floor))
+        for lock in locks:
+            for pin in _find(lock.read_text(encoding="utf-8"), rf"^{tool}==([^\s\\]+)"):
+                collected.declarations.append(Declaration(lock.name, pin))
+        for pin in _find(dockerfile, rf"pip install[^\n]*\b{tool}==([^\s\\]+)"):
+            collected.declarations.append(Declaration("Dockerfile", pin))
+        if _find(dockerfile, rf"pip install[^\n]*\b{tool}\b(?!==)"):
+            collected.declarations.append(Declaration("Dockerfile", "unpinned"))
+        if collected.declarations:
+            sets.append(collected)
+    return sets
+
+
+def rust_toolchain_set(root: Path) -> DeclarationSet:
+    """Build the declaration set for the Rust toolchain."""
+    collected = DeclarationSet("rust toolchain")
+    for workflow in sorted((root / ".github" / "workflows").glob("*.yml")):
+        text = workflow.read_text(encoding="utf-8")
+        for pin in _find(text, r"toolchain:\s*([0-9][0-9.]*)"):
+            collected.declarations.append(Declaration(workflow.name, pin))
+    for image in _find(_read(root, "Dockerfile"), r"FROM\s+rust:([0-9][0-9.]*)"):
+        collected.declarations.append(Declaration("Dockerfile", image))
+    return collected
+
+
+def python_runtime_set(root: Path) -> DeclarationSet:
+    """Build the declaration set for the container's Python runtime.
+
+    The CI matrix deliberately spans several versions, so only the container's
+    base image is compared here, against the version the workflows use most —
+    the primary runtime the image is meant to mirror.
+    """
+    collected = DeclarationSet("container python")
+    counts: dict[str, int] = {}
+    for workflow in sorted((root / ".github" / "workflows").glob("*.yml")):
+        for pin in _find(workflow.read_text(encoding="utf-8"), r'python-version:\s*"([0-9.]+)"'):
+            counts[pin] = counts.get(pin, 0) + 1
+    if counts:
+        primary = max(counts, key=lambda key: counts[key])
+        collected.declarations.append(Declaration("workflows (primary)", primary))
+    for image in _find(_read(root, "Dockerfile"), r"FROM\s+python:([0-9][0-9.]*)"):
+        collected.declarations.append(Declaration("Dockerfile", image))
+    return collected
+
+
+def msrv_problems(root: Path) -> list[str]:
+    """Return a problem per base image below the workspace's declared minimum."""
+    manifest = root / "fluctara-rs" / "Cargo.toml"
+    if not manifest.is_file():
+        return []
+    workspace = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    declared = workspace.get("workspace", {}).get("package", {}).get("rust-version")
+    if not isinstance(declared, str):
+        return []
+    minimum = tuple(int(part) for part in declared.split("."))
+    problems: list[str] = []
+    for image in _find(_read(root, "Dockerfile"), r"FROM\s+rust:([0-9][0-9.]*)"):
+        used = tuple(int(part) for part in image.split(".") if part)
+        if used < minimum[: len(used)]:
+            problems.append(
+                f"Dockerfile builds on rust:{image}, below the workspace's declared "
+                f"rust-version {declared}; it cannot compile this workspace"
+            )
+    return problems
+
+
+def report(sets: list[DeclarationSet], msrv: list[str]) -> int:
+    """Print every declaration set; return a process exit status."""
+    print("Environment alignment gate")
+    failed = False
+    for collected in sets:
+        if collected.agrees:
+            value = next(iter(collected.values), "—")
+            print(f"  OK    {collected.tool}: {value} ({len(collected.declarations)} declarations)")
+            continue
+        failed = True
+        print(f"  FAIL  {collected.tool} is declared {len(collected.values)} ways:")
+        for declaration in sorted(collected.declarations, key=lambda item: item.where):
+            print(f"          {declaration.value:<12} {declaration.where}")
+    for problem in msrv:
+        failed = True
+        print(f"  FAIL  {problem}")
+    if failed:
+        print(
+            "\nEvery declaration of one tool must give one answer, and that answer must be "
+            "the newest compatible verified version. Advance them in the same batch."
+        )
+        return 1
+    print("\nEvery declaration set agrees.")
+    return 0
+
+
+def main() -> int:
+    """Audit every declaration set in this repository; return an exit status."""
+    root = repository_root()
+    sets = python_tool_sets(root)
+    sets.append(rust_toolchain_set(root))
+    sets.append(python_runtime_set(root))
+    return report([s for s in sets if s.declarations], msrv_problems(root))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

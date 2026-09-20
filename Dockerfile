@@ -1,5 +1,5 @@
 # Stage 1: Build Rust extension
-FROM rust:1.84-slim AS rust-builder
+FROM rust:1.98.1-slim AS rust-builder
 
 RUN apt-get update && apt-get install -y python3-dev python3-venv && rm -rf /var/lib/apt/lists/*
 
@@ -7,12 +7,12 @@ WORKDIR /build
 COPY fluctara-rs/ fluctara-rs/
 
 RUN python3 -m venv /opt/venv && \
-    /opt/venv/bin/pip install maturin && \
+    /opt/venv/bin/pip install maturin==1.15.0 && \
     cd fluctara-rs && \
     /opt/venv/bin/maturin build --release -o /wheels
 
 # Stage 2: Python runtime
-FROM python:3.12-slim
+FROM python:3.12.14-slim
 
 RUN groupadd -r fluctara && useradd -r -g fluctara fluctara
 

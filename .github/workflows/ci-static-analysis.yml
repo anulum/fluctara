@@ -60,6 +60,11 @@ jobs:
         with:
           python-version: "3.12.14"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - name: Environment alignment gate
+        # Every declaration of one tool must give one answer
+        # (BROADCAST_2026-09-20_complete_environment_alignment_not_selective).
+        run: python tools/check_environment_alignment.py
+
       - run: ruff check src/ tests/ tools/ benchmarks/ examples/ validation/
       - run: ruff format --check src/ tests/ tools/ benchmarks/ examples/ validation/
 
