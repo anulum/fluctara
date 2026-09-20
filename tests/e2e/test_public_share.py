@@ -12,8 +12,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlparse
 
-from playwright.sync_api import expect
-
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 
@@ -28,6 +26,8 @@ def test_copy_shares_the_public_programme_without_query_or_fragment(
     public_page: Page, public_site_url: str
 ) -> None:
     """Copy the rendered programme URL through Chromium's actual clipboard."""
+    from playwright.sync_api import expect
+
     public_page.context.grant_permissions(
         ["clipboard-read", "clipboard-write"], origin=public_site_url
     )
