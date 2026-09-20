@@ -8,5 +8,18 @@
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.frequency_controller import FrequencyController
+from fluctara.closedloop.trust import (
+    ControlAdmission,
+    ControlTrustGate,
+    TrustDecision,
+    TrustPolicy,
+)
 
-__all__ = ["ClosedLoopCoordinator", "FrequencyController"]
+__all__ = [
+    "ClosedLoopCoordinator",
+    "ControlAdmission",
+    "ControlTrustGate",
+    "FrequencyController",
+    "TrustDecision",
+    "TrustPolicy",
+]

@@ -5,6 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Closed-loop control admission and shadow qualification (2026-09-20)
+
+- `fluctara.closedloop.trust` decides whether acquired data may drive a command,
+  turning the acquisition monitor's continuity and quality outcome into `admit`,
+  `hold` or a latched `off`. A producer restart holds; a producer that stops is
+  detected by polling `evaluate_silence`. Schema
+  `fluctara.control-admission.v1`.
+- `ClosedLoopCoordinator` gates a canonical signal frame before any engine runs.
+  A refused frame produces no command and is recorded in `trust_receipts()`,
+  which is kept separate from the command-side `history()`. `status()` exposes
+  the latched state and receipt count; `start()` re-establishes trust.
+- `fluctara.replay.shadow_qualification` replays a recording through the real
+  controller and the real gate, with artefact, device-loss and restart faults
+  injectable, and judges the run against bounds fixed before it ran. Measurement
+  and command receipts stay separate. Records saturation at the controller's
+  clamp, per-step latency and its dispersion, and the commanded-beat sensitivity
+  to coherence. Schema `fluctara.closed-loop-shadow-qualification.v1`.
+- `tools/offline_closed_loop_shadow_qualification.py` generates the evidence
+  report, stating the latched state beside the verdict so a tick for correct
+  control behaviour cannot be read as a usable recording.
+- Documentation: `docs/manual/api/closed-loop-shadow.md` and the matching Sphinx
+  page, both wired into the site navigation.
+
+### Fixed — Closed-loop replay window cap (2026-09-20)
+
+- `validate_closed_loop` refuses a `max_windows` below one. A cap of zero left no
+  control iteration to summarise and the latency percentile over the empty run
+  raised `IndexError` from numpy instead of saying so.
+
 ### Fixed — Licence delivery and compliance (2026-09-20)
 
 - `LICENSE` reproduces the GNU AGPL v3 verbatim instead of carrying a link in

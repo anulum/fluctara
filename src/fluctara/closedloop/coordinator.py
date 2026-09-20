@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from fluctara.closedloop.frequency_controller import FrequencyController
+from fluctara.closedloop.trust import ControlTrustGate, TrustDecision
 from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.acquisition import AcquisitionMonitor
 from fluctara.devices.frames import signal_frame_to_device_data
 
 
@@ -63,6 +65,9 @@ class ClosedLoopCoordinator:
         self._history: list[dict[str, Any]] = []
         self._frequency_controller = FrequencyController(base_beat_hz=base_frequency)
         self._lock = threading.Lock()
+        self._acquisition = AcquisitionMonitor()
+        self._trust = ControlTrustGate()
+        self._trust_events: list[dict[str, Any]] = []
 
     def configure(
         self,
@@ -92,6 +97,10 @@ class ClosedLoopCoordinator:
             self._start_time = time.monotonic()
             # Each session adapts outward from the configured base frequency.
             self._frequency_controller.reset()
+            # A new session re-establishes trust; a latched refusal must not
+            # survive into a session the operator has deliberately started.
+            self._trust.reset()
+            self._trust_events.clear()
 
     def stop(self) -> None:
         """Stop the closed-loop session without clearing recorded events."""
@@ -105,8 +114,20 @@ class ClosedLoopCoordinator:
         return self._running
 
     def on_data(self, device_data: dict[str, Any] | SignalFrame) -> dict[str, Any] | None:
-        """Process one device-data packet through EVS, biometrics, and rules."""
+        """Process one device-data packet through EVS, biometrics, and rules.
+
+        A canonical :class:`SignalFrame` carries the provenance needed to judge
+        whether it may drive a command at all, so it passes the control-admission
+        gate first. A refused frame produces no command and is recorded as a trust
+        receipt, which is kept apart from the adaptation history: a measurement
+        receipt and a command receipt must not be read as one record.
+
+        A legacy mapping carries no provenance, so there is nothing to judge and
+        the gate is not applied to it. That path is unchanged and ungated.
+        """
         if isinstance(device_data, SignalFrame):
+            if not self._admit_frame(device_data):
+                return None
             device_data = signal_frame_to_device_data(device_data)
         with self._lock:
             if not self._running:
@@ -165,6 +186,54 @@ class ClosedLoopCoordinator:
 
         return event
 
+    def _admit_frame(self, frame: SignalFrame) -> bool:
+        """Judge one canonical frame and record the decision as a trust receipt.
+
+        Parameters
+        ----------
+        frame:
+            Canonical signal frame whose provenance is about to be judged.
+
+        Returns
+        -------
+        bool
+            Whether the frame may drive a command.
+        """
+        observation = self._acquisition.observe(
+            frame,
+            stream_key=frame.stream_id,
+            arrival_ns=time.monotonic_ns(),
+            arrival_epoch_id="host.monotonic",
+            retention_policy_ref=None,
+        )
+        decision = self._trust.evaluate(observation)
+        self._record_trust(decision)
+        return decision.admits_command
+
+    def _record_trust(self, decision: TrustDecision) -> None:
+        """Append one trust receipt, bounded like the adaptation history."""
+        receipt = {
+            "timestamp": time.time(),
+            "admission": decision.admission.value,
+            "reason": decision.reason,
+            "state": None if decision.state is None else decision.state.value,
+            "consecutive_untrusted": decision.consecutive_untrusted,
+            "stale_ns": decision.stale_ns,
+        }
+        with self._lock:
+            self._trust_events.append(receipt)
+            if len(self._trust_events) > self.MAX_HISTORY:
+                self._trust_events = self._trust_events[-self.MAX_HISTORY :]
+
+    def trust_receipts(self, n: int = 20) -> list[dict[str, Any]]:
+        """Return up to ``n`` most recent admission decisions.
+
+        These are measurement-side receipts and are deliberately not merged into
+        :meth:`history`, which holds command-side receipts only.
+        """
+        with self._lock:
+            return list(self._trust_events[-n:])
+
     def status(self) -> dict[str, Any]:
         """Return the current coordinator and frequency-controller status."""
         with self._lock:
@@ -177,6 +246,8 @@ class ClosedLoopCoordinator:
                 "adaptation_count": len(self._history),
                 "target_frequency": round(self._frequency_controller.current_beat_hz, 3),
                 "frequency_adjustment_count": len(self._frequency_controller.history),
+                "control_admission_off": self._trust.is_off,
+                "trust_receipt_count": len(self._trust_events),
             }
 
     def history(self, n: int = 20) -> list[dict[str, Any]]:

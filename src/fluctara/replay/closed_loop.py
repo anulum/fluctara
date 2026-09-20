@@ -115,7 +115,7 @@ def validate_closed_loop(
     hop_seconds:
         Advance between iterations; defaults to ``window_seconds``.
     max_windows:
-        Cap on iterations (``None`` = the whole recording).
+        Cap on iterations (``None`` = the whole recording); at least 1 when given.
     max_samples:
         Cap on native samples read (``None`` = the whole recording).
     controller:
@@ -135,8 +135,13 @@ def validate_closed_loop(
     ------
     ValueError
         If fewer than two channels are chosen, the channels differ in sample rate,
-        or no full control window is available.
+        ``max_windows`` is below one, or no full control window is available.
     """
+    if max_windows is not None and max_windows < 1:
+        # A cap of zero leaves no control iteration to summarise, and the latency
+        # percentile over an empty run raised IndexError from numpy rather than
+        # saying so.
+        raise ValueError("max_windows must be at least 1 when given")
     if channels is None:
         channels = tuple(range(min(2, reader.n_signals)))
     if len(channels) < 2:

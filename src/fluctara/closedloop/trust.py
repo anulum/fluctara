@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Closed-loop control admission
+"""Decide whether acquired data may drive a closed-loop command.
+
+The closed loop must not act on data it cannot trust. This module turns the
+continuity and quality outcome the acquisition monitor already produces for each
+frame — :class:`~fluctara.devices.acquisition.AcquisitionState` — into one of
+three control admissions, and nothing else. It classifies no physiology, reads no
+sample values, and never decides what a command should be.
+
+Admissions
+----------
+``ADMIT``
+    The frame is contiguous and may drive one command.
+``HOLD``
+    Recoverable loss of trust. No command is emitted; the next admitted frame
+    resumes control. A restart of the producer lands here, because the loop must
+    re-establish a baseline before commanding again.
+``OFF``
+    Latched refusal. Reached when untrusted frames persist past
+    :attr:`TrustPolicy.max_consecutive_untrusted`, or when nothing has been
+    admitted for :attr:`TrustPolicy.max_stale_ns`, which is how the loss of a
+    device presents when frames simply stop arriving. Only
+    :meth:`ControlTrustGate.reset` clears it.
+
+``HOLD`` and ``OFF`` are both refusals; the distinction is recoverability, so a
+transient artefact does not end a session and a vanished device does not leave
+the loop waiting forever.
+
+This is a data-admission gate, not a safety mechanism for a physical device. It
+makes no claim about human safety, and nothing here authorises live output.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Final
+
+from fluctara.devices.acquisition import AcquisitionObservation, AcquisitionState
+
+SCHEMA_ID: Final = "fluctara.control-admission.v1"
+"""Versioned identity of the admission contract this module implements."""
+
+
+class ControlAdmission(StrEnum):
+    """Whether acquired data may drive a closed-loop command."""
+
+    ADMIT = "admit"
+    HOLD = "hold"
+    OFF = "off"
+
+
+#: The only acquisition outcome that admits a command. Every other outcome means
+#: the frame's place in the stream, its clock, or its quality is not established,
+#: and a controller acting on it would be acting on an unknown.
+ADMITTING_STATES: Final[frozenset[AcquisitionState]] = frozenset({AcquisitionState.CONTIGUOUS})
+
+
+@dataclass(frozen=True)
+class TrustPolicy:
+    """Frozen bounds that decide admission. Values are policy, not measurements.
+
+    Parameters
+    ----------
+    max_consecutive_untrusted:
+        Consecutive non-admitting frames tolerated before the gate latches
+        ``OFF``. One is too eager for a stream that drops an occasional frame;
+        an unbounded count would let a loop hold forever while a producer
+        degrades.
+    max_stale_ns:
+        Host-monotonic age of the last admitted frame past which the gate latches
+        ``OFF`` even if no frame arrives to be judged. This is the only path that
+        detects a producer that has stopped rather than degraded.
+    """
+
+    max_consecutive_untrusted: int = 3
+    max_stale_ns: int = 2_000_000_000
+
+    def __post_init__(self) -> None:
+        """Reject a policy that cannot refuse.
+
+        Raises
+        ------
+        ValueError
+            If either bound is not positive, which would disable that path.
+        """
+        if self.max_consecutive_untrusted < 1:
+            raise ValueError("max_consecutive_untrusted must be at least 1")
+        if self.max_stale_ns < 1:
+            raise ValueError("max_stale_ns must be positive")
+
+
+@dataclass(frozen=True)
+class TrustDecision:
+    """One admission decision, with the evidence it was taken on.
+
+    Parameters
+    ----------
+    admission:
+        The decision itself.
+    reason:
+        Stable machine-readable cause, suitable for a receipt.
+    state:
+        The acquisition outcome the decision was taken from, or ``None`` when the
+        decision came from staleness rather than from a frame.
+    consecutive_untrusted:
+        Count of consecutive non-admitting frames including this one.
+    stale_ns:
+        Age of the last admitted frame at decision time, or ``None`` when nothing
+        has been admitted yet.
+    """
+
+    admission: ControlAdmission
+    reason: str
+    state: AcquisitionState | None
+    consecutive_untrusted: int
+    stale_ns: int | None
+
+    @property
+    def admits_command(self) -> bool:
+        """Return whether a command may be emitted for this decision."""
+        return self.admission is ControlAdmission.ADMIT
+
+
+@dataclass
+class ControlTrustGate:
+    """Track stream trust across frames and admit or refuse each command.
+
+    The gate is stateful because both refusal paths are: escalation counts
+    consecutive failures, and staleness measures elapsed time since the last
+    admitted frame.
+
+    Parameters
+    ----------
+    policy:
+        Bounds to apply. The default is the frozen policy above.
+    """
+
+    policy: TrustPolicy = field(default_factory=TrustPolicy)
+    _consecutive_untrusted: int = field(default=0, init=False)
+    _last_admitted_ns: int | None = field(default=None, init=False)
+    _latched_off: bool = field(default=False, init=False)
+
+    @property
+    def is_off(self) -> bool:
+        """Return whether the gate has latched ``OFF`` and needs a reset."""
+        return self._latched_off
+
+    def reset(self) -> None:
+        """Clear all trust state, including a latched ``OFF``.
+
+        A caller resets when it has re-established the stream deliberately. The
+        gate never clears itself, so an operator decision is always required to
+        leave ``OFF``.
+        """
+        self._consecutive_untrusted = 0
+        self._last_admitted_ns = None
+        self._latched_off = False
+
+    def evaluate(self, observation: AcquisitionObservation) -> TrustDecision:
+        """Decide admission for one observed frame.
+
+        Parameters
+        ----------
+        observation:
+            The acquisition monitor's sidecar for the frame under judgement. Its
+            ``arrival_time.ticks_ns`` supplies the host-monotonic reference used
+            for staleness; no wall clock is read here.
+
+        Returns
+        -------
+        TrustDecision
+            The admission, its reason, and the state it was taken on.
+        """
+        now_ns = observation.arrival_time.ticks_ns
+        if self._latched_off:
+            return self._decision(ControlAdmission.OFF, "latched_off", observation.state, now_ns)
+
+        if observation.state in ADMITTING_STATES:
+            self._consecutive_untrusted = 0
+            self._last_admitted_ns = now_ns
+            return TrustDecision(
+                admission=ControlAdmission.ADMIT,
+                reason="contiguous",
+                state=observation.state,
+                consecutive_untrusted=0,
+                stale_ns=0,
+            )
+
+        self._consecutive_untrusted += 1
+        if self._consecutive_untrusted > self.policy.max_consecutive_untrusted:
+            self._latched_off = True
+            return self._decision(
+                ControlAdmission.OFF, "untrusted_run_exceeded", observation.state, now_ns
+            )
+        if self._is_stale(now_ns):
+            self._latched_off = True
+            return self._decision(
+                ControlAdmission.OFF, "stale_beyond_bound", observation.state, now_ns
+            )
+        return self._decision(
+            ControlAdmission.HOLD, f"untrusted:{observation.state.value}", observation.state, now_ns
+        )
+
+    def evaluate_silence(self, now_ns: int) -> TrustDecision:
+        """Decide admission when no frame has arrived to be judged.
+
+        A producer that stops sending yields no observation at all, so the caller
+        polls this with its own host-monotonic reading to detect the stop.
+
+        Parameters
+        ----------
+        now_ns:
+            Current host-monotonic reading in nanoseconds.
+
+        Returns
+        -------
+        TrustDecision
+            ``OFF`` once the last admitted frame is older than the bound, else
+            ``HOLD``. Silence never admits.
+        """
+        if self._latched_off:
+            return self._decision(ControlAdmission.OFF, "latched_off", None, now_ns)
+        if self._is_stale(now_ns):
+            self._latched_off = True
+            return self._decision(ControlAdmission.OFF, "stale_beyond_bound", None, now_ns)
+        return self._decision(ControlAdmission.HOLD, "awaiting_frame", None, now_ns)
+
+    def _is_stale(self, now_ns: int) -> bool:
+        """Return whether the last admitted frame is older than the bound."""
+        if self._last_admitted_ns is None:
+            return False
+        return now_ns - self._last_admitted_ns > self.policy.max_stale_ns
+
+    def _decision(
+        self,
+        admission: ControlAdmission,
+        reason: str,
+        state: AcquisitionState | None,
+        now_ns: int,
+    ) -> TrustDecision:
+        """Build a refusal decision, filling in the current trust counters."""
+        stale = None if self._last_admitted_ns is None else now_ns - self._last_admitted_ns
+        return TrustDecision(
+            admission=admission,
+            reason=reason,
+            state=state,
+            consecutive_untrusted=self._consecutive_untrusted,
+            stale_ns=stale,
+        )

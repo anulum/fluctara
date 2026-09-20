@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from tests.unit._optional import must
 
@@ -302,3 +303,95 @@ def test_configure_sets_base_frequency() -> None:
     c.configure(base_frequency=6.0)
     c.start()
     assert c.status()["target_frequency"] == 6.0
+
+
+def _replay_frame(*, sequence: int = 1, ticks: int = 0) -> SignalFrame:
+    """Build one canonical replay frame the acquisition monitor will accept."""
+    return SignalFrameFactory(
+        stream_id="replay.stream",
+        source_id="replay.source",
+        source_kind="replay.fixture",
+        channels=[SignalChannel("eeg", "eeg.potential", "uV")],
+        sample_rate_hz=256,
+        epoch_id="replay-epoch",
+        simulated=True,
+        uncertainty_ns=0,
+    ).build([[0.1, 0.2, 0.3]], ticks=ticks, sequence=sequence)
+
+
+def test_an_untrusted_frame_drives_no_command_and_is_receipted_separately() -> None:
+    """A frame the producer marks unusable must reach neither the engines nor history."""
+    coordinator = ClosedLoopCoordinator()
+    mock_evs = MagicMock()
+    mock_evs.add_sample = MagicMock(return_value=None)
+    mock_loop = MagicMock()
+    mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "adjust_frequency", "value": 1}])
+    coordinator.configure(evs=mock_evs, loop_engine=mock_loop)
+    coordinator.start()
+
+    frame = _replay_frame()
+    frame.quality.append(
+        QualityAnnotation(channel_index=0, code="artefact", severity=QualitySeverity.INVALID)
+    )
+    result = coordinator.on_data(frame)
+
+    assert result is None
+    assert mock_evs.add_sample.call_count == 0
+    assert mock_loop.evaluate_rules.call_count == 0
+    # Command history stays empty; the refusal lives in its own receipt store.
+    assert coordinator.history() == []
+    receipts = coordinator.trust_receipts()
+    assert len(receipts) == 1
+    assert receipts[0]["admission"] == "hold"
+    assert receipts[0]["reason"] == "untrusted:invalid_quality"
+    assert receipts[0]["state"] == "invalid_quality"
+    status = coordinator.status()
+    assert status["control_admission_off"] is False
+    assert status["trust_receipt_count"] == 1
+
+
+def test_a_persistently_untrusted_stream_latches_the_coordinator_off() -> None:
+    """Escalation reaches the coordinator's own status, not only the gate."""
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(evs=MagicMock(add_sample=MagicMock(return_value=None)))
+    coordinator.start()
+
+    # Four sequence gaps in a row exceed the default tolerance of three.
+    for index, sequence in enumerate((3, 6, 9, 12, 15), start=1):
+        assert coordinator.on_data(_replay_frame(sequence=sequence, ticks=index * 100)) is None
+
+    assert coordinator.status()["control_admission_off"] is True
+    assert coordinator.trust_receipts()[-1]["admission"] == "off"
+    # A clean frame is still refused while latched.
+    assert coordinator.on_data(_replay_frame(sequence=99, ticks=9_000)) is None
+    assert coordinator.trust_receipts()[-1]["reason"] == "latched_off"
+
+
+def test_starting_a_session_clears_a_latched_refusal_and_its_receipts() -> None:
+    """Only a deliberate session start re-establishes trust."""
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(evs=MagicMock(add_sample=MagicMock(return_value=None)))
+    coordinator.start()
+    for index, sequence in enumerate((3, 6, 9, 12, 15), start=1):
+        coordinator.on_data(_replay_frame(sequence=sequence, ticks=index * 100))
+    assert coordinator.status()["control_admission_off"] is True
+
+    coordinator.start()
+
+    assert coordinator.status()["control_admission_off"] is False
+    assert coordinator.trust_receipts() == []
+
+
+def test_trust_receipts_are_capped_like_the_command_history() -> None:
+    """A long-running refusal must not grow the receipt store without bound."""
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(evs=MagicMock(add_sample=MagicMock(return_value=None)))
+    coordinator.start()
+
+    over_cap = ClosedLoopCoordinator.MAX_HISTORY + 5
+    for index in range(over_cap):
+        # Every frame skips a stream position, so every one is receipted.
+        coordinator.on_data(_replay_frame(sequence=index * 3 + 3, ticks=(index + 1) * 100))
+
+    assert coordinator.status()["trust_receipt_count"] == ClosedLoopCoordinator.MAX_HISTORY
+    assert len(coordinator.trust_receipts(n=over_cap)) == ClosedLoopCoordinator.MAX_HISTORY

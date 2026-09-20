@@ -31,6 +31,14 @@ from fluctara.replay.coherence import (
 from fluctara.replay.ecg import detect_rr_intervals
 from fluctara.replay.edf import EdfHeader, EdfReader, EdfSignalHeader
 from fluctara.replay.hrv import HrvValidationReport, validate_hrv
+from fluctara.replay.shadow_qualification import (
+    CommandReceipt,
+    InjectedFault,
+    MeasurementReceipt,
+    ShadowExpectation,
+    ShadowQualificationReport,
+    qualify_shadow_run,
+)
 from fluctara.replay.stream import SignalReplay, window_starts
 from fluctara.replay.tcbo import TcboValidationReport, validate_tcbo
 from fluctara.replay.validation import DspValidationReport, validate_eeg
@@ -40,6 +48,11 @@ __all__ = [
     "Annotation",
     "ClosedLoopStep",
     "ClosedLoopValidationReport",
+    "CommandReceipt",
+    "InjectedFault",
+    "MeasurementReceipt",
+    "ShadowExpectation",
+    "ShadowQualificationReport",
     "CoherenceAuditor",
     "CoherenceValidationReport",
     "CoherenceWindowResult",
@@ -56,6 +69,7 @@ __all__ = [
     "detect_rr_intervals",
     "parse_tals",
     "read_annotations",
+    "qualify_shadow_run",
     "validate_closed_loop",
     "validate_coherence",
     "validate_eeg",

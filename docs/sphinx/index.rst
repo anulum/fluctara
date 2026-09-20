@@ -92,6 +92,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/active_sensing
    api/device_conformance
    api/acquisition
+   api/closed-loop-shadow
    api/embed
    api/edge_runtime
    api/edge_sync
