@@ -227,8 +227,11 @@ class TestToday:
 
     def test_today_groups_the_callers_records_by_type(self, app_client: TestClient) -> None:
         """Each type the caller recorded today appears with its own observations."""
-        _record(app_client, "grouped", type="mood", started_at=_moment(0.5), value=6.0)
-        _record(app_client, "grouped", type="energy", started_at=_moment(0.4), value=7.0)
+        today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        started_at = today_start.isoformat()
+        mood = _record(app_client, "grouped", type="mood", started_at=started_at, value=6.0)
+        energy = _record(app_client, "grouped", type="energy", started_at=started_at, value=7.0)
+        assert (mood.status_code, energy.status_code) == (201, 201)
         body = app_client.get(
             "/api/v1/health-data/today",
             params={"time_zone": "UTC"},
