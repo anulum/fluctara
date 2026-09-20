@@ -12,6 +12,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlparse
 
+from playwright.sync_api import expect
+
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 
@@ -31,9 +33,7 @@ def test_copy_shares_the_public_programme_without_query_or_fragment(
     )
     public_page.goto(public_site_url + ROUTE + "?source=example#plan")
     public_page.get_by_role("button", name="Copy link", exact=True).click()
-    public_page.wait_for_function(
-        "document.querySelector('.footer-share [role=status]').textContent === 'Link copied.'"
-    )
+    expect(public_page.get_by_role("status")).to_have_text("Link copied.")
     assert public_page.evaluate("navigator.clipboard.readText()") == CANONICAL
     email = public_page.get_by_role("link", name="Email a link").get_attribute("href")
     assert email is not None
