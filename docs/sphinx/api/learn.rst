@@ -16,6 +16,21 @@ findings. Every section and every fact carries an evidence class, so astrology
 and esoteric teaching are reported as what they are and never as findings.
 Nothing in the library is medical advice.
 
+Chart readings in the app
+-------------------------
+
+Sky and Natal chart expose the existing placement and aspect routes on demand.
+Select a body and choose **Read … placement**, or choose **Read tradition** beside
+a supported aspect. A known observer place supplies the chart's computed house;
+otherwise the placement uses only the planet and sign. The panel labels the
+prose **Cultural tradition** and opens related Learn entries for evidence classes
+and sources. North Node, Chiron and unsupported aspect kinds show a content gap.
+
+Changing the chart context clears the reading and drops pending old replies.
+A failed reading offers retry with a fixed message. The requests contain only
+body/sign/house or the aspect pair and kind, without birth time or birthplace.
+There is no new persistence, public sharing or calculation.
+
 Origin
 ------
 
@@ -88,7 +103,8 @@ the North Node, Chiron and the semi-sextile.
 Routes
 ------
 
-All routes need a bearer token and return the library disclaimer.
+All routes require an authenticated session (cookie or bearer token) and return
+the library disclaimer.
 
 .. list-table::
    :header-rows: 1

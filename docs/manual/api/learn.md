@@ -57,7 +57,7 @@ The lunar phase entries give two elongation ranges: the Moon view's 45° sectors
 
 ## Routes
 
-All routes need a bearer token and return the library disclaimer.
+All routes require an authenticated session (cookie or bearer token) and return the library disclaimer.
 
 | Method | Path | Returns |
 |--------|------|---------|
@@ -69,6 +69,20 @@ All routes need a bearer token and return the library disclaimer.
 | GET | `/api/v1/learn/readings/correlation?signal_a=&signal_b=&r=&lag=&unit=` | A correlation described in words: strength (none, weak below 0.3, moderate below 0.7, strong), direction and lead. `unit` is `samples`, `seconds`, `minutes`, `hours` or `days`. |
 
 In a full entry, each section's and fact's `sources` are keys into the entry's `sources` list. A source has a `url` only when it is a stable identifier such as a DOI.
+
+## Chart readings in the app
+
+Sky and Natal chart expose the existing placement and aspect routes on demand.
+Select a body, then choose **Read … placement**, or choose **Read tradition**
+beside a supported aspect. A placement includes the chart's computed house
+only when an observer place is known. The panel labels the prose **Cultural
+tradition** and opens its related Learn entries for sources and evidence classes.
+North Node, Chiron and unsupported aspect kinds show a content gap.
+
+Changing the chart context clears the reading; pending replies cannot restore
+old prose. A failed reading offers retry with a fixed message. Reading requests
+contain only body/sign/house or the aspect pair and kind, without birth time or
+birthplace. No new persistence, public sharing or calculation is introduced.
 
 ## Computed figures
 
