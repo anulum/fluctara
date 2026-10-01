@@ -4,6 +4,7 @@ Every capability of Fluctara is moving into the web app (`fluctara-app`). A rout
 
 - Vocabulary and checks: `src/fluctara/api/v1/surface_ledger.py`
 - Records: `src/fluctara/api/v1/surface_ledger_records.py`
+- Practice records: `src/fluctara/api/v1/surface_ledger_practice.py`
 - Copy of the app's consumption snapshot: `src/fluctara/api/v1/app_api_consumption.json`
 
 ## Who consumes a route
@@ -46,6 +47,7 @@ Every disposition other than `in_app` and `triage_pending` needs a reason; `serv
 - the website reaches a registration whose record does not name the website;
 - an app or website request reaches no mounted route;
 - two registrations mount the same operation;
+- a practice registration has no disposition or no mounted operations;
 - the count of `triage_pending` records differs from `TRIAGE_PENDING_CEILING`, which is lowered as triage proceeds.
 
 `tests/unit/test_surface_ledger.py` calibrates the parsing, the website scan, route flattening and the pattern intersection on small fixtures.
@@ -74,3 +76,17 @@ The tool exits 1 when the copy differs from the app's snapshot and reports, with
 ## Account binding of compatibility routes
 
 Compatibility routes keep the legacy wire shape, which names an account with `user_id` in the path, query or body. The token is authoritative: `require_same_account` (`api/v1/deps.py`) refuses a request that names another account with 403 and acts on the caller when no account is named. On 2026-09-15 a scan of every registered route for a `user_id` parameter without the token dependency found `advanced-ai`, `wellness-ai` and `analytics` (v3) serving and changing any account's data; they are bound as above, and so are `coach` (v2 by the same check; every v3 route acts on the caller's own sessions, which had all been kept under one shared key). The same scan found `POST /api/v1/predictive/cohorts/{cohort_id}/members` enrolling any named account; membership is now the caller's own, and defining, listing and reading cohorts and the population summary require the operator role. The other candidates were not defects: `auth /audit/events` checks the operator role inside the handler, community `profile/{user_id}` is public by design, community `challenges/user/{user_id}` lists challenges whose public leaderboards already name every participant, and the space-weather correlation and recommendation routes answer 501.
+
+## Practice registrations
+
+Practice records cover 62 REST and WebSocket registrations. The app reaches 19;
+the other 43 are retained as `finish_then_port` with their required app workflow
+and qualification recorded. This classification does not establish an effect,
+hardware eligibility or production availability. It does not retire any route.
+
+`in_app` means that at least one operation is consumed; it does not mean that
+every operation of that registration has a finished interface. Route order stays
+owned by the router registry; grouping the ledger records does not reorder routes.
+The pending-registration ceiling is 118 across the other product areas.
+The consumption copy records the current 232-request app snapshot, including
+the placement and aspect reading requests.

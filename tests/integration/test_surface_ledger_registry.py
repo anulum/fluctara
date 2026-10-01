@@ -19,8 +19,10 @@ from fastapi import FastAPI
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.api.v1.surface_ledger import (
     ConsumedOperation,
+    ProductArea,
     RegistrationRecord,
     RouteOperation,
+    SurfaceDisposition,
     disposition_counts,
     load_app_consumption,
     load_website_consumption,
@@ -162,6 +164,22 @@ def test_triage_ceiling_is_the_measured_count() -> None:
     """The pending-triage count equals its ceiling, so triage can only lower both."""
 
     assert disposition_counts(REGISTRATION_RECORDS)["triage_pending"] == TRIAGE_PENDING_CEILING
+
+
+def test_practice_registrations_have_a_mounted_classified_surface(surface: _Surface) -> None:
+    """Require a disposition and actual operations for every practice registration."""
+
+    practice = tuple(
+        record for record in REGISTRATION_RECORDS if record.area == ProductArea.PRACTICE
+    )
+    pending = tuple(
+        record.selector
+        for record in practice
+        if record.disposition == SurfaceDisposition.TRIAGE_PENDING
+    )
+    assert not pending, f"unclassified practice registrations: {pending}"
+    for record in practice:
+        assert surface.registered[record.selector]
 
 
 def test_registration_flattening_matches_the_openapi_contract(surface: _Surface) -> None:

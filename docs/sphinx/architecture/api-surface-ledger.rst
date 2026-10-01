@@ -10,6 +10,7 @@ consumers other than the app.
 
 - Vocabulary and checks: ``src/fluctara/api/v1/surface_ledger.py``
 - Records: ``src/fluctara/api/v1/surface_ledger_records.py``
+- Practice records: ``src/fluctara/api/v1/surface_ledger_practice.py``
 - Copy of the app's consumption snapshot:
   ``src/fluctara/api/v1/app_api_consumption.json``
 
@@ -98,6 +99,7 @@ with every lazy router materialised and fails when:
 - the website reaches a registration whose record does not name the website;
 - an app or website request reaches no mounted route;
 - two registrations mount the same operation;
+- a practice registration has no disposition or no mounted operations;
 - the count of ``triage_pending`` records differs from
   ``TRIAGE_PENDING_CEILING``, which is lowered as triage proceeds.
 
@@ -160,3 +162,18 @@ inside the handler, community ``profile/{user_id}`` is public by design,
 community ``challenges/user/{user_id}`` lists challenges whose public
 leaderboards already name every participant, and the space-weather correlation
 and recommendation routes answer 501.
+
+Practice registrations
+----------------------
+
+Practice records cover 62 REST and WebSocket registrations. The app reaches 19;
+the other 43 are retained as ``finish_then_port`` with their required app workflow
+and qualification recorded. This classification does not establish an effect,
+hardware eligibility or production availability. It does not retire any route.
+
+``in_app`` means that at least one operation is consumed; it does not mean that
+every operation of that registration has a finished interface. Route order stays
+owned by the router registry; grouping the ledger records does not reorder routes.
+The pending-registration ceiling is 118 across the other product areas.
+The consumption copy records the current 232-request app snapshot, including
+the placement and aspect reading requests.

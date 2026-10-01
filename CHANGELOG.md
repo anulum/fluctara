@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — App API ownership
+
+- Synchronised the backend consumption snapshot with the app's placement and
+  aspect reading requests, preserving exact source-commit provenance.
+- Classified all practice registrations and enforced their mounted ownership
+  in the real application registry checks. Retained unconsumed routes require
+  complete app workflows and qualification before integration or retirement.
+
 ### Fixed — Container environment alignment (2026-09-20)
 
 - `Dockerfile` built the Rust extension on `rust:1.84-slim`, below the

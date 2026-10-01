@@ -963,6 +963,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/learn/readings/aspect",
+      "sources": [
+        "src/lib/learn-reading-api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/learn/readings/placement",
+      "sources": [
+        "src/lib/learn-reading-api.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/mail/preferences",
       "sources": [
         "src/lib/api.ts"
