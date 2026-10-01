@@ -4,171 +4,122 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — LIF
-"""REST endpoints for leaky integrate-and-fire entrainment analysis."""
+# Fluctara — Single-neuron simulation API
+"""Three stateless LIF model operations, without physiological observations."""
 
 from __future__ import annotations
 
-import cmath
-import math
-import random
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from statistics import mean
-from typing import Any
+from typing import TypedDict
 
-from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+
+from fluctara.lif import MAX_SEED, MODEL_VERSION, LIFSimulationRefused
+from fluctara.lif import LIFNeuronConfig as LIFNeuronConfig
+from fluctara.lif import LIFNeuronEntrainment as LIFNeuronEntrainment
 
 router = APIRouter(prefix="/api/v1/lif", tags=["lif"])
-
-
-@dataclass
-class LIFNeuronConfig:
-    """Configuration for the LIF neuron model."""
-
-    v_rest: float = 0.0
-    v_threshold: float = 1.0
-    tau_mem: float = 20.0
-    noise_std: float = 0.0
-    refractory_ms: float = 2.0
-
-
-class LIFNeuronEntrainment:
-    """Leaky integrate-and-fire model for rhythmic entrainment dynamics."""
-
-    def __init__(self, config: LIFNeuronConfig | None = None) -> None:
-        self.config = config or LIFNeuronConfig()
-        self.v_mem = self.config.v_rest
-        self.refractory_counter = 0.0
-        self._rng = random.Random()
-
-    def reset(self) -> None:
-        """Reset the neuron state."""
-
-        self.v_mem = self.config.v_rest
-        self.refractory_counter = 0.0
-
-    def step(self, input_current: float, dt_ms: float = 1.0) -> int:
-        """Advance the model by one time step."""
-
-        if self.refractory_counter > 0:
-            self.refractory_counter -= dt_ms
-            return 0
-
-        leak = (self.config.v_rest - self.v_mem) / self.config.tau_mem
-        self.v_mem += (leak + input_current) * dt_ms
-
-        if self.config.noise_std > 0:
-            self.v_mem += self._rng.gauss(0.0, self.config.noise_std * math.sqrt(dt_ms))
-
-        if self.v_mem >= self.config.v_threshold:
-            self.v_mem = self.config.v_rest
-            self.refractory_counter = self.config.refractory_ms
-            return 1
-
-        return 0
-
-    def simulate_entrainment(
-        self,
-        entrainment_freq_hz: float,
-        duration_s: float = 1.0,
-        amplitude: float = 0.5,
-        dt_ms: float = 0.1,
-    ) -> dict[str, Any]:
-        """Simulate neural response to rhythmic entrainment stimulus."""
-
-        self.reset()
-
-        n_steps = max(1, int(duration_s * 1000.0 / dt_ms))
-        spikes: list[int] = []
-        v_trace: list[float] = []
-
-        for i in range(n_steps):
-            t_ms = i * dt_ms
-            phase = 2.0 * math.pi * entrainment_freq_hz * (t_ms / 1000.0)
-            input_current = amplitude * (1.0 + math.sin(phase)) / 2.0
-
-            spike = self.step(input_current, dt_ms)
-            spikes.append(spike)
-            v_trace.append(self.v_mem)
-
-        spike_times = [i * dt_ms for i, spike in enumerate(spikes) if spike == 1]
-        firing_rate = len(spike_times) / duration_s if duration_s > 0 else 0.0
-
-        plv = 0.0
-        if len(spike_times) > 1:
-            phases = [2.0 * math.pi * entrainment_freq_hz * (t / 1000.0) for t in spike_times]
-            phase_vectors = [cmath.exp(1j * phase) for phase in phases]
-            plv = abs(sum(phase_vectors) / len(phase_vectors))
-
-        if plv > 0.7:
-            quality = "strong"
-        elif plv > 0.4:
-            quality = "moderate"
-        else:
-            quality = "weak"
-
-        return {
-            "firing_rate_hz": firing_rate,
-            "spike_count": sum(spikes),
-            "phase_locking_value": plv,
-            "entrainment_quality": quality,
-            "mean_membrane_potential": mean(v_trace) if v_trace else self.v_mem,
-            "entrainment_freq_hz": entrainment_freq_hz,
-        }
+_MODEL_CONTEXT = {
+    "basis": "synthetic_single_neuron_model",
+    "model_version": MODEL_VERSION,
+    "implementation": "python-standard-library",
+    "physiological_measurement": False,
+}
 
 
 class LIFEntrainmentRequest(BaseModel):
-    """Request for LIF neuron entrainment simulation."""
+    """Finite simulation controls; no measured physiological input.
 
-    entrainment_freq_hz: float = Field(..., ge=0.1, le=100.0, description="Entrainment frequency")
-    duration_s: float = Field(1.0, ge=0.1, le=10.0, description="Simulation duration in seconds")
-    amplitude: float = Field(0.5, ge=0.1, le=1.0, description="Stimulus amplitude")
-    tau_mem: float = Field(20.0, ge=5.0, le=100.0, description="Membrane time constant (ms)")
-    noise_std: float = Field(0.0, ge=0.0, le=0.5, description="Noise standard deviation")
+    Attributes
+    ----------
+    entrainment_freq_hz, duration_s, amplitude : float
+        Drive frequency (0.1–100 Hz), duration (0.1–10 s) and peak drive (0–1).
+    tau_mem, dt_ms : float
+        Time constant (5–100 ms) and step interval, default 0.1 ms.
+    noise_std : float
+        Synthetic diffusion scale, 0–0.5 model units per sqrt(ms).
+    seed : int
+        Unsigned 64-bit repeatable noise seed, default 0.
+    """
+
+    model_config = ConfigDict(allow_inf_nan=False, strict=True, extra="forbid")
+    entrainment_freq_hz: float = Field(ge=0.1, le=100.0)
+    duration_s: float = Field(default=1.0, ge=0.1, le=10.0)
+    amplitude: float = Field(default=0.5, ge=0.0, le=1.0)
+    tau_mem: float = Field(default=20.0, ge=5.0, le=100.0)
+    noise_std: float = Field(default=0.0, ge=0.0, le=0.5)
+    dt_ms: float = Field(default=0.1, gt=0.0, le=100.0)
+    seed: int = Field(default=0, ge=0, le=MAX_SEED)
+
+
+class LIFFrequencyPoint(TypedDict):
+    """One synthetic sweep point; phase locking is a model statistic."""
+
+    frequency_hz: float
+    phase_locking_value: float
+    firing_rate_hz: float
+    entrainment_quality: str
 
 
 @router.post("/simulate-entrainment")
-def simulate_lif_entrainment(request: LIFEntrainmentRequest) -> dict[str, Any]:
-    """Simulate neural entrainment using a leaky integrate-and-fire model."""
+def simulate_lif_entrainment(request: LIFEntrainmentRequest) -> dict[str, object]:
+    """Simulate one normalised neuron with a reproducible, bounded clock.
 
-    neuron = LIFNeuronEntrainment(
-        LIFNeuronConfig(
-            tau_mem=request.tau_mem,
-            noise_std=request.noise_std,
+    Parameters
+    ----------
+    request : LIFEntrainmentRequest
+        Validated drive, timing, noise and seed controls.
+
+    Returns
+    -------
+    dict[str, object]
+        Numerical summary and explicit synthetic basis; no device is actuated.
+
+    Raises
+    ------
+    HTTPException
+        422 for an invalid timestep or excessive step budget.
+    """
+    try:
+        neuron = LIFNeuronEntrainment(
+            LIFNeuronConfig(tau_mem=request.tau_mem, noise_std=request.noise_std, seed=request.seed)
         )
-    )
-    result = neuron.simulate_entrainment(
-        entrainment_freq_hz=request.entrainment_freq_hz,
-        duration_s=request.duration_s,
-        amplitude=request.amplitude,
-    )
-
-    plv = result["phase_locking_value"]
-    if plv < 0.4:
-        recommendations = [
-            "Increase stimulus amplitude for stronger entrainment",
-            "Consider longer exposure duration",
-        ]
-    elif plv < 0.7:
-        recommendations = ["Entrainment is moderate - maintain current parameters"]
-    else:
-        recommendations = ["Strong entrainment achieved - excellent phase-locking"]
-
+        result = neuron.simulate_entrainment(
+            request.entrainment_freq_hz,
+            duration_s=request.duration_s,
+            amplitude=request.amplitude,
+            dt_ms=request.dt_ms,
+        )
+    except LIFSimulationRefused as exc:
+        raise HTTPException(422, str(exc)) from None
+    quality = result["entrainment_quality"]
     return {
+        **_MODEL_CONTEXT,
         "simulation": result,
         "model_config": {
             "tau_mem_ms": request.tau_mem,
             "v_threshold": 1.0,
             "refractory_ms": 2.0,
             "noise_std": request.noise_std,
+            "dt_ms": request.dt_ms,
+            "seed": request.seed,
+            "potential_units": "arbitrary_model_units",
+            "drive_units": "model_units_per_millisecond",
         },
-        "recommendations": recommendations,
+        "recommendations": [
+            f"The synthetic model has {quality} phase locking under its illustrative thresholds."
+        ],
         "interpretation": {
-            "phase_locking_value": "Measures how well spikes align with stimulus phase (0-1)",
-            "firing_rate": "Number of action potentials per second",
-            "entrainment_quality": "Overall assessment based on PLV thresholds",
+            "phase_locking_value": (
+                "Circular alignment of simulated spikes with the drive; "
+                "not measured brain synchronisation."
+            ),
+            "firing_rate": "Simulated threshold crossings per second.",
+            "entrainment_quality": (
+                "Heuristic model categories at PLV 0.4 and 0.7; "
+                "no biological effectiveness or personal advice."
+            ),
         },
         "timestamp": datetime.now(UTC).isoformat(),
     }
@@ -176,48 +127,60 @@ def simulate_lif_entrainment(request: LIFEntrainmentRequest) -> dict[str, Any]:
 
 @router.get("/frequency-response")
 def get_lif_frequency_response(
-    min_freq: float = Query(1.0, ge=0.1, le=50.0, description="Minimum frequency"),
-    max_freq: float = Query(50.0, ge=1.0, le=100.0, description="Maximum frequency"),
-    steps: int = Query(10, ge=5, le=50, description="Number of frequency steps"),
-) -> dict[str, Any]:
-    """Generate a frequency response curve for the LIF neuron model."""
+    min_freq: float = Query(1.0, ge=0.1, le=50.0, allow_inf_nan=False),
+    max_freq: float = Query(50.0, ge=1.0, le=100.0, allow_inf_nan=False),
+    steps: int = Query(10, ge=5, le=50),
+) -> dict[str, object]:
+    """Compare the same noiseless synthetic neuron over an ascending frequency grid.
 
-    interval = (max_freq - min_freq) / float(steps - 1)
-    frequencies = [float(min_freq + (interval * idx)) for idx in range(steps)]
+    Parameters
+    ----------
+    min_freq, max_freq : float
+        Included endpoints in Hz, with minimum not greater than maximum.
+    steps : int
+        5 through 50 points; each runs one second at a 0.1 ms timestep.
 
+    Returns
+    -------
+    dict[str, object]
+        Model-only statistics and the first grid point attaining maximum PLV.
+
+    Raises
+    ------
+    HTTPException
+        422 if the maximum is below the minimum.
+    """
+    if min_freq > max_freq:
+        raise HTTPException(422, "The maximum frequency must not be below the minimum")
+    frequencies = [min_freq + (max_freq - min_freq) * index / (steps - 1) for index in range(steps)]
+    frequencies[0], frequencies[-1] = min_freq, max_freq
     neuron = LIFNeuronEntrainment()
-    response_curve: list[dict[str, Any]] = []
-
-    for freq in frequencies:
-        result = neuron.simulate_entrainment(
-            entrainment_freq_hz=float(freq),
-            duration_s=1.0,
-            amplitude=0.5,
-        )
+    response_curve: list[LIFFrequencyPoint] = []
+    for frequency in frequencies:
+        result = neuron.simulate_entrainment(frequency)
         response_curve.append(
             {
-                "frequency_hz": float(freq),
+                "frequency_hz": frequency,
                 "phase_locking_value": result["phase_locking_value"],
                 "firing_rate_hz": result["firing_rate_hz"],
                 "entrainment_quality": result["entrainment_quality"],
             }
         )
-
-    best_idx = max(
-        range(len(response_curve)),
-        key=lambda idx: response_curve[idx]["phase_locking_value"],
-    )
-    optimal_freq = response_curve[best_idx]["frequency_hz"]
-
+    best = max(response_curve, key=lambda row: row["phase_locking_value"])
     return {
+        **_MODEL_CONTEXT,
         "frequency_response": response_curve,
         "frequency_range_hz": {"min": min_freq, "max": max_freq},
-        "optimal_frequency_hz": optimal_freq,
-        "peak_plv": response_curve[best_idx]["phase_locking_value"],
+        "optimal_frequency_hz": best["frequency_hz"],
+        "peak_plv": best["phase_locking_value"],
         "model_info": {
             "type": "Leaky Integrate-and-Fire",
             "tau_mem_ms": 20.0,
             "stimulus_amplitude": 0.5,
+            "duration_s": 1.0,
+            "dt_ms": 0.1,
+            "seed": 0,
+            "optimal_frequency_basis": "maximum_on_this_synthetic_model_grid",
         },
         "brainwave_bands_in_range": {
             "delta": (0.5, 4.0),
@@ -231,51 +194,39 @@ def get_lif_frequency_response(
 
 
 @router.get("/brainwave-entrainment")
-def analyze_brainwave_entrainment() -> dict[str, Any]:
-    """Analyse entrainment effectiveness for standard brainwave bands."""
+def analyze_brainwave_entrainment() -> dict[str, object]:
+    """Compare five illustrative input frequencies in the same synthetic neuron.
 
-    brainwave_bands = {
-        "delta": 2.0,
-        "theta": 6.0,
-        "alpha": 10.0,
-        "beta": 20.0,
-        "gamma": 40.0,
-    }
-
+    Returns
+    -------
+    dict[str, object]
+        Existing band/ranking keys with model-only meanings and fixed parameters;
+        no physiological measurement, therapeutic ranking or recommended dose.
+    """
+    bands = {"delta": 2.0, "theta": 6.0, "alpha": 10.0, "beta": 20.0, "gamma": 40.0}
     neuron = LIFNeuronEntrainment()
-    results: dict[str, dict[str, Any]] = {}
-
-    for band, freq in brainwave_bands.items():
-        result = neuron.simulate_entrainment(
-            entrainment_freq_hz=freq,
-            duration_s=2.0,
-            amplitude=0.5,
-        )
+    results: dict[str, dict[str, object]] = {}
+    scores: list[tuple[str, float]] = []
+    for band, frequency in bands.items():
+        result = neuron.simulate_entrainment(frequency, duration_s=2.0)
         results[band] = {
-            "frequency_hz": freq,
+            "frequency_hz": frequency,
             "phase_locking_value": result["phase_locking_value"],
             "firing_rate_hz": result["firing_rate_hz"],
             "entrainment_quality": result["entrainment_quality"],
-            "ccw_applications": {
-                "delta": "Sleep induction, deep relaxation",
-                "theta": "Meditation, creativity, memory",
-                "alpha": "Relaxation, focus, learning",
-                "beta": "Concentration, alertness, cognition",
-                "gamma": "Cognitive enhancement, binding, consciousness",
-            }.get(band, ""),
+            "ccw_applications": f"Illustrative {band} input to the synthetic model.",
         }
-
-    ranked = sorted(results.items(), key=lambda item: item[1]["phase_locking_value"], reverse=True)
-
+        scores.append((band, result["phase_locking_value"]))
+    scores.sort(key=lambda row: row[1], reverse=True)
     return {
+        **_MODEL_CONTEXT,
         "brainwave_entrainment_analysis": results,
-        "effectiveness_ranking": [
-            {"band": band, "plv": data["phase_locking_value"]} for band, data in ranked
-        ],
+        "effectiveness_ranking": [{"band": band, "plv": score} for band, score in scores],
+        "ranking_basis": "synthetic_model_phase_locking",
         "model_insights": {
-            "tau_mem_effect": "Longer time constants favour lower frequencies",
-            "amplitude_effect": "Higher amplitude improves phase-locking",
-            "noise_effect": "Moderate noise can enhance stochastic resonance",
+            "tau_mem_effect": "The time constant sets the leak term in the declared model.",
+            "amplitude_effect": "Amplitude scales the synthetic input drive.",
+            "noise_effect": "The noise scale controls reproducible synthetic Gaussian diffusion.",
         },
         "timestamp": datetime.now(UTC).isoformat(),
     }

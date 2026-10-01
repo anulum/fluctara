@@ -75,8 +75,6 @@ def test_brainwave_entrainment_ranking_covers_standard_bands(client: TestClient)
 
 
 def test_simulate_with_noise_exercises_the_stochastic_path(client: TestClient) -> None:
-    # noise_std > 0 activates the Gaussian membrane-noise term; the outcome is
-    # non-deterministic, so only the contract shape is asserted.
     response = client.post(
         "/api/v1/lif/simulate-entrainment",
         json={"entrainment_freq_hz": 10.0, "duration_s": 0.5, "noise_std": 0.3},
@@ -95,7 +93,9 @@ def test_simulate_strong_entrainment(client: TestClient) -> None:
     payload = response.json()
     assert payload["simulation"]["entrainment_quality"] == "strong"
     assert payload["simulation"]["phase_locking_value"] > 0.7
-    assert payload["recommendations"] == ["Strong entrainment achieved - excellent phase-locking"]
+    assert payload["recommendations"] == [
+        "The synthetic model has strong phase locking under its illustrative thresholds."
+    ]
 
 
 def test_simulate_weak_entrainment(client: TestClient) -> None:
@@ -109,8 +109,7 @@ def test_simulate_weak_entrainment(client: TestClient) -> None:
     assert payload["simulation"]["entrainment_quality"] == "weak"
     assert payload["simulation"]["phase_locking_value"] < 0.4
     assert payload["recommendations"] == [
-        "Increase stimulus amplitude for stronger entrainment",
-        "Consider longer exposure duration",
+        "The synthetic model has weak phase locking under its illustrative thresholds.",
     ]
 
 
@@ -145,3 +144,123 @@ def test_module_import_defers_numpy_stack() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {"before": False, "after": False}
+
+
+def test_seeded_noise_replays_through_http(client: TestClient) -> None:
+    """A declared seed reproduces the numerical response through the actual API."""
+    body = {"entrainment_freq_hz": 10.0, "duration_s": 0.2, "noise_std": 0.3, "seed": 42}
+    first = client.post("/api/v1/lif/simulate-entrainment", json=body)
+    second = client.post("/api/v1/lif/simulate-entrainment", json=body)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["simulation"] == second.json()["simulation"]
+    assert first.json()["simulation"]["seed"] == 42
+
+
+def test_inverted_frequency_sweep_is_refused(client: TestClient) -> None:
+    """The actual frequency sweep refuses a maximum below its minimum."""
+    response = client.get("/api/v1/lif/frequency-response?min_freq=50&max_freq=1&steps=5")
+    assert response.status_code == 422
+
+
+def test_zero_amplitude_is_silent_model_input(client: TestClient) -> None:
+    """Zero drive produces zero spikes and states the synthetic model basis."""
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment",
+        json={"entrainment_freq_hz": 10.0, "duration_s": 0.2, "amplitude": 0.0},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["simulation"]["spike_count"] == 0
+    assert payload["simulation"]["mean_membrane_potential"] == 0.0
+    assert payload["basis"] == "synthetic_single_neuron_model"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("entrainment_freq_hz", True),
+        ("entrainment_freq_hz", "10"),
+        ("duration_s", False),
+        ("amplitude", True),
+        ("tau_mem", "20"),
+        ("noise_std", "0"),
+        ("dt_ms", False),
+        ("seed", True),
+        ("seed", 1.5),
+        ("seed", -1),
+        ("seed", 2**64),
+        ("undeclared", 1),
+    ],
+)
+def test_http_rejects_invalid_body_types(client: TestClient, field: str, value: object) -> None:
+    """JSON numeric types and declared fields are strict at the real HTTP boundary."""
+    body: dict[str, object] = {"entrainment_freq_hz": 10.0, field: value}
+    response = client.post("/api/v1/lif/simulate-entrainment", json=body)
+    assert response.status_code == 422
+    assert "Traceback" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("controls", "detail"),
+    [
+        ({"dt_ms": 21.0}, "The timestep must not exceed the membrane time constant"),
+        ({"dt_ms": 0.00001}, "The simulation exceeds the 100000-step budget"),
+    ],
+)
+def test_http_runtime_limits_are_authored_refusals(
+    client: TestClient, controls: dict[str, float], detail: str
+) -> None:
+    """Numerical admissibility errors carry fixed authored text through real routing."""
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment", json={"entrainment_freq_hz": 10.0, **controls}
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": detail}
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity", "1e400"])
+def test_nonfinite_json_refused(client: TestClient, literal: str) -> None:
+    """Non-finite numeric literals cannot become simulated results or a server error."""
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment",
+        content='{"entrainment_freq_hz":' + literal + "}",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert "Traceback" not in response.text
+
+
+def test_frequency_endpoints_and_replay(client: TestClient) -> None:
+    """The real sweep preserves exact decimal endpoints and repeatable numerical values."""
+    url = "/api/v1/lif/frequency-response?min_freq=1.3&max_freq=37.7&steps=7"
+    first = client.get(url)
+    second = client.get(url)
+    assert first.status_code == second.status_code == 200
+    curve = first.json()["frequency_response"]
+    assert curve == second.json()["frequency_response"]
+    frequencies = [row["frequency_hz"] for row in curve]
+    assert frequencies[0] == 1.3
+    assert frequencies[-1] == 37.7
+    assert frequencies == sorted(frequencies)
+
+
+def test_equal_frequency_range_is_a_repeatable_comparison(client: TestClient) -> None:
+    """Equal accepted endpoints form identical model points with a defined first maximum."""
+    response = client.get("/api/v1/lif/frequency-response?min_freq=10&max_freq=10&steps=5")
+    assert response.status_code == 200
+    payload = response.json()
+    curve = payload["frequency_response"]
+    assert all(row == curve[0] for row in curve)
+    assert payload["optimal_frequency_hz"] == 10.0
+
+
+@pytest.mark.parametrize("path", ["/frequency-response?steps=5", "/brainwave-entrainment"])
+def test_all_comparisons_are_synthetic(client: TestClient, path: str) -> None:
+    """Every public comparison route declares that no physiology was measured."""
+    response = client.get("/api/v1/lif" + path)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["basis"] == "synthetic_single_neuron_model"
+    assert payload["physiological_measurement"] is False
+    assert payload["model_version"] == "fluctara.lif.v1"
+    assert payload["implementation"] == "python-standard-library"

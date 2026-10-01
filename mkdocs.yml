@@ -101,6 +101,7 @@ nav:
     - "SSGF \u2014 Spectral Sampling Gradient Field": theory/ssgf.md
     - "Consciousness Gates \u2014 TCBO & PGBO": theory/consciousness-gates.md
     - "Audio Synthesis": theory/audio-synthesis.md
+    - "Normalised LIF model": theory/lif.md
     - "Feature Reference": theory/feature-reference.md
   - "Architecture":
     - "System Overview": architecture/overview.md
@@ -179,6 +180,7 @@ nav:
     - "Service Integration Contracts": api/integration-contracts.md
     - "Internationalization & Accessibility": api/i18n.md
     - Cymatics: api/cymatics.md
+    - "Single-neuron simulation": api/lif.md
     - "WebSocket Endpoints": api/websockets.md
     - "Additional API Domains": api/remaining-endpoints.md
     - "Discovery API": api/discovery.md

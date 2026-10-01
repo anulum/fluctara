@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Reproducible single-neuron simulation
+
+- Declared the normalised synthetic LIF model as `fluctara.lif.v1`, with
+  bounded finite input, explicit timestep/seed and complete duration coverage.
+- Corrected refractory remainder integration and interval-end spike times.
+  Default seed 0 restores reproducible Gaussian simulation in the same runtime.
+- Refused inverted frequency sweeps, preserved exact endpoints and admitted
+  true zero drive. All three operations identify their synthetic basis;
+  model descriptions replace personal stimulus advice.
+- Preserved legacy model imports and standard-library-only execution.
+
 ### Fixed — Deterministic cymatics
 
 - Unified signed Chladni, polar J0 and inclusive Lissajous geometry across

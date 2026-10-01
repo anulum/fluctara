@@ -56,6 +56,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    theory/ssgf
    theory/consciousness-gates
    theory/audio-synthesis
+   theory/lif
    theory/feature-reference
 
 .. toctree::
@@ -139,6 +140,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/integration-contracts
    api/i18n
    api/cymatics
+   api/lif
    api/websockets
    api/remaining-endpoints
    api/discovery
