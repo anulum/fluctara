@@ -5,96 +5,126 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Cymatics
-"""WebSocket endpoint for real-time cymatics pattern streaming."""
+"""Bounded text-JSON cymatics streaming with recoverable fixed input refusals."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+import json
+import logging
+from typing import Any
 
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from fluctara.cymatics.contracts import (
+    ChladniRequest,
+    FaradayRequest,
+    LissajousRequest,
+    OscilloscopeRequest,
+    ResolutionRequest,
+    SpectrumRequest,
+)
 from fluctara.cymatics.generator import CymaticsGenerator
+from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
+_logger = logging.getLogger(__name__)
+_MAX_MESSAGE_BYTES = 8 * 1024 * 1024
+_INVALID_INPUT = {"type": "error", "msg": "Invalid cymatics request"}
+_UNKNOWN_ACTION = {"type": "error", "msg": "Unknown cymatics action"}
+_ACTIONS = frozenset({"configure", "chladni", "faraday", "lissajous", "oscilloscope", "spectrum"})
+
+
+def _generate(
+    action: str, payload: dict[str, Any], engine: CymaticsGenerator, resolution: int
+) -> dict[str, Any]:
+    if action == "chladni":
+        payload.setdefault("resolution", resolution)
+        req = ChladniRequest.model_validate(payload)
+        return CymaticsGenerator(req.resolution).chladni(req.m, req.n, req.frequency)
+    if action == "faraday":
+        payload.setdefault("resolution", resolution)
+        faraday = FaradayRequest.model_validate(payload)
+        return CymaticsGenerator(faraday.resolution).faraday(
+            faraday.frequency, faraday.amplitude, faraday.viscosity
+        )
+    if action == "lissajous":
+        curve = LissajousRequest.model_validate(payload)
+        return engine.lissajous(curve.freq_x, curve.freq_y, curve.phase, curve.n_points)
+    if action == "oscilloscope":
+        payload.setdefault("frequencies", [10.0])
+        trace = OscilloscopeRequest.model_validate(payload)
+        return engine.oscilloscope(
+            trace.frequencies, trace.amplitudes, trace.duration_ms, trace.sample_rate
+        )
+    spectrum = SpectrumRequest.model_validate(payload)
+    return engine.spectrum(
+        signal=spectrum.signal, frequencies=spectrum.frequencies, sample_rate=spectrum.sample_rate
+    )
 
 
 @router.websocket("/ws/cymatics")
 async def cymatics_stream(ws: WebSocket) -> None:
+    """Serve connection-local studies; input refusals preserve the last valid grid.
+
+    Accept text JSON objects up to 8 MiB. Authentication uses the shared cookie
+    or query-token verifier; expired access closes with 1008 before work and
+    output. The existing epoch middleware independently guards account changes.
+    CPU work runs off the event loop. Unsupported actions and malformed payloads
+    return fixed errors without reflecting user content; unexpected faults are
+    logged and return a fixed generation-failure message.
+    """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    engine: CymaticsGenerator | None = None
-
+    token = ws.cookies.get(ACCESS_COOKIE) or ws.query_params.get("token", "").strip()
+    resolution = 128
+    engine = CymaticsGenerator(resolution)
     try:
         while True:
-            msg = await ws.receive_json()
-            action = msg.get("action")
-
-            if action == "configure":
-                resolution = msg.get("resolution", 128)
-                engine = CymaticsGenerator(resolution=resolution)
-                await ws.send_json({"type": "configured", "resolution": resolution})
-
-            elif action == "chladni":
-                if engine is None:
-                    engine = CymaticsGenerator()
-                m = msg.get("m", 3)
-                n = msg.get("n", 5)
-                frequency = msg.get("frequency", 440.0)
-                pattern = engine.chladni(m=m, n=n, frequency=frequency)
-                await ws.send_json({"type": "pattern", **pattern})
-
-            elif action == "faraday":
-                if engine is None:
-                    engine = CymaticsGenerator()
-                frequency = msg.get("frequency", 80.0)
-                amplitude = msg.get("amplitude", 0.8)
-                viscosity = msg.get("viscosity", 0.1)
-                pattern = engine.faraday(
-                    frequency=frequency,
-                    amplitude=amplitude,
-                    viscosity=viscosity,
-                )
-                await ws.send_json({"type": "pattern", **pattern})
-
-            elif action == "lissajous":
-                if engine is None:
-                    engine = CymaticsGenerator()
-                fx = msg.get("freq_x", 3.0)
-                fy = msg.get("freq_y", 4.0)
-                phase = msg.get("phase", 0.0)
-                pattern = engine.lissajous(freq_x=fx, freq_y=fy, phase=phase)
-                await ws.send_json({"type": "pattern", **pattern})
-
-            elif action == "oscilloscope":
-                if engine is None:
-                    engine = CymaticsGenerator()
-                frequencies = msg.get("frequencies", [10.0])
-                amplitudes = msg.get("amplitudes")
-                duration_ms = msg.get("duration_ms", 50.0)
-                sr = msg.get("sample_rate", 44100)
-                pattern = engine.oscilloscope(
-                    frequencies=frequencies,
-                    amplitudes=amplitudes,
-                    duration_ms=duration_ms,
-                    sample_rate=sr,
-                )
-                await ws.send_json({"type": "pattern", **pattern})
-
-            elif action == "spectrum":
-                if engine is None:
-                    engine = CymaticsGenerator()
-                frequencies = msg.get("frequencies")
-                signal = msg.get("signal")
-                sr = msg.get("sample_rate", 44100)
-                pattern = engine.spectrum(
-                    signal=signal,
-                    frequencies=frequencies,
-                    sample_rate=sr,
-                )
-                await ws.send_json({"type": "pattern", **pattern})
-
-            else:
-                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
-
+            message = await ws.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            if verify_token(token, get_auth_secret(), expected_type="access") is None:
+                await ws.close(code=1008)
+                return
+            text = message.get("text")
+            if text is None or len(text.encode("utf-8")) > _MAX_MESSAGE_BYTES:
+                await ws.send_json(_INVALID_INPUT)
+                continue
+            try:
+                value = json.loads(text)
+            except (ValueError, RecursionError):
+                await ws.send_json(_INVALID_INPUT)
+                continue
+            if not isinstance(value, dict):
+                await ws.send_json(_INVALID_INPUT)
+                continue
+            action = value.pop("action", None)
+            if not isinstance(action, str) or action not in _ACTIONS:
+                await ws.send_json(_UNKNOWN_ACTION)
+                continue
+            try:
+                if action == "configure":
+                    req = ResolutionRequest.model_validate(value)
+                    replacement = CymaticsGenerator(req.resolution)
+                    engine = replacement
+                    resolution = req.resolution
+                    result: dict[str, Any] = {"type": "configured", "resolution": req.resolution}
+                else:
+                    result = await run_in_threadpool(_generate, action, value, engine, resolution)
+            except ValidationError:
+                await ws.send_json(_INVALID_INPUT)
+                continue
+            except Exception:
+                _logger.exception("Cymatics generation failed")
+                await ws.send_json({"type": "error", "msg": "Cymatics generation failed"})
+                continue
+            if verify_token(token, get_auth_secret(), expected_type="access") is None:
+                await ws.close(code=1008)
+                return
+            await ws.send_json(result)
     except WebSocketDisconnect:
-        pass
+        return

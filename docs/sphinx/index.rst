@@ -138,6 +138,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/sdk
    api/integration-contracts
    api/i18n
+   api/cymatics
    api/websockets
    api/remaining-endpoints
    api/discovery

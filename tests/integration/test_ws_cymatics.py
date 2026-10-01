@@ -8,7 +8,8 @@
 
 from __future__ import annotations
 
-from importlib.util import find_spec
+import time
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,10 +17,6 @@ from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-
-HAS_NUMPY = find_spec("numpy") is not None
-
-pytestmark = pytest.mark.skipif(not HAS_NUMPY, reason="numpy not installed")
 
 _app = None
 _client = None
@@ -168,11 +165,11 @@ def test_ws_cymatics_oscilloscope_with_params() -> None:
         assert resp["type"] == "oscilloscope"
 
 
-def test_ws_cymatics_spectrum() -> None:
+def test_ws_cymatics_spectrum_requires_a_source() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "spectrum"})
         resp = ws.receive_json()
-        assert resp["type"] == "spectrum"
+        assert resp == {"type": "error", "msg": "Invalid cymatics request"}
 
 
 def test_ws_cymatics_spectrum_with_frequencies() -> None:
@@ -188,3 +185,208 @@ def test_ws_cymatics_spectrum_with_frequencies() -> None:
         )
         resp = ws.receive_json()
         assert resp["type"] == "spectrum"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"action": "configure", "resolution": 2**60},
+        {"action": "configure", "resolution": "32"},
+        {"action": "chladni", "m": True},
+        {"action": "chladni", "frequency": float("nan")},
+        {"action": "faraday", "amplitude": -1.0},
+        {"action": "lissajous", "n_points": -1},
+        {"action": "oscilloscope", "frequencies": []},
+        {"action": "oscilloscope", "frequencies": [1.0], "amplitudes": [1.0, 0.5]},
+        {"action": "spectrum", "signal": [0.0, 0.0], "frequencies": [1.0]},
+    ],
+)
+def test_ws_invalid_requests_preserve_last_valid_configuration(payload: dict[str, object]) -> None:
+    """A refused request leaves the actual connection and configured grid usable."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "configure", "resolution": 16})
+        assert ws.receive_json() == {"type": "configured", "resolution": 16}
+        ws.send_json(payload)
+        assert ws.receive_json() == {"type": "error", "msg": "Invalid cymatics request"}
+        ws.send_json({"action": "chladni", "m": 2, "n": 3})
+        result = ws.receive_json()
+        assert result["resolution"] == 16
+        assert len(result["data"]) == 16
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{private-probe",
+        "[]",
+        "null",
+        "42",
+        "[" * 1100 + "]" * 1100,
+        '{"action":"configure","resolution":' + "9" * 5000 + "}",
+    ],
+)
+def test_ws_malformed_json_refuses_without_reflecting_input(text: str) -> None:
+    """Malformed/nonobject/nested text yields fixed error and preserves the stream."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_text(text)
+        assert ws.receive_json() == {"type": "error", "msg": "Invalid cymatics request"}
+        ws.send_json({"action": "lissajous", "n_points": 2})
+        assert len(ws.receive_json()["x"]) == 2
+
+
+def test_ws_binary_and_oversized_messages_refuse_safely() -> None:
+    """The text-JSON wire budget is enforced before JSON decoding/generation."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_bytes(b"private-probe")
+        assert ws.receive_json() == {"type": "error", "msg": "Invalid cymatics request"}
+        ws.send_text("x" * (8 * 1024 * 1024 + 1))
+        assert ws.receive_json() == {"type": "error", "msg": "Invalid cymatics request"}
+        ws.send_json({"action": ["private-probe"]})
+        assert ws.receive_json() == {"type": "error", "msg": "Unknown cymatics action"}
+        ws.send_json({"action": "spectrum", "signal": [0.0, 0.0], "sample_rate": 16})
+        result = ws.receive_json()
+        assert result["peak_frequency"] is None
+        assert result["source"] == "supplied_signal"
+
+
+def test_ws_grid_override_is_bounded_and_connection_local() -> None:
+    """Distinct real accounts retain independent grids across overrides and reconnect."""
+    from uuid import uuid4
+
+    from fluctara.platform.user_store_provider import get_user_store
+
+    client = _fresh_client()
+    store = get_user_store()
+    users = [
+        store.create_user(
+            f"cymatics-isolation-{uuid4().hex}@example.test",
+            "Cymatics isolation account",
+            "isolation-test-passphrase",
+        )
+        for _ in range(2)
+    ]
+    tokens = [
+        create_token(user.id, _AUTH_SECRET, security_epoch=store.session_epoch(user.id))
+        for user in users
+    ]
+    urls = [f"/ws/cymatics?token={token}" for token in tokens]
+    assert users[0].id != users[1].id
+    with (
+        client.websocket_connect(urls[0]) as first,
+        client.websocket_connect(urls[1]) as second,
+    ):
+        first.send_json({"action": "configure", "resolution": 16})
+        first.receive_json()
+        first.send_json({"action": "chladni", "resolution": 9, "m": 2, "n": 3})
+        result = first.receive_json()
+        assert result["resolution"] == 9
+        assert result["data"][0][-1] == 1.0
+        first.send_json({"action": "faraday", "amplitude": 0.25, "frequency": 0.0})
+        assert first.receive_json()["resolution"] == 16
+        second.send_json({"action": "chladni"})
+        assert second.receive_json()["resolution"] == 128
+    with client.websocket_connect(urls[0]) as reconnected:
+        reconnected.send_json({"action": "chladni"})
+        assert reconnected.receive_json()["resolution"] == 128
+
+
+def test_ws_expired_token_closes_before_processing() -> None:
+    """A real short-lived access token loses an already-established socket."""
+    token = create_token("cymatics-expiry-input", _AUTH_SECRET, ttl_s=2)
+    with _fresh_client().websocket_connect(f"/ws/cymatics?token={token}") as ws:
+        ws.send_json({"action": "configure", "resolution": 8})
+        assert ws.receive_json()["type"] == "configured"
+        time.sleep(2.1)
+        ws.send_json({"action": "chladni"})
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1008
+
+
+def test_ws_expired_token_closes_before_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real calculation's delayed completion cannot emit after access expires."""
+    from fluctara.cymatics.generator import CymaticsGenerator
+
+    original = CymaticsGenerator.lissajous
+
+    def delayed(
+        self: CymaticsGenerator,
+        freq_x: float = 3.0,
+        freq_y: float = 4.0,
+        phase: float = 0.0,
+        n_points: int = 1000,
+    ) -> dict[str, Any]:
+        time.sleep(2.1)
+        return original(self, freq_x, freq_y, phase, n_points)
+
+    monkeypatch.setattr(CymaticsGenerator, "lissajous", delayed)
+    token = create_token("cymatics-expiry-output", _AUTH_SECRET, ttl_s=2)
+    with _fresh_client().websocket_connect(f"/ws/cymatics?token={token}") as ws:
+        ws.send_json({"action": "lissajous", "n_points": 2})
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1008
+
+
+def test_ws_unexpected_kernel_fault_is_safe_and_connection_recovers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Inject a fault only after real success, then restore and repeat the real path."""
+    from fluctara.cymatics.generator import CymaticsGenerator
+
+    def broken(
+        self: CymaticsGenerator, m: int = 3, n: int = 5, frequency: float = 440.0
+    ) -> dict[str, Any]:
+        raise RuntimeError("private kernel probe")
+
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "chladni", "resolution": 8})
+        assert ws.receive_json()["resolution"] == 8
+        with monkeypatch.context() as fault:
+            fault.setattr(CymaticsGenerator, "chladni", broken)
+            ws.send_json({"action": "chladni"})
+            assert ws.receive_json() == {"type": "error", "msg": "Cymatics generation failed"}
+        ws.send_json({"action": "chladni", "resolution": 8})
+        assert ws.receive_json()["resolution"] == 8
+
+
+def test_ws_account_epoch_change_during_real_work_refuses_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A committed email-identity transition invokes the existing output epoch guard."""
+    from uuid import uuid4
+
+    from fluctara.cymatics.generator import CymaticsGenerator
+    from fluctara.platform.user_store_provider import get_user_store
+
+    store = get_user_store()
+    user = store.create_user(
+        f"cymatics-epoch-{uuid4().hex}@example.test",
+        "Cymatics test account",
+        "initial-test-passphrase",
+    )
+    token = create_token(user.id, _AUTH_SECRET, security_epoch=store.session_epoch(user.id))
+    original = CymaticsGenerator.lissajous
+
+    def rotate_after_calculation(
+        self: CymaticsGenerator,
+        freq_x: float = 3.0,
+        freq_y: float = 4.0,
+        phase: float = 0.0,
+        n_points: int = 1000,
+    ) -> dict[str, Any]:
+        result = original(self, freq_x, freq_y, phase, n_points)
+        issued = store.request_email_change(user.id, f"cymatics-new-{uuid4().hex}@example.test")
+        assert issued is not None
+        assert store.confirm_email_change(user.id, issued.new_email, issued.token) is not None
+        assert store.session_epoch(user.id) == 1
+        return result
+
+    with _fresh_client().websocket_connect(f"/ws/cymatics?token={token}") as ws:
+        ws.send_json({"action": "configure", "resolution": 8})
+        assert ws.receive_json()["type"] == "configured"
+        monkeypatch.setattr(CymaticsGenerator, "lissajous", rotate_after_calculation)
+        ws.send_json({"action": "lissajous", "n_points": 2})
+        with pytest.raises(WebSocketDisconnect) as revoked:
+            ws.receive_json()
+        assert revoked.value.code == 1008

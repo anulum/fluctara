@@ -5,94 +5,89 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Cymatics
-"""REST endpoints for cymatics visualization."""
+"""Authenticated bounded REST access to deterministic cymatics studies."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Path, Query
+from pydantic import Field
 
-if TYPE_CHECKING:
-    from fluctara.cymatics.generator import CymaticsGenerator
+from fluctara.cymatics.contracts import (
+    ChladniRequest as GridRequest,
+)
+from fluctara.cymatics.contracts import (
+    LissajousRequest,
+    OscilloscopeRequest,
+    SpectrumRequest,
+)
+from fluctara.cymatics.generator import CymaticsGenerator
 
 router = APIRouter(prefix="/api/v1/cymatics", tags=["cymatics"])
-
 _engine: CymaticsGenerator | None = None
 
 
 def _lazy() -> CymaticsGenerator:
     global _engine
     if _engine is None:
-        from fluctara.cymatics.generator import CymaticsGenerator
-
         _engine = CymaticsGenerator()
     return _engine
 
 
-class ChladniRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    m: int = Field(3, ge=1, le=20)
-    n: int = Field(5, ge=1, le=20)
-    frequency: float = 440.0
-    resolution: int = Field(64, ge=16, le=256)
+class ChladniRequest(GridRequest):
+    """Shared modal inputs with the established HTTP default grid width of 64."""
 
-
-class LissajousRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    freq_x: float = 3.0
-    freq_y: float = 4.0
-    phase: float = 0.0
-    n_points: int = 1000
-
-
-class OscilloscopeRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    frequencies: list[float]
-    amplitudes: list[float] | None = None
-    duration_ms: float = 50.0
-
-
-class SpectrumRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    frequencies: list[float] | None = None
-    sample_rate: int = 44100
+    resolution: int = Field(default=64, ge=8, le=256, strict=True)
 
 
 @router.post("/chladni")
-def generate_chladni(req: ChladniRequest) -> Any:
-    from fluctara.cymatics.generator import CymaticsGenerator
-
-    e = CymaticsGenerator(resolution=req.resolution)
-    return e.chladni(req.m, req.n, req.frequency)
+def generate_chladni(req: ChladniRequest) -> dict[str, Any]:
+    """Return a signed modal grid; frequency remains an annotation."""
+    return CymaticsGenerator(resolution=req.resolution).chladni(req.m, req.n, req.frequency)
 
 
 @router.post("/faraday")
-def generate_faraday(frequency: float = 80.0, amplitude: float = 0.8) -> Any:
-    return _lazy().faraday(frequency, amplitude)
+def generate_faraday(
+    frequency: Annotated[float, Query(ge=0, le=20000, allow_inf_nan=False)] = 80.0,
+    amplitude: Annotated[float, Query(ge=0, le=1, allow_inf_nan=False)] = 0.8,
+    viscosity: Annotated[float, Query(ge=0, le=100, allow_inf_nan=False)] = 0.1,
+    resolution: Annotated[int, Query(ge=8, le=256)] = 128,
+) -> dict[str, Any]:
+    """Return a polar artistic J0 field with actual amplitude and dimensionless damping."""
+    return CymaticsGenerator(resolution=resolution).faraday(frequency, amplitude, viscosity)
 
 
 @router.post("/lissajous")
-def generate_lissajous(req: LissajousRequest) -> Any:
+def generate_lissajous(req: LissajousRequest) -> dict[str, Any]:
+    """Return inclusive-turn points, with phase in radians on x."""
     return _lazy().lissajous(req.freq_x, req.freq_y, req.phase, req.n_points)
 
 
 @router.post("/oscilloscope")
-def generate_oscilloscope(req: OscilloscopeRequest) -> Any:
-    return _lazy().oscilloscope(req.frequencies, req.amplitudes, req.duration_ms)
+def generate_oscilloscope(req: OscilloscopeRequest) -> dict[str, Any]:
+    """Generate a declared tone example at exact sample times."""
+    return _lazy().oscilloscope(req.frequencies, req.amplitudes, req.duration_ms, req.sample_rate)
 
 
 @router.post("/spectrum")
-def generate_spectrum(req: SpectrumRequest) -> Any:
-    return _lazy().spectrum(frequencies=req.frequencies, sample_rate=req.sample_rate)
+def generate_spectrum(req: SpectrumRequest) -> dict[str, Any]:
+    """Analyse exactly one supplied signal or explicit generated-tone source."""
+    return _lazy().spectrum(
+        signal=req.signal, frequencies=req.frequencies, sample_rate=req.sample_rate
+    )
 
 
 @router.get("/scpn/{layer}")
-def scpn_pattern(layer: int, phase: float = 0.0) -> Any:
+def scpn_pattern(
+    layer: Annotated[int, Path(ge=1, le=16)],
+    phase: Annotated[float, Query(ge=-1e6, le=1e6, allow_inf_nan=False)] = 0.0,
+) -> dict[str, Any]:
+    """Return a known static modal mapping and explicitly unapplied phase annotation."""
     return _lazy().scpn_mapped_pattern(layer, phase)
 
 
 @router.get("/types")
-def pattern_types() -> Any:
+def pattern_types() -> dict[str, list[str]]:
+    """List the existing five stateless mathematical/signal generation operations."""
     return {"types": ["chladni", "faraday", "lissajous", "oscilloscope", "spectrum"]}

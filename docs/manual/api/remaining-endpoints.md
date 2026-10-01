@@ -156,13 +156,16 @@ Scripted sessions, an exercise library, template content, questionnaires, a ther
 
 ## Cymatics & Visualisation
 
+See [Cymatics studies](cymatics.md) for the versioned model, input budgets, source
+provenance and silence/refusal behaviour.
+
 **Module:** `src/fluctara/api/v1/cymatics.py` **Prefix:** `/api/v1/cymatics` — 7 endpoints
 
 | Method | Path            | Description                                                        |
 |--------|-----------------|--------------------------------------------------------------------|
-| POST   | `/chladni`      | Generate Chladni plate pattern (`ChladniRequest`: m, n, frequency) |
-| POST   | `/faraday`      | Generate Faraday wave pattern                                      |
-| POST   | `/lissajous`    | Generate Lissajous curve (`LissajousRequest`: f_x, f_y, phase)     |
+| POST   | `/chladni`      | Generate signed modal study (`ChladniRequest`: m, n, frequency) |
+| POST   | `/faraday`      | Generate polar J0 artistic study                                      |
+| POST   | `/lissajous`    | Generate Lissajous curve (`LissajousRequest`: freq_x, freq_y, phase)     |
 | POST   | `/oscilloscope` | Generate oscilloscope trace (`OscilloscopeRequest`)                |
 | POST   | `/spectrum`     | Generate frequency spectrum (`SpectrumRequest`)                    |
 | GET    | `/scpn/{layer}` | Get SCPN-mapped cymatics pattern for a specific layer              |

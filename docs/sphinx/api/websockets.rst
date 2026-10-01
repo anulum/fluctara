@@ -658,68 +658,26 @@ is broadcast to remaining room members.
 /ws/cymatics
 ------------
 
-Streams cymatics visualisation data — Chladni plate patterns, Faraday
-waves, Lissajous curves, oscilloscope waveforms, and frequency spectra.
-The ``CymaticsGenerator`` generates high-resolution pattern data using
-NumPy, with optional Rust acceleration for Chladni/Faraday calculations.
+The six actions are ``configure``, ``chladni``, ``faraday``, ``lissajous``,
+``oscilloscope`` and ``spectrum``. See :doc:`cymatics` for the complete shared
+input/model contract, result fields, limits and recovery behaviour.
 
-Actions
-~~~~~~~
+.. code-block:: json
 
-.. list-table::
-   :header-rows: 1
-   :widths: 15 35 50
+   {"action":"configure","resolution":128}
+   {"action":"chladni","m":3,"n":5,"frequency":440.0}
+   {"action":"faraday","frequency":80.0,"amplitude":0.8,"viscosity":0.1}
+   {"action":"lissajous","freq_x":3.0,"freq_y":4.0,"phase":0.0,"n_points":1000}
+   {"action":"oscilloscope","frequencies":[10.0],"sample_rate":256,"duration_ms":1000.0}
+   {"action":"spectrum","frequencies":[10.0,20.0],"sample_rate":256}
 
-   * - Action
-     - Client sends
-     - Server responds
-   * - ``configure``
-     - ``{"action": "configure", "resolution": 128}``
-     - ``{"type": "configured", "resolution": 128}``.
-       Sets the grid resolution for pattern generation. Default 128.
-   * - ``chladni``
-     - ``{"action": "chladni", "m": 3, "n": 5, "frequency": 440.0}``
-     - .. code-block:: text
-
-          {
-            "type": "chladni",
-            "m": 3,
-            "n": 5,
-            "frequency": 440.0,
-            "resolution": 128,
-            "data": [[...], ...],
-            "nodal_fraction": 0.12
-          }
-
-       The ``data`` field is a 2D array of normalized amplitudes
-       (−1 to 1). ``nodal_fraction`` is the proportion of near-zero
-       points (nodal lines).
-   * - ``faraday``
-     - .. code-block:: json
-
-          {
-            "action": "faraday",
-            "frequency": 80.0,
-            "amplitude": 0.8,
-            "viscosity": 0.1
-          }
-     - ``{"type": "faraday", ...}`` with a polar-coordinate Faraday
-       wave pattern on a circular domain. Uses Bessel function J₀.
-   * - ``lissajous``
-     - ``{"action": "lissajous", "freq_x": 3.0, "freq_y": 4.0, "phase_offset": 0.0}``
-     - ``{"type": "lissajous", ...}`` with parametric Lissajous curve
-       data (x/y arrays).
-   * - ``oscilloscope``
-     - ``{"action": "oscilloscope", "frequency": 10.0, "sample_rate": 256.0, "duration_s": 1.0}``
-     - ``{"type": "oscilloscope", ...}`` with a time-domain waveform.
-   * - ``spectrum``
-     - ``{"action": "spectrum", "frequencies": [10.0, 20.0], "amplitudes": [1.0, 0.5], "sample_rate": 256.0}``
-     - ``{"type": "spectrum", ...}`` with frequency-domain analysis of
-       the composite signal.
-
-A ``configure`` call is optional — if omitted, the engine defaults to
-resolution 128. Each pattern action creates a new engine if one has
-not been configured.
+Examples are separate messages. Configuration is connection-local, default 128.
+Grid actions can override it for one request. Results identify
+``fluctara.cymatics.v2`` and their implementation; trace/spectrum disclose supplied
+versus generated sources. Missing spectrum input refuses; explicit silence has
+no peak. Fixed errors leave valid configuration usable. Text JSON is bounded to
+8 MiB, expiry/revocation closes with 1008 and no caller input or exception text
+is reflected.
 
 Connection Example
 ------------------

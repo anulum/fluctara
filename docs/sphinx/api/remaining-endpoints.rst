@@ -421,6 +421,9 @@ Content Library
 Cymatics & Visualisation
 --------------------------
 
+See :doc:`cymatics` for the versioned model, input budgets, source provenance
+and silence/refusal behaviour.
+
 **Module:** ``src/fluctara/api/v1/cymatics.py``
 **Prefix:** ``/api/v1/cymatics`` — 7 endpoints
 
@@ -433,13 +436,13 @@ Cymatics & Visualisation
      - Description
    * - POST
      - ``/chladni``
-     - Generate Chladni plate pattern (``ChladniRequest``: m, n, frequency)
+     - Generate signed modal study (``ChladniRequest``: m, n, frequency)
    * - POST
      - ``/faraday``
-     - Generate Faraday wave pattern
+     - Generate polar J0 artistic study
    * - POST
      - ``/lissajous``
-     - Generate Lissajous curve (``LissajousRequest``: f_x, f_y, phase)
+     - Generate Lissajous curve (``LissajousRequest``: freq_x, freq_y, phase)
    * - POST
      - ``/oscilloscope``
      - Generate oscilloscope trace (``OscilloscopeRequest``)

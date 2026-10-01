@@ -115,7 +115,7 @@ fn bench_chaos_modulated_1s(c: &mut Criterion) {
 #[cfg(feature = "native")]
 fn bench_cymatics_chladni_256(c: &mut Criterion) {
     c.bench_function("cymatics_chladni_256", |b| {
-        b.iter(|| chladni_pattern(256, 3, 5, 440.0))
+        b.iter(|| chladni_pattern(256, 3, 5, 440.0).expect("bounded benchmark inputs"))
     });
 }
 

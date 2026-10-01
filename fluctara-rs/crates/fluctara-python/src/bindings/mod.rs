@@ -12,6 +12,7 @@ use super::*;
 
 mod audio;
 mod causal;
+mod cymatics;
 mod engine;
 mod intelligence;
 mod physics;
@@ -28,5 +29,6 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     protocols::register(m)?;
     intelligence::register(m)?;
     science::register(m)?;
+    cymatics::register(m)?;
     Ok(())
 }

@@ -78,6 +78,7 @@ EXPECTED_EXPORTS = (
     "py_compute_streak",
     "py_contains_suspicious",
     "py_cross_correlate",
+    "py_cymatics_model_version",
     "py_detect_cycles",
     "py_detect_iaf",
     "py_detect_trend",

@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from fluctara.cymatics.fields import FieldError
 from fluctara.cymatics.generator import CymaticsGenerator
 
 
@@ -95,3 +98,17 @@ def test_scpn_all_layers() -> None:
         result = eng.scpn_mapped_pattern(layer)
         assert result["scpn_layer"] == layer
         assert len(result["data"]) == 8
+
+
+def test_direct_generator_refuses_unknown_static_mapping_and_signal_field() -> None:
+    """Public requests cannot acquire a substituted layer or a fabricated field pair."""
+    generator = CymaticsGenerator(resolution=8)
+    with pytest.raises(ValueError, match="SCPN layer must be an integer from 1 to 16"):
+        generator.scpn_mapped_pattern(99)
+    with pytest.raises(ValueError, match="SCPN layer must be an integer from 1 to 16"):
+        generator.scpn_mapped_pattern(True)
+    with pytest.raises(FieldError, match="is not drawn as a field"):
+        generator.field_pair("spectrum")
+    zero = generator.chladni(3, 3)
+    assert zero["nodal_fraction"] == 1.0
+    assert all(v == 0.0 for row in zero["data"] for v in row)

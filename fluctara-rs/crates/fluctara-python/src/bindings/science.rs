@@ -58,23 +58,6 @@ impl PyHealingKuramoto {
     }
 }
 
-// ─── Cymatics (already in Rust, add PyO3) ──────────────────────────
-
-#[pyfunction]
-fn py_chladni_pattern(resolution: usize, n: u32, m: u32, frequency: f64) -> Vec<f64> {
-    fluctara_audio::cymatics::chladni_pattern(resolution, n, m, frequency)
-}
-
-#[pyfunction]
-fn py_faraday_pattern(resolution: usize, frequency: f64, damping: f64) -> Vec<f64> {
-    fluctara_audio::cymatics::faraday_pattern(resolution, frequency, damping)
-}
-
-#[pyfunction]
-fn py_lissajous_pattern(freq_x: f64, freq_y: f64, phase: f64, n_points: usize) -> Vec<(f64, f64)> {
-    fluctara_audio::cymatics::lissajous_pattern(0, freq_x, freq_y, phase, n_points)
-}
-
 // ─── Vibrana Sacred Geometry ───────────────────────────────────────
 
 #[pyfunction]
@@ -640,9 +623,6 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyProtocolWeights>()?;
     m.add_class::<PyStochasticSCPN>()?;
     m.add_class::<PyArcaneSapienceEngine>()?;
-    m.add_function(wrap_pyfunction!(py_chladni_pattern, m)?)?;
-    m.add_function(wrap_pyfunction!(py_faraday_pattern, m)?)?;
-    m.add_function(wrap_pyfunction!(py_lissajous_pattern, m)?)?;
     m.add_function(wrap_pyfunction!(py_visual_sync, m)?)?;
     m.add_function(wrap_pyfunction!(py_thirteen_fold, m)?)?;
     m.add_function(wrap_pyfunction!(py_flower_of_life, m)?)?;

@@ -157,8 +157,9 @@ refused before admission.
 Cymatics Visualisation
 -----------------------
 
-The cymatics generator (``src/fluctara/cymatics/generator.py``) generates
-visual patterns synchronised with audio parameters:
+The cymatics generator (``src/fluctara/cymatics/generator.py``) returns deterministic
+mathematical studies under ``fluctara.cymatics.v2``. These are not measured
+plates, fluid dispersion or automatic live-audio synchronisation:
 
 **Chladni plate patterns:**
 
@@ -180,10 +181,12 @@ patterns. Each SCPN layer maps to a Chladni mode:
      - (3, 4)
    * - L3
      - (4, 5)
-   * - ...
-     - incrementing
+   * - L16
+     - (10, 18)
 
-**Faraday waves:** Circular domain with radial Bessel function profiles.
+**Faraday-named artistic study:** Polar rows theta and columns radius, with
+J0 radial factor, threefold angular factor and dimensionless exponential damping.
+Amplitude multiplies the field and is not normalised away.
 
 **Lissajous curves:**
 
@@ -192,8 +195,8 @@ patterns. Each SCPN layer maps to a Chladni mode:
    x(t) = \sin(f_x \cdot t + \varphi), \qquad
    y(t) = \sin(f_y \cdot t)
 
-Frequency ratios produce characteristic loop patterns (1:1 = circle,
-1:2 = figure-8, etc.).
+Sampling includes t=0 and t=2π, with phase on x. A 1:1 ratio and π/2 phase
+produce a circle; zero phase gives a line. Ratios are cycles per parameter turn.
 
 API Endpoints
 --------------

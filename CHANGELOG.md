@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Deterministic cymatics
+
+- Unified signed Chladni, polar J0 and inclusive Lissajous geometry across
+  Python and Rust under `fluctara.cymatics.v2`, with explicit implementation
+  provenance, actual amplitude/damping and phase on x.
+- Corrected generated-tone sample times, refused missing spectrum sources and
+  preserved explicit silence with no invented peak. Enforced finite resource
+  budgets through Python, native bindings, HTTP and WebSocket requests.
+- Kept valid stream configuration after fixed input refusals and rechecked
+  access expiry before work and output. Existing account-epoch guards remain.
+
 ### Fixed — App API ownership
 
 - Synchronised the backend consumption snapshot with the app's placement and

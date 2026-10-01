@@ -7,14 +7,9 @@
 # Fluctara — Cymatics Visualisation Route Contract Tests
 """Route-level contract for the cymatics surface at ``/api/v1/cymatics``.
 
-Real end-to-end tests against ``create_app()`` — no mocks; the routes run the real
-``CymaticsGenerator`` (Chladni/Faraday plate patterns, Lissajous curve, oscilloscope
-trace, FFT spectrum, and the SCPN-layer mapping). The engine has a Rust fast path
-and a NumPy reference path that return the *same envelope shape* but slightly
-different sample values, so these tests pin the structure and the physics
-invariants that hold on both paths (grid dimensions, sample counts, bounded
-amplitudes, the FFT peak of a pure tone), not path-specific sample values. The
-per-method numerics are pinned at unit level in ``tests/unit/test_cymatics.py``.
+Tests exercise the actual authenticated application and deterministic model.
+Native and reference implementations share signed geometry, phase and sampling
+contracts. These studies are not measured plate/fluid physics.
 """
 
 from __future__ import annotations
@@ -33,7 +28,7 @@ _BASE = "/api/v1/cymatics"
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    c = TestClient(create_app())
+    c = TestClient(create_app(), raise_server_exceptions=False)
     c.headers["Authorization"] = f"Bearer {create_token('cymatics-user', _AUTH_SECRET)}"
     return c
 
@@ -45,6 +40,34 @@ def _reset_engine() -> Iterator[None]:
     cymatics_module._engine = None
     yield
     cymatics_module._engine = None
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        ("oscilloscope", {"frequencies": []}),
+        ("lissajous", {"n_points": -1}),
+        ("spectrum", {}),
+    ],
+)
+def test_invalid_cymatic_inputs_are_rejected_before_generation(
+    client: TestClient, path: str, payload: dict[str, object]
+) -> None:
+    """Reject absent sources and invalid point counts through the actual HTTP app."""
+    response = client.post(f"{_BASE}/{path}", json=payload)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("path", ["chladni", "lissajous", "oscilloscope", "spectrum"])
+def test_http_excessive_json_integer_is_a_fixed_body_refusal(client: TestClient, path: str) -> None:
+    """The actual body parser refuses huge integers without reflecting interpreter errors."""
+    response = client.post(
+        f"{_BASE}/{path}",
+        content='{"resolution":' + "9" * 5000 + "}",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "There was an error parsing the body"}
 
 
 class TestChladni:
@@ -145,11 +168,9 @@ class TestScpnMapping:
         assert body["scpn_layer"] == 1
         assert body["phase"] == 0.0
 
-    def test_unknown_layer_falls_back_to_the_default_mode(self, client: TestClient) -> None:
-        body = client.get(f"{_BASE}/scpn/99").json()
-        assert body["m"] == 3
-        assert body["n"] == 5
-        assert body["scpn_layer"] == 99
+    def test_unknown_layer_is_refused(self, client: TestClient) -> None:
+        response = client.get(f"{_BASE}/scpn/99")
+        assert response.status_code == 422
 
 
 class TestTypesAndAuth:
@@ -161,3 +182,82 @@ class TestTypesAndAuth:
         anon = TestClient(create_app())
         assert anon.get(f"{_BASE}/types").status_code == 401
         assert anon.post(f"{_BASE}/chladni", json={"m": 3, "n": 5}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        ("chladni", {"resolution": 2**60}),
+        ("chladni", {"m": True}),
+        ("lissajous", {"n_points": 4097}),
+        ("lissajous", {"phase": "private-probe"}),
+        ("oscilloscope", {"frequencies": [10.0], "amplitudes": [1.0, 0.5]}),
+        ("oscilloscope", {"frequencies": [1000.0], "sample_rate": 2000}),
+        ("spectrum", {"signal": [0.0]}),
+        ("spectrum", {"signal": [0.0, 33.0]}),
+        ("spectrum", {"signal": [0.0, 0.0], "frequencies": [1.0]}),
+    ],
+)
+def test_rest_bounded_inputs_refuse_with_422(
+    client: TestClient, path: str, payload: dict[str, object]
+) -> None:
+    """Reject malformed typed/source inputs through the actual HTTP boundary."""
+    assert client.post(f"{_BASE}/{path}", json=payload).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"amplitude": -0.1},
+        {"viscosity": -0.1},
+        {"viscosity": "nan"},
+        {"frequency": "inf"},
+        {"frequency": -1.0},
+        {"resolution": 257},
+    ],
+)
+def test_faraday_query_validation_refuses_before_generation(
+    client: TestClient, params: dict[str, object]
+) -> None:
+    """The query-style endpoint receives the same finite/range contract."""
+    response = client.post(f"{_BASE}/faraday", params=params)
+    assert response.status_code == 422
+
+
+def test_http_explicit_silence_and_exact_clock(client: TestClient) -> None:
+    """Actual HTTP payloads preserve source, null silent peak and declared sample rate."""
+    silent = client.post(f"{_BASE}/spectrum", json={"signal": [0.0] * 16, "sample_rate": 16})
+    assert silent.status_code == 200
+    body = silent.json()
+    assert body["peak_frequency"] is None
+    assert body["magnitude_db"] == [-240.0] * 9
+    assert body["source"] == "supplied_signal"
+    assert body["implementation"] == "python-numpy"
+    trace = client.post(
+        f"{_BASE}/oscilloscope",
+        json={"frequencies": [4.0], "sample_rate": 16, "duration_ms": 1000.0},
+    )
+    assert trace.status_code == 200
+    assert trace.json()["samples"] == 16
+    assert trace.json()["data"][1] == 1.0
+
+
+def test_http_geometric_known_values_and_amplitude(client: TestClient) -> None:
+    """The authenticated routes expose the documented signed and phase semantics."""
+    grid = client.post(f"{_BASE}/chladni", json={"m": 2, "n": 3, "resolution": 9}).json()
+    assert grid["data"][0][-1] == 1.0
+    assert grid["data"][-1][0] == -1.0
+    assert grid["model_version"] == "fluctara.cymatics.v2"
+    field = client.post(
+        f"{_BASE}/faraday", params={"frequency": 0.0, "amplitude": 0.25, "resolution": 9}
+    ).json()
+    assert field["data"][0][0] == 0.25
+    quiet = client.post(f"{_BASE}/faraday", params={"amplitude": 0.0}).json()
+    assert all(v == 0.0 for row in quiet["data"] for v in row)
+    curve = client.post(
+        f"{_BASE}/lissajous",
+        json={"freq_x": 1.0, "freq_y": 1.0, "phase_offset": 1.5707963267948966, "n_points": 5},
+    ).json()
+    assert curve["x"][0] == curve["x"][-1] == 1.0
+    assert curve["y"][1] == 1.0
+    assert client.get(f"{_BASE}/scpn/1").json()["phase_applied"] is False

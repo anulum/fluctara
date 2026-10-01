@@ -352,6 +352,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "hex",
+ "libm",
  "ndarray",
  "once_cell",
  "ort",

@@ -178,6 +178,7 @@ nav:
     - "White-Label SDK & Developer Portal": api/sdk.md
     - "Service Integration Contracts": api/integration-contracts.md
     - "Internationalization & Accessibility": api/i18n.md
+    - Cymatics: api/cymatics.md
     - "WebSocket Endpoints": api/websockets.md
     - "Additional API Domains": api/remaining-endpoints.md
     - "Discovery API": api/discovery.md
