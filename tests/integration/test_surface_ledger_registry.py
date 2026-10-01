@@ -213,3 +213,33 @@ def test_registration_flattening_matches_the_openapi_contract(surface: _Surface)
         if method in {"get", "post", "put", "patch", "delete"}
     }
     assert published <= set(surface.mounted)
+
+
+def test_cymatics_workspace_consumes_all_real_image_and_preference_operations(
+    surface: _Surface,
+) -> None:
+    """Require precise client methods to reach the canonical mounted Cymatics workflow."""
+    record = next(
+        item
+        for item in REGISTRATION_RECORDS
+        if item.selector == ("fluctara.api.v1.cymatics", "router")
+    )
+    expected = frozenset(
+        (
+            RouteOperation("GET", "/api/v1/cymatics/catalogue"),
+            RouteOperation("POST", "/api/v1/cymatics/images"),
+            RouteOperation("POST", "/api/v1/cymatics/spectrum"),
+            RouteOperation("GET", "/api/v1/cymatics/workspace"),
+            RouteOperation("PUT", "/api/v1/cymatics/workspace"),
+            RouteOperation("DELETE", "/api/v1/cymatics/workspace"),
+        )
+    )
+    consumed = frozenset(
+        RouteOperation(item.method, item.path)
+        for item in load_app_consumption()
+        if item.path.startswith("/api/v1/cymatics/")
+    )
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert consumed == expected
+    assert expected <= frozenset(surface.registered[record.selector])
+    assert expected <= surface.app_reached

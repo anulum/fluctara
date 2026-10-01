@@ -640,6 +640,48 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/cymatics/catalogue",
+      "sources": [
+        "src/lib/cymatics/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/cymatics/images",
+      "sources": [
+        "src/lib/cymatics/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/cymatics/spectrum",
+      "sources": [
+        "src/lib/cymatics/client.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/cymatics/workspace",
+      "sources": [
+        "src/lib/cymatics/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/cymatics/workspace",
+      "sources": [
+        "src/lib/cymatics/client.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/cymatics/workspace",
+      "sources": [
+        "src/lib/cymatics/client.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/delivery/receipts",
       "sources": [

@@ -101,16 +101,7 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
     ),
     _R("fluctara.api.v1.protocols", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.stream", "router", _A.PRACTICE, _D.IN_APP),
-    _R(
-        "fluctara.api.v1.cymatics",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "Cymatic pattern generation; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.api.v1.cymatics", "router", _A.PRACTICE, _D.IN_APP),
     _R(
         "fluctara.api.v1.sleep",
         "router",

@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Cymatics API and saved workspace contract
+
 Cymatics studies
 ================
 
@@ -58,8 +66,78 @@ WebSocket
 
 Malformed/invalid requests return ``{"type":"error","msg":"Invalid cymatics request"}``; unknown actions return ``{"type":"error","msg":"Unknown cymatics action"}``. Refusals preserve the last valid configuration and usable connection. Unexpected kernel faults return the fixed ``Cymatics generation failed`` message and are logged internally. Access expiry closes with 1008 before work and before output; the existing epoch guard independently closes revoked account sessions. CPU work runs off the event loop and native kernels release the GIL.
 
-Compatibility and recovery
---------------------------
+Still images and retained choices
+---------------------------------
+
+``GET /catalogue`` returns ``fluctara.cymatics-catalogue.v1``: six study kinds,
+six palettes with exact RGB stops, eleven retained frequency presets and five
+legacy medium labels. Frequency examples, cultural selections and a nominal
+reference are labelled separately. Names do not establish benefit or select
+physical modes. The nominal Schumann selection is not a live geophysical reading.
+Membrane rendering belongs to the separate gallery; sand transport and 3D
+standing-wave solvers are unavailable.
+
+``POST /images`` requires ``schema_version: fluctara.cymatics-image.v1``, a
+discriminated ``study``, ``colour_scheme`` and integer ``width``/``height`` from
+8 to 1024 pixels. Study controls inherit the numerical admission above. The
+SCPN kind takes ``layer``, optional ``phase`` and ``resolution``; Faraday's
+controls are JSON fields within its study here. Unsupported versions/kinds/styles
+and malformed controls receive the existing sanitised framework 422 response.
+
+.. code:: json
+
+   {
+     "schema_version": "fluctara.cymatics-image.v1",
+     "study": {"kind": "chladni", "m": 2, "n": 3, "frequency": 440.0, "resolution": 64},
+     "colour_scheme": "water",
+     "width": 512,
+     "height": 512
+   }
+
+The authenticated response contains actual opaque RGB PNG ``image_base64``,
+exact dimensions, admitted study controls, palette, model version and actual
+implementation. PNG metadata retains the frozen controls for replay. No settings
+are persisted and no public file is hosted by this operation.
+
+Geometric studies retain equal axis scale, centre in the requested rectangle
+and leave background outside their domain. Signed fields map -1...1 to the
+palette endpoints; zero uses the midpoint.
+Square-grid interpolation retains row-y/column-x axes. Polar Faraday fields
+project into a unit disc, with background outside and theta zero at its centre;
+the angular cosine is retained. Lissajous connects actual points with image y
+downwards. Generated traces retain minimum/maximum per column with a symmetric
+vertical scale of at least -1...1. Spectra retain the strongest bin per column
+over -240...0 dB; small-bin spectra may leave empty columns between bins.
+No smoothing invents numerical samples.
+
+``qualified_visual_output`` is false: motionless studies do not start playback,
+qualify emitted-light timing, authorise a visual dose or grant sale rights.
+The separate v3 placeholder family and legacy panel remain until a separately
+authorised deployed replacement exists.
+
+Saved workspace controls
+------------------------
+
+``GET /workspace``, ``PUT /workspace`` and ``DELETE /workspace`` use the
+authenticated account and the existing SQL ``GenericStore``. PUT requires
+``schema_version: fluctara.cymatics-workspace.v1`` and an ``image`` containing
+a complete ``fluctara.cymatics-image.v1`` request. GET/PUT return mathematical
+provenance and ``preferences``, null only when the account has no row. DELETE
+returns whether the caller's row existed. Invalid requests cannot replace valid
+controls; the body cannot name an account.
+
+These operations do not render, start playback or retain live-motion consent.
+Supplied PCM is an explicitly saved bounded numerical snapshot, not a local
+audio file or browser object URL. Settings use existing AES-GCM sealing when
+the dedicated key is configured, development/test plaintext without it, and
+fail-closed production writes without the key. Existing generic privacy export
+and erasure include the saved controls. Corrupt JSON, unsupported stored
+versions, sealing faults and database failures return fixed HTTP 503 text:
+``Saved cymatic settings are unavailable``. Owner deletion or valid replacement
+can recover corrupt controls. No database migration is required.
+
+Numerical compatibility and recovery
+-------------------------------------
 
 Version 2 replaces the historically different native geometry, applies the previously ignored damping/amplitude, puts phase on x, corrects sample times and refuses formerly fabricated/random defaults. Existing route names and response keys remain; provenance and explicit silent-peak semantics are added. Consumers must accept the silent null peak and input refusals. The separate v3 compatibility image family is not implemented or retired by this model correction.
 
@@ -78,4 +156,22 @@ Python API
    :members:
 
 .. automodule:: fluctara.cymatics.signals
+   :members:
+
+.. automodule:: fluctara.cymatics.studies
+   :members:
+
+.. automodule:: fluctara.cymatics.catalogue
+   :members:
+
+.. automodule:: fluctara.cymatics.images
+   :members:
+
+.. automodule:: fluctara.cymatics.workspace
+   :members:
+
+.. automodule:: fluctara.cymatics.store
+   :members:
+
+.. automodule:: fluctara.api.v1.cymatics_workspace
    :members:

@@ -14,6 +14,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Path, Query
 from pydantic import Field
 
+from fluctara.api.v1.cymatics_images import router as image_router
+from fluctara.api.v1.cymatics_workspace import router as workspace_router
 from fluctara.cymatics.contracts import (
     ChladniRequest as GridRequest,
 )
@@ -25,6 +27,8 @@ from fluctara.cymatics.contracts import (
 from fluctara.cymatics.generator import CymaticsGenerator
 
 router = APIRouter(prefix="/api/v1/cymatics", tags=["cymatics"])
+router.include_router(image_router)
+router.include_router(workspace_router)
 _engine: CymaticsGenerator | None = None
 
 
