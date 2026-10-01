@@ -34,7 +34,7 @@ from starlette.routing import Mount, Route, WebSocketRoute
 APP_CONSUMPTION_PATH = Path(__file__).with_name("app_api_consumption.json")
 """Committed copy of the app's consumption snapshot."""
 
-APP_CONSUMPTION_SOURCE_COMMIT = "0eb93f3b60be7345268620eec88d25b0c803c5f8"
+APP_CONSUMPTION_SOURCE_COMMIT = "ff1de856aabfad17ae18548da9fcdd42374edc9b"
 """``fluctara-app`` commit the copy was taken from."""
 
 WEBSITE_API_ORIGIN = "https://api.fluctara.com"

@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — ARSIS editorial listening workspace
+
+- Added read-only owner preferences for durable restore without an empty update,
+  retaining opaque scheduling fields and refusing nonfinite scalar updates.
+- Added explicit catalogue/suggestion selection, ordered preferences, raw tone
+  interpretation through existing listening admission, reported session metadata,
+  subjective ratings and source-separated history in the English/Slovak app.
+- Preserved unknown/zero distinctions and required actual reload and informed
+  acknowledgement after an uncertain append, without automatic retries.
+
 ### Fixed — ARSIS observation provenance
 
 - Stopped generating clinical EVS/HRV from session controls or completion.

@@ -243,3 +243,39 @@ def test_cymatics_workspace_consumes_all_real_image_and_preference_operations(
     assert consumed == expected
     assert expected <= frozenset(surface.registered[record.selector])
     assert expected <= surface.app_reached
+
+
+def test_arsis_workspace_consumes_the_complete_standalone_contract(surface: _Surface) -> None:
+    """Bind all nine actual workspace operations without graduating the closed-loop family."""
+    record = next(
+        item
+        for item in REGISTRATION_RECORDS
+        if item.selector == ("fluctara.api.v1.arsis", "router")
+    )
+    standalone = frozenset(
+        operation
+        for operation in surface.app_reached
+        if operation.path.startswith("/api/v1/arsis/")
+    )
+    assert standalone == frozenset(
+        {
+            RouteOperation("GET", "/api/v1/arsis/status"),
+            RouteOperation("GET", "/api/v1/arsis/goals"),
+            RouteOperation("GET", "/api/v1/arsis/protocols"),
+            RouteOperation("GET", "/api/v1/arsis/preferences"),
+            RouteOperation("POST", "/api/v1/arsis/preferences"),
+            RouteOperation("POST", "/api/v1/arsis/recommendations"),
+            RouteOperation("POST", "/api/v1/arsis/session/record"),
+            RouteOperation("POST", "/api/v1/arsis/effectiveness"),
+            RouteOperation("GET", "/api/v1/arsis/user/{path_user_id}/stats"),
+        }
+    )
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert (
+        next(
+            item
+            for item in REGISTRATION_RECORDS
+            if item.selector == ("fluctara.api.v1.arsisclosedloop", "router")
+        ).disposition
+        == SurfaceDisposition.FINISH_THEN_PORT
+    )

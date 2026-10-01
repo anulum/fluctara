@@ -351,6 +351,8 @@ aliases are `/api/v2/predictor/recommend`, `/session/record`,
 
 | ARSIS operation | Recorded or returned data |
 |---|---|
+| `GET /preferences` | Deep independent authenticated owner settings, without a save; defaults are empty collections. |
+| `POST /preferences` | Ordered known goals and merged scheduling/scalar maps; omitted fields remain unchanged and nonfinite scalars are refused. |
 | `POST /session/record` | Reported goal, protocol, minutes, frequency and completion; `observation_source: session_metadata`. Creates no clinical EVS, grade or HRV outcome. |
 | `POST /effectiveness` | Subjective rating `score` from 0 to 1, classified as `user_rating`. Clients cannot select a measurement source. |
 | `POST /recommendations` | Editorial ranking from supplied context, preferences and recent sourced user ratings. `confidence_kind: editorial_rank`; `rank_score` and compatibility `confidence` contain the same rank. |
@@ -418,3 +420,17 @@ tracker/recommender constructor injection is retired because ARSIS no longer
 writes or ranks clinical outcomes. Arithmetic rating aggregation keeps the
 existing Python/Rust/PyO3 equal-weight mean semantics. Catalogue, context,
 profile persistence and score provenance have separate source owners.
+
+### Restorable editorial preferences
+
+`GET /api/v1/arsis/preferences` returns `status: ok`, the authenticated `user_id`,
+ordered `preferred_goals`, `circadian_preferences` and `sensitivity_profile`.
+A first read creates no saved profile row. The response is an independent deep
+snapshot; client edits cannot mutate the loaded server profile. The hidden
+`GET /api/v2/arsis/preferences` alias has the same contract. Existing POST updates
+retain their map-merge and goal-normalisation semantics; scalar values must be
+finite. Unknown saved scheduling fields remain opaque JSON.
+
+The [ARSIS listening workspace](../userguide/arsis.md) consumes these operations
+and the existing listening admission/player. It records only explicitly submitted
+metadata and subjective ratings, with independent source-labelled statistics.

@@ -189,6 +189,7 @@ nav:
     - "Configuration": userguide/configuration.md
     - "Audio Studio projects": userguide/studio.md
     - "Single-neuron workspace": userguide/neuron-model.md
+    - "ARSIS editorial listening": userguide/arsis.md
     - "Device Integration": userguide/devices.md
     - "Protocol Reference": userguide/protocols.md
   - "Operations":

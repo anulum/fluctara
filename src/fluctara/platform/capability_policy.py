@@ -33,6 +33,11 @@ OPERATION_REQUIREMENTS = MappingProxyType(
         ),
         "purchase.programme.download": ("asset-specific-purchase", "download-token-validation"),
         "model.lif.workspace": ("account-authentication", "model-validation", "simulation-budget"),
+        "practice.arsis.workspace": (
+            "account-authentication",
+            "editorial-provenance",
+            "listening-admission",
+        ),
     }
 )
 

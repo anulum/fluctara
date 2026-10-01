@@ -46,6 +46,69 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/arsis/effectiveness",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/arsis/goals",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/arsis/preferences",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/arsis/preferences",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/arsis/protocols",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/arsis/recommendations",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/arsis/session/record",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/arsis/status",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/arsis/user/{}/stats",
+      "sources": [
+        "src/lib/arsis/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/audio/ambient/chunks",
       "sources": [
         "src/lib/ambient/api.ts"

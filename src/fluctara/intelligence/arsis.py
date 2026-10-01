@@ -389,6 +389,38 @@ class ARSISService:
                 "samples": len(series),
             }
 
+    def get_preferences(self, user_id: str) -> dict[str, Any]:
+        """Read an independent preference snapshot without a durable write.
+
+        Parameters
+        ----------
+        user_id : str
+            Authenticated profile owner. HTTP routes derive this from the session.
+
+        Returns
+        -------
+        dict[str, Any]
+            Owner, ordered goals, scheduling data and scalar preferences. Unknown
+            retained scheduling keys remain present. The returned mappings do not
+            share mutable objects with the service's loaded profile.
+
+        Raises
+        ------
+        sqlite3.Error
+            The durable profile cannot be read. No default replaces a failed read.
+        """
+        with self._lock:
+            profile = self._get_profile(user_id)
+            return deepcopy(
+                {
+                    "status": "ok",
+                    "user_id": user_id,
+                    "preferred_goals": profile.preferred_goals,
+                    "circadian_preferences": profile.circadian_preferences,
+                    "sensitivity_profile": profile.sensitivity_profile,
+                }
+            )
+
     def update_preferences(
         self,
         user_id: str,

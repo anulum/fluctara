@@ -799,3 +799,16 @@ existing Rust/PyO3 mean kernel preserve equal-weight arithmetic semantics.
 
 .. automodule:: fluctara.intelligence.arsis_context
    :members: normalise_goal, time_bucket, infer_state, select_goal, biometric_goal_bonus
+
+Restorable editorial preferences
+--------------------------------
+
+``GET /api/v1/arsis/preferences`` returns ``status: ok``, authenticated
+``user_id`` and ordered ``preferred_goals``, ``circadian_preferences`` and
+``sensitivity_profile``. A first read saves no profile row. The response is an
+independent deep snapshot. The hidden v2 GET alias shares this contract. POST
+updates preserve existing map merging and goal normalisation; scalar values
+must be finite and unknown scheduling JSON remains opaque.
+
+See :ref:`arsis-editorial-listening` for explicit listening admission, raw tone
+interpretation, submitted metadata, subjective ratings and source-labelled history.

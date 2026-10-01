@@ -163,3 +163,52 @@ Session Design Guide
 3. Post-session PHQ-9 assessment
 
 See :doc:`../tutorials/clinical-protocol` for the full clinical workflow.
+
+.. _arsis-editorial-listening:
+
+ARSIS editorial listening
+-------------------------
+
+Open Listen → ARSIS suggestions (``/arsis``) and sign in. English and Slovak
+follow the account's interface preference. Select a declared editorial goal or
+leave selection to the server's UTC scheduling policy. Optional caller context
+starts absent: RMSSD/SDNN use ms, heart rate BPM and other inputs 0–100. A valid
+zero stays zero. Suggestions show declared Hz/minute controls, editorial rank
+and source-supplied reasons. Rank predicts no clinical benefit; readiness and
+expected clinical effectiveness remain unknown. Catalogue selection is also
+available without a recommendation.
+
+Preferences
+~~~~~~~~~~~
+
+Explicitly save ordered goals, reorder or remove them, and reload to restore
+committed owner data. Six UTC schedule buckets allow a goal or automatic fallback.
+Unknown scheduling values remain retained until explicitly edited. Generic finite
+scalar preferences have no clinical units or effect on playback volume. The
+existing scalar/scheduling maps merge, so the editor offers no false deletion.
+
+Playback
+~~~~~~~~
+
+Select a catalogue entry, choose binaural or isochronic and 1–60 minutes, and
+press Play. Existing account listening limits apply. The raw tone interpretation
+uses a 200 Hz carrier with the declared frequency difference (binaural) or pulse
+rate (isochronic). Binaural playback requires separate stereo channels; begin at
+low volume. This interpretation is not established as the internal preset,
+ambient programme or brain entrainment. Pause/resume, Stop, seek, level and
+balance use the existing procedural player. Pause and seek consume no new starts.
+Parameters stay frozen during admission/playback. An uncertain admission retries
+the same intent; Stop, navigation and account transition dispose owned resources.
+
+Reports and recovery
+~~~~~~~~~~~~~~~~~~~~
+
+Playback records no automatic completion. Separately submit your reported duration
+and completion as session metadata. A subjective rating starts unselected and can
+be explicitly zero. Statistics separate user ratings, supplied session EVS and
+legacy unknown scores; an absent mean is never zero. No clinical outcome is inferred.
+
+A lost append acknowledgement may follow a committed write. Reload actual saved
+data, review it and acknowledge explicitly before another write; the workspace
+does not automatically repeat that append. A failed statistics refresh cannot undo
+a confirmed report. Unavailable services never fabricate defaults or saved state.

@@ -23,16 +23,7 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
     _R("fluctara.api.v1.workspace_references", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.studio_projects", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.ambient", "router", _A.PRACTICE, _D.IN_APP),
-    _R(
-        "fluctara.api.v1.arsis",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "ARSIS session recommendations; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.api.v1.arsis", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.breathpacer", "router", _A.PRACTICE, _D.IN_APP),
     _R(
         "fluctara.api.v1.arsisclosedloop",

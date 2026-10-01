@@ -133,6 +133,7 @@ class PreferencesRequest(BaseModel):
         interpretation.
     """
 
+    model_config = ConfigDict(allow_inf_nan=False)
     preferred_goals: list[str] | None = Field(None, description="Preferred goals")
     circadian_preferences: dict[str, Any] | None = Field(None, description="Circadian preferences")
     sensitivity_profile: dict[str, float] | None = Field(None, description="Sensitivity profile")
@@ -245,6 +246,25 @@ def record_effectiveness(
         goal_or_protocol=request.goal_or_protocol,
         score=request.score,
     )
+
+
+@router.get("/api/v1/arsis/preferences")
+@router.get("/api/v2/arsis/preferences", include_in_schema=False)
+def get_preferences(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Read the authenticated owner's preferences without recording an update.
+
+    Parameters
+    ----------
+    user_id : str
+        Owner obtained from the authenticated session, never supplied request data.
+
+    Returns
+    -------
+    dict[str, Any]
+        Independent goal, scheduling and scalar-preference snapshot. An account
+        without saved preferences has empty collections rather than invented values.
+    """
+    return _lazy_service().get_preferences(user_id)
 
 
 @router.post("/api/v1/arsis/preferences")
