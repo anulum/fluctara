@@ -45,6 +45,7 @@ Admission precedes the simulation loop. No result is fabricated for bad input.
 
 `simulation` retains firing rate, spike count, phase-locking value, heuristic
 quality, mean membrane potential and drive frequency. It also reports `seed`,
+the exact `seed_decimal` string,
 `duration_s`, `dt_ms`, actual `steps`, model version, implementation and
 `plv_status`. Fewer than two spikes yield PLV 0 and
 `plv_status: insufficient_spikes`; this is absence of enough simulated events,
@@ -67,9 +68,52 @@ numeric behavior; old response values may therefore change. `recommendations`
 now describes the model instead of prescribing increased amplitude or exposure.
 See the [numerical contract](../theory/lif.md) for units and approximation.
 
-This is stateless: no database migration, persisted profile or device command.
+The three numerical operations are stateless. Saved app settings use the
+separate account-owned workspace contract below; no device command is issued.
 For a source rollback restore the numerical module, routes, tests and docs
 together. Reverting this implementation does not qualify earlier model claims.
+
+## Account-owned workspace
+
+`GET`, `PUT` and `DELETE /api/v1/lif/workspace` use the authenticated account;
+the body cannot supply `user_id`. GET returns `preferences: null` when absent.
+PUT accepts the complete document below and returns the committed preferences.
+DELETE returns `deleted: true` or `false`, acting only on that account's row.
+
+```json
+{
+  "schema_version": "fluctara.lif.workspace.v1",
+  "simulation": {"entrainment_freq_hz":10.0,"duration_s":0.1,"amplitude":0.5,"tau_mem":20.0,"noise_std":0.3,"dt_ms":0.1,"seed":18446744073709551615},
+  "min_freq": 2.0,
+  "max_freq": 20.0,
+  "steps": 5
+}
+```
+
+The simulation and grid ranges above apply, including the actual model's
+timestep and step-budget admission before saving. Strict finite fields,
+unsupported versions and descending grids refuse with framework HTTP 422.
+GET refuses corrupt, unsealable or unsupported stored controls with fixed
+HTTP 503, `Saved model settings are unavailable`; explicit delete/save allow
+owner recovery. Storage uses the existing SQL GenericStore and its configured
+field-sealing policy. The existing privacy export and erasure include this row.
+No new SQL table is introduced and no in-memory persistence success is used.
+
+The numeric `seed` wire field retains its integer contract. Simulation and
+model configuration include additive `seed_decimal`; workspace GET/PUT return
+that exact string beside the preferences. JavaScript clients must use the
+decimal string for replay and exports: parsing a large JSON integer as a
+JavaScript Number loses digits. Encode admitted digit text as a raw JSON
+integer for this API, rather than a numeric string or rounded Number.
+Both comparison operations now declare their fixed controls in `model_info`,
+including `seed_decimal: "0"`. They do not use the saved single-run settings.
+
+The app's [single-neuron workspace](../userguide/neuron-model.md) exports
+`fluctara.lif.export.v1` with decimal **string** seeds, actual per-result
+control snapshots, model metadata, units and timestamps. This export's string
+seed differs deliberately from the API request's numeric seed. Revert the
+whole coordinated app/backend capability for source rollback; retain saved
+data under the existing owner/privacy lifecycle rather than deleting it blindly.
 
 ## Python API
 

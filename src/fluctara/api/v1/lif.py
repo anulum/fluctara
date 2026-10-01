@@ -13,9 +13,10 @@ from datetime import UTC, datetime
 from typing import TypedDict
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.lif import MAX_SEED, MODEL_VERSION, LIFSimulationRefused
+from fluctara.api.v1.lif_contracts import LIFEntrainmentRequest as LIFEntrainmentRequest
+from fluctara.api.v1.lif_workspace import router as workspace_router
+from fluctara.lif import MODEL_VERSION, LIFSimulationRefused
 from fluctara.lif import LIFNeuronConfig as LIFNeuronConfig
 from fluctara.lif import LIFNeuronEntrainment as LIFNeuronEntrainment
 
@@ -26,31 +27,6 @@ _MODEL_CONTEXT = {
     "implementation": "python-standard-library",
     "physiological_measurement": False,
 }
-
-
-class LIFEntrainmentRequest(BaseModel):
-    """Finite simulation controls; no measured physiological input.
-
-    Attributes
-    ----------
-    entrainment_freq_hz, duration_s, amplitude : float
-        Drive frequency (0.1–100 Hz), duration (0.1–10 s) and peak drive (0–1).
-    tau_mem, dt_ms : float
-        Time constant (5–100 ms) and step interval, default 0.1 ms.
-    noise_std : float
-        Synthetic diffusion scale, 0–0.5 model units per sqrt(ms).
-    seed : int
-        Unsigned 64-bit repeatable noise seed, default 0.
-    """
-
-    model_config = ConfigDict(allow_inf_nan=False, strict=True, extra="forbid")
-    entrainment_freq_hz: float = Field(ge=0.1, le=100.0)
-    duration_s: float = Field(default=1.0, ge=0.1, le=10.0)
-    amplitude: float = Field(default=0.5, ge=0.0, le=1.0)
-    tau_mem: float = Field(default=20.0, ge=5.0, le=100.0)
-    noise_std: float = Field(default=0.0, ge=0.0, le=0.5)
-    dt_ms: float = Field(default=0.1, gt=0.0, le=100.0)
-    seed: int = Field(default=0, ge=0, le=MAX_SEED)
 
 
 class LIFFrequencyPoint(TypedDict):
@@ -104,6 +80,7 @@ def simulate_lif_entrainment(request: LIFEntrainmentRequest) -> dict[str, object
             "noise_std": request.noise_std,
             "dt_ms": request.dt_ms,
             "seed": request.seed,
+            "seed_decimal": str(request.seed),
             "potential_units": "arbitrary_model_units",
             "drive_units": "model_units_per_millisecond",
         },
@@ -123,6 +100,9 @@ def simulate_lif_entrainment(request: LIFEntrainmentRequest) -> dict[str, object
         },
         "timestamp": datetime.now(UTC).isoformat(),
     }
+
+
+router.include_router(workspace_router)
 
 
 @router.get("/frequency-response")
@@ -180,6 +160,7 @@ def get_lif_frequency_response(
             "duration_s": 1.0,
             "dt_ms": 0.1,
             "seed": 0,
+            "seed_decimal": "0",
             "optimal_frequency_basis": "maximum_on_this_synthetic_model_grid",
         },
         "brainwave_bands_in_range": {
@@ -223,6 +204,14 @@ def analyze_brainwave_entrainment() -> dict[str, object]:
         "brainwave_entrainment_analysis": results,
         "effectiveness_ranking": [{"band": band, "plv": score} for band, score in scores],
         "ranking_basis": "synthetic_model_phase_locking",
+        "model_info": {
+            "tau_mem_ms": 20.0,
+            "stimulus_amplitude": 0.5,
+            "duration_s": 2.0,
+            "dt_ms": 0.1,
+            "seed": 0,
+            "seed_decimal": "0",
+        },
         "model_insights": {
             "tau_mem_effect": "The time constant sets the leak term in the declared model.",
             "amplitude_effect": "Amplitude scales the synthetic input drive.",

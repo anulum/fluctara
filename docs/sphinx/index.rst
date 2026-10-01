@@ -152,6 +152,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    userguide/cli
    userguide/configuration
    userguide/studio
+   userguide/neuron-model
    userguide/devices
    userguide/protocols
 

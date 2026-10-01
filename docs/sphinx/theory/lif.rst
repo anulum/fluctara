@@ -57,3 +57,10 @@ Changing dt changes trajectories, noise draws and event quantisation. dt <= tau
 bounds the leak multiplier, not numerical accuracy or convergence. The step
 budget is a resource limit, not real-time assurance. Optional Rust extension
 presence does not change the standard-library Python calculation.
+
+``LIFNeuronEntrainment.plan_entrainment`` normalises and admits frequency,
+duration, amplitude and timestep and computes the bounded interval count
+without resetting or advancing state. Simulation and stored-setting validation
+share this owner. Additive ``seed_decimal`` metadata preserves the same uint64
+seed through JavaScript; it does not change the trajectory or model version.
+The clock and Gaussian replay retain the runtime limitations stated above.

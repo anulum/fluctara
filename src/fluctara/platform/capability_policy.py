@@ -32,6 +32,7 @@ OPERATION_REQUIREMENTS = MappingProxyType(
             "resource-quota",
         ),
         "purchase.programme.download": ("asset-specific-purchase", "download-token-validation"),
+        "model.lif.workspace": ("account-authentication", "model-validation", "simulation-budget"),
     }
 )
 

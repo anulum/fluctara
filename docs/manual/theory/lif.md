@@ -62,3 +62,11 @@ The dt <= tau admission bounds Euler's leak multiplier; it is not an accuracy
 or convergence certificate. The step budget is a product resource limit,
 not a real-time guarantee. The model runs on the same standard-library Python
 path whether the optional Rust extension is installed or absent.
+
+`LIFNeuronEntrainment.plan_entrainment` admits and normalises frequency,
+duration, amplitude and timestep and computes the bounded interval count
+without resetting or advancing the model. Simulation and saved-setting
+validation share this admission owner. The additive `seed_decimal` result
+metadata preserves the same uint64 seed through JavaScript; it changes no
+trajectory or model version. The numerical clock and Gaussian replay remain
+subject to the same runtime limitations described above.

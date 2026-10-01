@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Disposable actual single-neuron API runtime
+"""Serve real model, SQL and account routes for same-origin browser qualification."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import tempfile
+from pathlib import Path
+
+
+def main() -> None:
+    """Create two isolated real accounts and serve the complete actual application.
+
+    All generated session values are disposable and written only to the ignored
+    state path supplied by the local test harness; none are printed. Production
+    routes, computation, owner persistence and authentication are not replaced.
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=8817)
+    args = parser.parse_args()
+    args.state.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="lif-real-", dir=args.state.parent) as directory:
+        temp = Path(directory)
+        secret = secrets.token_urlsafe(48)
+        os.environ.update(
+            {
+                "FLUCTARA_AUTH_SECRET": secret,
+                "FLUCTARA_PRODUCTION": "false",
+                "FLUCTARA_AUTH_DB_PATH": str(temp / "auth.db"),
+                "FLUCTARA_RIGHTS_DB_PATH": str(temp / "rights.db"),
+                "FLUCTARA_DB_PATH": str(temp / "runtime.db"),
+                "FLUCTARA_DB_URL": f"sqlite:///{temp / 'runtime.db'}",
+                "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
+                "FLUCTARA_CORS_ORIGINS": "http://127.0.0.1:3117",
+            }
+        )
+        import uvicorn
+
+        from fluctara.platform.auth import create_token
+        from fluctara.platform.user_store_provider import get_user_store
+        from fluctara.server import create_app
+
+        sessions = []
+        for name in ("alice", "bob"):
+            user = get_user_store().create_user(
+                f"lif-{name}@fluctara.test", f"Model {name}", secrets.token_urlsafe(32)
+            )
+            sessions.append(
+                {
+                    "token": create_token(user.id, secret),
+                    "csrf": secrets.token_urlsafe(32),
+                    "user": {"id": user.id, "email": user.email, "display_name": user.display_name},
+                }
+            )
+        with args.state.open("w", encoding="utf-8") as state:
+            os.chmod(args.state, 0o600)
+            json.dump(sessions, state)
+        uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,7 @@ registry enforces.
 | Claim (where) | Source of truth | Verify with | Last verified |
 | --- | --- | --- | --- |
 | Seeded, bounded synthetic LIF model; no physiological measurement (LIF API/theory) | `src/fluctara/lif.py`, `src/fluctara/api/v1/lif.py` | `python -m pytest tests/unit/test_lif_neuron.py tests/integration/test_lif_module.py tests/unit/test_startup.py::test_lif_route_import_defers_heavy_stack` | 2026-10-01 |
+| Account-owned SQL LIF preferences, exact-seed model export and two-account isolation (neuron-model guide) | `src/fluctara/lif_store.py`, `src/fluctara/api/v1/lif_workspace.py`; sibling app `src/components/neuron-model/Workspace.tsx` | Backend: `python -m pytest tests/unit/test_lif_store.py tests/integration/test_lif_workspace.py`; app: `npm run test:cov:neuron-model` and `npm run test:e2e:neuron-model-real` | 2026-10-01 |
 | "10,712 tests (10,102 Python + 610 Rust)" (README) | live test tree | `python tools/repo_metrics.py` | 2026-07-26 |
 | "16 Rust crates" (README) | `fluctara-rs/crates/` | `ls fluctara-rs/crates \| wc -l` | 2026-07-12 |
 | "176 REST routers + 15 WebSocket routers" (README) | live router registry | `python tools/repo_metrics.py` (introspects the registry, not grep) | 2026-07-26 |

@@ -188,6 +188,7 @@ nav:
     - "CLI Reference": userguide/cli.md
     - "Configuration": userguide/configuration.md
     - "Audio Studio projects": userguide/studio.md
+    - "Single-neuron workspace": userguide/neuron-model.md
     - "Device Integration": userguide/devices.md
     - "Protocol Reference": userguide/protocols.md
   - "Operations":

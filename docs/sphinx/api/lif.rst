@@ -42,7 +42,8 @@ Validation precedes computation; invalid input never produces a fabricated resul
 
 The simulation retains firing rate, spike count, PLV, quality, mean potential
 and drive frequency, adding seed, duration, dt, actual steps, model version,
-implementation and ``plv_status``. Fewer than two spikes return zero PLV with
+implementation, exact ``seed_decimal`` string and ``plv_status``.
+Fewer than two spikes return zero PLV with
 ``insufficient_spikes``, not a finding about someone's response. Timestamps
 describe requests and are outside numerical replay.
 
@@ -60,8 +61,40 @@ Complete final partial intervals, interval-end timestamps and refractory
 remainders correct historical numeric results; callers may observe changed
 values. ``recommendations`` now contains model descriptions rather than advice
 to increase stimulus or exposure. See :doc:`../theory/lif` for the approximation.
-There is no persistence, migration or device actuation. A rollback restores
+The three numerical operations have no persistence or device actuation. A rollback restores
 numerical source, routes, tests and documentation together.
+
+Account-owned workspace
+-----------------------
+
+``GET``, ``PUT`` and ``DELETE /api/v1/lif/workspace`` act on the authenticated
+account; the body cannot supply ``user_id``. GET returns null preferences when
+absent. PUT commits the complete document; DELETE returns ``deleted`` true or
+false for only that owner's row.
+
+.. code:: json
+
+   {"schema_version":"fluctara.lif.workspace.v1","simulation":{"entrainment_freq_hz":10.0,"duration_s":0.1,"amplitude":0.5,"tau_mem":20.0,"noise_std":0.3,"dt_ms":0.1,"seed":18446744073709551615},"min_freq":2.0,"max_freq":20.0,"steps":5}
+
+Simulation/grid ranges, timestep and step-budget admission apply before
+persistence. Strict finite fields, unsupported versions and descending grids
+refuse with framework HTTP422. Invalid stored JSON, schema or seal gives fixed
+HTTP503 ``Saved model settings are unavailable``. Explicit owner delete/save
+can recover. Existing SQL GenericStore, configured field sealing and generic
+privacy export/erasure own the row; no new table or memory-success fallback.
+
+Numeric ``seed`` keeps the API's integer contract. Simulation/model configuration
+include additive ``seed_decimal``; workspace GET/PUT return it beside preferences.
+JavaScript clients use the exact decimal string for replay/export, and encode
+validated digits as raw JSON integer input, never a rounded Number or a numeric
+string. Comparison ``model_info`` declares fixed controls and ``seed_decimal: "0"``;
+saved single-run settings do not change those comparisons.
+
+The :doc:`../userguide/neuron-model` exports ``fluctara.lif.export.v1`` with
+decimal string seeds, actual per-result controls, units, versions and timestamps.
+Its seed representation deliberately differs from numeric API input. Source
+rollback restores the whole coordinated app/backend capability, while saved
+data retain the existing owner/privacy lifecycle.
 
 Python API
 ----------

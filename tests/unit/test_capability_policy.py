@@ -35,6 +35,7 @@ def test_operations_keep_asset_resource_and_qualification_owners(tier: Tier | No
         "listening.stream.start",
         "listening.local.start",
         "studio.generator.render",
+        "model.lif.workspace",
     ):
         result = decide_capability(capability, tier)
         assert result.effect == "allow"

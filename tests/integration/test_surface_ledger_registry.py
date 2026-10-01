@@ -110,6 +110,26 @@ def test_every_app_request_reaches_a_mounted_route(surface: _Surface) -> None:
     assert unreached_consumption(reached) == ()
 
 
+def test_single_neuron_workspace_consumes_all_real_model_operations(surface: _Surface) -> None:
+    """Bind the retained model's app ownership to all six mounted client operations."""
+    record = next(
+        item for item in REGISTRATION_RECORDS if item.selector == ("fluctara.api.v1.lif", "router")
+    )
+    expected = frozenset(
+        (
+            RouteOperation("POST", "/api/v1/lif/simulate-entrainment"),
+            RouteOperation("GET", "/api/v1/lif/frequency-response"),
+            RouteOperation("GET", "/api/v1/lif/brainwave-entrainment"),
+            RouteOperation("GET", "/api/v1/lif/workspace"),
+            RouteOperation("PUT", "/api/v1/lif/workspace"),
+            RouteOperation("DELETE", "/api/v1/lif/workspace"),
+        )
+    )
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert frozenset(surface.registered[record.selector]) == expected
+    assert expected <= surface.app_reached
+
+
 def test_every_website_request_reaches_a_mounted_route(surface: _Surface) -> None:
     """The public website's forms and links resolve to mounted routes."""
 

@@ -94,6 +94,7 @@ class LIFSimulationResult(TypedDict):
     model_version: str
     implementation: str
     seed: int
+    seed_decimal: str
     duration_s: float
     dt_ms: float
     steps: int
@@ -177,6 +178,48 @@ class LIFNeuronEntrainment:
             raise LIFSimulationRefused("The timestep must not exceed the membrane time constant")
         return self._advance(current, interval)
 
+    def plan_entrainment(
+        self,
+        entrainment_freq_hz: float,
+        duration_s: float = 1.0,
+        amplitude: float = 0.5,
+        dt_ms: float = 0.1,
+    ) -> tuple[float, float, float, float, int]:
+        """Validate a complete request without resetting or advancing the neuron.
+
+        Parameters
+        ----------
+        entrainment_freq_hz : float
+            Synthetic drive frequency in [0, 100] Hz.
+        duration_s : float
+            Positive duration up to 10 seconds.
+        amplitude : float
+            Peak drive in [0, 1] model units per millisecond.
+        dt_ms : float
+            Positive interval up to min(tau_mem, 100) ms.
+
+        Returns
+        -------
+        tuple[float, float, float, float, int]
+            Normalised frequency, duration, amplitude, interval and step count.
+
+        Raises
+        ------
+        LIFSimulationRefused
+            For invalid controls, an unstable clock or more than 100000 steps.
+        """
+        frequency = _real(entrainment_freq_hz, 0.0, 100.0)
+        duration = _real(duration_s, 0.0, 10.0, positive=True)
+        level = _real(amplitude, 0.0, 1.0)
+        interval = _real(dt_ms, 0.0, 100.0, positive=True)
+        if interval > self.config.tau_mem:
+            raise LIFSimulationRefused("The timestep must not exceed the membrane time constant")
+        total_ms = duration * 1000.0
+        if total_ms > MAX_STEPS * interval:
+            raise LIFSimulationRefused("The simulation exceeds the 100000-step budget")
+        count = min(MAX_STEPS, math.ceil(total_ms / interval))
+        return frequency, duration, level, interval, count
+
     def simulate_entrainment(
         self,
         entrainment_freq_hz: float,
@@ -215,16 +258,10 @@ class LIFNeuronEntrainment:
         ends. Gaussian noise replays within the same Python Random runtime,
         without promising bit-identical sequences across Python versions.
         """
-        frequency = _real(entrainment_freq_hz, 0.0, 100.0)
-        duration = _real(duration_s, 0.0, 10.0, positive=True)
-        level = _real(amplitude, 0.0, 1.0)
-        interval = _real(dt_ms, 0.0, 100.0, positive=True)
-        if interval > self.config.tau_mem:
-            raise LIFSimulationRefused("The timestep must not exceed the membrane time constant")
+        frequency, duration, level, interval, count = self.plan_entrainment(
+            entrainment_freq_hz, duration_s, amplitude, dt_ms
+        )
         total_ms = duration * 1000.0
-        if total_ms > MAX_STEPS * interval:
-            raise LIFSimulationRefused("The simulation exceeds the 100000-step budget")
-        count = min(MAX_STEPS, math.ceil(total_ms / interval))
         self.reset()
         spikes: list[float] = []
         potentials: list[float] = []
@@ -262,6 +299,7 @@ class LIFNeuronEntrainment:
             "model_version": MODEL_VERSION,
             "implementation": "python-standard-library",
             "seed": self.config.seed,
+            "seed_decimal": str(self.config.seed),
             "duration_s": duration,
             "dt_ms": interval,
             "steps": len(potentials),

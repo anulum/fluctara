@@ -977,6 +977,48 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/lif/brainwave-entrainment",
+      "sources": [
+        "src/lib/neuron-model-api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lif/frequency-response",
+      "sources": [
+        "src/lib/neuron-model-api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/lif/simulate-entrainment",
+      "sources": [
+        "src/lib/neuron-model-api.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/lif/workspace",
+      "sources": [
+        "src/lib/neuron-model-api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lif/workspace",
+      "sources": [
+        "src/lib/neuron-model-api.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/lif/workspace",
+      "sources": [
+        "src/lib/neuron-model-api.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/mail/preferences",
       "sources": [
         "src/lib/api.ts"

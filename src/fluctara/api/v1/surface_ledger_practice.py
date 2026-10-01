@@ -133,16 +133,7 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
             "finish app workflow and qualification before retiring routes."
         ),
     ),
-    _R(
-        "fluctara.api.v1.lif",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "Leaky integrate-and-fire simulation; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.api.v1.lif", "router", _A.PRACTICE, _D.IN_APP),
     _R(
         "fluctara.api.v1.circadian",
         "router",

@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Single-neuron workspace
+
+- Added an authenticated application workflow for synthetic simulation,
+  frequency-grid and fixed-input comparisons, explicit account settings and
+  private JSON export. Saved controls use existing SQL/privacy authorities.
+- Preserved the entire uint64 replay seed with additive decimal metadata;
+  historical numeric API seeds and the numerical model version remain.
+- Declared comparison controls and refused invalid saved clocks before
+  persistence. Corrupt settings return a fixed unavailable response.
+
 ### Fixed — Reproducible single-neuron simulation
 
 - Declared the normalised synthetic LIF model as `fluctara.lif.v1`, with
