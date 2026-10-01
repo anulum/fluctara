@@ -9,11 +9,11 @@
 
 The optimiser, recommender and predictor persist per-user learning but only learn
 from data they are handed. This closes the loop: when a session completes with a
-real entrainment score, its outcome is fed — once — to the recommender's outcome
+supplied session score, its outcome is fed — once — to the recommender's outcome
 tracker, the optimiser bandit (reward at the delivered parameters) and the ARSIS
-predictor (real effectiveness for the protocol's frequency band). Every value is
-taken from what was actually played and measured (the session row + its recording
-telemetry); nothing is invented.
+predictor (the supplied session EVS reward for its recorded frequency band).
+Values come from the stored session and recording telemetry; this feed does not
+independently verify device measurements, playback or physiological benefit.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fluctara.intelligence import arsis as arsis_module
+from fluctara.intelligence.arsis_observations import ScoreSource
 
 if TYPE_CHECKING:
     from fluctara.db.deps import Session as DBSession
@@ -30,10 +31,18 @@ _EEG_BANDS = ("delta", "theta", "alpha", "beta", "gamma")
 
 
 def band_to_goal(beat_hz: float) -> str:
-    """Map a binaural/isochronic beat frequency to a target state.
+    """Map a declared beat frequency to an editorial goal label.
 
-    Standard entrainment band convention: delta → sleep, theta → meditation,
-    alpha → relaxation, beta and gamma → focus.
+    Parameters
+    ----------
+    beat_hz : float
+        Supplied beat frequency in Hz; this helper performs no input validation.
+
+    Returns
+    -------
+    str
+        sleep below 4 Hz, meditation below 8 Hz, relaxation below 13 Hz,
+        otherwise focus. These are catalogue labels, not demonstrated effects.
     """
     if beat_hz < 4.0:
         return "sleep"
@@ -50,6 +59,17 @@ def feed_completed_session(db: DBSession, store: SessionStore, session: Session)
     No-op unless the session is attributed to a user and carries a final score.
     Idempotency (feeding each completion exactly once) is the caller's
     responsibility — see the session update route's ``intelligence_fed`` guard.
+
+    Parameters
+    ----------
+    db : DBSession
+        Actual database session used to hydrate and persist optimiser learning for the
+        session owner.
+    store : SessionStore
+        Actual session/recording store supplying aggregates for the completed session.
+    session : Session
+        Stored completion record. A missing owner or final EVS makes the feed a no-op;
+        target_hz is required for optimiser/ARSIS learning.
     """
     user_id = session.user_id
     evs = session.evs_avg
@@ -63,7 +83,7 @@ def feed_completed_session(db: DBSession, store: SessionStore, session: Session)
     # Import the route-layer singletons lazily to avoid an import cycle.
     from fluctara.api.v1 import intelligence as intel
 
-    # 1. Recommender — the canonical session-outcome sink (real EVS + telemetry).
+    # 1. Recommender — the canonical session-outcome sink (supplied EVS + telemetry).
     band_powers = {b: agg[f"eeg_{b}"] for b in _EEG_BANDS if f"eeg_{b}" in agg}
     hrv = {k: agg[f"hrv_{k}"] for k in ("rmssd", "coherence") if f"hrv_{k}" in agg}
     intel._lazy_tracker().record(
@@ -97,11 +117,11 @@ def feed_completed_session(db: DBSession, store: SessionStore, session: Session)
     optimizer.record_outcome(user_id, goal, params, reward)
     OptimizerOutcomeStore(db).append(user_id, goal.value, params, reward)
 
-    # 3. ARSIS predictor — real effectiveness for the protocol's frequency band.
-    #    record_effectiveness takes the measured score directly (no synthetic
-    #    estimation, no double-write to the shared outcome store).
+    # EVS is a supplied session metric, not a subjective rating or causal benefit.
     arsis_module.get_arsis_service().record_effectiveness(
         user_id=user_id,
         goal_or_protocol=band_to_goal(float(beat_hz)),
         score=reward,
+        source=ScoreSource.SESSION_EVS,
+        source_ref=session.id,
     )

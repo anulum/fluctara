@@ -1,3 +1,12 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Intelligence API
+-->
 # Intelligence, Advanced AI, Personalisation & Predictive Health
 
 Four API groups covering protocol intelligence, AI-driven coaching, user personalisation, and predictive health analytics, plus the adaptive protocol compatibility routes.
@@ -332,3 +341,80 @@ Means and standard deviations use the compiled engine when it is installed and e
 | Adaptive compatibility routes | `src/fluctara/api/v1/adaptiveprotocolcompat.py` |
 | Adaptive compatibility service | `src/fluctara/intelligence/adaptive_compat.py` |
 | Adaptive persistence        | `src/fluctara/intelligence/adaptive_persistence.py` |
+
+## ARSIS observation provenance and predictor compatibility
+
+`/api/v1/arsis` and `/api/v2/arsis` share these semantics. The Predictor
+aliases are `/api/v2/predictor/recommend`, `/session/record`,
+`/effectiveness/record`, `PUT /preferences`, `/user/{path_user_id}/stats`,
+`/status`, `/goals` and `/protocols`. Identity comes from the authenticated token.
+
+| ARSIS operation | Recorded or returned data |
+|---|---|
+| `POST /session/record` | Reported goal, protocol, minutes, frequency and completion; `observation_source: session_metadata`. Creates no clinical EVS, grade or HRV outcome. |
+| `POST /effectiveness` | Subjective rating `score` from 0 to 1, classified as `user_rating`. Clients cannot select a measurement source. |
+| `POST /recommendations` | Editorial ranking from supplied context, preferences and recent sourced user ratings. `confidence_kind: editorial_rank`; `rank_score` and compatibility `confidence` contain the same rank. |
+| `GET /user/{path_user_id}/stats` | Session metadata counts, separate `score_summaries` for `user_rating`, `session_evs` and `legacy_unknown`, plus `legacy_unverified_outcomes`. The path identity is ignored. |
+
+`expected_effectiveness` and `readiness_score` are now **null**: ARSIS has no
+qualified clinical-effectiveness or readiness predictor. Missing biometrics stay
+unknown; present zero values are retained. `user_state` is an editorial context
+label, not a diagnosis. Protocol frequencies are declared suggestions, not
+proof of delivered stimulation or entrainment. Traditional catalogue labels and
+legacy identifiers imply no physical or clinical qualification.
+
+`average_effectiveness` is retained as a compatibility alias for the **sourced
+user-rating mean**, or null with no such ratings. Its source is explicitly
+`average_effectiveness_source: user_rating`. Each source summary has `samples`
+and `mean`; an empty source has `samples: 0, mean: null`. Consumers must handle
+null and must not substitute zero or a supposed efficacy percentage.
+
+The completed-session feed records `session_evs`: the supplied session EVS
+clamped after division by 100, with its originating session ID and recording
+time. It remains separate from subjective ratings and does not change the
+rating mean or editorial history bonus. Stored telemetry and an EVS submitted
+through the session API do not establish independent device validation,
+physiological change or causality. New sourced observations survive restart.
+Legacy `effectiveness_scores` and outcome snapshots remain unchanged as
+unverified history; they do not contribute to ARSIS recommendations.
+Loaded legacy outcome snapshots retain their original JSON fields, including
+unknown fields and omitted owner fields. Python `ARSISUserProfile.outcomes`
+objects are compatibility views; editing those views does not edit the stored
+legacy snapshots. Use the recording methods for new sourced observations.
+
+`/api/v2/arsis-closedloop` applies the existing bounded parameter policy under
+an **editorial** rank threshold. It obtains only available same-owner loop
+components; missing HRV, heart rate, coherence and recovery are not filled with
+constants. Derived stress/recovery context is labelled `closedloop_derived`.
+Manual application without observations records a `manual_apply` event, not
+invented coherence. Its `/effectiveness` endpoint records a subjective rating
+for that same authenticated owner. An unassociated bridge rating remains in
+process memory; `persisted_to_arsis` declares whether a suggestion-associated
+rating reached the durable profile. Result confidence is explicitly
+`editorial_rank`; these decisions are not clinical predictions.
+If an associated profile write fails, neither the durable rating series nor
+the bridge's reported in-memory rating mean advances.
+
+### Existing synthetic outcome migration
+
+Opening a file-backed `OutcomeTracker` reads the existing sibling
+`arsis_profiles.db` without creating or modifying it. Pre-upgrade ARSIS metadata
+and retained outcome snapshots identify old synthetic rows by exact session ID,
+owner, protocol and duration. A separate `arsis_synthetic_outcomes` table marks
+those links. The original outcome fields and profile data are retained.
+Known synthetic rows are excluded from clinical retrieval, lists, compliance
+averages and the intelligence insights/recommendation path.
+
+After restoring historical databases, restart the trackers so annotations are
+rebuilt idempotently. Raw historical data remain in the `outcomes` table for
+operator inspection; annotations are separate and never overwrite or delete
+those rows. A missing surviving profile link cannot prove that an outcome is
+genuine. Unannotated supplied outcomes still have **unknown measurement
+provenance**; this migration does not clinically validate the remaining history.
+
+Python consumers keep `ARSISUserProfile`, `ARSISProtocolSpec`, goal aliases and
+the catalogue available from `fluctara.intelligence.arsis`. The unused clinical
+tracker/recommender constructor injection is retired because ARSIS no longer
+writes or ranks clinical outcomes. Arithmetic rating aggregation keeps the
+existing Python/Rust/PyO3 equal-weight mean semantics. Catalogue, context,
+profile persistence and score provenance have separate source owners.

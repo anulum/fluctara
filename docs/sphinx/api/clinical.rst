@@ -1,3 +1,12 @@
+..
+   SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Clinical API
+
 Clinical Outcomes, Certification & Validation
 ==============================================
 
@@ -459,3 +468,14 @@ Request Models
      "alpha": 0.05,
      "power": 0.80
    }
+
+Legacy ARSIS synthetic outcomes
+-------------------------------
+
+Known synthetic ARSIS history is excluded from outcome retrieval, recent lists,
+compliance summaries and intelligence reads using separate annotations. Original
+rows are retained. Exact legacy profile links identify the affected records;
+unlinked history and other supplied outcomes retain unknown measurement
+provenance. This correction establishes no clinical validation. Restart trackers
+after restoring legacy databases. See the ARSIS observation-provenance section
+of the Intelligence API documentation for the null/score-source contract.

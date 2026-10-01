@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fluctara.clinical.arsis_quarantine import annotate_legacy_arsis
+
 _CREATE_OUTCOMES = """
 CREATE TABLE IF NOT EXISTS outcomes (
     session_id TEXT PRIMARY KEY,
@@ -36,6 +38,32 @@ CREATE TABLE IF NOT EXISTS outcomes (
 
 @dataclass(frozen=True)
 class SessionOutcome:
+    """Supplied session scores and telemetry; provenance is not implied.
+
+    Attributes
+    ----------
+    session_id : str
+        Generated identifier of the supplied outcome row.
+    protocol_id : str
+        Supplied protocol identifier; no clinical-benefit classification is inferred.
+    duration_s : float
+        Supplied session duration in seconds.
+    evs_grade : str
+        Supplied EVS grade; a label alone provides no measurement provenance.
+    evs_avg : float
+        Supplied average EVS on the session 0–100 scale.
+    evs_peak : float
+        Supplied peak EVS on the session 0–100 scale.
+    band_powers_avg : dict[str, Any]
+        Supplied average EEG band-power mapping; units remain those of the recording source.
+    hrv_metrics : dict[str, Any] | None
+        Supplied HRV mapping, including rmssd in ms when present; None records no HRV.
+    adaptation_count : int
+        Supplied number of parameter adaptations.
+    timestamp : str
+        Supplied timestamp text; the tracker records UTC ISO 8601.
+    """
+
     session_id: str
     protocol_id: str
     duration_s: float
@@ -64,11 +92,25 @@ def _row_to_outcome(row: sqlite3.Row) -> SessionOutcome:
 
 
 class OutcomeTracker:
+    """Store supplied outcomes and exclude separately annotated ARSIS fabrications.
+
+    Unannotated historical rows have no verified measurement provenance. The
+    exclusion is a known-defect correction, not clinical validation of the rest.
+
+    Parameters
+    ----------
+    db_path : str or Path
+        SQLite file path, or :memory: for a process-local database. Opens existing sibling
+        ARSIS profiles read-only to annotate exact legacy links; restart after restoration.
+    """
+
     def __init__(self, db_path: str | Path = ":memory:"):
+        """Open the outcome store and annotate known legacy ARSIS links additively."""
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_OUTCOMES)
         self._migrate_user_id()
+        annotate_legacy_arsis(self._conn, db_path)
         self._conn.commit()
 
     def _migrate_user_id(self) -> None:
@@ -94,6 +136,41 @@ class OutcomeTracker:
         adaptation_count: int = 0,
         user_id: str | None = None,
     ) -> SessionOutcome:
+        """Persist supplied outcome fields without asserting their measurement origin.
+
+        Parameters
+        ----------
+        protocol_id : str
+            Supplied protocol identifier; no clinical-benefit classification is inferred.
+        duration_s : float
+            Supplied session duration in seconds.
+        evs_grade : str
+            Supplied EVS grade, default F; a label alone provides no measurement provenance.
+        evs_avg : float
+            Supplied average EVS on the session 0–100 scale, default zero.
+        evs_peak : float
+            Supplied peak EVS on the session 0–100 scale, default zero.
+        band_powers_avg : dict[str, Any] | None
+            Supplied average EEG band-power mapping; units remain those of the recording
+            source.
+        hrv_metrics : dict[str, Any] | None
+            Supplied HRV mapping, including rmssd in ms when present; None records no HRV.
+        adaptation_count : int
+            Supplied number of parameter adaptations.
+        user_id : str | None
+            Owner written into this outcome row; None writes a legacy NULL owner.
+
+        Returns
+        -------
+        SessionOutcome
+            Newly persisted supplied outcome with generated id and UTC timestamp. No input
+            is qualified as a measured clinical outcome.
+
+        Raises
+        ------
+        sqlite3.Error
+            SQLite cannot complete the requested read or write.
+        """
         sid = uuid.uuid4().hex[:16]
         now = datetime.now(UTC).isoformat()
         self._conn.execute(
@@ -121,37 +198,112 @@ class OutcomeTracker:
         return result
 
     def get(self, session_id: str, user_id: str | None = None) -> SessionOutcome | None:
+        """Read an available outcome, excluding known synthetic legacy ARSIS rows.
+
+        Parameters
+        ----------
+        session_id : str
+            Stored outcome identifier to look up; synthetic annotations make it unavailable.
+        user_id : str | None
+            Owner filter; None reads all unannotated rows in this direct API. Authenticated
+            HTTP routes pass their caller explicitly.
+
+        Returns
+        -------
+        SessionOutcome | None
+            Unannotated matching supplied outcome, or None if absent, owned by another
+            selected user or marked synthetic.
+
+        Raises
+        ------
+        sqlite3.Error
+            SQLite cannot complete the requested read or write.
+        """
         if user_id is None:
             row = self._conn.execute(
-                "SELECT * FROM outcomes WHERE session_id = ?", (session_id,)
+                "SELECT * FROM outcomes WHERE session_id = ? "
+                "AND session_id NOT IN (SELECT session_id FROM arsis_synthetic_outcomes)",
+                (session_id,),
             ).fetchone()
         else:
             row = self._conn.execute(
-                "SELECT * FROM outcomes WHERE session_id = ? AND user_id = ?",
+                "SELECT * FROM outcomes WHERE session_id = ? AND user_id = ? "
+                "AND session_id NOT IN (SELECT session_id FROM arsis_synthetic_outcomes)",
                 (session_id, user_id),
             ).fetchone()
         return _row_to_outcome(row) if row else None
 
     def list_recent(self, limit: int = 20, user_id: str | None = None) -> list[SessionOutcome]:
+        """List available supplied outcomes, excluding known ARSIS fabrications.
+
+        Parameters
+        ----------
+        limit : int
+            SQL row limit for the newest records; this direct API does not validate the
+            limit.
+        user_id : str | None
+            Owner filter; None reads all unannotated rows in this direct API. Authenticated
+            HTTP routes pass their caller explicitly.
+
+        Returns
+        -------
+        list[SessionOutcome]
+            Newest unannotated outcomes by descending timestamp then insertion row id, up to
+            the SQL row limit.
+
+        Raises
+        ------
+        sqlite3.Error
+            SQLite cannot complete the requested read or write.
+        """
         if user_id is None:
             rows = self._conn.execute(
-                "SELECT * FROM outcomes ORDER BY timestamp DESC, rowid DESC LIMIT ?",
+                "SELECT * FROM outcomes "
+                "WHERE session_id NOT IN (SELECT session_id FROM arsis_synthetic_outcomes) "
+                "ORDER BY timestamp DESC, rowid DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         else:
             rows = self._conn.execute(
                 "SELECT * FROM outcomes WHERE user_id = ? "
+                "AND session_id NOT IN (SELECT session_id FROM arsis_synthetic_outcomes) "
                 "ORDER BY timestamp DESC, rowid DESC LIMIT ?",
                 (user_id, limit),
             ).fetchall()
         return [_row_to_outcome(r) for r in rows]
 
     def compliance_summary(self, user_id: str | None = None) -> dict[str, Any]:
+        """Aggregate supplied outcomes after excluding known ARSIS fabrications.
+
+        Parameters
+        ----------
+        user_id : str | None
+            Owner filter; None reads all unannotated rows in this direct API. Authenticated
+            HTTP routes pass their caller explicitly.
+
+        Returns
+        -------
+        dict[str, Any]
+            Unannotated session count, mean duration in seconds, mean supplied EVS and grade
+            counts. An empty set returns zero counts/means; remaining rows are not thereby
+            validated.
+
+        Raises
+        ------
+        sqlite3.Error
+            SQLite cannot complete the requested read or write.
+        """
         if user_id is None:
-            rows = self._conn.execute("SELECT * FROM outcomes ORDER BY timestamp DESC").fetchall()
+            rows = self._conn.execute(
+                "SELECT * FROM outcomes "
+                "WHERE session_id NOT IN (SELECT session_id FROM arsis_synthetic_outcomes) "
+                "ORDER BY timestamp DESC"
+            ).fetchall()
         else:
             rows = self._conn.execute(
-                "SELECT * FROM outcomes WHERE user_id = ? ORDER BY timestamp DESC",
+                "SELECT * FROM outcomes WHERE user_id = ? "
+                "AND session_id NOT IN (SELECT session_id FROM arsis_synthetic_outcomes) "
+                "ORDER BY timestamp DESC",
                 (user_id,),
             ).fetchall()
         if not rows:
@@ -176,9 +328,23 @@ class OutcomeTracker:
         }
 
     def to_dict(self, outcome: SessionOutcome) -> dict[str, Any]:
+        """Serialise supplied outcome fields without qualifying them as measurements.
+
+        Parameters
+        ----------
+        outcome : SessionOutcome
+            Supplied outcome record to export; no measurement qualification is added.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dataclass fields copied into a dictionary. Timestamp text and supplied telemetry
+            are retained; SQL user_id is not a SessionOutcome field.
+        """
         return asdict(outcome)
 
     def close(self) -> None:
+        """Release the outcome store's SQLite connection."""
         self._conn.close()
 
 
@@ -198,6 +364,24 @@ CREATE TABLE IF NOT EXISTS adverse_events (
 
 @dataclass(frozen=True)
 class AdverseEvent:
+    """A reported symptom and severity associated with an optional session.
+
+    Attributes
+    ----------
+    id : str
+        Generated report identifier.
+    session_id : str | None
+        Stored outcome or optional reported-event session identifier.
+    symptom : str
+        Caller-reported symptom text; no diagnosis is performed.
+    severity : str
+        Persisted severity label; tracker writes mild for unsupported labels.
+    timestamp : str
+        Supplied timestamp text; the tracker records UTC ISO 8601.
+    notes : str | None
+        Optional caller-reported context retained with the event.
+    """
+
     id: str
     session_id: str | None
     symptom: str
@@ -207,14 +391,18 @@ class AdverseEvent:
 
 
 class AdverseEventTracker:
-    """Track adverse events (headache, dizziness, nausea) during/after sessions.
+    """Store caller-reported symptoms and severity without diagnosing causality.
 
-    Critical for clinical credibility — no entrainment platform tracks this.
+    Parameters
+    ----------
+    db_path : str or Path
+        SQLite file path, or :memory: for a process-local database.
     """
 
     VALID_SEVERITIES = ("mild", "moderate", "severe")
 
     def __init__(self, db_path: str | Path = ":memory:"):
+        """Open the reported adverse-event store."""
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_ADVERSE_EVENTS)
@@ -227,6 +415,30 @@ class AdverseEventTracker:
         session_id: str | None = None,
         notes: str | None = None,
     ) -> AdverseEvent:
+        """Persist a reported symptom, normalising unsupported severity to mild.
+
+        Parameters
+        ----------
+        symptom : str
+            Caller-reported symptom text; no diagnosis is performed.
+        severity : str
+            Reported mild, moderate or severe label; unsupported labels become mild.
+        session_id : str | None
+            Optional caller-supplied session association; omission retains None.
+        notes : str | None
+            Optional caller-reported context retained with the event.
+
+        Returns
+        -------
+        AdverseEvent
+            Persisted caller-reported symptom with generated id and UTC timestamp; severity
+            normalisation is not a diagnosis.
+
+        Raises
+        ------
+        sqlite3.Error
+            SQLite cannot complete the requested read or write.
+        """
         if severity not in self.VALID_SEVERITIES:
             severity = "mild"
         ae_id = uuid.uuid4().hex[:16]
@@ -247,6 +459,24 @@ class AdverseEventTracker:
         )
 
     def list_recent(self, limit: int = 50) -> list[AdverseEvent]:
+        """List the latest reported adverse events.
+
+        Parameters
+        ----------
+        limit : int
+            SQL row limit for the newest records; this direct API does not validate the
+            limit.
+
+        Returns
+        -------
+        list[AdverseEvent]
+            Newest reported events by descending stored timestamp, up to the SQL row limit.
+
+        Raises
+        ------
+        sqlite3.Error
+            SQLite cannot complete the requested read or write.
+        """
         rows = self._conn.execute(
             "SELECT * FROM adverse_events ORDER BY timestamp DESC LIMIT ?", (limit,)
         ).fetchall()
@@ -282,4 +512,5 @@ class AdverseEventTracker:
         }
 
     def close(self) -> None:
+        """Release the reported-event store's SQLite connection."""
         self._conn.close()

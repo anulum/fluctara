@@ -1,9 +1,29 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Changelog
+-->
 # Changelog
 
 All notable changes to Fluctara are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+### Fixed — ARSIS observation provenance
+
+- Stopped generating clinical EVS/HRV from session controls or completion.
+  Kept old history intact and separately excluded identifiable synthetic rows.
+- Separated subjective ratings, supplied session EVS rewards and unverified
+  legacy scores across ARSIS, Predictor and closed-loop compatibility routes.
+- Preserved missing context and valid zeros; labelled editorial ranks and
+  returned null for unqualified readiness/effectiveness predictions.
+- Retained public profile/catalogue imports and equal-weight Python/Rust/PyO3
+  arithmetic. Retired unused clinical-writer constructor injection.
 
 ### Added — Single-neuron workspace
 

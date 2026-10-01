@@ -31,8 +31,18 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(scope="module")
+def session_server() -> Iterator[TestClient]:
+    """Run the real server lifecycle before exercising session completion behavior."""
+    with TestClient(create_app()) as server:
+        yield server
+
+
 @pytest.fixture()
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def client(
+    session_server: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    """Keep every case's durable session and intelligence stores isolated."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
     intel._optimizer = None
@@ -40,12 +50,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     intel._hydrated.clear()
     arsis._service = None
     sessions_module._store = None
-    c = TestClient(create_app())
+    c = session_server
     c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
     try:
         yield c
     finally:
-        c.close()
         intel._optimizer = None
         intel._tracker = None
         intel._hydrated.clear()
@@ -81,8 +90,10 @@ def test_completion_feeds_all_three_engines(client: TestClient) -> None:
     # Optimiser bandit recorded a reward at the delivered parameters.
     assert intel._lazy_optimizer().get_profile("alice").session_count == 1
     # ARSIS got the real effectiveness under the 10 Hz (alpha) band goal.
-    eff = arsis.get_arsis_service()._get_profile("alice").effectiveness_scores
-    assert eff.get("relaxation") == pytest.approx([0.82])
+    stats = arsis.get_arsis_service().get_user_stats("alice")
+    assert stats["score_summaries"]["session_evs"] == {"samples": 1, "mean": 0.82}
+    assert stats["score_summaries"]["user_rating"]["samples"] == 0
+    assert stats["average_effectiveness"] is None
 
 
 def test_completion_is_idempotent(client: TestClient) -> None:
@@ -145,15 +156,26 @@ def test_fed_outcome_persists_across_restart(client: TestClient) -> None:
     assert intel._lazy_optimizer().get_profile("alice").session_count == 1
 
 
-def test_feed_is_noop_without_user_or_score() -> None:
-    # The feed only records an attributed, scored session; without a user or a
-    # final score it returns before touching the db or store.
-    from types import SimpleNamespace
-
+def test_feed_is_noop_without_user_or_score(client: TestClient) -> None:
+    from fluctara.db.engine import get_session
+    from fluctara.db.sessions import SessionStore
     from fluctara.intelligence.session_feed import feed_completed_session
 
-    feed_completed_session(None, None, SimpleNamespace(user_id=None, evs_avg=80.0))  # type: ignore[arg-type]
-    feed_completed_session(None, None, SimpleNamespace(user_id="u", evs_avg=None))  # type: ignore[arg-type]
+    assert client.get("/api/v1/intelligence/recommend").status_code == 200
+    with get_session() as db:
+        store = SessionStore()
+        anonymous = store.create(protocol_id="anonymous", user_id=None)
+        scored_anonymous = store.update(anonymous.id, evs_avg=80.0)
+        assert scored_anonymous is not None
+        unscored = store.create(protocol_id="unscored", user_id="noop-owner")
+        feed_completed_session(db, store, scored_anonymous)
+        feed_completed_session(db, store, unscored)
+        store.close()
+        assert arsis.get_arsis_service().get_user_stats("noop-owner")["score_summaries"] == {
+            "user_rating": {"samples": 0, "mean": None},
+            "session_evs": {"samples": 0, "mean": None},
+            "legacy_unknown": {"samples": 0, "mean": None},
+        }
 
 
 @pytest.mark.parametrize(

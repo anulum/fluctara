@@ -17,12 +17,27 @@ same on-disk store, and assert the profile is rehydrated intact.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 import fluctara.intelligence.arsis as arsis
+from fluctara.clinical.outcomes import OutcomeTracker
 from fluctara.intelligence.arsis import ARSISUserProfile, get_arsis_service
+
+
+def test_profile_exports_explicitly_supplied_outcomes() -> None:
+    """The public profile constructor still exports explicitly supplied typed outcomes."""
+    tracker = OutcomeTracker()
+    try:
+        outcome = tracker.record("supplied", 60, user_id="owner")
+        profile = ARSISUserProfile(user_id="owner", outcomes=[outcome])
+        exported = profile.to_dict()
+        assert exported["outcomes"] == [asdict(outcome)]
+        assert ARSISUserProfile.from_dict(exported).to_dict()["outcomes"] == exported["outcomes"]
+    finally:
+        tracker.close()
 
 
 @pytest.fixture()
@@ -64,8 +79,9 @@ def test_profile_survives_restart(persistent_db: None) -> None:
     profile = get_arsis_service()._get_profile("alice")
     assert profile.total_sessions == 2
     assert profile.preferred_goals == ["focus", "relaxation"]
-    assert profile.effectiveness_scores.get("focus") == [0.82]
-    assert len(profile.outcomes) == 2
+    assert profile.effectiveness_scores == {}
+    assert [o.score for o in profile.score_observations] == [0.82]
+    assert profile.outcomes == []
     assert len(profile.session_history) == 2
 
 
@@ -113,5 +129,6 @@ def test_profile_dict_roundtrip_preserves_outcomes() -> None:
     assert restored.total_sessions == original.total_sessions
     assert restored.user_id == "carol"
     assert len(restored.outcomes) == len(original.outcomes)
-    assert restored.outcomes[0].protocol_id == original.outcomes[0].protocol_id
+    assert restored.session_history == original.session_history
+    assert restored.score_observations == original.score_observations
     assert restored.created_at == original.created_at

@@ -1,3 +1,12 @@
+..
+   SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Intelligence API
+
 Intelligence, Advanced AI, Personalisation & Predictive Health
 ===============================================================
 
@@ -731,3 +740,62 @@ Source Files
      - ``src/fluctara/intelligence/adaptive_compat.py``
    * - Adaptive persistence
      - ``src/fluctara/intelligence/adaptive_persistence.py``
+
+ARSIS observation provenance
+----------------------------
+
+The ``/api/v1/arsis`` and ``/api/v2/arsis`` operations and
+``/api/v2/predictor`` compatibility aliases share one metadata/observation
+service. ``session/record`` persists reported controls and completion with
+``observation_source=session_metadata``; it creates no clinical EVS or HRV.
+Rating routes always record ``user_rating``. The completed-session feed records
+``session_evs`` with its original session reference and server recording time.
+EVS is supplied session data, not independently validated device measurement or
+causal benefit. These sources and legacy unknown scores remain separate.
+
+Recommendations have ``confidence_kind=editorial_rank`` and equal
+``rank_score``/compatibility ``confidence``. ``expected_effectiveness`` and
+``readiness_score`` are null; there is no qualified predictor. Missing context
+remains absent and supplied zeros survive. Context labels, scheduling tags,
+traditional labels and declared frequencies establish no diagnosis, efficacy or
+actual stimulation delivery.
+
+Statistics return ``score_summaries`` with source-specific ``samples`` and
+``mean`` (null for empty sources). ``average_effectiveness`` is solely the
+sourced user-rating mean, labelled ``average_effectiveness_source=user_rating``;
+without such ratings it is null. Old ``effectiveness_scores`` and outcome
+snapshots remain unchanged and unverified, excluded from ARSIS ranks.
+Loaded snapshots preserve their original JSON, including unknown and omitted
+owner fields. Typed ``ARSISUserProfile.outcomes`` objects are compatibility
+views; editing those views does not edit legacy snapshots. New sourced
+observations use the recording methods.
+
+The same-owner ``/api/v2/arsis-closedloop`` bridge uses available loop components
+and labels derived stress/recovery context ``closedloop_derived``. Missing
+components are not replaced by nominal HRV/heart-rate constants. Manual
+application without observations uses a nonphysiological ``manual_apply``
+event. Its ratings are subjective and its automation thresholds are editorial.
+Unassociated bridge ratings remain in process memory; ``persisted_to_arsis``
+declares whether an associated rating reached the durable ARSIS profile.
+An associated profile write failure advances neither the durable rating series
+nor the bridge's reported in-memory rating mean.
+
+File-backed outcome trackers add separate ``arsis_synthetic_outcomes``
+annotations for exact ID/owner/protocol/duration links in the existing sibling
+ARSIS profile database. Known fabricated rows are excluded from clinical
+retrieval/list/compliance and intelligence reads; original rows are retained.
+Restart trackers after restoring historical databases. Missing profile links
+remain unknown; unannotated outcomes are not thereby validated measurements.
+
+Public Python imports from ``fluctara.intelligence.arsis`` remain available.
+Obsolete clinical tracker/recommender injection is retired. Python and the
+existing Rust/PyO3 mean kernel preserve equal-weight arithmetic semantics.
+
+.. automodule:: fluctara.intelligence.arsis
+   :members: ARSISService, get_arsis_service
+
+.. automodule:: fluctara.intelligence.arsis_observations
+   :members: ScoreSource, ScoreObservation, mean_score
+
+.. automodule:: fluctara.intelligence.arsis_context
+   :members: normalise_goal, time_bucket, infer_state, select_goal, biometric_goal_bonus

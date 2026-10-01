@@ -27,6 +27,14 @@ router = APIRouter(prefix="/api/v2/predictor", tags=["predictor"])
 
 @router.get("/status")
 def get_predictor_status() -> dict[str, Any]:
+    """Expose ARSIS availability through the predictor compatibility alias.
+
+    Returns
+    -------
+    dict[str, Any]
+        ARSIS availability and process-loaded counts; this alias does not establish a
+        qualified predictor.
+    """
     return _lazy_service().status()
 
 
@@ -35,6 +43,23 @@ def get_recommendations(
     request: RecommendationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the same editorial ranks and unknown predictions as the ARSIS API.
+
+    Parameters
+    ----------
+    request : RecommendationRequest
+        Optional context, requested goal and validated suggestion count.
+    user_id : str
+        Authenticated account selected by the dependency; request/path data cannot replace
+        it.
+
+    Returns
+    -------
+    dict[str, Any]
+        Ranked editorial controls and reasons. confidence_kind is editorial_rank;
+        readiness_score and expected_effectiveness are None. Missing context remains
+        unknown.
+    """
     biometrics = request.biometrics.model_dump() if request.biometrics else None
     return _lazy_service().get_recommendations(
         user_id=user_id,
@@ -49,6 +74,23 @@ def record_session(
     request: SessionRecordRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record caller-owned session metadata without fabricating clinical outcomes.
+
+    Parameters
+    ----------
+    request : SessionRecordRequest
+        Reported goal/protocol, positive duration in minutes and frequency in Hz, plus
+        completion flag.
+    user_id : str
+        Authenticated account selected by the dependency; request/path data cannot replace
+        it.
+
+    Returns
+    -------
+    dict[str, Any]
+        Recorded metadata with generated session_id and observation_source=session_metadata.
+        The clinical outcome store is untouched.
+    """
     return _lazy_service().record_session(
         user_id=user_id,
         goal=request.goal,
@@ -64,6 +106,23 @@ def record_effectiveness(
     request: EffectivenessRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a subjective caller rating through the predictor compatibility alias.
+
+    Parameters
+    ----------
+    request : EffectivenessRequest
+        Validated subjective rating on 0–1, with its goal/protocol key where that model
+        exposes one.
+    user_id : str
+        Authenticated account selected by the dependency; request/path data cannot replace
+        it.
+
+    Returns
+    -------
+    dict[str, Any]
+        Source-labelled score, original reference, count and mean for this key and source. A
+        failed SQL save propagates before cache publication.
+    """
     return _lazy_service().record_effectiveness(
         user_id=user_id,
         goal_or_protocol=request.goal_or_protocol,
@@ -76,6 +135,22 @@ def update_preferences(
     request: PreferencesRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Persist the caller's editorial preferences through the predictor alias.
+
+    Parameters
+    ----------
+    request : PreferencesRequest
+        Optional goal list, scheduling map and sensitivity preferences; omitted fields
+        remain unchanged.
+    user_id : str
+        Authenticated account selected by the dependency; request/path data cannot replace
+        it.
+
+    Returns
+    -------
+    dict[str, Any]
+        Updated owner preferences after durable save; None inputs preserve existing fields.
+    """
     return _lazy_service().update_preferences(
         user_id=user_id,
         preferred_goals=request.preferred_goals,
@@ -90,15 +165,48 @@ def get_user_stats(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever reads their own stats.
+    """Read the caller's separate score-source summaries, ignoring the path identity.
+
+    Parameters
+    ----------
+    path_user_id : str
+        Compatibility path segment, ignored in favour of the authenticated owner.
+    user_id : str
+        Authenticated account selected by the dependency; request/path data cannot replace
+        it.
+
+    Returns
+    -------
+    dict[str, Any]
+        Metadata counts, distributions and separate user_rating/session_evs/legacy_unknown
+        summaries. Empty source means are None; average_effectiveness aliases only sourced
+        user ratings.
+    """
     del path_user_id
     return _lazy_service().get_user_stats(user_id)
 
 
 @router.get("/goals")
 def get_available_goals() -> dict[str, Any]:
+    """List the same editorial goal labels as ARSIS.
+
+    Returns
+    -------
+    dict[str, Any]
+        goals list with stable ids, names and editorial descriptions, without
+        clinical-benefit promises.
+    """
     return _lazy_service().get_available_goals()
 
 
 @router.get("/protocols")
 def get_available_protocols() -> dict[str, Any]:
+    """List the same declared protocol catalogue as ARSIS.
+
+    Returns
+    -------
+    dict[str, Any]
+        protocols list with declared Hz/minute controls and editorial tags; no actual
+        delivery is asserted.
+    """
     return _lazy_service().get_available_protocols()
