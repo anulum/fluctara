@@ -12,14 +12,16 @@ stores. Covered: the summary / achievements / level reads (all token-bound — a
 ``user_id`` is ignored), and the level curve at a level boundary and at the top level.
 """
 
+import json
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.db.engine import get_session
+from fluctara.db.orm.shared import GenericStore
 from fluctara.platform.auth import create_token
-from fluctara.rewards.store import RewardsStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -62,13 +64,27 @@ def test_progress_level_route(client: Any) -> None:
 )
 def test_progress_level_follows_the_curve(xp: int, level: int, to_next: int) -> None:
     """At a boundary the next level is a full span away; the top level has nothing to go."""
-    account = f"progress_curve_{xp}"
+    account = uuid4().hex[:16]
     db = get_session()
     try:
-        store = RewardsStore(db=db)
-        record = store._default_progress(account)
-        record["xp"] = xp
-        store._store("progress", account, record, user_id=account)
+        db.add(
+            GenericStore(
+                engine="gamification",
+                entity_type="progress",
+                entity_id=account,
+                user_id=account,
+                data_json=json.dumps(
+                    {
+                        "user_id": account,
+                        "xp": xp,
+                        "coins": 0,
+                        "achievements": [],
+                        "skill_nodes_unlocked": [],
+                    }
+                ),
+            )
+        )
+        db.commit()
     finally:
         db.close()
     c = TestClient(create_app())

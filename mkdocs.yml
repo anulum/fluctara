@@ -152,6 +152,7 @@ nav:
     - "Sleep, Circadian & Dream Protocols": api/sleep.md
     - "Community & Social": api/community.md
     - "Rewards": api/gamification.md
+    - "Progress overview": api/progress.md
     - "Plugin Marketplace": api/marketplace.md
     - "Enterprise, Multi-Tenant & Membership": api/enterprise.md
     - "Research Platform": api/research.md
@@ -190,6 +191,7 @@ nav:
     - "Audio Studio projects": userguide/studio.md
     - "Single-neuron workspace": userguide/neuron-model.md
     - "ARSIS editorial listening": userguide/arsis.md
+    - "Progress overview": userguide/progress.md
     - "Device Integration": userguide/devices.md
     - "Protocol Reference": userguide/protocols.md
   - "Operations":

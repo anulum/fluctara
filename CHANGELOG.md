@@ -14,6 +14,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Add an account-owned progress overview with server-timed rewards, source-labelled session reports, goals and achievement criteria. Correct the API's false monthly metric label to the actual newest 100-record window; preserve existing counters and stored data.
+
 ### Fixed — Complete API consumer classification
 
 - Classified every registered product area against actual REST/WebSocket routes

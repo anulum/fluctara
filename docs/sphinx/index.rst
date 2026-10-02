@@ -111,6 +111,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/protocol_packages
    api/sessions
    api/analytics
+   api/progress
    api/intelligence
    api/sleep
    api/community
@@ -153,6 +154,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    userguide/configuration
    userguide/studio
    userguide/neuron-model
+   userguide/progress
    userguide/devices
    userguide/protocols
 

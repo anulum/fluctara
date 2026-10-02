@@ -93,13 +93,14 @@ WELLNESS_REGISTRATION_RECORDS: tuple[_R, ...] = (
         "fluctara.api.v1.progress",
         "router",
         _A.WELLNESS,
-        _D.PORT,
+        _D.IN_APP,
         frozenset(),
         (
-            "The caller's rewards level/achievements and persisted "
-            "session-analytics aggregates are real read projections. Add the "
-            "complete summary/achievement/level views beside Rewards/Insight; "
-            "observed progress is not health efficacy."
+            "The account-owned progress overview consumes all three "
+            "summary/achievement/level reads. Server-timed rewards are "
+            "separate from explicitly reported analytics and goal progress; "
+            "the latest 100-record window is disclosed without a calendar "
+            "filter or a health-efficacy claim."
         ),
     ),
     _R(

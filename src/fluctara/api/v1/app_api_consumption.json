@@ -1354,6 +1354,27 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/progress/achievements",
+      "sources": [
+        "src/lib/progress/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/progress/level",
+      "sources": [
+        "src/lib/progress/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/progress/summary",
+      "sources": [
+        "src/lib/progress/client.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/protocolgen/blueprints",
       "sources": [

@@ -66,6 +66,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/entrainment.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/progress.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/rewards.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/hrvextras.py' \

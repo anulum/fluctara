@@ -50,12 +50,39 @@ def get_summary(
     rewards: RewardsStore = Depends(_rewards_store),
     analytics: ORMSessionAnalytics = Depends(_analytics_engine),
 ) -> Any:
-    """Return the caller's rewards progress, analytics metrics and goals."""
+    """Return rewards and explicitly bounded, caller-reported analytics.
+
+    Metrics cover the newest 100 stored analytics records, ordered by database
+    creation time, without a calendar filter. ``recorded_session_count`` counts
+    all of this caller's records. Goals are the newest 100 stored goals; their
+    progress is reported, not recomputed from listening receipts. Reward counts
+    retain their separate server-timed semantics. This read creates no rows.
+
+    Parameters
+    ----------
+    user_id
+        Account identified by the authenticated session.
+    rewards
+        Request-scoped persisted server-earned progression reader.
+    analytics
+        Request-scoped caller-reported session and goal reader.
+
+    Returns
+    -------
+    dict
+        Source-labelled summary with bounded metrics, goals and retained rewards.
+    """
     progress = rewards.progress(user_id)
     return {
         "user_id": user_id,
+        "schema_version": "progress-overview.v1",
+        "recorded_session_limit": 100,
+        "recorded_session_count": analytics.session_count(user_id),
+        "goal_limit": 100,
+        "session_source": "reported_analytics_records",
+        "goal_source": "reported_goal_progress",
         "progress": progress,
-        "metrics": analytics.get_metrics(user_id),
+        "metrics": analytics.get_metrics(user_id, time_range="recent_records"),
         "goals": analytics.get_goals(user_id),
         "achievements_count": len(progress["achievements"]),
     }
