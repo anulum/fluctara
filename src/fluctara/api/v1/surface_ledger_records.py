@@ -5,15 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — API Surface Ledger Records
-"""One record for every mounted route registration and every server-level route.
+"""Complete classified catalogue of registered and server-level routes.
 
-Practice records are grouped in :mod:`fluctara.api.v1.surface_ledger_practice`.
-Route order remains owned by :mod:`fluctara.api.v1.registry`.
-``in_app`` is not a choice:
-the ledger tests require it exactly where the app's consumption snapshot reaches a
-registration. Every other disposition is a decision and names its reason; a registration
-nobody has examined yet stays ``triage_pending``, and :data:`TRIAGE_PENDING_CEILING` only
-ever falls.
+Each product area owns its cohesive registration records. This module combines
+those immutable catalogues and owns the server-level records and measured
+pending ceiling. Route mounting order remains in :mod:`fluctara.api.v1.registry`.
+An IN_APP record proves only client reach; a classification never qualifies
+an operation, publishes a replacement or authorises deletion of its old route.
 """
 
 from __future__ import annotations
@@ -23,228 +21,30 @@ from fluctara.api.v1.surface_ledger import RegistrationRecord as _R
 from fluctara.api.v1.surface_ledger import ServerRouteRecord as _S
 from fluctara.api.v1.surface_ledger import SurfaceConsumer as _C
 from fluctara.api.v1.surface_ledger import SurfaceDisposition as _D
+from fluctara.api.v1.surface_ledger_accounts import ACCOUNT_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_business import BUSINESS_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_community import COMMUNITY_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_devices import DEVICES_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_immersive import IMMERSIVE_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_insight import INSIGHT_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_platform import PLATFORM_REGISTRATION_RECORDS
 from fluctara.api.v1.surface_ledger_practice import PRACTICE_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_research import RESEARCH_REGISTRATION_RECORDS
+from fluctara.api.v1.surface_ledger_wellness import WELLNESS_REGISTRATION_RECORDS
 
 REGISTRATION_RECORDS: tuple[_R, ...] = (
     *PRACTICE_REGISTRATION_RECORDS,
-    _R("fluctara.api.v1.auth", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.auth_passkeys", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.auth_email_change", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.predictor", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.wearables", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.researchexport", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R(
-        "fluctara.api.v1.clinicalprotocolscompat",
-        "router",
-        _A.RESEARCH_AND_CLINIC,
-        _D.TRIAGE_PENDING,
-    ),
-    _R(
-        "fluctara.api.v1.clinicalexpansioncompat",
-        "router",
-        _A.RESEARCH_AND_CLINIC,
-        _D.TRIAGE_PENDING,
-    ),
-    _R("fluctara.api.v1.aivoicecompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.immersivecompat", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.voicecompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.mobilepwacompat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.localizationcompat", "router", _A.PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.featurestatuscompat", "router", _A.PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.spatialcompat", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.focuscalmcompat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.apollocompat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.hardwarev2compat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.xrcompat", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cgmcompat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.webxrcompat", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.devicescompat", "router_v1", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.devicescompat", "router_v3", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.coachcompat", "router_v2", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.coachcompat", "router_v3", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.aicontentcompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.aicompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.advancedaicompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.aigencompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.analyticscompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.analyticscharts", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.healthanalyticscompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.wellnessaicompat", "router", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.naturallanguagecompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.datacompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.reportingcompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.clinicalcorecompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.researchcorecompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.clinicalcertcompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.researchcompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.clinicalcompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.scipcompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.mobilecompat", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.enterprisecompat", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cloudcompat", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.monitoringcompat", "router", _A.PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.marketplacecompat", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.contentcompat", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.notificationscompat", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.federatedcompat", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.globalcompat", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cgpenhancedcompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cgmreportcompat", "cgm_report_router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.tenantcompat", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.multipersoncompat", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cosmiccompat", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cosmiccompat", "router_v1", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.sdkcompat", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R(
-        "fluctara.api.v1.integration_contracts",
-        "router",
-        _A.BUSINESS_AND_PLATFORM,
-        _D.SERVER_ONLY,
-        frozenset({_C.DEVELOPMENT}),
-        "Owner-managed service contract and local consumer fixtures; "
-        "no external connector is active.",
-    ),
-    _R("fluctara.api.v1.collabmsgcompat", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.i18ncompat", "router", _A.PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.therapycompat", "router", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.gamificationcompat", "router", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.progress", "router", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.communitycompat", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.clinical", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.biometrics", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.eeg", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.evs", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.intelligence", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.effectiveness", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.capabilities", "router", _A.DEVICES, _D.IN_APP),
-    _R("fluctara.api.v1.catalogue", "router", _A.ACCOUNT_AND_COMMERCE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.qualification", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.measure_qualification", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.orders", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R(
-        "fluctara.api.v1.order_checkout",
-        "router",
-        _A.ACCOUNT_AND_COMMERCE,
-        _D.TRIAGE_PENDING,
-        frozenset({_C.PAYMENT_PROVIDER, _C.OPERATOR}),
-        "Polar webhooks and operator recovery are server-side; checkout creation for account "
-        "orders is not called by the app yet.",
-    ),
-    _R("fluctara.api.v1.order_delivery", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R(
-        "fluctara.api.v1.purchase_access",
-        "router",
-        _A.ACCOUNT_AND_COMMERCE,
-        _D.SERVER_ONLY,
-        frozenset({_C.WEBSITE}),
-        "Guest checkout posted by the website's programme pages, with access sessions and "
-        "bounded download tickets for purchases made there.",
-    ),
-    _R(
-        "fluctara.api.v1.purchase_pages",
-        "router",
-        _A.ACCOUNT_AND_COMMERCE,
-        _D.SERVER_ONLY,
-        frozenset({_C.WEBSITE}),
-        "No-account HTML journey for purchased downloads; the website links to purchase "
-        "recovery. Emailed access links point at the website, not at these pages.",
-    ),
-    _R(
-        "fluctara.api.v1.operations",
-        "router",
-        _A.BUSINESS_AND_PLATFORM,
-        _D.SERVER_ONLY,
-        frozenset({_C.OPERATOR}),
-        "Operator-only signals, incidents, dashboard and reconciliation; every route requires "
-        "the operator role.",
-    ),
-    _R(
-        "fluctara.api.v1.grant_authority",
-        "router",
-        _A.ACCOUNT_AND_COMMERCE,
-        _D.SERVER_ONLY,
-        frozenset({_C.OPERATOR}),
-        "Operator-only preview, idempotent mutation and readback of verified account-bound "
-        "product grants; no operator-role authority is conferred.",
-    ),
-    _R("fluctara.api.v1.devices", "router", _A.DEVICES, _D.IN_APP),
-    _R("fluctara.api.v1.analytics", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.content", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.immersive", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.voiceai", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.datacollection", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.hub", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.multitenant", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.expansion", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.reporting", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.collab", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.predictive", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.privacy", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.privacy_sovereignty", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.body_profiles", "router", _A.DEVICES, _D.IN_APP),
-    _R("fluctara.api.v1.context_profiles", "router", _A.DEVICES, _D.IN_APP),
-    _R("fluctara.api.v1.evidence_graph", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.evidence_findings", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.outcome_registry", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.experiment_studio", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.claims", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.cgp", "cgp_router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.ans", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.hrvextras", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.spaceweatheralerts", "sw_alerts_router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.groupsessions", "group_router", _A.COMMUNITY, _D.IN_APP),
-    _R("fluctara.api.v1.educational", "edu_router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.knowledgebase", "kb_router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.braincoach", "coach_router", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cgmreports", "cgm_router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.notifications", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.marketplace", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.federated", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.webxr", "router", _A.IMMERSIVE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.research", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.sdk", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.i18n", "router", _A.PLATFORM, _D.IN_APP),
-    _R("fluctara.api.v1.voice", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.researchcollab", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.globalexp", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.advancedai", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.community", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.clinicalcert", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.hardwarev2", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.enterprise", "router", _A.BUSINESS_AND_PLATFORM, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.mobile", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.therapy", "router", _A.WELLNESS, _D.IN_APP),
-    _R("fluctara.api.v1.fnirs", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.health_data", "router", _A.WELLNESS, _D.IN_APP),
-    _R("fluctara.api.v1.schedule", "router", _A.WELLNESS, _D.IN_APP),
-    _R("fluctara.api.v1.rewards", "router", _A.WELLNESS, _D.IN_APP),
-    _R("fluctara.api.v1.clinicalvalidation", "router", _A.RESEARCH_AND_CLINIC, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.wellnessai", "router", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.personalization", "router", _A.WELLNESS, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.temporal", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.cosmic", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.cosmic_lab", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.cosmic_sky", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.learn", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.spaceweather", "router", _A.INSIGHT, _D.IN_APP),
-    _R("fluctara.api.v1.spaceweather", "compat_router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.membership", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.mail", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.sync", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.onboarding", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.profileio", "router", _A.ACCOUNT_AND_COMMERCE, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.billing", "router", _A.ACCOUNT_AND_COMMERCE, _D.IN_APP),
-    _R("fluctara.api.v1.discovery", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.atlas", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.bodyatlas", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.api.v1.profilesexport", "router", _A.ACCOUNT_AND_COMMERCE, _D.TRIAGE_PENDING),
-    _R("fluctara.ws.evs", "router", _A.INSIGHT, _D.TRIAGE_PENDING),
-    _R("fluctara.ws.devices", "router", _A.DEVICES, _D.TRIAGE_PENDING),
-    _R("fluctara.ws.notifications", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.ws.group_session", "router", _A.COMMUNITY, _D.TRIAGE_PENDING),
-    _R("fluctara.ws.compat", "router", _A.PLATFORM, _D.TRIAGE_PENDING),
+    *WELLNESS_REGISTRATION_RECORDS,
+    *INSIGHT_REGISTRATION_RECORDS,
+    *DEVICES_REGISTRATION_RECORDS,
+    *COMMUNITY_REGISTRATION_RECORDS,
+    *IMMERSIVE_REGISTRATION_RECORDS,
+    *RESEARCH_REGISTRATION_RECORDS,
+    *BUSINESS_REGISTRATION_RECORDS,
+    *ACCOUNT_REGISTRATION_RECORDS,
+    *PLATFORM_REGISTRATION_RECORDS,
 )
-"""Ledger records for every lazy router registration."""
+"""Every lazy-router registration, grouped by its product area."""
 
 SERVER_ROUTE_RECORDS: tuple[_S, ...] = (
     _S(
@@ -313,5 +113,5 @@ SERVER_ROUTE_RECORDS: tuple[_S, ...] = (
 )
 """Ledger records for routes the server mounts outside the registry."""
 
-TRIAGE_PENDING_CEILING = 118
-"""Measured count of ``triage_pending`` registrations; lower it as triage proceeds."""
+TRIAGE_PENDING_CEILING = 0
+"""No current registration remains unclassified; new mounts still require a record."""

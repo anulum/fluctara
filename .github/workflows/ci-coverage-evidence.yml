@@ -60,7 +60,7 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/surface_ledger.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --include='src/fluctara/api/v1/surface_ledger_records.py' \
+          coverage report --include='src/fluctara/api/v1/surface_ledger_*.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/eeg.py' \
             --show-missing --precision=2 --fail-under=100

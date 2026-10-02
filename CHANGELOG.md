@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Complete API consumer classification
+
+- Classified every registered product area against actual REST/WebSocket routes
+  and the current application snapshot. Unrecorded or unclassified registrations
+  now fail the same real-application check across all areas.
+- Grouped records by product ownership, retaining existing app/server consumers,
+  public route shapes and compatibility retention. Construction decisions remain
+  distinct from completed interfaces, external access and qualified measurements.
+- Updated the native/manual references and the unchanged 100% record-coverage
+  gate to include every product-area data owner.
+
 ### Fixed — Reported sleep records preserve their actual provenance (2026-10-02)
 
 - Sleep/dream recording routes and the direct memory facade now agree: manually

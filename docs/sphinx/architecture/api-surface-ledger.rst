@@ -10,7 +10,7 @@ consumers other than the app.
 
 - Vocabulary and checks: ``src/fluctara/api/v1/surface_ledger.py``
 - Records: ``src/fluctara/api/v1/surface_ledger_records.py``
-- Practice records: ``src/fluctara/api/v1/surface_ledger_practice.py``
+- Product-area records: ``src/fluctara/api/v1/surface_ledger_*.py``
 - Copy of the app's consumption snapshot:
   ``src/fluctara/api/v1/app_api_consumption.json``
 
@@ -99,7 +99,7 @@ with every lazy router materialised and fails when:
 - the website reaches a registration whose record does not name the website;
 - an app or website request reaches no mounted route;
 - two registrations mount the same operation;
-- a practice registration has no disposition or no mounted operations;
+- any registration, across all ten product areas, has no disposition or no mounted operations;
 - the count of ``triage_pending`` records differs from
   ``TRIAGE_PENDING_CEILING``, which is lowered as triage proceeds.
 
@@ -166,14 +166,64 @@ and recommendation routes answer 501.
 Practice registrations
 ----------------------
 
-Practice records cover 62 REST and WebSocket registrations. The app reaches 19;
-the other 43 are retained as ``finish_then_port`` with their required app workflow
+Practice records cover 62 REST and WebSocket registrations. The app reaches 22;
+the other 40 are retained as ``finish_then_port`` with their required app workflow
 and qualification recorded. This classification does not establish an effect,
 hardware eligibility or production availability. It does not retire any route.
 
 ``in_app`` means that at least one operation is consumed; it does not mean that
 every operation of that registration has a finished interface. Route order stays
 owned by the router registry; grouping the ledger records does not reorder routes.
-The pending-registration ceiling is 118 across the other product areas.
-The consumption copy records the current 232-request app snapshot, including
-the placement and aspect reading requests.
+The pending-registration ceiling is zero across every product area. All current
+registrations have a decision, and an added unrecorded registration still fails
+the real-registry check. The consumption copy records the current 253-request
+app snapshot, including the single-neuron, Cymatics and ARSIS workflows.
+
+Complete classified catalogue on 2026-10-02
+-------------------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Measure
+     - Count
+   * - Registrations
+     - 220
+   * - Registered REST/WebSocket operations
+     - 2,408
+   * - Registrations reached by app requests
+     - 57
+   * - ``server_only``
+     - 6
+   * - ``port``
+     - 2
+   * - ``finish_then_port``
+     - 154
+   * - ``retire``
+     - 1
+   * - ``owner_decision`` / ``triage_pending``
+     - 0 / 0
+   * - Server-level records
+     - 8
+
+The nine non-Practice record owners cover Wellness, Insight, Devices, Community,
+Immersive, Research, Business, Account and Platform. Combining their immutable
+records does not change the router registry's mounting order or public routes.
+Existing app reach and server-only consumers remain authoritative.
+
+A classification records the next construction or consumer decision. It does
+not establish tested behaviour, a completed app workflow, provider/hardware
+access, medical eligibility, regulatory clearance or production availability.
+Some operations in an ``in_app`` registration may still have no interface.
+
+The Predictor alias delegates to the canonical ARSIS contract used by ``/arsis``;
+its ``retire`` disposition records that replacement, without removing the route.
+Compatibility KEEP, deployed replacement and external-client evidence still gate
+any actual removal. Operator monitoring remains server-side, including explicit
+absence when metrics or a queryable log store do not exist.
+
+For maintainers, change the owning area's records and run the actual registry,
+client-snapshot and OpenAPI checks together. Keep the old public routes and
+snapshot copy intact when rolling back a classification; no database migration
+is involved.

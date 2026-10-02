@@ -186,19 +186,16 @@ def test_triage_ceiling_is_the_measured_count() -> None:
     assert disposition_counts(REGISTRATION_RECORDS)["triage_pending"] == TRIAGE_PENDING_CEILING
 
 
-def test_practice_registrations_have_a_mounted_classified_surface(surface: _Surface) -> None:
-    """Require a disposition and actual operations for every practice registration."""
-
-    practice = tuple(
-        record for record in REGISTRATION_RECORDS if record.area == ProductArea.PRACTICE
-    )
+def test_every_registration_has_a_mounted_classified_surface(surface: _Surface) -> None:
+    """Require a decision and real mounted operations across every product area."""
     pending = tuple(
         record.selector
-        for record in practice
+        for record in REGISTRATION_RECORDS
         if record.disposition == SurfaceDisposition.TRIAGE_PENDING
     )
-    assert not pending, f"unclassified practice registrations: {pending}"
-    for record in practice:
+    assert not pending, f"unclassified registrations: {pending}"
+    assert {record.area for record in REGISTRATION_RECORDS} == set(ProductArea)
+    for record in REGISTRATION_RECORDS:
         assert surface.registered[record.selector]
 
 
