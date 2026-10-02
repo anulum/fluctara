@@ -16,6 +16,7 @@
 <!-- ── Header ── -->
 <header class="app-header">
     <span class="app-logo">Fluctara</span>
+    <button id="sleep-open" class="btn btn-sm" type="button">Sleep records</button>
     <div class="header-status">
         <span id="header-status-dot" class="status-dot offline"></span>
         <span id="header-version">--</span>
@@ -785,49 +786,55 @@
 
 <!-- ═══════════ Sleep & Dreams ═══════════ -->
 <section id="panel-sleep" class="panel">
-    <div class="panel-header"><h2>Sleep &amp; Dreams</h2><p>Closed-loop sleep, circadian optimization, dream enhancement</p></div>
+    <div class="panel-header"><h2>Sleep &amp; Dreams</h2><p>Personal sleep and dream records; no detection or automatic output</p></div>
     <div class="card">
-        <h4>Sleep Stages</h4>
+        <h4>Editorial tone catalogue</h4>
+        <p class="text-sm text-muted">Stage names label your reports. Frequencies are unvalidated tone choices, not EEG measurements.</p>
         <div id="sleep-stages" class="flex-row flex-wrap" style="margin-top:var(--space-sm)">Loading...</div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
-        <h4>Sleep Session</h4>
+        <h4>Reported sleep record</h4>
         <div class="flex-row" style="margin:var(--space-sm) 0">
-            <select id="sleep-target"><option value="n3">Deep (N3)</option><option value="rem">REM</option><option value="n2">Light (N2)</option></select>
-            <button class="btn btn-sm btn-success" onclick="sleepPanel.startSleep()">Start</button>
-            <button class="btn btn-sm btn-danger" onclick="sleepPanel.stopSleep()">Stop</button>
+            <select id="sleep-target" aria-label="Reported target stage"><option value="n3">Deep (N3)</option><option value="rem">REM</option><option value="n2">Light (N2)</option></select>
+            <button class="btn btn-sm btn-success" id="sleep-start">Start record</button>
+            <button class="btn btn-sm btn-danger" id="sleep-stop">Complete record</button>
         </div>
-        <div class="text-sm">Session: <span class="mono" id="sleep-session-id">--</span> | Score: <span class="mono" id="sleep-score">--</span></div>
+        <div class="text-sm">Session: <span class="mono" id="sleep-session-id">--</span> | Measured score: <span class="mono" id="sleep-score">Unavailable</span></div>
         <div class="flex-row" style="margin-top:var(--space-sm)">
-            <select id="sleep-current-stage"><option value="awake">Awake</option><option value="n1">N1</option><option value="n2">N2</option><option value="n3">N3</option><option value="rem">REM</option></select>
-            <button class="btn btn-sm btn-primary" onclick="sleepPanel.updateStage()">Update Stage</button>
+            <select id="sleep-current-stage" aria-label="Reported stage"><option value="awake">Awake</option><option value="n1">N1</option><option value="n2">N2</option><option value="n3">N3</option><option value="rem">REM</option></select>
+            <label for="sleep-duration">Reported minutes</label><input type="number" id="sleep-duration" value="5" min="0" max="1440" step="any" style="width:80px">
+            <button class="btn btn-sm btn-primary" id="sleep-update">Record stage</button>
         </div>
+        <p class="text-sm text-muted">Reports are appended once per click. If acknowledgement fails, read history before retrying; nothing plays automatically.</p>
         <div class="grid-3 text-sm" style="margin-top:var(--space-sm)">
-            <div>Rec Hz: <span class="mono" id="sleep-rec-freq">--</span></div>
-            <div>Deep: <span class="mono" id="sleep-deep">--</span></div>
-            <div>REM: <span class="mono" id="sleep-rem">--</span></div>
+            <div>Editorial tone: <span class="mono" id="sleep-rec-freq">--</span></div>
+            <div>Reported N3: <span class="mono" id="sleep-deep">--</span></div>
+            <div>Reported REM: <span class="mono" id="sleep-rem">--</span></div>
         </div>
     </div>
     <div class="grid-2" style="margin-top:var(--space-md)">
         <div class="card">
-            <h4>Circadian</h4>
+            <h4>Clock-only suggestion</h4>
+            <p class="text-sm text-muted">Uses your saved clock preferences, or an unsaved default. No hormone estimate or validated sleep effect.</p>
             <div class="flex-row" style="margin:var(--space-sm) 0">
-                <input type="text" id="sleep-user-id" value="default" placeholder="User ID" style="width:100px">
+                <label for="sleep-hour">Hour (0–23)</label>
                 <input type="number" id="sleep-hour" value="12" min="0" max="23" style="width:60px">
-                <button class="btn btn-sm btn-primary" onclick="sleepPanel.getCircadianRec()">Recommend</button>
+                <button class="btn btn-sm btn-primary" id="sleep-clock">Show suggestion</button>
             </div>
             <div id="sleep-circadian-rec"></div>
         </div>
         <div class="card">
-            <h4>Dream Enhancement</h4>
+            <h4>Dream journal intent</h4>
+            <p class="text-sm text-muted">Historical intent names; no measured REM, automatic cues or demonstrated enhancement.</p>
             <div class="flex-row" style="margin:var(--space-sm) 0">
-                <select id="sleep-dream-proto"><option value="lucid_induction">Lucid Induction</option><option value="dream_recall">Dream Recall</option><option value="nightmare_relief">Nightmare Relief</option><option value="creative_incubation">Creative Incubation</option></select>
-                <button class="btn btn-sm btn-success" onclick="sleepPanel.startDream()">Start</button>
+                <select id="sleep-dream-proto" aria-label="Dream journal intent"><option value="lucid_induction">Lucid Induction</option><option value="dream_recall">Dream Recall</option><option value="nightmare_relief">Nightmare Relief</option><option value="creative_incubation">Creative Incubation</option></select>
+                <button class="btn btn-sm btn-success" id="sleep-dream-start">Start journal record</button>
             </div>
-            <div class="text-sm">Dream Session: <span class="mono" id="sleep-dream-id">--</span></div>
+            <div class="text-sm">Journal record: <span class="mono" id="sleep-dream-id">--</span></div>
+            <p id="sleep-dream-status" class="text-sm text-muted"></p>
         </div>
     </div>
-    <div class="card" style="margin-top:var(--space-md)"><h4>History</h4><div id="sleep-history"><p class="text-muted">Loading...</p></div></div>
+    <div class="card" style="margin-top:var(--space-md)"><h4>Reported history</h4><div id="sleep-history"><p class="text-muted">Loading...</p></div></div>
 </section>
 
 <!-- ═══════════ Immersive ═══════════ -->

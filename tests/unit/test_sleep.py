@@ -48,7 +48,8 @@ def test_stop_sleep_session() -> None:
     stopped = eng.stop_sleep_session(s.session_id)
     assert stopped is not None
     assert stopped.ended_at is not None
-    assert stopped.sleep_score > 0
+    assert stopped.sleep_score is None
+    assert stopped.measurement_source == "user_report"
     assert eng.stop_sleep_session("nonexistent") is None
 
 
@@ -75,7 +76,8 @@ def test_set_circadian_profile() -> None:
     assert p.user_id == "u1"
     assert p.chronotype == "early"
     assert p.wake_time == "06:00"
-    assert p.melatonin_onset_est == "20:30"
+    assert p.melatonin_onset_est is None
+    assert p.light_exposure_min is None
 
 
 def test_get_circadian_profile() -> None:
@@ -115,10 +117,13 @@ def test_send_lucidity_cue() -> None:
     d = eng.start_dream_session()
     result = eng.send_lucidity_cue(d.session_id)
     assert result is not None
-    assert result["cues_sent"] == 1
+    assert result["cues_sent"] == 0
+    assert result["cue_requests"] == 1
+    assert result["output_emitted"] is False
     eng.send_lucidity_cue(d.session_id)
     result2 = eng.send_lucidity_cue(d.session_id)
-    assert must(result2)["cues_sent"] == 3
+    assert must(result2)["cues_sent"] == 0
+    assert must(result2)["cue_requests"] == 3
     assert eng.send_lucidity_cue("nonexistent") is None
 
 

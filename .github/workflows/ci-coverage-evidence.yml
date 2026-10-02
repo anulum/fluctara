@@ -357,4 +357,7 @@ jobs:
           coverage report \
             --include='src/fluctara/contracts/evidence_findings.py,src/fluctara/evidence_findings/*.py,src/fluctara/api/v1/evidence_findings.py,src/fluctara/api/v1/registry.py,src/fluctara/db/models.py,src/fluctara/db/orm/evidence_findings.py,src/fluctara/db/migrations/versions/f8a9b0c1d2e3_add_evidence_findings.py,src/fluctara/config.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/sleep/suite.py,src/fluctara/sleep/orm_store.py,src/fluctara/sleep/observations.py,src/fluctara/sleep/clock_rules.py,src/fluctara/api/v1/sleep.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --precision=2 --fail-under=97.00

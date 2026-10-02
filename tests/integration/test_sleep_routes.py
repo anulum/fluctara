@@ -13,8 +13,8 @@ stage/list, foreign id -> 404) is pinned in
 ``tests/integration/test_byid_owner_authz.py``. This file pins the residual
 caller-scoped circadian surface and the static stage catalogue those leave
 uncovered (no mocks; the routes run the real ORM sleep store on an isolated
-in-memory database): the circadian profile round-trip (null before set; derived
-nap window / melatonin estimate after), the time-of-day recommendation, the sleep
+in-memory database): the circadian profile round-trip (null before set; no invented
+hormone, light or nap measurements after), the time-of-day recommendation, the sleep
 -stage frequency catalogue, and the auth contract (non-exempt prefix -> 401
 anonymous).
 """
@@ -95,9 +95,10 @@ class TestCircadian:
         ).json()
         assert created["user_id"] == "alice"
         assert created["chronotype"] == "intermediate"
-        # Derived fields: nap window 7 hours after wake; melatonin 2 hours before sleep.
-        assert created["optimal_nap_window"] == "14:00-15:30"
-        assert created["melatonin_onset_est"] == "21:30"
+        # Declared clocks do not provide measured hormone, light or optimal nap data.
+        assert created["optimal_nap_window"] is None
+        assert created["melatonin_onset_est"] is None
+        assert created["measurement_source"] == "user_report"
         stored = cm.get(f"{_BASE}/circadian").json()
         assert stored["wake_time"] == "07:00"
 
@@ -106,12 +107,13 @@ class TestCircadian:
         # Default hour 12 with a 07:00 wake time -> the midday productivity block.
         midday = cm.get(f"{_BASE}/circadian/recommend").json()
         assert midday["phase"] == "midday"
-        assert midday["protocol"] == "focus-deep-work-001"
+        assert midday["protocol"] is None
+        assert midday["frequency_source"] == "editorial_catalogue"
         assert midday["frequency"] == 14.0
         # A small-hours request folds into the deep-sleep delta protocol.
         night = cm.get(f"{_BASE}/circadian/recommend", params={"hour": 2}).json()
         assert night["phase"] == "night"
-        assert night["protocol"] == "sleep-deep-delta-001"
+        assert night["protocol"] is None
 
 
 class TestAuthContract:

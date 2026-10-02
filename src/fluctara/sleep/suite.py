@@ -5,26 +5,33 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Sleep Suite
-"""Sleep suite: closed-loop sleep sessions, circadian guidance, dream enhancement, sleep debt."""
+"""Direct in-memory facade for the same reported-record contract as the REST store.
+
+Returned dataclasses are independent snapshots. Records contain caller reports,
+editorial tone choices and explicit unknown measurements, without output emission.
+"""
 
 from __future__ import annotations
 
-import uuid
-from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-
-class SleepStage(StrEnum):
-    AWAKE = "awake"
-    N1 = "n1"
-    N2 = "n2"
-    N3 = "n3"  # deep/slow-wave
-    REM = "rem"
+from fluctara.sleep.observations import (
+    STAGE_FREQUENCIES as STAGE_FREQUENCIES,
+)
+from fluctara.sleep.observations import (
+    DreamProtocol as DreamProtocol,
+)
+from fluctara.sleep.observations import (
+    SleepStage as SleepStage,
+)
+from fluctara.sleep.orm_store import ORMSleepStore
 
 
 class CircadianPhase(StrEnum):
+    """Retained civil-clock labels, not physiological phase measurements."""
+
     MORNING = "morning"
     AFTERNOON = "afternoon"
     EVENING = "evening"
@@ -32,24 +39,16 @@ class CircadianPhase(StrEnum):
     LATE_NIGHT = "late_night"
 
 
-class DreamProtocol(StrEnum):
-    LUCID_INDUCTION = "lucid_induction"
-    DREAM_RECALL = "dream_recall"
-    NIGHTMARE_RELIEF = "nightmare_relief"
-    CREATIVE_INCUBATION = "creative_incubation"
-
-
-STAGE_FREQUENCIES = {
-    SleepStage.N1: (4.0, 8.0),  # theta
-    SleepStage.N2: (2.0, 6.0),  # theta-delta spindles
-    SleepStage.N3: (0.5, 4.0),  # delta
-    SleepStage.REM: (4.0, 30.0),  # mixed theta-beta
-    SleepStage.AWAKE: (8.0, 30.0),
-}
-
-
 @dataclass
 class SleepSession:
+    """Reported session snapshot with stage labels/minutes and unknown quality.
+
+    Times identify recording/completion. ``target_stage`` and ``current_stage``
+    are caller labels; ``total_deep_min`` and ``total_rem_min`` sum reported
+    entries. ``sleep_score`` is unavailable. Each history entry carries source;
+    ``measurement_source`` labels the document's provenance.
+    """
+
     session_id: str
     started_at: str
     target_stage: str = "n3"
@@ -57,101 +56,87 @@ class SleepSession:
     stages_history: list[dict[str, Any]] = field(default_factory=list)
     total_deep_min: float = 0.0
     total_rem_min: float = 0.0
-    sleep_score: float = 0.0
+    sleep_score: float | None = None
     ended_at: str | None = None
+    measurement_source: str = "user_report"
 
 
 @dataclass
 class CircadianProfile:
+    """Declared chronotype/HH:MM inputs with no measured hormone/light data.
+
+    ``optimal_nap_window``, ``melatonin_onset_est`` and ``light_exposure_min``
+    remain unknown. ``user_id`` is the direct-library owner key; the API obtains
+    its key from the authenticated account. No timezone or sleep detection.
+    """
+
     user_id: str
-    chronotype: str = "intermediate"  # early/intermediate/late
+    chronotype: str = "intermediate"
     wake_time: str = "07:00"
     sleep_time: str = "23:00"
-    optimal_nap_window: str = "14:00-15:30"
-    melatonin_onset_est: str = "21:30"
-    light_exposure_min: float = 0.0
+    optimal_nap_window: str | None = None
+    melatonin_onset_est: str | None = None
+    light_exposure_min: float | None = None
+    measurement_source: str = "user_report"
 
 
 @dataclass
 class DreamSession:
+    """Journal-intent snapshot with unvalidated tone Hz and no emitted cues.
+
+    ``rem_detected`` is unknown, ``cue_requests`` counts declared intents and
+    ``lucidity_cues_sent`` is zero because no output transport exists here.
+    Narrative and timestamps describe caller recording, never dream detection.
+    """
+
     session_id: str
     protocol: str
     started_at: str
-    target_frequency: float = 6.3  # theta-gamma boundary for lucidity
-    rem_detected: bool = False
+    target_frequency: float = 6.3
+    rem_detected: bool | None = None
     lucidity_cues_sent: int = 0
     dream_report: str = ""
     ended_at: str | None = None
+    cue_requests: int = 0
+    output_emitted: bool = False
+    frequency_source: str = "editorial_catalogue"
+    measurement_source: str = "user_report"
 
 
 class SleepSuite:
-    """In-memory sleep suite: sleep sessions, circadian profiles, dream sessions."""
+    """Compatibility facade over the canonical store's explicit no-DB implementation.
+
+    All reported-record semantics are shared with ORMSleepStore, removing the
+    previous contradictory scoring and clock implementations. No SQL connection
+    or global state is created. Obtain fresh independent snapshots after writes.
+    """
 
     def __init__(self) -> None:
-        self._sessions: dict[str, SleepSession] = {}
-        self._dream_sessions: dict[str, DreamSession] = {}
-        self._profiles: dict[str, CircadianProfile] = {}
-
-    # --- Closed-loop sleep ---
+        """Create isolated record memory for this direct-library instance."""
+        self._records = ORMSleepStore()
 
     def start_sleep_session(self, target_stage: str = "n3") -> SleepSession:
-        sid = uuid.uuid4().hex[:16]
-        session = SleepSession(
-            session_id=sid,
-            started_at=datetime.now(UTC).isoformat(),
-            target_stage=target_stage,
-        )
-        self._sessions[sid] = session
-        return session
+        """Open a reported-stage document with a validated label."""
+        return SleepSession(**self._records.start_sleep_session(target_stage))
 
     def update_stage(
         self, session_id: str, stage: str, duration_min: float = 0.0
     ) -> dict[str, Any] | None:
-        s = self._sessions.get(session_id)
-        if not s:
-            return None
-        s.current_stage = stage
-        s.stages_history.append(
-            {"stage": stage, "duration_min": duration_min, "at": datetime.now(UTC).isoformat()}
-        )
-        if stage == "n3":
-            s.total_deep_min += duration_min
-        elif stage == "rem":
-            s.total_rem_min += duration_min
-
-        freq_range = STAGE_FREQUENCIES.get(SleepStage(stage), (1.0, 8.0))
-        target_hz = (freq_range[0] + freq_range[1]) / 2
-        return {
-            "session_id": session_id,
-            "stage": stage,
-            "recommended_frequency": target_hz,
-            "total_deep_min": s.total_deep_min,
-            "total_rem_min": s.total_rem_min,
-        }
+        """Append bounded reported minutes to an open document; no physiological output."""
+        return self._records.update_stage(session_id, stage, duration_min)
 
     def stop_sleep_session(self, session_id: str) -> SleepSession | None:
-        s = self._sessions.get(session_id)
-        if not s:
-            return None
-        s.ended_at = datetime.now(UTC).isoformat()
-        deep_pct = s.total_deep_min / max(s.total_deep_min + s.total_rem_min + 1, 1)
-        rem_pct = s.total_rem_min / max(s.total_deep_min + s.total_rem_min + 1, 1)
-        s.sleep_score = round(min(100, deep_pct * 50 + rem_pct * 30 + 20), 1)
-        return s
+        """Complete once with unknown score, or return None for an absent document."""
+        record = self._records.stop_sleep_session(session_id)
+        return SleepSession(**record) if record is not None else None
 
     def get_sleep_session(self, session_id: str) -> dict[str, Any] | None:
-        s = self._sessions.get(session_id)
-        return asdict(s) if s else None
+        """Return an independent reported snapshot, or None when absent."""
+        return self._records.get_sleep_session(session_id)
 
     def list_sleep_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
-        return [
-            asdict(s)
-            for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
-                :limit
-            ]
-        ]
-
-    # --- Circadian ---
+        """List at most100 independent reported snapshots in reverse insertion order."""
+        return self._records.list_sleep_sessions(limit)
 
     def set_circadian_profile(
         self,
@@ -160,134 +145,55 @@ class SleepSuite:
         wake_time: str = "07:00",
         sleep_time: str = "23:00",
     ) -> CircadianProfile:
-        wake_h, wake_m = map(int, wake_time.split(":"))
-        sleep_h, sleep_m = map(int, sleep_time.split(":"))
-        mid_day = (wake_h + 7) % 24
-        melatonin = (sleep_h - 2) % 24
-        profile = CircadianProfile(
-            user_id=user_id,
-            chronotype=chronotype,
-            wake_time=wake_time,
-            sleep_time=sleep_time,
-            optimal_nap_window=f"{mid_day:02d}:00-{mid_day + 1:02d}:30",
-            melatonin_onset_est=f"{melatonin:02d}:30",
+        """Save the caller's validated clock preferences and self-description."""
+        return CircadianProfile(
+            **self._records.set_circadian_profile(user_id, chronotype, wake_time, sleep_time)
         )
-        self._profiles[user_id] = profile
-        return profile
 
     def get_circadian_profile(self, user_id: str) -> dict[str, Any] | None:
-        p = self._profiles.get(user_id)
-        return asdict(p) if p else None
+        """Read declared preferences without guessing measurements or persisting defaults."""
+        return self._records.get_circadian_profile(user_id)
 
     def get_circadian_recommendation(self, user_id: str, current_hour: int) -> dict[str, Any]:
-        profile = self._profiles.get(user_id)
-        if not profile:
-            profile = self.set_circadian_profile(user_id)
-
-        wake_h = int(profile.wake_time.split(":")[0])
-        sleep_h = int(profile.sleep_time.split(":")[0])
-
-        if wake_h <= current_hour < wake_h + 3:
-            phase = "morning"
-            rec = {
-                "protocol": "energy-morning-001",
-                "frequency": 18.0,
-                "description": "Beta entrainment for alertness",
-            }
-        elif wake_h + 3 <= current_hour < 14:
-            phase = "midday"
-            rec = {
-                "protocol": "focus-deep-work-001",
-                "frequency": 14.0,
-                "description": "Alpha-beta for productivity",
-            }
-        elif 14 <= current_hour < sleep_h - 2:
-            phase = "afternoon"
-            rec = {
-                "protocol": "relax-stress-001",
-                "frequency": 10.0,
-                "description": "Alpha for wind-down",
-            }
-        elif sleep_h - 2 <= current_hour < sleep_h:
-            phase = "evening"
-            rec = {
-                "protocol": "sleep-onset-001",
-                "frequency": 4.0,
-                "description": "Theta for sleep preparation",
-            }
-        else:
-            phase = "night"
-            rec = {
-                "protocol": "sleep-deep-delta-001",
-                "frequency": 2.0,
-                "description": "Delta for deep sleep",
-            }
-
-        return {"phase": phase, "hour": current_hour, **rec}
-
-    # --- Dream enhancement ---
+        """Evaluate labelled editorial rules on the caller's civil clock."""
+        return self._records.get_circadian_recommendation(user_id, current_hour)
 
     def start_dream_session(self, protocol: str = "lucid_induction") -> DreamSession:
-        sid = uuid.uuid4().hex[:16]
-        freq_map = {
-            "lucid_induction": 6.3,
-            "dream_recall": 5.0,
-            "nightmare_relief": 7.83,
-            "creative_incubation": 6.0,
-        }
-        session = DreamSession(
-            session_id=sid,
-            protocol=protocol,
-            started_at=datetime.now(UTC).isoformat(),
-            target_frequency=freq_map.get(protocol, 6.0),
-        )
-        self._dream_sessions[sid] = session
-        return session
+        """Start a validated journal intent and declared, unqualified tone choice."""
+        return DreamSession(**self._records.start_dream_session(protocol))
 
     def send_lucidity_cue(self, session_id: str) -> dict[str, Any] | None:
-        s = self._dream_sessions.get(session_id)
-        if not s:
-            return None
-        s.lucidity_cues_sent += 1
-        return {
-            "session_id": session_id,
-            "cues_sent": s.lucidity_cues_sent,
-            "frequency": s.target_frequency,
-        }
+        """Record an intent while explicitly reporting no emitted signal."""
+        return self._records.send_lucidity_cue(session_id)
 
     def stop_dream_session(self, session_id: str, dream_report: str = "") -> DreamSession | None:
-        s = self._dream_sessions.get(session_id)
-        if not s:
-            return None
-        s.ended_at = datetime.now(UTC).isoformat()
-        s.dream_report = dream_report
-        return s
+        """Freeze a bounded narrative once; an identical repeated stop is stable."""
+        record = self._records.stop_dream_session(session_id, dream_report)
+        return DreamSession(**record) if record is not None else None
 
     def list_dream_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
-        return [
-            asdict(s)
-            for s in sorted(
-                self._dream_sessions.values(), key=lambda x: x.started_at, reverse=True
-            )[:limit]
-        ]
+        """List at most100 independent journal-intent snapshots, newest first."""
+        return self._records.list_dream_sessions(limit)
 
 
 class SleepDebtTracker:
-    """Track cumulative sleep deficit (Borbély two-process model).
+    """Track an editorial running difference from a caller-chosen sleep target.
 
     Maintains running deficit relative to target hours per night.
-    Affects entrainment response — sleep-deprived users need different
-    protocols.
+    This arithmetic is not the Borbély two-process model or a measured sleep
+    deficit. Returned adjustment factors are unqualified editorial choices;
+    this class neither drives output nor establishes a treatment effect.
     """
 
     def __init__(self, target_hours: float = 8.0, decay_rate: float = 0.1) -> None:
+        """Choose an editorial target in hours; no sensor data is obtained."""
         self.target_hours = target_hours
         self.decay_rate = decay_rate
         self._debt_hours: float = 0.0
         self._log: list[dict[str, float]] = []
 
     def log_sleep(self, hours: float) -> float:
-        """Record actual sleep hours. Returns current debt."""
+        """Record caller-reported hours and return the editorial running difference."""
         deficit = self.target_hours - hours
         self._debt_hours = max(0.0, self._debt_hours + deficit)
         # Partial recovery: sleeping extra reduces debt with diminishing returns
@@ -299,10 +205,11 @@ class SleepDebtTracker:
 
     @property
     def current_debt_hours(self) -> float:
+        """Return the editorial running difference in hours, rounded to two places."""
         return round(self._debt_hours, 2)
 
     def recommended_session_adjustment(self) -> dict[str, Any]:
-        """Adjust entrainment parameters based on sleep debt."""
+        """Return unqualified editorial factors; this method does not control output."""
         if self._debt_hours > 10:
             return {
                 "intensity_factor": 0.6,
@@ -322,5 +229,6 @@ class SleepDebtTracker:
         }
 
     def reset(self) -> None:
+        """Clear the reported-hour log and editorial running difference."""
         self._debt_hours = 0.0
         self._log.clear()

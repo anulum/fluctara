@@ -1,179 +1,178 @@
-Sleep, Circadian & Dream Protocols
-=====================================
+Reported sleep, clock preferences and dream records
+===================================================
 
-**Module:** ``src/fluctara/api/v1/sleep.py``
-**Prefix:** ``/api/v1/sleep``
+**Module:** ``src/fluctara/api/v1/sleep.py`` **Prefix:**
+``/api/v1/sleep``
 
-Advanced sleep entrainment covering sleep-stage-targeted sessions,
-circadian rhythm profiling with time-of-day recommendations, and
-lucid dream induction protocols. All endpoints are backed by the
-``ORMSleepStore``.
+These 13 authenticated recording operations use the caller's account and
+sealed ``ORMSleepStore`` persistence. They record declarations; they do
+not detect sleep, measure hormones, compute a validated quality score or
+emit audio/haptic cues. The retained dashboard displays these same
+distinctions. Advanced-sleep audio rendering is a separate API and is
+not controlled by these recording routes.
 
-REST Endpoints
---------------
+Record provenance and unavailable values
+----------------------------------------
+
+New records carry ``measurement_source: "user_report"``. Unlabelled
+historical records carry ``"legacy_unknown"``, including after a new
+reported stage is appended. Each new stage entry has its own
+``user_report`` source and recording timestamp. Reads preserve the
+historical stored JSON and unknown fields without migration.
+
+``sleep_score``, ``melatonin_onset_est``, ``optimal_nap_window``,
+``light_exposure_min`` and ``rem_detected`` are ``null``: no
+corresponding measurement exists here. Recorded N3/REM minute totals sum
+the minutes supplied for those labels, not detected sleep.
+``frequency_source: "editorial_catalogue"`` identifies unvalidated tone
+choices in Hz. Historical dream frequencies remain ``legacy_unknown``.
+``protocol`` in a clock suggestion is ``null``; no executable audio
+protocol is inferred.
+
+The historical ``/cue`` name records intent only: ``cue_requests``
+increments, ``cues_sent`` and ``lucidity_cues_sent`` are zero, and
+``output_emitted`` is false. No output transport is attached. Historical
+counters were not delivery receipts.
+
+REST operations
+---------------
+
+Paths below follow ``/api/v1/sleep``. No request accepts a ``user_id``
+body field.
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 35 22 33
+   :widths: 10 30 25 35
 
    * - Method
      - Path
-     - Request Model
-     - Description
+     - Input
+     - Result
    * - POST
      - ``/sessions/start``
-     - Query params
-     - Start a sleep entrainment session targeting a specific sleep stage.
-       ``target_stage`` selects the target (default ``"n3"`` for deep
-       sleep). Valid stages: ``"n1"``, ``"n2"``, ``"n3"``, ``"rem"``.
-       Returns session metadata with generated session ID.
+     - ``target_stage``, default ``n3``
+     - Open a reported document; no playback starts.
    * - POST
      - ``/sessions/{session_id}/stage``
-     - ``StageUpdateRequest``
-     - Update the detected sleep stage for an active session. Provide
-       ``stage`` (e.g. ``"n2"``) and ``duration_min`` spent in the
-       previous stage. The engine adjusts entrainment frequencies
-       accordingly. 404 if the session is not found.
+     - Stage label and ``duration_min``
+     - Append one report; full record plus editorial ``recommended_frequency`` midpoint in Hz.
    * - POST
      - ``/sessions/{session_id}/stop``
-     - ---
-     - Stop a sleep session and compute the final sleep report including
-       stage durations, transitions, and sleep efficiency. 404 if not
-       found.
+     - None
+     - Complete once; unknown score and stable repeated-stop timestamp.
    * - GET
      - ``/sessions/{session_id}``
-     - ---
-     - Retrieve a sleep session by ID, including current or final stage
-       data. 404 if not found.
+     - Record ID
+     - Independent source-labelled snapshot.
    * - GET
      - ``/sessions``
-     - Query params
-     - List recent sleep sessions. ``limit`` controls pagination
-       (default 20). Returns sessions newest-first.
+     - ``limit``, default 20, range 1–100
+     - ``{"sessions": [...]}``, newest first.
    * - POST
      - ``/circadian/profile``
-     - ``CircadianRequest``
-     - Create or update a circadian profile. Provide ``user_id``,
-       ``chronotype`` (``"morning"``, ``"intermediate"``, ``"evening"``),
-       ``wake_time`` (HH:MM), and ``sleep_time`` (HH:MM). Used to
-       optimise session timing and protocol selection.
+     - Chronotype, wake/sleep preferences
+     - Explicitly save reported inputs; unknown hormone/light values.
    * - GET
-     - ``/circadian/{user_id}``
-     - ---
-     - Retrieve the circadian profile for a user. 404 if no profile
-       exists.
+     - ``/circadian``
+     - None
+     - Caller profile or JSON ``null`` when absent.
    * - GET
-     - ``/circadian/{user_id}/recommend``
-     - Query params
-     - Get a circadian-aware recommendation for the given ``hour``
-       (0--23, default 12). Returns the optimal protocol type, expected
-       effectiveness, and reasoning based on the user's chronotype.
+     - ``/circadian/recommend``
+     - ``hour``, default 12, integer 0–23
+     - Clock-only editorial suggestion; never saves defaults.
    * - POST
      - ``/dreams/start``
-     - Query params
-     - Start a dream/lucid-dream session. ``protocol`` selects the
-       induction method (default ``"lucid_induction"``). Returns session
-       metadata.
+     - ``protocol``, default ``lucid_induction``
+     - Open a journal intent, with unknown REM and no emitted cues.
    * - POST
      - ``/dreams/{session_id}/cue``
-     - ---
-     - Send a lucidity cue to an active dream session. The cue triggers
-       a specific audio pattern designed to promote lucid awareness
-       during REM sleep. 404 if the session is not found.
+     - None
+     - Record intent; explicit non-delivery receipt.
    * - POST
      - ``/dreams/{session_id}/stop``
-     - ``DreamReportRequest``
-     - Stop a dream session and attach an optional ``dream_report``
-       (free-text narrative). Returns the final session summary. 404
-       if not found.
+     - Optional ``dream_report`` in body
+     - Freeze caller narrative and completion timestamp.
    * - GET
      - ``/dreams``
-     - Query params
-     - List recent dream sessions. ``limit`` controls pagination
-       (default 20).
+     - ``limit``, default 20, range 1–100
+     - ``{"sessions": [...]}``, newest first.
    * - GET
      - ``/stages``
-     - ---
-     - Return the frequency mapping for all sleep stages. Each stage
-       lists its ``low_hz`` and ``high_hz`` bounds used for entrainment
-       targeting.
+     - None
+     - Exact declared catalogue with ``physiological_measurement: false``.
 
-Request Models
---------------
+Missing and foreign session IDs return 404. Authentication failures
+return 401. Malformed labels, clocks, out-of-range values and extra body
+fields return 422. Closed/full/concurrently changed records return 409.
+Database/decryption errors propagate as failed requests; they do not
+become fabricated empty success.
 
-**StageUpdateRequest:**
+Inputs and lifecycle
+--------------------
 
-.. code-block:: json
+Stages: ``awake``, ``n1``, ``n2``, ``n3``, ``rem``. ``duration_min`` is
+finite, within 0–1440, and belongs to the supplied stage; its default is
+zero. A document holds at most 1024 stage reports. The historical
+``recommended_frequency`` name is retained for existing consumers with
+explicit editorial provenance.
 
-   {
-     "stage": "n3",
-     "duration_min": 12.5
-   }
+.. code:: json
 
-**CircadianRequest:**
+   {"stage": "n3", "duration_min": 12.5}
 
-.. code-block:: json
+Chronotypes are caller self-descriptions: ``early``, ``morning``,
+``intermediate``, ``late``, ``evening``. Defaults are intermediate,
+07:00 wake, 23:00 sleep. Clock strings use strict HH:MM and must differ.
+No timezone or physiological phase is inferred. Clock rules handle
+minutes and day wrap, using the interval from wake to sleep and the
+requested civil hour. Responses identify
+``rule_id: "reported_clock_segments_v1"``, the supplied clocks and
+``profile_source`` (``user_report``, ``legacy_unknown`` or ephemeral
+``editorial_default``). Chronotype names do not produce hormone
+predictions.
 
-   {
-     "user_id": "user_42",
-     "chronotype": "evening",
-     "wake_time": "08:30",
-     "sleep_time": "00:30"
-   }
+.. code:: json
 
-**DreamReportRequest:**
+   {"chronotype": "evening", "wake_time": "08:30", "sleep_time": "00:30"}
 
-.. code-block:: json
+Historical dream intent identifiers are ``lucid_induction``,
+``dream_recall``, ``nightmare_relief``, ``creative_incubation``; their
+names are not efficacy claims. A dream report is at most 8000 Unicode
+characters. Cue intent count is bounded to 1024. A repeated stop with
+the same narrative returns the same completed record; replacement of a
+completed narrative and further stage/cue appends return 409.
 
-   {
-     "dream_report": "Flying over a vast ocean. Became lucid when I noticed the water was silver."
-   }
+.. code:: json
 
-Sleep Stages Reference
+   {"dream_report": "I remember a lake. This is my personal report."}
+
+Stage/cue appends are not idempotent. If acknowledgement is uncertain,
+read back the record/list before deciding to retry. Clients must not
+automatically replay an append. A concurrent conflict requires
+reloading. Starting again creates a separate record. New record IDs
+contain 32 hexadecimal characters; old IDs remain readable. Direct
+``SleepSuite`` dataclasses are independent snapshots: obtain a fresh
+view after writing rather than expecting a previously returned object to
+change in place.
+
+Declared tone catalogue
 -----------------------
 
-The sleep suite uses the following frequency ranges for stage-targeted
-entrainment:
+These ranges are unchanged editorial values, not measured EEG bands or
+treatment targets. Retrieve them via ``GET /api/v1/sleep/stages``.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 20 40
+============ ====== =======
+Caller label Low Hz High Hz
+============ ====== =======
+``awake``    8.0    30.0
+``n1``       4.0    8.0
+``n2``       2.0    6.0
+``n3``       0.5    4.0
+``rem``      4.0    30.0
+============ ====== =======
 
-   * - Stage
-     - Low Hz
-     - High Hz
-     - Description
-   * - ``n1``
-     - 4.0
-     - 8.0
-     - Light sleep onset (theta band)
-   * - ``n2``
-     - 11.0
-     - 16.0
-     - Sleep spindle range (sigma band)
-   * - ``n3``
-     - 0.5
-     - 4.0
-     - Deep/slow-wave sleep (delta band)
-   * - ``rem``
-     - 15.0
-     - 30.0
-     - REM sleep (beta band activity)
-
-Exact values are sourced from ``fluctara.sleep.suite.STAGE_FREQUENCIES``
-and can be retrieved at runtime via ``GET /api/v1/sleep/stages``.
-
-Source Files
-------------
-
-.. list-table::
-   :header-rows: 1
-
-   * - Component
-     - Location
-   * - Sleep REST routes
-     - ``src/fluctara/api/v1/sleep.py``
-   * - Sleep suite (in-memory)
-     - ``src/fluctara/sleep/suite.py``
-   * - Sleep ORM store
-     - ``src/fluctara/sleep/orm_store.py``
+Source: ``fluctara.sleep.observations.STAGE_FREQUENCIES``, re-exported
+by ``suite``. Shared projections and input contracts live in
+``sleep/observations.py``; explicit clock-only rules in
+``sleep/clock_rules.py``. The direct memory facade and SQL API share the
+same recording semantics. This repair requires no stored-data migration.

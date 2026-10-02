@@ -14,6 +14,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Reported sleep records preserve their actual provenance (2026-10-02)
+
+- Sleep/dream recording routes and the direct memory facade now agree: manually
+  entered minutes do not manufacture a sleep score, clock preferences do not
+  manufacture hormones/light exposure, and cue requests do not imply output.
+  Historical raw JSON and unknown fields survive; read views label unqualified
+  historical origin and unavailable measurements explicitly.
+- Bounded declarations and completed records reject invalid subsequent writes;
+  repeated completion preserves timestamps. SQL compare-and-swap rejects a
+  concurrent lost update. Readback stays current when a caller retains ORM cache
+  rows. Reading a clock suggestion no longer saves defaults.
+- The retained sleep panel labels reported minutes and editorial tone choices,
+  renders unavailable scores, and sends hour zero through the current caller-bound
+  circadian route. Recording does not start playback or detection. API references
+  now describe the actual 13 operations and unchanged tone catalogue accurately.
+
 ### Added — ARSIS editorial listening workspace
 
 - Added read-only owner preferences for durable restore without an empty update,
