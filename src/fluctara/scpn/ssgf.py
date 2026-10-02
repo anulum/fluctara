@@ -13,8 +13,25 @@ stateful bridge with audio-parameter mapping.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+from threading import RLock
+
+from pydantic import ValidationError
+
+from fluctara.scpn.ssgf_contract import (
+    MAX_SESSION_STEPS,
+    SSGFInitParameters,
+    SSGFRefusal,
+    SSGFStepParameters,
+    SSGFUnavailable,
+)
+from fluctara.scpn.ssgf_types import (
+    NativeSSGFEngine,
+    NativeStepLog,
+    SSGFAudioMapping,
+    SSGFRun,
+    SSGFState,
+)
+from fluctara.scpn.ssgf_types import SSGFStepLog as SSGFStepLog
 
 try:
     from fluctara_engine import RustSSGFEngine
@@ -23,30 +40,11 @@ try:
 except ImportError:
     _HAS_RUST = False
 
-_SSGF_LAYER_COUNT = 16
-
 
 def _require_rust() -> None:
+    """Require the actual extension; report its absence as typed unavailability."""
     if not _HAS_RUST:
-        raise RuntimeError(
-            "fluctara_engine not available. Build with: cd fluctara-rs && maturin develop --release"
-        )
-
-
-@dataclass
-class SSGFStepLog:
-    step: int
-    r_global: float
-    fiedler_value: float
-    spectral_gap: float
-    u_total: float
-    c_micro: float
-    gate_open: bool
-    refusal: bool
-    tcbo_p_h1: float
-    tcbo_gate_open: bool
-    pgbo_u_norm: float
-    pgbo_h_frob: float
+        raise SSGFUnavailable()
 
 
 class SSGFBridge:
@@ -60,11 +58,45 @@ class SSGFBridge:
         noise_amp: float = 0.02,
         pgbo_enabled: bool = True,
         seed: int = 42,
-    ):
+    ) -> None:
+        """Create a canonical native engine after validating the whole configuration.
+
+        Parameters
+        ----------
+        n : int
+            Canonical layer count, exactly 16.
+        lr_z, noise_amp : float
+            Finite learning rate and noise amplitude, each from 0 to 1.
+        n_micro : int
+            Euler-Maruyama iterations per outer cycle, from 1 to 100.
+        pgbo_enabled : bool
+            Enable the native phase-geometry bridge operator.
+        seed : int
+            Unsigned 64-bit deterministic seed.
+
+        Raises
+        ------
+        SSGFRefusal
+            Initialisation parameters violate the documented contract.
+        SSGFUnavailable
+            The compiled engine is not installed.
+        """
+        try:
+            SSGFInitParameters.model_validate(
+                {
+                    "n": n,
+                    "lr_z": lr_z,
+                    "n_micro": n_micro,
+                    "noise_amp": noise_amp,
+                    "pgbo_enabled": pgbo_enabled,
+                    "seed": seed,
+                }
+            )
+        except ValidationError:
+            raise SSGFRefusal("invalid_init") from None
         _require_rust()
-        if n != _SSGF_LAYER_COUNT:
-            raise ValueError(f"SSGFBridge requires n={_SSGF_LAYER_COUNT}; received n={n}")
-        self._engine = RustSSGFEngine(
+        self._lock = RLock()
+        self._engine: NativeSSGFEngine = RustSSGFEngine(
             n=n,
             lr_z=lr_z,
             n_micro=n_micro,
@@ -74,7 +106,35 @@ class SSGFBridge:
         )
 
     def step(self, n_outer: int = 1) -> list[SSGFStepLog]:
-        logs = self._engine.run(n_outer)
+        """Advance atomically, refusing invalid or excessive work before mutation.
+
+        Parameters
+        ----------
+        n_outer : int
+            Number of outer cycles, from 1 to 100, within 200 cumulative cycles.
+
+        Returns
+        -------
+        list[SSGFStepLog]
+            Unchanged twelve-field projections in native execution order.
+
+        Raises
+        ------
+        SSGFRefusal
+            Invalid work count or insufficient remaining session allowance.
+        """
+        try:
+            SSGFStepParameters.model_validate({"n_outer": n_outer})
+        except ValidationError:
+            raise SSGFRefusal("invalid_step") from None
+        with self._lock:
+            if self._engine.step_count() + n_outer > MAX_SESSION_STEPS:
+                raise SSGFRefusal("session_limit")
+            return self._project(self._engine.run(n_outer))
+
+    @staticmethod
+    def _project(logs: list[NativeStepLog]) -> list[SSGFStepLog]:
+        """Preserve the existing native-to-Python field projection exactly."""
         return [
             SSGFStepLog(
                 step=log["step"],
@@ -93,16 +153,55 @@ class SSGFBridge:
             for log in logs
         ]
 
-    def audio_mapping(self) -> dict[str, Any]:
-        result: dict[str, Any] = self._engine.audio_mapping()
-        return result
+    def audio_mapping(self) -> SSGFAudioMapping:
+        """Return the seventeen-field native audio intent, without unit conversion.
+
+        Returns
+        -------
+        SSGFAudioMapping
+            Native intent with Hz frequencies, degree angle and model observables.
+        """
+        with self._lock:
+            return self._engine.audio_mapping()
+
+    def advance(self, n_outer: int = 1) -> SSGFRun:
+        """Return step logs and audio intent from one atomic advancement.
+
+        Parameters
+        ----------
+        n_outer : int
+            Requested outer cycles, subject to the same limits as ``step``.
+
+        Returns
+        -------
+        SSGFRun
+            Logs and audio intent belonging to the same completed step count.
+
+        Raises
+        ------
+        SSGFRefusal
+            The request exceeds the work or cumulative session limits.
+        """
+        with self._lock:
+            return {"logs": self.step(n_outer), "audio_mapping": self.audio_mapping()}
+
+    def state(self) -> SSGFState:
+        """Return coherence and count from the same native engine snapshot.
+
+        Returns
+        -------
+        SSGFState
+            Dimensionless coherence and the cumulative number of completed cycles.
+        """
+        with self._lock:
+            return {"r_global": self._engine.r_global(), "step_count": self._engine.step_count()}
 
     @property
     def r_global(self) -> float:
-        val: float = self._engine.r_global()
-        return val
+        """Return dimensionless native coherence in the interval [0, 1]."""
+        return self.state()["r_global"]
 
     @property
     def step_count(self) -> int:
-        val: int = self._engine.step_count()
-        return val
+        """Return the cumulative number of completed outer cycles."""
+        return self.state()["step_count"]

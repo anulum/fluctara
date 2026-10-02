@@ -49,6 +49,15 @@ jobs:
           assert callable(py_build_procedural_soundscape_asset)
           assert callable(py_mix_environmental_soundscape)
           PY
+      - name: Prepare a distinct SSGF Python-only installation
+        run: |
+          python -m venv .venv-ssgf-python-only
+          .venv-ssgf-python-only/bin/pip install --require-hashes -r requirements-ci-py3.12.txt
+          .venv-ssgf-python-only/bin/pip install -e . --no-deps
+          .venv-ssgf-python-only/bin/python - <<'PYTHON'
+          from importlib.util import find_spec
+          assert find_spec("fluctara_engine") is None
+          PYTHON
       - name: Enforce real compiled WebSocket coverage
         env:
           COVERAGE_FILE: .coverage.rust-runtime
@@ -95,6 +104,7 @@ jobs:
             tests/integration/test_ws_scpn.py \
             tests/integration/test_ssgf_routes.py \
             tests/integration/test_ws_ssgf.py \
+            tests/integration/test_ssgf_bridge_runtime.py \
             tests/unit/test_causal_contracts.py \
             tests/unit/test_causal_integrity.py \
             tests/unit/test_causal_assignment.py \
@@ -134,6 +144,17 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/scpn/bridge.py' \
             --show-missing --precision=2 --fail-under=97.5
+          coverage run --append --branch --source=src/fluctara,benchmarks.benchmark_ssgf \
+            -m pytest tests/integration/test_ssgf_benchmark.py -q --timeout=90
+          .venv-ssgf-python-only/bin/coverage run --append --branch \
+            --source=src/fluctara,benchmarks.benchmark_ssgf -m pytest \
+            tests/integration/test_ssgf_without_rust.py \
+            tests/integration/test_ssgf_benchmark.py -q --timeout=90
+          coverage report --include='benchmarks/benchmark_ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/scpn/ssgf_contract.py,src/fluctara/scpn/ssgf_types.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/ssgf.py' \

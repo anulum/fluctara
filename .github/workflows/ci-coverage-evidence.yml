@@ -44,6 +44,8 @@ jobs:
             exit 1
           fi
           coverage combine
+          coverage report --include='benchmarks/benchmark_ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/advancedaicompat/state.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/braincoach.py' \
@@ -188,6 +190,9 @@ jobs:
           coverage report --include='src/fluctara/api/v1/wellnessai.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report \
+            --include='src/fluctara/scpn/ssgf_contract.py,src/fluctara/scpn/ssgf_types.py,src/fluctara/ws/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/scpn/ssgf.py' \
             --show-missing --precision=2 --fail-under=100

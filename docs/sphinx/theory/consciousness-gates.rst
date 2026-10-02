@@ -112,10 +112,9 @@ Pipeline
 PGBO — Phase → Geometry Bridge Operator
 -----------------------------------------
 
-The PGBO translates coherent phase dynamics into a symmetric rank-2
-tensor field that modulates the propagation geometry of the SSGF
-network. It is the mechanism by which sustained neural coherence
-physically reshapes the coupling topology.
+PGBO maps simulated phase dynamics to a symmetric rank-2 geometry proxy used
+by the SSGF numerical model. These computations do not establish a physical
+change in neural tissue, spacetime or a listener.
 
 Equations
 ^^^^^^^^^
@@ -178,40 +177,20 @@ Parameters
      - 10.0
      - Saturation cap on drive magnitude
 
-Physical Interpretation
-^^^^^^^^^^^^^^^^^^^^^^^^
+Model interpretation and SSGF integration
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When the TCBO gate is open and the PGBO produces a non-trivial
-:math:`h_{\mu\nu}`:
+PGBO supplies an additional coupling term to the numerical micro update when
+``pgbo_enabled`` is true. The current SSGF outer cycle computes PGBO independently
+of the TCBO threshold; it does not wait for the TCBO gate to open. L16 applies
+its configured model thresholds and refusal/scaling rules. These prototype
+operators do not establish a general stability theorem or a physical effect.
 
-1. The coupling topology of the SSGF network is modulated — oscillators
-   that are coherently phase-locked strengthen their mutual coupling.
-2. This creates a positive feedback loop: coherence → geometry change →
-   stronger coupling → deeper coherence.
-3. The L16 Director monitors the Lyapunov functional to prevent runaway
-   feedback (see :doc:`scpn`).
-
-The PGBO implements, in code, a simplified analogue of how mass-energy
-curves spacetime in general relativity — here, phase coherence "curves"
-the network geometry.
-
-Interaction Between Gates
---------------------------
-
-The two gates operate in sequence:
-
-1. **TCBO** evaluates whether the EEG signal shows sufficient
-   topological complexity (H1 cycles in phase space).
-2. If the TCBO gate is open, **PGBO** computes the geometry tensor
-   :math:`h_{\mu\nu}` and feeds it into the SSGF engine.
-3. The SSGF engine's micro-cycle incorporates the PGBO contribution as
-   an additional coupling term.
-4. The L16 closure monitors stability and can throttle or refuse
-   geometry writes via the PLV gate.
-
-This cascade ensures that geometry modulation only occurs when there is
-genuine topological evidence of coherent neural activity, preventing
-artefact-driven feedback loops.
+The native SSGF engine accepts an external TCBO ``p_h1``; the existing REST/WS
+geometry transports do not provide an observer-injection command, so the native
+default remains in effect. They do not measure EEG or infer consciousness from
+the simulated phase geometry. The broader TCBO EEG engine is a separate owner;
+its scope limitations above still apply.
 
 Source Files
 ------------

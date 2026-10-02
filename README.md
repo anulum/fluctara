@@ -12,7 +12,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 
-> **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are functional and deployed at [api.fluctara.com](https://api.fluctara.com); the Next.js web platform runs at [app.fluctara.com](https://app.fluctara.com). Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
+> **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are available for local development and testing alongside the Next.js web platform. Production hosting is temporarily paused. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.2.0
 **Status:** 10,102 Python tests + 610 Rust tests | 16 Rust crates | 596 Python modules across 79 packages | 176 REST routers + 15 WebSocket routers | 56 Sphinx documentation pages | 30 catalogued device types (4 with an unqualified local adapter)
@@ -229,7 +229,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 
 **EVS** — Evoked Vibrational State. A composite metric derived from spectral analysis of neural/biometric signals that quantifies entrainment depth. Computed from alpha power, phase coherence, and cross-frequency coupling. The EVS engine runs in Rust for real-time scoring during active sessions.
 
-**SSGF** — Spectral Sampling Gradient Field. A micro/macro cycle engine that alternates between fast phase updates (micro-steps) and slow spectral bridging (macro-steps) to maintain numerical stability across timescales. The spectral decoder reconstructs continuous signals from the discrete SSGF state.
+**SSGF** — Spectral Sampling Gradient Field, an experimental compiled 16-layer phase/topology model. Account-owned REST geometry and independent connection-owned WebSocket geometry preserve native log/audio projections, with finite parameters, at most 100 outer cycles per request and 200 per geometry session. The legacy panel supports Init/Step/Audio Map/Reset under the existing CSP. Outputs are simulation observables/audio intent, without a biological-effect qualification. See [parameters, protocol and lifetime](docs/manual/theory/ssgf.md).
 
 **Closed-Loop Control** — Real-time PID feedback from biometric sensors to entrainment parameters. The adaptation mapper translates EVS scores into protocol adjustments (frequency, intensity, modality mix) within clinically safe bounds.
 

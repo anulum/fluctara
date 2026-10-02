@@ -1,0 +1,174 @@
+{
+  "measured_at": "2026-10-02T16:48:10.765806+00:00",
+  "host": "aaarthuus",
+  "platform": "Linux-7.0.0-34-generic-x86_64-with-glibc2.39",
+  "python": "3.12.14",
+  "cpu_affinity": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "isolation": "No reserved cores; shared-host local regression evidence only",
+  "load_before": [
+    14.720703125,
+    15.10400390625,
+    20.189453125
+  ],
+  "load_after": [
+    15.3837890625,
+    15.2353515625,
+    20.20458984375
+  ],
+  "baseline_revision": "50822e7c901268ad5be8e2c4d0945d605a5f3555",
+  "baseline_wrapper_sha256": "4f49ed4aa92f12b8f465e560f096e1a79ae778060baecc846de988af221bf3d9",
+  "source_sha256": {
+    "src/fluctara/scpn/ssgf.py": "59d3fa503e9c6258a965cab80a143178442e42f3b0c3d8be707e4740c0306874",
+    "src/fluctara/scpn/ssgf_contract.py": "7589289e2faf01652b04361c7bd6a49f98e9a697927471c34fa041a52f5b29fa",
+    "src/fluctara/scpn/ssgf_types.py": "30fb8334f9440017cd8e51b3877a3bf3a341dbc52e19613a6a7c3009d44c995c",
+    "fluctara-rs/crates/fluctara-ssgf/src/engine.rs": "85c409d0f1e8037e9bf257092ecb24415145cd09177207241b7bf2e334979aa4",
+    "fluctara-rs/crates/fluctara-python/src/bindings/physics.rs": "9de707f5edd4ec36a30b44f7713a1cb0f8dcf60cff434ca411c2cb87a2562772"
+  },
+  "native_artifacts_sha256": {
+    "fluctara_engine.cpython-312-x86_64-linux-gnu.so": "a3f7a5fafee5ccb17cdb37433daf12e9ba085d8b5a75b3c9bee0adfa07706258"
+  },
+  "warmup_samples_per_operation": 10,
+  "method": "Rotated real calls; seed42/default parameters; fresh engines outside step timing; initialised engine for audio; allocations included",
+  "limitations": "No confidence interval, production latency or service capacity claim; ASGI, networking and rendering are not timed; native mathematics are unchanged",
+  "results": {
+    "init/before": {
+      "samples": 250,
+      "median_us": 61.4215,
+      "p95_us": 86.675,
+      "min_us": 58.347,
+      "max_us": 107.006
+    },
+    "init/current": {
+      "samples": 250,
+      "median_us": 64.7885,
+      "p95_us": 95.798,
+      "min_us": 60.836,
+      "max_us": 127.04
+    },
+    "init/native": {
+      "samples": 250,
+      "median_us": 60.737,
+      "p95_us": 84.83,
+      "min_us": 57.852,
+      "max_us": 98.991
+    },
+    "step_1/before": {
+      "samples": 120,
+      "median_us": 82.811,
+      "p95_us": 115.822,
+      "min_us": 67.928,
+      "max_us": 119.33
+    },
+    "step_1/current": {
+      "samples": 120,
+      "median_us": 84.7245,
+      "p95_us": 125.331,
+      "min_us": 70.05,
+      "max_us": 150.541
+    },
+    "step_1/native": {
+      "samples": 120,
+      "median_us": 74.656,
+      "p95_us": 109.033,
+      "min_us": 66.517,
+      "max_us": 117.173
+    },
+    "step_5/before": {
+      "samples": 120,
+      "median_us": 415.3685,
+      "p95_us": 586.398,
+      "min_us": 350.133,
+      "max_us": 621.171
+    },
+    "step_5/current": {
+      "samples": 120,
+      "median_us": 424.288,
+      "p95_us": 592.803,
+      "min_us": 352.317,
+      "max_us": 654.254
+    },
+    "step_5/native": {
+      "samples": 120,
+      "median_us": 427.3215,
+      "p95_us": 547.962,
+      "min_us": 342.555,
+      "max_us": 651.78
+    },
+    "step_100/before": {
+      "samples": 40,
+      "median_us": 10275.3495,
+      "p95_us": 13044.186,
+      "min_us": 7623.955,
+      "max_us": 15530.153
+    },
+    "step_100/current": {
+      "samples": 40,
+      "median_us": 9881.8475,
+      "p95_us": 12570.931,
+      "min_us": 7325.126,
+      "max_us": 12804.389
+    },
+    "step_100/native": {
+      "samples": 40,
+      "median_us": 9815.2925,
+      "p95_us": 12117.53,
+      "min_us": 7226.707,
+      "max_us": 12845.68
+    },
+    "audio/before": {
+      "samples": 500,
+      "median_us": 2.8515,
+      "p95_us": 5.943,
+      "min_us": 1.467,
+      "max_us": 14.137
+    },
+    "audio/current": {
+      "samples": 500,
+      "median_us": 3.8135,
+      "p95_us": 6.966,
+      "min_us": 1.724,
+      "max_us": 15.573
+    },
+    "audio/native": {
+      "samples": 500,
+      "median_us": 2.804,
+      "p95_us": 5.519,
+      "min_us": 1.434,
+      "max_us": 24.571
+    },
+    "step_audio_5/before": {
+      "samples": 120,
+      "median_us": 407.9425,
+      "p95_us": 547.845,
+      "min_us": 368.545,
+      "max_us": 653.537
+    },
+    "step_audio_5/current": {
+      "samples": 120,
+      "median_us": 430.5065,
+      "p95_us": 616.007,
+      "min_us": 373.721,
+      "max_us": 650.95
+    },
+    "step_audio_5/native": {
+      "samples": 120,
+      "median_us": 397.0405,
+      "p95_us": 544.167,
+      "min_us": 365.024,
+      "max_us": 626.272
+    }
+  }
+}

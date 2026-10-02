@@ -4,82 +4,103 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Ssgf
-"""SSGF WebSocket endpoint — real-time geometry evolution streaming."""
+# Fluctara — Connection-owned SSGF geometry streaming
+"""Stream bounded compiled geometry with deliberate, fixed protocol refusals."""
 
 from __future__ import annotations
 
 from dataclasses import asdict
 
+from anyio.to_thread import run_sync
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 
 from fluctara.scpn.ssgf import SSGFBridge
+from fluctara.scpn.ssgf_contract import (
+    SSGF_COMMAND,
+    SSGFCommand,
+    SSGFInitCommand,
+    SSGFRefusal,
+    SSGFStepCommand,
+    SSGFUnavailable,
+)
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
 
+async def _error(ws: WebSocket, code: str, message: str) -> None:
+    """Send authored classification without reflecting request or exception text."""
+    await ws.send_json({"type": "error", "code": code, "msg": message})
+
+
+async def _dispatch(
+    ws: WebSocket, command: SSGFCommand, bridge: SSGFBridge | None
+) -> SSGFBridge | None:
+    """Execute one validated action; return a replacement only after success."""
+    if isinstance(command, SSGFInitCommand):
+        candidate = await run_sync(
+            lambda: SSGFBridge(
+                n=command.n,
+                lr_z=command.lr_z,
+                n_micro=command.n_micro,
+                noise_amp=command.noise_amp,
+                pgbo_enabled=command.pgbo_enabled,
+                seed=command.seed,
+            )
+        )
+        await ws.send_json({"type": "initialized", **candidate.state()})
+        return candidate
+    if command.action == "reset":
+        await ws.send_json({"type": "reset"})
+        return None
+    if bridge is None:
+        await _error(ws, "not_initialized", "not initialized")
+        return None
+    if isinstance(command, SSGFStepCommand):
+        result = await run_sync(bridge.advance, command.n_outer)
+        for log in result["logs"]:
+            await ws.send_json({"type": "ssgf_step_log", "data": asdict(log)})
+        await ws.send_json(
+            {
+                "type": "step_complete",
+                "steps": len(result["logs"]),
+                "audio_mapping": result["audio_mapping"],
+            }
+        )
+    else:
+        await ws.send_json({"type": "audio_mapping", "data": bridge.audio_mapping()})
+    return bridge
+
+
 @router.websocket("/ws/ssgf")
 async def ssgf_stream(ws: WebSocket) -> None:
-    user_id = await authenticate_ws(ws)
-    if user_id is None:
+    """Own one transient engine per authenticated connection.
+
+    Parameters
+    ----------
+    ws : WebSocket
+        Actual socket authenticated by the shared cookie/token and epoch owners.
+
+    Notes
+    -----
+    Request validation and authored work refusals preserve the previous engine.
+    Disconnect/reconnect discards it. Unexpected exceptions reach the framework's
+    generic failed-connection handling; they are never formatted into a frame.
+    """
+    if await authenticate_ws(ws) is None:
         return
     bridge: SSGFBridge | None = None
-
     try:
         while True:
-            msg = await ws.receive_json()
-            action = msg.get("action")
-
-            if action == "init":
-                try:
-                    bridge = SSGFBridge(
-                        n=msg.get("n", 16),
-                        lr_z=msg.get("lr_z", 0.01),
-                        n_micro=msg.get("n_micro", 10),
-                        noise_amp=msg.get("noise_amp", 0.02),
-                        pgbo_enabled=msg.get("pgbo_enabled", True),
-                        seed=msg.get("seed", 42),
-                    )
-                except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                await ws.send_json(
-                    {
-                        "type": "initialized",
-                        "r_global": bridge.r_global,
-                        "step_count": bridge.step_count,
-                    }
-                )
-
-            elif action == "step":
-                if bridge is None:
-                    await ws.send_json({"type": "error", "msg": "not initialized"})
-                    continue
-                n_outer = msg.get("n_outer", 1)
-                logs = bridge.step(n_outer)
-                for log in logs:
-                    await ws.send_json({"type": "ssgf_step_log", "data": asdict(log)})
-                await ws.send_json(
-                    {
-                        "type": "step_complete",
-                        "steps": len(logs),
-                        "audio_mapping": bridge.audio_mapping(),
-                    }
-                )
-
-            elif action == "audio":
-                if bridge is None:
-                    await ws.send_json({"type": "error", "msg": "not initialized"})
-                    continue
-                await ws.send_json({"type": "audio_mapping", "data": bridge.audio_mapping()})
-
-            elif action == "reset":
-                bridge = None
-                await ws.send_json({"type": "reset"})
-
-            else:
-                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
-
+            try:
+                command = SSGF_COMMAND.validate_json(await ws.receive_text())
+                bridge = await _dispatch(ws, command, bridge)
+            except ValidationError:
+                await _error(ws, "invalid_request", "Invalid SSGF command; use documented bounds.")
+            except SSGFRefusal as refusal:
+                await _error(ws, refusal.code, refusal.message)
+            except SSGFUnavailable:
+                await _error(ws, "native_unavailable", "SSGF compiled engine is unavailable.")
     except WebSocketDisconnect:
         pass

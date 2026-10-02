@@ -428,76 +428,103 @@ UPDE snapshot data
 /ws/ssgf
 --------
 
-Real-time SSGF (Symmetry-Selected Geometry Flow) evolution streaming.
-The client initializes an SSGF bridge with geometry parameters, then
-steps the simulation and receives step logs with Ricci curvature,
-geodesic data, and PGBO (Physics-Guided Bayesian Optimisation) updates.
-
-For the theory behind SSGF, see :doc:`../theory/ssgf`.
+The Spectral Sampling Gradient Field streams an experimental compiled
+16-layer simulation. PGBO means Phase–Geometry Bridge Operator. Logs
+expose spectral, coherence and cost observables; no Ricci curvature,
+geodesic data or phase vector is included in this protocol. See `SSGF
+theory, units and lifetime <../theory/ssgf.md>`__.
 
 Actions
 ~~~~~~~
 
-.. list-table::
-   :header-rows: 1
-   :widths: 15 35 50
++-----------+---------------------------+---------------------------+
+| Action    | Client sends              | Server responds           |
++===========+===========================+===========================+
+| ``init``  | ``{"action":"init","n":16 | ``initialized`` with      |
+|           | ,"lr_z":0.01,"n_micro":10 | ``r_global`` and          |
+|           | ,"noise_amp":0.02,"pgbo_e | ``step_count: 0``.        |
+|           | nabled":true,"seed":42}`` |                           |
++-----------+---------------------------+---------------------------+
+| ``step``  | ``{"acti                  | Five ``ssgf_step_log``    |
+|           | on":"step","n_outer":5}`` | frames, followed by       |
+|           |                           | ``step_complete`` with    |
+|           |                           | ``steps: 5`` and the same |
+|           |                           | advancement's             |
+|           |                           | ``audio_mapping``.        |
++-----------+---------------------------+---------------------------+
+| ``audio`` | ``{"action":"audio"}``    | ``audio_mapping`` with    |
+|           |                           | all seventeen native      |
+|           |                           | fields under ``data``.    |
++-----------+---------------------------+---------------------------+
+| ``reset`` | ``{"action":"reset"}``    | ``{"type":"reset"}``;     |
+|           |                           | further step/audio        |
+|           |                           | actions require a new     |
+|           |                           | init.                     |
++-----------+---------------------------+---------------------------+
 
-   * - Action
-     - Client sends
-     - Server responds
-   * - ``init``
-     - .. code-block:: text
+Each authenticated connection owns its own transient engine; it shares
+neither another connection nor the account's REST geometry. Reconnect
+starts without initialization. The shared access-cookie/query-token
+authentication checks expiry at upgrade, and the account epoch guard
+stops stale sessions on input/output.
 
-          {
-            "action": "init",
-            "n": 16,
-            "lr_z": 0.01,
-            "n_micro": 10,
-            "noise_amp": 0.02,
-            "pgbo_enabled": true,
-            "seed": 42
-          }
-     - .. code-block:: json
+Initialization permits only ``n:16``, finite ``lr_z``/``noise_amp`` from
+0 to 1, integer ``n_micro`` from 1 to 100, a boolean ``pgbo_enabled``,
+and an unsigned 64-bit integer seed. JSON types are strict; unsupported
+fields/actions are refused. ``n_outer`` is an integer from 1 to 100,
+default 1. At most 200 cumulative outer cycles run per initialized
+geometry. A request exceeding the remaining allowance runs no cycles.
+Reset/reinit releases its previous retained native log.
 
-          {
-            "type": "initialized",
-            "r_global": 0.0,
-            "step_count": 0
-          }
-   * - ``step``
-     - ``{"action": "step", "n_outer": 5}``
-     - One ``{"type": "ssgf_step_log", "data": {...}}`` per outer
-       step, followed by
-       ``{"type": "step_complete", "steps": 5, "audio_mapping": {...}}``.
-   * - ``audio``
-     - ``{"action": "audio"}``
-     - ``{"type": "audio_mapping", "data": {...}}`` with the current
-       SSGF-to-audio parameter mapping.
-   * - ``reset``
-     - ``{"action": "reset"}``
-     - ``{"type": "reset"}``. Destroys the bridge; ``init`` must be
-       called again before further steps.
+Deliberate error frames
+~~~~~~~~~~~~~~~~~~~~~~~
 
-All actions except ``init`` and ``reset`` return
-``{"type": "error", "msg": "not initialized"}`` if ``init`` has not
-been called.
+Errors use ``{"type":"error","code":"...","msg":"..."}``. Messages are
+authored constants, without request or exception interpolation.
+``invalid_request`` means an invalid JSON command/type/parameter;
+``not_initialized`` means init is required; ``session_limit`` requires
+smaller work or a fresh geometry; ``native_unavailable`` means the
+actual compiled engine must be installed. These refusals preserve valid
+geometry, including a rejected reinit. Unexpected exceptions use the
+framework's generic failed-connection handling and are not formatted
+into a frame.
 
-SSGF step log data
-~~~~~~~~~~~~~~~~~~~
+Step log example
+~~~~~~~~~~~~~~~~
 
-.. code-block:: text
+One actual first outer-cycle projection for the default seed 42 follows.
+Values depend on the configuration and kernel revision; ``step`` is
+zero-based. All numerical observables in this twelve-field log are
+dimensionless model values.
+
+.. code:: json
 
    {
      "type": "ssgf_step_log",
      "data": {
-       "step": 5,
-       "r_global": 0.127,
-       "r_layers": [0.11, 0.13, ...],
-       "z_norm": 0.042,
-       "pgbo_suggested": true,
-       "pgbo_params": {"lr_z": 0.009}
+       "step": 0,
+       "r_global": 0.27956167129398213,
+       "fiedler_value": 0.9928209390218301,
+       "spectral_gap": 0.9904766609085377,
+       "u_total": 1.857764406334602,
+       "c_micro": 0.7204383287060179,
+       "gate_open": false,
+       "refusal": false,
+       "tcbo_p_h1": 0.0,
+       "tcbo_gate_open": false,
+       "pgbo_u_norm": 0.0,
+       "pgbo_h_frob": 0.0
      }
    }
+
+The completion/audio projection contains ``r_global``,
+``entrainment_intensity``, ``beat_hz``, ``pulse_hz``,
+``spatial_angle_deg``, ``brainwave_band``, ``fiedler_stability``,
+``spectral_gap``, ``geometry_density``, ``l16_gate_open``,
+``l16_refusal``, ``tcbo_p_h1``, ``tcbo_gate_open``, ``pgbo_u_norm``,
+``pgbo_h_frob``, ``high_coherence_mode`` and ``coherence_boost_factor``.
+Frequency fields use Hz and the angle uses degrees; other numbers/flags
+represent the simulation, not measured biological effects.
 
 /ws/notifications
 -----------------

@@ -1,4 +1,13 @@
 <!DOCTYPE html>
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Geometry dashboard
+-->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -422,20 +431,22 @@
 
 <!-- ═══════════ SSGF Geometry ═══════════ -->
 <section id="panel-ssgf" class="panel">
-    <div class="panel-header"><h2>SSGF Geometry</h2><p>Stochastic geometry convergence with TCBO/PGBO observables</p></div>
+    <div class="panel-header"><h2>SSGF Geometry</h2><p>Experimental 16-layer geometry simulation with TCBO/PGBO model observables</p></div>
     <div class="card">
         <div class="flex-row" style="margin-bottom:var(--space-md)">
-            <div class="param-group"><label>N Nodes</label><input type="number" id="ssgf-n" value="16" min="4" max="64" style="width:80px"></div>
-            <div class="param-group"><label>Outer Steps</label><input type="number" id="ssgf-outer" value="5" min="1" max="100" style="width:80px"></div>
+            <div class="param-group"><label for="ssgf-n">N Nodes</label><input type="number" id="ssgf-n" value="16" min="16" max="16" readonly style="width:80px"></div>
+            <div class="param-group"><label for="ssgf-outer">Outer Steps</label><input type="number" id="ssgf-outer" value="5" min="1" max="100" step="1" required disabled style="width:80px"></div>
         </div>
         <div class="flex-row">
-            <button class="btn btn-sm btn-primary" onclick="ssgfPanel.init()">Init</button>
-            <button class="btn btn-sm btn-success" onclick="ssgfPanel.step()">Step</button>
-            <button class="btn btn-sm btn-secondary" onclick="ssgfPanel.audio()">Audio Map</button>
-            <button class="btn btn-sm btn-danger" onclick="ssgfPanel.reset()">Reset</button>
+            <button id="ssgf-init-button" class="btn btn-sm btn-primary" type="button" disabled>Init</button>
+            <button id="ssgf-step-button" class="btn btn-sm btn-success" type="button" disabled>Step</button>
+            <button id="ssgf-audio-button" class="btn btn-sm btn-secondary" type="button" disabled>Audio Map</button>
+            <button id="ssgf-reset-button" class="btn btn-sm btn-danger" type="button" disabled>Reset</button>
         </div>
+        <p id="ssgf-status" role="status" aria-live="polite">Initialise a simulation to begin.</p>
+        <p class="text-sm text-muted">Simulation audio intent is not a biological measurement or a verified health effect. Each connection starts a new simulation.</p>
     </div>
-    <div class="grid-3">
+    <div class="grid-3" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))">
         <div class="card" style="text-align:center"><div id="ssgf-r-gauge"></div></div>
         <div class="card" style="text-align:center"><div id="ssgf-fiedler-gauge"></div></div>
         <div class="card">
@@ -452,7 +463,7 @@
         <h4>Cost Convergence</h4>
         <canvas id="ssgf-cost-timeline" class="timeline-canvas"></canvas>
     </div>
-    <div class="grid-2">
+    <div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))">
         <div class="card">
             <h4>TCBO</h4>
             <div class="flex-col">
@@ -468,7 +479,7 @@
             </div>
         </div>
     </div>
-    <div class="card"><h4>Audio Mapping</h4><pre id="ssgf-audio-map" class="mono text-sm" style="max-height:200px;overflow:auto">--</pre></div>
+    <div class="card"><h4>Audio Mapping</h4><pre id="ssgf-audio-map" class="mono text-sm" tabindex="0" aria-label="SSGF native audio mapping" style="max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere">--</pre></div>
 </section>
 
 <!-- ═══════════ Biometrics ═══════════ -->

@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-10-02 — SSGF transport lifecycle)
+
+- Bound REST geometry to the authenticated account and retained independent
+  connection geometry for WebSocket users, with finite parameters and bounded
+  per-request/session work. Preserved compiled numerical and audio projections.
+- Bound the legacy geometry controls through external scripts, with reset,
+  reconnect, cumulative-budget and native-unavailable states under the existing
+  content policy.
+- Added real account-identity revocation regressions through the existing
+  socket epoch guard, preserving current authentication and storage semantics.
+- Added real compiled/reference regressions, reproducible wrapper/native
+  comparison receipts and aligned manual/API references.
+
 - Remove owned browser fixture bootstrap files and temporary databases after
   graceful shutdown or startup failure; refuse existing bootstrap paths.
 
