@@ -192,6 +192,7 @@ nav:
     - "Single-neuron workspace": userguide/neuron-model.md
     - "ARSIS editorial listening": userguide/arsis.md
     - "Progress overview": userguide/progress.md
+    - "Evidence findings": userguide/evidence_findings.md
     - "Device Integration": userguide/devices.md
     - "Protocol Reference": userguide/protocols.md
   - "Operations":

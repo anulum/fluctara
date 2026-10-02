@@ -14,6 +14,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Add the complete account-owned evidence findings workspace: exact source selection, structured observations, immutable corrections/history, explicitly confirmed terminal revisions, read-only proposals, suppression-preserving aggregates and full JSON export. English/Slovak controls retain provenance and do not imply clinical validation or history erasure.
+
 - Add an account-owned progress overview with server-timed rewards, source-labelled session reports, goals and achievement criteria. Correct the API's false monthly metric label to the actual newest 100-record window; preserve existing counters and stored data.
 
 ### Fixed — Complete API consumer classification

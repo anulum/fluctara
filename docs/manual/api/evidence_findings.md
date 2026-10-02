@@ -34,6 +34,40 @@ All routes require an authenticated owner:
 
 Idempotency and stale compare-and-set conflicts return `409`. Bounded query or export refusal returns `413`. The Draft 2020-12 machine contract is `schemas/fluctara.evidence-findings.v1.schema.json`.
 
+## Application Workspace
+
+The authenticated app exposes all eleven operations at `/evidence/findings`.
+English and Slovak controls cover source selection, complete structured findings,
+exact corrections, history, explicit terminal revisions, server integrity receipts,
+read-only reports and full JSON download. Every operation verifies the actual
+cookie-account identity. A new account lineage discards personal state; successful
+same-lineage token rotation retains it. Reads have a 15-second operation deadline
+and an 8 MiB streamed-body limit. A refusal is not converted into an empty result.
+
+Creation selects a current owned graph and one exact non-missing object. The app
+rechecks that source before submitting; subject and source digests are never
+invented by the form. Categories and optional versioned links are caller declarations,
+not independent record qualification. Corrections retain the original source and
+require its exact current graph revision; advancing that graph can refuse a
+correction. The read-only source inspector does not create source evidence.
+
+The app refuses new custom IDs containing `/`, the URL dot segments `.` and `..`,
+or the reserved paths `aggregate` and `impact-summary`. These IDs cannot be
+addressed consistently by the existing single-segment API. Existing colliding
+IDs remain a backend limitation and fail explicitly; the app does not substitute
+a different record. Empty create IDs use the server-generated identity.
+
+An explicit retry of unchanged create content retains its idempotency key while
+that editor remains open. An interrupted write may already have been recorded;
+reload before changing or abandoning it. Corrections and terminal actions use the
+exact head revision and digest. Privacy pseudonymisation changes the current
+subject, while earlier subject references remain in history and exports. The
+browser displays a server verification receipt; it does not independently verify
+server HMACs. Framework `422` validation output is deliberately preserved, and the
+closed service refusal types originate from authored messages.
+
+See [the finding workspace guide](../userguide/evidence_findings.md).
+
 ## Python Contracts
 
 ::: fluctara.contracts.evidence_findings

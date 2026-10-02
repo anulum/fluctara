@@ -34,6 +34,12 @@ OPERATION_REQUIREMENTS = MappingProxyType(
         "purchase.programme.download": ("asset-specific-purchase", "download-token-validation"),
         "model.lif.workspace": ("account-authentication", "model-validation", "simulation-budget"),
         "insight.progress.overview": ("account-authentication", "recorded-progress-provenance"),
+        "insight.findings.workspace": (
+            "account-authentication",
+            "exact-owned-evidence-source",
+            "finding-revision-compare-and-set",
+            "bounded-owner-reporting",
+        ),
         "practice.arsis.workspace": (
             "account-authentication",
             "editorial-provenance",

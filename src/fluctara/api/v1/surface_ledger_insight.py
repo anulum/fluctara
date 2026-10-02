@@ -324,14 +324,17 @@ INSIGHT_REGISTRATION_RECORDS: tuple[_R, ...] = (
         "fluctara.api.v1.evidence_findings",
         "router",
         _A.INSIGHT,
-        _D.PORT,
+        _D.IN_APP,
         frozenset(),
         (
-            "The source-verified owner finding/revision/history/export service "
-            "is available for the evidence workspace. Add "
-            "creation/correction/withdrawal/pseudonymisation and bounded "
-            "reports beside the inspector; a finding is not independent "
-            "validation."
+            "The authenticated /evidence/findings app workspace consumes all "
+            "eleven owner-scoped finding operations with exact owned source "
+            "selection, CAS corrections, explicit terminal revisions, complete "
+            "history/integrity/export and suppression-preserving reports. "
+            "Findings and versioned links remain descriptive declarations; "
+            "review proposals have no mutation authority, server receipts are "
+            "not browser signature verification, and current-subject rights "
+            "pseudonymisation does not erase earlier history."
         ),
     ),
     _R(
