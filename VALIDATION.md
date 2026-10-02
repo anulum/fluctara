@@ -41,6 +41,18 @@ All gates must pass before merge to main.
 Dependency installs in every Python job are hash-locked
 (`pip install --require-hashes -r requirements-ci-py3.1X.txt`).
 
+## Disposable browser fixture lifetime
+
+`tests/integration/test_disposable_runtime_lifecycle.py` launches the actual
+Findings, Progress, neuron-model, Learn and visual APIs in separate processes.
+Authenticated domain reads precede both SIGTERM and SIGINT. The tests require
+owned bootstrap/SQLite state to disappear, preserve unrelated evidence, refuse
+existing bootstrap files and unwind a real port-conflict startup failure.
+The integration-runtime CI category measures statement and branch coverage of
+`tests/e2e/disposable_runtime.py` at 100%, using actual child-process traces.
+This qualifies fixture resource ownership and graceful shutdown; it does not
+qualify forced-kill cleanup, physical devices or emitted visual timing.
+
 ## Rust-Python Bridge
 
 Built with maturin. The `python-with-rust` CI job builds the extension with

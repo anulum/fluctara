@@ -13,7 +13,7 @@ import argparse
 import json
 import os
 import secrets
-import tempfile
+import sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -26,13 +26,15 @@ def main() -> None:
     disposable session values are written only to the supplied ignored 0600
     state file; provider credentials are removed and no secrets are printed.
     """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tests.e2e.disposable_runtime import disposable_runtime
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8817)
     args = parser.parse_args()
     args.state.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="findings-real-", dir=args.state.parent) as directory:
-        temp = Path(directory)
+    with disposable_runtime(args.state, prefix="findings-real-") as (temp, state):
         secret = secrets.token_urlsafe(48)
         os.environ.update(
             {
@@ -136,9 +138,8 @@ def main() -> None:
                     "user": {"id": user.id, "email": user.email, "display_name": user.display_name},
                 }
             )
-        with args.state.open("w", encoding="utf-8") as state:
-            os.chmod(args.state, 0o600)
-            json.dump(sessions, state)
+        json.dump(sessions, state)
+        state.flush()
         uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
 
 

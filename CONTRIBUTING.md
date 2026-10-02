@@ -46,6 +46,34 @@ ruff check src/ tests/
 ruff format --check src/ tests/
 ```
 
+## Disposable browser APIs
+
+The Findings, Progress, neuron-model, Learn and visual browser launchers in
+`tests/e2e/serve_*_runtime.py` use the real application with isolated stores.
+Supply an unused `--state` path below ignored browser output and, optionally,
+an unused loopback `--port`. Existing bootstrap paths are refused without
+overwriting them. Session files are mode `0600`; flush the returned state stream
+before starting HTTP when extending a launcher.
+
+`tests.e2e.disposable_runtime.disposable_runtime(state, prefix=...)` owns only
+its exclusively created bootstrap file and temporary directory. Normal return,
+startup failure and graceful SIGTERM/SIGINT remove those resources and restore
+the previous signal handlers. A moved or replaced bootstrap path remains with
+its new owner. The actual Uvicorn server completes its graceful
+shutdown first. SIGKILL or power loss cannot execute cleanup; verify exact
+process and fixture ownership before manually removing any residue. Logs,
+traces and pre-existing evidence remain outside this lifetime.
+
+Run the real subprocess/HTTP lifecycle qualification with:
+
+```bash
+python -m pytest tests/integration/test_disposable_runtime_lifecycle.py -q --timeout=180
+```
+
+The helper resolves from the verified checkout when a launcher runs by its
+absolute file path from the separate application repository. No production
+database, authentication implementation or numerical engine is substituted.
+
 ## Pre-push Preflight
 
 ```bash

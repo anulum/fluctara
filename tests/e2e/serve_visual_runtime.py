@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import tempfile
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from runpy import run_path
@@ -27,6 +27,10 @@ def _require(response: Any, status: int) -> dict[str, Any]:
 
 
 def main() -> None:
+    """Serve real visual qualification APIs and dispose acquired state on graceful stop."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tests.e2e.disposable_runtime import disposable_runtime
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8766, type=int)
@@ -35,8 +39,7 @@ def main() -> None:
 
     root = Path(__file__).resolve().parents[2]
     os.chdir(root)
-    with tempfile.TemporaryDirectory(prefix="fluctara-visual-real-") as temp_value:
-        temp = Path(temp_value)
+    with disposable_runtime(args.state, prefix="fluctara-visual-real-") as (temp, state):
         os.environ.update(
             {
                 "FLUCTARA_AUTH_SECRET": "visual-real-stack-secret-2026",
@@ -250,20 +253,19 @@ def main() -> None:
         client.close()
 
         args.state.parent.mkdir(parents=True, exist_ok=True)
-        args.state.write_text(
-            json.dumps(
-                {
-                    "token": token,
-                    "csrf": "visual-real-csrf",
-                    "user": {
-                        "id": user.id,
-                        "email": user.email,
-                        "display_name": user.display_name,
-                    },
-                }
-            ),
-            encoding="utf-8",
+        json.dump(
+            {
+                "token": token,
+                "csrf": "visual-real-csrf",
+                "user": {
+                    "id": user.id,
+                    "email": user.email,
+                    "display_name": user.display_name,
+                },
+            },
+            state,
         )
+        state.flush()
         uvicorn.run(create_app(), host=args.host, port=args.port, log_level="warning")
 
 

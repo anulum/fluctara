@@ -13,7 +13,7 @@ import argparse
 import json
 import os
 import secrets
-import tempfile
+import sys
 from pathlib import Path
 
 
@@ -24,13 +24,15 @@ def main() -> None:
     state path supplied by the local test harness; none are printed. Production
     routes, computation, owner persistence and authentication are not replaced.
     """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tests.e2e.disposable_runtime import disposable_runtime
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8817)
     args = parser.parse_args()
     args.state.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="progress-real-", dir=args.state.parent) as directory:
-        temp = Path(directory)
+    with disposable_runtime(args.state, prefix="progress-real-") as (temp, state):
         secret = secrets.token_urlsafe(48)
         os.environ.update(
             {
@@ -119,9 +121,8 @@ def main() -> None:
                     "user": {"id": user.id, "email": user.email, "display_name": user.display_name},
                 }
             )
-        with args.state.open("w", encoding="utf-8") as state:
-            os.chmod(args.state, 0o600)
-            json.dump(sessions, state)
+        json.dump(sessions, state)
+        state.flush()
         uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
 
 

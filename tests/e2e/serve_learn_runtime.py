@@ -13,7 +13,7 @@ import argparse
 import json
 import os
 import secrets
-import tempfile
+import sys
 from pathlib import Path
 
 
@@ -21,17 +21,19 @@ def main() -> None:
     """Seed a disposable account and serve the real application.
 
     The caller supplies ``--state`` for the browser's local session bootstrap.
-    All SQLite stores are isolated below that file's parent. Normal return
-    removes the temporary directory; process termination may leave it in the
-    ignored runtime output. No chart, Learn response or authentication is mocked.
+    All SQLite stores are isolated below that file's parent. Graceful shutdown
+    and startup failure remove acquired state; existing state is refused.
+    No chart, Learn response or authentication is mocked.
     """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tests.e2e.disposable_runtime import disposable_runtime
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--state", required=True, type=Path)
     args = parser.parse_args()
     args.state.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="learn-real-", dir=args.state.parent) as directory:
-        temp = Path(directory)
+    with disposable_runtime(args.state, prefix="learn-real-") as (temp, state):
         secret = secrets.token_urlsafe(48)
         os.environ.update(
             {
@@ -54,20 +56,19 @@ def main() -> None:
         user = get_user_store().create_user(
             "learn-real@fluctara.test", "Learn Runtime Reader", secrets.token_urlsafe(32)
         )
-        args.state.write_text(
-            json.dumps(
-                {
-                    "token": create_token(user.id, secret),
-                    "csrf": secrets.token_urlsafe(32),
-                    "user": {
-                        "id": user.id,
-                        "email": user.email,
-                        "display_name": user.display_name,
-                    },
-                }
-            ),
-            encoding="utf-8",
+        json.dump(
+            {
+                "token": create_token(user.id, secret),
+                "csrf": secrets.token_urlsafe(32),
+                "user": {
+                    "id": user.id,
+                    "email": user.email,
+                    "display_name": user.display_name,
+                },
+            },
+            state,
         )
+        state.flush()
         uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
 
 

@@ -31,7 +31,7 @@
       "taxonomy_category": 5,
       "workflow": ".github/workflows/ci-integration-runtime.yml",
       "caller_needs": [],
-      "jobs": ["postgres"]
+      "jobs": ["browser-fixture-lifetime", "postgres"]
     },
     {
       "id": "product-validation",
@@ -86,6 +86,7 @@
     "storefront-coverage",
     "coverage",
     "coverage-gate",
+    "browser-fixture-lifetime",
     "postgres",
     "browser-smoke",
     "workflow-policy",

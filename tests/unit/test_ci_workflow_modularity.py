@@ -145,7 +145,7 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
 
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 8
-    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 18
+    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 19
     assert len(policy["standalone_workflows"]) == 1
     assert modularity.audit_ci_workflow_modularity(policy) == []
     assert modularity.main() == 0
@@ -164,6 +164,11 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
     assert inventory.workflow_path_for_job("sphinx").name == "ci-documentation.yml"
     assert source.index("  native-docs:\n") < source.index("  python:\n")
     assert inventory.workflow_path_for_job("mypy").name == "ci-static-analysis.yml"
+    assert source.count("  browser-fixture-lifetime:\n") == 1
+    assert (
+        inventory.workflow_path_for_job("browser-fixture-lifetime").name
+        == "ci-integration-runtime.yml"
+    )
     assert inventory.workflow_path_for_job("deploy").name == "pages.yml"
     assert inventory.workflow_path_for_job("required-gate").name == "ci.yml"
     assert paths[0].name == "ci.yml"
