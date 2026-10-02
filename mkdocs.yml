@@ -191,6 +191,7 @@ nav:
     - "Audio Studio projects": userguide/studio.md
     - "Single-neuron workspace": userguide/neuron-model.md
     - "ARSIS editorial listening": userguide/arsis.md
+    - "SSGF geometry lab": userguide/ssgf-workspace.md
     - "Progress overview": userguide/progress.md
     - "Evidence findings": userguide/evidence_findings.md
     - "Device Integration": userguide/devices.md

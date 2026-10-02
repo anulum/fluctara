@@ -45,6 +45,11 @@ OPERATION_REQUIREMENTS = MappingProxyType(
             "editorial-provenance",
             "listening-admission",
         ),
+        "practice.ssgf.workspace": (
+            "account-authentication",
+            "compiled-geometry-availability",
+            "geometry-work-budget",
+        ),
     }
 )
 

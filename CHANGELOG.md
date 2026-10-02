@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-10-02 — Geometry lab)
+
+- Add an authenticated English/Slovak SSGF workbench with independent account
+  and connection geometry, all native logs and audio intent, explicit private
+  JSON export, exact unsigned64 seeds and bounded deliberate execution.
+- Persist complete private controls in the existing sealed account store;
+  saved controls remain usable without the compiled geometry extension.
+
 ### Fixed (2026-10-02 — SSGF transport lifecycle)
 
 - Bound REST geometry to the authenticated account and retained independent

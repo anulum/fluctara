@@ -9,6 +9,12 @@
 Fluctara Documentation
 ======================
 
+.. toctree::
+   :maxdepth: 1
+   :caption: Geometry workbench
+
+   userguide/ssgf-workspace
+
 **Rust-first SCPN audio engine with biometric feedback and per-session verification.**
 
 Fluctara computes personalised binaural and isochronic audio protocols from a

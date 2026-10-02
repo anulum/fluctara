@@ -53,3 +53,29 @@ def test_socket_reports_unavailable_and_keeps_protocol_usable(runtime: SSGFRunti
         assert ws.receive_json() == {"type": "reset"}
         ws.send_json({"action": "audio"})
         assert ws.receive_json()["code"] == "not_initialized"
+
+
+def test_saved_controls_remain_usable_without_native_geometry(runtime: SSGFRuntime) -> None:
+    """Actual Python-only accounts persist exact controls without invented geometry."""
+    client, headers = runtime.client, runtime.headers()
+    path = "/api/v1/ssgf/workspace"
+    controls = {
+        "schema_version": "fluctara.ssgf.workspace.v1",
+        "n": 16,
+        "lr_z": 0.01,
+        "n_micro": 2,
+        "noise_amp": 0.02,
+        "pgbo_enabled": True,
+        "seed_decimal": "18446744073709551615",
+        "n_outer": 2,
+    }
+    assert client.get(path, headers=headers).json()["preferences"] is None
+    saved = client.put(path, headers=headers, json=controls)
+    assert saved.status_code == 200
+    assert saved.json()["preferences"] == controls
+    assert saved.json()["geometry_persisted"] is False
+    assert client.get(path, headers=runtime.headers(1)).json()["preferences"] is None
+    assert client.post("/api/v1/ssgf/init", headers=headers).status_code == 503
+    assert client.get(path, headers=headers).json() == saved.json()
+    assert client.delete(path, headers=headers).json() == {"deleted": True}
+    assert client.get(path, headers=headers).json()["preferences"] is None

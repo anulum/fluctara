@@ -1763,6 +1763,62 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/ssgf/audio",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ssgf/init",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ssgf/reset",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ssgf/state",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ssgf/step",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/ssgf/workspace",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ssgf/workspace",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/ssgf/workspace",
+      "sources": [
+        "src/lib/ssgf/client.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/stream/activate",
       "sources": [
@@ -1872,6 +1928,13 @@
       "path": "/ws/closedloop",
       "sources": [
         "src/lib/closedloop.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/ws/ssgf{}",
+      "sources": [
+        "src/lib/ssgf/stream.ts"
       ]
     }
   ]

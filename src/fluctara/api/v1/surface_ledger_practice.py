@@ -68,16 +68,7 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
     ),
     _R("fluctara.api.v1.scpn", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.sessions", "router", _A.PRACTICE, _D.IN_APP),
-    _R(
-        "fluctara.api.v1.ssgf",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "SSGF field REST controls; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.api.v1.ssgf", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.visual_calibrations", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.programmes", "router", _A.PRACTICE, _D.IN_APP),
     _R(

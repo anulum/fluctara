@@ -34,16 +34,7 @@ PRACTICE_STREAM_RECORDS: tuple[_R, ...] = (
             "finish app workflow and qualification before retiring routes."
         ),
     ),
-    _R(
-        "fluctara.ws.ssgf",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "SSGF field controls WebSocket; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.ws.ssgf", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.ws.closedloop", "router", _A.PRACTICE, _D.IN_APP),
     _R(
         "fluctara.ws.orchestrator",

@@ -86,6 +86,11 @@ sticky routing for session continuity. There is no geometry database migration.
 
 ## WebSocket and legacy panel
 
+The authenticated app's [Geometry lab](../userguide/ssgf-workspace.md) exposes
+both independent native lifetimes, complete controls, observed history and
+private JSON downloads. Durable preferences never serialise native geometry
+or emit mapped audio.
+
 `/ws/ssgf` owns an independent geometry per authenticated connection, including
 multiple connections belonging to one account. It does not share REST state.
 `init`, `step`, `audio` and `reset` retain their existing success frame shapes;

@@ -37,6 +37,7 @@ def test_operations_keep_asset_resource_and_qualification_owners(tier: Tier | No
         "studio.generator.render",
         "model.lif.workspace",
         "practice.arsis.workspace",
+        "practice.ssgf.workspace",
         "insight.findings.workspace",
     ):
         result = decide_capability(capability, tier)
@@ -48,3 +49,15 @@ def test_operations_keep_asset_resource_and_qualification_owners(tier: Tier | No
     assert purchase.effect == "unavailable"
     assert purchase.reason == "asset_context_required"
     assert "asset-specific-purchase" in purchase.requirements
+
+
+def test_geometry_workspace_keeps_native_authentication_and_work_owners() -> None:
+    """A registered numerical workbench does not introduce a commercial tier."""
+    result = decide_capability("practice.ssgf.workspace", Tier.FREE)
+    assert result.effect == "allow"
+    assert result.minimum_tier is None
+    assert result.requirements == (
+        "account-authentication",
+        "compiled-geometry-availability",
+        "geometry-work-budget",
+    )

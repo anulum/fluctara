@@ -103,6 +103,7 @@ jobs:
             tests/integration/test_scpn_bridge_runtime.py \
             tests/integration/test_ws_scpn.py \
             tests/integration/test_ssgf_routes.py \
+            tests/integration/test_ssgf_workspace.py \
             tests/integration/test_ws_ssgf.py \
             tests/integration/test_ssgf_bridge_runtime.py \
             tests/unit/test_causal_contracts.py \
@@ -156,6 +157,8 @@ jobs:
             --include='src/fluctara/scpn/ssgf_contract.py,src/fluctara/scpn/ssgf_types.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/ssgf.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/ssgf_workspace.py,src/fluctara/scpn/ssgf_workspace.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/ssgf.py' \
             --show-missing --precision=2 --fail-under=100

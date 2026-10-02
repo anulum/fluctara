@@ -191,6 +191,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/ssgf.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/api/v1/ssgf_workspace.py,src/fluctara/scpn/ssgf_workspace.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report \
             --include='src/fluctara/scpn/ssgf_contract.py,src/fluctara/scpn/ssgf_types.py,src/fluctara/ws/ssgf.py' \
             --show-missing --precision=2 --fail-under=100

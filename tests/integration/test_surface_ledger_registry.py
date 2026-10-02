@@ -130,6 +130,32 @@ def test_single_neuron_workspace_consumes_all_real_model_operations(surface: _Su
     assert expected <= surface.app_reached
 
 
+def test_geometry_workbench_consumes_complete_independent_native_operations(
+    surface: _Surface,
+) -> None:
+    """Bind the real app to eight account operations and the separate socket owner."""
+    expected = frozenset(
+        (
+            RouteOperation("POST", "/api/v1/ssgf/init"),
+            RouteOperation("POST", "/api/v1/ssgf/step"),
+            RouteOperation("GET", "/api/v1/ssgf/state"),
+            RouteOperation("GET", "/api/v1/ssgf/audio"),
+            RouteOperation("POST", "/api/v1/ssgf/reset"),
+            RouteOperation("GET", "/api/v1/ssgf/workspace"),
+            RouteOperation("PUT", "/api/v1/ssgf/workspace"),
+            RouteOperation("DELETE", "/api/v1/ssgf/workspace"),
+        )
+    )
+    account = _records()[("fluctara.api.v1.ssgf", "router")]
+    connection = _records()[("fluctara.ws.ssgf", "router")]
+    assert account.disposition == connection.disposition == SurfaceDisposition.IN_APP
+    assert frozenset(surface.registered[account.selector]) == expected
+    assert expected <= surface.app_reached
+    socket = RouteOperation("WS", "/ws/ssgf")
+    assert surface.registered[connection.selector] == (socket,)
+    assert socket in surface.app_reached
+
+
 def test_every_website_request_reaches_a_mounted_route(surface: _Surface) -> None:
     """The public website's forms and links resolve to mounted routes."""
 

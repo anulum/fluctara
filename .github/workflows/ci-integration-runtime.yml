@@ -86,6 +86,7 @@ jobs:
             tests/integration/test_studio_processes.py \
             tests/integration/test_studio_deletion.py \
             tests/integration/test_studio_project_schema.py \
+            tests/integration/test_ssgf_workspace.py \
             tests/integration/test_evidence_findings_postgres.py \
             tests/unit/test_persistent_dialect.py \
             tests/unit/test_alembic.py::test_questionnaire_session_fk_dropped_but_user_fk_kept \

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from typing_extensions import TypedDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.ssgf_workspace import router as workspace_router
 from fluctara.platform.account_state import AccountState
 from fluctara.scpn.ssgf import SSGFBridge
 from fluctara.scpn.ssgf_contract import (
@@ -26,6 +27,7 @@ from fluctara.scpn.ssgf_contract import (
 from fluctara.scpn.ssgf_types import SSGFAudioMapping, SSGFRun, SSGFState
 
 router = APIRouter(prefix="/api/v1/ssgf", tags=["ssgf"])
+router.include_router(workspace_router)
 accounts: AccountState[SSGFBridge] = AccountState(SSGFBridge)
 
 

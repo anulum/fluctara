@@ -50,6 +50,22 @@ def test_unknown_capability_denies_and_legacy_alias_shares_caller_decision(
     assert canonical.json()["minimum_tier"] == "PREMIUM"
 
 
+def test_registered_geometry_policy_preserves_actual_operation_admission(
+    client: TestClient,
+) -> None:
+    """The actual projection registers the workbench without promising native availability."""
+    result = client.get("/api/v1/membership/capabilities/practice.ssgf.workspace")
+    assert result.status_code == 200
+    decision = result.json()
+    assert decision["effect"] == "allow"
+    assert decision["minimum_tier"] is None
+    assert decision["requirements"] == [
+        "account-authentication",
+        "compiled-geometry-availability",
+        "geometry-work-budget",
+    ]
+
+
 @pytest.mark.parametrize("tier", ["FREE", "PREMIUM", "PRO"])
 def test_projection_matches_real_checkout_and_existing_access(
     client: TestClient, tier: str
