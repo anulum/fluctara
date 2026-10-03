@@ -28,10 +28,9 @@ Heun Stochastic Integrator
 
 **Module:** ``fluctara-physics/upde.rs``
 
-**What:** Replaces Euler-Maruyama (O(√dt) strong convergence) with
-Heun's stochastic trapezoidal scheme (O(dt)). Evaluates drift at both
-the current and Euler-predicted points, averages them, then adds the
-noise increment.
+**What:** Uses Heun's predictor/corrector by default, with a legacy Euler
+option. Evaluates current and Euler-predicted drift, averages them and
+reuses the same additive noise increment.
 
 **Mathematical formulation:**
 
@@ -43,10 +42,11 @@ noise increment.
 
 where :math:`a(\theta) = \Omega_n + \sum_m K_{nm} \sin(\theta_m - \theta_n) + F \cos(\theta_n)`.
 
-**Why it matters:** The nonlinear drift term :math:`F \cos(\theta_n)`
-makes Euler-Maruyama inaccurate at larger timesteps. Heun halves the
-integration error for the same dt, enabling either better accuracy or
-larger steps for the same error budget.
+**Boundary:** Two drift evaluations change numerical approximation. Accuracy
+depends on parameters, timestep and noise; selecting Heun supplies no universal
+error-halving, strong-convergence or stability guarantee. See
+:doc:`../architecture/physics-contracts` for units, caller validation and
+RNG/state lifetime.
 
 **Reference:** Kloeden & Platen, *Numerical Solution of Stochastic
 Differential Equations*, Springer, 1992.

@@ -29,6 +29,23 @@
       "source_revision_context": "canonical main before documentation update; source manifest identifies the measured public library; final benchmark-only comments added after library measurement",
       "target_custody": "isolated fresh target created before baseline; actual crate compilation attributed from JSON diagnostics"
     },
+    "rust/fluctara-physics": {
+      "baseline_all_targets_missing_docs": 63,
+      "baseline_benchmark_crate_missing_docs": 1,
+      "baseline_missing_docs": 62,
+      "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+      "crate_lint": "deny(missing_docs) in library and benchmark roots",
+      "measured_at": "2026-10-03T23:13:07.940121+00:00",
+      "missing_docs": 0,
+      "negative_control": "library and benchmark each reject a real new undocumented public constant with compiler error; bytes restored exactly and all-target compilation succeeds",
+      "other_buckets": "unchanged historical ceilings/provenance; not remeasured",
+      "rust_argv": "RUSTFLAGS=\"-W missing_docs\" CARGO_BUILD_JOBS=1 cargo check --offline --locked -p fluctara-physics --all-targets --message-format=json",
+      "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+      "source_manifest_sha256": "c02d6ef92190e2dbaefb50f05bef1c5bbe206549df3ece81a9d603cb75bc17ac",
+      "source_revision": "caf64d00e0ec5b86d0df3f3532b05dbda2361bf8",
+      "source_revision_context": "canonical main before whole documentation update; source manifest identifies all measured library/benchmark owners",
+      "target_custody": "isolated fresh target before baseline; exact crate diagnostics/artifacts with actual current nonfresh compilation verified"
+    },
     "rust/fluctara-signal": {
       "baseline_missing_docs": 68,
       "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
@@ -90,7 +107,7 @@
       "fluctara-entrainment": 0,
       "fluctara-evs": 0,
       "fluctara-llm": 0,
-      "fluctara-physics": 62,
+      "fluctara-physics": 0,
       "fluctara-protocols": 0,
       "fluctara-python": 0,
       "fluctara-sc": 0,

@@ -110,6 +110,7 @@ nav:
     - "Native Entrainment Contracts": architecture/entrainment-contracts.md
     - "Native SSGF Contracts": architecture/ssgf-contracts.md
     - "Native Signal Contracts": architecture/signal-contracts.md
+    - "Native Physics Contracts": architecture/physics-contracts.md
     - "Python Packages": architecture/python-packages.md
     - "Database Layer": architecture/database.md
     - "Middleware Stack": architecture/middleware.md

@@ -18,6 +18,8 @@
 //! action, stability outside tested parameter ranges, or correspondence with a
 //! measured person or device.
 
+#![deny(missing_docs)]
+
 pub mod cgp;
 pub mod healing_kuramoto;
 pub mod l16_closure;

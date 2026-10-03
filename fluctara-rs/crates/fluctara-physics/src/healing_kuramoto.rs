@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Healing Kuramoto (public brand: Lazarus Protocol)
 
-//! Lazarus Protocol: 16-layer Kuramoto phase synchronisation for
-//! consciousness-mediated healing. Computes global coherence order
-//! parameter Phi and theurgic mode detection.
+//! Sixteen-layer Kuramoto simulation with historical healing-model names.
+//! The order parameter and derived factors are numerical heuristics. Neither
+//! their names nor successful execution establish healing, consciousness or
+//! a measured biological effect. The biometric argument is currently ignored.
 
 use std::f64::consts::PI;
 
@@ -24,15 +28,24 @@ const THEURGIC_MULTIPLIER: f64 = 1.75;
 /// Result of a single healing-Kuramoto evolution step.
 #[derive(Debug, Clone)]
 pub struct HealingStepResult {
+    /// Kuramoto order parameter of the evolved sixteen phases; dimensionless.
     pub phi: f64,
+    /// Heuristic model factor: 1+0.8*phi, multiplied by 1.75 when phi>=0.95.
+    /// Capped at 3.15; no measured acceleration is assigned to this factor.
     pub alpha_heal: f64,
+    /// Historic flag name for phi>=0.95; not a measured consciousness state.
     pub theurgic_mode: bool,
+    /// Heuristic dimensionless value 0.3+0.7*phi, not physical field strength.
     pub vibrana_strength: f64,
+    /// Owned evolved phase vector in radians, in catalogue order.
     pub phases: Vec<f64>,
+    /// phi*target_weight/max(1,max_weight); weights can place values outside `[0,1]`.
     pub layer_coherences: Vec<f64>,
 }
 
-/// Healing Kuramoto — 16-layer phase synchronisation (Lazarus Protocol surface).
+/// Sixteen-phase Euler simulation with model-specific rates near 1 rad/s.
+/// These rates differ from [crate::params::OMEGA_N]. The public historic name
+/// does not identify a calibrated treatment, mechanism or device controller.
 pub struct HealingKuramoto {
     phases: [f64; N_LAYERS],
     knm: [[f64; N_LAYERS]; N_LAYERS],
@@ -40,7 +53,8 @@ pub struct HealingKuramoto {
 }
 
 impl HealingKuramoto {
-    /// Create with uniform target weights.
+    /// Start all sixteen phases at zero with unit target weights and
+    /// [crate::params::build_knm_matrix] coupling. Initial phi is one.
     pub fn new() -> Self {
         Self {
             phases: [0.0; N_LAYERS],
@@ -49,7 +63,8 @@ impl HealingKuramoto {
         }
     }
 
-    /// Randomise phases using a simple seed-based LCG.
+    /// Replace phases deterministically from the supplied seed using the LCG.
+    /// Target weights remain unchanged; this is not a cryptographic generator.
     pub fn randomise_phases(&mut self, seed: u64) {
         let mut state = seed.wrapping_add(1);
         for p in &mut self.phases {
@@ -60,14 +75,29 @@ impl HealingKuramoto {
         }
     }
 
-    /// Set target weights for a specific healing target.
+    /// Replace only the prefix of target weights supplied, up to sixteen.
+    /// A shorter slice leaves the remaining weights intact; an empty slice
+    /// changes nothing and excess entries are ignored. No sign/finiteness
+    /// checks or clinically validated target interpretation are performed.
     pub fn set_target_weights(&mut self, weights: &[f64]) {
         let n = weights.len().min(N_LAYERS);
         self.target_weights[..n].copy_from_slice(&weights[..n]);
     }
 
-    /// Evolve phases by dt using Kuramoto model:
-    /// dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n)
+    /// Advance all phases with simultaneous Euler drift and wrap to [0,TAU).
+    /// dt is unchecked simulation seconds. biometric_coherence is ignored;
+    /// phase order and result factors depend solely on this model state.
+    /// No measurement enters the computation and no healing effect is inferred.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_physics::HealingKuramoto;
+    /// let mut a = HealingKuramoto::new();
+    /// let mut b = HealingKuramoto::new();
+    /// a.randomise_phases(42); b.randomise_phases(42);
+    /// assert_eq!(a.step(0.01, 0.0).phases, b.step(0.01, 1.0).phases);
+    /// ```
     pub fn step(&mut self, dt: f64, _biometric_coherence: f64) -> HealingStepResult {
         let mut coupling = [0.0f64; N_LAYERS];
         for (i, c) in coupling.iter_mut().enumerate() {

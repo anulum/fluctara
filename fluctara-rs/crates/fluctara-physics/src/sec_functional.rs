@@ -6,6 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SEC Functional (Lyapunov Stability)
 
+//! Experimental coupled-phase functional and history-based score.
+//! The supported model input is sixteen finite phases in radians. Partial
+//! vectors are accepted by individual routines with different truncation rules.
+//! A decreasing numerical functional is not a Lyapunov proof or measured
+//! biological coherence; the caller owns parameter validity and interpretation.
+
 use serde::{Deserialize, Serialize};
 
 use crate::params::{N_LAYERS, OMEGA_N, build_knm_matrix};
@@ -13,25 +19,31 @@ use crate::params::{N_LAYERS, OMEGA_N, build_knm_matrix};
 /// Result of a SEC functional evaluation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SECResult {
-    /// Raw Lyapunov value (≥ 0, lower = more coherent).
+    /// Aggregate model value after replacing a non-finite sum with v_max.
+    /// Not measured coherence; histogram epsilon can give a tiny negative term
+    /// even with nonnegative weights, so raw V has no unconditional zero floor.
     pub v: f64,
     /// Normalised to [0, 1].
     pub v_normalised: f64,
-    /// Kuramoto order parameter.
+    /// Kuramoto order parameter from all supplied phases; empty input yields NaN.
     pub r_global: f64,
-    /// Time derivative estimate (should be ≤ 0 for stability).
+    /// Difference from the previous successful aggregate evaluation divided by
+    /// max(dt,1e-12); first/non-finite derivative returns zero.
     pub dv_dt: f64,
     /// Consumer-facing score: 1 - V_normalised.
     pub coherence_score: f64,
-    /// Breakdown of functional terms.
+    /// Coupling term before aggregate non-finite fallback; may remain non-finite.
     pub v_coupling: f64,
+    /// Raw angular-rate deviation penalty before aggregate non-finite fallback.
     pub v_frequency: f64,
+    /// Raw phase-histogram entropy deficit, not thermodynamic entropy.
     pub v_entropy: f64,
 }
 
-/// SEC Lyapunov functional for the SCPN Kuramoto system.
-///
-/// Mirrors `SECFunctional` from `sec_functional.py`.
+/// Coupled-phase candidate functional with mutable previous-value history.
+/// Normalisation uses a coupling-derived heuristic, not an upper bound on all
+/// terms. Inputs, nonnegative finite parameters and interpretation are caller
+/// responsibilities; [Self::is_stable] is only a numerical comparison.
 pub struct SECFunctional {
     knm: [[f64; N_LAYERS]; N_LAYERS],
     omega: [f64; N_LAYERS],
@@ -43,17 +55,23 @@ pub struct SECFunctional {
 }
 
 impl SECFunctional {
+    /// Use catalogue matrix/rates, supplied unchecked penalty weights and
+    /// empty evaluation history. See [Self::with_params] for limits.
     pub fn new(lambda_omega: f64, lambda_entropy: f64) -> Self {
         Self::with_params(build_knm_matrix(), OMEGA_N, lambda_omega, lambda_entropy)
     }
 
+    /// Own the fixed sixteen-by-sixteen matrix and sixteen angular rates.
+    /// Intended inputs have finite nonnegative coupling/weights and finite rates;
+    /// no validation occurs. v_max=max(2*sum(K),1e-12) normalises coupling only.
+    /// Frequency/entropy terms may exceed this heuristic.
     pub fn with_params(
         knm: [[f64; N_LAYERS]; N_LAYERS],
         omega: [f64; N_LAYERS],
         lambda_omega: f64,
         lambda_entropy: f64,
     ) -> Self {
-        // V_max: worst case (all pairwise phases at π)
+        // Coupling-derived normalisation; not a bound on frequency/entropy.
         let knm_sum: f64 = knm.iter().flat_map(|row| row.iter()).sum();
         let v_max = (knm_sum * 2.0).max(1e-12);
         Self {
@@ -72,7 +90,10 @@ impl SECFunctional {
         Self::new(0.1, 0.01)
     }
 
-    /// V_coupling = Σ_{n,m} K_nm [1 - cos(θ_n - θ_m)].
+    /// For sixteen phases, compute max(0,sum(K*(1-cos(theta_n-theta_m)))).
+    /// A shorter slice limits the trigonometric subtraction to its prefix, but
+    /// keeps the full sum(K) baseline; it is not a smaller network. Entries
+    /// beyond sixteen are ignored here. Finiteness is not checked.
     pub fn coupling_potential(&self, theta: &[f64]) -> f64 {
         let n = theta.len().min(N_LAYERS);
         let mut s_i = [0.0; N_LAYERS];
@@ -99,7 +120,10 @@ impl SECFunctional {
         (self.knm_total - (sum_cos_cos + sum_sin_sin)).max(0.0)
     }
 
-    /// V_frequency = λ_ω Σ_n (dθ_n/dt - ω_n)².
+    /// Compute lambda_omega*sum(((theta-prev)/max(dt,1e-12)-omega)^2).
+    /// Uses the common prefix up to sixteen entries; no previous vector gives
+    /// zero. Raw phase differences are not unwrapped across TAU boundaries.
+    /// dt is simulation seconds and angular rates radians per second.
     pub fn frequency_penalty(&self, theta: &[f64], theta_prev: Option<&[f64]>, dt: f64) -> f64 {
         let prev = match theta_prev {
             Some(p) => p,
@@ -116,7 +140,10 @@ impl SECFunctional {
         self.lambda_omega * v
     }
 
-    /// V_entropy = -λ_S Σ_n log(p_n + ε) via phase histogram.
+    /// Return lambda_entropy*(ln(bins)-H), where bins=max(theta.len(),8).
+    /// Wrap every supplied phase to [0,TAU); H=-sum(p*ln(p)), with 1e-12
+    /// added to each normalised bin count. Uses all entries, including those
+    /// beyond sixteen. This descriptive histogram is not physical entropy.
     pub fn entropy_term(&self, theta: &[f64]) -> f64 {
         let n = theta.len().max(1);
         let n_bins = n.max(8);
@@ -142,7 +169,31 @@ impl SECFunctional {
         self.lambda_entropy * (max_entropy - entropy)
     }
 
-    /// Evaluate the full SEC functional.
+    /// Combine three terms, clamp normalised V to `[0,1]` and store aggregate V
+    /// for the next successful call. The previous phase slice affects only the
+    /// frequency term; dV/dt uses this object's independent aggregate history.
+    /// No length or parameter validation occurs. Use sixteen finite phases and
+    /// finite positive dt for the intended model. Empty phases return Ok with
+    /// NaN R. A non-finite aggregate falls back to v_max, while raw terms may
+    /// remain non-finite. The returned score is a model transform, not a measure.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a non-finite phase in either entire supplied slice, including
+    /// entries beyond sixteen. Refusal does not advance aggregate history.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_physics::SECFunctional;
+    /// let mut sec = SECFunctional::default_params();
+    /// assert!(sec.evaluate(&[f64::NAN; 16], None, 0.01).is_err());
+    /// let first = sec.evaluate(&[0.0; 16], None, 0.01).unwrap();
+    /// assert_eq!(first.dv_dt, 0.0);
+    /// assert_eq!(first.v_frequency, 0.0);
+    /// let next = sec.evaluate(&[0.0; 16], None, 0.01).unwrap();
+    /// assert_eq!(next.dv_dt, 0.0);
+    /// ```
     pub fn evaluate(
         &mut self,
         theta: &[f64],
@@ -206,7 +257,9 @@ impl SECFunctional {
         })
     }
 
-    /// Critical coupling K_c estimate.
+    /// Estimate 2/(PI*g(0)) from a zero-centred Gaussian approximation to
+    /// catalogue angular-rate dispersion. Near-zero dispersion returns zero.
+    /// This is not a proven or measured synchronisation threshold.
     pub fn critical_coupling(&self) -> f64 {
         let mean: f64 = self.omega.iter().sum::<f64>() / N_LAYERS as f64;
         let var: f64 =
@@ -219,7 +272,8 @@ impl SECFunctional {
         2.0 / (std::f64::consts::PI * g0)
     }
 
-    /// Check Lyapunov stability: dV/dt ≤ tolerance.
+    /// Return only result.dv_dt<=tolerance; no parameter/state validation.
+    /// A first evaluation has dv_dt=0, so true does not establish stability.
     pub fn is_stable(result: &SECResult, tolerance: f64) -> bool {
         result.dv_dt <= tolerance
     }

@@ -6,6 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SCPN Canonical Parameters
 
+//! Fixed sixteen-layer catalogue values and symmetric coupling construction.
+//! Frequencies are model angular rates in radians per simulation second.
+//! Layer names and cross-hierarchy anchors identify the experimental catalogue;
+//! they do not establish measured anatomy, biological rates or physical coupling.
+
+/// Number of entries in the fixed experimental catalogue and matrix axes.
 pub const N_LAYERS: usize = 16;
 
 /// Canonical natural frequencies (rad/s) for the 16 SCPN layers.
@@ -32,6 +38,8 @@ pub const OMEGA_N: [f64; N_LAYERS] = [
     0.991,   // L16 — The Director
 ];
 
+/// Catalogue labels in the same zero-based order as [OMEGA_N].
+/// These labels are model identifiers, not validated anatomical assignments.
 pub const LAYER_NAMES: [&str; N_LAYERS] = [
     "Quantum Biological",
     "Neurochemical",
@@ -76,7 +84,23 @@ const CROSS_BOOSTS: [(usize, usize, f64); 2] = [
 ///   3. Apply cross-hierarchy boosts
 ///   4. Symmetrise and zero diagonal
 ///
-/// Mirrors `build_knm_matrix()` from `scpn_params.py`.
+/// Matches the local Python matrix builder in `fluctara.scpn.parameters`.
+/// Anchors overwrite the baseline rather than incrementing it; the two
+/// cross-hierarchy entries are likewise replacements. All diagonal entries
+/// are zero and the resulting model matrix is symmetric.
+///
+/// # Examples
+///
+/// ```
+/// use fluctara_physics::{N_LAYERS, build_knm_matrix};
+/// let k = build_knm_matrix();
+/// assert_eq!(k[0][1], 0.302);
+/// assert_eq!(k[0][15], 0.05);
+/// for i in 0..N_LAYERS {
+///     assert_eq!(k[i][i], 0.0);
+///     for j in 0..N_LAYERS { assert_eq!(k[i][j], k[j][i]); }
+/// }
+/// ```
 #[allow(clippy::needless_range_loop)]
 pub fn build_knm_matrix() -> [[f64; N_LAYERS]; N_LAYERS] {
     let mut k = [[0.0f64; N_LAYERS]; N_LAYERS];

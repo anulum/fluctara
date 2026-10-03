@@ -6,23 +6,40 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — L16 Cybernetic Closure
 
+//! Stateful PI weighting, rolling PLV comparison and model refusal indicators.
+//! Returned weights and scaling factors are computational suggestions. A true
+//! gate or refusal flag neither actuates hardware nor verifies a physiological
+//! threshold. Public state can be edited; callers must preserve valid bounds,
+//! finite values, consistent column-major matrices and bounded history lengths.
+
 use serde::{Deserialize, Serialize};
 
 /// Internal state for a PI controller with anti-windup.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PIState {
+    /// Target scalar in the same model units as the measured value.
     pub setpoint: f64,
+    /// Proportional gain; no sign/finiteness validation.
     pub kp: f64,
+    /// Integral gain multiplying accumulated error-times-time.
     pub ki: f64,
+    /// Accumulated error-times-simulation-seconds, clamped on each PI step.
     pub integral: f64,
+    /// Lower integral clamp; must not exceed integral_max.
     pub integral_min: f64,
+    /// Upper integral clamp; callers must supply non-NaN ordered bounds.
     pub integral_max: f64,
+    /// Lower returned PI output clamp, initially 0.01.
     pub output_min: f64,
+    /// Upper returned PI output clamp, initially 10.0.
     pub output_max: f64,
+    /// Most recently computed setpoint-minus-measured error.
     pub last_error: f64,
 }
 
 impl PIState {
+    /// Start with zero integral/error, integral bounds `[-10,10]` and output
+    /// bounds `[0.01,10]`. Gains and setpoint are accepted without validation.
     pub fn new(setpoint: f64, kp: f64, ki: f64) -> Self {
         Self {
             setpoint,
@@ -44,7 +61,19 @@ impl Default for PIState {
     }
 }
 
-/// Execute one PI controller step with anti-windup clamping.
+/// Accumulate (setpoint-measured)*dt, clamp integral, then clamp PI output.
+/// dt is simulation seconds. Inputs must be finite and bounds non-NaN and
+/// ordered; reversed/NaN clamp bounds panic. Zero error still returns the
+/// positive output floor. State integral and last_error are updated.
+///
+/// # Examples
+///
+/// ```
+/// use fluctara_physics::{PIState, l16_closure::pi_step};
+/// let mut pi = PIState::new(0.0, 0.5, 0.05);
+/// assert_eq!(pi_step(&mut pi, 0.0, 0.01), 0.01);
+/// assert_eq!(pi.integral, 0.0);
+/// ```
 pub fn pi_step(pi: &mut PIState, measured: f64, dt: f64) -> f64 {
     let error = pi.setpoint - measured;
     pi.integral += error * dt;
@@ -58,13 +87,21 @@ pub fn pi_step(pi: &mut PIState, measured: f64, dt: f64) -> f64 {
 /// Full L16 controller state snapshot.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct L16ControllerState {
+    /// Latest dimensionless model functional, updated by the controller step.
     pub h_rec: f64,
+    /// Model functional history; step retains at most 100 entries.
     pub h_rec_history: Vec<f64>,
+    /// PLV samples retained by update_plv, bounded by plv_window.
     pub plv_buffer: Vec<f64>,
+    /// Latest model rising-history decision, not physical stop authority.
     pub refusal_active: bool,
+    /// Count of positive refusal checks, including repeated checks of the same history.
     pub refusal_count: u32,
+    /// Suggested learning-rate factor; 1 unless the model refusal selects its factor.
     pub lr_z_scale: f64,
+    /// Suggested phase-step factor; 1 unless the model refusal selects its factor.
     pub d_theta_scale: f64,
+    /// Suggested time-constant factor; 1 unless the model refusal selects its factor.
     pub tau_d_scale: f64,
 }
 
@@ -86,26 +123,42 @@ impl Default for L16ControllerState {
 /// Cost inputs for an L16 controller step.
 #[derive(Debug, Clone, Default)]
 pub struct L16CostInputs {
+    /// Model symbolic cost supplied to the lambda7 PI measurement.
     pub c7_symbolic: f64,
+    /// Model phase cost supplied to the lambda8 PI measurement.
     pub c8_phase: f64,
+    /// Model boundary cost supplied to the lambda10 PI measurement.
     pub c10_boundary: f64,
+    /// Caller-supplied H1 quantity; deficit uses max(0,0.72-p_h1).
     pub p_h1: f64,
+    /// Caller-supplied model magnitude, weighted by 0.01 only on the matrix path.
     pub h_frob: f64,
 }
 
 /// Result of an L16 controller step.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct L16StepResult {
+    /// Clamped lambda7 PI output from the symbolic cost.
     pub lambda7: f64,
+    /// Clamped lambda8 PI output from the phase cost.
     pub lambda8: f64,
+    /// Clamped lambda10 PI output from the boundary cost.
     pub lambda10: f64,
+    /// Clamped PI output from the supplied global order parameter.
     pub nu_star: f64,
+    /// Average stored PLV is strictly greater than the configured threshold.
     pub gate_open: bool,
+    /// Result of the model rising-history check for this step.
     pub refusal: bool,
+    /// Latest dimensionless model functional, updated by the controller step.
     pub h_rec: f64,
+    /// Arithmetic average after retention of the new PLV sample.
     pub avg_plv: f64,
+    /// Suggested learning-rate factor; 1 unless the model refusal selects its factor.
     pub lr_z_scale: f64,
+    /// Suggested phase-step factor; 1 unless the model refusal selects its factor.
     pub d_theta_scale: f64,
+    /// Suggested time-constant factor; 1 unless the model refusal selects its factor.
     pub tau_d_scale: f64,
 }
 
@@ -125,10 +178,17 @@ pub struct L16Controller {
     pi_lambda8: PIState,
     pi_lambda10: PIState,
     pi_nu_star: PIState,
+    /// Mutable history and model decisions; external edits have no integrity guard.
+    /// Callers preserve finite values, bounded history and counters.
     pub state: L16ControllerState,
 }
 
 impl L16Controller {
+    /// Configure matrix row capacity, PLV threshold/windows and refusal factors.
+    /// Inputs are unchecked. Use finite scalars, PLV window >=1 and H_rec window
+    /// in 2..100 for a nonvacuous reachable step-based check. Lambda PIs target
+    /// zero with gains (0.3,0.03); nu_star targets 0.5 with gains (0.5,0.05).
+    /// Public history starts empty.
     pub fn new(
         n: usize,
         plv_threshold: f64,
@@ -154,18 +214,29 @@ impl L16Controller {
         }
     }
 
-    /// Default: N=16, plv_threshold=0.6, plv_window=10, h_rec_window=5.
+    /// Use N=16, PLV threshold=0.6, PLV window=10 and H_rec window=5.
+    /// Refusal factors are learning/phase=0.5 and time-constant=1.5.
     pub fn default_params() -> Self {
         Self::new(16, 0.6, 10, 5, 0.5, 0.5, 1.5)
     }
 
-    /// Compute H_rec Lyapunov candidate.
+    /// Compute the nonnegative model candidate without updating state.
+    /// Matrix inputs are flattened column-major values. The loop uses the
+    /// smaller column count and min(N,eigvecs.len()/eigvecs_cols) rows; absent
+    /// target entries are skipped. No exact shape or finiteness check occurs.
+    /// The full path sums squared alignment error, 1-clamp(R,0,1), sine/cosine
+    /// phase variance, max(0,0.72-p_h1) and 0.01*h_frob, then floors at zero.
+    /// Empty matrices or zero columns use only 1-clamp(R,0,1) and the H1 deficit;
+    /// theta and h_frob are then ignored. This candidate does not prove stability.
     ///
-    /// H_rec = alignment_error + predictive_error + entropy_flux
-    ///       + h1_deficit + pgbo_energy
+    /// # Examples
     ///
-    /// `eigvecs` and `phi_target` are flattened column-major matrices (N×k).
-    /// If either is empty, falls back to a simplified formula.
+    /// ```
+    /// use fluctara_physics::L16Controller;
+    /// let c = L16Controller::default_params();
+    /// let h = c.compute_h_rec(&[], &[], 0, &[], 0, 0.8, 0.5, 100.0);
+    /// assert!((h - 0.42).abs() < 1e-12); // fallback ignores h_frob
+    /// ```
     #[allow(clippy::too_many_arguments)]
     pub fn compute_h_rec(
         &self,
@@ -228,7 +299,9 @@ impl L16Controller {
         (alignment_err + pred_err + phase_var + h1_deficit + pgbo_energy).max(0.0)
     }
 
-    /// Add a PLV sample and return windowed average.
+    /// Append an unchecked PLV sample, retain at most plv_window, and average.
+    /// Callers supply finite samples in `[0,1]`. A zero window discards the sample
+    /// and returns zero; no sample or threshold clamping occurs.
     pub fn update_plv(&mut self, plv: f64) -> f64 {
         self.state.plv_buffer.push(plv);
         if self.state.plv_buffer.len() > self.plv_window {
@@ -239,7 +312,19 @@ impl L16Controller {
         sum / self.state.plv_buffer.len().max(1) as f64
     }
 
-    /// Check if PLV precedence gate allows L7/L9 writes.
+    /// Compare average stored PLV strictly greater than plv_threshold.
+    /// An empty buffer returns false. This reports a model gate; no write is
+    /// performed and threshold equality leaves it closed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_physics::L16Controller;
+    /// let mut c = L16Controller::default_params();
+    /// assert!(!c.plv_gate_open());
+    /// c.update_plv(0.6); assert!(!c.plv_gate_open());
+    /// c.update_plv(0.8); assert!(c.plv_gate_open());
+    /// ```
     pub fn plv_gate_open(&self) -> bool {
         if self.state.plv_buffer.is_empty() {
             return false;
@@ -249,7 +334,14 @@ impl L16Controller {
         avg > self.plv_threshold
     }
 
-    /// Check if H_rec has been rising for h_rec_window consecutive steps.
+    /// After at least h_rec_window+1 history entries, compare adjacent pairs
+    /// in the last h_rec_window values: window-1 strict increases are required.
+    /// A positive check sets factors and increments refusal_count, even if
+    /// repeated without a new sample. A negative warmed check resets factors.
+    /// Insufficient history returns false without resetting earlier state.
+    /// Windows 0/1 give a vacuous positive check once warmed; window>=100
+    /// cannot warm through step, which retains at most 100 samples.
+    /// Keep window/counter arithmetic bounded to avoid integer overflow.
     pub fn check_refusal(&mut self) -> bool {
         let hist = &self.state.h_rec_history;
         if hist.len() < self.h_rec_window + 1 {
@@ -275,7 +367,11 @@ impl L16Controller {
         self.state.refusal_active
     }
 
-    /// Execute one L16 controller step.
+    /// Compute/store H_rec, retain its last 100 samples, append PLV, evaluate
+    /// gate/refusal, then update four PI weights and return an owned snapshot.
+    /// Phases are radians, dt simulation seconds and other costs model scalars.
+    /// Input shape/validity follow [Self::compute_h_rec]; PI clamp preconditions
+    /// follow [pi_step]. No external output occurs.
     #[allow(clippy::too_many_arguments)]
     pub fn step(
         &mut self,

@@ -5,6 +5,14 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Physics Bench
+
+//! Existing UPDE single-step Criterion workload over a fixed sixteen-phase input.
+//! Each iteration advances the same stepper RNG and discards the returned
+//! snapshot: it does not simulate consecutive trajectory steps. No performance
+//! or physiological claim is assigned to this workload.
+
+#![deny(missing_docs)]
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_physics::{UPDEState, UPDEStepper};
 

@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-10-04 — Native physics contracts)
+
+- Document and enforce the complete native coupled-phase API with compiling
+  examples for UPDE, PI/closure, SEC, healing-model factors and legacy geometry.
+- Align both manuals with actual units, state/history, caller validation and
+  numerical limits; preserve algorithms, Python exports and benchmark workloads.
+
 ### Documentation (2026-10-03 — Native signal contracts)
 
 - Document and enforce the complete native signal API with compiling examples

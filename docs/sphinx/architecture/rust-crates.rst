@@ -35,9 +35,10 @@ Crate Map
      - Scoring engine, token gating, and safety kernel. Provides the
        foundational computation primitives that other crates depend on.
    * - ``fluctara-physics``
-     - SCPN physics engine: UPDE Kuramoto integrator (Euler–Maruyama),
-       L16 cybernetic closure, SEC Lyapunov functional. See
-       :doc:`../theory/scpn`.
+     - Experimental coupled-phase models: UPDE Heun/legacy Euler stepping,
+       L16 PI/history closure, SEC candidate functional, healing-model factors
+       and legacy CGP helpers. See :doc:`physics-contracts`
+       and :doc:`../theory/scpn`.
    * - ``fluctara-signal``
      - Signal processing: first-window EEG FFT summaries, separate Welch
        density, persistent filters, HRV composites, descriptive correlations,

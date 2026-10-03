@@ -6,7 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Cgp
 
-//! Cosmic Geometry Protocol: simplified orbital mechanics for CGP frequency mapping.
+//! Legacy circular-orbit geometry and octave frequency mapping.
+//! These exported estimates are distinct from the chart ephemeris used by
+//! Python. Audible octave mappings describe arithmetic, not physiological
+//! effects or an astronomical measurement.
 
 use std::f64::consts::PI;
 
@@ -64,7 +67,17 @@ fn moon_longitude(jd: f64) -> f64 {
     ((l % 360.0) + 360.0) % 360.0
 }
 
-/// Compute angular separation between two ecliptic longitudes.
+/// Return unsigned shorter separation `[0,180]` in degrees.
+/// Longitudes must be finite; unchecked non-finite inputs yield NaN.
+///
+/// # Examples
+///
+/// ```
+/// use fluctara_physics::cgp::{angular_separation, ecliptic_longitude};
+/// assert_eq!(angular_separation(10.0, 350.0), 20.0);
+/// assert!(ecliptic_longitude("pluto", 2451545.0).is_none());
+/// assert!(ecliptic_longitude("mars", 2451545.0).unwrap().is_finite());
+/// ```
 pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
     let diff = (lon1 - lon2).abs() % 360.0;
     if diff > 180.0 { 360.0 - diff } else { diff }
@@ -72,8 +85,19 @@ pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
 
 /// Raise `1 / period` by whole octaves into the band [100 Hz, 1000 Hz].
 ///
-/// A sidereal year of 365.256 days gives 136.10 Hz. Returns NaN for a period that is not a positive
-/// finite number of days; before 2026-09-14 zero, negative and infinite periods looped forever.
+/// A period of 365.256 days gives about 136.10 Hz. Seconds must be finite,
+/// positive, and have a finite positive reciprocal. Invalid seconds return NaN,
+/// but reciprocal overflow is unchecked: an extremely small positive period
+/// can loop indefinitely while halving infinity. Callers must exclude it.
+/// This arithmetic mapping does not establish an auditory or biological effect.
+///
+/// # Examples
+///
+/// ```
+/// use fluctara_physics::cgp::planetary_frequency_hz;
+/// assert!(planetary_frequency_hz(0.0).is_nan());
+/// assert!((planetary_frequency_hz(365.256) - 136.10).abs() < 0.01);
+/// ```
 pub fn planetary_frequency_hz(period_days: f64) -> f64 {
     let period_seconds = period_days * 86400.0;
     if !(period_seconds.is_finite() && period_seconds > 0.0) {

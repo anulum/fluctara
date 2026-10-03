@@ -178,3 +178,5 @@ Extended methods on `RustEEGProcessor`:
 - `spectral_slope(signal) -> float` — 1/f power-law exponent
 
 Native signal units, short-input behaviour and heuristic limitations are specified in [Native signal contracts](../architecture/signal-contracts.md). Welch returns input-unit squared per Hz; PLV and heart-brain association require caller-owned alignment and do not establish entrainment or causation.
+
+Native coupled-phase units, caller checks, state history and model-score limitations are specified in [Native physics contracts](../architecture/physics-contracts.md). These computation results do not qualify the discovery API as a physiological measurement.

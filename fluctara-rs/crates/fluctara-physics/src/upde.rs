@@ -6,6 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — UPDE Kuramoto Integrator
 
+//! Fixed sixteen-phase stochastic coupled-oscillator stepping.
+//! The deterministic drift is omega plus Kuramoto coupling plus F*cos(theta).
+//! Heun reuses one additive noise increment in its predictor and corrector;
+//! the optional Euler path evaluates drift once. Callers supply finite model
+//! parameters and a nonnegative simulation timestep; constructors do not validate them.
+
 use serde::{Deserialize, Serialize};
 
 use crate::params::{N_LAYERS, OMEGA_N, build_knm_matrix};
@@ -15,7 +21,7 @@ use crate::params::{N_LAYERS, OMEGA_N, build_knm_matrix};
 pub struct UPDEState {
     /// Current phases θ_n (rad).
     pub theta: Vec<f64>,
-    /// Simulation time.
+    /// Simulation time in seconds; constructors start at zero.
     pub t: f64,
     /// Kuramoto order parameter R ∈ [0, 1].
     pub r_global: f64,
@@ -24,6 +30,18 @@ pub struct UPDEState {
 }
 
 impl UPDEState {
+    /// Own the supplied phases, set time/step count to zero and compute R.
+    /// Any vector length is accepted; an empty vector has R=0. Non-finite
+    /// phases are not refused here and may give a non-finite order parameter.
+    /// [UPDEStepper::step] separately requires sixteen finite phases.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_physics::UPDEState;
+    /// assert_eq!(UPDEState::new(vec![]).r_global, 0.0);
+    /// assert!((UPDEState::new(vec![0.5; 16]).r_global - 1.0).abs() < 1e-12);
+    /// ```
     pub fn new(theta: Vec<f64>) -> Self {
         let mut s = Self {
             theta,
@@ -35,7 +53,9 @@ impl UPDEState {
         s
     }
 
-    /// Random initial phases in [0, 2π).
+    /// Create `n` phases in [0, 2π) using a wall-clock-derived seed.
+    /// The clock seed is not exposed; reproducible caller-selected phases
+    /// can instead be generated with [SimpleRng]. This is not entropy custody.
     pub fn random(n: usize) -> Self {
         use std::time::SystemTime;
         let seed = SystemTime::now()
@@ -49,7 +69,9 @@ impl UPDEState {
         Self::new(theta)
     }
 
-    /// Compute the Kuramoto order parameter R = |⟨e^{iθ}⟩|.
+    /// Recompute/store R=|mean(exp(i*theta))|, clamped to `[0,1]`.
+    /// Empty phases return/store zero. Non-finite phases are unchecked and
+    /// may produce NaN; R alone does not identify biological coherence.
     pub fn compute_order_parameter(&mut self) -> f64 {
         let n = self.theta.len() as f64;
         if n < 1.0 {
@@ -74,6 +96,9 @@ pub struct SimpleRng {
 }
 
 impl SimpleRng {
+    /// Initialise deterministic xorshift64 state with no cached normal.
+    /// Zero uses the fixed replacement seed 0xDEAD_BEEF_CAFE_BABE.
+    /// This generator is not cryptographically secure.
     pub fn new(seed: u64) -> Self {
         Self {
             state: if seed == 0 {
@@ -85,6 +110,8 @@ impl SimpleRng {
         }
     }
 
+    /// Advance the xorshift64 state with shifts 13, 7 and 17 and return that state.
+    /// A normal variate already cached by [Self::next_normal] is unaffected.
     pub fn next_u64(&mut self) -> u64 {
         let mut x = self.state;
         x ^= x << 13;
@@ -124,13 +151,20 @@ impl SimpleRng {
 
 /// Stochastic single-step integrator for the UPDE.
 ///
-/// Default: Heun scheme (O(dt) convergence).
-/// Set `use_heun = false` for legacy Euler-Maruyama (O(√dt)).
+/// Heun is the default; `use_heun=false` selects the legacy Euler path.
+/// Sixteen model phases and fixed-size parameters are required. Constructors
+/// leave parameter validation to the caller; there is no general step-size,
+/// strong-convergence or physical stability guarantee from selecting a scheme.
 pub struct UPDEStepper {
+    /// Natural angular rates, radians per simulation second, one per layer.
     pub omega: [f64; N_LAYERS],
+    /// Directed model coupling coefficients; row n receives phase contributions from m.
     pub knm: [[f64; N_LAYERS]; N_LAYERS],
+    /// Simulation timestep in seconds; callers must provide a finite nonnegative value.
     pub dt: f64,
+    /// Coefficient of cos(theta) in the drift, in model angular-rate units.
     pub field_pressure: f64,
+    /// Additive phase-noise scale per square root of simulation second.
     pub noise_amplitude: f64,
     /// Use Heun's stochastic trapezoidal scheme (default true).
     pub use_heun: bool,
@@ -143,6 +177,9 @@ pub struct UPDEStepper {
 }
 
 impl UPDEStepper {
+    /// Construct using the catalogue rates/matrix and supplied unchecked scalars.
+    /// Uses a wall-clock-derived RNG seed and enables Heun. See
+    /// [Self::with_params] for parameter units and caller responsibilities.
     pub fn new(dt: f64, field_pressure: f64, noise_amplitude: f64) -> Self {
         Self::with_params(
             OMEGA_N,
@@ -153,6 +190,11 @@ impl UPDEStepper {
         )
     }
 
+    /// Own a sixteen-rate vector and sixteen-by-sixteen coupling matrix.
+    /// Rates, couplings and field pressure use model angular-rate units;
+    /// dt is simulation seconds and noise_amplitude scales sqrt(dt).
+    /// Inputs are not checked for finiteness, sign or stability. The RNG seed
+    /// comes from the clock, so nonzero-noise runs are not caller-seed replayable.
     pub fn with_params(
         omega: [f64; N_LAYERS],
         knm: [[f64; N_LAYERS]; N_LAYERS],
@@ -211,9 +253,28 @@ impl UPDEStepper {
 
     /// Advance the state by one timestep.
     ///
-    /// Heun (default): evaluates drift at both Euler-predicted and original
-    /// points, averages them → O(dt) strong convergence.
-    /// Euler-Maruyama: single drift evaluation → O(√dt).
+    /// Heun averages original/predicted drift and reuses the same additive
+    /// Box–Muller increment; Euler uses the original drift only. Phases are
+    /// wrapped with rem_euclid(TAU), time advances by dt and count by one.
+    /// The supplied snapshot is unchanged; this stepper RNG does advance.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a phase-vector length other than sixteen or a
+    /// non-finite phase. Parameters, time and counter are not validated; an
+    /// invalid parameter may produce an Ok snapshot with non-finite values.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_physics::{UPDEStepper, UPDEState};
+    /// let mut stepper = UPDEStepper::new(0.01, 0.0, 0.0);
+    /// assert!(stepper.step(&UPDEState::new(vec![0.0; 15])).is_err());
+    /// assert!(stepper.step(&UPDEState::new(vec![f64::NAN; 16])).is_err());
+    /// let next = stepper.step(&UPDEState::new(vec![0.0; 16])).unwrap();
+    /// assert_eq!(next.step_count, 1);
+    /// assert_eq!(next.t, 0.01);
+    /// ```
     pub fn step(&mut self, state: &UPDEState) -> Result<UPDEState, &'static str> {
         let theta = &state.theta;
         if theta.len() != self.n {
@@ -278,7 +339,9 @@ impl UPDEStepper {
         Ok(new_state)
     }
 
-    /// Run multiple steps.
+    /// Repeatedly advance a cloned initial snapshot, stopping on the first error.
+    /// Zero steps return its exact clone without validation or RNG draws.
+    /// RNG state persists across calls; this method does not reset a trajectory.
     pub fn run(&mut self, initial: &UPDEState, n_steps: u64) -> Result<UPDEState, &'static str> {
         let mut state = initial.clone();
         for _ in 0..n_steps {
