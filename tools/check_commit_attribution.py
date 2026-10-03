@@ -61,7 +61,31 @@ def check_message(message: str) -> None:
 
 
 def _git(repo: Path, *args: str) -> str:
-    """Read native Git output with checked status and a bounded command lifetime."""
+    """Read complete Git output without normalising stored message whitespace.
+
+    Parameters
+    ----------
+    repo : pathlib.Path
+        Repository containing the original objects.
+    *args : str
+        Native Git command and arguments. Replacement objects and grafts are
+        disabled; each command has a thirty-second lifetime.
+
+    Returns
+    -------
+    str
+        Complete UTF-8 decoded stdout. Callers normalise metadata fields only;
+        attribution checks receive original message whitespace.
+
+    Raises
+    ------
+    subprocess.SubprocessError
+        Git fails or exceeds the command lifetime.
+    OSError
+        Git cannot execute.
+    UnicodeError
+        Output cannot decode as UTF-8.
+    """
     return subprocess.run(
         ["git", "--no-replace-objects", "-C", str(repo), *args],
         check=True,
@@ -70,7 +94,7 @@ def _git(repo: Path, *args: str) -> str:
         encoding="utf-8",
         env=dict(os.environ, GIT_GRAFT_FILE=os.devnull),
         timeout=30,
-    ).stdout.strip()
+    ).stdout
 
 
 def audit_updates(repo: Path, updates: str) -> list[str]:
@@ -99,9 +123,9 @@ def audit_updates(repo: Path, updates: str) -> list[str]:
     OSError
         Git cannot execute. No refs, index or worktree are mutated.
     """
-    if _git(repo, "rev-parse", "--is-shallow-repository") == "true":
+    if _git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise ValueError("complete outbound ancestry requires a non-shallow repository")
-    width = {"sha1": 40, "sha256": 64}[_git(repo, "rev-parse", "--show-object-format")]
+    width = {"sha1": 40, "sha256": 64}[_git(repo, "rev-parse", "--show-object-format").strip()]
     zero = "0" * width
     checked: list[str] = []
     seen: set[str] = set()
@@ -117,10 +141,12 @@ def audit_updates(repo: Path, updates: str) -> list[str]:
             if remote == zero:
                 raise ValueError("a deletion must identify an existing remote object")
             continue
-        tip = _git(repo, "rev-parse", "--verify", "--end-of-options", local + "^{commit}")
+        tip = _git(repo, "rev-parse", "--verify", "--end-of-options", local + "^{commit}").strip()
         exclusions: list[str] = []
         if remote != zero:
-            base = _git(repo, "rev-parse", "--verify", "--end-of-options", remote + "^{commit}")
+            base = _git(
+                repo, "rev-parse", "--verify", "--end-of-options", remote + "^{commit}"
+            ).strip()
             exclusions = ["--not", base]
         for commit in _git(repo, "rev-list", tip, *exclusions, "--").splitlines():
             if commit in seen:

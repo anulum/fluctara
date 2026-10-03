@@ -60,6 +60,9 @@ legacy grafts cannot substitute stored messages or hide stored parents. Shallow
 repositories are refused because their complete ancestry is unavailable. Each
 unique commit is checked once across the complete update list. Deletions
 introduce no commits.
+Stored message whitespace is preserved during validation. A space or tab on an
+attribution line is refused even at the end of the message; permitted trailing
+blank lines remain valid. Only Git metadata fields are normalised for parsing.
 SHA-1 and SHA-256 widths follow the actual repository. Annotated tags peel to
 commit ancestry; non-commit objects, missing objects, malformed records and Git
 walk failures are explicit review holds. Missing remote objects are not fetched.

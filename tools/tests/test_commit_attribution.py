@@ -406,3 +406,58 @@ def test_failed_walk_refuses_after_successful_tip_resolution(tmp_path: Path) -> 
         assert "rev-list" in result.stderr
     finally:
         stored.write_bytes(original)
+
+
+def test_outbound_final_seat_padding_refuses_original_message(tmp_path: Path) -> None:
+    """Trailing Seat spaces remain invalid in the stored outbound commit."""
+    repo = _repo(tmp_path)
+    message = GOOD.replace("Seat: a123\n", "Seat: a123 \n")
+    tip = _object(repo, message)
+    stored = _run(["git", "cat-file", "commit", tip], repo)
+    assert stored.returncode == 0
+    assert stored.stdout.split("\n\n", 1)[1] == message
+    assert _message(tmp_path, message).returncode == 2
+    result = _audit(repo, _record(tip))
+    assert result.returncode == 2
+    assert tip in result.stderr
+
+
+def test_outbound_final_authorship_padding_refuses_original_message(tmp_path: Path) -> None:
+    """A Seat-first message retains its prohibited final authorship tab."""
+    repo = _repo(tmp_path)
+    message = "fix(hooks): retain original text\n\nSeat: a123\n" + AUTHOR + "\t\n"
+    tip = _object(repo, message)
+    stored = _run(["git", "cat-file", "commit", tip], repo)
+    assert stored.returncode == 0
+    assert stored.stdout.split("\n\n", 1)[1] == message
+    assert _message(tmp_path, message).returncode == 2
+    result = _audit(repo, _record(tip))
+    assert result.returncode == 2
+    assert tip in result.stderr
+
+
+def test_sha256_outbound_padding_refuses_original_message(tmp_path: Path) -> None:
+    """SHA-256 metadata parsing preserves the final message line's padding."""
+    repo = _repo(tmp_path, "sha256")
+    message = GOOD.replace("Seat: a123\n", "Seat: a123\t\n")
+    tip = _object(repo, message)
+    stored = _run(["git", "cat-file", "commit", tip], repo)
+    assert stored.returncode == 0
+    assert stored.stdout.split("\n\n", 1)[1] == message
+    result = _audit(repo, _record(tip))
+    assert result.returncode == 2
+    assert tip in result.stderr
+
+
+def test_outbound_trailing_blank_lines_preserve_valid_attribution(tmp_path: Path) -> None:
+    """Permitted blank lines remain distinct from padding an attribution line."""
+    repo = _repo(tmp_path)
+    message = GOOD + "\n \t\n\n"
+    tip = _object(repo, message)
+    stored = _run(["git", "cat-file", "commit", tip], repo)
+    assert stored.returncode == 0
+    assert stored.stdout.split("\n\n", 1)[1] == message
+    assert _message(tmp_path, message).returncode == 0
+    result = _audit(repo, _record(tip))
+    assert result.returncode == 0, result.stderr
+    assert "Validated 1 outbound commits" in result.stdout

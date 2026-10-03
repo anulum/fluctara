@@ -18,6 +18,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Replace obsolete co-authorship checks with the current authorship and neutral seat contract.
 - Check complete outbound commit ancestry and install native hooks without overwriting existing hooks.
+- Preserve stored commit-message whitespace so outbound checks refuse padded attribution lines.
 
 ### Repository hygiene (2026-10-03 — Documentation ownership)
 

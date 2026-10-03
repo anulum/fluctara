@@ -71,6 +71,21 @@ def test_normal_git_commit_refuses_bad_message_without_advancing_head(tmp_path: 
     assert "README.md" in _run(["git", "diff", "--cached", "--name-only"], repo).stdout
 
 
+def test_installed_pre_push_refuses_original_final_seat_padding(tmp_path: Path) -> None:
+    """The installed native wrapper rejects padding without mutating checkout state."""
+    repo = _repo(tmp_path)
+    assert _install(repo).returncode == 0
+    message = GOOD.replace("Seat: a123\n", "Seat: a123 \n")
+    tip = _object(repo, message)
+    assert _run(["git", "cat-file", "commit", tip], repo).stdout.split("\n\n", 1)[1] == message
+    before = _run(["git", "status", "--porcelain"], repo).stdout
+    result = _run([str(repo / ".git/hooks/pre-push"), "origin", "unused"], repo, _record(tip))
+    assert result.returncode == 2
+    assert tip in result.stderr
+    assert _run(["git", "status", "--porcelain"], repo).stdout == before
+    assert _run(["git", "rev-parse", "--verify", "HEAD"], repo).returncode != 0
+
+
 def test_matching_installation_is_idempotent(tmp_path: Path) -> None:
     """A repeat installation retains each already reviewed hook inode and bytes."""
     repo = _repo(tmp_path)
