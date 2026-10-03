@@ -19,22 +19,34 @@ pub const QUALITY_ALGORITHM: &str = "fluctara-aqk-bs1770-5-v2";
 /// Whole-channel sample-domain facts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChannelObservation {
+    /// Arithmetic sample mean in linear full-scale units; empty input reports zero.
     pub dc_offset: f64,
+    /// Root mean square in linear full-scale units; empty input reports zero.
     pub rms: f64,
+    /// Maximum absolute sample in linear full-scale units.
     pub sample_peak: f32,
+    /// Number of samples with absolute magnitude at least 1.0.
     pub full_scale_samples: usize,
 }
 
 /// Facts local to one boundary in one channel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeamObservation {
+    /// Index of the first sample after the declared boundary.
     pub boundary_frame: usize,
+    /// Signed after-minus-before sample difference in linear full-scale units.
     pub sample_jump: f64,
+    /// Following slope minus preceding slope in linear sample units per frame.
     pub slope_jump: f64,
+    /// Absolute boundary jump divided by local derivative RMS floored at 1e-15.
     pub jump_over_derivative_rms: f64,
+    /// Local Hann-window power fraction at or above the configured high-band frequency.
     pub high_band_fraction: f64,
+    /// Linear RMS over the approximately ±5 ms boundary region.
     pub edge_rms: f64,
+    /// Linear RMS of the two outer shoulder regions, with available samples only.
     pub shoulder_rms: f64,
+    /// Edge RMS divided by shoulder RMS floored at 1e-15.
     pub edge_to_shoulder_rms: f64,
 }
 
@@ -42,20 +54,35 @@ pub struct SeamObservation {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct QualityConfig {
+    /// PCM clock in frames per second, admitted in 8,000..=384,000.
     pub sample_rate_hz: u32,
+    /// Absolute sample threshold in [0, 1); equality counts as silent.
     pub silence_threshold_linear: f64,
+    /// Lower edge of high-band observations in hertz, admitted from zero below Nyquist.
     pub high_band_hz: f64,
+    /// Power-of-two Hann FFT length of at least 64 frames; default 2,048.
     pub spectral_window_frames: usize,
+    /// Positive finite maximum absolute sample level in linear full-scale units.
     pub max_sample_peak_linear: f64,
+    /// Finite upper true-peak estimate threshold in dBTP; default −1.
     pub max_true_peak_dbtp: f64,
+    /// Nonnegative maximum absolute per-channel mean in linear full-scale units.
     pub max_abs_dc_linear: f64,
+    /// Largest allowed silent sample fraction across all channel/frame pairs, in [0, 1].
     pub max_silence_fraction: f64,
+    /// Nonnegative absolute sample-jump threshold in linear full-scale units.
     pub max_seam_jump_linear: f64,
+    /// Nonnegative upper threshold for the dimensionless seam jump/RMS ratio.
     pub max_seam_jump_over_derivative_rms: f64,
+    /// Optional lower loudness bound in LUFS; an unavailable measurement fails this bound.
     pub min_integrated_lufs: Option<f64>,
+    /// Optional upper loudness bound in LUFS; an unavailable measurement fails this bound.
     pub max_integrated_lufs: Option<f64>,
+    /// Correlation at or below this finite value in [−1, 0] raises a polarity warning.
     pub polarity_warning_correlation: f64,
+    /// Whether observed polarity warnings become report violations; default true.
     pub reject_polarity_warning: bool,
+    /// Optional lowercase 64-hex digest of frame-interleaved little-endian f32 samples.
     pub expected_audio_sha256: Option<String>,
 }
 
@@ -144,80 +171,131 @@ impl QualityConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Frequency-domain measurements for one analyzed signal.
 pub struct SpectralObservation {
+    /// Power-weighted frequency of the averaged mono mix, in hertz; zero for no power.
     pub centroid_hz: f64,
+    /// Hann FFT power fraction at or above the configured high-band frequency.
     pub high_band_fraction: f64,
+    /// FFT window length in frames, including zero padding for a short input.
     pub window_frames: usize,
+    /// Number of 50%-overlapping windows accumulated; a short input contributes one.
     pub windows_observed: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Cross-channel phase and correlation measurements.
 pub struct ChannelPairObservation {
+    /// Zero-based index of the first input channel in this pair.
     pub left_index: usize,
+    /// Zero-based index of the second input channel in this pair.
     pub right_index: usize,
+    /// Mean-centred sample correlation; zero when either channel has no variance.
     pub correlation: f64,
+    /// Uncentred mid power divided by side power floored at 1e-30.
     pub mid_to_side_power_ratio: f64,
+    /// Whether correlation is at or below the configured warning threshold.
     pub polarity_warning: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// One failed audio-quality invariant with measured evidence.
 pub struct QualityViolation {
+    /// Stable metric label, including channel or seam indexes when applicable.
     pub metric: String,
+    /// String representation of the measured value or the word unavailable.
     pub observed: String,
+    /// String representation of the configured threshold or expected digest.
     pub limit: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Complete objective quality assessment for a rendered audio asset.
 pub struct QualityReport {
+    /// Versioned report shape identifier from [`QUALITY_REPORT_SCHEMA`].
     pub schema_version: String,
+    /// Versioned kernel identifier from [`QUALITY_ALGORITHM`].
     pub algorithm: String,
+    /// Statement limiting this receipt to objective signal-quality evidence.
     pub authority: String,
+    /// Kernel-carried bounded validation description; not a new certification receipt.
     pub standards_conformance: String,
+    /// Declared weighting/gating/layout method and unsupported-layout limitation.
     pub loudness_method: String,
+    /// Declared FIR estimate method, distinguishing the 48 kHz reference clock.
     pub true_peak_method: String,
+    /// Canonical serialization identifier: Rust f64 values formatted to nine decimals.
     pub receipt_format: String,
+    /// PCM clock used by this analysis, in frames per second.
     pub sample_rate_hz: u32,
+    /// Number of planar channels included in observations and the sample digest.
     pub channels: usize,
+    /// Equal per-channel frame count, excluding any spectral zero padding.
     pub frames: usize,
+    /// Frame count divided by sample rate, in seconds.
     pub duration_s: f64,
+    /// Gated loudness in LUFS; absent for unsupported layouts or no admitted blocks.
     pub integrated_lufs: Option<f64>,
+    /// Largest absolute sample across channels in linear full-scale units.
     pub sample_peak_linear: f64,
+    /// Largest FIR channel-peak estimate in dBTP; absent for all-zero input.
     pub true_peak_dbtp: Option<f64>,
+    /// Fraction of all channel/frame samples at or below the configured silence threshold.
     pub silence_fraction: f64,
+    /// Whole-channel observations in planar input order.
     pub channel_observations: Vec<ChannelObservation>,
+    /// One observation for each distinct unordered channel pair.
     pub channel_pair_observations: Vec<ChannelPairObservation>,
+    /// Hann FFT observations over the arithmetic mono average of input channels.
     pub spectral: SpectralObservation,
+    /// Outer order follows supplied boundaries; inner order follows input channels.
     pub seams: Vec<Vec<SeamObservation>>,
+    /// Lowercase SHA-256 of frame-interleaved little-endian f32 sample bytes.
     pub audio_sha256: String,
+    /// Lowercase SHA-256 binding algorithm and exact binary configuration values.
     pub configuration_sha256: String,
+    /// Lowercase SHA-256 of canonical report fields excluding this field itself.
     pub receipt_sha256: String,
+    /// Every threshold or expected-sample-digest failure found by the analysis.
     pub violations: Vec<QualityViolation>,
+    /// True exactly when violations is empty; no clinical or perceptual meaning.
     pub passed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Quality measurements captured after a codec round trip.
 pub struct CodecSurvivalObservation {
+    /// Number of aligned planar channel pairs compared.
     pub channels: usize,
+    /// Equal number of frames compared per channel.
     pub frames_compared: usize,
+    /// Mean-centred direct-channel correlations in input order; zero for no variance.
     pub correlation_by_channel: Vec<f64>,
+    /// Total signal/error power ratio in dB; absent when either power is zero.
     pub snr_db: Option<f64>,
+    /// Largest absolute decoded-minus-reference sample difference across channels.
     pub max_absolute_error_linear: f64,
+    /// Stereo heuristic: swapped mean correlation exceeds direct correlation by over 0.05.
     pub suspected_channel_swap: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Deterministic mastering actions derived from a quality report.
 pub struct MasteringPlan {
+    /// Versioned gain-only plan shape identifier.
     pub schema_version: String,
+    /// Requested programme loudness target in LUFS.
     pub target_integrated_lufs: f64,
+    /// Requested true-peak estimate ceiling in dBTP.
     pub true_peak_ceiling_dbtp: f64,
+    /// Uniform gain in dB, limited by the stricter loudness or peak constraint.
     pub gain_db: f64,
+    /// Uniform sample multiplier equal to 10^(gain_db / 20).
     pub gain_linear: f64,
+    /// Original measured LUFS plus the planned gain in dB.
     pub predicted_integrated_lufs: f64,
+    /// Original measured dBTP plus the planned gain in dB.
     pub predicted_true_peak_dbtp: f64,
+    /// Either true_peak_ceiling or integrated_loudness_target.
     pub limiting_constraint: String,
+    /// Declared no phase/channel transform: uniform gain only.
     pub phase_and_channel_transform: String,
 }

@@ -6,14 +6,15 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Spatial
 
-//! HRTF-based spatial audio positioning.
+//! Analytic azimuth and distance cues for stereo positioning.
 //!
 //! Converts mono signal to binaural stereo using:
 //! - ITD (Interaural Time Difference) from head shadow model
 //! - ILD (Interaural Level Difference), frequency-dependent
 //! - Distance attenuation (inverse distance law)
 //!
-//! Based on Blauert (1997) Spatial Hearing.
+//! These are scalar gains and integer delays, not measured HRTF convolution.
+//! Elevation is retained in the position record but is not used by the processor.
 
 use serde::{Deserialize, Serialize};
 
@@ -45,11 +46,16 @@ impl Default for Position3D {
     }
 }
 
+/// Stateless mono-to-stereo gain and integer-delay processor at a fixed clock.
 pub struct SpatialProcessor {
     sample_rate: u32,
 }
 
 impl SpatialProcessor {
+    /// Construct at `sample_rate` frames per second.
+    ///
+    /// # Panics
+    /// Panics when `sample_rate` is zero.
     pub fn new(sample_rate: u32) -> Self {
         assert!(sample_rate > 0);
         Self { sample_rate }
@@ -84,6 +90,14 @@ impl SpatialProcessor {
     /// Process mono signal into binaural stereo based on source position.
     ///
     /// `frequency_hz` is the dominant frequency of the signal (for ILD calculation).
+    /// The output slices must have exactly `mono.len()` frames. Samples replace
+    /// existing output; there is no filter history between calls. Elevation is
+    /// ignored. A delay as long as the buffer is omitted, and shorter delays
+    /// zero the leading frames and discard the trailing ones.
+    ///
+    /// # Panics
+    /// Unequal lengths panic in debug builds; shorter outputs also panic on
+    /// indexing in release builds. Position and frequency finiteness is unchecked.
     pub fn process(
         &self,
         mono: &[f32],

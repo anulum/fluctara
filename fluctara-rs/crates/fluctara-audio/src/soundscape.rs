@@ -47,16 +47,27 @@ const MODULATION_DEPTH_ERROR_LIMIT: f64 = 0.005;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SoundscapeType {
+    /// Procedural broadband rain texture.
     Rain,
+    /// Procedural slowly swelling ocean texture.
     Ocean,
+    /// Procedural airy forest-like texture with a tonal component.
     Forest,
+    /// Procedural smooth stream-like texture.
     Stream,
+    /// Procedural slowly varying wind texture.
     Wind,
+    /// Procedural hearth texture with bounded synthetic micro-transients.
     Fire,
+    /// Procedural night texture with modulated synthetic insect-like tone.
     Night,
+    /// Compatibility alias routed to the Fire environmental algorithm.
     Fireplace,
+    /// Legacy exponentially decaying four-tone preview, excluded from governed mixing.
     SingingBowls,
+    /// Legacy amplitude-modulated 60 Hz preview, excluded from governed mixing.
     Drone,
+    /// Unknown-name fallback to seeded noise preview, excluded from governed mixing.
     Custom,
 }
 
@@ -83,12 +94,19 @@ impl SoundscapeType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EnvironmentalKind {
+    /// Weighted slow, medium, fast and white procedural noise components.
     Rain,
+    /// Airy low/medium noise with a 3,100 Hz synthetic texture component.
     Forest,
+    /// Smooth low/medium/fast procedural water-like noise.
     Stream,
+    /// Broadband noise with a 0.09 Hz synthetic swell envelope.
     Ocean,
+    /// Airy low/medium noise with a slow deterministic gust envelope.
     Wind,
+    /// Low/fast noise with bounded deterministic micro-transients.
     Fire,
+    /// Low/medium noise with a 4,100 Hz synthetic modulated tone.
     Night,
 }
 
@@ -115,9 +133,13 @@ impl TryFrom<SoundscapeType> for EnvironmentalKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentalSource {
+    /// Procedural texture algorithm, not a natural-recording classification.
     pub kind: EnvironmentalKind,
+    /// Declared non-empty ASCII source label; mixing does not look it up in the catalogue.
     pub source_id: String,
+    /// Exact procedural algorithm identifier [`PROCEDURAL_SOURCE_VERSION`], not catalogue release 1.0.0.
     pub source_version: String,
+    /// Pinned deterministic seed for absolute-frame texture synthesis.
     pub seed: u64,
 }
 
@@ -125,8 +147,11 @@ pub struct EnvironmentalSource {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BedRoute {
+    /// Source channel index; the v1 mono procedural bed requires zero.
     pub source_channel: usize,
+    /// Zero-based carrier/output channel receiving this contribution.
     pub output_channel: usize,
+    /// Additional finite route amplitude gain in [−120, 0] dB, added to bed gain.
     pub gain_db: f64,
 }
 
@@ -134,8 +159,11 @@ pub struct BedRoute {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProbeKind {
+    /// Two protected carriers, their frequency difference and interaural phase.
     Binaural,
+    /// Carrier plus declared squared-envelope modulation rate/depth/margin.
     Isochronic,
+    /// General reconstruction, carrier frequency and sampled-band power checks.
     Generic,
 }
 
@@ -143,14 +171,23 @@ pub enum ProbeKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntegrityProbe {
+    /// Unique non-empty ASCII identifier bound into the observation.
     pub probe_id: String,
+    /// Observation strategy and associated required frequencies/channel shape.
     pub kind: ProbeKind,
+    /// Distinct zero-based protected channels; binaural requires exactly two in left/right order.
     pub channels: Vec<usize>,
+    /// Primary protected carrier in hertz, at least 1 Hz and strictly below Nyquist.
     pub carrier_hz: f64,
+    /// Optional second carrier in hertz; required for binaural right-channel observations.
     pub secondary_carrier_hz: Option<f64>,
+    /// Optional positive sub-Nyquist envelope rate in hertz; required for isochronic probes.
     pub modulation_hz: Option<f64>,
+    /// Declared half-band width in [0, 100] Hz; observation widens it to available resolution.
     pub spectral_half_width_hz: f64,
+    /// Required carrier/bed power margin in [−60, 120] dB.
     pub min_spectral_margin_db: f64,
+    /// Optional envelope power margin in [−60, 120] dB; required for isochronic probes.
     pub min_temporal_margin_db: Option<f64>,
 }
 
@@ -158,8 +195,11 @@ pub struct IntegrityProbe {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentalCrossfade {
+    /// Pinned previous procedural source, with the same supported algorithm identifier.
     pub previous_source: EnvironmentalSource,
+    /// Absolute frame where the previous-to-current equal-power fade begins.
     pub start_frame: u64,
+    /// Positive fade length in frames; its exclusive end must not overflow u64.
     pub frame_count: u64,
 }
 
@@ -167,83 +207,141 @@ pub struct EnvironmentalCrossfade {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentalMixConfig {
+    /// Required request schema from [`ENVIRONMENTAL_MIX_SCHEMA`].
     pub schema_version: String,
+    /// Current procedural source identity and deterministic seed.
     pub source: EnvironmentalSource,
+    /// Common clock in frames per second, admitted in 8,000..=192,000.
     pub sample_rate_hz: u32,
+    /// Absolute first source frame; caller-supplied carrier starts at this same interval.
     pub start_frame: u64,
+    /// Positive per-channel length, with at most 12,000,000 total channel/frame samples.
     pub frame_count: usize,
+    /// Declared carrier amplitude gain; v1 requires zero within f64 epsilon.
     pub carrier_gain_db: f64,
+    /// Finite shared bed amplitude gain in [−120, 0] dB before explicit routing.
     pub bed_gain_db: f64,
+    /// Finite rejection threshold in [−60, 0] dBTP; no limiter is applied.
     pub true_peak_ceiling_dbtp: f64,
+    /// Unique non-empty ASCII labels in carrier channel order; at most 32 channels.
     pub channel_map: Vec<String>,
+    /// One to 256 explicit additive mono-bed routes; repeated destinations sum.
     pub bed_routes: Vec<BedRoute>,
+    /// One to 64 unique probes, covering every carrier channel with magnitude over 1e-12.
     pub probes: Vec<IntegrityProbe>,
+    /// Optional absolute-frame equal-power transition from a previous procedural source.
     pub crossfade: Option<EnvironmentalCrossfade>,
 }
 
 /// Objective facts for one protocol-specific integrity probe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProbeObservation {
+    /// Identifier of the declared probe that produced this observation.
     pub probe_id: String,
+    /// Declared probe strategy copied from the request.
     pub kind: ProbeKind,
+    /// Largest reconstructed-minus-original sample magnitude over protected channels.
     pub reconstruction_max_abs_error: f64,
+    /// Reconstructed/original RMS ratio expressed in dB with small-power floors.
     pub carrier_gain_error_db: f64,
+    /// Absolute near-band dominant-frequency change on the first protected channel, in hertz.
     pub carrier_frequency_drift_hz: f64,
+    /// Binaural-only absolute change of right-minus-left frequency difference, in hertz.
     pub beat_frequency_drift_hz: Option<f64>,
+    /// Binaural-only wrapped change in interaural projected phase, in radians.
     pub interaural_phase_drift_rad: Option<f64>,
+    /// Optional absolute dominant-envelope-rate change in hertz when modulation is declared.
     pub modulation_rate_drift_hz: Option<f64>,
+    /// Optional absolute envelope-depth change divided by original depth floored at 1e-12.
     pub modulation_depth_relative_error: Option<f64>,
+    /// Minimum protected carrier/bed sampled-band power margin in dB.
     pub spectral_margin_db: f64,
+    /// Spectral margin threshold in dB copied from the probe.
     pub required_spectral_margin_db: f64,
+    /// Optional carrier/bed squared-envelope power margin at the modulation rate, in dB.
     pub temporal_margin_db: Option<f64>,
+    /// Optional declared temporal threshold in dB copied from the probe.
     pub required_temporal_margin_db: Option<f64>,
+    /// Whether reconstruction, drift, depth and configured engineering-margin gates passed.
     pub passed: bool,
 }
 
 /// Hashes and levels for an independently inspectable stem.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StemReceipt {
+    /// SHA-256 of channel-count/length prefixes and channel-major little-endian f32 bits.
     pub sha256: String,
+    /// Per-channel SHA-256 of frame-count prefix followed by little-endian f32 bits.
     pub channel_sha256: Vec<String>,
+    /// Largest absolute sample across the stem in linear full-scale units.
     pub sample_peak_linear: f64,
 }
 
 /// Hash-bound receipt for the optional environmental component.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EnvironmentalMixReceipt {
+    /// Required receipt shape from [`ENVIRONMENTAL_RECEIPT_SCHEMA`].
     pub schema_version: String,
+    /// Exact integrity observation identifier from [`ENVIRONMENTAL_INTEGRITY_ALGORITHM`].
     pub algorithm: String,
+    /// Statement restricting the result to objective signal preservation.
     pub authority: String,
+    /// Canonical SHA-256 of request fields, with f64 values formatted to nine decimals.
     pub request_sha256: String,
+    /// Declared current procedural source identity and seed.
     pub source: EnvironmentalSource,
+    /// Length-prefixed mono PCM digest before bed gain, routes and crossfade.
     pub current_source_sha256: String,
+    /// Optional length-prefixed previous-source PCM digest when crossfade is declared.
     pub previous_source_sha256: Option<String>,
+    /// Common carrier and bed clock in frames per second.
     pub sample_rate_hz: u32,
+    /// Absolute first procedural source frame observed by this request.
     pub start_frame: u64,
+    /// Exact per-channel request span, also retained after rejection.
     pub frame_count: usize,
+    /// Ordered declared channel labels, with no implicit remapping.
     pub channel_map: Vec<String>,
+    /// Exact additive routes used for the environmental stem.
     pub bed_routes: Vec<BedRoute>,
+    /// Exact absolute-frame transition declaration, if supplied.
     pub crossfade: Option<EnvironmentalCrossfade>,
+    /// Declared constant carrier amplitude gain in dB; effectively unity in v1.
     pub carrier_gain_db: f64,
+    /// Declared shared environmental amplitude gain in dB.
     pub bed_gain_db: f64,
+    /// Declared composite true-peak rejection threshold in dBTP.
     pub true_peak_ceiling_dbtp: f64,
+    /// Composite FIR true-peak estimate in dBTP, absent for all-zero samples.
     pub observed_true_peak_dbtp: Option<f64>,
+    /// Canonical quality-report receipt digest for the complete composite.
     pub quality_receipt_sha256: String,
+    /// Original unscaled carrier stem hashes and peak.
     pub carrier: StemReceipt,
+    /// Routed, gained and crossfaded environmental stem hashes and peak.
     pub environmental: StemReceipt,
+    /// Final summed stem hashes and peak, retained even if output is withheld.
     pub composite: StemReceipt,
+    /// Carrier-specific reconstruction/drift/margin observations in request order.
     pub probes: Vec<ProbeObservation>,
+    /// Failed probe or composite sample/true-peak gate labels.
     pub violations: Vec<String>,
+    /// True exactly when no recorded gate violation exists.
     pub passed: bool,
+    /// Explicit exclusions: no audibility, efficacy, unchanged-impact or hardware evidence.
     pub boundary: String,
+    /// Canonical receipt SHA-256 with this field cleared, rounding f64 to nine decimals.
     pub receipt_sha256: String,
 }
 
 /// Successful or rejected mix. Rejected outcomes never carry composite audio.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EnvironmentalMixOutcome {
+    /// Composite planar f32 PCM when gates pass; otherwise an empty outer vector.
     pub output_channels: Vec<Vec<f32>>,
+    /// Independent planar bed stem when gates pass; otherwise an empty outer vector.
     pub environmental_channels: Vec<Vec<f32>>,
+    /// Complete component and gate evidence, preserved after rejection.
     pub receipt: EnvironmentalMixReceipt,
 }
 
@@ -251,6 +349,11 @@ pub struct EnvironmentalMixOutcome {
 ///
 /// Returns `(samples, rms)`. Unlike the former preview implementation, this
 /// function applies no content-dependent peak normalisation.
+/// Rate is samples per second and duration is seconds, truncated to whole
+/// frames. Invalid duration or zero rate returns empty PCM and zero RMS.
+/// Intensity is clamped to `[0, 1]`, but NaN intensity is not rejected. This
+/// compatibility API imposes no duration/allocation cap or integrity admission;
+/// callers must supply finite levels and a bounded duration before rendering.
 pub fn generate_soundscape(
     soundscape_type: SoundscapeType,
     sample_rate: u32,
@@ -287,7 +390,53 @@ pub fn generate_soundscape(
 ///
 /// Structural request errors return `Err`. A valid request that breaches an
 /// integrity or true-peak gate returns `Ok` with `passed = false` and no output
-/// samples, preserving the rejection evidence without exposing unsafe audio.
+/// samples, preserving the rejection evidence while withholding rejected PCM.
+/// Carriers are finite, equal-length planar f32 buffers already corresponding to
+/// the declared absolute interval. Source identities declare a procedural
+/// algorithm and seed; this API does not resolve governed catalogue releases or
+/// grant transport/player admission. The v1 carrier gain must be effectively 0 dB.
+///
+/// # Errors
+/// Rejects unsupported schema/source algorithm, malformed identifiers, invalid
+/// clock/gain/peak thresholds, empty/oversized or unequal channel shapes,
+/// non-finite samples, invalid routes/probes, uncovered non-silent carrier
+/// channels, overflowing absolute spans, or canonical/quality analysis failures.
+/// Exact request limits are documented on [`EnvironmentalMixConfig`].
+///
+/// # Example
+/// ```
+/// use fluctara_audio::{BinauralGenerator, BedRoute, ENVIRONMENTAL_MIX_SCHEMA,
+///     EnvironmentalKind, EnvironmentalMixConfig, EnvironmentalSource,
+///     IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind,
+///     mix_environmental_soundscape, verify_environmental_mix_receipt};
+/// let (left, right) = BinauralGenerator::new(48_000).generate(400.0, 10.0, 0.1, 0.0, 48_000);
+/// let config = EnvironmentalMixConfig {
+///     schema_version: ENVIRONMENTAL_MIX_SCHEMA.into(),
+///     source: EnvironmentalSource {
+///         kind: EnvironmentalKind::Rain, source_id: "example-rain".into(),
+///         source_version: PROCEDURAL_SOURCE_VERSION.into(), seed: 42,
+///     },
+///     sample_rate_hz: 48_000, start_frame: 0, frame_count: 48_000,
+///     carrier_gain_db: 0.0, bed_gain_db: -42.0, true_peak_ceiling_dbtp: -1.0,
+///     channel_map: vec!["left_ear".into(), "right_ear".into()],
+///     bed_routes: vec![
+///         BedRoute { source_channel: 0, output_channel: 0, gain_db: 0.0 },
+///         BedRoute { source_channel: 0, output_channel: 1, gain_db: 0.0 },
+///     ],
+///     probes: vec![IntegrityProbe {
+///         probe_id: "example-binaural".into(), kind: ProbeKind::Binaural,
+///         channels: vec![0, 1], carrier_hz: 400.0, secondary_carrier_hz: Some(410.0),
+///         modulation_hz: None, spectral_half_width_hz: 1.0,
+///         min_spectral_margin_db: 6.0, min_temporal_margin_db: None,
+///     }],
+///     crossfade: None,
+/// };
+/// let outcome = mix_environmental_soundscape(&[left, right], &config)?;
+/// assert!(outcome.receipt.passed);
+/// assert!(verify_environmental_mix_receipt(&outcome.receipt));
+/// assert_eq!(outcome.output_channels[0].len(), 48_000);
+/// # Ok::<(), String>(())
+/// ```
 pub fn mix_environmental_soundscape(
     carrier_channels: &[Vec<f32>],
     config: &EnvironmentalMixConfig,
@@ -434,6 +583,9 @@ pub fn mix_environmental_soundscape(
 }
 
 /// Verify that a receipt's declared decision and canonical digest still agree.
+/// Checks supported identifiers, authority and pass/violation consistency.
+/// Canonical f64 rounding is nine decimal places. The function neither compares
+/// supplied PCM nor reruns observations, and the digest is not an issuer signature.
 pub fn verify_environmental_mix_receipt(receipt: &EnvironmentalMixReceipt) -> bool {
     receipt.schema_version == ENVIRONMENTAL_RECEIPT_SCHEMA
         && receipt.algorithm == ENVIRONMENTAL_INTEGRITY_ALGORITHM
@@ -802,8 +954,11 @@ pub const MIN_OBSERVED_CYCLES: f64 = 4.0;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ObservationInterval {
+    /// Caller-chosen name of the inspected capture region.
     pub label: String,
+    /// Zero-based first frame within the supplied capture arrays.
     pub start_frame: usize,
+    /// Positive number of capture frames inspected.
     pub frame_count: usize,
 }
 
@@ -817,9 +972,13 @@ pub struct ObservationInterval {
 /// decomposition introduced one. All three are exact on any interval.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LocalSignalChecks {
+    /// Largest carrier sample magnitude over the interval and protected channels, in linear units.
     pub peak_abs_carrier: f64,
+    /// Largest reconstructed sample magnitude over the same interval/channels.
     pub peak_abs_reconstructed: f64,
+    /// Largest absolute adjacent-sample change in the carrier interval, in linear units.
     pub max_sample_step_carrier: f64,
+    /// Largest absolute adjacent-sample change in the reconstructed interval.
     pub max_sample_step_reconstructed: f64,
     /// How much larger the reconstruction's largest step is than the reference's.
     /// Positive means the reconstruction is less smooth than what it reproduces.
@@ -869,9 +1028,13 @@ fn local_signal_checks(
 /// many frames it would have needed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LocalProbeObservation {
+    /// Identifier of the inspected integrity probe.
     pub probe_id: String,
+    /// Caller-supplied name of the capture interval.
     pub label: String,
+    /// First inspected frame in the original capture coordinate system.
     pub start_frame: usize,
+    /// Number of frames in the inspected interval.
     pub frame_count: usize,
     /// Largest per-sample difference inside the interval. Valid at any length.
     pub reconstruction_max_abs_error: f64,
@@ -925,6 +1088,12 @@ fn required_interval_frames(probe: &IntegrityProbe, sample_rate_hz: u32) -> (Opt
 ///
 /// Returns an error when the interval is empty, leaves the capture, or names
 /// channels the capture does not have.
+///
+/// The caller must provide an already validated probe, positive clock and finite
+/// rectangular capture arrays. This API checks the named interval/channel
+/// extents only; it does not revalidate all mix-request frequency or shape rules.
+/// Short intervals retain period-free reconstruction and local sample checks
+/// while reporting `spectral == None`, never an implicit successful spectrum.
 pub fn observe_probe_interval(
     probe: &IntegrityProbe,
     carrier: &[Vec<f32>],

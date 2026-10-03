@@ -36,10 +36,14 @@
 //! assert_eq!((left.len(), right.len()), (480, 480));
 //! ```
 
+#![deny(missing_docs)]
+
 use once_cell::sync::Lazy;
 use std::f64::consts::TAU;
 
+/// Additive stereo oscillators, chirps, and stateful chaos modulation.
 pub mod binaural;
+/// Fixed-parameter attractors integrated by fourth-order Runge–Kutta steps.
 pub mod chaos;
 #[cfg(feature = "native")]
 pub mod cymatics;
@@ -49,24 +53,31 @@ pub mod ebu;
 pub mod fingerprint;
 #[cfg(feature = "native")]
 pub mod generative;
-/// Stateless granular render of recorded ambient material.
 /// Pinned recorded material a granular ambient source reads.
 pub mod grain_library;
 /// Stateless granular render of recorded ambient material.
 pub mod granular;
+/// Mono pulse envelopes with replacement and additive buffer APIs.
 pub mod isochronic;
+/// Stereo session mixing and separately labelled multichannel carrier buffers.
 pub mod mixer;
+/// Seeded coloured-noise streams with persistent random and filter state.
 pub mod noise;
 /// Objective audio-quality observations, reports, and mastering plans.
 pub mod quality;
+/// Decorative geometry and audio-to-visual parameter mappings.
 pub mod sacred_geometry;
+/// Sample-domain haptic patterns and declarative twenty-node body labels.
 pub mod somatic;
 /// Deterministic phase-continuous sinusoidal sonification rendering.
 pub mod sonification;
+/// Procedural ambience, environmental mixing, and bounded integrity observations.
 pub mod soundscape;
 /// Governed procedural source catalogue and deterministic asset builds.
 pub mod soundscape_library;
+/// Analytic azimuth/distance stereo positioning without measured HRTF filters.
 pub mod spatial;
+/// Declarative spherical coordinates for immersive decorative nodes.
 pub mod webxr;
 
 pub use binaural::BinauralGenerator;
@@ -121,7 +132,12 @@ pub use soundscape_library::{
 pub use spatial::{Position3D, SpatialProcessor};
 pub use webxr::{XRMapper, XRNode};
 
+/// Number of equal phase intervals in one turn of the sine interpolation table.
 pub const SIN_LUT_SIZE: usize = 8192;
+/// Lazy pairs of sine value and scaled forward difference, including an endpoint.
+///
+/// Pair `i` contains `sin(i * TAU / SIN_LUT_SIZE)` and its next-value difference
+/// divided by `2^19`; the latter is multiplied by the fractional phase bits.
 pub static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
     let mut table = Vec::with_capacity(SIN_LUT_SIZE * 2 + 2);
     let inv_frac_scale = 1.0 / 524288.0; // 1 / 2^19
@@ -135,6 +151,10 @@ pub static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
 });
 
 #[inline(always)]
+/// Approximate sine of a finite phase in radians by linear table interpolation.
+///
+/// Negative and multiple-turn phases wrap with `rem_euclid(TAU)`. Non-finite
+/// phases are not rejected and can produce non-finite samples.
 pub fn fast_sin(x: f64) -> f32 {
     let x_pos = x.rem_euclid(TAU);
     let idx_f = x_pos * (SIN_LUT_SIZE as f64 / TAU);
@@ -146,8 +166,10 @@ pub fn fast_sin(x: f64) -> f32 {
     v1 + diff_scaled * (frac * 524288.0)
 }
 
+/// Default generator clock in samples per second; APIs may accept other rates.
 pub const DEFAULT_SAMPLE_RATE: u32 = 44100;
 
+/// Return the crate package version embedded at compile time.
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }

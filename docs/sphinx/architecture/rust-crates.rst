@@ -37,8 +37,9 @@ Crate Map
    * - ``fluctara-audio``
      - Audio synthesis: binaural beat generation, isochronic tone
        modulation with raised cosine edges, 5-colour noise generators,
-       HRTF-based spatial mixing, and bounded phase-continuous sinusoidal
-       sonification rendering. See :doc:`../theory/audio-synthesis` and
+       analytic spatial gains and delays, and bounded phase-continuous sinusoidal
+       sonification rendering. See :doc:`audio-contracts`,
+       :doc:`../theory/audio-synthesis` and
        :doc:`../api/cosmic-sonification`.
    * - ``fluctara-entrainment``
      - Protocol engine: brainwave target management, phase sequencing

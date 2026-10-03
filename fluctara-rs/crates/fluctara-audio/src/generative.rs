@@ -89,6 +89,10 @@ impl GenerativeEngine {
     }
 
     /// Condition latent space based on entrainment frequencies.
+    /// Each element is `sin(frequency * (index + 1) * phase)`, alternating carrier
+    /// and beat in hertz. `phase` is a raw conditioning scalar, not a sample
+    /// timestamp or oscillator phase schedule. Values are unchecked; this
+    /// deterministic mapping does not establish model training or output meaning.
     pub fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {
         let mut latent = vec![0.0f32; self.config.latent_dim];
         for (i, sample) in latent.iter_mut().enumerate() {

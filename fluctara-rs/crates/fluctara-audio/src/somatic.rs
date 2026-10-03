@@ -6,32 +6,50 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Full-Body Somatic Routing & Haptic SDK
 
+//! Declarative body-node labels and raw sampled haptic envelopes.
+//!
+//! No physical driver, actuator calibration or exposure limit is provided here.
+
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Shape of the raw control waveform before application-specific device mapping.
 pub enum HapticPattern {
+    /// Unipolar sine shifted/scaled into `[0, 1]` before intensity multiplication.
     Sine,
+    /// Unipolar square envelope with 50% duty cycle.
     Pulse,
+    /// Bipolar triangular waveform spanning `[-1, 1]` for positive frequency.
     Wave,
+    /// Unipolar rectangular envelope with 5% duty cycle.
     Impulse,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// Declarative routing label and intensity; not a hardware capability receipt.
 pub struct SomaticNode {
+    /// Generated `node_<index>` identifier for this mapping.
     pub id: String,
+    /// Zero-based position in the fixed twenty-node label sequence.
     pub index: usize,
+    /// Human-readable body location such as `Chest_L` or `Core`.
     pub label: String,
+    /// Linear routing intensity, capped above at 1 by the mapping but not below.
     pub intensity: f32,
 }
 
+/// Fixed-clock generator of raw control samples with no persistent pattern phase.
 pub struct SomaticEngine {
     sample_rate: u32,
     inv_sr: f64,
 }
 
 impl SomaticEngine {
+    /// Construct with a clock in samples per second, without validating it.
+    ///
+    /// Callers must supply a positive rate; zero leaves an infinite inverse clock.
     pub fn new(sample_rate: u32) -> Self {
         Self {
             sample_rate,
@@ -40,7 +58,12 @@ impl SomaticEngine {
     }
 
     /// Generate a haptic control signal for a specific pattern.
-    /// Returns a normalized [0, 1] intensity buffer.
+    /// Duration is seconds and frequency is hertz. Returns
+    /// `floor(duration_s * sample_rate)` samples for finite nonnegative duration.
+    /// Sine, Pulse and Impulse are unipolar; Wave is bipolar. All are multiplied
+    /// by the unchecked linear `base_intensity`. Each call starts at time zero.
+    /// Validate clock, finite inputs, duration bounds and device polarity before
+    /// allocation or hardware use; this API neither clamps nor routes actuators.
     pub fn generate_pattern(
         &self,
         pattern: HapticPattern,
@@ -86,7 +109,14 @@ impl SomaticEngine {
         buffer
     }
 
-    /// Route a set of frequencies to haptic nodes based on TCM/Metatron mapping.
+    /// Map repeated frequency entries to twenty fixed body labels.
+    ///
+    /// Each intensity is `min(frequency_hz / 100, 1)`, without a lower clamp.
+    /// Labels and ordering are descriptive; there is no TCM inference or device
+    /// protocol here. Supply a non-empty finite nonnegative frequency list.
+    ///
+    /// # Panics
+    /// Panics on an empty list because the index wraps modulo its length.
     pub fn map_to_nodes(&self, frequencies: &[f64]) -> Vec<SomaticNode> {
         // Example mapping for a standard 20-node haptic suit (e.g. Tactot)
         let labels = [

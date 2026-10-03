@@ -20,11 +20,17 @@ use std::f64::consts::PI;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChannelRole {
+    /// Front-left channel with unity loudness energy weight.
     Left,
+    /// Front-right channel with unity loudness energy weight.
     Right,
+    /// Centre or mono channel with unity loudness energy weight.
     Centre,
+    /// LFE channel excluded from loudness energy; still included in true peak.
     LowFrequencyEffects,
+    /// Left surround with loudness energy weight 1.41.
     LeftSurround,
+    /// Right surround with loudness energy weight 1.41.
     RightSurround,
 }
 
@@ -41,13 +47,21 @@ impl ChannelRole {
 /// File-based EBU Mode measures for one complete PCM object.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EbuModeMeasurement {
+    /// Gated complete-programme loudness in LUFS; absent with no admitted blocks.
     pub integrated_lufs: Option<f64>,
+    /// Loudest complete 400 ms window in LUFS; absent when unavailable or silent.
     pub maximum_momentary_lufs: Option<f64>,
+    /// Loudest complete 3 s window in LUFS; absent when unavailable or silent.
     pub maximum_short_term_lufs: Option<f64>,
+    /// Gated short-term 95th minus 10th percentile in LU; absent with no windows.
     pub loudness_range_lu: Option<f64>,
+    /// Largest channel true-peak estimate in dBTP; absent when all samples are zero.
     pub maximum_true_peak_dbtp: Option<f64>,
+    /// Decoded PCM clock in frames per second; this meter admits 48,000 only.
     pub sample_rate_hz: u32,
+    /// One declared loudness role per planar channel, in input order.
     pub channel_roles: Vec<ChannelRole>,
+    /// Bounded engineering-evidence statement carried with the measurement.
     pub authority: &'static str,
 }
 
@@ -55,11 +69,17 @@ pub struct EbuModeMeasurement {
 /// not a claim that upsampling adds source information.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct AudioRateProfile {
+    /// Human-readable profile name for the exact supported source clock.
     pub name: &'static str,
+    /// Native source clock in frames per second.
     pub sample_rate_hz: u32,
+    /// Description of the 44.1-kHz or 48-kHz integer-rate family.
     pub rate_family: &'static str,
+    /// Declared measurement interpolation multiplier; not new source information.
     pub true_peak_oversampling_factor: u32,
+    /// Source clock times the declared oversampling factor, in frames per second.
     pub interpolated_rate_hz: u32,
+    /// Exact scope statement; official v5 vectors cover 48 kHz, not every profile.
     pub official_ebu_vector_scope: &'static str,
 }
 
@@ -416,6 +436,15 @@ pub(crate) fn true_peak_linear(samples: &[f32]) -> f64 {
 }
 
 /// Measure the supported file-based EBU Mode surface in one pass.
+///
+/// Input is equal-length, non-empty planar PCM with finite linear samples.
+/// Explicit roles must match channel count; absent roles use
+/// [`default_channel_roles`]. Loudness requires complete 400 ms/3 s windows;
+/// short or silent material can produce absent optional observations.
+///
+/// # Errors
+/// Rejects every rate except 48,000 Hz, unsupported implicit channel layouts,
+/// unequal or empty channels, non-finite samples, or role-count mismatch.
 pub fn measure_ebu_mode(
     channels: &[Vec<f32>],
     sample_rate_hz: u32,

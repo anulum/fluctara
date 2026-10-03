@@ -15,12 +15,17 @@ use std::f64::consts::{PI, TAU};
 
 use crate::DEFAULT_SAMPLE_RATE;
 
+/// Fixed-clock mono carrier with a duty-cycled raised-cosine pulse envelope.
 pub struct IsochronicGenerator {
     sample_rate: u32,
     inv_sr: f64,
 }
 
 impl IsochronicGenerator {
+    /// Construct at a positive clock in frames per second.
+    ///
+    /// # Panics
+    /// Panics when `sample_rate` is zero.
     pub fn new(sample_rate: u32) -> Self {
         assert!(sample_rate > 0, "sample_rate must be > 0");
         Self {
@@ -29,6 +34,7 @@ impl IsochronicGenerator {
         }
     }
 
+    /// Return the configured clock in frames per second.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
@@ -37,6 +43,10 @@ impl IsochronicGenerator {
     ///
     /// `duty_cycle` in [0, 1]: fraction of each pulse period that is "on".
     /// Edges are smoothed with a raised cosine over `edge_samples` samples.
+    /// This replaces output from time zero, using carrier/pulse frequencies in
+    /// hertz and linear amplitude. The effective half-edge is limited to half
+    /// the on-time. Zero edge length gives a hard gate. Supply a finite positive
+    /// pulse frequency and valid sub-Nyquist carrier; only duty cycle is clamped.
     pub fn generate_into(
         &self,
         carrier_hz: f64,
@@ -71,6 +81,10 @@ impl IsochronicGenerator {
             *sample = (amp * envelope * carrier as f64) as f32;
         }
     }
+    /// Add the pulse-gated carrier to existing mono samples from time zero.
+    ///
+    /// Parameters and unchecked input requirements match [`Self::generate_into`];
+    /// each contribution is accumulated instead of replacing the buffer.
     pub fn generate_add_into(
         &self,
         carrier_hz: f64,
@@ -108,6 +122,8 @@ impl IsochronicGenerator {
 
     /// A mono isochronic tone of `num_samples` samples whose level follows `chaos_engine` by
     /// `chaos_intensity`, starting at sample zero.
+    /// The engine advances once per frame; modulation is floored at zero but
+    /// has no upper level cap. Frequencies are hertz and amplitude is linear.
     #[allow(clippy::too_many_arguments)]
     pub fn generate_chaos_modulated(
         &self,
@@ -141,6 +157,9 @@ impl IsochronicGenerator {
     ///
     /// Time is `(start + i) / sample_rate` and the chaos engine continues from its current state,
     /// so consecutive blocks with the same engine equal one long render.
+    /// The caller must have advanced the engine to the same `start` already.
+    /// Pulse/duty/edge requirements match [`Self::generate_into`], but this path
+    /// uses standard sine and unchecked, potentially greater-than-unity modulation.
     pub fn generate_chaos_modulated_from(
         &self,
         carrier_hz: f64,
@@ -186,6 +205,9 @@ impl IsochronicGenerator {
         out
     }
 
+    /// Allocate a mono buffer of `num_samples` and replace it with a fresh render.
+    ///
+    /// Parameters and validation obligations match [`Self::generate_into`].
     pub fn generate(
         &self,
         carrier_hz: f64,

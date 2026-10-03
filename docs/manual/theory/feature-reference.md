@@ -68,7 +68,7 @@ Detrended Fluctuation Analysis measures fractal scaling structure.
 
 **Module:** `fluctara-audio/binaural.rs`
 
-Static binaural beats at fixed frequency cause cortical habituation — the brain stops responding after minutes. Chirped beats sweep the beat frequency within each cycle, maintaining cortical following response.
+Chirped synthesis sweeps the beat-frequency offset within each cycle. The renderer floors the instantaneous right-channel offset at 0.1 Hz and integrates floating-point phase. This signal construction does not establish habituation prevention or a cortical response.
 
 **Modes:**
 
@@ -88,7 +88,7 @@ Static binaural beats at fixed frequency cause cortical habituation — the brai
 
 Human hearing sensitivity varies by frequency — at 40 phon a 100 Hz tone needs 16.4 dB more level than a 1 kHz tone to sound equally loud, and a 4 kHz tone 13 dB less. `iso226_compensation_db()` returns that boost (`SPL₄₀(f) − 40 dB`, interpolated in the ISO 226:2003 table), and `relative_loudness_gains()` turns it into a linear gain per carrier, clamped to 0.1–3 and divided by the largest gain in the mix.
 
-**Effect:** Carriers in a stereo mix are balanced against each other without any carrier becoming louder than it would be uncompensated, so compensation never pushes a mix into clipping. With a 100 Hz and a 1 kHz carrier, 100 Hz keeps its level and 1 kHz is lowered by 9.5 dB (the 16.4 dB boost is clamped to ×3). A single carrier is unchanged. Multichannel stems are not compensated.
+**Effect:** Carriers in a stereo mix are balanced against each other without any carrier becoming louder than it would be uncompensated, but altered cancellation can change the summed peak. This is not a clipping guarantee or listener/device calibration. With a 100 Hz and a 1 kHz carrier, 100 Hz keeps its level and 1 kHz is lowered by 9.5 dB (the 16.4 dB boost is clamped to ×3). A single carrier is unchanged. Multichannel stems are not compensated.
 
 **Correction 2026-09-13:** before this date the mixer applied the opposite sign as an absolute gain: low carriers were attenuated (100 Hz by 16.4 dB) and 3–5 kHz carriers boosted to ×3, which clipped mixes such as 200 Hz + 4 kHz (peak 1.67).
 
@@ -100,7 +100,7 @@ Human hearing sensitivity varies by frequency — at 40 phon a 100 Hz tone needs
 
 Adding low-level noise to a subthreshold signal can paradoxically *enhance* its detection — a phenomenon called stochastic resonance.
 
-`apply_stochastic_resonance()` adds pink noise at an amplitude of `signal_rms × ratio` (optimal range 0.2–0.5). This enhances neural oscillation detection during entrainment.
+`apply_stochastic_resonance()` adds deterministic pink noise at an amplitude of `signal_rms × clamp(ratio, 0.1, 0.8)`. It does not measure an optimal biological level, validate enhanced perception or limit the resulting peak. The references describe the research concept, rather than qualification of this implementation.
 
 **Reference:** Benzi, R. et al. "The mechanism of stochastic resonance," *Journal of Physics A*, 1981. Moss, F. et al. "Stochastic resonance and sensory information processing," *Reviews of Modern Physics*, 2004.
 

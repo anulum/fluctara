@@ -12,12 +12,20 @@ use crate::DEFAULT_SAMPLE_RATE;
 use crate::SIN_LUT;
 use std::f64::consts::TAU;
 
+/// Fixed-clock stereo oscillator using wrapping 32-bit phase accumulators.
+///
+/// Left frequency is `carrier_hz`; right is `carrier_hz + beat_hz`. Calls start
+/// from their supplied phase rather than retaining an internal oscillator clock.
 pub struct BinauralGenerator {
     sample_rate: u32,
     inv_sr: f64,
 }
 
 impl BinauralGenerator {
+    /// Construct at a positive clock in frames per second.
+    ///
+    /// # Panics
+    /// Panics when `sample_rate` is zero.
     pub fn new(sample_rate: u32) -> Self {
         assert!(sample_rate > 0, "sample_rate must be > 0");
         Self {
@@ -26,10 +34,33 @@ impl BinauralGenerator {
         }
     }
 
+    /// Return the configured clock in frames per second.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
 
+    /// Add a binaural pair to caller-owned planar buffers from `phase_offset` radians.
+    ///
+    /// Frequencies are hertz and amplitude is an unchecked linear multiplier.
+    /// This **adds** to existing samples; clear both slices for a fresh render.
+    /// Supply finite nonnegative frequencies below Nyquist and finite levels;
+    /// frequency-to-phase integer casts do not validate physical ranges.
+    ///
+    /// # Panics
+    /// Debug builds require equal lengths. Release builds visit only the shorter
+    /// slice and leave the unmatched tail unchanged.
+    ///
+    /// # Example
+    /// ```
+    /// use fluctara_audio::BinauralGenerator;
+    /// let generator = BinauralGenerator::new(48_000);
+    /// let mut left = vec![0.0; 480];
+    /// let mut right = vec![0.0; 480];
+    /// generator.generate_into(220.0, 6.0, 0.1, 0.0, &mut left, &mut right);
+    /// let once = left.clone();
+    /// generator.generate_into(220.0, 6.0, 0.1, 0.0, &mut left, &mut right);
+    /// assert!(left.iter().zip(once).all(|(sum, single)| *sum == 2.0 * single));
+    /// ```
     pub fn generate_into(
         &self,
         carrier_hz: f64,
@@ -68,6 +99,9 @@ impl BinauralGenerator {
 
     /// A binaural beat of `num_samples` samples whose level follows `chaos_engine` by
     /// `chaos_intensity`, starting at sample zero.
+    /// The engine advances once per output frame. Level is multiplied by
+    /// `max(0, 1 + chaos_intensity * (0.5x + 0.3y + 0.2z) / 20)` and is not
+    /// peak-limited. All frequencies are hertz and phase is radians.
     #[allow(clippy::too_many_arguments)]
     pub fn generate_chaos_modulated(
         &self,
@@ -100,6 +134,9 @@ impl BinauralGenerator {
     /// The oscillator phases are those the beat has reached at sample `start`, and the chaos
     /// engine continues from its current state, so consecutive blocks with the same engine
     /// equal one long render.
+    /// The supplied engine must already correspond to `start`: this method
+    /// advances oscillator phase but does not fast-forward the attractor.
+    /// It allocates two `num_samples` buffers and applies no peak limiter.
     pub fn generate_chaos_modulated_from(
         &self,
         carrier_hz: f64,
@@ -148,6 +185,10 @@ impl BinauralGenerator {
         (left, right)
     }
 
+    /// Allocate two zeroed `num_samples` buffers and render a fresh binaural pair.
+    ///
+    /// Uses [`Self::generate_into`] with frequencies in hertz, linear amplitude
+    /// and phase in radians; its unchecked input requirements still apply.
     pub fn generate(
         &self,
         carrier_hz: f64,
@@ -171,13 +212,24 @@ impl BinauralGenerator {
 }
 
 #[derive(Debug, Clone, Copy)]
+/// Shape of the periodic beat-frequency excursion used by the chirped renderer.
 pub enum ChirpMode {
+    /// Ramp from minus to plus the depth each period, resetting discontinuously.
     Linear,
+    /// Smooth sine excursion of the configured depth about the centre beat.
     Sinusoidal,
 }
 
 impl BinauralGenerator {
     #[allow(clippy::too_many_arguments)]
+    /// Allocate a chirped stereo pair using integrated floating-point phases.
+    ///
+    /// Carrier, beat and depth are hertz; period is seconds and amplitude is
+    /// linear. The instantaneous right-ear offset is floored at 0.1 Hz. Phases
+    /// begin at zero and advance before the first output sample. Unlike the
+    /// fixed-beat path, this uses standard sine rather than the lookup table.
+    /// Callers must provide a finite positive period, finite levels and valid
+    /// sub-Nyquist frequencies; these conditions are not checked here.
     pub fn generate_chirped(
         &self,
         carrier_hz: f64,

@@ -43,7 +43,11 @@ pub(super) fn quality_report_digest(report: &QualityReport) -> Result<String, St
     Ok(sha256_hex(&quality_report_payload(report)?))
 }
 
-/// Verify that no report field or derived pass decision changed after analysis.
+/// Check supported identifiers, pass/violation consistency and the canonical digest.
+///
+/// Floating-point report fields are formatted to nine decimal places before
+/// hashing, so smaller changes can share a digest. This is a consistency check,
+/// not a signed attestation: a caller able to replace a report can recompute it.
 pub fn verify_quality_report(report: &QualityReport) -> bool {
     report.schema_version == QUALITY_REPORT_SCHEMA
         && report.algorithm == QUALITY_ALGORITHM

@@ -82,6 +82,19 @@ fn violation(metric: &str, observed: impl ToString, limit: impl ToString) -> Qua
 }
 
 /// Analyze planar PCM and issue a deterministic, hash-bound, fail-closed report.
+///
+/// Channels must have equal non-empty shapes and finite samples. `boundaries`
+/// contains indexes of first samples after seams, in the desired report order.
+/// Threshold failures return `Ok` with violations and `passed == false`.
+/// Loudness can be absent for short/silent material or undeclared channel layouts;
+/// configured loudness bounds then produce violations. Spectral observations use
+/// the arithmetic mono average, so opposite-polarity channels can cancel.
+///
+/// # Errors
+/// Rejects invalid configuration, empty/unequal channels, non-finite samples or
+/// boundaries without two previous samples and one following sample. Canonical
+/// receipt serialization errors are propagated. No hardware or listening test
+/// is performed, and no maximum allocation bound is imposed here.
 pub fn analyze_quality(
     channels: &[Vec<f32>],
     boundaries: &[usize],

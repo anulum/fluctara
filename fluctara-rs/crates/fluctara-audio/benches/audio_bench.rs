@@ -6,6 +6,11 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio synthesis benchmarks
 
+//! Criterion workloads for the actual audio generators, mixers and observers.
+//!
+//! Model-unavailable timing measures refusal rather than model inference.
+//! Native-only workloads are absent when the `native` feature is disabled.
+
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_audio::binaural::BinauralGenerator;

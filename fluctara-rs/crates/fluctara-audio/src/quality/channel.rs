@@ -20,6 +20,8 @@ fn rms(values: impl Iterator<Item = f64>, count: usize) -> f64 {
 }
 
 /// Measure a decoded channel without assigning perceptual meaning.
+/// Empty input produces zero observations. Non-finite samples are not rejected;
+/// use [`super::analyze_quality`] for checked whole-object analysis.
 pub fn observe_channel(samples: &[f32]) -> ChannelObservation {
     let dc_offset = if samples.is_empty() {
         0.0
@@ -69,6 +71,9 @@ fn high_band_fraction(samples: &[f32], sample_rate: u32, high_band_hz: f64) -> f
 ///
 /// Returns `None` when the boundary or rate cannot provide the required local
 /// samples. This fail-closed shape avoids panics in runtime quality reporting.
+/// `context_ms` is a radius in milliseconds, with a minimum four-frame radius;
+/// `high_band_hz` is the local power threshold in hertz. Callers must supply
+/// finite samples and parameters; this low-level observer is not a validator.
 pub fn observe_seam(
     samples: &[f32],
     boundary: usize,
@@ -122,6 +127,11 @@ pub fn observe_seam(
 }
 
 /// Largest fractional-cycle loop error for declared periodic components.
+///
+/// Each value is `abs(frequency_hz * frames / sample_rate - nearest_integer)`;
+/// the maximum is in `[0, 0.5]` for finite inputs. Empty frequency lists return
+/// `Some(0)`, and a zero sample rate returns `None`. Frequencies are unchecked;
+/// an aligned clock is metadata evidence and does not establish a clean PCM seam.
 pub fn cycle_alignment_error(
     frequencies_hz: &[f64],
     frames: usize,

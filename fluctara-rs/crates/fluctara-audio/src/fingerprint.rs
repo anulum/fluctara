@@ -159,6 +159,17 @@ fn dominant_bands(window: &[f64]) -> (u8, u8) {
 }
 
 /// Return a 512-bit hexadecimal signature from bounded decoded mono PCM.
+///
+/// Input rate is hertz and samples are finite linear values in `[-1, 1]`.
+/// Linear resampling to 8 kHz, DC removal, active-region trimming and peak
+/// normalisation precede 32 Hann-window anchors. The 128 lowercase hexadecimal
+/// characters encode two distinct dominant-band indexes per anchor; this is not
+/// a cryptographic digest or a guarantee of similarity under arbitrary codecs.
+///
+/// # Errors
+/// Rejects rates outside 8,000..=384,000 Hz, empty/over-two-hour PCM, non-finite
+/// or out-of-range samples, negligible activity, or fewer than 8,000 active frames
+/// after trimming and padding at the analysis rate.
 pub fn audio_fingerprint(samples: &[f64], sample_rate_hz: u32) -> Result<String, String> {
     validate_samples(samples, sample_rate_hz)?;
     let active = active_signal(resample(samples, sample_rate_hz))?;
@@ -199,6 +210,13 @@ fn decode_signature(value: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Compare two signatures as the fraction of retained band features shared.
+///
+/// Band-pair order is ignored within each anchor. The result is in `[0, 1]`,
+/// where 1 means all retained features match, not exact audio-byte identity.
+///
+/// # Errors
+/// Rejects anything except 128 lowercase hexadecimal characters encoding 32 pairs
+/// of distinct band indexes below [`FINGERPRINT_BANDS`].
 pub fn fingerprint_similarity(left: &str, right: &str) -> Result<f64, String> {
     let left = decode_signature(left)?;
     let right = decode_signature(right)?;

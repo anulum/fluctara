@@ -131,6 +131,38 @@ fn pcm_digest(left: &[f32], right: &[f32]) -> String {
 }
 
 /// Render phase-continuous, linearly interpolated stereo sinusoids.
+///
+/// Each event owns `frames_per_event` frames and interpolates toward its next
+/// event; the final event is held. Phase continues across all events, pan uses
+/// linear channel attenuation, and approximately 10 ms raised-cosine ramps
+/// silence the two programme endpoints. The output manifest binds exact
+/// frame-major little-endian f32 stereo samples with SHA-256.
+///
+/// # Errors
+/// Rejects unknown schema, rates outside 8,000..=48,000 Hz, event spans outside
+/// 80..=96,000 frames, event counts outside 2..=256, total output over 1,500,000
+/// frames, or non-finite/out-of-range controls. Frequencies must be 80..=1,000 Hz,
+/// amplitudes 0..=0.25 and pan −1..=1. Validation occurs before PCM allocation.
+///
+/// # Example
+/// ```
+/// use fluctara_audio::{SONIFICATION_RENDER_SCHEMA, SonificationEvent,
+///     SonificationRenderRequest, render_sonification};
+/// let request = SonificationRenderRequest {
+///     schema_version: SONIFICATION_RENDER_SCHEMA.into(),
+///     sample_rate_hz: 8_000,
+///     frames_per_event: 800,
+///     events: vec![
+///         SonificationEvent { frequency_hz: 220.0, amplitude: 0.1, pan: -1.0 },
+///         SonificationEvent { frequency_hz: 440.0, amplitude: 0.1, pan: 1.0 },
+///     ],
+/// };
+/// let first = render_sonification(&request)?;
+/// assert_eq!(first, render_sonification(&request)?);
+/// assert_eq!(first.channels[0][0], 0.0);
+/// assert_eq!(first.channels[1][1_599], 0.0);
+/// # Ok::<(), String>(())
+/// ```
 pub fn render_sonification(
     request: &SonificationRenderRequest,
 ) -> Result<SonificationRenderOutcome, String> {

@@ -32,11 +32,7 @@
 //! licensing is settled outside the format, and a library built from unlicensed
 //! recordings is development material whatever its manifest says.
 
-// New surface is held to the documentation requirement at compile time. The
-// crate as a whole cannot be: `RUSTFLAGS="-W missing_docs"` reports 396 gaps in
-// the modules that predate the requirement, and clearing those is its own tracked
-// work rather than a change riding on this one. Denying here means this module
-// cannot add to that debt.
+// Keep the module's documentation guard as well as the whole-crate guard.
 #![deny(missing_docs)]
 
 use std::fs;
@@ -174,6 +170,12 @@ fn clip_record(row: &Value, expected_start: usize) -> Result<GrainClipRecord, St
 /// Returns `Err` when the manifest is oversized, unparseable, not an object,
 /// declares another schema, omits an identity field, declares an unsupported
 /// rate, or carries a clip table that does not tile its declared material.
+///
+/// # Panics
+/// Extreme clip lengths can overflow the unchecked extent accumulation before
+/// the final duration check. Keep every encoded extent within the documented
+/// library-size bounds. Payload digest syntax is checked only for 64-character
+/// length here; actual digest equality and clip peaks are checked on payload load.
 pub fn parse_manifest(bytes: &[u8]) -> Result<GrainLibraryManifest, String> {
     if bytes.len() > MAX_MANIFEST_BYTES {
         return Err("library manifest is too large".to_string());
@@ -253,6 +255,11 @@ pub fn parse_manifest(bytes: &[u8]) -> Result<GrainLibraryManifest, String> {
 /// digest disagrees with the manifest, it carries a non-finite sample, or a
 /// clip's recorded peak disagrees with the material or falls outside the
 /// permitted range.
+///
+/// # Panics
+/// The manifest must come from [`parse_manifest`] and retain its checked extent
+/// layout. Manually constructed or mutated out-of-range clip extents can panic
+/// on indexing, and extreme frame totals can overflow the byte-length arithmetic.
 pub fn verify_payload(manifest: &GrainLibraryManifest, payload: &[u8]) -> Result<Vec<f32>, String> {
     if payload.len() != manifest.total_frames * 4 {
         return Err("library payload length does not match the clip table".to_string());

@@ -25,12 +25,19 @@ const PHI: f64 = 1.618_033_988_749_895;
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum MetatronNode {
+    /// Declarative central torso region.
     CoreTorso,
+    /// Declarative head/crown region.
     HeadCrown,
+    /// Declarative upper-limb region nearer the torso.
     UpperLimbProximal,
+    /// Declarative upper-limb region farther from the torso.
     UpperLimbDistal,
+    /// Declarative pelvis/root region.
     PelvisRoot,
+    /// Declarative lower-limb region nearer the torso.
     LowerLimbProximal,
+    /// Declarative lower-limb region farther from the torso.
     LowerLimbDistal,
 }
 
@@ -38,34 +45,50 @@ pub enum MetatronNode {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TcmElement {
+    /// Traditional Wood label, retained as metadata without physiological inference.
     Wood,
+    /// Traditional Fire label, retained as metadata without physiological inference.
     Fire,
+    /// Traditional Earth label, retained as metadata without physiological inference.
     Earth,
+    /// Traditional Metal label, retained as metadata without physiological inference.
     Metal,
+    /// Traditional Water label, retained as metadata without physiological inference.
     Water,
 }
 
 /// Carrier modulation type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CarrierType {
+    /// Left carrier and right carrier-plus-beat oscillators.
     Binaural,
+    /// One pulse-gated carrier, copied equally to both stereo channels.
     Isochronic,
 }
 
 /// Single carrier configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CarrierConfig {
+    /// Left/mono carrier frequency in hertz; no Nyquist validation is performed.
     pub carrier_hz: f64,
+    /// Right-minus-left beat or mono pulse frequency in hertz, according to type.
     pub beat_hz: f64,
+    /// Unchecked linear level before mixer weighting and the master multiplier.
     pub amplitude: f32,
+    /// Oscillator/envelope construction to use for this carrier.
     pub carrier_type: CarrierType,
+    /// Isochronic on-fraction, clamped to [0, 1] by rendering; unused for binaural.
     pub duty_cycle: f64,
+    /// Requested isochronic edge duration in sample frames; unused for binaural.
     pub edge_samples: usize,
+    /// Optional body label included in multichannel keys; does not route hardware.
     pub node: Option<MetatronNode>,
+    /// Optional traditional label retained in configuration; unused by synthesis.
     pub element: Option<TcmElement>,
 }
 
 impl CarrierConfig {
+    /// Store unchecked hertz/linear inputs for binaural rendering, with no body labels.
     pub fn binaural(carrier_hz: f64, beat_hz: f64, amplitude: f32) -> Self {
         Self {
             carrier_hz,
@@ -79,6 +102,7 @@ impl CarrierConfig {
         }
     }
 
+    /// Store unchecked hertz/linear inputs with 50% duty and 220-frame smoothing.
     pub fn isochronic(carrier_hz: f64, pulse_hz: f64, amplitude: f32) -> Self {
         Self {
             carrier_hz,
@@ -96,13 +120,16 @@ impl CarrierConfig {
 /// Mixer configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MixerConfig {
+    /// Ordered carrier list; empty stereo mixes are silent.
     pub carriers: Vec<CarrierConfig>,
+    /// Common synthesis clock in frames per second; construction requires nonzero.
     pub sample_rate: u32,
-    /// Master amplitude cap (headroom). Default 0.85.
+    /// Linear master multiplier, default 0.85; not an enforced output peak cap.
     pub master_amplitude: f32,
     /// Ramp duration at session start/end (seconds). Default 2.0.
     pub ramp_seconds: f64,
-    /// Apply ISO 226 equal-loudness compensation per carrier. Default true.
+    /// Apply relative fixed-table loudness gains in stereo mixing, default true.
+    /// This is not measured loudness normalisation and multichannel output ignores it.
     pub loudness_normalise: bool,
 }
 
@@ -119,8 +146,9 @@ impl Default for MixerConfig {
 }
 
 /// ISO 226:2003 equal-loudness contour at 40 phon (reference listening level).
-/// Returns dB compensation to apply at a given frequency so that perceived
-/// loudness is constant across the spectrum. Positive = boost needed.
+/// Returns the stored contour's level minus 40 dB for a frequency in hertz.
+/// Positive values request a boost relative to the reference. This fixed
+/// fifteen-point table is not listener-specific or device-calibrated loudness.
 ///
 /// Interpolates linearly between tabulated points. Frequencies outside
 /// 20–12500 Hz clamp to nearest endpoint.
@@ -176,8 +204,9 @@ pub fn iso226_compensation_db(freq_hz: f64) -> f64 {
 ///
 /// Each gain is `10^(iso226_compensation_db / 20)` clamped to 0.1..=3, then divided by the
 /// largest gain in the mix. The carriers are balanced against each other while no carrier is
-/// louder than it would be without compensation, so compensation cannot push a mix into
-/// clipping. A single carrier keeps unity gain.
+/// individually scaled above unity. The sum of phase-offset carriers is not
+/// peak-limited, and reducing one component can change cancellation and mix peak.
+/// A single carrier keeps unity gain; empty input returns an empty vector.
 pub fn relative_loudness_gains(frequencies_hz: &[f64]) -> Vec<f64> {
     let gains: Vec<f64> = frequencies_hz
         .iter()
@@ -204,6 +233,11 @@ pub struct MultiCarrierMixer {
 }
 
 impl MultiCarrierMixer {
+    /// Construct a stateless session renderer with fixed golden-angle carrier phases.
+    ///
+    /// # Panics
+    /// Panics when the configured sample rate is zero. Other input values and
+    /// total output headroom are the caller's responsibility.
     pub fn new(config: MixerConfig) -> Self {
         let sr = config.sample_rate;
         let n = config.carriers.len();
@@ -216,6 +250,7 @@ impl MultiCarrierMixer {
         }
     }
 
+    /// Borrow the exact configuration stored at construction.
     pub fn config(&self) -> &MixerConfig {
         &self.config
     }
@@ -226,9 +261,14 @@ impl MultiCarrierMixer {
         (0..n).map(|i| (golden_angle * i as f64) % TAU).collect()
     }
 
-    /// Generate mixed stereo output for `num_samples` samples.
-    /// Returns (left, right).
-    /// Generate multi-channel audio buffers. Returns Map of (ChannelID, Buffer).
+    /// Allocate individually labelled carrier buffers of `num_samples` frames.
+    ///
+    /// Binaural keys end in `_L`/`_R`; isochronic produces one key. An optional
+    /// body node appears in the key's Debug spelling. Each carrier uses its level
+    /// times master amplitude, phase zero, and its own pulse envelope. This path
+    /// omits stereo mix weighting, golden phases, loudness compensation and
+    /// session fades. Hash-map iteration order is unspecified; nothing routes a
+    /// physical device, and an empty carrier list returns an empty map.
     pub fn generate_multichannel(
         &self,
         num_samples: usize,
@@ -276,6 +316,8 @@ impl MultiCarrierMixer {
     }
 
     /// Generate the mixed stereo output of `num_samples` samples as (left, right).
+    /// The entire session begins at frame zero. This delegates to
+    /// [`Self::generate_range`] with session length equal to the requested length.
     pub fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
         self.generate_range(num_samples, 0, num_samples)
     }
@@ -285,6 +327,26 @@ impl MultiCarrierMixer {
     /// The samples equal those of `generate(frames)`: every carrier's phase and pulse
     /// clock start advanced by `start` steps, and the fades are placed within `frames`,
     /// so consecutive ranges join into the whole mix.
+    /// Carrier level is weighted by `master_amplitude / sqrt(carrier_count)`,
+    /// optionally balanced by relative loudness gains, then summed without a
+    /// peak limiter. Raised-cosine session fades cover at most half the session
+    /// each. Output lengths are `num_samples`; zero-length ranges are permitted.
+    /// The method has no persistent phase state between calls.
+    ///
+    /// # Example
+    /// ```
+    /// use fluctara_audio::{CarrierConfig, MixerConfig, MultiCarrierMixer};
+    /// let mixer = MultiCarrierMixer::new(MixerConfig {
+    ///     carriers: vec![CarrierConfig::binaural(220.0, 6.0, 0.1)],
+    ///     sample_rate: 48_000,
+    ///     ramp_seconds: 0.001,
+    ///     ..MixerConfig::default()
+    /// });
+    /// let (whole, _) = mixer.generate(480);
+    /// let (mut first, _) = mixer.generate_range(480, 0, 173);
+    /// first.extend(mixer.generate_range(480, 173, 307).0);
+    /// assert_eq!(whole, first);
+    /// ```
     ///
     /// # Panics
     ///

@@ -13,6 +13,12 @@ use super::spectral::channel_pair;
 
 /// Compare a decoded codec round-trip with its exact reference. Delay alignment
 /// belongs to the decoder adapter; this function fails closed on shape mismatch.
+/// Samples must be finite and already aligned; this observer does not check
+/// finiteness, resample, trim encoder padding or run a codec itself. Exact or
+/// zero-power comparisons have absent SNR rather than an infinite numeric value.
+///
+/// # Errors
+/// Rejects unequal channel counts, empty channels or unequal frame counts.
 pub fn observe_codec_survival(
     reference: &[Vec<f32>],
     decoded: &[Vec<f32>],

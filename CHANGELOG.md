@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-10-03 — Native audio contracts)
+
+- Document every public `fluctara-audio` field, variant and function, including
+  buffer semantics, units, state, validation and quality/receipt boundaries.
+- Enforce crate-wide documentation errors, add runnable examples and align
+  both manuals with the actual planar buffers and analytic spatial processor.
+  Preserve runtime algorithms, output shapes and benchmark workloads.
+
 ### Documentation (2026-10-03 — Native interchange types)
 
 - Document every public `fluctara-types` field, variant and helper, including

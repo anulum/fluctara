@@ -189,7 +189,7 @@ mod tests {
         assert_eq!(plain[8 * 9], 1.0);
         assert!((damped[8] - (-1.0_f64).exp()).abs() < 1e-15);
         // At the first zero of J0 the outer radial sample is a nodal point.
-        let first_zero_frequency = 2.4048255576957728 * 343.0 / (2.0 * PI * 10.0);
+        let first_zero_frequency = 2.404_825_557_695_773 * 343.0 / (2.0 * PI * 10.0);
         assert!(faraday_pattern(9, first_zero_frequency, 0.0).unwrap()[8].abs() < 2e-15);
         assert!(
             faraday_pattern(256, 20000.0, 100.0)

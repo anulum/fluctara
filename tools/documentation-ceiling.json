@@ -1,5 +1,19 @@
 {
   "bucket_measured_with": {
+    "rust/fluctara-audio": {
+      "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+      "crate_lint": "deny(missing_docs)",
+      "measured_at": "2026-10-03T08:40:49.457322+00:00",
+      "missing_docs": 0,
+      "negative_control": "actual crate rejects a newly appended undocumented public constant; source bytes restored exactly",
+      "other_buckets": "unchanged historical ceilings; not remeasured by this scoped update",
+      "rust_argv": "RUSTFLAGS=\"-W missing_docs\" CARGO_BUILD_JOBS=1 cargo build --offline -p fluctara-audio --message-format=json",
+      "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+      "source_manifest_sha256": "1afa70c1e720f5f3667772bcdaa6ddc1fd8a8f2474f3eef2d6403bad68c367fa",
+      "source_revision": "9c7cc9441e7a3640682ed3fe539bf0f30a794360",
+      "source_revision_context": "canonical main before this documentation update; source_manifest_sha256 identifies the measured source",
+      "target_custody": "isolated target created before baseline; actual fresh crate compilation confirmed in JSON output"
+    },
     "rust/fluctara-types": {
       "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
       "crate_lint": "deny(missing_docs)",
@@ -24,7 +38,7 @@
     },
     "rust": {
       "fluctara-analytics": 0,
-      "fluctara-audio": 387,
+      "fluctara-audio": 0,
       "fluctara-closedloop": 59,
       "fluctara-consciousness": 60,
       "fluctara-core": 0,

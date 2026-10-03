@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Stateless granular render of recorded ambient material
 
-//! Ambience built from real recordings, without repeating and without state.
+//! Stateless ambience drawn from recorded material on an absolute grain lattice.
 //!
 //! Grains are laid on a fixed lattice: grain `k` begins at `k · hop`, every grain
 //! is `grain_frames` long, and `hop = grain_frames / overlap`. The grains
@@ -21,7 +21,9 @@
 //! the squared window, and for `sin(πx)` it holds exactly: the sum over an
 //! overlap of `D ≥ 2` is `D/2` for every position, because the cosine terms of the
 //! double-angle expansion sum to zero over a full cycle. Scaling by `√(2/D)`
-//! leaves the material's level unchanged and leaves no ripple at the grain rate.
+//! gives constant expected power for incoherent material after startup. Correlated
+//! grains can still change level; this is not an output peak cap or a guarantee
+//! against audible repetition, and deterministic draws can choose a place again.
 //!
 //! # Parity
 //!
@@ -42,11 +44,7 @@
 //! or judge whether the result resembles the environment it is named after — the
 //! last of which is a listening judgement no measurement here substitutes for.
 
-// New surface is held to the documentation requirement at compile time. The
-// crate as a whole cannot be: `RUSTFLAGS="-W missing_docs"` reports 396 gaps in
-// the modules that predate the requirement, and clearing those is its own tracked
-// work rather than a change riding on this one. Denying here means this module
-// cannot add to that debt.
+// Keep the module's documentation guard as well as the whole-crate guard.
 #![deny(missing_docs)]
 
 use std::ops::Range;
@@ -251,6 +249,11 @@ pub fn grain_reads(
 /// Rendering a span whole and rendering it in pieces give identical samples,
 /// because every grain's identity and position come from its own number and
 /// nothing else.
+/// Samples are raw finite mono f32 material; the kernel checks clip extents but
+/// does not validate sample finiteness, impose a frame-allocation cap or limit
+/// output peaks. Use a checked library and bounded output span. Frame indexes
+/// near the integer maximum can overflow grain-end arithmetic despite a checked
+/// requested span; practical bounded session indexes are required.
 ///
 /// # Errors
 ///

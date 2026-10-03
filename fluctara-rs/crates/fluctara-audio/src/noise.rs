@@ -11,18 +11,23 @@
 //! - White: flat spectrum
 //! - Pink (1/f): Paul Kellet 3-tap IIR filter
 //! - Brown (1/f^2): integrated white noise
-//! - Blue (f): first difference of white noise
-//! - Violet (f^2): second difference of white noise
+//! - Blue-labelled: half-scaled first difference of white noise
+//! - Violet-labelled: quarter-scaled second difference of white noise
 
 use serde::{Deserialize, Serialize};
 
 /// Noise color / spectral slope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NoiseColor {
+    /// Unfiltered uniform pseudorandom samples with approximately flat spectrum.
     White,
+    /// Three-pole filtered noise with an approximate 1/f power slope.
     Pink,
+    /// Clamped integrated white noise with an approximate 1/f² power slope.
     Brown,
+    /// Half-scaled first difference of white samples.
     Blue,
+    /// Quarter-scaled second difference of white samples.
     Violet,
 }
 
@@ -61,6 +66,10 @@ impl Rng {
     }
 }
 
+/// Seeded noise stream retaining the random sequence and each colour's filter state.
+///
+/// Sequential calls continue the stream. Changing colour shares the RNG but
+/// retains each filter's previous state; [`Self::reset`] replays construction.
 pub struct NoiseGenerator {
     initial_seed: u64,
     rng: Rng,
@@ -76,6 +85,7 @@ pub struct NoiseGenerator {
 }
 
 impl NoiseGenerator {
+    /// Construct a deterministic stream; zero seed uses a fixed nonzero fallback.
     pub fn new(seed: u64) -> Self {
         Self {
             initial_seed: seed,
@@ -111,7 +121,9 @@ impl NoiseGenerator {
     }
 
     /// Generate colored noise into pre-allocated buffer.
-    /// Output is normalized to approximately [-1, 1].
+    /// Samples replace the slice and are multiplied by the unchecked linear
+    /// `amplitude`. White, brown, blue and violet are bounded for finite levels;
+    /// pink uses an approximate scale and does not guarantee a hard peak cap.
     pub fn generate_into(&mut self, color: NoiseColor, amplitude: f32, out: &mut [f32]) {
         let amp = amplitude as f64;
         match color {
@@ -183,11 +195,12 @@ impl NoiseGenerator {
     }
 }
 
-/// Stochastic resonance: adds optimal-level pink noise to enhance
-/// subthreshold signal detection (Benzi et al. 1981, Moss et al. 2004).
+/// Add deterministic pink noise at `signal_rms * clamp(noise_ratio, 0.1, 0.8)`.
 ///
-/// The optimal noise amplitude is `signal_rms * ratio` where ratio ∈ [0.2, 0.5].
-/// Returns a new buffer with signal + optimally-scaled pink noise.
+/// Returns the same number of samples as `signal`; empty input stays empty and
+/// silence adds zero noise. Inputs must be finite. The output is not peak-limited.
+/// This signal construction does not measure an optimal biological noise level
+/// or demonstrate enhanced perception or stochastic resonance in a listener.
 pub fn apply_stochastic_resonance(signal: &[f32], noise_ratio: f64, seed: u64) -> Vec<f32> {
     let ratio = noise_ratio.clamp(0.1, 0.8);
 
@@ -200,11 +213,6 @@ pub fn apply_stochastic_resonance(signal: &[f32], noise_ratio: f64, seed: u64) -
 
     let mut ng = NoiseGenerator::new(seed);
     let mut result = signal.to_vec();
-    // We can't easily add pink noise directly into result because
-    // gen_pink expects a clean buffer to write into.
-    // Wait! I can add a gen_pink_add_into if I want.
-    // But for now, let's just avoid the extra Vec if possible.
-    // Actually, gen_white/pink/etc. overwrite.
     let mut noise = vec![0.0f32; signal.len()];
     ng.generate_into(NoiseColor::Pink, noise_amp, &mut noise);
     for (r, n) in result.iter_mut().zip(noise.iter()) {

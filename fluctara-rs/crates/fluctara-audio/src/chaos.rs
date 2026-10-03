@@ -6,31 +6,48 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Chaos Attractors
 
+//! Deterministic fixed-parameter attractors for sample-domain modulation.
+//!
+//! Time step and state are dimensionless simulation coordinates, not an audio
+//! sample clock. Integration does not enforce boundedness or finite output.
+
 use serde::{Deserialize, Serialize};
 
 /// Supported chaotic attractor types.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum AttractorType {
+    /// Lorenz equations with sigma=10, rho=28 and beta=8/3.
     Lorenz,
+    /// Rössler equations with a=b=0.2 and c=5.7.
     Rossler,
+    /// Chen equations with a=35, b=3 and c=28.
     Chen,
+    /// Implemented Sprott polynomial system with a=2.07 and b=1.79.
     Sprott,
+    /// Chua piecewise-linear system with alpha=15.6 and beta=28.
     Chua,
+    /// Cyclic Halvorsen system with a=1.89.
     Halvorsen,
+    /// Thomas cyclic sine system with damping 0.208186.
     Thomas,
+    /// Aizawa system with the fixed coefficients used by this kernel.
     Aizawa,
 }
 
 /// A point in 3D chaotic state space.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct ChaosPoint {
+    /// Dimensionless first state coordinate.
     pub x: f64,
+    /// Dimensionless second state coordinate.
     pub y: f64,
+    /// Dimensionless third state coordinate.
     pub z: f64,
 }
 
 impl ChaosPoint {
+    /// Store three raw coordinates without checking finiteness or bounds.
     pub fn new(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
     }
@@ -44,6 +61,10 @@ pub struct ChaosEngine {
 }
 
 impl ChaosEngine {
+    /// Construct at state `(1, 1, 1)` with the supplied integration step `dt`.
+    ///
+    /// A finite positive step appropriate to the chosen system is the caller's
+    /// responsibility; no stability check or audio-rate conversion is performed.
     pub fn new(attractor_type: AttractorType, dt: f64) -> Self {
         Self {
             attractor_type,
@@ -52,6 +73,7 @@ impl ChaosEngine {
         }
     }
 
+    /// Replace the trajectory state verbatim without changing system or step.
     pub fn set_state(&mut self, state: ChaosPoint) {
         self.state = state;
     }
@@ -181,7 +203,12 @@ impl ChaosEngine {
             .collect()
     }
 
-    /// Generate a normalized modulation signal.
+    /// Advance `n` steps and min/max-normalise that call's projection to `[-1, 1]`.
+    ///
+    /// Ranges no greater than 1e-9 produce zeros; zero length returns an empty
+    /// vector. State persists, but normalisation is local to this call. To join
+    /// chunks with identical scaling, use [`Self::raw_modulation`] and normalise
+    /// the combined projection once. Non-finite trajectories are not rejected.
     pub fn generate_modulation(&mut self, n: usize) -> Vec<f32> {
         let mut signal = Vec::with_capacity(n);
         let mut min_val = f64::MAX;

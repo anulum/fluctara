@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Sacred Geometry (public brand: VIBRANA)
 
 //! Sacred geometry pattern generation: 13-fold, flower of life, torus,
 //! metatron cube, merkaba, sri yantra. Includes the audio→visual sync mapping (public brand: VIBRANA).
+//!
+//! Names refer to decorative constructions. A frequency ceiling in this module
+//! is not a photosensitivity assessment or permission to expose a viewer to flashing.
 
 use std::f64::consts::PI;
 
@@ -15,38 +21,57 @@ const MAX_VISUAL_FREQ: f64 = 15.0;
 /// 2D point.
 #[derive(Debug, Clone, Copy)]
 pub struct Point2D {
+    /// First coordinate in the construction's dimensionless local plane.
     pub x: f64,
+    /// Second coordinate in the construction's dimensionless local plane.
     pub y: f64,
 }
 
 /// 3D point.
 #[derive(Debug, Clone, Copy)]
 pub struct Point3D {
+    /// First coordinate in the construction's dimensionless local space.
     pub x: f64,
+    /// Second coordinate in the construction's dimensionless local space.
     pub y: f64,
+    /// Third coordinate in the construction's dimensionless local space.
     pub z: f64,
 }
 
 /// Circle definition.
 #[derive(Debug, Clone, Copy)]
 pub struct Circle {
+    /// Horizontal centre coordinate in dimensionless construction units.
     pub cx: f64,
+    /// Vertical centre coordinate in dimensionless construction units.
     pub cy: f64,
+    /// Radius in the same construction units as the centre coordinates.
     pub r: f64,
 }
 
 /// Audio→visual sync parameters (VIBRANA surface).
 #[derive(Debug, Clone)]
 pub struct VisualSyncResult {
+    /// Input frequency capped above at 15 Hz, with no lower bound enforced.
     pub visual_frequency: f64,
+    /// Whether the supplied audio frequency exceeded 15 Hz.
     pub clamped: bool,
+    /// Dimensionless visual strength mapping `0.3 + 0.7 * coherence`.
     pub field_strength: f64,
+    /// Dimensionless animation-speed factor `0.5 + visual_frequency / 30`.
     pub rotation_speed: f64,
+    /// Declared pulse frequency in hertz, equal to `visual_frequency`.
     pub pulse_rate: f64,
+    /// Dimensionless particle-density factor `0.2 + 0.8 * coherence`.
     pub particle_density: f64,
 }
 
-/// Map audio entrainment → visual parameters with photosensitivity safety clamping.
+/// Map an audio frequency in hertz and a coherence scalar to visual parameters.
+///
+/// Only the upper frequency limit of 15 Hz is applied; coherence and lower
+/// frequency bounds are unchecked. Supply finite values and coherence in `[0, 1]`
+/// for the conventional parameter ranges. The clamp does not establish flashing
+/// safety, display calibration, or efficacy and does not itself render a visual.
 pub fn sync_with_entrainment(audio_freq: f64, coherence: f64) -> VisualSyncResult {
     let visual_freq = audio_freq.min(MAX_VISUAL_FREQ);
     VisualSyncResult {
@@ -123,7 +148,9 @@ pub fn metatron_cube() -> Vec<Point2D> {
     verts
 }
 
-/// Merkaba (interlocking tetrahedra).
+/// Return two opposing three-point planar triangles under the Merkaba label.
+///
+/// All z coordinates are zero; these points do not describe tetrahedra.
 pub fn merkaba() -> (Vec<Point3D>, Vec<Point3D>) {
     let s = 1.0;
     let up = vec![
@@ -154,7 +181,9 @@ pub fn merkaba() -> (Vec<Point3D>, Vec<Point3D>) {
     (up, down)
 }
 
-/// Sri Yantra triangles.
+/// Return nine decorative `(angle_radians, radius, points_up)` descriptors.
+///
+/// Radius decreases by 0.08 per entry; the result is not a triangle mesh.
 pub fn sri_yantra() -> Vec<(f64, f64, bool)> {
     (0..9)
         .map(|i| {

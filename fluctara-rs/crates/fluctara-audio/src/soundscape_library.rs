@@ -42,6 +42,7 @@ const MAX_GENTLE_ADJACENT_DELTA_LINEAR: f64 = 0.5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SoundscapeSourceClass {
+    /// Repository-owned synthetic procedural material, without a natural-capture claim.
     ProceduralSynthetic,
 }
 
@@ -49,8 +50,11 @@ pub enum SoundscapeSourceClass {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SoundscapeLifecycle {
+    /// Exact release admitted by the builder.
     Active,
+    /// Retained historical release that cannot produce a new accepted build.
     Withdrawn,
+    /// Retained release replaced by another; lookup still requires the exact version.
     Superseded,
 }
 
@@ -58,13 +62,21 @@ pub enum SoundscapeLifecycle {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundscapeProvenance {
+    /// Declared creator of the repository-owned procedural source.
     pub creator: String,
+    /// Declared repository licence basis; not proof of rights in arbitrary supplied material.
     pub rights_basis: String,
+    /// Explicit procedural/synthetic category for this catalogue.
     pub source_class: SoundscapeSourceClass,
+    /// Whether third-party assets are declared; false for first-party catalogue records.
     pub third_party_assets: bool,
+    /// Whether natural capture is declared; false for this procedural catalogue.
     pub field_recording: bool,
+    /// Optional declared capture location; absent for procedural synthesis.
     pub capture_location: Option<String>,
+    /// Optional declared capture equipment; absent for procedural synthesis.
     pub microphone: Option<String>,
+    /// Description of how material was made; procedural records declare capture inapplicable.
     pub recording_context: String,
 }
 
@@ -72,11 +84,17 @@ pub struct SoundscapeProvenance {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundscapeSafetyLabels {
+    /// Declared sudden-thunder content flag; default catalogue excludes it.
     pub sudden_thunder: bool,
+    /// Declared alarm content flag; default catalogue excludes it.
     pub alarms: bool,
+    /// Declared voice content flag; default catalogue excludes it.
     pub voices: bool,
+    /// Declared wildlife-distress content flag; default catalogue excludes it.
     pub wildlife_distress: bool,
+    /// Declared startling-event content flag; not a listener-response measurement.
     pub startling_events: bool,
+    /// Declared continuous or bounded micro-transient construction profile.
     pub transient_profile: String,
 }
 
@@ -84,10 +102,15 @@ pub struct SoundscapeSafetyLabels {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundscapeAccessibility {
+    /// Declared speech content flag, false in the initial catalogue.
     pub contains_speech: bool,
+    /// Declared music content flag, false in the initial catalogue.
     pub contains_music: bool,
+    /// Declared distress-cue content flag; not an individual response guarantee.
     pub contains_distress_cues: bool,
+    /// Human-readable procedural texture description.
     pub texture: String,
+    /// Descriptive optional-use label, not a therapeutic recommendation.
     pub suggested_use: String,
 }
 
@@ -95,29 +118,53 @@ pub struct SoundscapeAccessibility {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundscapeSourceVersion {
+    /// Versioned catalogue-record schema identifier.
     pub schema_version: String,
+    /// Exact catalogue release containing this source record.
     pub library_version: String,
+    /// Stable ASCII source identifier, distinct from its release version.
     pub source_id: String,
+    /// Exact source release; lookup does not silently follow successors.
     pub version: String,
+    /// Availability status; only Active records may build PCM.
     pub lifecycle: SoundscapeLifecycle,
+    /// Optional previous release of this same source.
     pub supersedes: Option<String>,
+    /// Optional successor release; retained history is not automatically redirected.
     pub superseded_by: Option<String>,
+    /// Procedural environmental texture algorithm selected by this source.
     pub kind: EnvironmentalKind,
+    /// Human-readable title explicitly identifying procedural material.
     pub title: String,
+    /// Declared first-party creation and rights metadata.
     pub provenance: SoundscapeProvenance,
+    /// Exact deterministic procedural generator identifier.
     pub generator_algorithm: String,
+    /// Pinned pseudorandom construction seed.
     pub seed: u64,
+    /// Declared construction/edit history, not observed post-render mutations.
     pub edits: Vec<String>,
+    /// Number of source PCM channels; current procedural sources are mono.
     pub source_channels: u8,
+    /// Declared lower supported build clock in frames per second.
     pub minimum_sample_rate_hz: u32,
+    /// Declared upper supported build clock in frames per second.
     pub maximum_sample_rate_hz: u32,
+    /// Maximum absolute source timeline extent admitted by builds, in seconds.
     pub approved_use_window_seconds: u32,
+    /// Optional loop start; absent for absolute-frame procedural continuation.
     pub loop_start_frame: Option<u64>,
+    /// Optional exclusive loop end; absent for current sources.
     pub loop_end_frame: Option<u64>,
+    /// Description of continuation rather than repeated-file playback.
     pub loop_strategy: String,
+    /// Declared semantic/transient exclusions; not exposure or device qualification.
     pub safety: SoundscapeSafetyLabels,
+    /// Declared content labels and texture description.
     pub accessibility: SoundscapeAccessibility,
+    /// Declared export format identifiers; this kernel returns PCM and encodes none.
     pub codec_variants: Vec<String>,
+    /// Canonical source-record SHA-256 with this digest field cleared.
     pub source_record_sha256: String,
 }
 
@@ -125,11 +172,17 @@ pub struct SoundscapeSourceVersion {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundscapeBuildRequest {
+    /// Expected bounded build schema from [`SOUNDSCAPE_BUILD_SCHEMA`].
     pub schema_version: String,
+    /// Exact ASCII source identifier to resolve.
     pub source_id: String,
+    /// Exact source release to resolve; must be Active for a build.
     pub source_version: String,
+    /// Output PCM clock in frames per second, admitted in 8,000..=192,000.
     pub sample_rate_hz: u32,
+    /// Absolute first frame in the pinned source timeline.
     pub start_frame: u64,
+    /// Positive requested span, at most 2,000,000 mono frames.
     pub frame_count: usize,
 }
 
@@ -137,10 +190,15 @@ pub struct SoundscapeBuildRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RepetitionObservation {
+    /// One-second block length in frames at the requested clock.
     pub block_frames: usize,
+    /// Count of complete one-second blocks; a fractional tail is excluded.
     pub complete_blocks_observed: usize,
+    /// Count of later duplicate blocks after their first occurrence, not all pair combinations.
     pub repeated_block_pairs: usize,
+    /// True when no duplicate complete block was found; fewer than two blocks are uninformative.
     pub passed: bool,
+    /// Statement limiting the result to exact block identity, without perceptual meaning.
     pub authority: String,
 }
 
@@ -148,32 +206,56 @@ pub struct RepetitionObservation {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SoundscapeBuildManifest {
+    /// Versioned build-manifest schema identifier.
     pub schema_version: String,
+    /// Exact catalogue release used for lookup and provenance.
     pub library_version: String,
+    /// Resolved immutable source-version record and its declared metadata.
     pub source: SoundscapeSourceVersion,
+    /// Canonical SHA-256 of the complete build request.
     pub request_sha256: String,
+    /// SHA-256 of frame-count prefix plus mono little-endian f32 bits, even when PCM is withheld.
     pub source_pcm_sha256: String,
+    /// Rendered clock in frames per second.
     pub sample_rate_hz: u32,
+    /// Absolute first rendered source frame.
     pub start_frame: u64,
+    /// Requested/rendered frame count, even when the outcome withholds samples.
     pub frame_count: usize,
+    /// Frame count divided by sample rate, in seconds.
     pub duration_seconds: f64,
+    /// Source channel count; current renderer returns one mono channel.
     pub channel_count: u8,
+    /// Largest absolute neighbouring-sample difference in linear full-scale units.
     pub maximum_adjacent_delta_linear: f64,
+    /// Bounded exact one-second-block duplicate observation for this span.
     pub repetition: RepetitionObservation,
+    /// Detected exact-repetition, adjacent-delta or declared-content-exclusion failures.
     pub violations: Vec<String>,
+    /// True exactly when no build-policy violation was recorded.
     pub passed: bool,
+    /// Statement limiting the manifest to objective procedural build evidence.
     pub authority: String,
+    /// Canonical manifest SHA-256 with this digest field cleared.
     pub manifest_sha256: String,
 }
 
 /// Successful or rejected build. Rejected builds never expose PCM.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SoundscapeBuildOutcome {
+    /// Rendered mono f32 PCM when the build passes; otherwise an empty vector.
     pub samples: Vec<f32>,
+    /// Build observations retained even when policy rejects and withholds PCM.
     pub manifest: SoundscapeBuildManifest,
 }
 
 /// Return every source version, including withdrawn history.
+/// The initial catalogue has seven active texture records and one withdrawn
+/// rain record. Metadata describes construction and rights, not runtime playback
+/// admission, licensing of supplied recordings, comfort or clinical effects.
+///
+/// # Errors
+/// Propagates canonical source-record serialization failures.
 pub fn soundscape_catalogue() -> Result<Vec<SoundscapeSourceVersion>, String> {
     let mut records = vec![source_record(
         EnvironmentalKind::Rain,
@@ -254,6 +336,12 @@ pub fn soundscape_catalogue() -> Result<Vec<SoundscapeSourceVersion>, String> {
 }
 
 /// Return one exact source version without silently following supersession.
+/// Lookup may return a withdrawn release for inspection; it does not grant build
+/// permission. Identifiers allow ASCII alphanumeric, hyphen, underscore and dot.
+///
+/// # Errors
+/// Rejects empty/over 128-byte/invalid identifiers, unknown exact pairs, or
+/// catalogue serialization failures.
 pub fn get_soundscape_source(
     source_id: &str,
     version: &str,
@@ -267,6 +355,37 @@ pub fn get_soundscape_source(
 }
 
 /// Render and hash one active source version.
+///
+/// Requests use an absolute frame span within the source's 1,800-second window.
+/// Checked build-policy failure returns `Ok` with `manifest.passed == false`
+/// and an empty sample vector. A passing build reports deterministic mono PCM,
+/// adjacent-sample delta and exact one-second-block repetition, with no listening
+/// or whole-session carrier-preservation claim.
+///
+/// # Errors
+/// Rejects unsupported schema, malformed/unknown identifiers, inactive releases,
+/// rates outside 8,000..=192,000 Hz, counts outside 1..=2,000,000, overflowing
+/// absolute spans, spans past the use window, or canonical serialization failure.
+///
+/// # Example
+/// ```
+/// use fluctara_audio::{ACTIVE_SOURCE_VERSION, SOUNDSCAPE_BUILD_SCHEMA,
+///     SoundscapeBuildRequest, build_procedural_soundscape_asset,
+///     verify_soundscape_build_manifest};
+/// let request = SoundscapeBuildRequest {
+///     schema_version: SOUNDSCAPE_BUILD_SCHEMA.into(),
+///     source_id: "procedural-gentle-rain".into(),
+///     source_version: ACTIVE_SOURCE_VERSION.into(),
+///     sample_rate_hz: 8_000, start_frame: 0, frame_count: 16_000,
+/// };
+/// let outcome = build_procedural_soundscape_asset(&request)?;
+/// assert!(outcome.manifest.passed);
+/// assert!(verify_soundscape_build_manifest(&outcome.manifest));
+/// assert_eq!(outcome.samples, build_procedural_soundscape_asset(&request)?.samples);
+/// let withdrawn = SoundscapeBuildRequest { source_version: "0.9.0".into(), ..request };
+/// assert!(build_procedural_soundscape_asset(&withdrawn).is_err());
+/// # Ok::<(), String>(())
+/// ```
 pub fn build_procedural_soundscape_asset(
     request: &SoundscapeBuildRequest,
 ) -> Result<SoundscapeBuildOutcome, String> {
@@ -344,6 +463,9 @@ pub fn build_procedural_soundscape_asset(
 }
 
 /// Verify the canonical digest and decision invariants of a build manifest.
+/// Checks supported schema/library, pass/violation consistency and the required
+/// procedural provenance flags. It does not compare external PCM, recompute
+/// the embedded source-record digest, authenticate an issuer, or grant admission.
 pub fn verify_soundscape_build_manifest(manifest: &SoundscapeBuildManifest) -> bool {
     manifest.schema_version == SOUNDSCAPE_BUILD_MANIFEST_SCHEMA
         && manifest.library_version == SOUNDSCAPE_LIBRARY_VERSION

@@ -7,6 +7,21 @@
 // Fluctara — Objective Audio Quality Oracle
 
 //! Stable facade for deterministic sample-domain quality observations.
+//!
+//! A failed threshold yields a valid report with `passed == false`; malformed
+//! PCM or configuration yields an error. Receipt verification checks canonical
+//! report consistency, not authorship or a signature from a trusted analyser.
+//!
+//! # Example
+//! ```
+//! use fluctara_audio::{BinauralGenerator, QualityConfig, analyze_quality, verify_quality_report};
+//! let (left, right) = BinauralGenerator::new(48_000).generate(220.0, 6.0, 0.1, 0.0, 24_000);
+//! let report = analyze_quality(&[left, right], &[], &QualityConfig::default())?;
+//! assert!(report.passed);
+//! assert!(verify_quality_report(&report));
+//! assert!(report.integrated_lufs.is_some());
+//! # Ok::<(), String>(())
+//! ```
 
 mod analysis;
 mod channel;

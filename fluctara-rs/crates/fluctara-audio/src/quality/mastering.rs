@@ -13,6 +13,13 @@ use super::receipt::verify_quality_report;
 
 /// Create a gain-only mastering decision. No limiter, remix, dither, spatial
 /// transform, or hidden intervention mutation is performed.
+/// Targets are LUFS and dBTP. The uniform gain is the smaller of the requested
+/// loudness increase and remaining true-peak headroom. A verified receipt with
+/// existing quality violations is still accepted; approval is external to this API.
+///
+/// # Errors
+/// Rejects inconsistent report receipts, non-finite targets or absent loudness
+/// or true-peak observations. Predicted values require remeasurement after render.
 pub fn plan_mastering_gain(
     report: &QualityReport,
     target_integrated_lufs: f64,
@@ -50,7 +57,13 @@ pub fn plan_mastering_gain(
     })
 }
 
-/// Apply an approved gain-only plan without clipping or changing channel shape.
+/// Apply uniform linear gain while refusing non-finite or over-full-scale output.
+/// Uses only `plan.gain_linear`; it does not verify plan approval, its other
+/// fields, rectangular channel shape or the input's identity against a report.
+/// Empty/ragged inputs retain their shapes; exact full-scale samples are allowed.
+///
+/// # Errors
+/// Rejects a multiplied sample when non-finite or outside `[-1, 1]`.
 pub fn apply_mastering_gain(
     channels: &[Vec<f32>],
     plan: &MasteringPlan,
