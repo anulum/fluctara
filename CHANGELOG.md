@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Repository hygiene (2026-10-03 — Documentation ownership)
+
+- Add the missing source ownership header to the native entrainment reference.
+
 ### Documentation (2026-10-03 — Native entrainment contracts)
 
 - Document and enforce the complete native protocol API, including band
