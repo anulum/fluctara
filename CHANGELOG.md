@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Repository hygiene (2026-10-03 — Task projection identifiers)
+
+- Recognise complete multi-segment task IDs in the existing TODO parity command.
+- Exercise exact identity, real state drift, marker scope and malformed input
+  through the command's actual file and process boundary.
+
 ### Fixed (2026-10-03 — SSGF C9 gradient)
 
 - Count the layer-nine row-cost derivative once through both symmetric decoders.

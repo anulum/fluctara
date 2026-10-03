@@ -38,7 +38,7 @@ REGISTRY_PATH = Path("docs/internal/backlogs/product-experience/execution-regist
 TODO_PATH = Path("docs/internal/TODO.md")
 START_MARKER = "<!-- EXECUTION-REGISTRY:START -->"
 END_MARKER = "<!-- EXECUTION-REGISTRY:END -->"
-_ROW = re.compile(r"^\|\s*(?P<id>[A-Z]+-[A-Z0-9]+)\s*\|[^|]*\|\s*(?P<state>[A-Z_]+)\s*\|")
+_ROW = re.compile(r"^\|\s*(?P<id>[A-Z]+(?:-[A-Z0-9]+)+)\s*\|[^|]*\|\s*(?P<state>[A-Z_]+)\s*\|")
 
 
 def parse_registry(text: str) -> dict[str, str]:
@@ -78,6 +78,9 @@ def parse_projection(text: str) -> dict[str, str]:
 
     Only rows between the registry markers are read, so prose elsewhere in the
     lane that happens to mention a card id cannot be mistaken for a status row.
+    IDs have an uppercase alphabetic prefix followed by one or more nonempty,
+    hyphen-separated uppercase alphanumeric segments. Complete IDs are kept
+    verbatim; malformed segments are not normalised or read as a shorter ID.
 
     Parameters
     ----------
