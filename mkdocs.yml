@@ -192,6 +192,7 @@ nav:
     - "Single-neuron workspace": userguide/neuron-model.md
     - "ARSIS editorial listening": userguide/arsis.md
     - "SSGF geometry lab": userguide/ssgf-workspace.md
+    - "Sleep and dream journal": userguide/sleep-journal.md
     - "Progress overview": userguide/progress.md
     - "Evidence findings": userguide/evidence_findings.md
     - "Device Integration": userguide/devices.md

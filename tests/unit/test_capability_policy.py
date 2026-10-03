@@ -38,6 +38,7 @@ def test_operations_keep_asset_resource_and_qualification_owners(tier: Tier | No
         "model.lif.workspace",
         "practice.arsis.workspace",
         "practice.ssgf.workspace",
+        "practice.sleep.journal",
         "insight.findings.workspace",
     ):
         result = decide_capability(capability, tier)

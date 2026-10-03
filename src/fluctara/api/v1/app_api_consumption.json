@@ -1757,6 +1757,97 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/sleep/circadian",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/circadian/profile",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sleep/circadian/recommend",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sleep/dreams",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/dreams/start",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/dreams/{}/cue",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/dreams/{}/stop",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sleep/sessions",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/sessions/start",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sleep/sessions/{}",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/sessions/{}/stage",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/sessions/{}/stop",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sleep/stages",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/spaceweather/current",
       "sources": [
         "src/lib/api.ts"

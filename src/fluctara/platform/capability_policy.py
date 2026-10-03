@@ -50,6 +50,11 @@ OPERATION_REQUIREMENTS = MappingProxyType(
             "compiled-geometry-availability",
             "geometry-work-budget",
         ),
+        "practice.sleep.journal": (
+            "account-authentication",
+            "reported-record-provenance",
+            "record-lifecycle-validation",
+        ),
     }
 )
 

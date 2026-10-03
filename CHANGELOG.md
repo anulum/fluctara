@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-10-03 — Sleep and dream journal)
+
+- Add an authenticated English/Slovak journal for complete reported sleep
+  history, frozen dream narratives, cue intentions without output and
+  transparent civil-clock preferences/rules, including midnight.
+- Add bounded private downloads of currently loaded records, account-change
+  cleanup and explicit saved-data readback after an uncertain write.
+
 ### Added (2026-10-02 — Geometry lab)
 
 - Add an authenticated English/Slovak SSGF workbench with independent account

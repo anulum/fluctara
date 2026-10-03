@@ -156,6 +156,56 @@ def test_geometry_workbench_consumes_complete_independent_native_operations(
     assert socket in surface.app_reached
 
 
+def test_sleep_journal_consumes_every_recording_operation(surface: _Surface) -> None:
+    """Bind the actual journal consumer to the complete native recording registration."""
+    expected = frozenset(
+        (
+            RouteOperation("POST", "/api/v1/sleep/sessions/start"),
+            RouteOperation("POST", "/api/v1/sleep/sessions/{session_id}/stage"),
+            RouteOperation("POST", "/api/v1/sleep/sessions/{session_id}/stop"),
+            RouteOperation("GET", "/api/v1/sleep/sessions/{session_id}"),
+            RouteOperation("GET", "/api/v1/sleep/sessions"),
+            RouteOperation("POST", "/api/v1/sleep/circadian/profile"),
+            RouteOperation("GET", "/api/v1/sleep/circadian"),
+            RouteOperation("GET", "/api/v1/sleep/circadian/recommend"),
+            RouteOperation("POST", "/api/v1/sleep/dreams/start"),
+            RouteOperation("POST", "/api/v1/sleep/dreams/{session_id}/cue"),
+            RouteOperation("POST", "/api/v1/sleep/dreams/{session_id}/stop"),
+            RouteOperation("GET", "/api/v1/sleep/dreams"),
+            RouteOperation("GET", "/api/v1/sleep/stages"),
+        )
+    )
+    record = _records()[("fluctara.api.v1.sleep", "router")]
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert frozenset(surface.registered[record.selector]) == expected
+    assert expected <= surface.app_reached
+
+
+def test_advanced_sleep_compatibility_keeps_its_unfinished_independent_outcome(
+    surface: _Surface,
+) -> None:
+    """The journal must preserve all nine separately owned compatibility operations."""
+    prefix = "/api/v3/advanced-sleep"
+    expected = frozenset(
+        (
+            RouteOperation("GET", f"{prefix}/status"),
+            RouteOperation("POST", f"{prefix}/chronotype/assess"),
+            RouteOperation("POST", f"{prefix}/chronotype/protocol"),
+            RouteOperation("POST", f"{prefix}/induction"),
+            RouteOperation("POST", f"{prefix}/dream/rem-enhancement"),
+            RouteOperation("POST", f"{prefix}/dream/lucid"),
+            RouteOperation("POST", f"{prefix}/polyphasic/power-nap"),
+            RouteOperation("POST", f"{prefix}/session"),
+            RouteOperation("POST", f"{prefix}/debt/calculate"),
+        )
+    )
+    record = _records()[("fluctara.api.v1.advancedsleepcompat", "router")]
+    assert record.disposition == SurfaceDisposition.FINISH_THEN_PORT
+    assert frozenset(surface.registered[record.selector]) == expected
+    assert expected <= frozenset(surface.mounted)
+    assert expected.isdisjoint(surface.app_reached)
+
+
 def test_every_website_request_reaches_a_mounted_route(surface: _Surface) -> None:
     """The public website's forms and links resolve to mounted routes."""
 

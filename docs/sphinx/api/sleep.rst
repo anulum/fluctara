@@ -7,8 +7,9 @@ Reported sleep, clock preferences and dream records
 These 13 authenticated recording operations use the caller's account and
 sealed ``ORMSleepStore`` persistence. They record declarations; they do
 not detect sleep, measure hormones, compute a validated quality score or
-emit audio/haptic cues. The retained dashboard displays these same
-distinctions. Advanced-sleep audio rendering is a separate API and is
+emit audio/haptic cues. The authenticated app page at ``/sleep`` and retained dashboard display these
+same distinctions. See :doc:`../userguide/sleep-journal` for the complete
+recording workflow, uncertain-write readback and bounded private download. Advanced-sleep audio rendering is a separate API and is
 not controlled by these recording routes.
 
 Record provenance and unavailable values

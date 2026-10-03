@@ -79,8 +79,8 @@ Compatibility routes keep the legacy wire shape, which names an account with `us
 
 ## Practice registrations
 
-Practice records cover 62 REST and WebSocket registrations. The app reaches 22;
-the other 40 are retained as `finish_then_port` with their required app workflow
+Practice records cover 62 REST and WebSocket registrations. The app reaches 25;
+the other 37 are retained as `finish_then_port` with their required app workflow
 and qualification recorded. This classification does not establish an effect,
 hardware eligibility or production availability. It does not retire any route.
 
@@ -89,19 +89,19 @@ every operation of that registration has a finished interface. Route order stays
 owned by the router registry; grouping the ledger records does not reorder routes.
 The pending-registration ceiling is zero across every product area. All current
 registrations have a decision, and an added unrecorded registration still fails
-the real-registry check. The consumption copy records the current 253-request
-app snapshot, including the single-neuron, Cymatics and ARSIS workflows.
+the real-registry check. The consumption copy records the current 289-request
+app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF and reported sleep/dream journal workflows.
 
-## Complete classified catalogue on 2026-10-02
+## Complete classified catalogue on 2026-10-03
 
 | Measure | Count |
 |---|---|
 | Registrations | 220 |
-| Registered REST/WebSocket operations | 2,408 |
-| Registrations reached by app requests | 57 |
+| Registered REST/WebSocket operations | 2,411 |
+| Registrations reached by app requests | 62 |
 | `server_only` | 6 |
-| `port` | 2 |
-| `finish_then_port` | 154 |
+| `port` | 0 |
+| `finish_then_port` | 151 |
 | `retire` | 1 |
 | `owner_decision` / `triage_pending` | 0 / 0 |
 | Server-level records | 8 |
@@ -126,3 +126,13 @@ For maintainers, change the owning area's records and run the actual registry,
 client-snapshot and OpenAPI checks together. Keep the old public routes and
 snapshot copy intact when rolling back a classification; no database migration
 is involved.
+
+## Complete reported journal registration
+
+The authenticated `/sleep` journal consumes all 13 native recording operations
+for caller-reported sleep, dream narratives and civil-clock preferences. Its
+registration is `in_app`; this does not supply detected sleep, a validated
+score, physiological estimates or emitted cues. The separate nine-operation
+`/api/v3/advanced-sleep` compatibility family remains mounted and
+`finish_then_port`, without an app consumer. Its questionnaire, audio, debt
+and recovery workflow still requires independent completion.
