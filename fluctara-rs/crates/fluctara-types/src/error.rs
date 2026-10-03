@@ -35,9 +35,13 @@ pub enum FluctaraError {
     #[error("knowledge store error: {0}")]
     Knowledge(String),
 
-    /// Scoring timed out (exceeded 50ms deadline).
+    /// Scoring exceeded the configured millisecond deadline (default: 50).
     #[error("timeout: scoring exceeded {deadline_ms}ms deadline")]
-    Timeout { deadline_ms: u64 },
+    /// The configured scoring deadline was exceeded; the payload preserves its millisecond limit.
+    Timeout {
+        /// Deadline that the scorer attempted to meet, in milliseconds.
+        deadline_ms: u64,
+    },
 
     /// Configuration error.
     #[error("config error: {0}")]
@@ -48,4 +52,5 @@ pub enum FluctaraError {
     Numerical(String),
 }
 
+/// Result alias carrying a common engine failure; successful payloads retain their own type.
 pub type FluctaraResult<T> = Result<T, FluctaraError>;

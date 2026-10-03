@@ -7,6 +7,12 @@
 // Fluctara — Programme Passport Contracts
 
 //! Content-addressed programme passports and completed build manifests.
+//!
+//! These are declarative build records, not publication or empirical approval.
+//! Validators check selected linkage, lifecycle, metadata and digest invariants.
+//! Referenced bytes, licences, safety evidence, lifecycle MACs and signatures
+//! require their own authority checks; this crate does not read files or verify
+//! cryptographic signatures. Many nested snapshots have no standalone validator.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,9 +64,13 @@ pub enum ProgrammePassportError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProgrammeLifecycleSnapshot {
+    /// Catalogue version is a draft.
     Draft,
+    /// Catalogue version is declared active; a build manifest remains candidate-only.
     Active,
+    /// Catalogue version was withdrawn.
     Withdrawn,
+    /// Catalogue version records a superseding lineage digest.
     Superseded,
 }
 
@@ -68,7 +78,10 @@ pub enum ProgrammeLifecycleSnapshot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReproducibilityMode {
+    /// Reproduction requires equal primary and confirmation inventories.
     DeterministicRebuild,
+    /// Regeneration is nondeterministic; original source custody is retained instead of claiming an
+    /// identical rebuild.
     RetainedNondeterministicSource,
 }
 
@@ -76,16 +89,27 @@ pub enum ReproducibilityMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProgrammeAssetRole {
+    /// Retained source input used to produce deliverables.
     SourceMaterial,
+    /// Exact-download audio asset requiring release identity and concluded commercial rights.
     CommercialAudio,
+    /// Audio preview with declared codec, sample rate, duration and channel metadata.
     PreviewAudio,
+    /// Video preview with declared codec, dimensions, frame rate and visual purpose.
     PreviewVideo,
+    /// Video explaining content with an explicit visual purpose.
     ExplanatoryVisualisation,
+    /// Video with explicit cymatics provenance and CymaticsDemonstration visual intent.
     CymaticsVideo,
+    /// Static artwork; may serve as a rhythmic-visual alternative.
     Artwork,
+    /// Thumbnail image associated with the build.
     Thumbnail,
+    /// Caption asset referenced by spoken-content accessibility links.
     Captions,
+    /// Transcript asset referenced by spoken-content accessibility links.
     Transcript,
+    /// Supporting document asset.
     Document,
 }
 
@@ -93,8 +117,11 @@ pub enum ProgrammeAssetRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeliveryClass {
+    /// Declared exact downloadable bytes; not calibrated platform playback.
     ExactDownload,
+    /// Platform may transcode the preview; original-byte fidelity is not promised.
     PlatformTranscodedPreview,
+    /// Internal evidence asset omitted by the public projection helper.
     InternalEvidence,
 }
 
@@ -102,10 +129,15 @@ pub enum DeliveryClass {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VisualIntent {
+    /// No visual purpose is declared; not admitted for the video roles requiring a visual intent.
     None,
+    /// Visual is declared decorative and nonrhythmic.
     DecorativeNonRhythmic,
+    /// Visual is declared explanatory rather than qualified rhythmic stimulation.
     ExplanatoryVisualisation,
+    /// Visual is declared a cymatics demonstration with an explicit provenance class.
     CymaticsDemonstration,
+    /// Rhythmic visual asset requiring declared dose evidence and a linked static alternative.
     RhythmicVisualStimulus,
 }
 
@@ -113,8 +145,11 @@ pub enum VisualIntent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CymaticsSourceClass {
+    /// Cymatics imagery is declared physically measured; evidence verification remains external.
     MeasuredPhysical,
+    /// Cymatics imagery is declared simulated.
     Simulated,
+    /// Cymatics imagery is declared an artistic render.
     ArtisticRender,
 }
 
@@ -122,18 +157,32 @@ pub enum CymaticsSourceClass {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClaimLifecycle {
+    /// Claim exists as a draft, without a supported product-use conclusion.
     Draft,
+    /// Evidence support is recorded; not the ProductSupported state required for product claims.
     Supported,
+    /// Claim is recorded with limited support.
     Limited,
+    /// Contradictory evidence is retained for the claim.
     Contradicted,
+    /// Claim has been withdrawn.
     Withdrawn,
+    /// Claim validity is recorded as expired.
     Expired,
+    /// Claim is classified as cultural interpretation.
     Cultural,
+    /// Claim is classified as speculation.
     Speculative,
+    /// Claim is classified as exploratory.
     Exploratory,
+    /// Claim is classified as measured evidence; not automatically product-supported.
     Measured,
+    /// Claim is classified as analysed evidence.
     Analysed,
+    /// Claim is classified as replicated evidence; admission remains separate.
     Replicated,
+    /// Recorded lifecycle state required, together with a complete receipt reference, for
+    /// ProductClaim use.
     ProductSupported,
 }
 
@@ -142,8 +191,11 @@ pub enum ClaimLifecycle {
 #[serde(rename_all = "snake_case")]
 pub enum ClaimIntendedUse {
     #[default]
+    /// Default use is an evidence statement with no product recommendation.
     EvidenceStatement,
+    /// Use as a product claim requires ProductSupported and a complete lifecycle receipt reference.
     ProductClaim,
+    /// Outside current passport intended use; passport.validate rejects it.
     HealthRecommendation,
 }
 
@@ -151,9 +203,13 @@ pub enum ClaimIntendedUse {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RightsStatus {
+    /// Rights record declares concluded commercial use; underlying rights evidence is external.
     ConcludedCommercialUse,
+    /// Rights record declares restricted use.
     Restricted,
+    /// Rights record declares expired use rights.
     Expired,
+    /// Rights evidence is missing.
     Missing,
 }
 
@@ -161,9 +217,13 @@ pub enum RightsStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BuildGateStatus {
+    /// Gate is declared passing; all required build gates must carry this status.
     Pass,
+    /// Gate is declared failing.
     Fail,
+    /// Gate cannot yet be concluded.
     Blocked,
+    /// Gate is declared inapplicable with proof; cannot replace Pass for a required build gate.
     NotApplicableWithProof,
 }
 
@@ -171,10 +231,15 @@ pub enum BuildGateStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProtocolBuildReference {
+    /// Declared protocol-package identity.
     pub package_id: String,
+    /// Declared exact protocol-package version.
     pub package_version: String,
+    /// Declared unprefixed lowercase SHA-256 package reference; referenced content is external.
     pub package_sha256: String,
+    /// Declared digest reference for the exact compilation inputs.
     pub compilation_inputs_sha256: String,
+    /// Declared digest reference for the compiled intervention IR.
     pub ir_sha256: String,
 }
 
@@ -182,8 +247,11 @@ pub struct ProtocolBuildReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeedRecord {
+    /// Declared identity of a deterministic seed.
     pub seed_id: String,
+    /// Declared seed-generating or seed-consuming algorithm name.
     pub algorithm: String,
+    /// Unsigned seed value retained exactly with the recipe.
     pub value: u64,
 }
 
@@ -191,10 +259,15 @@ pub struct SeedRecord {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalibrationAssumption {
+    /// Declared calibration identity; this snapshot does not resolve qualification.
     pub calibration_id: String,
+    /// Declared calibrated quantity identifier.
     pub quantity_id: String,
+    /// Declared unit label; unit grammar is not checked by the passport validator.
     pub unit_ucum: String,
+    /// Declared calibration authority; no independent calibration decision is made here.
     pub authority: String,
+    /// Declared evidence digest reference; the referenced artifact is not fetched.
     pub evidence_sha256: String,
 }
 
@@ -202,11 +275,18 @@ pub struct CalibrationAssumption {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceRecord {
+    /// Declared retained-source identity.
     pub source_id: String,
+    /// Declared asset identity used for build/output/source correspondence.
     pub asset_id: String,
+    /// Declared source provenance category.
     pub source_class: String,
+    /// Declared source-provenance evidence reference.
     pub provenance_sha256: String,
+    /// Declared source-licence evidence reference.
     pub licence_evidence_sha256: String,
+    /// Whether original source custody is declared retained; nondeterministic passports require at
+    /// least one true value.
     pub retained: bool,
 }
 
@@ -214,16 +294,26 @@ pub struct SourceRecord {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BuildRecipe {
+    /// Declared builder identity; this recipe contains no executable command.
     pub builder_id: String,
+    /// Declared exact builder version.
     pub builder_version: String,
+    /// Declared source commit identity used by the build.
     pub repository_commit: String,
+    /// Declared source-tree identity used by the build.
     pub repository_tree: String,
+    /// Declared dependency-lock digest reference.
     pub dependency_lock_sha256: String,
+    /// Declared build-environment digest reference.
     pub environment_sha256: String,
+    /// Declared build-configuration digest reference.
     pub configuration_sha256: String,
     #[serde(default)]
+    /// Named unsigned seed values retained with the recipe; this validator does not replay
+    /// generation.
     pub seeds: Vec<SeedRecord>,
     #[serde(default)]
+    /// Declared calibration assumptions and evidence references.
     pub calibrations: Vec<CalibrationAssumption>,
 }
 
@@ -231,20 +321,32 @@ pub struct BuildRecipe {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClaimStateReference {
+    /// Declared claim identity retained in exact and public lifecycle snapshots.
     pub claim_id: String,
+    /// Declared claim lifecycle state; ProductClaim requires ProductSupported.
     pub status: ClaimLifecycle,
+    /// Declared source evidence-graph identity.
     pub evidence_graph_id: String,
+    /// Declared exact evidence-graph revision.
     pub evidence_graph_revision: u64,
+    /// Declared exact evidence-graph digest reference.
     pub evidence_graph_sha256: String,
+    /// Declared claim-state object digest reference.
     pub claim_object_sha256: String,
+    /// Optional declared expiry time string; elapsed validity is a consumer responsibility.
     pub expires_at: Option<String>,
     #[serde(default)]
+    /// Declared evidence/product/health use; health recommendation is rejected by passport
+    /// validation.
     pub intended_use: ClaimIntendedUse,
     #[serde(default)]
+    /// Optional lifecycle receipt revision; revision, digest and MAC must be supplied together.
     pub claim_lifecycle_revision: Option<u64>,
     #[serde(default)]
+    /// Optional lifecycle receipt digest; required with revision and MAC for a product claim.
     pub claim_lifecycle_sha256: Option<String>,
     #[serde(default)]
+    /// Optional lifecycle MAC reference; presence is checked, while MAC verification is external.
     pub claim_lifecycle_mac: Option<String>,
 }
 
@@ -252,12 +354,19 @@ pub struct ClaimStateReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QualificationStateReference {
+    /// Declared exact qualification-series identity.
     pub qualification_id: String,
+    /// Declared exact qualification version.
     pub version: u64,
+    /// Declared qualification lifecycle snapshot; status admission is external.
     pub status: QualificationStatus,
+    /// Declared exact qualification-claim digest reference.
     pub claim_sha256: String,
+    /// Optional declared expiry time string; elapsed validity is a consumer responsibility.
     pub expires_at: Option<String>,
     #[serde(default)]
+    /// Declared limitations retained in the passport/public/build evidence; entries are not
+    /// interpreted here.
     pub limitations: Vec<String>,
 }
 
@@ -265,11 +374,18 @@ pub struct QualificationStateReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RightsReference {
+    /// Declared rights-record identity resolved by asset rights references.
     pub rights_id: String,
+    /// Declared use-rights status; CommercialAudio needs at least one ConcludedCommercialUse
+    /// reference.
     pub status: RightsStatus,
+    /// Declared evidence digest reference; the referenced artifact is not fetched.
     pub evidence_sha256: String,
+    /// Declared territories covered by the rights conclusion.
     pub territories: Vec<String>,
+    /// Declared digest reference for permitted customer use.
     pub customer_use_policy_sha256: String,
+    /// Optional declared expiry time string; elapsed validity is a consumer responsibility.
     pub expires_at: Option<String>,
 }
 
@@ -277,9 +393,13 @@ pub struct RightsReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SafetyEvidenceReference {
+    /// Declared safety/release-policy identity.
     pub policy_id: String,
+    /// Declared exact safety/release-policy version.
     pub policy_version: String,
+    /// Declared evidence digest reference; the referenced artifact is not fetched.
     pub evidence_sha256: String,
+    /// Declared policy-rule references; evidence resolution remains external.
     pub rule_ids: Vec<String>,
 }
 
@@ -287,37 +407,73 @@ pub struct SafetyEvidenceReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProgrammeBuildAsset {
+    /// Declared asset identity used for build/output/source correspondence.
     pub asset_id: String,
+    /// Declared asset purpose controlling metadata, release, cymatics and accessibility
+    /// requirements.
     pub role: ProgrammeAssetRole,
+    /// Nonempty relative path without slash-delimited empty, dot or parent components; no file
+    /// access occurs here.
     pub filename: String,
+    /// Declared media-type string; asset content is not decoded here.
     pub media_type: String,
+    /// Lowercase 64-hex expected asset digest, without a prefix; bytes are not recomputed here.
     pub artifact_sha256: String,
+    /// Positive expected byte count; completed outputs must match exactly.
     pub byte_length: u64,
+    /// Declared exact download, transcoded preview or internal evidence boundary.
     pub delivery_class: DeliveryClass,
     #[serde(default)]
+    /// References resolving to passport assets; no underlying file is opened.
     pub source_asset_ids: Vec<String>,
+    /// Strictly ascending distinct rights references resolving within the passport; empty is
+    /// structurally allowed except CommercialAudio needs concluded rights.
     pub rights_ids: Vec<String>,
+    /// Optional codec label, required for commercial/preview audio and the declared video roles.
     pub codec: Option<String>,
+    /// Optional container label, required for audio/video roles.
     pub container: Option<String>,
+    /// Declared samples per second, present for audio roles; positivity is not checked by this
+    /// validator.
     pub sample_rate_hz: Option<u64>,
+    /// Optional declared audio bits per sample.
     pub bit_depth: Option<u64>,
+    /// Declared audio frame count, present for audio roles; positivity is not checked here.
     pub frame_count: Option<u64>,
+    /// Optional declared duration in nanoseconds, required for audio/video roles.
     pub duration_ns: Option<u64>,
     #[serde(default)]
+    /// Declared audio channel order, nonempty for audio roles.
     pub channel_order: Vec<String>,
+    /// Declared video width in pixels, present for video roles; positivity is not checked here.
     pub pixel_width: Option<u64>,
+    /// Declared video height in pixels, present for video roles; positivity is not checked here.
     pub pixel_height: Option<u64>,
+    /// Declared video frame-rate numerator, present for video roles.
     pub frame_rate_numerator: Option<u64>,
+    /// Declared video frame-rate divisor, present for video roles; nonzero is not checked here.
     pub frame_rate_denominator: Option<u64>,
     #[serde(default)]
+    /// Declared destinations; youtube requires a PlatformTranscodedPreview video. No publication is
+    /// performed.
     pub publication_targets: Vec<String>,
+    /// Declared visual purpose; rhythmic and cymatics roles require additional evidence links.
     pub visual_intent: VisualIntent,
+    /// Present exactly for RhythmicVisualStimulus; dose qualification/content is external.
     pub visual_dose_receipt_sha256: Option<String>,
+    /// Required for rhythmic visuals and must resolve to an Artwork asset when supplied.
     pub static_alternative_asset_id: Option<String>,
+    /// Explicit provenance class required for CymaticsVideo.
     pub cymatics_source_class: Option<CymaticsSourceClass>,
+    /// True exactly when both caption and transcript references are present.
     pub spoken_content: bool,
+    /// Optional reference resolving to a Captions asset; required with transcript for
+    /// spoken_content.
     pub caption_asset_id: Option<String>,
+    /// Optional reference resolving to a Transcript asset; required with captions for
+    /// spoken_content.
     pub transcript_asset_id: Option<String>,
+    /// Present exactly for CommercialAudio, whose delivery class must be ExactDownload.
     pub release_id: Option<String>,
 }
 
@@ -326,32 +482,60 @@ pub struct ProgrammeBuildAsset {
 #[serde(deny_unknown_fields)]
 pub struct ProgrammePassportV1 {
     #[serde(rename = "schema")]
+    /// Exact PROGRAMME_PASSPORT_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Declared immutable passport identity.
     pub passport_id: String,
+    /// Declared catalogue programme identity.
     pub programme_id: String,
+    /// Declared exact catalogue programme version.
     pub programme_version: String,
+    /// Lowercase 64-hex catalogue-content digest reference; content is not fetched.
     pub catalogue_content_sha256: String,
+    /// Declared catalogue lifecycle snapshot.
     pub lifecycle: ProgrammeLifecycleSnapshot,
+    /// Present exactly when lifecycle is Superseded; lineage content is resolved externally.
     pub supersedes_passport_sha256: Option<String>,
+    /// Declared deterministic-rebuild or retained-source proof strategy.
     pub reproducibility_mode: ReproducibilityMode,
+    /// Absent for deterministic rebuild; present for retained nondeterministic source.
     pub nondeterminism_reason: Option<String>,
+    /// Declared exact package and compilation identities.
     pub protocol: ProtocolBuildReference,
+    /// Declarative builder/environment/configuration/seed/calibration snapshot.
     pub recipe: BuildRecipe,
+    /// Nonempty source-custody records, each resolving to a passport asset.
     pub sources: Vec<SourceRecord>,
+    /// Declared mastering-plan digest reference.
     pub mastering_plan_sha256: String,
+    /// Declared quality-profile digest reference.
     pub quality_profile_sha256: String,
+    /// Declared release-policy digest reference.
     pub release_policy_sha256: String,
+    /// Nonempty expected assets with ascending unique IDs and unique normalized filenames.
     pub assets: Vec<ProgrammeBuildAsset>,
+    /// Nonempty exact claim snapshots; use and lifecycle-receipt presence constraints are checked.
     pub claim_states: Vec<ClaimStateReference>,
+    /// Nonempty exact qualification snapshots; external admission verifies actual claims.
     pub qualifications: Vec<QualificationStateReference>,
+    /// Nonempty rights snapshots used to resolve asset references.
     pub rights: Vec<RightsReference>,
+    /// Nonempty safety/release evidence references; underlying artifacts are external.
     pub safety_evidence: Vec<SafetyEvidenceReference>,
+    /// Declared accessibility-statement evidence reference.
     pub accessibility_statement_sha256: String,
+    /// Declared customer-support policy reference.
     pub support_policy_sha256: String,
+    /// Declared rollback-policy evidence reference.
     pub rollback_policy_sha256: String,
     #[serde(default)]
+    /// Declared limitations retained in the passport/public/build evidence; entries are not
+    /// interpreted here.
     pub limitations: Vec<String>,
+    /// Canonical lowercase SHA-256 recomputed without schema, passport_sha256 and signature.
     pub passport_sha256: String,
+    /// Optional detached signature metadata bound to the computed digest; cryptographic
+    /// verification is external.
     pub signature: Option<DetachedSignature>,
 }
 
@@ -359,9 +543,13 @@ pub struct ProgrammePassportV1 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BuildOutput {
+    /// Declared asset identity used for build/output/source correspondence.
     pub asset_id: String,
+    /// Recorded output filename, required to equal the expected asset filename in a manifest.
     pub filename: String,
+    /// Recorded output digest, required to equal the expected asset digest in a manifest.
     pub artifact_sha256: String,
+    /// Recorded output byte count, required to equal the expected asset byte count.
     pub byte_length: u64,
 }
 
@@ -370,12 +558,19 @@ pub struct BuildOutput {
 #[serde(deny_unknown_fields)]
 pub struct ReproducibilityReceipt {
     #[serde(rename = "schema")]
+    /// Exact REPRODUCIBILITY_RECEIPT_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Declared reproducibility strategy controlling confirmation and retained-source fields.
     pub mode: ReproducibilityMode,
+    /// Declared primary asset-inventory identity; external evidence supplies its observed content.
     pub primary_inventory_sha256: String,
+    /// Required equal to primary for deterministic rebuild; absent for retained nondeterministic
+    /// source.
     pub confirmation_inventory_sha256: Option<String>,
     #[serde(default)]
+    /// Empty for deterministic rebuild; nonempty for retained-source reproduction.
     pub retained_source_ids: Vec<String>,
+    /// Canonical reproducibility receipt digest computed without schema and receipt_sha256.
     pub receipt_sha256: String,
 }
 
@@ -383,10 +578,15 @@ pub struct ReproducibilityReceipt {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReleaseEvidenceReference {
+    /// Declared asset identity used for build/output/source correspondence.
     pub asset_id: String,
+    /// Release identity that must match the CommercialAudio asset.
     pub release_id: String,
+    /// Passport identity that must match the enclosing manifest's passport.
     pub passport_sha256: String,
+    /// Declared release-receipt location; this structural validator does not open it.
     pub receipt_filename: String,
+    /// Declared release-receipt digest reference; receipt verification occurs outside this crate.
     pub release_receipt_sha256: String,
 }
 
@@ -394,32 +594,61 @@ pub struct ReleaseEvidenceReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BuildGateResult {
+    /// Release-policy gate identity, unique within the manifest; all REQUIRED_BUILD_GATE_IDS must
+    /// exist.
     pub gate_id: String,
+    /// Declared gate result; required IDs must be Pass, with evidence validation external.
     pub status: BuildGateStatus,
+    /// Optional declared supporting artifact reference; the manifest does not fetch gate evidence.
     pub evidence_sha256: Option<String>,
+    /// Optional declared reason for this gate outcome.
     pub reason_code: Option<String>,
 }
 
 /// Public-safe exact asset facts and platform limitation.
+///
+/// A derived snapshot with no standalone validator. Public-envelope validation
+/// checks its outer digest/authority; a completed manifest additionally requires
+/// equality to the projection of a validated source passport.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublicProgrammeAsset {
+    /// Declared asset identity used for build/output/source correspondence.
     pub asset_id: String,
+    /// Public projection of the expected asset purpose.
     pub role: ProgrammeAssetRole,
+    /// Public projection of the expected relative filename.
     pub filename: String,
+    /// Declared media-type string; asset content is not decoded here.
     pub media_type: String,
+    /// Public projection of the exact expected artifact digest.
     pub artifact_sha256: String,
+    /// Public projection of the expected byte count.
     pub byte_length: u64,
+    /// Declared exact download, transcoded preview or internal evidence boundary.
     pub delivery_class: DeliveryClass,
+    /// Projected optional codec label; this public snapshot has no standalone asset validator.
     pub codec: Option<String>,
+    /// Projected optional container label; source-asset metadata requirements are checked on the
+    /// passport.
     pub container: Option<String>,
+    /// Projected optional declared duration in nanoseconds; this snapshot does not independently
+    /// enforce role metadata.
     pub duration_ns: Option<u64>,
     #[serde(default)]
+    /// Projected declared audio channel order; source-asset nonempty requirements are checked on
+    /// the passport.
     pub channel_order: Vec<String>,
     #[serde(default)]
+    /// Projected destination labels; source validation checks youtube preview compatibility, while
+    /// this snapshot performs no publication.
     pub publication_targets: Vec<String>,
+    /// Declared visual purpose; rhythmic and cymatics roles require additional evidence links.
     pub visual_intent: VisualIntent,
+    /// Projected optional cymatics provenance class; source-role requirements are checked on the
+    /// passport.
     pub cymatics_source_class: Option<CymaticsSourceClass>,
+    /// Helper sets exact_bytes_or_platform_transcoded_preview_not_calibrated_delivery.
     pub platform_boundary: String,
 }
 
@@ -427,10 +656,15 @@ pub struct PublicProgrammeAsset {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublicClaimState {
+    /// Declared claim identity retained in exact and public lifecycle snapshots.
     pub claim_id: String,
+    /// Public projection of the declared claim lifecycle status.
     pub status: ClaimLifecycle,
+    /// Optional declared expiry time string; elapsed validity is a consumer responsibility.
     pub expires_at: Option<String>,
     #[serde(default)]
+    /// Projected intended-use snapshot; validate the source passport for product/health-use
+    /// constraints.
     pub intended_use: ClaimIntendedUse,
 }
 
@@ -438,11 +672,17 @@ pub struct PublicClaimState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublicQualificationState {
+    /// Declared exact qualification-series identity.
     pub qualification_id: String,
+    /// Declared exact qualification version.
     pub version: u64,
+    /// Public projection of the declared qualification lifecycle status.
     pub status: QualificationStatus,
+    /// Optional declared expiry time string; elapsed validity is a consumer responsibility.
     pub expires_at: Option<String>,
     #[serde(default)]
+    /// Declared limitations retained in the passport/public/build evidence; entries are not
+    /// interpreted here.
     pub limitations: Vec<String>,
 }
 
@@ -451,18 +691,34 @@ pub struct PublicQualificationState {
 #[serde(deny_unknown_fields)]
 pub struct ProgrammePassportPublicV1 {
     #[serde(rename = "schema")]
+    /// Exact PROGRAMME_PASSPORT_PUBLIC_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Declared catalogue programme identity.
     pub programme_id: String,
+    /// Declared exact catalogue programme version.
     pub programme_version: String,
+    /// Declared catalogue lifecycle snapshot.
     pub lifecycle: ProgrammeLifecycleSnapshot,
+    /// Source-passport digest reference retained in the public projection.
     pub passport_sha256: String,
+    /// Projected supersession reference; lifecycle/presence consistency is checked on the source
+    /// passport, not by projection.validate.
     pub supersedes_passport_sha256: Option<String>,
+    /// Projected assets excluding InternalEvidence; payload files are not published by this helper.
     pub assets: Vec<PublicProgrammeAsset>,
+    /// Projected claim snapshots; this projection validator checks its envelope digest/authority,
+    /// not source claim-use admission.
     pub claim_states: Vec<PublicClaimState>,
+    /// Projected qualification snapshots; exact claim verification is external and is not performed
+    /// by projection.validate.
     pub qualifications: Vec<PublicQualificationState>,
     #[serde(default)]
+    /// Declared limitations retained in the passport/public/build evidence; entries are not
+    /// interpreted here.
     pub limitations: Vec<String>,
+    /// Must equal PUBLIC_AUTHORITY, retaining the build-facts-only boundary.
     pub authority: String,
+    /// Canonical lowercase projection digest computed without schema and public_projection_sha256.
     pub public_projection_sha256: String,
 }
 
@@ -471,19 +727,38 @@ pub struct ProgrammePassportPublicV1 {
 #[serde(deny_unknown_fields)]
 pub struct ProgrammeBuildManifestV1 {
     #[serde(rename = "schema")]
+    /// Exact PROGRAMME_BUILD_MANIFEST_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Declared completed-build identity.
     pub build_id: String,
+    /// Must remain BUILD_STATE, candidate_not_published.
     pub build_state: String,
+    /// Declared build completion time string; no date parsing is performed here.
     pub built_at: String,
+    /// Validated passport containing all expected asset and authority groups.
     pub passport: ProgrammePassportV1,
+    /// Exactly one matching output per expected asset, including filename, digest and byte count.
     pub outputs: Vec<BuildOutput>,
+    /// Validated receipt with mode equal to the passport's reproduction strategy.
     pub reproducibility: ReproducibilityReceipt,
+    /// Exactly one reference per CommercialAudio asset binding the declared release and passport
+    /// identities.
     pub release_evidence: Vec<ReleaseEvidenceReference>,
+    /// Unique gate IDs including all sixteen required IDs with Pass status; external evidence
+    /// verification remains necessary.
     pub gate_results: Vec<BuildGateResult>,
+    /// Validated projection required to equal project_public_passport(passport).
     pub public_projection: ProgrammePassportPublicV1,
+    /// Optional prior-build digest reference; lineage content is not fetched by validation.
     pub previous_build_manifest_sha256: Option<String>,
+    /// Must equal BUILD_AUTHORITY; complete build evidence grants no publication/sale/safety
+    /// approval.
     pub authority: String,
+    /// Canonical lowercase manifest digest recomputed without schema, build_manifest_sha256 and
+    /// signature.
     pub build_manifest_sha256: String,
+    /// Optional detached signature metadata bound to the computed digest; cryptographic
+    /// verification is external.
     pub signature: Option<DetachedSignature>,
 }
 
@@ -569,7 +844,10 @@ impl ProgrammeBuildAsset {
 }
 
 impl ProgrammePassportV1 {
-    /// Validate every passport invariant and its canonical digest.
+    /// Check required groups, asset links, claim-use constraints and the canonical digest.
+    ///
+    /// This is a structural/content-identity check, not verification of external
+    /// claims, rights, calibration, source custody or cryptographic signatures.
     pub fn validate(&self) -> Result<(), ProgrammePassportError> {
         if self.schema_id != PROGRAMME_PASSPORT_SCHEMA_V1 {
             return Err(ProgrammePassportError::UnsupportedSchema(
@@ -733,7 +1011,10 @@ impl ProgrammePassportPublicV1 {
 }
 
 impl ProgrammeBuildManifestV1 {
-    /// Validate the complete build envelope and every semantic link.
+    /// Check candidate-only authority, nested records, exact outputs and required gates.
+    ///
+    /// Output metadata must match expected assets; the validator does not read
+    /// bytes, replay builds or verify the external evidence behind gate Pass labels.
     pub fn validate(&self) -> Result<(), ProgrammePassportError> {
         if self.schema_id != PROGRAMME_BUILD_MANIFEST_SCHEMA_V1 {
             return Err(ProgrammePassportError::UnsupportedSchema(
@@ -810,7 +1091,27 @@ impl ProgrammeBuildManifestV1 {
     }
 }
 
-/// Derive the public-safe projection from a verified passport.
+/// Derive a bounded public projection from the supplied passport.
+///
+/// Omits InternalEvidence assets and exact evidence/recipe details, and sets
+/// PUBLIC_AUTHORITY. It does not call passport.validate or publish anything;
+/// validate the source before treating the projection as verified build facts.
+///
+/// ```
+/// use fluctara_types::programme_passport::{
+///     ProgrammePassportV1, ProgrammePassportPublicV1, project_public_passport, PUBLIC_AUTHORITY,
+/// };
+///
+/// let json = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+///     "/../../../tests/fixtures/programme_passport_v1_examples.json"));
+/// let fixture: serde_json::Value = serde_json::from_str(json)?;
+/// let passport: ProgrammePassportV1 = serde_json::from_value(fixture["passport"].clone())?;
+/// passport.validate()?;
+/// let public: ProgrammePassportPublicV1 = project_public_passport(&passport)?;
+/// public.validate()?;
+/// assert_eq!(public.authority, PUBLIC_AUTHORITY);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn project_public_passport(
     passport: &ProgrammePassportV1,
 ) -> Result<ProgrammePassportPublicV1, ProgrammePassportError> {

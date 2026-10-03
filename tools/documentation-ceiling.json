@@ -1,4 +1,20 @@
 {
+  "bucket_measured_with": {
+    "rust/fluctara-types": {
+      "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+      "crate_lint": "deny(missing_docs)",
+      "measured_at": "2026-10-03T06:43:24.822339+00:00",
+      "missing_docs": 0,
+      "negative_control": "actual crate rejects a newly appended undocumented public constant; source bytes restored exactly",
+      "other_buckets": "unchanged historical ceilings; not remeasured by this scoped update",
+      "rust_argv": "RUSTFLAGS=\"-W missing_docs\" CARGO_BUILD_JOBS=1 cargo build --offline -p fluctara-types --message-format=json",
+      "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+      "source_manifest_sha256": "dbfc8d2176376097afbf5c0b61605b6415423453d958737a6a17f9e1ff7b02bc",
+      "source_revision": "2d9018d7fa38640702a5ed27f76e4fa9eb856b45",
+      "source_revision_context": "canonical main before this documentation update; source_manifest_sha256 identifies the measured source",
+      "target_custody": "isolated target created before the baseline; crate recompilation confirmed in compile log"
+    }
+  },
   "buckets": {
     "python": {
       "benchmarks": 13,
@@ -21,7 +37,7 @@
       "fluctara-sc": 0,
       "fluctara-signal": 68,
       "fluctara-ssgf": 87,
-      "fluctara-types": 1464,
+      "fluctara-types": 0,
       "fluctara-wasm": 0
     }
   },

@@ -113,6 +113,7 @@ nav:
     - "API Surface Ledger": architecture/api-surface-ledger.md
     - "Granular Ambience": architecture/granular-ambience.md
     - "Native documentation contract": architecture/native-documentation.md
+    - "Native interchange types": architecture/type-contracts.md
   - "API Reference":
     - "Authentication & User Management": api/authentication.md
     - "Audio Generation": api/audio.md

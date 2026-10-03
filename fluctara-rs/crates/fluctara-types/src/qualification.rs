@@ -37,13 +37,22 @@ pub enum QualificationError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QualificationStatus {
+    /// Claim prepared without a completed qualification decision.
     Draft,
+    /// Claim awaiting review of the exact target/evidence tuple.
     UnderReview,
+    /// A qualification decision is recorded for this exact tuple; connectivity alone cannot
+    /// establish it.
     Qualified,
+    /// Qualification recorded with explicit limitations.
     Limited,
+    /// Previously admitted use is temporarily suspended.
     Suspended,
+    /// Qualification request was rejected.
     Rejected,
+    /// Previously granted qualification was withdrawn.
     Revoked,
+    /// Recorded qualification validity has elapsed.
     Expired,
 }
 
@@ -51,12 +60,19 @@ pub enum QualificationStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceKind {
+    /// Artifact documenting calibration of the target.
     Calibration,
+    /// Retained data used in evaluating the target.
     Dataset,
+    /// Artifact checking implementation against its declared specification.
     Verification,
+    /// Artifact assessing the target against its intended use.
     Validation,
+    /// Retained unfavorable outcome rather than omitted evidence.
     NegativeResult,
+    /// Negative evidence carrying an explicit adverse-event severity.
     AdverseEvent,
+    /// Positive evidence resolving one or more other retained evidence IDs.
     CorrectiveAction,
 }
 
@@ -64,8 +80,11 @@ pub enum EvidenceKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceResult {
+    /// The producer reports a favorable result; not an independent validation verdict.
     Positive,
+    /// The producer reports an unfavorable result.
     Negative,
+    /// The evidence does not establish a positive or negative result.
     Inconclusive,
 }
 
@@ -73,21 +92,34 @@ pub enum EvidenceResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AdverseSeverity {
+    /// Adverse severity has not been specified.
     Unspecified,
+    /// Producer-assigned mild adverse-event category.
     Mild,
+    /// Producer-assigned moderate adverse-event category.
     Moderate,
+    /// Producer-assigned severe adverse-event category.
     Severe,
+    /// Producer indicates that urgent help is suggested; not an automated diagnosis.
     UrgentHelpSuggested,
 }
 
-/// Detached Ed25519 provenance proof over an artifact digest.
+/// Detached Ed25519 provenance metadata intended to bind an artifact digest.
+///
+/// Structural validation checks algorithm/digest metadata; it does not verify
+/// signature bytes, decode the public key or establish signer trust.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DetachedSignature {
+    /// Declared signature algorithm; claim validation accepts only ed25519.
     pub algorithm: String,
+    /// Identifier for resolving the signing key; this crate does not perform key lookup.
     pub key_id: String,
+    /// Base64 public-key metadata; this structural validator does not decode or verify it.
     pub public_key_b64: String,
+    /// Base64 detached signature metadata; cryptographic verification is external to this crate.
     pub signature_b64: String,
+    /// Lowercase 64-hex artifact digest bound by signature metadata.
     pub signed_sha256: String,
 }
 
@@ -95,18 +127,32 @@ pub struct DetachedSignature {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QualificationTarget {
+    /// Nonblank identifier of the exact hardware device.
     pub device_id: String,
+    /// Nonblank exact firmware version covered by the claim.
     pub firmware_version: String,
+    /// Nonblank operating-system identity covered by the claim.
     pub operating_system: String,
+    /// Nonblank exact operating-system version covered by the claim.
     pub operating_system_version: String,
+    /// Nonblank application identity covered by the claim.
     pub application_id: String,
+    /// Nonblank exact application version covered by the claim.
     pub application_version: String,
+    /// Nonempty ascending, duplicate-free site identifiers; individual text is not separately
+    /// validated.
     pub site_ids: Vec<String>,
+    /// Nonblank identifier of the protocol covered by the claim.
     pub protocol_id: String,
+    /// Nonblank exact protocol version covered by the claim.
     pub protocol_version: String,
     #[serde(default)]
+    /// Ascending, duplicate-free measurement identifiers; at least one measure or actuator is
+    /// required.
     pub measure_ids: Vec<String>,
     #[serde(default)]
+    /// Ascending, duplicate-free actuator identifiers; at least one measure or actuator is
+    /// required.
     pub actuator_ids: Vec<String>,
 }
 
@@ -114,19 +160,36 @@ pub struct QualificationTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QualificationEvidence {
+    /// Nonblank evidence identifier, unique within its claim.
     pub evidence_id: String,
+    /// Evidence purpose, which constrains result, severity and corrective references.
     pub kind: EvidenceKind,
+    /// Reported result category; adverse events require Negative and corrective actions require
+    /// Positive.
     pub result: EvidenceResult,
+    /// Lowercase 64-hex digest of the retained artifact; content is not recomputed here.
     pub artifact_sha256: String,
+    /// Producer-supplied observation time string; this validator does not parse dates.
     pub observed_at: String,
+    /// Optional producer-supplied expiry string; None declares no endpoint, not perpetual
+    /// qualification.
     pub expires_at: Option<String>,
+    /// Optional dataset reference associated with this evidence.
     pub dataset_id: Option<String>,
+    /// Optional calibration reference associated with this evidence.
     pub calibration_id: Option<String>,
+    /// Required for adverse events; permitted on corrective actions; rejected on other kinds.
     pub severity: Option<AdverseSeverity>,
     #[serde(default)]
+    /// Ascending unique IDs of retained evidence; no self-reference and every ID must exist in the
+    /// claim.
     pub resolves_evidence_ids: Vec<String>,
+    /// Optional signature metadata bound to the artifact digest; no cryptographic proof is
+    /// evaluated here.
     pub signature: Option<DetachedSignature>,
+    /// Optional provenance URI; this crate neither fetches nor validates the destination.
     pub source_uri: Option<String>,
+    /// Optional producer annotation preserved with the evidence.
     pub notes: Option<String>,
 }
 
@@ -134,19 +197,33 @@ pub struct QualificationEvidence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QualificationClaim {
+    /// Exact QUALIFICATION_CLAIM_SCHEMA_V1 wire identifier.
     pub schema: String,
+    /// Nonblank identifier of the qualification series.
     pub qualification_id: String,
+    /// Positive version number of this immutable claim.
     pub version: u64,
+    /// Exact hardware/software/site/protocol/measurement/actuation tuple; no discovery shortcut.
     pub target: QualificationTarget,
+    /// Declared lifecycle decision; structural validity alone does not confer qualification.
     pub status: QualificationStatus,
     #[serde(default)]
+    /// Retained artifacts with unique identifiers and valid corrective references.
     pub evidence: Vec<QualificationEvidence>,
     #[serde(default)]
+    /// Strictly ascending, duplicate-free limitation strings; individual strings are not
+    /// interpreted.
     pub limitations: Vec<String>,
+    /// Optional producer-supplied expiry string; None declares no endpoint, not perpetual
+    /// qualification.
     pub expires_at: Option<String>,
+    /// Producer-supplied creation time; chronological validity is not checked.
     pub created_at: String,
+    /// Nonblank identifier of the claim operator.
     pub operator_id: String,
+    /// Optional lowercase 64-hex prior-claim digest; linkage is not fetched or recomputed.
     pub previous_claim_sha256: Option<String>,
+    /// Declared lowercase 64-hex claim digest; this validator checks format, not content equality.
     pub claim_sha256: String,
 }
 
@@ -154,19 +231,32 @@ pub struct QualificationClaim {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QualificationAuditEvent {
+    /// Qualification audit-event wire identifier; the type itself has no validation method.
     pub schema: String,
+    /// Identifier of the append-only audit event.
     pub event_id: String,
+    /// Nonblank identifier of the qualification series.
     pub qualification_id: String,
+    /// Qualification version to which the operator action refers.
     pub claim_version: u64,
+    /// Identifier of the operator who recorded the audit action.
     pub operator_id: String,
+    /// Producer-defined operator action label.
     pub action: String,
+    /// Previous status when known; None means no prior status is recorded.
     pub from_status: Option<QualificationStatus>,
+    /// Lifecycle status recorded by this event.
     pub to_status: QualificationStatus,
+    /// Producer-defined reason for the status action.
     pub reason_code: String,
     #[serde(default)]
+    /// Evidence identifiers associated with the action; defaults to an empty list.
     pub evidence_ids: Vec<String>,
+    /// Producer-supplied event time string.
     pub occurred_at: String,
+    /// Optional digest reference to the preceding audit event.
     pub previous_event_sha256: Option<String>,
+    /// Declared event digest; this record type does not itself verify the hash chain.
     pub event_sha256: String,
 }
 

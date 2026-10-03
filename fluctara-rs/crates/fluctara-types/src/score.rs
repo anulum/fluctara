@@ -10,7 +10,11 @@ use serde::{Deserialize, Serialize};
 
 /// Clamp a value to [lo, hi], mapping NaN to lo and Inf to nearest bound.
 ///
-/// Mirrors `_clamp()` from `types.py:16-25`.
+/// Mirrors the legacy Python clamp convention.
+///
+/// # Panics
+///
+/// Panics for reversed bounds or NaN bounds, as does f64::clamp.
 #[inline]
 pub fn clamp_score(value: f64, lo: f64, hi: f64) -> f64 {
     if value.is_nan() {
@@ -27,7 +31,15 @@ pub fn clamp_score(value: f64, lo: f64, hi: f64) -> f64 {
 
 /// Result of a coherence check on generated output.
 ///
-/// Mirrors `CoherenceScore` from `types.py:28-40`.
+/// Mirrors the legacy Python score record.
+///
+/// ```
+/// use fluctara_types::CoherenceScore;
+///
+/// let score = CoherenceScore::new(f64::NAN, true, -0.2, 1.5);
+/// assert_eq!((score.score, score.h_logical, score.h_factual), (0.0, 0.0, 1.0));
+/// assert!(score.approved); // The constructor preserves the caller's decision.
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CoherenceScore {
     /// Composite coherence score: 0.0 = incoherent, 1.0 = perfect.
@@ -41,6 +53,11 @@ pub struct CoherenceScore {
 }
 
 impl CoherenceScore {
+    /// Construct a score, clamping each numeric component independently to [0, 1].
+    ///
+    /// NaN and negative infinity become 0; positive infinity becomes 1.
+    /// The caller-supplied approval flag is preserved rather than recomputed.
+    /// Direct field construction and deserialization do not perform this clamping.
     pub fn new(score: f64, approved: bool, h_logical: f64, h_factual: f64) -> Self {
         Self {
             score: clamp_score(score, 0.0, 1.0),
@@ -88,18 +105,34 @@ pub struct TokenEvent {
 /// Mirrors `StreamSession` from `streaming.py:40-76`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StreamSession {
+    /// Captured token fragments in emission order, concatenated without an added separator.
     pub tokens: Vec<String>,
+    /// Recorded per-token observations; this container does not enforce alignment with tokens.
     pub events: Vec<TokenEvent>,
+    /// Recorded coherence observations used by the average and minimum helpers.
     pub coherence_history: Vec<f64>,
+    /// Whether output should be truncated at the declared halt index.
     pub halted: bool,
+    /// Exclusive token index for truncated output when halted and nonnegative; negative disables
+    /// truncation.
     pub halt_index: i32,
+    /// Caller-supplied explanation of a halted session; empty when no reason was recorded.
     pub halt_reason: String,
+    /// Session start in seconds in the caller's time basis; not a scientific-time domain.
     pub start_time_s: f64,
+    /// Session end in the same seconds time basis as start_time_s.
     pub end_time_s: f64,
 }
 
 impl StreamSession {
-    /// Assembled output text (truncated at halt point if halted).
+    /// Concatenate tokens, excluding halt_index and later tokens when halted.
+    ///
+    /// A negative halt index disables truncation.
+    ///
+    /// # Panics
+    ///
+    /// Panics when halted with an index greater than tokens.len(). The record
+    /// container does not validate that relationship.
     pub fn output(&self) -> String {
         if self.halted && self.halt_index >= 0 {
             self.tokens[..self.halt_index as usize].join("")
@@ -108,10 +141,12 @@ impl StreamSession {
         }
     }
 
+    /// Return the number of captured fragments, including those after a halt.
     pub fn token_count(&self) -> usize {
         self.tokens.len()
     }
 
+    /// Return the arithmetic mean clamped to [0, 1], or 0 for an empty history.
     pub fn avg_coherence(&self) -> f64 {
         if self.coherence_history.is_empty() {
             return 0.0;
@@ -120,6 +155,10 @@ impl StreamSession {
         clamp_score(sum / self.coherence_history.len() as f64, 0.0, 1.0)
     }
 
+    /// Return the minimum observation with a lower bound of 0.
+    ///
+    /// An empty history returns positive infinity. Unlike avg_coherence, this
+    /// helper has no upper bound and is not a validator for stored observations.
     pub fn min_coherence(&self) -> f64 {
         self.coherence_history
             .iter()
@@ -128,6 +167,10 @@ impl StreamSession {
             .max(0.0)
     }
 
+    /// Subtract recorded start from end and multiply seconds by 1000.
+    ///
+    /// No ordering or finiteness check is applied; reversed timestamps yield a
+    /// negative duration.
     pub fn duration_ms(&self) -> f64 {
         (self.end_time_s - self.start_time_s) * 1000.0
     }

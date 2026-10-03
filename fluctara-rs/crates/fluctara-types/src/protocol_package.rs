@@ -60,9 +60,14 @@ pub enum ProtocolPackageError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceCeiling {
+    /// Package permits exploratory evidence vocabulary only; no effect is established.
     Exploratory,
+    /// Package permits feasibility vocabulary; this enum does not validate feasibility.
     Feasibility,
+    /// Package permits wellness-support vocabulary; not a therapeutic qualification.
     WellnessSupport,
+    /// Package permits clinical-research vocabulary; regulatory/clinical admission remains
+    /// external.
     ClinicalResearch,
 }
 
@@ -70,9 +75,13 @@ pub enum EvidenceCeiling {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProposalSource {
+    /// Proposal is attributed to a profile input.
     Profile,
+    /// Proposal is attributed to a contextual input.
     Context,
+    /// Proposal is attributed to an operator.
     Operator,
+    /// Proposal is attributed to generation; provenance cannot authorize changing constraints.
     Generative,
 }
 
@@ -80,9 +89,13 @@ pub enum ProposalSource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProtocolAsset {
+    /// Nonblank asset identifier unique within the package.
     pub asset_id: String,
+    /// Nonblank media-type string; syntax and asset decoding are external.
     pub media_type: String,
+    /// Declared lowercase 64-hex asset digest; bytes are not fetched by validation.
     pub sha256: String,
+    /// Declared asset size in bytes; validation does not compare it to external content.
     pub size_bytes: u64,
 }
 
@@ -90,12 +103,19 @@ pub struct ProtocolAsset {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdaptationRule {
+    /// Rule identifier unique within allowed_adaptations.
     pub adaptation_id: String,
+    /// Identifier resolving to an IR template channel.
     pub channel_id: String,
+    /// Identifier resolving to a segment in the named channel.
     pub segment_id: String,
+    /// Quantity matching both the named segment and an enclosing safety limit.
     pub quantity_id: String,
+    /// Unit label matching the segment target and safety limit exactly.
     pub unit_ucum: String,
+    /// Finite lower adaptation bound, at least the matching safety-limit minimum when supplied.
     pub minimum: f64,
+    /// Finite upper adaptation bound, no smaller than minimum and within the matching safety limit.
     pub maximum: f64,
 }
 
@@ -103,6 +123,7 @@ pub struct AdaptationRule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackMode {
+    /// Reject compilation on unsupported input; no substituting live output is admitted.
     Reject,
 }
 
@@ -110,7 +131,9 @@ pub enum FallbackMode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FallbackPolicy {
+    /// Fail-closed fallback mode; Reject is the only supported variant.
     pub mode: FallbackMode,
+    /// Nonblank fallback reason retained with the package.
     pub reason_code: String,
 }
 
@@ -118,9 +141,13 @@ pub struct FallbackPolicy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StopPolicy {
+    /// Must be true so channels share the required stop behavior.
     pub stop_together: bool,
+    /// Positive declared maximum stop latency in nanoseconds; not a measured latency.
     pub maximum_latency_ns: u64,
+    /// Must be true to retain stop acknowledgment requirements.
     pub acknowledgement_required: bool,
+    /// Must equal quarantine; acknowledgment timeout cannot silently continue output.
     pub on_acknowledgement_timeout: String,
 }
 
@@ -128,7 +155,9 @@ pub struct StopPolicy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CapabilityBinding {
+    /// IR channel identifier; bindings must cover every LiveOutput channel exactly once.
     pub ir_channel_id: String,
+    /// Discovered capability channel identifier; duplicate bindings are rejected.
     pub capability_channel_id: String,
 }
 
@@ -136,15 +165,26 @@ pub struct CapabilityBinding {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProtocolCompatibility {
+    /// Nonblank exact device identity required for compatibility.
     pub device_id: String,
+    /// Positive exact capability descriptor revision required for compilation.
     pub descriptor_revision: u64,
+    /// Nonblank exact firmware version required for compatibility.
     pub firmware_version: String,
+    /// Nonblank exact application identity required for compatibility.
     pub application_id: String,
+    /// Nonblank exact application version required for compatibility.
     pub application_version: String,
+    /// Nonblank exact operating-system identity required for compatibility.
     pub operating_system: String,
+    /// Nonblank exact operating-system version required for compatibility.
     pub operating_system_version: String,
     #[serde(default)]
+    /// Whether the compiler may admit a limited claim; false by default and not resolved by package
+    /// validation.
     pub allow_limited_qualification: bool,
+    /// At most 256 one-to-one live IR/capability bindings; runtime resolution occurs in the
+    /// compiler.
     pub bindings: Vec<CapabilityBinding>,
 }
 
@@ -152,12 +192,20 @@ pub struct ProtocolCompatibility {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProtocolCompilerConfig {
+    /// Nonblank compiler identity carried by the package.
     pub compiler_id: String,
+    /// Nonblank exact compiler version carried by the package.
     pub compiler_version: String,
+    /// Must equal json-sorted-utf8 for reproducible package identity.
     pub canonicalization: String,
+    /// Positive channel ceiling no greater than 256; must admit the template channel count.
     pub max_channels: usize,
+    /// Positive aggregate segment ceiling no greater than 4096; must admit the template segment
+    /// count.
     pub max_segments: usize,
+    /// Asset ceiling no greater than 256; zero is permitted for asset-free packages.
     pub max_assets: usize,
+    /// Proposal ceiling no greater than 256; zero admits no proposals.
     pub max_proposals: usize,
 }
 
@@ -165,22 +213,37 @@ pub struct ProtocolCompilerConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProtocolPackageBody {
+    /// Nonblank identifier of the package family.
     pub package_id: String,
+    /// Nonblank package version preserved in content identity.
     pub version: String,
+    /// One to 32 strictly ascending unique goal strings; string meaning is not validated.
     pub goals: Vec<String>,
     #[serde(default)]
+    /// Up to 128 strictly ascending unique input references.
     pub input_ids: Vec<String>,
     #[serde(default)]
+    /// Up to 128 strictly ascending unique measure references; no measure qualification follows.
     pub measure_ids: Vec<String>,
+    /// Validated intervention IR whose routes, constraints and policies are preserved during
+    /// adaptation.
     pub ir_template: InterventionIr,
     #[serde(default)]
+    /// Up to 256 unique rules addressing existing segment targets inside matching safety bounds.
     pub allowed_adaptations: Vec<AdaptationRule>,
+    /// Mandatory fail-closed compilation fallback with a nonblank reason.
     pub fallback: FallbackPolicy,
+    /// Mandatory stop-together policy with positive latency and quarantine on acknowledgment
+    /// timeout.
     pub stop: StopPolicy,
     #[serde(default)]
+    /// At most 256 unique content references, also bounded by compiler.max_assets.
     pub assets: Vec<ProtocolAsset>,
+    /// Declared maximum evidence vocabulary; package validity is not empirical support.
     pub evidence_ceiling: EvidenceCeiling,
+    /// Exact declared runtime requirements and complete live-channel bindings.
     pub compatibility: ProtocolCompatibility,
+    /// Declared compiler identity and bounded resource ceilings.
     pub compiler: ProtocolCompilerConfig,
 }
 
@@ -189,8 +252,10 @@ pub struct ProtocolPackageBody {
 #[serde(deny_unknown_fields)]
 pub struct LegacyProtocolPackageV0 {
     #[serde(rename = "schema")]
+    /// Exact PROTOCOL_PACKAGE_SCHEMA_V0 identifier, serialized as schema.
     pub schema_id: String,
     #[serde(flatten)]
+    /// Package body flattened into the wire object.
     pub body: ProtocolPackageBody,
 }
 
@@ -199,10 +264,15 @@ pub struct LegacyProtocolPackageV0 {
 #[serde(deny_unknown_fields)]
 pub struct ProtocolPackageV1 {
     #[serde(rename = "schema")]
+    /// Exact PROTOCOL_PACKAGE_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
     #[serde(flatten)]
+    /// Package body flattened into the wire object.
     pub body: ProtocolPackageBody,
+    /// Recomputed lowercase SHA-256 of the package body, without a sha256: prefix.
     pub package_sha256: String,
+    /// Optional Ed25519 metadata bound to package_sha256; this validator does not cryptographically
+    /// verify it.
     pub signature: Option<DetachedSignature>,
 }
 
@@ -210,8 +280,11 @@ pub struct ProtocolPackageV1 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdaptationProposal {
+    /// Name of a declared adaptation rule; existence is resolved by the compiler.
     pub adaptation_id: String,
+    /// Finite proposed scalar in the declared rule's unit; rule bounds are applied by the compiler.
     pub value: f64,
+    /// Declared provenance of a scalar proposal or applied adaptation.
     pub source: ProposalSource,
 }
 
@@ -220,14 +293,24 @@ pub struct AdaptationProposal {
 #[serde(deny_unknown_fields)]
 pub struct ProtocolCompilationRequest {
     #[serde(rename = "schema")]
+    /// Exact PROTOCOL_COMPILATION_REQUEST_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Structurally and content-identity-valid package to compile.
     pub package: ProtocolPackageV1,
+    /// Lowercase 64-hex digest reference for the profile input; content is resolved externally.
     pub profile_sha256: String,
+    /// Lowercase 64-hex digest reference for the contextual input.
     pub context_sha256: String,
+    /// Nonblank declared compilation time string; date parsing occurs outside this structural
+    /// validator.
     pub compile_at: String,
+    /// Valid capability descriptor supplied to the compiler.
     pub capability: CapabilityDescriptor,
+    /// Structurally valid qualification claim; actual status/tuple admission remains a compiler
+    /// responsibility.
     pub qualification: QualificationClaim,
     #[serde(default)]
+    /// Unique finite proposals bounded by package.compiler.max_proposals.
     pub proposals: Vec<AdaptationProposal>,
 }
 
@@ -235,9 +318,13 @@ pub struct ProtocolCompilationRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppliedAdaptation {
+    /// Declared rule whose target changed during compilation.
     pub adaptation_id: String,
+    /// Declared provenance of a scalar proposal or applied adaptation.
     pub source: ProposalSource,
+    /// Finite original segment target scalar.
     pub previous_value: f64,
+    /// Finite compiled target scalar; result validation alone does not reapply rule bounds.
     pub applied_value: f64,
 }
 
@@ -246,12 +333,20 @@ pub struct AppliedAdaptation {
 #[serde(deny_unknown_fields)]
 pub struct ProtocolCompilationResult {
     #[serde(rename = "schema")]
+    /// Exact PROTOCOL_COMPILATION_RESULT_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Lowercase 64-hex package digest reference; equality to resolved input is external.
     pub package_sha256: String,
+    /// Lowercase 64-hex complete-input digest reference.
     pub inputs_sha256: String,
+    /// Lowercase 64-hex output-IR digest reference; result validation checks format rather than
+    /// recomputing it.
     pub ir_sha256: String,
     #[serde(default)]
+    /// Audit of finite original/applied scalars; this result validator does not resolve adaptation
+    /// IDs.
     pub applied_adaptations: Vec<AppliedAdaptation>,
+    /// Structurally valid compiled intervention IR.
     pub ir: InterventionIr,
 }
 
@@ -432,7 +527,11 @@ impl LegacyProtocolPackageV0 {
 }
 
 impl ProtocolPackageV1 {
-    /// Validate structure, resources, content identity, and signature binding.
+    /// Validate structure, resources, recomputed body digest and signature metadata binding.
+    ///
+    /// Unsigned packages are allowed. An optional signature must declare
+    /// ed25519 and bind the body digest, but signature bytes/key trust are not
+    /// cryptographically verified by this method.
     pub fn validate(&self) -> Result<(), ProtocolPackageError> {
         if self.schema_id != PROTOCOL_PACKAGE_SCHEMA_V1 {
             return Err(ProtocolPackageError::UnsupportedSchema(
@@ -488,7 +587,9 @@ impl ProtocolCompilationRequest {
         Ok(())
     }
 
-    /// Return the canonical SHA-256 identity of the complete compiler input.
+    /// Hash the serialized complete input without a sha256: prefix.
+    ///
+    /// Does not call validate; validation and compiler admission remain separate.
     pub fn inputs_sha256(&self) -> Result<String, ProtocolPackageError> {
         canonical_digest(self)
     }
@@ -519,6 +620,25 @@ impl ProtocolCompilationResult {
 }
 
 /// Deterministically upgrade v0 into an unsigned content-addressed v1 package.
+///
+/// Validates the legacy schema/body, preserves body semantics and computes its
+/// digest. Migration does not sign, compile or execute the package.
+///
+/// ```
+/// use fluctara_types::protocol_package::{
+///     LegacyProtocolPackageV0, migrate_protocol_package_v0, rollback_protocol_package_v1,
+/// };
+///
+/// let json = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+///     "/../../../tests/fixtures/protocol_package_v1_examples.json"));
+/// let fixture: serde_json::Value = serde_json::from_str(json)?;
+/// let legacy: LegacyProtocolPackageV0 = serde_json::from_value(fixture["legacy_v0"].clone())?;
+/// let current = migrate_protocol_package_v0(legacy.clone())?;
+/// current.validate()?;
+/// assert!(current.signature.is_none());
+/// assert_eq!(rollback_protocol_package_v1(current)?, legacy);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn migrate_protocol_package_v0(
     package: LegacyProtocolPackageV0,
 ) -> Result<ProtocolPackageV1, ProtocolPackageError> {
@@ -543,7 +663,10 @@ pub fn rollback_protocol_package_v1(
     })
 }
 
-/// Return the canonical SHA-256 identity of one package body.
+/// Hash compact JSON of the package body as lowercase unprefixed SHA-256.
+///
+/// Does not call body validation. Object keys use serde_json's sorted map
+/// representation; array order is retained.
 pub fn protocol_package_digest(body: &ProtocolPackageBody) -> Result<String, ProtocolPackageError> {
     canonical_digest(body)
 }

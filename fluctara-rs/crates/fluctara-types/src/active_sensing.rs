@@ -67,7 +67,9 @@ pub enum ActiveSensingContractError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackMode {
+    /// Reject active emission when admission fails.
     Reject,
+    /// Permit a declared passive-only fallback without admitting active emission.
     PassiveMeasurementOnly,
 }
 
@@ -75,7 +77,9 @@ pub enum FallbackMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AdmissionStatus {
+    /// Result records a present admission ID, nonempty accepted bindings and no rejections.
     Accepted,
+    /// Result records no admission ID or accepted bindings and at least one rejection.
     Rejected,
 }
 
@@ -83,8 +87,11 @@ pub enum AdmissionStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceAvailability {
+    /// Channel evidence is declared rather than observed; no reason code is permitted.
     Declared,
+    /// Channel evidence requires nonempty delivery-event references and no reason code.
     Observed,
+    /// Channel evidence requires a reason and no delivery-event references.
     Unavailable,
 }
 
@@ -92,8 +99,12 @@ pub enum EvidenceAvailability {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MeasurementAttribution {
+    /// All channel evidence is Observed and at least one acquired frame is retained; not causal
+    /// inference.
     ActiveEmissionObserved,
+    /// Acquired frames are retained without attribution to observed active emission.
     Unattributed,
+    /// Measurement evidence is unavailable and frame_evidence must be empty.
     Unavailable,
 }
 
@@ -101,9 +112,13 @@ pub enum MeasurementAttribution {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlatformIdentity {
+    /// Declared exact operating-system identity; platform resolution occurs during admission.
     pub operating_system: String,
+    /// Declared exact operating-system version.
     pub operating_system_version: String,
+    /// Declared exact application identity.
     pub application_id: String,
+    /// Declared exact application version.
     pub application_version: String,
 }
 
@@ -111,10 +126,14 @@ pub struct PlatformIdentity {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QualificationReference {
+    /// Declared immutable qualification-series identity; external admission resolves it.
     pub qualification_id: String,
+    /// Positive qualification version no greater than MAX_WIRE_INTEGER.
     pub version: u64,
+    /// Declared lowercase 64-hex qualification-claim digest without a prefix.
     pub claim_sha256: String,
     #[serde(default)]
+    /// Whether limited qualification may be considered by admission; false by default.
     pub allow_limited: bool,
 }
 
@@ -122,8 +141,12 @@ pub struct QualificationReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalibrationReferences {
+    /// Bounded ASCII calibration identifier for the emission path.
     pub emitter: String,
+    /// Bounded ASCII calibration identifier for the acquisition path.
     pub receiver: String,
+    /// Optional declared cross-talk calibration reference; this structural validator does not
+    /// resolve it.
     pub crosstalk: Option<String>,
 }
 
@@ -131,13 +154,21 @@ pub struct CalibrationReferences {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActiveSensingBinding {
+    /// Binding identity, sorted and unique within a plan.
     pub binding_id: String,
+    /// Declared active IR channel identifier; resolved by the admission consumer.
     pub active_channel_id: String,
+    /// Bounded ASCII identifier for the emitter capability channel.
     pub emitter_capability_channel_id: String,
+    /// Bounded ASCII identifier for the receiver capability channel.
     pub receiver_capability_channel_id: String,
+    /// Bounded ASCII measure identifier; no measure validity is established by its presence.
     pub measure_id: String,
+    /// Bounded ASCII actuator identifier; no hardware qualification is implied.
     pub actuator_id: String,
+    /// Declared emitter, receiver and optional cross-talk calibration references.
     pub calibrations: CalibrationReferences,
+    /// Declared maximum clock error in nanoseconds, bounded by MAX_WIRE_INTEGER.
     pub maximum_clock_error_ns: u64,
 }
 
@@ -145,15 +176,23 @@ pub struct ActiveSensingBinding {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AcquisitionWindow {
+    /// Acquisition-window identity, sorted and unique within a plan.
     pub window_id: String,
+    /// Reference resolving to a plan binding; every binding needs at least one window.
     pub binding_id: String,
+    /// Declared acquisition stream reference; stream resolution is external.
     pub input_stream_id: String,
+    /// Nonnegative nanosecond offset from intervention start, bounded by MAX_WIRE_INTEGER.
     pub offset_ns: u64,
+    /// Positive nanosecond acquisition duration, greater than blanking plus recovery.
     pub duration_ns: u64,
     #[serde(default)]
+    /// Excluded blanking duration in nanoseconds, zero by default and bounded by MAX_WIRE_INTEGER.
     pub blanking_ns: u64,
     #[serde(default)]
+    /// Excluded recovery duration in nanoseconds, zero by default and bounded by MAX_WIRE_INTEGER.
     pub recovery_ns: u64,
+    /// Declared acquisition clock-domain reference; domain resolution is external.
     pub clock_domain_id: String,
 }
 
@@ -161,16 +200,27 @@ pub struct AcquisitionWindow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmissionBudget {
+    /// Reference resolving to a plan binding; budgets cover every binding exactly once.
     pub binding_id: String,
+    /// Declared commanded quantity to which the instantaneous ceiling applies.
     pub quantity_id: String,
+    /// Declared unit label for the commanded quantity; unit syntax is not checked here.
     pub unit_ucum: String,
+    /// Positive nanosecond duty window no greater than MAX_WIRE_INTEGER.
     pub duty_window_ns: u64,
+    /// Positive permitted on-time no greater than duty_window_ns.
     pub maximum_on_time_ns: u64,
+    /// Finite nonnegative command ceiling in unit_ucum; qualification of this bound is external.
     pub maximum_instantaneous: f64,
+    /// Declared exposure quantity associated with the exposure calculation.
     pub exposure_quantity_id: String,
+    /// Declared unit label for the exposure quantity.
     pub exposure_unit_ucum: String,
+    /// Finite nonnegative declared exposure, no greater than maximum_exposure.
     pub planned_exposure: f64,
+    /// Finite nonnegative declared exposure ceiling; not a validated human safety limit.
     pub maximum_exposure: f64,
+    /// sha256:-prefixed lowercase 64-hex reference to the declared calculation.
     pub exposure_calculation_sha256: String,
 }
 
@@ -178,9 +228,13 @@ pub struct EmissionBudget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InterferenceRule {
+    /// Declared active IR channel identifier; resolved by the admission consumer.
     pub active_channel_id: String,
+    /// Declared concurrent-channel identity, different from active_channel_id.
     pub concurrent_channel_id: String,
+    /// True exactly when a calibration_ref is present; does not by itself authorize emission.
     pub allowed: bool,
+    /// Present only for an allowed channel pair; calibration verification is external.
     pub calibration_ref: Option<String>,
 }
 
@@ -188,11 +242,17 @@ pub struct InterferenceRule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActiveStopPolicy {
+    /// Positive declared stop latency in nanoseconds no greater than MAX_WIRE_INTEGER.
     pub maximum_latency_ns: u64,
+    /// Must be true for the active stop policy.
     pub acknowledgement_required: bool,
+    /// Must equal stop when an acknowledgment times out.
     pub on_acknowledgement_timeout: String,
+    /// Must equal stop when required permission is lost.
     pub on_permission_loss: String,
+    /// Must equal stop when the output path disconnects.
     pub on_disconnect: String,
+    /// Must equal stop when the exact qualification becomes stale.
     pub on_stale_qualification: String,
 }
 
@@ -201,25 +261,44 @@ pub struct ActiveStopPolicy {
 #[serde(deny_unknown_fields)]
 pub struct ActiveSensingPlan {
     #[serde(rename = "schema")]
+    /// Exact ACTIVE_SENSING_PLAN_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Declared plan identity; plan validation requires a bounded ASCII identifier.
     pub plan_id: String,
+    /// Bounded ASCII identity of the protocol covered by the plan.
     pub protocol_id: String,
+    /// Declared protocol version; exact version admission is a consumer responsibility.
     pub protocol_version: String,
+    /// Bounded ASCII identity of the referenced intervention IR.
     pub ir_id: String,
+    /// sha256:-prefixed lowercase 64-hex IR digest reference.
     pub ir_sha256: String,
+    /// Bounded ASCII identity of the target capability snapshot.
     pub capability_descriptor_id: String,
+    /// Positive target capability revision no greater than MAX_WIRE_INTEGER.
     pub capability_revision: u64,
+    /// Declared exact platform tuple; structural validation does not resolve the runtime.
     pub platform: PlatformIdentity,
+    /// Exact declared claim reference, positive version and unprefixed claim digest.
     pub qualification: QualificationReference,
+    /// One to 32 declared acquisition authorizations; policy/consent resolution is external.
     pub authorization_refs: Vec<AuthorizationReference>,
+    /// Bounded ASCII declared consent revision.
     pub consent_revision: String,
+    /// One to 64 sorted unique active bindings with bounded source/channel/calibration identities.
     pub bindings: Vec<ActiveSensingBinding>,
+    /// One to 256 sorted unique windows covering every binding.
     pub acquisition_windows: Vec<AcquisitionWindow>,
+    /// One to 64 sorted unique budgets covering exactly the binding IDs.
     pub budgets: Vec<EmissionBudget>,
     #[serde(default)]
+    /// Up to 4096 unique rules ordered by active/concurrent channel pair.
     pub interference_rules: Vec<InterferenceRule>,
+    /// Required local stop behavior; structural validity is not a latency measurement.
     pub stop_policy: ActiveStopPolicy,
+    /// Declared fail-closed behavior retained across admission and observation.
     pub fallback_mode: FallbackMode,
+    /// Bounded ASCII evidence-vocabulary label; no empirical evidence is inferred.
     pub evidence_ceiling: String,
 }
 
@@ -227,8 +306,11 @@ pub struct ActiveSensingPlan {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdmissionRejection {
+    /// Declared admission-rejection or evidence-unavailability category.
     pub reason_code: String,
+    /// Declared subject of the admission rejection.
     pub subject_id: String,
+    /// Declared rejection explanation retained without resolving its external evidence.
     pub detail: String,
 }
 
@@ -237,15 +319,24 @@ pub struct AdmissionRejection {
 #[serde(deny_unknown_fields)]
 pub struct ActiveSensingAdmissionResult {
     #[serde(rename = "schema")]
+    /// Exact ACTIVE_SENSING_ADMISSION_RESULT_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Accepted/rejected state controlling mutually exclusive result fields.
     pub status: AdmissionStatus,
+    /// Declared plan identity; plan validation requires a bounded ASCII identifier.
     pub plan_id: String,
+    /// Declared sha256:-prefixed plan digest; result validation checks format, not plan equality.
     pub plan_sha256: String,
+    /// Present only for Accepted; result validation checks presence rather than resolving the
+    /// admission.
     pub admission_id: Option<String>,
     #[serde(default)]
+    /// Sorted unique nonempty list for Accepted; empty for Rejected.
     pub accepted_binding_ids: Vec<String>,
     #[serde(default)]
+    /// Sorted unique reason/subject pairs; nonempty only for Rejected.
     pub rejections: Vec<AdmissionRejection>,
+    /// Declared fail-closed behavior retained across admission and observation.
     pub fallback_mode: FallbackMode,
 }
 
@@ -253,10 +344,14 @@ pub struct ActiveSensingAdmissionResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmissionChannelEvidence {
+    /// Channel identity, sorted and unique within observation channel_evidence.
     pub channel_id: String,
+    /// Declared, observed or unavailable authority state controlling event references and reason.
     pub availability: EvidenceAvailability,
     #[serde(default)]
+    /// Sorted unique event references; required when Observed and forbidden when Unavailable.
     pub delivery_event_ids: Vec<String>,
+    /// Present only for Unavailable; observation validation checks presence, not reason vocabulary.
     pub reason_code: Option<String>,
 }
 
@@ -264,11 +359,17 @@ pub struct EmissionChannelEvidence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AcquiredFrameEvidence {
+    /// Frame identity, sorted and unique within observation frame_evidence.
     pub frame_id: String,
+    /// sha256:-prefixed lowercase 64-hex acquired-frame digest reference.
     pub frame_sha256: String,
+    /// Declared source stream reference; external composition resolves it.
     pub stream_id: String,
+    /// Declared active binding reference; external composition resolves it.
     pub binding_id: String,
+    /// Scientific-time acquisition start, shape-valid and in the same domain/epoch as window_end.
     pub window_start: TimePoint,
+    /// Scientific-time acquisition end with ticks no smaller than window_start.
     pub window_end: TimePoint,
 }
 
@@ -277,20 +378,36 @@ pub struct AcquiredFrameEvidence {
 #[serde(deny_unknown_fields)]
 pub struct ActiveSensingObservation {
     #[serde(rename = "schema")]
+    /// Exact ACTIVE_SENSING_OBSERVATION_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Declared identity of this evidence composition.
     pub observation_id: String,
+    /// Declared admission reference; this observation validator does not fetch it.
     pub admission_id: String,
+    /// Declared admission digest reference; external composition checks identity.
     pub admission_sha256: String,
+    /// Declared plan identity; plan validation requires a bounded ASCII identifier.
     pub plan_id: String,
+    /// Declared plan digest reference; observation.validate does not check its format or resolve
+    /// the plan.
     pub plan_sha256: String,
+    /// Declared delivery-receipt reference.
     pub delivery_receipt_id: String,
+    /// Declared delivery-receipt digest; external composition checks identity.
     pub delivery_receipt_sha256: String,
+    /// One to 256 sorted unique per-channel evidence records.
     pub channel_evidence: Vec<EmissionChannelEvidence>,
     #[serde(default)]
+    /// Up to 4096 sorted unique frame references with validated digests and ordered time windows.
     pub frame_evidence: Vec<AcquiredFrameEvidence>,
+    /// Bounded attribution ceiling; ActiveEmissionObserved requires all channels observed and
+    /// retained frames.
     pub measurement_attribution: MeasurementAttribution,
+    /// True exactly when fallback_mode is present.
     pub fallback_applied: bool,
+    /// Present only when fallback_applied; records the applied fail-closed mode.
     pub fallback_mode: Option<FallbackMode>,
+    /// Optional stop explanation permitted only when fallback_applied is true.
     pub stop_reason: Option<String>,
 }
 
@@ -527,7 +644,10 @@ impl ActiveSensingObservation {
     }
 }
 
-/// Return stable, recursively key-sorted JSON for a validated wire object.
+/// Return stable, recursively key-sorted JSON for a serializable value.
+///
+/// Does not call a contract validator. Validate the concrete plan, admission
+/// result or observation first when a valid wire object is required.
 pub fn canonical_active_sensing_json<T: Serialize>(
     value: &T,
 ) -> Result<String, ActiveSensingContractError> {
@@ -537,7 +657,9 @@ pub fn canonical_active_sensing_json<T: Serialize>(
         .map_err(|error| ActiveSensingContractError::Serialization(error.to_string()))
 }
 
-/// Return the prefixed SHA-256 digest of canonical active-sensing JSON.
+/// Return sha256: plus lowercase SHA-256 of recursively sorted compact JSON.
+///
+/// Serialization is fallible; no contract validation or admission occurs here.
 pub fn active_sensing_digest<T: Serialize>(
     value: &T,
 ) -> Result<String, ActiveSensingContractError> {

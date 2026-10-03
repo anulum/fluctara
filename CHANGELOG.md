@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-10-03 — Native interchange types)
+
+- Document every public `fluctara-types` field, variant and helper, including
+  units, explicit absence, validation limits and external evidence boundaries.
+- Enforce crate-wide missing-documentation errors and add compiling public API
+  examples and paired manual/reference guidance. Preserve runtime and wire behavior.
+
 ### Added (2026-10-03 — Sleep and dream journal)
 
 - Add an authenticated English/Slovak journal for complete reported sleep

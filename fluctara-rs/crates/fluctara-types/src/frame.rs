@@ -56,30 +56,53 @@ const MAX_TEXT_LEN: usize = 256;
 /// Validation failures for canonical frame contracts.
 pub enum FrameContractError {
     #[error("invalid frame schema")]
+    /// Frame header uses an unsupported schema.
     InvalidSchema,
     #[error("{field} must be non-empty, control-free, and at most {max} characters")]
-    InvalidText { field: &'static str, max: usize },
+    /// Text is empty, contains controls or exceeds its Unicode character limit.
+    InvalidText {
+        /// Name of the rejected text field.
+        field: &'static str,
+        /// Maximum permitted Unicode character count.
+        max: usize,
+    },
     #[error("invalid time point: {0}")]
+    /// Nested scientific-time shape or role/origin validation failed.
     InvalidTime(#[from] TimeContractError),
     #[error("{field} exceeds maximum {max}")]
-    TooMany { field: &'static str, max: usize },
+    /// A collection is empty where required or exceeds its upper bound.
+    TooMany {
+        /// Name of the rejected collection.
+        field: &'static str,
+        /// Maximum permitted item count.
+        max: usize,
+    },
     #[error("sampling rate numerator and denominator must be greater than zero")]
+    /// The rational sampling numerator or denominator is zero.
     InvalidSamplingRate,
     #[error("signal sample count, channel count, layout, and payload length disagree")]
+    /// Sample count times channel count is zero, too large or differs from payload length.
     SignalShapeMismatch,
     #[error("floating payload contains NaN or infinity")]
+    /// A floating scalar or vector contains NaN or infinity.
     NonFiniteValue,
     #[error("missing span is empty or exceeds the frame sample count")]
+    /// A missing interval is empty, overflows or exceeds the signal sample count.
     InvalidMissingSpan,
     #[error("channel or axis indices must be unique")]
+    /// Channel indices or indices within one axis list repeat.
     DuplicateIndex,
     #[error("feature uncertainty must be finite and non-negative")]
+    /// Feature uncertainty is negative or nonfinite.
     InvalidUncertainty,
     #[error("feature window must be ordered within one clock domain and epoch")]
+    /// Window endpoints use different domains/epochs or their ticks are reversed.
     InvalidFeatureWindow,
     #[error("source simulated flag and time role disagree")]
+    /// The simulated source flag disagrees with the SyntheticSimulation time role.
     SimulatedSourceMismatch,
     #[error("extension data exceeds bounded depth or node count")]
+    /// Extension JSON exceeds its depth or aggregate node bound.
     ExtensionTooComplex,
 }
 
@@ -87,10 +110,15 @@ pub enum FrameContractError {
 #[serde(rename_all = "snake_case")]
 /// Privacy classification carried by a frame source.
 pub enum PrivacyClass {
+    /// Source declares publicly shareable data; this label does not enforce access.
     Public,
+    /// Source declares personal data.
     Personal,
+    /// Source declares sensitive data.
     Sensitive,
+    /// Source declares health-related data; not clinical qualification.
     Health,
+    /// Source declares research-restricted data.
     ResearchRestricted,
 }
 
@@ -98,8 +126,12 @@ pub enum PrivacyClass {
 #[serde(rename_all = "snake_case")]
 /// Severity levels for frame quality annotations.
 pub enum QualitySeverity {
+    /// Informational quality annotation.
     Information,
+    /// Quality warning retained with the frame.
     Warning,
+    /// Quality annotation marking an invalid observation; validation does not interpret individual
+    /// quality codes.
     Invalid,
 }
 
@@ -107,7 +139,9 @@ pub enum QualitySeverity {
 #[serde(rename_all = "snake_case")]
 /// Memory layout of samples in a signal payload.
 pub enum SampleLayout {
+    /// Values are ordered by sample, then by channel within each sample.
     SampleMajor,
+    /// Values are ordered by channel, then by sample within each channel.
     ChannelMajor,
 }
 
@@ -115,12 +149,19 @@ pub enum SampleLayout {
 #[serde(deny_unknown_fields)]
 /// Stable identity and provenance of a frame source.
 pub struct SourceIdentity {
+    /// Source identifier of 1–128 non-control characters.
     pub source_id: String,
+    /// Open source-category identifier; does not certify a device or measure.
     pub source_kind: String,
+    /// Optional bounded manufacturer label; None preserves unknown provenance.
     pub manufacturer: Option<String>,
+    /// Optional bounded source-model label.
     pub model: Option<String>,
+    /// Optional bounded firmware-version label.
     pub firmware: Option<String>,
+    /// Optional bounded pseudonymous hardware reference; digest format is not verified.
     pub hardware_id_hash: Option<String>,
+    /// True exactly when the frame uses the SyntheticSimulation time role.
     pub simulated: bool,
 }
 
@@ -139,9 +180,13 @@ impl SourceIdentity {
 #[serde(deny_unknown_fields)]
 /// Reference to authorization governing frame acquisition.
 pub struct AuthorizationReference {
+    /// Bounded identifier of the acquisition authorization record; resolution is external.
     pub authority_id: String,
+    /// Bounded declared acquisition-purpose identifier.
     pub purpose_id: String,
+    /// Bounded declared authorization-basis label; no consent enforcement occurs in this type.
     pub basis: String,
+    /// Bounded exact policy-version reference.
     pub policy_version: String,
 }
 
@@ -158,8 +203,11 @@ impl AuthorizationReference {
 #[serde(deny_unknown_fields)]
 /// Named axis and unit metadata for sampled values.
 pub struct AxisDescriptor {
+    /// Axis index unique within its channel; not required to be contiguous.
     pub index: u16,
+    /// Open bounded axis identifier.
     pub axis_id: String,
+    /// Optional bounded unit label; UCUM syntax is not parsed.
     pub unit_ucum: Option<String>,
 }
 
@@ -174,8 +222,11 @@ impl AxisDescriptor {
 #[serde(deny_unknown_fields)]
 /// Anatomical placement metadata for a signal channel.
 pub struct BodySite {
+    /// Open bounded anatomical site identifier.
     pub site_id: String,
+    /// Optional bounded laterality label; no anatomical vocabulary is enforced.
     pub laterality: Option<String>,
+    /// Optional bounded placement description.
     pub placement: Option<String>,
 }
 
@@ -191,11 +242,17 @@ impl BodySite {
 #[serde(deny_unknown_fields)]
 /// Identity, modality, unit, and calibration metadata for a channel.
 pub struct ChannelDescriptor {
+    /// Channel index unique within a signal frame; not required to be contiguous.
     pub index: u16,
+    /// Bounded channel identifier; text uniqueness is not enforced here.
     pub channel_id: String,
+    /// Open bounded measurement identifier; not evidence of measure validity.
     pub measure_id: String,
+    /// Bounded unit label; UCUM syntax or physical compatibility is not checked.
     pub unit_ucum: String,
+    /// At most 256 axis descriptors, each with a distinct index within this channel.
     pub axes: Vec<AxisDescriptor>,
+    /// Optional declared anatomical placement metadata.
     pub body_site: Option<BodySite>,
 }
 
@@ -230,9 +287,13 @@ impl ChannelDescriptor {
 #[serde(deny_unknown_fields)]
 /// Machine-readable quality issue attached to a frame.
 pub struct QualityAnnotation {
+    /// Open bounded quality code; retained without inferring measurement validity.
     pub code: String,
+    /// Declared severity of this quality annotation.
     pub severity: QualitySeverity,
+    /// Optional affected channel index; resolution to channels is not performed here.
     pub channel_index: Option<u16>,
+    /// Optional nonempty quality text of at most 256 non-control characters.
     pub detail: Option<String>,
 }
 
@@ -247,8 +308,11 @@ impl QualityAnnotation {
 #[serde(deny_unknown_fields)]
 /// Contiguous missing-sample interval in a signal frame.
 pub struct MissingSpan {
+    /// Zero-based first missing sample within the frame.
     pub offset: u64,
+    /// Positive missing-sample count; offset plus length cannot exceed sample_count.
     pub length: u64,
+    /// Bounded non-control reason identifying the missing interval.
     pub reason: String,
 }
 
@@ -256,7 +320,9 @@ pub struct MissingSpan {
 #[serde(deny_unknown_fields)]
 /// Exact rational sampling rate for a signal stream.
 pub struct SamplingRate {
+    /// Positive numerator of the sampling rate in samples per second.
     pub numerator_hz: u64,
+    /// Positive divisor of the rational sampling rate.
     pub denominator: u64,
 }
 
@@ -273,9 +339,13 @@ impl SamplingRate {
 #[serde(tag = "encoding", content = "values", rename_all = "snake_case")]
 /// Typed sample values and their declared memory layout.
 pub enum SamplePayload {
+    /// Contiguous single-precision values; NaN and infinity are rejected by signal validation.
     Float32(Vec<f32>),
+    /// Contiguous double-precision values; NaN and infinity are rejected by signal validation.
     Float64(Vec<f64>),
+    /// Contiguous signed 16-bit sample values.
     Int16(Vec<i16>),
+    /// Contiguous signed 32-bit sample values.
     Int32(Vec<i32>),
 }
 
@@ -306,10 +376,15 @@ impl SamplePayload {
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 /// Scalar typed value carried by an event field.
 pub enum TypedValue {
+    /// Boolean event/feature value encoded with kind and value fields.
     Boolean(bool),
+    /// Signed 64-bit event/feature value; no browser-safe integer bound is enforced here.
     Integer(i64),
+    /// Finite double-precision event/feature scalar.
     Number(f64),
+    /// Nonempty event/feature text of at most 256 non-control characters.
     Text(String),
+    /// Up to 65536 finite double-precision values; an empty vector is allowed.
     NumberVector(Vec<f64>),
 }
 
@@ -339,9 +414,14 @@ impl TypedValue {
 #[serde(deny_unknown_fields)]
 /// Named scalar or vector value carried by a feature frame.
 pub struct FeatureValue {
+    /// Open bounded derived-feature identifier.
     pub feature_id: String,
+    /// Bounded unit label; UCUM syntax or physical compatibility is not checked.
     pub unit_ucum: String,
+    /// Typed scalar/vector observation checked for representation validity.
     pub value: TypedValue,
+    /// Optional finite nonnegative uncertainty in the feature's declared unit; estimator quality is
+    /// external.
     pub uncertainty: Option<f64>,
 }
 
@@ -364,15 +444,26 @@ impl FeatureValue {
 #[serde(deny_unknown_fields)]
 /// Shared identity, timing, authorization, and provenance metadata.
 pub struct FrameHeader {
+    /// Exact FRAME_SCHEMA_V1 identifier.
     pub schema: String,
+    /// Bounded identity of this frame.
     pub frame_id: String,
+    /// Bounded identity of the source stream.
     pub stream_id: String,
+    /// Declared source identity and simulation provenance.
     pub source: SourceIdentity,
+    /// Scientific-time point validated for shape; resolved clock-domain validation is a consumer
+    /// responsibility.
     pub time: TimePoint,
+    /// Declared privacy classification; actual custody/access controls are external.
     pub privacy_class: PrivacyClass,
+    /// Up to 64 structurally valid authorization references; an empty list is allowed.
     pub authorization_refs: Vec<AuthorizationReference>,
+    /// Up to 256 retained quality annotations.
     pub quality: Vec<QualityAnnotation>,
+    /// Up to 256 bounded calibration-record identifiers; records are not resolved here.
     pub calibration_refs: Vec<String>,
+    /// Up to 256 bounded transformation-record identifiers; records are not resolved here.
     pub transformation_refs: Vec<String>,
 }
 
@@ -425,14 +516,22 @@ impl FrameHeader {
 /// Canonical frame containing sampled signal channels.
 pub struct SignalFrame {
     #[serde(flatten)]
+    /// Shared frame metadata flattened into the serialized frame object.
     pub header: FrameHeader,
+    /// Positive rational sampling rate; not an inferred rate from timestamps.
     pub sampling_rate: SamplingRate,
+    /// Samples per channel; multiplied by channel count to validate payload shape and MAX_VALUES.
     pub sample_count: u64,
+    /// Declared flattening order; validation checks shape rather than rearranging values.
     pub layout: SampleLayout,
+    /// One to 256 channel descriptors with unique indices.
     pub channels: Vec<ChannelDescriptor>,
+    /// Typed finite sample payload whose length must equal sample_count times channel count.
     pub samples: SamplePayload,
+    /// Up to 4096 nonempty in-bounds missing intervals; overlap is not checked.
     pub missing: Vec<MissingSpan>,
     #[serde(flatten)]
+    /// Flattened unknown JSON fields, up to 64 keys, depth 8 and 4096 aggregate value nodes.
     pub extensions: BTreeMap<String, Value>,
 }
 
@@ -488,11 +587,16 @@ impl SignalFrame {
 /// Canonical frame containing a timestamped structured event.
 pub struct EventFrame {
     #[serde(flatten)]
+    /// Shared frame metadata flattened into the serialized frame object.
     pub header: FrameHeader,
+    /// Open bounded identifier for the recorded event kind.
     pub event_type: String,
+    /// Optional declared event duration in nanoseconds; None means not supplied.
     pub duration_ns: Option<u64>,
+    /// Up to 256 bounded field names mapped to validated typed values.
     pub fields: BTreeMap<String, TypedValue>,
     #[serde(flatten)]
+    /// Flattened unknown JSON fields, up to 64 keys, depth 8 and 4096 aggregate value nodes.
     pub extensions: BTreeMap<String, Value>,
 }
 
@@ -514,11 +618,17 @@ impl EventFrame {
 /// Canonical frame containing derived feature values.
 pub struct FeatureFrame {
     #[serde(flatten)]
+    /// Shared frame metadata flattened into the serialized frame object.
     pub header: FrameHeader,
+    /// Scientific-time start of the feature window in the same domain/epoch as window_end.
     pub window_start: TimePoint,
+    /// Scientific-time end whose ticks are at least window_start ticks; domain resolution remains
+    /// external.
     pub window_end: TimePoint,
+    /// One to 4096 validated feature values; feature-ID uniqueness is not enforced.
     pub features: Vec<FeatureValue>,
     #[serde(flatten)]
+    /// Flattened unknown JSON fields, up to 64 keys, depth 8 and 4096 aggregate value nodes.
     pub extensions: BTreeMap<String, Value>,
 }
 
@@ -550,9 +660,25 @@ impl FeatureFrame {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "frame_type", rename_all = "snake_case")]
 /// Tagged envelope over all canonical frame variants.
+///
+/// ```
+/// use fluctara_types::frame::FrameEnvelope;
+///
+/// let json = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
+///     "/../../../tests/fixtures/frame_contract_v1_examples.json"));
+/// let frames: Vec<FrameEnvelope> = serde_json::from_str(json)?;
+/// for frame in &frames { frame.validate()?; }
+/// let encoded = serde_json::to_string(&frames)?;
+/// let decoded: Vec<FrameEnvelope> = serde_json::from_str(&encoded)?;
+/// assert_eq!(decoded, frames); // Unknown bounded extension fields survive.
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub enum FrameEnvelope {
+    /// Envelope for sampled signal data, serialized with frame_type=signal.
     Signal(SignalFrame),
+    /// Envelope for a structured event, serialized with frame_type=event.
     Event(EventFrame),
+    /// Envelope for derived features, serialized with frame_type=feature.
     Feature(FeatureFrame),
 }
 

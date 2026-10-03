@@ -45,7 +45,9 @@ pub enum CapabilityError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CapabilityRole {
+    /// Channel supplies acquired input rather than actuator output.
     Sensor,
+    /// Channel exposes output; unknown-device actuators must remain unqualified.
     Actuator,
 }
 
@@ -53,11 +55,17 @@ pub enum CapabilityRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiscoveryAuthority {
+    /// Producer declares an actual measurement as the discovery source.
     Measured,
+    /// Capability was reported by the device.
     DeviceReported,
+    /// Capability was reported by an adapter.
     AdapterReported,
+    /// Capability originates from retained replay data.
     Replay,
+    /// Capability originates from simulation.
     Simulated,
+    /// No capability observation authority is available.
     Unavailable,
 }
 
@@ -65,11 +73,19 @@ pub enum DiscoveryAuthority {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceCapabilityState {
+    /// Device is declared available; descriptor validation requires channels and available
+    /// authority.
     Present,
+    /// Device is declared partially available; descriptor validation still requires observed
+    /// channels.
     Degraded,
+    /// Availability is affected by lost permission.
     PermissionLost,
+    /// Observed firmware differs from the expected state.
     FirmwareDrift,
+    /// Device is declared disconnected.
     Disconnected,
+    /// Device availability is unknown or unavailable.
     Unavailable,
 }
 
@@ -77,9 +93,13 @@ pub enum DeviceCapabilityState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionState {
+    /// Runtime permission is recorded as granted.
     Granted,
+    /// Runtime permission is recorded as denied.
     Denied,
+    /// Permission requires a user prompt before use.
     PromptRequired,
+    /// Permission information is unavailable.
     Unavailable,
 }
 
@@ -87,10 +107,15 @@ pub enum PermissionState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CalibrationState {
+    /// Producer declares calibration current; negotiation can require this state.
     Current,
+    /// Producer declares calibration expired.
     Expired,
+    /// No calibration record is supplied.
     Missing,
+    /// Calibration is declared inapplicable to this channel.
     NotApplicable,
+    /// Calibration state is unknown.
     Unknown,
 }
 
@@ -98,15 +123,25 @@ pub enum CalibrationState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransportKind {
+    /// Universal Serial Bus transport.
     Usb,
+    /// Serial-port transport.
     Serial,
+    /// Bluetooth Low Energy transport.
     Ble,
+    /// Wi-Fi transport.
     Wifi,
+    /// API exposed locally on the host.
     LocalApi,
+    /// Remote cloud API transport.
     CloudApi,
+    /// File-backed transport.
     File,
+    /// Retained-data replay transport.
     Replay,
+    /// Synthetic data transport.
     Synthetic,
+    /// Transport outside the listed categories.
     Other,
 }
 
@@ -114,14 +149,23 @@ pub enum TransportKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SampleType {
+    /// Single-precision floating sample representation.
     Float32,
+    /// Double-precision floating sample representation.
     Float64,
+    /// Signed 16-bit sample representation.
     Int16,
+    /// Signed 24-bit sample representation.
     Int24,
+    /// Signed 32-bit sample representation.
     Int32,
+    /// Unsigned 8-bit sample representation.
     Uint8,
+    /// Boolean sample representation.
     Boolean,
+    /// Event-oriented sample representation.
     Event,
+    /// Structured sample representation.
     Structured,
 }
 
@@ -129,8 +173,11 @@ pub enum SampleType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ByteOrder {
+    /// Least significant byte first.
     LittleEndian,
+    /// Most significant byte first.
     BigEndian,
+    /// Byte ordering does not apply to the declared format.
     NotApplicable,
 }
 
@@ -138,11 +185,17 @@ pub enum ByteOrder {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClockSynchronization {
+    /// Precision Time Protocol synchronization is declared.
     Ptp,
+    /// Network Time Protocol synchronization is declared.
     Ntp,
+    /// Clock is declared aligned to the host.
     HostAligned,
+    /// Device-local monotonic clock with no implicit host alignment.
     DeviceMonotonic,
+    /// Clock is explicitly declared unsynchronized.
     Unsynchronized,
+    /// Synchronization mechanism is unknown.
     Unknown,
 }
 
@@ -150,10 +203,15 @@ pub enum ClockSynchronization {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiscoveryEventType {
+    /// Device was newly discovered with a descriptor transition.
     HotPlugged,
+    /// A runtime permission-loss transition was recorded.
     PermissionLost,
+    /// A firmware-drift transition was recorded.
     FirmwareDrift,
+    /// A disconnect transition was recorded.
     Disconnected,
+    /// Device reappeared with a descriptor transition.
     Reconnected,
 }
 
@@ -161,13 +219,21 @@ pub enum DiscoveryEventType {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceIdentity {
+    /// Runtime identity that must equal the containing descriptor_id.
     pub runtime_device_id: String,
+    /// Optional reported manufacturer; marketing metadata supplies no capability authority.
     pub manufacturer: Option<String>,
+    /// Optional reported model name; does not qualify a device.
     pub model_name: Option<String>,
+    /// Optional reported hardware revision.
     pub hardware_revision: Option<String>,
+    /// Optional reported firmware version; lifecycle/qualification resolution is external.
     pub firmware_version: Option<String>,
+    /// Optional reported application version.
     pub application_version: Option<String>,
+    /// Optional catalogue label, separate from observed runtime identity.
     pub catalogue_type: Option<String>,
+    /// True when identity is not qualified; actuator channels must then be UnqualifiedOutput.
     pub unknown_device: bool,
 }
 
@@ -175,10 +241,15 @@ pub struct DeviceIdentity {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RateRange {
+    /// Finite positive lower rate bound in samples or updates per second.
     pub minimum_hz: f64,
+    /// Finite upper rate bound in samples or updates per second, no smaller than minimum.
     pub maximum_hz: f64,
+    /// Optional preferred rate; comparisons check bounds but do not independently reject NaN.
     pub preferred_hz: Option<f64>,
     #[serde(default)]
+    /// Reported discrete rates considered by negotiation; individual entries are not validated by
+    /// descriptor.validate.
     pub supported_hz: Vec<f64>,
 }
 
@@ -186,11 +257,18 @@ pub struct RateRange {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataFormat {
+    /// Declared wire-format identifier used for exact negotiation matching.
     pub format_id: String,
+    /// Reported media-type label; format details are not decoded by descriptor validation.
     pub media_type: String,
+    /// Declared scalar/event representation.
     pub sample_type: SampleType,
+    /// Declared channel count in this format; no positivity check is applied by descriptor
+    /// validation.
     pub channel_count: u32,
+    /// Declared binary ordering; not inferred from the transport.
     pub byte_order: ByteOrder,
+    /// Optional declared data layout string.
     pub layout: Option<String>,
 }
 
@@ -198,12 +276,20 @@ pub struct DataFormat {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClockDescriptor {
+    /// Declared clock identifier; resolution and clock provenance are external.
     pub clock_id: String,
+    /// Declared clock-domain label; this descriptor is not the scientific-time domain registry.
     pub domain: String,
+    /// Declared clock-alignment mechanism.
     pub synchronization: ClockSynchronization,
+    /// Reported clock resolution in nanoseconds.
     pub resolution_ns: u64,
+    /// Reported maximum clock error in nanoseconds, compared with the negotiation requirement.
     pub maximum_error_ns: u64,
+    /// Reported signed clock-rate drift in parts per million; descriptor validation does not bound
+    /// it.
     pub drift_ppm: f64,
+    /// Declared producer authority for this observation; not independent qualification.
     pub authority: DiscoveryAuthority,
 }
 
@@ -211,11 +297,17 @@ pub struct ClockDescriptor {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TelemetryDescriptor {
+    /// Telemetry identifier matched by required_telemetry_ids.
     pub telemetry_id: String,
+    /// Declared physical/telemetry quantity name.
     pub quantity: String,
+    /// Declared unit string; unit syntax and physical compatibility are external.
     pub unit: String,
+    /// True when telemetry is reported available; required telemetry must have this flag.
     pub available: bool,
+    /// Declared producer authority for this observation; not independent qualification.
     pub authority: DiscoveryAuthority,
+    /// Optional reported telemetry update-rate interval.
     pub rate: Option<RateRange>,
 }
 
@@ -223,11 +315,18 @@ pub struct TelemetryDescriptor {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalibrationDescriptor {
+    /// Reported calibration state; negotiation may require Current.
     pub state: CalibrationState,
+    /// Optional calibration record identifier.
     pub calibration_id: Option<String>,
+    /// Optional declared calibration observation time in nanoseconds; clock basis is external.
     pub observed_at_ns: Option<u64>,
+    /// Optional declared calibration expiry time in nanoseconds; expiry is not computed by this
+    /// validator.
     pub expires_at_ns: Option<u64>,
+    /// Declared producer authority for this observation; not independent qualification.
     pub authority: DiscoveryAuthority,
+    /// Optional provenance reference; referenced evidence is not resolved here.
     pub source_ref: Option<String>,
 }
 
@@ -235,12 +334,19 @@ pub struct CalibrationDescriptor {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhysicalLimit {
+    /// Declared identifier for this physical quantity bound.
     pub limit_id: String,
+    /// Declared physical/telemetry quantity name.
     pub quantity: String,
+    /// Declared unit string; unit syntax and physical compatibility are external.
     pub unit: String,
+    /// Optional reported physical lower bound; None preserves an unknown lower endpoint.
     pub minimum: Option<f64>,
+    /// Optional reported physical upper bound; None preserves an unknown upper endpoint.
     pub maximum: Option<f64>,
+    /// Declared certainty of the bound; not inferred from the reported scalar.
     pub certainty: LimitCertainty,
+    /// Optional provenance reference; referenced evidence is not resolved here.
     pub source_ref: Option<String>,
 }
 
@@ -248,9 +354,13 @@ pub struct PhysicalLimit {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PermissionDescriptor {
+    /// Nonempty identifier unique within the descriptor permission list.
     pub permission_id: String,
+    /// Reported runtime permission state used by negotiation.
     pub state: PermissionState,
+    /// Declared permission scope; the crate does not grant permissions.
     pub scope: String,
+    /// Declared observation time in nanoseconds; the containing producer supplies the clock basis.
     pub observed_at_ns: u64,
 }
 
@@ -258,11 +368,17 @@ pub struct PermissionDescriptor {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TransportDescriptor {
+    /// Nonempty transport identifier unique within the descriptor.
     pub transport_id: String,
+    /// Reported transport kind used for requirement matching.
     pub kind: TransportKind,
+    /// Reported transport protocol name/version.
     pub protocol: String,
+    /// Whether bidirectional communication is reported.
     pub bidirectional: bool,
+    /// Whether encryption is reported; this flag does not verify encryption.
     pub encrypted: bool,
+    /// Declared producer authority for this observation; not independent qualification.
     pub authority: DiscoveryAuthority,
 }
 
@@ -270,10 +386,14 @@ pub struct TransportDescriptor {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DegradedMode {
+    /// Nonempty degraded-mode identifier unique within the descriptor.
     pub mode_id: String,
+    /// Reported reason for a capability reduction or lifecycle transition.
     pub reason: String,
     #[serde(default)]
+    /// Channel references validated to exist; this list is not applied by the negotiate helper.
     pub disabled_channel_ids: Vec<String>,
+    /// Optional declared degraded-rate ceiling; the negotiate helper does not apply it.
     pub maximum_rate_hz: Option<f64>,
 }
 
@@ -281,23 +401,38 @@ pub struct DegradedMode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CapabilityChannel {
+    /// Nonempty channel identifier unique within the descriptor.
     pub channel_id: String,
+    /// Whether the channel supplies sensor input or actuator output.
     pub role: CapabilityRole,
+    /// Declared modality identifier matched exactly against consumer requirements.
     pub modality_id: String,
+    /// Nonempty declared placement list; negotiation accepts any overlap with required sites.
     pub site_ids: Vec<String>,
+    /// Reported channel rate interval checked for finite positive ordered endpoints.
     pub rate: RateRange,
+    /// Nonempty reported format list; negotiation matches format_id only.
     pub formats: Vec<DataFormat>,
+    /// Reported timestamp source/error values; qualification remains separate.
     pub clock: ClockDescriptor,
+    /// References resolving to descriptor transports; negotiation requires an eligible transport.
     pub transport_ids: Vec<String>,
     #[serde(default)]
+    /// References resolving to descriptor permissions; all required permissions must be Granted.
     pub permission_ids: Vec<String>,
     #[serde(default)]
+    /// Reported telemetry entries available for exact ID/available matching.
     pub telemetry: Vec<TelemetryDescriptor>,
+    /// Reported calibration state/provenance; no calibration artifact verification occurs here.
     pub calibration: CalibrationDescriptor,
     #[serde(default)]
+    /// Reported physical limits; descriptor validation does not validate individual bounds.
     pub limits: Vec<PhysicalLimit>,
+    /// Declared actuation qualification state; unknown-device actuators must remain
+    /// UnqualifiedOutput.
     pub qualification_state: QualificationState,
     #[serde(default)]
+    /// References resolving to declared degraded modes.
     pub degraded_mode_ids: Vec<String>,
 }
 
@@ -306,20 +441,31 @@ pub struct CapabilityChannel {
 #[serde(deny_unknown_fields)]
 pub struct CapabilityDescriptor {
     #[serde(rename = "schema")]
+    /// Exact CAPABILITY_DESCRIPTOR_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Runtime device identity, required to equal identity.runtime_device_id.
     pub descriptor_id: String,
+    /// Positive descriptor revision; negotiation binds to this exact value.
     pub revision: u64,
+    /// Declared observation time in nanoseconds; the containing producer supplies the clock basis.
     pub observed_at_ns: u64,
+    /// Observed runtime identity plus optional marketing metadata.
     pub identity: DeviceIdentity,
+    /// Declared device availability; available states require observed channels.
     pub state: DeviceCapabilityState,
+    /// Declared producer authority for this observation; not independent qualification.
     pub authority: DiscoveryAuthority,
     #[serde(default)]
+    /// Permission records with nonempty unique IDs.
     pub permissions: Vec<PermissionDescriptor>,
     #[serde(default)]
+    /// Transport records with nonempty unique IDs.
     pub transports: Vec<TransportDescriptor>,
     #[serde(default)]
+    /// Channel records with nonempty unique IDs and resolvable descriptor references.
     pub channels: Vec<CapabilityChannel>,
     #[serde(default)]
+    /// Named reductions with unique IDs and resolvable disabled-channel references.
     pub degraded_modes: Vec<DegradedMode>,
 }
 
@@ -416,15 +562,26 @@ impl CapabilityDescriptor {
 #[serde(deny_unknown_fields)]
 pub struct DiscoveryEvent {
     #[serde(rename = "schema")]
+    /// Discovery-event wire identifier, serialized as schema; this record has no standalone
+    /// validate method.
     pub schema_id: String,
+    /// Identifier of the discovery transition.
     pub event_id: String,
+    /// Runtime device identity targeted by an event or negotiation.
     pub device_id: String,
+    /// Declared lifecycle revision; monotonic history enforcement is external.
     pub revision: u64,
+    /// Declared observation time in nanoseconds; the containing producer supplies the clock basis.
     pub observed_at_ns: u64,
+    /// Kind of discovery transition being reported.
     pub event_type: DiscoveryEventType,
+    /// Optional permission affected by a permission-loss event.
     pub permission_id: Option<String>,
+    /// Optional firmware version reported by a drift event.
     pub firmware_version: Option<String>,
+    /// Reported reason for a capability reduction or lifecycle transition.
     pub reason: Option<String>,
+    /// Optional replacement capability snapshot, interpreted by the lifecycle consumer.
     pub descriptor: Option<CapabilityDescriptor>,
 }
 
@@ -432,22 +589,35 @@ pub struct DiscoveryEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CapabilityRequirement {
+    /// Nonempty requirement identity, unique within a negotiation request.
     pub requirement_id: String,
+    /// Whether the channel supplies sensor input or actuator output.
     pub role: CapabilityRole,
+    /// Declared modality identifier matched exactly against consumer requirements.
     pub modality_id: String,
+    /// Nonempty ordered preference list; the first matching format is selected.
     pub acceptable_format_ids: Vec<String>,
+    /// Finite positive minimum rate required by the consumer.
     pub minimum_rate_hz: f64,
+    /// Finite maximum required rate, no smaller than minimum_rate_hz.
     pub maximum_rate_hz: f64,
     #[serde(default)]
+    /// Optional allowed sites; an empty list leaves placement unconstrained.
     pub site_ids: Vec<String>,
     #[serde(default)]
+    /// Optional accepted transport categories; an empty list leaves transport kind unconstrained.
     pub transport_kinds: Vec<TransportKind>,
     #[serde(default)]
+    /// Additional permissions that must resolve to Granted alongside channel permissions.
     pub required_permission_ids: Vec<String>,
     #[serde(default)]
+    /// Telemetry IDs that must exist with available=true on the selected channel.
     pub required_telemetry_ids: Vec<String>,
+    /// Maximum admitted reported clock error in nanoseconds.
     pub maximum_clock_error_ns: u64,
+    /// True to require the selected channel's reported calibration state to be Current.
     pub require_current_calibration: bool,
+    /// True to permit explicitly unqualified selections; never promotes them to qualified.
     pub allow_unqualified: bool,
 }
 
@@ -456,11 +626,18 @@ pub struct CapabilityRequirement {
 #[serde(deny_unknown_fields)]
 pub struct CapabilityNegotiationRequest {
     #[serde(rename = "schema")]
+    /// Exact CAPABILITY_NEGOTIATION_REQUEST_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Caller-supplied negotiation request identity.
     pub request_id: String,
+    /// Runtime device identity targeted by an event or negotiation.
     pub device_id: String,
+    /// Exact target descriptor revision used to reject stale/different snapshots.
     pub descriptor_revision: u64,
+    /// False clears every selection if any requirement fails; true retains independently successful
+    /// selections.
     pub allow_partial: bool,
+    /// Nonempty list of uniquely identified, finite-rate requirements.
     pub requirements: Vec<CapabilityRequirement>,
 }
 
@@ -468,12 +645,22 @@ pub struct CapabilityNegotiationRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CapabilitySelection {
+    /// Nonempty requirement identity, unique within a negotiation request.
     pub requirement_id: String,
+    /// Declared selected channel identifier; negotiate returns it from a validated descriptor,
+    /// while this record has no standalone validator.
     pub channel_id: String,
+    /// Selected declared format identifier, chosen in requirement preference order.
     pub format_id: String,
+    /// Selected rate: greatest in-range discrete rate, then preferred rate, otherwise the interval
+    /// minimum.
     pub rate_hz: f64,
+    /// First eligible transport in the selected channel's declared transport order.
     pub transport_id: String,
+    /// Required telemetry IDs copied from the matched requirement.
     pub telemetry_ids: Vec<String>,
+    /// True for unknown device identity or UnqualifiedOutput; preserved rather than silently
+    /// qualified.
     pub unqualified: bool,
 }
 
@@ -481,8 +668,11 @@ pub struct CapabilitySelection {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RejectedCapability {
+    /// Nonempty requirement identity, unique within a negotiation request.
     pub requirement_id: String,
+    /// Stable rejection category such as unsupported_contract or partial_not_allowed.
     pub reason_code: String,
+    /// Explanation of why the requirement was rejected.
     pub detail: String,
 }
 
@@ -491,16 +681,28 @@ pub struct RejectedCapability {
 #[serde(deny_unknown_fields)]
 pub struct CapabilityNegotiationResult {
     #[serde(rename = "schema")]
+    /// Negotiation-result wire identifier, serialized as schema; validation is a consumer
+    /// responsibility.
     pub schema_id: String,
+    /// Persisted negotiation result identity.
     pub negotiation_id: String,
+    /// Caller-supplied negotiation request identity.
     pub request_id: String,
+    /// Runtime device identity targeted by an event or negotiation.
     pub device_id: String,
+    /// Runtime device identity, required to equal identity.runtime_device_id.
     pub descriptor_id: String,
+    /// Exact target descriptor revision used to reject stale/different snapshots.
     pub descriptor_revision: u64,
+    /// Declared digest reference for the exact descriptor snapshot.
     pub descriptor_sha256: String,
+    /// Declared negotiation time in nanoseconds; clock basis is external.
     pub negotiated_at_ns: u64,
+    /// Producer-declared completeness of all requirement bindings.
     pub complete: bool,
+    /// Recorded mutually supported bindings; this result container does not execute them.
     pub selections: Vec<CapabilitySelection>,
+    /// Explicit rejected requirements retained alongside selections.
     pub rejections: Vec<RejectedCapability>,
 }
 
@@ -565,7 +767,14 @@ impl CapabilityNegotiationRequest {
         Ok(())
     }
 
-    /// Select channels deterministically using observed capability fields only.
+    /// Select channels deterministically using the declared descriptor fields.
+    ///
+    /// Validates request/descriptor and requires exact device/revision identity.
+    /// Candidates are ordered by channel ID; format uses requirement order,
+    /// transport uses channel order, and rate uses discrete/preferred/minimum
+    /// priority. Returns selections and explicit rejections, clearing selections
+    /// if partial admission is forbidden. This helper does not open transports,
+    /// apply degraded modes, enforce device lifecycle state or verify calibration.
     pub fn negotiate(
         &self,
         descriptor: &CapabilityDescriptor,

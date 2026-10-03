@@ -85,50 +85,94 @@ const FORBIDDEN_ELECTRICAL_SITES: [&str; 2] = ["transthoracic", "transcerebral"]
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ActuationContractError {
     #[error("invalid actuation contract schema")]
+    /// Intent or IR uses an unsupported wire identifier.
     InvalidSchema,
     #[error("{field} must be non-empty, control-free, and at most {max} characters")]
-    InvalidText { field: &'static str, max: usize },
+    /// Text is empty, contains controls or exceeds its character limit.
+    InvalidText {
+        /// Name of the rejected text field.
+        field: &'static str,
+        /// Maximum permitted Unicode character count.
+        max: usize,
+    },
     #[error("invalid scientific time: {0}")]
+    /// Nested scientific-time shape or role/origin validation failed.
     InvalidTime(#[from] TimeContractError),
     #[error("{field} exceeds maximum {max}")]
-    TooMany { field: &'static str, max: usize },
+    /// A bounded collection exceeds its maximum count.
+    TooMany {
+        /// Name of the oversized collection.
+        field: &'static str,
+        /// Maximum permitted item count.
+        max: usize,
+    },
     #[error("{field} must not be empty")]
-    Empty { field: &'static str },
+    /// A required collection or duration has no value.
+    Empty {
+        /// Name of the required value or collection.
+        field: &'static str,
+    },
     #[error("{field} exceeds the cross-runtime exact-integer maximum {max}")]
-    WireIntegerTooLarge { field: &'static str, max: u64 },
+    /// An integer exceeds the exact cross-runtime JSON bound.
+    WireIntegerTooLarge {
+        /// Name of the integer quantity.
+        field: &'static str,
+        /// Maximum representable wire value.
+        max: u64,
+    },
     #[error("physical quantities must be finite")]
+    /// A physical scalar contains NaN or infinity.
     NonFiniteValue,
     #[error("intensity bounds or physical limits are unordered or dimensionally incompatible")]
+    /// Bounds are absent, unordered, nonfinite or use unequal unit labels.
     InvalidBounds,
     #[error(
         "envelope points must start at zero, increase strictly, stay within duration, and use scales from zero to one"
     )]
+    /// Envelope start, order, duration bound or [0, 1] scales are invalid.
     InvalidEnvelope,
     #[error("duplicate identifier in {field}")]
-    DuplicateIdentifier { field: &'static str },
+    /// An identifier repeats within a required unique collection.
+    DuplicateIdentifier {
+        /// Name of the duplicated identifier collection.
+        field: &'static str,
+    },
     #[error("unresolved reference in {field}")]
-    UnresolvedReference { field: &'static str },
+    /// A policy, constraint or coupling reference cannot resolve locally.
+    UnresolvedReference {
+        /// Name of the unresolved reference collection.
+        field: &'static str,
+    },
     #[error("active sensing must name one supported emitted-energy modality")]
+    /// Active sensing has no supported emitted-energy modality, or a non-active channel declares
+    /// one.
     InvalidActiveSensing,
     #[error("electrical surface placement cannot be transthoracic or transcerebral")]
+    /// Electrical-surface placement contains a forbidden transthoracic/transcerebral label.
     ForbiddenElectricalSite,
     #[error(
         "live output requires a supported modality, qualified route, non-unknown limits, and positive command TTL"
     )]
+    /// Live-output route, TTL, qualification vocabulary or certainty requirements are not met.
     InvalidLiveOutput,
     #[error("unsupported modalities may enter IR only as route-free non-actuating artifacts")]
+    /// Unsupported output was given a physical route, TTL or qualified state.
     InvalidUnsupportedModality,
     #[error(
         "command segments must be ordered, non-overlapping, bounded by duration, and covered by same-unit limits"
     )]
+    /// Segments overlap, exceed duration, are empty or lack matching live-output limit coverage.
     InvalidSegments,
     #[error("physical route endpoints must be unique")]
+    /// Two channels address the same device/actuator/physical-channel tuple.
     DuplicatePhysicalEndpoint,
     #[error(
         "coupling groups must resolve channels and mixed groups require a combination profile with stop-together behavior"
     )]
+    /// Stop-group membership, full assignment or mixed-modality combination requirements failed.
     InvalidCouplingGroup,
     #[error("extension data exceeds bounded depth or node count")]
+    /// Extension JSON exceeds its depth or aggregate node bound.
     ExtensionTooComplex,
 }
 
@@ -136,7 +180,9 @@ pub enum ActuationContractError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UnsupportedModalityBehavior {
+    /// Unknown modalities must fail compilation instead of entering a physical output path.
     Reject,
+    /// Unknown modalities may survive only as explicit route-free artifacts.
     NonActuatingArtifact,
 }
 
@@ -144,7 +190,10 @@ pub enum UnsupportedModalityBehavior {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeliveryMode {
+    /// IR represents output commands subject to route, TTL, limit and qualification requirements.
     LiveOutput,
+    /// IR carries an artifact without a physical route or command TTL; it remains
+    /// UnqualifiedOutput.
     NonActuatingArtifact,
 }
 
@@ -152,9 +201,14 @@ pub enum DeliveryMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QualificationState {
+    /// Declared passive input state; cannot satisfy live-output qualification.
     PassiveReadOnly,
+    /// Declared qualified-output vocabulary; the actual exact-device qualification remains
+    /// external.
     QualifiedOutput,
+    /// Declared constrained-output vocabulary admitted only with the remaining live-output checks.
     ConstrainedOutput,
+    /// Explicit unqualified state; required for a non-actuating artifact.
     UnqualifiedOutput,
 }
 
@@ -162,10 +216,15 @@ pub enum QualificationState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LimitCertainty {
+    /// Limit is declared to originate in a normative source; source verification is external.
     NormativeLimit,
+    /// External reference is retained without asserting it is a product limit.
     ExternalReferenceNotProductLimit,
+    /// Limit is declared to originate in a qualified device profile.
     QualifiedDeviceProfile,
+    /// Limit is declared to originate in a local empirical bound.
     EmpiricalLocalBound,
+    /// Limit certainty is unknown and cannot satisfy the live-output certainty condition.
     Unknown,
 }
 
@@ -173,7 +232,9 @@ pub enum LimitCertainty {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EnvelopeInterpolation {
+    /// Normalized envelope uses piecewise constant interpolation.
     Step,
+    /// Normalized envelope uses linear interpolation between points.
     Linear,
 }
 
@@ -181,10 +242,16 @@ pub enum EnvelopeInterpolation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SafetyPolicyReference {
+    /// Bounded identity unique among this contract's policy references.
     pub reference_id: String,
+    /// Bounded identity of the referenced safety policy.
     pub policy_id: String,
+    /// Bounded exact policy-version reference.
     pub policy_version: String,
+    /// Nonempty non-control digest reference of at most 256 characters; digest format is not
+    /// checked.
     pub policy_digest: String,
+    /// One to 64 unique bounded rule identifiers retained with the policy reference.
     pub rule_ids: Vec<String>,
 }
 
@@ -204,9 +271,14 @@ impl SafetyPolicyReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActuationSite {
+    /// Open bounded placement identity; electrical-surface forbidden labels are checked
+    /// case-insensitively.
     pub site_id: String,
+    /// Optional bounded laterality label; absence preserves unspecified placement.
     pub laterality: Option<String>,
+    /// Optional bounded placement text; also checked for forbidden electrical-surface labels.
     pub placement: Option<String>,
+    /// Optional bounded spatial reference-frame label.
     pub reference_frame: Option<String>,
 }
 
@@ -234,7 +306,10 @@ impl ActuationSite {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhysicalQuantity {
+    /// Finite scalar in unit_ucum; physical validity and device deliverability are external.
     pub value: f64,
+    /// Bounded explicit unit label; compatibility is exact string equality rather than UCUM
+    /// dimensional algebra.
     pub unit_ucum: String,
 }
 
@@ -251,8 +326,11 @@ impl PhysicalQuantity {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntensityRange {
+    /// Finite requested lower scalar, in the same unit as nominal and maximum.
     pub minimum: PhysicalQuantity,
+    /// Finite requested nominal scalar between minimum and maximum.
     pub nominal: PhysicalQuantity,
+    /// Finite requested upper scalar, in the same unit as minimum and nominal.
     pub maximum: PhysicalQuantity,
 }
 
@@ -276,7 +354,9 @@ impl IntensityRange {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvelopePoint {
+    /// Nonnegative nanosecond offset from channel start, bounded by duration and MAX_WIRE_INTEGER.
     pub offset_ns: u64,
+    /// Finite normalized envelope scale in [0, 1].
     pub scale: f64,
 }
 
@@ -284,7 +364,9 @@ pub struct EnvelopePoint {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntensityEnvelope {
+    /// Declared interpolation between normalized points; no waveform is generated by this type.
     pub interpolation: EnvelopeInterpolation,
+    /// Two to 4096 points starting at zero with strictly increasing offsets within intent duration.
     pub points: Vec<EnvelopePoint>,
 }
 
@@ -315,11 +397,20 @@ impl IntensityEnvelope {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntentConstraint {
+    /// Bounded constraint identity unique within the intent.
     pub constraint_id: String,
+    /// Bounded physical quantity identifier matched exactly against a segment or limit.
     pub quantity_id: String,
+    /// Bounded explicit unit label; compatibility is exact string equality rather than UCUM
+    /// dimensional algebra.
     pub unit_ucum: String,
+    /// Optional finite lower bound; at least one bound is required and supplied endpoints must be
+    /// ordered.
     pub minimum: Option<f64>,
+    /// Optional finite upper bound; at least one bound is required and supplied endpoints must be
+    /// ordered.
     pub maximum: Option<f64>,
+    /// Bounded reference resolving to a policy reference in the enclosing intent/IR.
     pub policy_ref_id: String,
 }
 
@@ -337,12 +428,20 @@ impl IntentConstraint {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntentChannel {
+    /// Bounded logical channel identity unique within the enclosing intent/IR.
     pub channel_id: String,
+    /// Open bounded modality identifier; unsupported names cannot enter live IR.
     pub modality_id: String,
+    /// Required only for active_sensing; must name another supported modality, never active_sensing
+    /// itself.
     pub emitted_energy_modality_id: Option<String>,
+    /// Validated declared placement; no physical setup qualification follows from its shape.
     pub site: ActuationSite,
+    /// Validated requested range; not a qualified safety envelope.
     pub intensity: IntensityRange,
+    /// Normalized requested envelope bounded by the enclosing intent duration.
     pub envelope: IntensityEnvelope,
+    /// Up to 256 unique references resolving to intent constraints.
     pub constraint_refs: Vec<String>,
 }
 
@@ -374,16 +473,27 @@ impl IntentChannel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActuationIntent {
     #[serde(rename = "schema")]
+    /// Exact ACTUATION_INTENT_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Bounded identity of the actuation request.
     pub intent_id: String,
+    /// Bounded declared programme reference.
     pub programme_id: String,
+    /// Scientific-time start checked for shape and cross-runtime integer bounds; domain resolution
+    /// is external.
     pub requested_start: TimePoint,
+    /// Positive duration in nanoseconds no greater than MAX_WIRE_INTEGER.
     pub duration_ns: u64,
+    /// Explicit compiler policy for unknown intent modalities.
     pub unsupported_modality_behavior: UnsupportedModalityBehavior,
+    /// One to 32 valid, uniquely identified safety-policy references.
     pub policy_refs: Vec<SafetyPolicyReference>,
+    /// One to 256 valid logical requests with unique channel IDs.
     pub channels: Vec<IntentChannel>,
+    /// Up to 256 valid, uniquely identified constraints resolving to policies.
     pub constraints: Vec<IntentConstraint>,
     #[serde(flatten)]
+    /// Flattened future JSON fields with at most 64 keys, depth 8 and 4096 value nodes.
     pub extensions: BTreeMap<String, Value>,
 }
 
@@ -468,9 +578,15 @@ impl ActuationIntent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompilerIdentity {
+    /// Bounded declared compiler identity.
     pub compiler_id: String,
+    /// Bounded exact compiler-version reference.
     pub compiler_version: String,
+    /// Bounded non-control configuration digest reference of at most 256 characters; not recomputed
+    /// here.
     pub configuration_digest: String,
+    /// Bounded non-control source-intent digest reference of at most 256 characters; not recomputed
+    /// here.
     pub source_intent_digest: String,
 }
 
@@ -495,7 +611,9 @@ impl CompilerIdentity {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InterventionTiming {
+    /// Scientific-time IR start checked for shape and cross-runtime integer bounds.
     pub start: TimePoint,
+    /// Positive duration in nanoseconds no greater than MAX_WIRE_INTEGER.
     pub duration_ns: u64,
 }
 
@@ -516,10 +634,17 @@ impl InterventionTiming {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RouteTarget {
+    /// Bounded declared qualified device-profile reference; actual qualification is resolved
+    /// externally.
     pub device_profile_id: String,
+    /// Bounded declared setup-profile reference.
     pub setup_profile_id: String,
+    /// Bounded declared actuator reference.
     pub actuator_id: String,
+    /// One to 64 unique bounded endpoint identifiers; device/actuator/endpoint tuples are unique
+    /// across IR.
     pub physical_channel_ids: Vec<String>,
+    /// Bounded declared calibration reference; artifact verification is external.
     pub calibration_ref: String,
 }
 
@@ -543,13 +668,24 @@ impl RouteTarget {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SafetyLimit {
+    /// Bounded limit identity unique within the channel.
     pub limit_id: String,
+    /// Bounded physical quantity identifier matched exactly against a segment or limit.
     pub quantity_id: String,
+    /// Bounded explicit unit label; compatibility is exact string equality rather than UCUM
+    /// dimensional algebra.
     pub unit_ucum: String,
+    /// Optional finite lower bound; at least one bound is required and supplied endpoints must be
+    /// ordered.
     pub minimum: Option<f64>,
+    /// Optional finite upper bound; at least one bound is required and supplied endpoints must be
+    /// ordered.
     pub maximum: Option<f64>,
+    /// Declared source certainty; Unknown is rejected for live channels.
     pub certainty: LimitCertainty,
+    /// Bounded reference resolving to a policy reference in the enclosing intent/IR.
     pub policy_ref_id: String,
+    /// Up to 64 unique bounded source references; referenced evidence is not fetched.
     pub source_refs: Vec<String>,
 }
 
@@ -584,10 +720,15 @@ impl SafetyLimit {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CommandSegment {
+    /// Bounded segment identity unique within its channel.
     pub segment_id: String,
+    /// Nonnegative nanosecond offset; segment end must stay within the enclosing IR duration.
     pub offset_ns: u64,
+    /// Positive wire-bounded duration; segments must be ordered and non-overlapping.
     pub duration_ns: u64,
+    /// Bounded physical quantity identifier matched exactly against a segment or limit.
     pub quantity_id: String,
+    /// Finite scalar target whose quantity/unit/range must be covered by a limit for live output.
     pub target: PhysicalQuantity,
 }
 
@@ -608,17 +749,32 @@ impl CommandSegment {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InterventionChannel {
+    /// Bounded logical channel identity unique within the enclosing intent/IR.
     pub channel_id: String,
+    /// Open bounded modality identifier; unsupported names cannot enter live IR.
     pub modality_id: String,
+    /// Required only for active_sensing; must name another supported modality, never active_sensing
+    /// itself.
     pub emitted_energy_modality_id: Option<String>,
+    /// Validated declared placement; no physical setup qualification follows from its shape.
     pub site: ActuationSite,
+    /// Whether this channel is live output or an explicit non-actuating artifact.
     pub delivery_mode: DeliveryMode,
+    /// Declared state constrained by delivery mode; not independently verified hardware
+    /// qualification.
     pub qualification_state: QualificationState,
+    /// Required validated route for LiveOutput; forbidden for NonActuatingArtifact.
     pub route: Option<RouteTarget>,
+    /// Positive wire-bounded nanosecond TTL for LiveOutput; absent for NonActuatingArtifact.
     pub command_ttl_ns: Option<u64>,
+    /// Bounded identity matching the one coupling group containing this channel.
     pub stop_group_id: String,
+    /// One to 32 unique bounded references resolving to enclosing IR policies.
     pub safety_policy_ref_ids: Vec<String>,
+    /// Up to 64 unique valid limits; live output requires at least one, all with known certainty.
     pub limits: Vec<SafetyLimit>,
+    /// One to 4096 unique ordered, non-overlapping bounded segments; live targets require limit
+    /// coverage.
     pub segments: Vec<CommandSegment>,
 }
 
@@ -741,9 +897,15 @@ impl InterventionChannel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CouplingGroup {
+    /// Bounded coupling-group identity unique within the IR.
     pub group_id: String,
+    /// One to 256 unique resolved channel references; each IR channel belongs to exactly one group.
     pub channel_ids: Vec<String>,
+    /// Required bounded profile reference for a group mixing modalities; resolution remains
+    /// external.
     pub combination_profile_id: Option<String>,
+    /// Required true for mixed-modality coupling; records topology rather than proving stop
+    /// latency.
     pub stop_together: bool,
 }
 
@@ -764,15 +926,24 @@ impl CouplingGroup {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InterventionIr {
     #[serde(rename = "schema")]
+    /// Exact INTERVENTION_IR_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Bounded identity of the deterministic intervention representation.
     pub ir_id: String,
+    /// Bounded identity of the source request; the source object is not resolved by this validator.
     pub source_intent_id: String,
+    /// Shape-valid start and positive bounded duration governing every segment.
     pub timing: InterventionTiming,
+    /// Exact declared compiler identity and source/configuration references.
     pub compiler: CompilerIdentity,
+    /// One to 32 valid, uniquely identified safety-policy references.
     pub policy_refs: Vec<SafetyPolicyReference>,
+    /// One to 256 unique validated deterministic channels.
     pub channels: Vec<InterventionChannel>,
+    /// One to 256 unique groups covering every channel exactly once.
     pub coupling_groups: Vec<CouplingGroup>,
     #[serde(flatten)]
+    /// Flattened future JSON fields with at most 64 keys, depth 8 and 4096 value nodes.
     pub extensions: BTreeMap<String, Value>,
 }
 
@@ -888,7 +1059,9 @@ impl InterventionIr {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "contract_type", rename_all = "snake_case")]
 pub enum ActuationContract {
+    /// Tagged request contract serialized as contract_type=actuation_intent.
     ActuationIntent(ActuationIntent),
+    /// Tagged deterministic output contract serialized as contract_type=intervention_ir.
     InterventionIr(InterventionIr),
 }
 

@@ -81,7 +81,12 @@ impl Default for FluctaraConfig {
 }
 
 impl FluctaraConfig {
-    /// Validate configuration parameters.
+    /// Check the hot-path threshold, weight-sum, window, trend and deadline constraints.
+    ///
+    /// Returns FluctaraError::Config on the first failed check. This is not an
+    /// exhaustive finite-value/range check: window_threshold, history_window
+    /// and logit_entropy_limit are not checked, individual weights are not
+    /// bounded, and NaN can pass the weight-sum/trend-threshold comparisons.
     pub fn validate(&self) -> FluctaraResult<()> {
         if !(0.0..=1.0).contains(&self.coherence_threshold) {
             return Err(FluctaraError::Config(format!(
@@ -127,7 +132,10 @@ impl FluctaraConfig {
         Ok(())
     }
 
-    /// Load from JSON string.
+    /// Deserialize JSON without calling validate.
+    ///
+    /// Parsing errors become FluctaraError::Config. Call validate explicitly
+    /// before handing the result to a text-engine safety gate.
     pub fn from_json(json: &str) -> FluctaraResult<Self> {
         serde_json::from_str(json)
             .map_err(|e| FluctaraError::Config(format!("JSON parse error: {e}")))

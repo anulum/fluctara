@@ -50,34 +50,68 @@ const FORBIDDEN_METADATA_FRAGMENTS: [&str; 9] = [
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum DeliveryContractError {
     #[error("invalid delivery receipt schema")]
+    /// Receipt uses an unsupported wire schema.
     InvalidSchema,
     #[error("{field} must be non-empty, control-free, and at most {max} characters")]
-    InvalidText { field: &'static str, max: usize },
+    /// Required text is empty, contains controls, or exceeds its character limit.
+    InvalidText {
+        /// Name of the invalid text field.
+        field: &'static str,
+        /// Maximum Unicode character count for that field.
+        max: usize,
+    },
     #[error("invalid intervention digest")]
+    /// IR digest is not sha256: followed by 64 lowercase hexadecimal characters.
     InvalidDigest,
     #[error("invalid scientific time: {0}")]
+    /// Nested time-point shape or role/origin compatibility failed.
     InvalidTime(#[from] TimeContractError),
     #[error("{field} exceeds maximum {max}")]
-    TooMany { field: &'static str, max: usize },
+    /// A bounded collection exceeds its item limit.
+    TooMany {
+        /// Name of the oversized collection.
+        field: &'static str,
+        /// Maximum allowed number of items.
+        max: usize,
+    },
     #[error("{field} must not be empty")]
-    Empty { field: &'static str },
+    /// A required collection contains no elements.
+    Empty {
+        /// Name of the collection that requires at least one element.
+        field: &'static str,
+    },
     #[error("{field} exceeds the cross-runtime exact-integer maximum")]
-    WireIntegerTooLarge { field: &'static str },
+    /// An unsigned quantity exceeds JavaScript's largest exact integer.
+    WireIntegerTooLarge {
+        /// Name of the quantity exceeding MAX_WIRE_INTEGER.
+        field: &'static str,
+    },
     #[error("duplicate identifier in {field}")]
-    DuplicateIdentifier { field: &'static str },
+    /// A supposedly unique identifier occurs more than once.
+    DuplicateIdentifier {
+        /// Identifier collection containing the duplicate.
+        field: &'static str,
+    },
     #[error("event channel does not resolve in receipt")]
+    /// An event names a channel absent from expected_channel_ids.
     UnresolvedChannel,
     #[error("invalid evidence authority for checkpoint")]
+    /// The checkpoint's declared/observed evidence layer is not permitted.
     InvalidAuthority,
     #[error("unavailable evidence must be reasoned and value-free")]
+    /// Unavailable evidence lacks a reason or contains observed quantities.
     InvalidUnavailableEvidence,
     #[error("incident checkpoint requires a reason code")]
+    /// A dropped, clipped, delayed or stopped checkpoint has no reason code.
     MissingReason,
     #[error("checkpoint quantity does not match checkpoint")]
+    /// A quantity is absent, out of range, or attached to an incompatible checkpoint.
     InvalidCheckpointQuantity,
     #[error("invalid clock-alignment evidence")]
+    /// Correction presence disagrees with the alignment state.
     InvalidClockAlignment,
     #[error("metadata contains a forbidden key or value")]
+    /// Metadata violates the key, text, integer or forbidden-fragment rules.
     InvalidMetadata,
 }
 
@@ -85,15 +119,25 @@ pub enum DeliveryContractError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeliveryCheckpoint {
+    /// Control-plane request recorded by the compiler when declared.
     Requested,
+    /// Compiled control-plane checkpoint; declared evidence must come from the compiler.
     Compiled,
+    /// Scheduled control-plane checkpoint; declared evidence must come from the scheduler.
     Scheduled,
+    /// Execution acknowledgment checkpoint; cannot be Declared.
     Acknowledged,
+    /// Delivery checkpoint; observed evidence requires executor or device telemetry.
     Delivered,
+    /// Measurement checkpoint; observed evidence requires device telemetry.
     Measured,
+    /// Dropped output checkpoint requiring a reason code.
     Dropped,
+    /// Clipping checkpoint requiring a reason and clipped-sample count.
     Clipped,
+    /// Delay checkpoint requiring a reason and delay in nanoseconds.
     Delayed,
+    /// Stopped output checkpoint requiring a reason code.
     Stopped,
 }
 
@@ -101,8 +145,11 @@ pub enum DeliveryCheckpoint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceAvailability {
+    /// Compiler/scheduler statement for requested, compiled or scheduled checkpoints.
     Declared,
+    /// Recorded observation subject to checkpoint-specific authority rules.
     Observed,
+    /// Evidence is missing; a reason is required and measured quantities are forbidden.
     Unavailable,
 }
 
@@ -110,10 +157,15 @@ pub enum EvidenceAvailability {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ObservationLayer {
+    /// Compiler supplied the checkpoint statement.
     Compiler,
+    /// Scheduler supplied the checkpoint statement.
     Scheduler,
+    /// Software executor supplied an observation; does not prove physical output.
     Executor,
+    /// Device telemetry supplied an observation; not device qualification.
     DeviceTelemetry,
+    /// Host-side observer supplied an observation.
     HostObserver,
 }
 
@@ -121,8 +173,11 @@ pub enum ObservationLayer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClockAlignmentState {
+    /// A correction reference is present; residual uncertainty remains explicit.
     Aligned,
+    /// Observation is not aligned; a correction reference must be absent.
     Unaligned,
+    /// Alignment evidence is unavailable; a correction reference must be absent.
     Unavailable,
 }
 
@@ -130,8 +185,11 @@ pub enum ClockAlignmentState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClockAlignment {
+    /// Declared relationship to experiment time, checked against correction_ref presence.
     pub state: ClockAlignmentState,
+    /// Required only for Aligned; 1–128 non-control characters when supplied.
     pub correction_ref: Option<String>,
+    /// Residual uncertainty in nanoseconds, bounded by MAX_WIRE_INTEGER.
     pub residual_uncertainty_ns: u64,
 }
 
@@ -151,8 +209,11 @@ impl ClockAlignment {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum MetadataValue {
+    /// Boolean metadata scalar encoded without an enclosing variant tag.
     Boolean(bool),
+    /// Signed integer metadata scalar whose absolute value cannot exceed MAX_WIRE_INTEGER.
     Integer(i64),
+    /// Nonempty text scalar of at most 256 characters without controls.
     Text(String),
 }
 
@@ -160,20 +221,34 @@ pub enum MetadataValue {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeliveryEvent {
+    /// Event identifier unique within the receipt, 1–128 non-control characters.
     pub event_id: String,
+    /// Replay identifier unique within the receipt, 1–128 non-control characters.
     pub idempotency_key: String,
+    /// Identifier resolving to one expected receipt channel.
     pub channel_id: String,
+    /// Optional device identifier; absence does not imply a qualified device.
     pub device_ref: Option<String>,
+    /// Delivery stage to which this evidence and its quantities apply.
     pub checkpoint: DeliveryCheckpoint,
+    /// Whether evidence is declared, observed or explicitly unavailable.
     pub availability: EvidenceAvailability,
+    /// Producer layer whose authority is checked against the checkpoint.
     pub observation_layer: ObservationLayer,
+    /// Scientific-time point validated for shape; domain resolution remains external.
     pub observed_at: TimePoint,
+    /// Explicit alignment state and residual uncertainty, preserving the source time.
     pub clock_alignment: ClockAlignment,
+    /// Required for unavailable evidence and incident checkpoints; bounded identifier when present.
     pub reason_code: Option<String>,
+    /// Required exactly for Delayed; nonnegative nanoseconds bounded by MAX_WIRE_INTEGER.
     pub delay_ns: Option<u64>,
+    /// Required exactly for Clipped; sample count bounded by MAX_WIRE_INTEGER.
     pub clipped_samples: Option<u64>,
+    /// Optional finite [0, 1] fraction only for Delivered or Measured; forbidden when unavailable.
     pub delivery_fraction: Option<f64>,
     #[serde(default)]
+    /// At most 16 bounded scalar annotations with lowercase keys and forbidden-fragment filtering.
     pub metadata: BTreeMap<String, MetadataValue>,
 }
 
@@ -273,12 +348,18 @@ impl DeliveryEvent {
 #[serde(deny_unknown_fields)]
 pub struct DeliveryReceipt {
     #[serde(rename = "schema")]
+    /// Exact DELIVERY_RECEIPT_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Receipt identifier, 1–128 non-control characters.
     pub receipt_id: String,
+    /// Identifier of the compiled intervention record this receipt concerns.
     pub ir_id: String,
+    /// Declared IR digest as sha256: plus 64 lowercase hex digits; content is not recomputed here.
     pub ir_digest: String,
+    /// One to 256 distinct bounded channel IDs; no channel output is implied.
     pub expected_channel_ids: Vec<String>,
     #[serde(default)]
+    /// Up to 4096 independently validated events; an empty collection is permitted.
     pub events: Vec<DeliveryEvent>,
 }
 

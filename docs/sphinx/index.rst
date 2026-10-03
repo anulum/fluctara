@@ -77,6 +77,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    architecture/lazy-registry
    architecture/api-surface-ledger
    architecture/native-documentation
+   architecture/type-contracts
 
 .. toctree::
    :maxdepth: 2

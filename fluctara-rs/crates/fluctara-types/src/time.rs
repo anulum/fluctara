@@ -38,30 +38,61 @@ const MAX_LINEAGE_INPUTS: usize = 256;
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum TimeContractError {
     #[error("{field} must be non-empty and at most {max} characters")]
-    InvalidText { field: &'static str, max: usize },
+    /// A schema or identifier fails the required length/control-character check.
+    InvalidText {
+        /// Name of the rejected field.
+        field: &'static str,
+        /// Maximum permitted Unicode character count.
+        max: usize,
+    },
     #[error("tick denominator must be greater than zero")]
+    /// A rational tick period has a zero divisor.
     ZeroTickDenominator,
     #[error("wrap modulus must be greater than one")]
+    /// A declared modulus is at most one, or a regressing tick lies outside it.
     InvalidWrapModulus,
     #[error("domain {actual:?} is incompatible with time role {role:?}")]
-    RoleDomainMismatch { role: TimeRole, actual: ClockKind },
+    /// The declared time role is incompatible with the resolved clock kind.
+    RoleDomainMismatch {
+        /// Semantic pipeline role carried by the point.
+        role: TimeRole,
+        /// Kind of the resolved clock domain.
+        actual: ClockKind,
+    },
     #[error("origin {origin:?} is incompatible with time role {role:?}")]
-    RoleOriginMismatch { role: TimeRole, origin: TimeOrigin },
+    /// The time role cannot be produced by the declared origin.
+    RoleOriginMismatch {
+        /// Semantic role assigned to the timestamp.
+        role: TimeRole,
+        /// Declared means by which the timestamp was obtained.
+        origin: TimeOrigin,
+    },
     #[error("time point domain or epoch does not match its clock domain")]
+    /// The point names a different domain or epoch from the resolved clock.
     DomainIdentityMismatch,
     #[error("synthetic time cannot be labelled as device-measured source time")]
+    /// Synthetic provenance was labelled as source-device measurement.
     SyntheticDeviceTime,
     #[error("clock tick regressed without a declared wrap modulus or epoch reset")]
+    /// Ticks decreased without an explicit wrap modulus.
     UndeclaredClockRegression,
     #[error("clock tick conversion overflowed")]
+    /// Checked integer multiplication or addition exceeded the representable range.
     TickConversionOverflow,
     #[error("valid sequence range must be ordered")]
+    /// Both correction-window endpoints exist and the start exceeds the end.
     InvalidSequenceRange,
     #[error("clock correction needs at least one observation")]
+    /// A correction fit has no supporting observations.
     EmptyClockCorrection,
     #[error("lineage input count exceeds {max}")]
-    TooManyLineageInputs { max: usize },
+    /// The combined input, calibration and correction references exceed the lineage limit.
+    TooManyLineageInputs {
+        /// Maximum total number of lineage references.
+        max: usize,
+    },
     #[error("resampling rates must be greater than zero")]
+    /// A resampling input or output rate is zero.
     InvalidSampleRate,
 }
 
@@ -69,11 +100,17 @@ pub enum TimeContractError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClockKind {
+    /// Device-local tick counter used for source-device observations.
     DeviceMonotonic,
+    /// Host-local tick counter used for receive observations.
     HostMonotonic,
+    /// Experiment time basis for explicitly corrected estimates.
     Experiment,
+    /// UTC wall-clock domain; may have administrative adjustments.
     UtcWall,
+    /// Synthetic time basis that cannot represent measured device time.
     Simulation,
+    /// Unclassified domain; no current TimeRole validates against this kind.
     Other,
 }
 
@@ -81,9 +118,13 @@ pub enum ClockKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClockAdjustment {
+    /// Declared adjustment behavior that preserves clock ordering.
     Monotonic,
+    /// Declared rate adjustments applied gradually.
     Slewed,
+    /// Declared clock behavior that permits discontinuous adjustments.
     Steppable,
+    /// Adjustment behavior has not been established.
     Unknown,
 }
 
@@ -91,9 +132,13 @@ pub enum ClockAdjustment {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SuspendBehavior {
+    /// Clock is declared to keep advancing while suspended.
     Continues,
+    /// Clock is declared to stop advancing while suspended.
     Pauses,
+    /// Clock is declared to restart after suspension; use a new epoch.
     Resets,
+    /// Suspend behavior is not known; do not infer continuity.
     Unknown,
 }
 
@@ -101,19 +146,39 @@ pub enum SuspendBehavior {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClockTraceability {
+    /// Only a local clock reference is declared.
     LocalOnly,
+    /// Network Time Protocol is the declared reference source.
     Ntp,
+    /// Precision Time Protocol is the declared reference source.
     Ptp,
+    /// A satellite-navigation time reference is declared.
     Gnss,
+    /// A manually assigned reference is declared.
     Manual,
+    /// Caller-supplied name of another reference source, preserved verbatim.
     Other(String),
+    /// No traceability source is established.
     Unknown,
 }
 
 /// Exact tick duration, expressed as a rational number of nanoseconds.
+///
+/// ```
+/// use fluctara_types::time::{TickPeriod, TimeContractError};
+///
+/// let audio_tick = TickPeriod { numerator_ns: 1_000_000_000, denominator: 48_000 };
+/// assert_eq!(audio_tick.delta_ns(96_000)?, 2_000_000_000);
+/// assert_eq!(audio_tick.delta_ns(-1)?, -20_833); // Truncates toward zero.
+/// let invalid = TickPeriod { denominator: 0, ..audio_tick };
+/// assert_eq!(invalid.validate(), Err(TimeContractError::ZeroTickDenominator));
+/// # Ok::<(), TimeContractError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TickPeriod {
+    /// Nanosecond numerator of one tick; zero is structurally permitted.
     pub numerator_ns: u64,
+    /// Rational divisor of one tick duration; must be nonzero.
     pub denominator: u64,
 }
 
@@ -126,7 +191,11 @@ impl TickPeriod {
         Ok(())
     }
 
-    /// Convert a signed tick delta without introducing floating-point drift.
+    /// Convert signed ticks to integer nanoseconds with checked multiplication.
+    ///
+    /// Validates a nonzero denominator. Division truncates toward zero; any
+    /// fractional nanosecond remainder is discarded. Multiplication overflow
+    /// returns TickConversionOverflow.
     pub fn delta_ns(&self, ticks: i128) -> Result<i128, TimeContractError> {
         self.validate()?;
         ticks
@@ -140,14 +209,23 @@ impl TickPeriod {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClockDomain {
+    /// Exact scientific-time wire identifier SCIENTIFIC_TIME_SCHEMA_V1.
     pub schema: String,
+    /// Clock-domain identifier, 1–128 characters with no control characters.
     pub domain_id: String,
+    /// Clock incarnation identifier, changed on reset/reboot; 1–128 characters without controls.
     pub epoch_id: String,
+    /// Declared physical or logical category; does not certify the clock.
     pub kind: ClockKind,
+    /// Exact rational tick duration used for integer conversion.
     pub tick_period: TickPeriod,
+    /// Declared counter modulus greater than one; None means no wrap has been declared.
     pub wrap_modulus: Option<u64>,
+    /// Declared administrative adjustment behavior.
     pub adjustment: ClockAdjustment,
+    /// Declared behavior while the device or host is suspended.
     pub suspend_behavior: SuspendBehavior,
+    /// Declared clock reference source; not proof of synchronization quality.
     pub traceability: ClockTraceability,
 }
 
@@ -169,10 +247,15 @@ impl ClockDomain {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TimeRole {
+    /// Raw time measured by a device in a device-monotonic domain.
     SourceDevice,
+    /// Raw time observed upon host receipt in a host-monotonic domain.
     HostReceive,
+    /// Estimated time after an explicit correction into an experiment domain.
     ExperimentCorrected,
+    /// UTC-domain observation or corrected estimate, with explicit origin.
     UtcWall,
+    /// Synthetic time in a simulation domain.
     SyntheticSimulation,
 }
 
@@ -180,10 +263,15 @@ pub enum TimeRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TimeOrigin {
+    /// Origin declared as a device measurement; requires the SourceDevice role.
     DeviceMeasured,
+    /// Origin declared as a host observation; requires the HostReceive role.
     HostObserved,
+    /// A derived estimate; permitted for ExperimentCorrected or UtcWall roles.
     CorrectedEstimate,
+    /// Observed wall-clock time; requires the UtcWall role.
     WallClockObserved,
+    /// Constructed simulation time; cannot be labelled as source-device measurement.
     Synthetic,
 }
 
@@ -191,13 +279,21 @@ pub enum TimeOrigin {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimePoint {
+    /// Exact scientific-time wire identifier SCIENTIFIC_TIME_SCHEMA_V1.
     pub schema: String,
+    /// Meaning of this point in the acquisition pipeline.
     pub role: TimeRole,
+    /// Declared provenance category, checked for compatibility with role.
     pub origin: TimeOrigin,
+    /// Clock-domain identifier, 1–128 characters with no control characters.
     pub domain_id: String,
+    /// Clock incarnation identifier, changed on reset/reboot; 1–128 characters without controls.
     pub epoch_id: String,
+    /// Uncorrected unsigned tick reading in the named domain and epoch.
     pub ticks: u64,
+    /// Optional transport/source sequence number; None means it was not supplied.
     pub sequence: Option<u64>,
+    /// Declared timing uncertainty in nanoseconds; not independently measured by validation.
     pub uncertainty_ns: u64,
 }
 
@@ -261,9 +357,13 @@ impl TimePoint {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UtcInstant {
+    /// Exact scientific-time wire identifier SCIENTIFIC_TIME_SCHEMA_V1.
     pub schema: String,
+    /// Signed nanoseconds since the Unix epoch, independent of local zone or DST labels.
     pub unix_time_ns: i64,
+    /// Declared timing uncertainty in nanoseconds; not independently measured by validation.
     pub uncertainty_ns: u64,
+    /// Declared clock reference source; not proof of synchronization quality.
     pub traceability: ClockTraceability,
 }
 
@@ -278,13 +378,21 @@ impl UtcInstant {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClockCorrectionMethod {
+    /// An identity clock mapping is declared.
     Identity,
+    /// A correction obtained through Network Time Protocol is declared.
     Ntp,
+    /// A correction obtained through Precision Time Protocol is declared.
     Ptp,
+    /// A Lab Streaming Layer offset fit is declared.
     LslOffsetFit,
+    /// An affine correction obtained by linear regression is declared.
     LinearRegression,
+    /// A correction estimated after acquisition is declared.
     OfflineFit,
+    /// A manually specified correction is declared.
     Manual,
+    /// Caller-supplied correction method name, preserved verbatim.
     Other(String),
 }
 
@@ -292,23 +400,37 @@ pub enum ClockCorrectionMethod {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClockCorrection {
+    /// Exact scientific-time wire identifier SCIENTIFIC_TIME_SCHEMA_V1.
     pub schema: String,
+    /// Stable correction-record identifier, 1–128 non-control characters.
     pub correction_id: String,
+    /// Identifier of the clock domain being corrected.
     pub source_domain_id: String,
+    /// Source clock incarnation to which this fit applies.
     pub source_epoch_id: String,
+    /// Identifier of the destination clock domain.
     pub target_domain_id: String,
+    /// Destination clock incarnation to which this fit applies.
     pub target_epoch_id: String,
+    /// Raw source-clock tick at the declared correction anchor.
     pub source_anchor_ticks: u64,
+    /// Raw destination-clock tick at the declared correction anchor.
     pub target_anchor_ticks: u64,
     /// Target minus source offset at the anchor.
     pub offset_ns: i64,
     /// Rate error relative to the source, in signed parts per billion.
     pub drift_ppb: i64,
+    /// Declared timing uncertainty in nanoseconds; not independently measured by validation.
     pub uncertainty_ns: u64,
+    /// Optional inclusive first sequence covered by the fit; None leaves this endpoint unspecified.
     pub valid_sequence_start: Option<u64>,
+    /// Optional inclusive last sequence covered by the fit; checked against start when both exist.
     pub valid_sequence_end: Option<u64>,
+    /// Number of supporting observations; validation requires at least one.
     pub observation_count: u32,
+    /// Declared estimation method; validation does not assess fit quality.
     pub method: ClockCorrectionMethod,
+    /// Optional UTC instant at which the fit was produced.
     pub fitted_at_utc: Option<UtcInstant>,
 }
 
@@ -336,7 +458,11 @@ impl ClockCorrection {
         Ok(())
     }
 
-    /// Apply rate error to an elapsed source duration using integer arithmetic.
+    /// Return source_ns plus source_ns * drift_ppb / 1000000000.
+    ///
+    /// Integer division truncates toward zero and checked arithmetic detects
+    /// overflow. This helper applies only elapsed-rate correction: it does not
+    /// add offset_ns, resolve anchors, or call validate on the fit.
     pub fn corrected_elapsed_ns(&self, source_ns: i128) -> Result<i128, TimeContractError> {
         let drift = source_ns
             .checked_mul(i128::from(self.drift_ppb))
@@ -352,18 +478,33 @@ impl ClockCorrection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SequenceDisposition {
+    /// Sequence advanced by exactly one within the same epoch.
     InOrder,
+    /// Sequence number repeated within the same epoch.
     Duplicate,
-    Gap { missing: u64 },
-    OutOfOrder { behind_by: u64 },
+    /// Sequence advanced by more than one within the same epoch.
+    Gap {
+        /// Number of intervening sequence numbers absent between the two stamps.
+        missing: u64,
+    },
+    /// Current sequence is less than the previous one without a recognized wrap.
+    OutOfOrder {
+        /// Unsigned distance behind the previous sequence.
+        behind_by: u64,
+    },
+    /// Previous sequence was modulus minus one and current is zero in the same epoch.
     Wrap,
+    /// Epoch identity changed; classification takes precedence over sequence comparisons.
     Reset,
 }
 
 /// Minimal state needed to classify continuity without conflating clock time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SequenceStamp {
+    /// Clock incarnation label compared verbatim by classify_sequence; its format is not validated
+    /// by that helper.
     pub epoch_id: String,
+    /// Unsigned sequence number classified independently of clock ticks.
     pub sequence: u64,
 }
 
@@ -419,13 +560,22 @@ pub fn elapsed_ticks(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalibrationProvenance {
+    /// Exact scientific-time wire identifier SCIENTIFIC_TIME_SCHEMA_V1.
     pub schema: String,
+    /// Identifier of the declared calibration record.
     pub calibration_id: String,
+    /// Identifier of the device to which the calibration applies.
     pub device_id: String,
+    /// Nonempty procedure description, at most 256 characters without controls.
     pub procedure: String,
+    /// Nonempty procedure version, at most 256 characters without controls.
     pub procedure_version: String,
+    /// Nonempty parameter reference, at most 128 characters; no digest algorithm/hex check is
+    /// applied.
     pub parameter_digest: String,
+    /// Optional declared calibration validity start; chronological ordering is not checked.
     pub valid_from_utc: Option<UtcInstant>,
+    /// Optional declared calibration validity end; None leaves the endpoint unspecified.
     pub valid_until_utc: Option<UtcInstant>,
 }
 
@@ -452,12 +602,20 @@ impl CalibrationProvenance {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResamplingProvenance {
+    /// Exact scientific-time wire identifier SCIENTIFIC_TIME_SCHEMA_V1.
     pub schema: String,
+    /// Identifier of the declared sample-rate conversion.
     pub resampling_id: String,
+    /// Nonempty algorithm name, at most 256 characters without controls.
     pub algorithm: String,
+    /// Nonempty algorithm version, at most 256 characters without controls.
     pub algorithm_version: String,
+    /// Positive input sample rate in samples per second.
     pub input_rate_hz: u64,
+    /// Positive output sample rate in samples per second.
     pub output_rate_hz: u64,
+    /// Nonempty parameter reference, at most 128 characters; no digest algorithm/hex check is
+    /// applied.
     pub parameter_digest: String,
 }
 
@@ -480,13 +638,21 @@ impl ResamplingProvenance {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransformationKind {
+    /// Lineage step that transforms clock coordinates.
     ClockCorrection,
+    /// Lineage step that applies declared measurement calibration.
     Calibration,
+    /// Lineage step that changes sample rate.
     Resampling,
+    /// Lineage step that applies a signal filter.
     Filtering,
+    /// Lineage step that derives features from inputs.
     FeatureExtraction,
+    /// Lineage step that combines input observations.
     Aggregation,
+    /// Lineage step that produces simulated data.
     Simulation,
+    /// Caller-supplied transformation category, preserved verbatim.
     Other(String),
 }
 
@@ -494,16 +660,29 @@ pub enum TransformationKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TransformationProvenance {
+    /// Exact scientific-time wire identifier SCIENTIFIC_TIME_SCHEMA_V1.
     pub schema: String,
+    /// Identifier of the derived transformation record.
     pub transformation_id: String,
+    /// Declared transformation category; not a quality or equivalence assertion.
     pub kind: TransformationKind,
+    /// Nonempty algorithm name, at most 256 characters without controls.
     pub algorithm: String,
+    /// Nonempty algorithm version, at most 256 characters without controls.
     pub algorithm_version: String,
+    /// Nonempty parameter reference, at most 128 characters; no digest algorithm/hex check is
+    /// applied.
     pub parameter_digest: String,
+    /// Input artifact identifiers, each 1–128 non-control characters; included in the 256-reference
+    /// total.
     pub input_ids: Vec<String>,
+    /// Calibration references contributing to the combined 256-reference limit.
     pub calibration_ids: Vec<String>,
+    /// Clock-correction references contributing to the combined 256-reference limit.
     pub clock_correction_ids: Vec<String>,
+    /// Identifier of the output artifact; the validator does not resolve it.
     pub output_id: String,
+    /// Optional UTC instant at which the transformation was performed.
     pub performed_at_utc: Option<UtcInstant>,
 }
 

@@ -44,10 +44,13 @@ const ZERO_DIGEST: &str = "sha256:0000000000000000000000000000000000000000000000
 /// Validation failures for adapter conformance contracts.
 pub enum ConformanceError {
     #[error("unsupported conformance schema: {0}")]
+    /// Suite or receipt carries an unsupported conformance schema.
     UnsupportedSchema(String),
     #[error("invalid conformance contract: {0}")]
+    /// Replay authority, bounds, references or result/digest consistency failed.
     Invalid(String),
     #[error("conformance serialization failed: {0}")]
+    /// JSON representation needed for canonicalization failed.
     Serialization(String),
 }
 
@@ -55,10 +58,15 @@ pub enum ConformanceError {
 #[serde(rename_all = "snake_case")]
 /// Pathological adapter behaviours exercised by the conformance suite.
 pub enum PathologyKind {
+    /// Scenario exercises rejection or detection of malformed adapter payload.
     CorruptPayload,
+    /// Scenario exercises declared sample-rate drift.
     RateDrift,
+    /// Scenario exercises missing stream sequence data.
     Gap,
+    /// Scenario exercises arrival outside sequence order.
     Reorder,
+    /// Scenario exercises a new clock epoch after reset.
     ClockReset,
 }
 
@@ -66,8 +74,11 @@ pub enum PathologyKind {
 #[serde(rename_all = "snake_case")]
 /// Expected acceptance or rejection for a conformance pathology.
 pub enum ExpectedOutcome {
+    /// Expected/observed outcome is rejection of the pathological input.
     Rejected,
+    /// Expected/observed outcome is explicit detection of the pathology.
     Detected,
+    /// Pathology is accepted only with an explicit recorded interpretation.
     AcceptedExplicit,
 }
 
@@ -75,8 +86,11 @@ pub enum ExpectedOutcome {
 #[serde(deny_unknown_fields)]
 /// One pathology case and its required adapter outcome.
 pub struct PathologyExpectation {
+    /// Bounded scenario identifier; suite expectations require uniqueness.
     pub scenario_id: String,
+    /// Pathological behavior exercised by this scenario.
     pub pathology: PathologyKind,
+    /// Declared adapter response to the scenario.
     pub expected_outcome: ExpectedOutcome,
 }
 
@@ -84,19 +98,31 @@ pub struct PathologyExpectation {
 #[serde(deny_unknown_fields)]
 /// Versioned set of adapter conformance expectations.
 pub struct AdapterConformanceSuite {
+    /// Exact CONFORMANCE_SUITE_SCHEMA_V1 identifier.
     pub schema: String,
+    /// Suite identifier of 1–128 non-control characters.
     pub suite_id: String,
+    /// Positive revision of the replay suite.
     pub suite_version: u32,
+    /// Must be replay; cannot represent hardware qualification.
     pub authority: String,
+    /// Adapter identifier of 1–128 non-control characters.
     pub adapter_id: String,
+    /// Adapter version of 1–128 non-control characters.
     pub adapter_version: String,
+    /// Valid capability descriptor with Replay discovery authority.
     pub capability: CapabilityDescriptor,
     #[serde(default)]
+    /// Up to 4096 simulated signal frames; non-signal or measured-device frames are rejected.
     pub frames: Vec<FrameEnvelope>,
     #[serde(default)]
+    /// Up to 256 descriptor/device lifecycle events resolving to this capability identity.
     pub lifecycle_events: Vec<DiscoveryEvent>,
     #[serde(default)]
+    /// Up to 256 structurally valid delivery receipts; at least one receipt or frame is required.
     pub delivery_receipts: Vec<DeliveryReceipt>,
+    /// Up to 256 unique scenarios and pathology kinds; signal suites require all five kinds,
+    /// receipt-only suites none.
     pub expectations: Vec<PathologyExpectation>,
 }
 
@@ -182,11 +208,17 @@ impl AdapterConformanceSuite {
 #[serde(deny_unknown_fields)]
 /// Observed result for one conformance pathology.
 pub struct ConformanceFinding {
+    /// Bounded scenario identifier; suite expectations require uniqueness.
     pub scenario_id: String,
+    /// Pathological behavior exercised by this scenario.
     pub pathology: PathologyKind,
+    /// Declared adapter response to the scenario.
     pub expected_outcome: ExpectedOutcome,
+    /// Recorded adapter response; equality with expected_outcome determines passed.
     pub observed_outcome: ExpectedOutcome,
+    /// Must equal whether expected_outcome and observed_outcome match.
     pub passed: bool,
+    /// Nonempty finding description of at most 512 non-control characters.
     pub detail: String,
 }
 
@@ -194,9 +226,13 @@ pub struct ConformanceFinding {
 #[serde(deny_unknown_fields)]
 /// Observed adapter lifecycle behaviour during conformance testing.
 pub struct LifecycleFinding {
+    /// Identifier of the lifecycle transition being reported.
     pub event_id: String,
+    /// Capability revision recorded after the transition.
     pub revision: u32,
+    /// Recorded lifecycle state label; the receipt validator does not interpret this string.
     pub resulting_state: String,
+    /// Producer-reported lifecycle result included in the receipt-wide conjunction.
     pub passed: bool,
 }
 
@@ -204,19 +240,34 @@ pub struct LifecycleFinding {
 #[serde(deny_unknown_fields)]
 /// Immutable result of executing an adapter conformance suite.
 pub struct AdapterConformanceReceipt {
+    /// Exact CONFORMANCE_RECEIPT_SCHEMA_V1 identifier.
     pub schema: String,
+    /// Receipt identifier of 1–128 non-control characters.
     pub receipt_id: String,
+    /// Suite identifier of 1–128 non-control characters.
     pub suite_id: String,
+    /// Must be replay; cannot represent hardware qualification.
     pub authority: String,
+    /// Must retain REPLAY_QUALIFICATION_BOUNDARY; replay never becomes hardware qualification.
     pub qualification_boundary: String,
+    /// Declared sha256:-prefixed suite digest; suite resolution is external.
     pub suite_sha256: String,
+    /// Declared sha256:-prefixed capability digest; descriptor resolution is external.
     pub capability_sha256: String,
+    /// Up to 4096 sha256:-prefixed frame digest references.
     pub frame_sha256: Vec<String>,
+    /// Up to 256 sha256:-prefixed delivery-receipt digest references.
     pub delivery_receipt_sha256: Vec<String>,
+    /// Up to 256 recorded lifecycle results included in overall pass computation.
     pub lifecycle: Vec<LifecycleFinding>,
+    /// Up to 256 pathology results with bounded detail and consistent per-finding pass bits.
     pub findings: Vec<ConformanceFinding>,
+    /// Must equal the conjunction of all lifecycle and pathology pass bits, including empty-list
+    /// truth.
     pub passed: bool,
+    /// At least one limitation must remain recorded; entries are not individually interpreted here.
     pub limitations: Vec<String>,
+    /// Canonical receipt digest computed with its own field replaced by the zero digest.
     pub receipt_sha256: String,
 }
 

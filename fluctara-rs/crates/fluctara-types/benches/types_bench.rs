@@ -6,13 +6,13 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Contract Types Benches
 //
-// Canonical JSON and its digest sit on the evidence path: a receipt is only
-// comparable if two producers canonicalise identically, and every comparison
-// pays this cost. It is measured at two document sizes because the cost is
-// carried by the document, not by the call.
-//
-// The cheap arithmetic here is measured on both branches where it has two:
-// `clamp_score` has a non-finite guard, and `elapsed_ticks` has a wrap path.
+//! Canonical JSON and its digest sit on the evidence path: a receipt is only
+//! comparable if two producers canonicalise identically, and every comparison
+//! pays this cost. It is measured at two document sizes because the cost is
+//! carried by the document, not by the call.
+//!
+//! The cheap arithmetic here is measured on both branches where it has two:
+//! `clamp_score` has a non-finite guard, and `elapsed_ticks` has a wrap path.
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_types::active_sensing::{active_sensing_digest, canonical_active_sensing_json};
 use fluctara_types::score::clamp_score;

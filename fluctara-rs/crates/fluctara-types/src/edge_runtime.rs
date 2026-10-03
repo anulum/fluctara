@@ -36,10 +36,13 @@ const MAX_DISCLOSURE_FIELDS: usize = 8;
 /// Validation failures emitted at the edge-runtime interchange boundary.
 pub enum EdgeRuntimeContractError {
     #[error("unsupported edge-runtime schema: {0}")]
+    /// The record carries an unsupported edge-runtime wire identifier.
     UnsupportedSchema(String),
     #[error("invalid edge-runtime contract: {0}")]
+    /// An identity, ordering, linkage or canonical-digest invariant failed.
     Invalid(String),
     #[error("edge-runtime serialization failed")]
+    /// The record could not be represented as a JSON object for digest computation.
     Serialization,
 }
 
@@ -47,8 +50,11 @@ pub enum EdgeRuntimeContractError {
 #[serde(rename_all = "snake_case")]
 /// Strength of caller-verified runtime evidence.
 pub enum AttestationLevel {
+    /// No runtime attestation is declared.
     None,
+    /// Caller declares host-level verification; this record validator does not verify attestation.
     HostVerified,
+    /// Caller declares platform-level verification; verification remains outside this crate.
     PlatformVerified,
 }
 
@@ -56,10 +62,15 @@ pub enum AttestationLevel {
 #[serde(rename_all = "snake_case")]
 /// Encrypted local event categories eligible for selective disclosure.
 pub enum RuntimeEventKind {
+    /// Encrypted local event reports a package installation.
     PackageInstalled,
+    /// Encrypted local event reports protocol compilation.
     ProtocolCompiled,
+    /// Encrypted local event reports a derived regulation result.
     RegulationDerived,
+    /// Encrypted local event reports stopped output.
     OutputStopped,
+    /// Encrypted local event reports payload deletion.
     PayloadsDeleted,
 }
 
@@ -67,10 +78,15 @@ pub enum RuntimeEventKind {
 #[serde(rename_all = "snake_case")]
 /// Non-raw event fields an owner may disclose.
 pub enum DisclosureField {
+    /// Projection may disclose the local event category.
     EventKind,
+    /// Projection may disclose the package digest.
     PackageSha256,
+    /// Projection may disclose a result digest without its raw payload.
     ResultSha256,
+    /// Projection may disclose a stop reason.
     StopReason,
+    /// Projection may disclose a deletion receipt.
     DeletionReceipt,
 }
 
@@ -79,14 +95,25 @@ pub enum DisclosureField {
 /// Signed monotonic package update accepted by an edge client.
 pub struct EdgePackageUpdate {
     #[serde(rename = "schema")]
+    /// Exact EDGE_PACKAGE_UPDATE_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Lowercase ASCII identifier of 1–128 bytes using the shared edge identifier alphabet.
     pub update_id: String,
+    /// Positive release ordinal; 1 forbids a previous digest and larger values require one.
     pub release_sequence: u32,
+    /// Structurally valid protocol package with signature metadata present; cryptographic
+    /// verification is external.
     pub package: ProtocolPackageV1,
+    /// Absent for release 1; otherwise a required lowercase 64-hex prior-package digest.
     pub previous_package_sha256: Option<String>,
+    /// Nonblank producer-supplied issue time; date parsing/order is not performed here.
     pub issued_at: String,
+    /// Nonblank producer-supplied expiry time; elapsed validity must be checked by the client.
     pub expires_at: String,
+    /// Minimum attestation declared by the update; the validator does not compare live runtime
+    /// evidence.
     pub required_attestation: AttestationLevel,
+    /// Recomputed lowercase SHA-256 of serialized JSON with update_sha256 omitted.
     pub update_sha256: String,
 }
 
@@ -120,16 +147,25 @@ impl EdgePackageUpdate {
 #[serde(deny_unknown_fields)]
 /// Value-free identity and chain metadata for one encrypted event.
 pub struct EdgeEventHeader {
+    /// Lowercase ASCII event identifier, unique within a disclosure batch.
     pub event_id: String,
+    /// Positive local-event ordinal; batch validation requires strictly increasing values.
     pub sequence: u64,
+    /// Encrypted event category permitted for selective disclosure.
     pub kind: RuntimeEventKind,
+    /// Nonblank producer-supplied event time string.
     pub created_at: String,
+    /// Lowercase 64-hex digest reference for encrypted local payload; content is not read here.
     pub payload_sha256: String,
+    /// Optional lowercase 64-hex prior-event reference; full chain linkage is external.
     pub previous_event_sha256: Option<String>,
+    /// Lowercase 64-hex event digest reference; header validation checks format only.
     pub event_sha256: String,
     #[serde(default)]
+    /// Recorded acknowledgment flag, false by default; not validated against a server receipt here.
     pub acknowledged: bool,
     #[serde(default)]
+    /// Recorded deletion flag, false by default; not proof that storage deletion occurred.
     pub payload_deleted: bool,
 }
 
@@ -155,7 +191,10 @@ impl EdgeEventHeader {
 #[serde(deny_unknown_fields)]
 /// One owner-approved projection of an encrypted local event.
 pub struct EdgeDisclosureItem {
+    /// Value-free event header validated as part of the disclosure batch.
     pub header: EdgeEventHeader,
+    /// At most eight owner-projected fields; the crate checks count but does not interpret field
+    /// values or policy.
     pub fields: BTreeMap<DisclosureField, String>,
 }
 
@@ -164,14 +203,24 @@ pub struct EdgeDisclosureItem {
 /// Hash-bound selective-disclosure batch offered to a server.
 pub struct EdgeSyncBatch {
     #[serde(rename = "schema")]
+    /// Exact EDGE_SYNC_BATCH_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Bounded lowercase ASCII identifier for this disclosure batch.
     pub batch_id: String,
+    /// Bounded lowercase ASCII identifier for the originating runtime.
     pub runtime_id: String,
+    /// Declared disclosure-policy identifier; policy resolution is external.
     pub policy_id: String,
+    /// Declared data-purpose identifier; validation does not widen or verify consent.
     pub purpose_id: String,
+    /// Nonblank producer-supplied batch creation time string.
     pub generated_at: String,
+    /// One to 512 bounded projections, with unique event IDs and strictly increasing event
+    /// sequences.
     pub items: Vec<EdgeDisclosureItem>,
+    /// Must equal the last included header's event_sha256; full chain verification is external.
     pub head_event_sha256: String,
+    /// Recomputed SHA-256 of serialized batch JSON with batch_sha256 omitted.
     pub batch_sha256: String,
 }
 
@@ -215,11 +264,19 @@ impl EdgeSyncBatch {
 /// Exact server acknowledgement for every event in one disclosure batch.
 pub struct EdgeSyncAcknowledgement {
     #[serde(rename = "schema")]
+    /// Exact EDGE_SYNC_ACK_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Bounded lowercase ASCII identifier for the acknowledgment.
     pub acknowledgement_id: String,
+    /// Lowercase 64-hex digest reference for the acknowledged batch; the batch must be resolved
+    /// externally.
     pub batch_sha256: String,
+    /// One to 512 ascending, distinct valid IDs; equality to the source batch is checked by the
+    /// consumer.
     pub acknowledged_event_ids: Vec<String>,
+    /// Nonblank producer-supplied receipt time string.
     pub received_at: String,
+    /// Recomputed SHA-256 of serialized acknowledgment JSON with receipt_sha256 omitted.
     pub receipt_sha256: String,
 }
 

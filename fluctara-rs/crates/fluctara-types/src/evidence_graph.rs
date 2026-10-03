@@ -42,17 +42,29 @@ pub enum EvidenceGraphError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceObjectKind {
+    /// Versioned profile reference describing the pseudonymous subject.
     Profile,
+    /// Versioned contextual record associated with the intervention.
     Context,
+    /// Versioned programme reference.
     Programme,
+    /// Versioned protocol-package reference.
     ProtocolPackage,
+    /// Versioned compiler-run record reference.
     CompilerRun,
+    /// Exact setup-qualification reference; graph presence does not confer qualification.
     SetupQualification,
+    /// Versioned delivery evidence reference.
     DeliveryReceipt,
+    /// Versioned measurement record reference.
     Measure,
+    /// Versioned reported outcome reference.
     Outcome,
+    /// Versioned adverse-event record reference.
     AdverseEvent,
+    /// Versioned consent record reference; authorization is resolved externally.
     Consent,
+    /// Versioned claim record considered by summary contradiction aggregation.
     ClaimState,
 }
 
@@ -60,8 +72,11 @@ pub enum EvidenceObjectKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceObjectState {
+    /// An object is available and must retain a digest.
     Present,
+    /// An object is absent and must have no digest.
     Missing,
+    /// An object was withdrawn but its digest is retained for provenance.
     Withdrawn,
 }
 
@@ -69,17 +84,29 @@ pub enum EvidenceObjectState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceRelationType {
+    /// Descriptive profile-to-subject relationship, with no causal assertion.
     ProfileDescribesSubject,
+    /// Context is associated with a target evidence object.
     ContextAppliesTo,
+    /// Programme declares use of a package.
     ProgrammeUsesPackage,
+    /// Compiler run declares consumption of an input object.
     CompilerConsumed,
+    /// Relationship labels a setup-qualification record; does not validate its decision.
     SetupQualified,
+    /// Relationship labels reported delivery evidence.
     ReceiptDelivered,
+    /// Measurement is recorded in the intervention context without inferring an effect.
     MeasureObservedDuring,
+    /// Reported outcome is associated with an intervention object.
     OutcomeReportedFor,
+    /// Adverse event is associated with an intervention object.
     AdverseEventReportedFor,
+    /// Relationship references declared consent authorization; enforcement is external.
     ConsentAuthorizes,
+    /// Source object is recorded as support for a target claim.
     SupportsClaim,
+    /// Source object is recorded as contradiction of a target claim.
     ContradictsClaim,
 }
 
@@ -87,8 +114,11 @@ pub enum EvidenceRelationType {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum EvidenceMetadataValue {
+    /// Boolean scalar metadata value, serialized without a variant tag.
     Bool(bool),
+    /// Signed metadata integer restricted to the interoperable ±9007199254740991 range.
     Integer(i64),
+    /// Nonempty metadata text of at most 256 characters without controls.
     Text(String),
 }
 
@@ -96,13 +126,22 @@ pub enum EvidenceMetadataValue {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EvidenceObject {
+    /// Object identifier of 1–128 non-control characters, unique within a revision.
     pub object_id: String,
+    /// Declared authority/object category; references are not fetched by validation.
     pub kind: EvidenceObjectKind,
+    /// Exact referenced version, represented by bounded non-control text.
     pub version: String,
+    /// Availability state controlling whether a digest is required or forbidden.
     pub state: EvidenceObjectState,
+    /// sha256:-prefixed lowercase 64-hex reference; absent only for Missing.
     pub digest: Option<String>,
+    /// RFC 3339-shaped time with Z or numeric offset and up to six fractional digits; calendar
+    /// ranges are not checked.
     pub recorded_at: String,
     #[serde(default)]
+    /// At most 16 bounded scalars with validated lowercase keys and identifying/secret/waveform
+    /// fragment restrictions.
     pub metadata: BTreeMap<String, EvidenceMetadataValue>,
 }
 
@@ -146,9 +185,13 @@ impl EvidenceObject {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EvidenceRelation {
+    /// Bounded relation identifier unique within the revision.
     pub relation_id: String,
+    /// Identifier resolving to a graph object, distinct from target_object_id.
     pub source_object_id: String,
+    /// Identifier resolving to a graph object, distinct from source_object_id.
     pub target_object_id: String,
+    /// Declared non-causal relation; validation does not enforce endpoint kind compatibility.
     pub relation_type: EvidenceRelationType,
 }
 
@@ -170,17 +213,30 @@ impl EvidenceRelation {
 #[serde(deny_unknown_fields)]
 pub struct EvidenceGraphRevision {
     #[serde(rename = "schema")]
+    /// Exact EVIDENCE_GRAPH_SCHEMA_V1 identifier, serialized as schema.
     pub schema_id: String,
+    /// Bounded identifier of this graph series.
     pub graph_id: String,
+    /// Positive revision number no greater than i32::MAX.
     pub revision: u32,
+    /// Pseudonymous subject: prefix followed by 32 lowercase hex digits; identity mapping is
+    /// external.
     pub subject_ref: String,
+    /// Bounded declared data-purpose identifier.
     pub purpose_id: String,
+    /// RFC 3339-shaped time with Z or numeric offset and up to six fractional digits; calendar
+    /// ranges are not checked.
     pub recorded_at: String,
+    /// Absent at revision 1; later revisions require a sha256:-prefixed prior digest.
     pub previous_revision_digest: Option<String>,
+    /// Absent at revision 1; later revisions require a bounded non-control reason.
     pub correction_reason: Option<String>,
+    /// Must remain not_inferred; structural validity is never a causal conclusion.
     pub causal_conclusion: String,
+    /// One to 256 validated object references with unique IDs.
     pub objects: Vec<EvidenceObject>,
     #[serde(default)]
+    /// Up to 512 validated relations with unique IDs and resolvable endpoints.
     pub relations: Vec<EvidenceRelation>,
 }
 
@@ -291,11 +347,17 @@ impl EvidenceGraphRevision {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EvidenceGraphSummary {
+    /// Bounded identifier of this graph series.
     pub graph_id: String,
+    /// Revision from which this summary was derived.
     pub revision: u32,
+    /// Must remain not_inferred; structural validity is never a causal conclusion.
     pub causal_conclusion: String,
+    /// Sorted IDs of all Missing objects, without dropping inconvenient absences.
     pub missing_object_ids: Vec<String>,
+    /// Sorted IDs of all Withdrawn objects.
     pub withdrawn_object_ids: Vec<String>,
+    /// Sorted ClaimState IDs targeted by both support and contradiction relations.
     pub contradictory_claim_ids: Vec<String>,
 }
 
