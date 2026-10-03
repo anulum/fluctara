@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-10-03 — Native SSGF contracts)
+
+- Document and enforce the complete native SSGF API, including caller shapes,
+  model units, spectral history, partial gradients and staged outer updates.
+- Add compiling examples and paired linked references; describe native limit
+  and gate behaviour while preserving numerical and benchmark workloads.
+
 ### Repository hygiene (2026-10-03 — Task projection identifiers)
 
 - Recognise complete multi-segment task IDs in the existing TODO parity command.

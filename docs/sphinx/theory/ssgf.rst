@@ -21,6 +21,9 @@ The kernel lives in ``fluctara-rs/crates/fluctara-ssgf/src/``; Python
 wraps the real ``RustSSGFEngine``. Without that extension, execution is
 unavailable. There is no Python SSGF substitute behind these transports.
 
+For unchecked Rust call-site shapes, model units, update staging and compile-time
+documentation enforcement, see :doc:`../architecture/ssgf-contracts`.
+
 Native computation
 ------------------
 

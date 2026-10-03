@@ -52,7 +52,7 @@ Crate Map
      - Spectral Sampling Gradient Field: decoder (gram-softplus / RBF),
        micro-cycle engine, spectral bridge (Jacobi eigensolver), 8-term
        cost function, 10-step outer orchestrator. See
-       :doc:`../theory/ssgf`.
+       :doc:`ssgf-contracts` and :doc:`../theory/ssgf`.
    * - ``fluctara-consciousness``
      - Consciousness gating: TCBO (topological boundary via persistent
        homology / H1 cycles), PGBO (phase→geometry bridge operator).

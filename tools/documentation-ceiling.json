@@ -29,6 +29,21 @@
       "source_revision_context": "canonical main before documentation update; source manifest identifies the measured public library; final benchmark-only comments added after library measurement",
       "target_custody": "isolated fresh target created before baseline; actual crate compilation attributed from JSON diagnostics"
     },
+    "rust/fluctara-ssgf": {
+      "baseline_missing_docs": 87,
+      "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+      "crate_lint": "deny(missing_docs)",
+      "measured_at": "2026-10-03T19:33:09.904470+00:00",
+      "missing_docs": 0,
+      "negative_control": "actual undocumented public constant rejected; original source bytes restored exactly",
+      "other_buckets": "unchanged historical ceilings/provenance; not remeasured",
+      "rust_argv": "RUSTFLAGS=\"-W missing_docs\" CARGO_BUILD_JOBS=1 cargo build --offline --locked -p fluctara-ssgf --message-format=json",
+      "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+      "source_manifest_sha256": "8683b2db974ea76f4a79654ad56cebde155184e6302c19e8806ccbddc566ff9c",
+      "source_revision": "f45d0ccf92cf490fc1a1a10b6f2413ea56a4e291",
+      "source_revision_context": "canonical main before documentation update; source manifest identifies the measured whole public library",
+      "target_custody": "isolated fresh target before baseline; actual current crate compilation confirmed in JSON output"
+    },
     "rust/fluctara-types": {
       "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
       "crate_lint": "deny(missing_docs)",
@@ -65,7 +80,7 @@
       "fluctara-python": 0,
       "fluctara-sc": 0,
       "fluctara-signal": 68,
-      "fluctara-ssgf": 87,
+      "fluctara-ssgf": 0,
       "fluctara-types": 0,
       "fluctara-wasm": 0
     }

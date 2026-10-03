@@ -6,9 +6,15 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SSGF Micro-Cycle Engine
 
+//! Seeded phase evolution in uncalibrated model time.
+//! The actual noise increment scales as dt_micro^(3/2); observables are simulation proxies.
+
 use fluctara_physics::SimpleRng;
 
-/// Micro-cycle engine for SSGF inner loop.
+/// Fixed-count seeded phase engine with copied baseline coupling and scratch.
+///
+/// Supports at most 16 oscillators because trigonometric scratch is fixed-size.
+/// It reads no clock, signal source or device; all rates are model inputs.
 pub struct MicroCycleEngine {
     n: usize,
     omega: Vec<f64>,
@@ -24,6 +30,13 @@ pub struct MicroCycleEngine {
 }
 
 impl MicroCycleEngine {
+    /// Copy omega (at least n entries) and row-major k (at least n*n entries).
+    ///
+    /// Use n<=16, finite phases/rates/weights and finite nonnegative dt_micro in
+    /// model-time units. sigma_g scales decoded coupling, pgbo_weight scales H,
+    /// field_pressure multiplies cos(theta), noise_amp scales the seeded normal
+    /// term. Parameters and shapes are not checked; invalid slices/counts may
+    /// panic in step. The seed defines internal RNG state.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         n: usize,
@@ -50,11 +63,17 @@ impl MicroCycleEngine {
         }
     }
 
-    /// Execute one micro-step (Euler-Maruyama).
+    /// Advance the first n phases in place using stored model dt_micro.
     ///
-    /// `theta` is modified in-place.
-    /// `w` is the geometry weight matrix (n×n row-major).
-    /// `h_munu` is the optional PGBO tensor (n×n row-major).
+    /// Require theta.len()>=n, w.len()>=n*n and optional H.len()>=n*n; short
+    /// slices or n>16 may panic. Caller supplies finite rates/phases/couplings
+    /// and nonnegative finite dt. Baseline, sigma_g*W and pgbo_weight*H couple
+    /// through phase differences, with field_pressure*cos(theta) and noise.
+    ///
+    /// The normal term enters the derivative as noise_amp*sqrt(dt_micro), then
+    /// the whole derivative is multiplied by dt_micro. Thus the actual random
+    /// phase increment scales as dt_micro^(3/2), not the usual sqrt(dt) SDE
+    /// increment. RNG advances even with zero noise; output wraps to `[0,2*pi)`.
     #[allow(clippy::needless_range_loop)]
     pub fn step(&mut self, theta: &mut [f64], w: &[f64], h_munu: Option<&[f64]>) {
         let n = self.n;
@@ -120,7 +139,9 @@ impl MicroCycleEngine {
         }
     }
 
-    /// Run n_micro micro-cycle steps.
+    /// Repeat step n_micro times, retaining RNG state and modifying theta.
+    ///
+    /// Zero iterations are a no-op. Shapes/units/panics are those of step.
     pub fn run_microcycle(
         &mut self,
         theta: &mut [f64],
@@ -133,7 +154,10 @@ impl MicroCycleEngine {
         }
     }
 
-    /// Kuramoto order parameter R = |⟨e^{iθ}⟩| ∈ [0, 1].
+    /// Return |mean(exp(i*theta))|, clamped to `[0,1]` for finite phase input.
+    ///
+    /// Uses the entire supplied slice, independently of configured n; empty
+    /// returns 0. This is a dimensionless model observable, with no EEG measurement.
     pub fn compute_order_parameter(&self, theta: &[f64]) -> f64 {
         let n = theta.len() as f64;
         if n < 1.0 {
@@ -146,9 +170,23 @@ impl MicroCycleEngine {
         r.clamp(0.0, 1.0)
     }
 
-    /// Phase Locking Value between oscillators i and j.
+    /// Return the instantaneous proxy abs(cos(`theta[i]`-`theta[j]`)).
     ///
-    /// PLV = |cos(θ_i - θ_j)| (instantaneous proxy).
+    /// Inputs are radians; missing either index returns 0. Antiphase also returns 1.
+    /// This is not a windowed temporal phase-locking estimate.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_ssgf::MicroCycleEngine;
+    /// let mut micro = MicroCycleEngine::new(2, &[1.,1.], &[0.;4],
+    ///     0.001, 0., 0., 0., 0., 42);
+    /// let mut theta = [0., std::f64::consts::PI];
+    /// assert_eq!(micro.compute_plv(&theta, 0, 1), 1.);
+    /// assert_eq!(micro.compute_plv(&theta, 0, 2), 0.);
+    /// micro.run_microcycle(&mut theta, &[0.;4], 2, None);
+    /// assert!((theta[0] - 0.002).abs() < 1e-12);
+    /// ```
     pub fn compute_plv(&self, theta: &[f64], i: usize, j: usize) -> f64 {
         if i >= theta.len() || j >= theta.len() {
             return 0.0;

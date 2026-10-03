@@ -108,6 +108,7 @@ nav:
     - "Rust Workspace": architecture/rust-crates.md
     - "Native Audio Contracts": architecture/audio-contracts.md
     - "Native Entrainment Contracts": architecture/entrainment-contracts.md
+    - "Native SSGF Contracts": architecture/ssgf-contracts.md
     - "Python Packages": architecture/python-packages.md
     - "Database Layer": architecture/database.md
     - "Middleware Stack": architecture/middleware.md

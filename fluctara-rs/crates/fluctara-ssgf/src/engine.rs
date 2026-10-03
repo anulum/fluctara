@@ -6,6 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SSGF Engine (Outer-Cycle Orchestrator)
 
+//! Outer-cycle orchestration and proposed audio intent.
+//! Logs, latent state and decoded matrices have distinct update stages; no physical output occurs.
+
 use serde::{Deserialize, Serialize};
 
 use fluctara_consciousness::{PGBOConfig, PGBOEngine};
@@ -21,35 +24,65 @@ use crate::micro::MicroCycleEngine;
 use crate::node_space::NodeSpace;
 use crate::spectral::{GaugeMethod, SpectralBridge};
 
-/// SSGF engine configuration.
+/// Unvalidated numerical configuration, with defaults in its Default implementation.
+///
+/// Model time and coupling scales are uncalibrated; they are not physical
+/// measurement parameters. Changing stored configuration after construction
+/// does not rebuild the private micro/spectral/L16/PGBO components.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SSGFConfig {
+    /// Oscillator count, default 16; use 1..=16 and preserve all matching array lengths.
     pub n: usize,
+    /// Exactly rbf selects RBF; every other string selects Gram-softplus (the default).
     pub decoder: String,
+    /// RBF bandwidth, default 1, in latent-coordinate model units; positive finite
+    /// with finite nonzero square/reciprocal required, without runtime validation.
     pub rbf_sigma: f64,
+    /// Micro iterations per outer step, default 10; zero leaves phases unchanged.
     pub n_micro: usize,
+    /// Micro model-time increment, default 0.001; stored in the private micro engine.
     pub dt_micro: f64,
+    /// PGBO/L16 model-time increment, default 0.01; independent of n_micro*dt_micro.
     pub dt_outer: f64,
+    /// Base latent gradient step, default 0.01, multiplied by current L16 scaling.
     pub lr_z: f64,
+    /// Decoded-W phase-coupling multiplier, default 0.1.
     pub sigma_g: f64,
+    /// Normal derivative amplitude, default 0.02; phase noise scales with dt_micro^(3/2).
     pub noise_amp: f64,
+    /// cos(theta) derivative multiplier, default 0.05; no physical-pressure units.
     pub field_pressure: f64,
+    /// Dimensionless multipliers; see CostWeights for the eight defaults.
     pub cost_weights: CostWeights,
+    /// L16 windowed proxy threshold, default 0.6; not a measured EEG threshold.
     pub plv_threshold: f64,
+    /// L16 proxy history length in samples, default 10; pass a positive length.
     pub plv_window: usize,
+    /// L16 reconstruction-history length in samples, default 5; use a positive length.
     pub h_rec_window: usize,
+    /// Central-difference latent displacement, default 1e-5; finite positive required.
     pub fd_eps: f64,
+    /// Default Analytic: differentiates decoder-dependent C9/C10/Frobenius terms.
     pub gradient_method: GradientMethod,
+    /// Stored nominal limit, default 200; run/outer_step never enforce it.
     pub max_outer_steps: usize,
+    /// Node initialisation seed, default 42; micro RNG uses seed.wrapping_add(1).
     pub seed: u64,
     // PGBO
+    /// Construct the private PGBO component when true (default); false omits it.
     pub pgbo_enabled: bool,
+    /// PGBO phase-to-model-gradient coefficient, default 0.5.
     pub pgbo_alpha: f64,
+    /// Initial PGBO coupling scale, default 0.3; later adapted by outer steps.
     pub pgbo_kappa: f64,
+    /// PGBO tensor contribution to the phase derivative, default 0.1.
     pub pgbo_weight: f64,
+    /// PGBO model-gradient norm cap, default 10; not an output safety limit.
     pub pgbo_u_cap: f64,
+    /// Apply PGBO trace subtraction when true; default false.
     pub pgbo_traceless: bool,
     // TCBO (observer runs externally; engine receives p_h1)
+    /// Stored flag, default true, currently unused by this orchestrator; does not disable TCBO costs/gates.
     pub tcbo_enabled: bool,
 }
 
@@ -85,28 +118,52 @@ impl Default for SSGFConfig {
     }
 }
 
-/// Log entry for one outer-cycle step.
+/// Snapshot of one outer step, mixing explicitly staged numerical observables.
+///
+/// Costs/matrices are evaluated before z changes; phases have completed the
+/// microcycle. L16 state is read after the gradient update. Flags are model
+/// checks, not safety certification or proof that an update was prevented.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SSGFStepLog {
+    /// Zero-based completed outer-cycle index, captured before incrementing count.
     pub step: usize,
+    /// Complete cost breakdown using decoded pre-gradient W and post-micro phases.
     pub costs: CostBreakdown,
+    /// Dimensionless phase coherence after the microcycle.
     pub r_global: f64,
+    /// Second ordered normalised-Laplacian eigenvalue of pre-gradient W.
     pub fiedler_value: f64,
+    /// Second/third ordered eigenvalue ratio, with the SpectralBridge fallback.
     pub spectral_gap: f64,
+    /// Dimensionless L16 reconstruction metric after closure.
     pub h_rec: f64,
+    /// L16 closure gate result for this step; no physical-output permission.
     pub gate_open: bool,
+    /// L16 refusal result after phase and z updates; no rollback is performed.
     pub refusal: bool,
+    /// W symmetry/nonnegative/zero-diagonal comparisons at 1e-12 tolerance; not a finiteness proof.
     pub w_valid: bool,
+    /// Adjacent eigenvalue-order comparisons with 1e-10 tolerance.
     pub eigval_ordered: bool,
+    /// Last PGBO model-gradient norm before micro update, or 0 when absent.
     pub pgbo_u_norm: f64,
+    /// Last PGBO tensor Frobenius norm before micro update, or 0 when absent.
     pub pgbo_h_frob: f64,
+    /// Externally injected dimensionless scalar, default 0, stored without validation.
     pub tcbo_p_h1: f64,
+    /// True when the external scalar is strictly above 0.72, regardless of tcbo_enabled.
     pub tcbo_gate_open: bool,
 }
 
-/// SSGF outer-cycle orchestrator.
+/// Stateful orchestration of decoded geometry, phases, spectral costs and L16.
+///
+/// Retains one cloned log per step and allocates gradients/returned results.
+/// Public mutation must preserve dimensions and constructor invariants; no
+/// Result-based input validation, cumulative step limit or device output exists.
 pub struct SSGFEngine {
+    /// Stored configuration. Public mutation does not reconstruct private components.
     pub cfg: SSGFConfig,
+    /// Caller-visible numerical arrays; shape changes can invalidate private scratch.
     pub ns: NodeSpace,
     micro: MicroCycleEngine,
     spectral: SpectralBridge,
@@ -114,6 +171,7 @@ pub struct SSGFEngine {
     pgbo: Option<PGBOEngine>,
     tcbo_p_h1: f64,
     step_count: usize,
+    /// Unbounded retained completed-step clones; run also allocates its returned vector.
     pub log: Vec<SSGFStepLog>,
     // Scratch for gradient computation
     w_scratch: Vec<f64>,
@@ -121,10 +179,15 @@ pub struct SSGFEngine {
 }
 
 impl SSGFEngine {
-    /// Create a new SSGF engine.
+    /// Copy baseline omega/k, seed state, construct components and decode initial eigenpairs.
     ///
-    /// `omega`: intrinsic frequencies (length n).
-    /// `k`: baseline coupling matrix (n×n row-major).
+    /// Require positive n<=16, omega.len()>=n, k.len()>=n*n, finite model
+    /// parameters, finite nonnegative time deltas and positive history windows.
+    /// No aggregate validation is performed; incompatible inputs can panic here
+    /// or in later steps. The initial latent vector has Gram triangular length
+    /// even for RBF: n=16 therefore uses D=7 and ignores 8 trailing coordinates.
+    /// RBF callers needing another layout must supply matching n*D z before
+    /// advancement; D=0 is unsupported by its analytic gradient. See decoder APIs.
     pub fn new(omega: &[f64], k: &[f64], config: SSGFConfig) -> Self {
         let n = config.n;
 
@@ -199,6 +262,9 @@ impl SSGFEngine {
         engine
     }
 
+    /// Construct the default 16-node engine; require 16 omega entries and 256 row-major k entries.
+    ///
+    /// Allocation, state initialisation and unchecked-input behaviour are those of new.
     pub fn default_params(omega: &[f64], k: &[f64]) -> Self {
         Self::new(omega, k, SSGFConfig::default())
     }
@@ -335,7 +401,10 @@ impl SSGFEngine {
     // External TCBO injection
     // ------------------------------------------------------------------
 
-    /// Inject TCBO p_h1 from external observer.
+    /// Store the supplied external TCBO scalar verbatim, without running an observer.
+    ///
+    /// No probability bound, finiteness or evidence provenance check is performed.
+    /// Strict p_h1>0.72 opens the model TCBO gate; tcbo_enabled is unused.
     pub fn set_tcbo_p_h1(&mut self, p_h1: f64) {
         self.tcbo_p_h1 = p_h1;
     }
@@ -344,7 +413,14 @@ impl SSGFEngine {
     // Outer cycle
     // ------------------------------------------------------------------
 
-    /// Execute one complete outer-cycle step (10 stages).
+    /// Advance one 10-stage outer cycle, append a cloned log and increment count.
+    ///
+    /// Decode W from current z, compute PGBO from pre-micro phases, advance
+    /// phases, compute eigenpairs/costs, then update z and apply L16 closure.
+    /// Returned costs/eigenpairs describe pre-gradient W; W is not decoded again
+    /// until the next step. Refusal does not prevent/rollback phase or z updates.
+    /// No max_outer_steps enforcement occurs. Invalid publicly-mutated shapes
+    /// or constructor inputs may panic; no external output is emitted.
     pub fn outer_step(&mut self) -> SSGFStepLog {
         let mut log = SSGFStepLog {
             step: self.step_count,
@@ -455,7 +531,26 @@ impl SSGFEngine {
         log
     }
 
-    /// Run multiple outer-cycle steps.
+    /// Perform exactly n_outer steps and return their new logs, also retained in self.log.
+    ///
+    /// Zero returns an empty vector; existing logs remain. No max_outer_steps
+    /// check or memory bound is applied; callers must impose work/lifetime limits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_ssgf::{SSGFConfig, SSGFEngine};
+    /// let cfg = SSGFConfig { max_outer_steps: 1, tcbo_enabled: false,
+    ///     pgbo_enabled: false, noise_amp: 0., ..SSGFConfig::default() };
+    /// let mut engine = SSGFEngine::new(&[1.;16], &[0.;256], cfg);
+    /// engine.set_tcbo_p_h1(0.8);
+    /// let logs = engine.run(2);
+    /// assert_eq!(engine.step_count(), 2); // native nominal limit is not enforced
+    /// assert_eq!(engine.log.len(), 2);
+    /// assert_eq!((logs[0].step, logs[1].step), (0,1));
+    /// assert!(logs.iter().all(|log| log.tcbo_gate_open));
+    /// assert!(engine.run(0).is_empty());
+    /// ```
     pub fn run(&mut self, n_outer: usize) -> Vec<SSGFStepLog> {
         let mut logs = Vec::with_capacity(n_outer);
         for _ in 0..n_outer {
@@ -464,17 +559,25 @@ impl SSGFEngine {
         logs
     }
 
-    /// Current step count.
+    /// Return the number of successful completed outer steps since construction.
+    ///
+    /// The counter is independent of caller edits to the public retained log.
     pub fn step_count(&self) -> usize {
         self.step_count
     }
 
-    /// Current global order parameter.
+    /// Compute dimensionless coherence from the entire current ns.theta slice.
+    ///
+    /// Uses MicroCycleEngine's empty/nonfinite behaviour and mutates no state.
     pub fn r_global(&self) -> f64 {
         self.micro.compute_order_parameter(&self.ns.theta)
     }
 
-    /// Get audio mapping from current state.
+    /// Allocate numeric audio intent from current phases and last decoded spectral/PGBO state.
+    ///
+    /// No audio is synthesised or gain applied. W/eigenpairs lag the most recent
+    /// z update until the next decode. Publicly-invalid shapes can panic;
+    /// model flags and labels do not constitute output receipts or physiology.
     pub fn audio_mapping(&self) -> AudioMapping {
         let r = self.micro.compute_order_parameter(&self.ns.theta);
         let fiedler = SpectralBridge::fiedler_value(&self.ns.eigvals);
@@ -539,25 +642,45 @@ impl SSGFEngine {
     }
 }
 
-/// Audio mapping from SSGF state to CCW parameters.
+/// Proposed audio parameters and dimensionless model observables.
+///
+/// No renderer/device output, measured EEG band or efficacy is established.
+/// Frequencies are intent in Hz; their physical delivery belongs downstream.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioMapping {
+    /// Dimensionless coherence from current phases; finite normal state lies in `[0,1]`.
     pub r_global: f64,
+    /// Same scalar as r_global; no measured entrainment or gain application.
     pub entrainment_intensity: f64,
+    /// 0.5+39.5*abs(cos(`theta[1]`)) Hz; 10 Hz fallback when n<=1.
     pub beat_hz: f64,
+    /// 1+19*abs(cos(`theta[3]`)) Hz; 6 Hz fallback when n<=3.
     pub pulse_hz: f64,
+    /// Wrapped `theta[6]` in `[0,360)` degrees; 0 fallback when n<=6.
     pub spatial_angle_deg: f64,
+    /// Intent label by beat_hz: <4 delta, <8 theta, <12 alpha, <30 beta, else gamma; no EEG read.
     pub brainwave_band: String,
+    /// Last decoded W's second normalised-Laplacian eigenvalue; no physical stability proof.
     pub fiedler_stability: f64,
+    /// Last decoded W's second/third ordered eigenvalue ratio.
     pub spectral_gap: f64,
+    /// Count of all W entries>0.01 divided by max(n*(n-1),1); unchecked public mutation can exceed 1.
     pub geometry_density: f64,
+    /// Current L16 proxy-window gate flag, independent of any output device.
     pub l16_gate_open: bool,
+    /// Current L16 refusal flag; completed numerical updates are not rolled back.
     pub l16_refusal: bool,
+    /// Stored external dimensionless scalar, default 0; no observer or input-bound validation.
     pub tcbo_p_h1: f64,
+    /// Strict external scalar>0.72; the stored tcbo_enabled flag is unused.
     pub tcbo_gate_open: bool,
+    /// Last PGBO model-gradient norm, or 0 when disabled.
     pub pgbo_u_norm: f64,
+    /// Last PGBO tensor Frobenius norm, or 0 when disabled.
     pub pgbo_h_frob: f64,
+    /// True exactly when tcbo_gate_open and r_global>0.95.
     pub high_coherence_mode: bool,
+    /// Proposed factor 1.75 in high_coherence_mode, otherwise 1; no gain is applied.
     pub coherence_boost_factor: f64,
 }
 

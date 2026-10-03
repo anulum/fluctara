@@ -6,16 +6,26 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SSGF Spectral Bridge
 
-/// Gauge-fixing method for temporal eigenvector continuity.
+//! Normalised Laplacian scratch and bounded Jacobi eigenpair updates.
+//! Sign alignment does not resolve rotations inside a degenerate eigenspace.
+
+/// Sign convention for individual eigenvector columns across calls.
+///
+/// Neither choice resolves rotations inside repeated-eigenvalue subspaces.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum GaugeMethod {
-    /// Align sign of each eigenvector with previous (dot-product sign).
+    /// First call makes each largest-magnitude component positive; later calls
+    /// flip each column when its dot product with the previous column is negative.
     Sign,
-    /// No gauge fixing (first call only).
+    /// Use the same largest-component-positive convention on the first call,
+    /// then retain the eigensolver's signs without previous-column alignment.
     None,
 }
 
-/// Spectral bridge: computes eigenpairs of the normalised graph Laplacian.
+/// Reusable Laplacian/Jacobi scratch and previous eigenvector sign history.
+///
+/// Caller supplies finite symmetric nonnegative weights. Those assumptions
+/// and dimensions are not validated; no convergence/error certificate is returned.
 pub struct SpectralBridge {
     n: usize,
     gauge: GaugeMethod,
@@ -29,6 +39,9 @@ pub struct SpectralBridge {
 }
 
 impl SpectralBridge {
+    /// Allocate n*n scratch and empty sign history with the supplied gauge.
+    ///
+    /// No dimensions are validated; multiplication/allocation may fail for huge n.
     pub fn new(n: usize, gauge: GaugeMethod) -> Self {
         Self {
             n,
@@ -41,14 +54,17 @@ impl SpectralBridge {
         }
     }
 
+    /// Allocate a bridge using GaugeMethod::Sign and no prior eigenvectors.
     pub fn default_params(n: usize) -> Self {
         Self::new(n, GaugeMethod::Sign)
     }
 
-    /// Compute normalised Laplacian L_sym = I - D^{-1/2} W D^{-1/2}.
+    /// Return borrowed scratch L=I-D^(-1/2)*W*D^(-1/2).
     ///
-    /// Isolated nodes (degree ≈ 0) get zero rows/cols.
-    /// Result written to internal scratch; returned as slice.
+    /// Require at least n*n row-major weights; shorter input can panic.
+    /// Row degrees<=1e-12 get zero rows/columns, including their diagonal.
+    /// Scratch is replaced by subsequent operations; no input symmetry,
+    /// nonnegativity or finiteness validation is performed.
     pub fn normalised_laplacian(&mut self, w: &[f64]) -> &[f64] {
         let n = self.n;
 
@@ -87,10 +103,28 @@ impl SpectralBridge {
         &self.l_scratch
     }
 
-    /// Compute eigenpairs of the normalised Laplacian.
+    /// Write n eigenvalues and n*n column eigenvectors into caller outputs.
     ///
-    /// Returns (eigenvalues, eigenvectors) with gauge fixing applied.
-    /// Eigenvalues are ascending. Eigenvectors are columns of the returned matrix.
+    /// Require at least n*n row-major weights, exactly n eigenvalue entries
+    /// and exactly n*n eigenvector entries; invalid shapes can panic. Returns
+    /// unit, not a tuple. Jacobi uses at most 50 sweeps with 1e-14 tolerance;
+    /// no convergence status is returned. All negative eigenvalues are clamped
+    /// to 0 and sorted ascending before sign alignment and history replacement.
+    /// Repeated-eigenvalue basis rotations are not corrected.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_ssgf::SpectralBridge;
+    /// let mut bridge = SpectralBridge::default_params(3);
+    /// let mut vals = [0.;3];
+    /// let mut vecs = [0.;9];
+    /// bridge.compute_eigenpairs(&[0.,1.,0.,1.,0.,0.,0.,0.,0.], &mut vals, &mut vecs);
+    /// assert!(vals[0].abs() < 1e-12 && vals[1].abs() < 1e-12);
+    /// assert!((vals[2] - 2.).abs() < 1e-12);
+    /// assert_eq!(SpectralBridge::fiedler_value(&vals), vals[1]);
+    /// assert!(SpectralBridge::spectral_gap(&vals).abs() < 1e-12);
+    /// ```
     pub fn compute_eigenpairs(
         &mut self,
         w: &[f64],
@@ -133,7 +167,9 @@ impl SpectralBridge {
         self.prev_eigvecs = Some(self.jac_v.clone());
     }
 
-    /// Algebraic connectivity (second-smallest eigenvalue).
+    /// Read eigenvalue index 1, or 0 for fewer than 2 entries.
+    ///
+    /// Caller provides ascending normalised-Laplacian values; no validation occurs.
     pub fn fiedler_value(eigvals: &[f64]) -> f64 {
         if eigvals.len() < 2 {
             return 0.0;
@@ -141,7 +177,10 @@ impl SpectralBridge {
         eigvals[1]
     }
 
-    /// Spectral gap ratio λ_1 / λ_2.
+    /// Read eigenvalue index 1/index 2, not a ratio to the largest eigenvalue.
+    ///
+    /// Returns 0 for fewer than 3 entries or denominator<1e-12; exact threshold
+    /// is accepted. Ascending finite values are the caller's responsibility.
     pub fn spectral_gap(eigvals: &[f64]) -> f64 {
         if eigvals.len() < 3 {
             return 0.0;
@@ -221,7 +260,8 @@ fn sort_eigenpairs(eigvals: &mut [f64], eigvecs: &mut [f64], n: usize) {
 /// `eigvals_out` receives the n eigenvalues (unsorted).
 /// `v_out` receives the n×n eigenvector matrix (columns = eigvectors).
 ///
-/// For N=16, converges in ≤15 sweeps. Total: O(N³ × sweeps).
+/// Uses at most 50 sweeps and a 1e-14 off-diagonal tolerance, without a returned
+/// convergence status. Work is O(N³ × sweeps); no convergence guarantee is claimed.
 fn jacobi_eigen_symmetric(a: &mut [f64], n: usize, eigvals_out: &mut [f64], v_out: &mut [f64]) {
     const MAX_SWEEPS: usize = 50;
     const TOL: f64 = 1e-14;

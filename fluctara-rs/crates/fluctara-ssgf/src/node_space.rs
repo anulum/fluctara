@@ -6,31 +6,41 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SSGF NodeSpace
 
+//! Caller-owned phases, latent coordinates and row-major spectral state.
+//! Constructors allocate Gram-layout storage; public mutation must preserve shape.
+
 use fluctara_physics::SimpleRng;
 
-/// Central state container with all pre-allocated arrays.
+/// Mutable numerical storage for one fixed oscillator count.
+///
+/// No shape/finiteness validation accompanies public fields. Preserve all lengths;
+/// resizing or changing n does not resize a consuming engine's scratch buffers.
 pub struct NodeSpace {
+    /// Fixed oscillator count; use positive n, and n<=16 for the micro/outer engine.
     pub n: usize,
-    /// Latent vector z (length = n*(n-1)/2 for gram_softplus).
+    /// Gram latents in upper-triangle i-then-j order, length n*(n-1)/2.
+    /// RBF consumers instead interpret floor(z.len()/n) coordinates per point.
     pub z: Vec<f64>,
-    /// Oscillator phases θ (length = n).
+    /// n oscillator phases in radians; micro steps wrap them into `[0,2*pi)`.
     pub theta: Vec<f64>,
-    /// Weight matrix W, n×n row-major.
+    /// n*n row-major decoded weights; symmetric with zero diagonal for shipped decoders.
     pub w: Vec<f64>,
-    /// Target eigenvectors φ_target, n×n row-major (columns = eigvecs).
+    /// n*n row-major target basis with eigenvectors in columns, initially all zero.
     pub phi_target: Vec<f64>,
-    /// Boundary protection mask (length = n).
+    /// Exactly n protection flags; randomisation resets all flags to false.
     pub protected_mask: Vec<bool>,
-    /// Eigenvalues of normalised Laplacian (length = n).
+    /// n ordered normalised-Laplacian eigenvalues after a spectral update.
     pub eigvals: Vec<f64>,
-    /// Eigenvectors of normalised Laplacian, n×n row-major (columns = eigvecs).
+    /// n*n row-major actual eigenvectors in columns after a spectral update.
     pub eigvecs: Vec<f64>,
 }
 
 impl NodeSpace {
-    /// Allocate a new NodeSpace for n oscillators.
+    /// Allocate zero-filled arrays and a false mask for positive n.
     ///
-    /// All arrays are zeroed. Call `randomise` to initialise with random values.
+    /// Allocates Gram latents; does not compute weights or eigenpairs. n=0 can
+    /// underflow n-1 in checked builds; oversized n can overflow/allocation-fail.
+    /// No Result-based validation is provided.
     pub fn new(n: usize) -> Self {
         let dim_z = n * (n - 1) / 2;
         Self {
@@ -45,7 +55,21 @@ impl NodeSpace {
         }
     }
 
-    /// Randomise z, theta, and set identity-like phi_target.
+    /// Seed z in [-0.5,0.5), theta in `[0,2*pi)`, identity target and false mask.
+    ///
+    /// Weights/eigenpairs remain untouched. Array dimensions must still match n.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_ssgf::NodeSpace;
+    /// let mut ns = NodeSpace::new(3);
+    /// ns.w[1] = 2.0;
+    /// ns.randomise(42);
+    /// assert_eq!(ns.z.len(), 3);
+    /// assert_eq!(ns.w[1], 2.0); // randomisation is not a decoder
+    /// assert_eq!(ns.phi_target, vec![1.,0.,0.,0.,1.,0.,0.,0.,1.]);
+    /// ```
     pub fn randomise(&mut self, seed: u64) {
         let mut rng = SimpleRng::new(seed);
 

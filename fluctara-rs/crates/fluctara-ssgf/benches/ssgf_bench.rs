@@ -6,6 +6,11 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Fluctara Engine SSGF Benchmarks
 
+//! Criterion workloads for 16-node SSGF, using model inputs rather than measured physiology.
+//! Decoder/gradient cases reuse matrix scratch; engine cases advance one retained engine
+//! and accumulate logs across samples. DEADLINE labels do not certify service deadlines.
+//! The RBF gradient fixture has 128 point coordinates; Gram uses 120 pair coordinates.
+
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};

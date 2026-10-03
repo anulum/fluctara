@@ -6,11 +6,16 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SSGF Decoders (z → W)
 
+//! Latent-to-weight decoders and gradients with explicit matrix layouts.
+//! Analytic mode differentiates only decoder-dependent C9/C10/Frobenius costs.
+
 use serde::{Deserialize, Serialize};
 
 use crate::costs::CostWeights;
 
-/// Gradient computation method.
+/// Select central differences of the caller's loss or a partial analytic gradient.
+///
+/// Analytic is the engine default and freezes eigensolver-dependent terms.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum GradientMethod {
     /// Central differences: two decoded loss evaluations per latent coordinate.
@@ -19,7 +24,10 @@ pub enum GradientMethod {
     Analytic,
 }
 
-/// Stable softplus: log(1 + exp(x)) with overflow protection.
+/// Return ln(1+exp(x)), with x>20 mapped to x and x<-20 to exact 0.
+///
+/// At either threshold the middle expression is used; this piecewise
+/// approximation is not exact softplus in the tails. No finite-input check.
 #[inline]
 pub fn softplus(x: f64) -> f64 {
     if x > 20.0 {
@@ -31,7 +39,10 @@ pub fn softplus(x: f64) -> f64 {
     }
 }
 
-/// Derivative of softplus: sigmoid(x) = 1/(1+exp(-x)).
+/// Return logistic(x), with x>20 mapped to 1 and x<-20 to 0.
+///
+/// Thresholds use the middle expression, matching the shipped softplus
+/// branches away from their approximation boundaries; NaN is not rejected.
 #[inline]
 pub fn softplus_deriv(x: f64) -> f64 {
     if x > 20.0 {
@@ -43,10 +54,23 @@ pub fn softplus_deriv(x: f64) -> f64 {
     }
 }
 
-/// Decode z → W via Gram-softplus.
+/// Fill symmetric row-major W from upper-triangle i-then-j softplus latents.
 ///
-/// W = softplus(A) where A is symmetric from z, then diag(W) = 0.
-/// `w_out` must have length n*n.
+/// Require positive n, z.len()==n*(n-1)/2 and w_out.len()==n*n; debug assertions
+/// and indexing can panic for incompatible shapes. Diagonal is zero.
+/// The historical Gram name does not mean a Gram product or PSD guarantee.
+///
+/// # Examples
+///
+/// ```
+/// use fluctara_ssgf::decoder::decode_gram_softplus;
+/// let mut w = [9.;4];
+/// decode_gram_softplus(&[0.], 2, &mut w);
+/// assert_eq!(w[0], 0.);
+/// assert_eq!(w[3], 0.);
+/// assert_eq!(w[1], w[2]);
+/// assert!((w[1] - std::f64::consts::LN_2).abs() < 1e-12);
+/// ```
 pub fn decode_gram_softplus(z: &[f64], n: usize, w_out: &mut [f64]) {
     debug_assert_eq!(z.len(), n * (n - 1) / 2);
     debug_assert_eq!(w_out.len(), n * n);
@@ -63,10 +87,13 @@ pub fn decode_gram_softplus(z: &[f64], n: usize, w_out: &mut [f64]) {
     }
 }
 
-/// Decode z → W via RBF kernel.
+/// Fill row-major `W[i,j]`=exp(-distance^2/(2*sigma^2)) with zero diagonal.
 ///
-/// z is interpreted as N points of dimension D, where z.len() = N*D.
-/// `W[i,j] = exp(-||z_i - z_j||^2 / (2σ²))`, with a zero diagonal.
+/// Require n>0 and at least n*n output entries. D=floor(z.len()/n);
+/// only the first n*D coordinates are used and trailing coordinates ignored.
+/// D=0 zeroes the entire output. Use positive finite sigma with finite
+/// nonzero square/reciprocal; parameters are unchecked and n=0 panics.
+/// Coordinates and bandwidth share arbitrary model units.
 pub fn decode_rbf(z: &[f64], n: usize, sigma: f64, w_out: &mut [f64]) {
     let d = z.len() / n;
     if d == 0 {
@@ -92,10 +119,24 @@ pub fn decode_rbf(z: &[f64], n: usize, sigma: f64, w_out: &mut [f64]) {
     }
 }
 
-/// Compute finite-difference gradient of a loss function w.r.t. z.
+/// Return central differences from two decoded loss calls per latent coordinate.
 ///
-/// `decode_fn` decodes z into W. `loss_fn` evaluates the loss from W.
-/// Returns gradient vector of same length as z.
+/// Caller supplies matching decode/loss shapes, n and finite positive eps.
+/// The returned vector has z.len() entries; z is unchanged. w_scratch is
+/// overwritten and ends at the last negative perturbation, not the decoded
+/// original state. Empty z returns an empty gradient without changing scratch.
+/// Callback panics propagate; no validation is added.
+///
+/// # Examples
+///
+/// ```
+/// use fluctara_ssgf::decoder::{decode_gram_softplus, gradient_fd};
+/// let mut scratch = [0.;4];
+/// let grad = gradient_fd(&[0.], 2, &mut scratch, &decode_gram_softplus,
+///     &mut |w: &[f64]| w[1], 1e-5);
+/// assert!((grad[0] - 0.5).abs() < 1e-8);
+/// assert!(scratch[1] < std::f64::consts::LN_2);
+/// ```
 pub fn gradient_fd<D, L>(
     z: &[f64],
     n: usize,
@@ -130,7 +171,7 @@ where
     grad
 }
 
-/// Compute ∂U/∂W[i,j] from W-dependent cost terms (C9, C10, R_graph Frobenius).
+/// Compute ∂U/∂`W[i,j]` from W-dependent cost terms (C9, C10, R_graph Frobenius).
 ///
 /// The eigensolver-dependent terms (C7, C8, gap penalty in R_graph) are
 /// stop-gradient: eigenpairs are frozen from step 5.
@@ -196,16 +237,15 @@ fn compute_du_dw(
     }
 }
 
-/// Analytic gradient for gram_softplus decoder.
+/// Differentiate C9 row 8, C10 boundary and 0.01 Frobenius costs through softplus.
 ///
-/// Chain rule: `∂U/∂z[k] = (∂U/∂W[i,j] + ∂U/∂W[j,i]) · sigmoid(z[k])`,
-/// where `k` indexes the upper-triangle pair `(i,j)` with `i < j`,
-/// and sigmoid is the derivative of softplus.
-///
-/// `du_dw` is an n×n scratch buffer (will be overwritten).
-/// Returns gradient vector of length n*(n-1)/2.
-/// C9 uses the engine's default row-connectivity objective, not explicit probes.
-/// Eigenpair-dependent costs remain stop-gradient approximations.
+/// Require positive n, exactly n*(n-1)/2 z, at least n*n decoded weights,
+/// exactly n*n du_dw scratch, and empty or n-sized mask. Shapes are
+/// unvalidated apart from debug assertions and may panic. Match W to z.
+/// Scratch is overwritten; output has triangular length. Pair(i,j) combines
+/// both independent matrix partials with softplus_deriv(`z[k]`); C9 counts
+/// row 8 once. Eigenpair-dependent costs remain frozen, so this is not the
+/// full objective derivative. No explicit memory probes are differentiated.
 pub fn gradient_analytic_gram(
     z: &[f64],
     n: usize,
@@ -238,22 +278,33 @@ pub fn gradient_analytic_gram(
     grad
 }
 
-/// Analytic gradient for RBF decoder.
+/// Differentiate C9/C10/Frobenius costs through the RBF point layout.
 ///
-/// `W[i,j] = exp(-||z_i - z_j||² / (2σ²))`
+/// Require n>0 and D=floor(z.len()/n)>0; n=0 or empty points panic.
+/// Use at least n*n W, exactly n*n du_dw scratch, empty or n-sized mask,
+/// and weights decoded from the same points and bandwidth. No shape or
+/// finite-value validation beyond scratch debug assertion is provided.
 ///
-/// `∂W[i,j]/∂z[i·D+d] = W[i,j] · (z[j·D+d] - z[i·D+d]) / σ²`
+/// Use positive finite sigma with finite nonzero square/reciprocal; no
+/// bandwidth floor is applied. The pair Jacobian is `W[i,j]`*(`z[j,d]`-`z[i,d]`)/
+/// sigma^2 for point i and its negative for point j. Scratch is overwritten;
+/// output has z.len() entries with unused trailing-coordinate gradients 0.
+/// Eigenpair terms are frozen and explicit memory probes are not included.
 ///
-/// `∂W[i,j]/∂z[j·D+d] = W[i,j] · (z[i·D+d] - z[j·D+d]) / σ²`
+/// # Examples
 ///
-/// `du_dw` is an n×n scratch buffer (will be overwritten).
-/// Returns gradient vector of length z.len() (= n*D).
-/// C9 uses the engine's default row-connectivity objective, not explicit probes.
-/// Eigenpair-dependent costs remain stop-gradient approximations.
-/// `sigma` must be positive and finite, with a finite nonzero square and
-/// reciprocal. Pass weights decoded at the same bandwidth; no bandwidth floor
-/// is applied to the Jacobian. `n` must be positive and `z` must contain n
-/// nonempty points of the same dimension, so `z.len()` is a multiple of n.
+/// ```
+/// use fluctara_ssgf::{CostWeights, decoder::{decode_rbf, gradient_analytic_rbf}};
+/// let z = [0.,1.,99.]; // two one-dimensional points, unused trailing coordinate
+/// let mut w = [0.;4];
+/// decode_rbf(&z, 2, 1., &mut w);
+/// assert!((w[1] - (-0.5_f64).exp()).abs() < 1e-12);
+/// let grad = gradient_analytic_rbf(&z, 2, 1., &w, &[],
+///     &CostWeights::default(), &mut [0.;4]);
+/// assert_eq!(grad.len(), 3);
+/// assert_eq!(grad[2], 0.);
+/// assert!((grad[0] + grad[1]).abs() < 1e-12);
+/// ```
 pub fn gradient_analytic_rbf(
     z: &[f64],
     n: usize,

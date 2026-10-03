@@ -6,18 +6,32 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SSGF Layer Cost Terms
 
+//! Dimensionless component losses and their weighted model objective.
+//! Inputs are unchecked caller-owned arrays; costs are not physiological measurements.
+
 use serde::{Deserialize, Serialize};
 
-/// Weights for each cost term in U_total.
+/// Unvalidated dimensionless multipliers in the weighted objective.
+///
+/// Defaults: micro 1, c7=0.5, c8=0.3, c9=0.2, c10=0.4, reg 0.1,
+/// c4_tcbo 0.3 and pgbo 0.05. Negative/nonfinite coefficients are not rejected.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CostWeights {
+    /// Multiplier for one minus global phase coherence.
     pub micro: f64,
+    /// Multiplier for Fiedler-column squared target error.
     pub c7: f64,
+    /// Multiplier for layer-eight phase deviation divided by Fiedler value.
     pub c8: f64,
+    /// Multiplier for the layer-nine row/probe error.
     pub c9: f64,
+    /// Multiplier for mean squared protected-boundary coupling.
     pub c10: f64,
+    /// Multiplier for the graph Frobenius and reciprocal-gap regulariser.
     pub reg: f64,
+    /// Multiplier for the squared deficit below the TCBO model threshold.
     pub c4_tcbo: f64,
+    /// Multiplier for the PGBO tensor Frobenius penalty.
     pub pgbo: f64,
 }
 
@@ -36,21 +50,35 @@ impl Default for CostWeights {
     }
 }
 
-/// Breakdown of all SSGF cost terms.
+/// Unweighted component values and their weighted sum.
+///
+/// All are dimensionless model quantities. Default yields zero fields and
+/// is not an evaluated state or evidence of a physical/biological outcome.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CostBreakdown {
+    /// One minus global phase coherence; empty phase input yields 1.
     pub c_micro: f64,
+    /// Squared difference of actual/target eigenvector column 1.
     pub c7_symbolic: f64,
+    /// Layer-eight circular-mean deviation divided by bounded Fiedler value.
     pub c8_phase: f64,
+    /// Layer-nine row mean error, or explicit probe mean squared error.
     pub c9_memory: f64,
+    /// Mean squared matrix entries crossing the protection mask.
     pub c10_boundary: f64,
+    /// Graph Frobenius plus reciprocal second-eigenvalue regularisation.
     pub r_graph: f64,
+    /// Squared positive deficit below the supplied TCBO threshold.
     pub c4_tcbo: f64,
+    /// Scaled squared Frobenius norm of the optional PGBO tensor.
     pub c_pgbo: f64,
+    /// Sum of each component multiplied by the corresponding CostWeights field.
     pub u_total: f64,
 }
 
-/// Micro-cycle coherence cost: C_micro = 1 - R.
+/// Return 1-R for the entire radian phase slice; empty returns 1.
+///
+/// Finite inputs yield `[0,1]`; nonfinite values are not validated.
 pub fn cost_micro(theta: &[f64]) -> f64 {
     let n = theta.len() as f64;
     if n < 1.0 {
@@ -65,9 +93,11 @@ pub fn cost_micro(theta: &[f64]) -> f64 {
     1.0 - r
 }
 
-/// L7 symbolic alignment: ||φ_actual - φ_target||² at Fiedler vector.
+/// Sum squared differences of column 1 in two row-major n*n bases.
 ///
-/// `eigvecs` and `phi_target` are n×n row-major (columns = eigvectors).
+/// Returns 0 for n<2 or either length<2*n. That guard is not full shape
+/// validation: caller must supply complete n*n arrays or indexing may panic.
+/// Sign/basis ambiguity is not corrected here.
 pub fn cost_c7_symbolic(eigvecs: &[f64], phi_target: &[f64], n: usize) -> f64 {
     if n < 2 || eigvecs.len() < n * 2 || phi_target.len() < n * 2 {
         return 0.0;
@@ -83,9 +113,10 @@ pub fn cost_c7_symbolic(eigvecs: &[f64], phi_target: &[f64], n: usize) -> f64 {
     sum_sq
 }
 
-/// L8 phase-field misalignment.
+/// Return sin(`theta[7]`-circular_mean(theta))^2/max(`eigvals[1]`,1e-12).
 ///
-/// Penalises phase deviation at layer 8 (index 7) relative to Fiedler value.
+/// Phases are radians; absent node 7 or eigenvalue 1 returns 0. Uses the
+/// entire phase slice, without finite-value or ordering validation.
 pub fn cost_c8_phase(theta: &[f64], eigvals: &[f64]) -> f64 {
     if eigvals.len() < 2 {
         return 0.0;
@@ -107,10 +138,12 @@ pub fn cost_c8_phase(theta: &[f64], eigvals: &[f64]) -> f64 {
     phase_err / fiedler_val
 }
 
-/// L9 memory probe error.
+/// Evaluate the default row 8 objective or explicit overlapping-prefix probes.
 ///
-/// Default: penalises low connectivity at L9 row (index 8).
-/// If `memory_probes` is provided, computes ||W_probes - targets||².
+/// With None, return(sum_j `W[8,j]`/n-1)^2, including the diagonal; n<9
+/// or a matrix shorter than n*n returns 0. With Some, ignore n and average
+/// squared errors across min(w.len(), probes.len()); empty overlap returns 0.
+/// No physical memory or measurement interpretation is established.
 pub fn cost_c9_memory(w: &[f64], n: usize, memory_probes: Option<&[f64]>) -> f64 {
     if let Some(probes) = memory_probes {
         let mut sum_sq = 0.0;
@@ -136,9 +169,21 @@ pub fn cost_c9_memory(w: &[f64], n: usize, memory_probes: Option<&[f64]>) -> f64
     (norm_conn - target).powi(2)
 }
 
-/// L10 boundary mask violation.
+/// Average squared W entries crossing protected/unprotected nodes.
 ///
-/// Penalises cross-boundary W entries between protected and unprotected nodes.
+/// Counts both ordered directions. Empty mask, no protected entries or
+/// exactly n protected entries returns 0. Otherwise require n flags and
+/// at least n*n row-major weights; incomplete inputs can panic. Oversized
+/// masks alter the protected-count shortcut; use exactly n flags.
+///
+/// # Examples
+///
+/// ```
+/// use fluctara_ssgf::costs::{cost_c10_boundary, cost_c9_memory};
+/// assert_eq!(cost_c10_boundary(&[0.,2.,2.,0.], 2, &[true,false]), 4.);
+/// assert_eq!(cost_c9_memory(&[1.,3.,99.], 2, Some(&[0.,1.])), 2.5);
+/// assert_eq!(cost_c9_memory(&[0.;4], 2, None), 0.);
+/// ```
 pub fn cost_c10_boundary(w: &[f64], n: usize, protected_mask: &[bool]) -> f64 {
     if protected_mask.is_empty() {
         return 0.0;
@@ -162,7 +207,10 @@ pub fn cost_c10_boundary(w: &[f64], n: usize, protected_mask: &[bool]) -> f64 {
     sum_sq / count.max(1) as f64
 }
 
-/// Graph regulariser: α_frob ||W||_F² + α_gap / (λ_1 + ε).
+/// Return alpha_frob*sum(W^2)+alpha_gap/(`eigvals[1]`+1e-8).
+///
+/// Uses every supplied weight. With fewer than 2 eigenvalues, the gap
+/// multiplier is 1 instead. Scalars/order/finiteness are not validated.
 pub fn regularise_graph(w: &[f64], eigvals: &[f64], alpha_frob: f64, alpha_gap: f64) -> f64 {
     let frob: f64 = w.iter().map(|&v| v * v).sum();
     let gap_penalty = if eigvals.len() >= 2 {
@@ -173,13 +221,17 @@ pub fn regularise_graph(w: &[f64], eigvals: &[f64], alpha_frob: f64, alpha_gap: 
     alpha_frob * frob + alpha_gap * gap_penalty
 }
 
-/// TCBO deficit cost: max(0, τ_h1 - p_h1)².
+/// Return max(tau_h1-p_h1,0)^2 from supplied dimensionless scalars.
+///
+/// No observer runs here; bounds, provenance and finiteness are unchecked.
 pub fn cost_c4_tcbo(p_h1: f64, tau_h1: f64) -> f64 {
     let deficit = (tau_h1 - p_h1).max(0.0);
     deficit * deficit
 }
 
-/// PGBO anisotropy regulariser: α_frob ||h_munu||_F².
+/// Return alpha_frob*sum(H^2), or 0 for None.
+///
+/// Uses the entire supplied tensor slice; no dimension/finiteness validation.
 pub fn cost_pgbo(h_munu: Option<&[f64]>, alpha_frob: f64) -> f64 {
     match h_munu {
         Some(h) => alpha_frob * h.iter().map(|&v| v * v).sum::<f64>(),
@@ -187,7 +239,14 @@ pub fn cost_pgbo(h_munu: Option<&[f64]>, alpha_frob: f64) -> f64 {
     }
 }
 
-/// Compute all cost terms and weighted total.
+/// Evaluate eight components and their CostWeights-weighted sum.
+///
+/// Require finite theta/n-sized state and row-major n*n W/bases, exactly n
+/// mask flags, and ordered n eigenvalues. Optional H is consumed in full.
+/// There is no aggregate validation; component shortcuts do not guarantee
+/// invalid shapes are safe. Uses default C9 row loss (no explicit probes),
+/// graph coefficients 0.01/0.1, TCBO threshold 0.72 and PGBO coefficient 0.01.
+/// No inputs are mutated; returns the complete unweighted breakdown.
 #[allow(clippy::too_many_arguments)]
 pub fn compute_costs(
     theta: &[f64],
