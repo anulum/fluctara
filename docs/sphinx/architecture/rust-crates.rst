@@ -42,9 +42,8 @@ Crate Map
        :doc:`../theory/audio-synthesis` and
        :doc:`../api/cosmic-sonification`.
    * - ``fluctara-entrainment``
-     - Protocol engine: brainwave target management, phase sequencing
-       with smooth transitions, adaptive parameter adjustment based on
-       real-time EVS feedback.
+     - Standard-library-only catalogue and caller-driven phase sequencing
+       with frequency interpolation. See :doc:`entrainment-contracts`.
    * - ``fluctara-evs``
      - Entrainment Verification Score: real-time composite EEG-audio
        correlation scoring (0–100), baseline calibration, session
@@ -87,8 +86,7 @@ Dependency Graph
    fluctara-python ─┬── fluctara-physics ────── fluctara-types
                     ├── fluctara-signal ─────── fluctara-types
                     ├── fluctara-audio ──────── fluctara-types
-                    ├── fluctara-entrainment ─┬─ fluctara-types
-                    │                         └─ fluctara-signal
+                    ├── fluctara-entrainment (standard library only)
                     ├── fluctara-evs ─────────┬─ fluctara-signal
                     │                         └─ fluctara-types
                     ├── fluctara-ssgf ────────┬─ fluctara-physics
@@ -104,7 +102,8 @@ Dependency Graph
    fluctara-wasm ──────┬── fluctara-audio
                        └── fluctara-types
 
-All crates depend on ``fluctara-types`` for shared type definitions.
+Most crates use ``fluctara-types`` for shared type definitions;
+``fluctara-entrainment`` defines its own catalogue types without runtime dependencies.
 The ``conformance`` module validates replay-only suites and hash-bound receipts
 against the shared Python fixture; it cannot promote replay evidence into
 hardware qualification.

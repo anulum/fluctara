@@ -7,16 +7,29 @@
 // Fluctara — Target
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+/// Nominal catalogue frequency labels.
+///
+/// SMR overlaps alpha; classification uses disjoint intervals instead of these
+/// nominal ranges. Labels do not establish an observed brain state or response.
 pub enum BrainwaveBand {
+    /// Nominal delta: 0.5–4 Hz.
     Delta,
+    /// Nominal theta: 4–8 Hz.
     Theta,
+    /// Nominal alpha: 8–13 Hz.
     Alpha,
+    /// Nominal sensorimotor: 12–15 Hz; classified interval starts at 13 Hz.
     Smr,
+    /// Nominal beta: 15–30 Hz.
     Beta,
+    /// Nominal gamma: 30–100 Hz.
     Gamma,
 }
 
 impl BrainwaveBand {
+    /// Return nominal (lower, upper) Hz endpoints, including overlapping SMR.
+    ///
+    /// These endpoints describe the label, not classifier membership.
     pub fn range_hz(self) -> (f64, f64) {
         match self {
             Self::Delta => (0.5, 4.0),
@@ -28,11 +41,13 @@ impl BrainwaveBand {
         }
     }
 
+    /// Return the arithmetic midpoint of the nominal interval in Hz.
     pub fn center_hz(self) -> f64 {
         let (lo, hi) = self.range_hz();
         (lo + hi) * 0.5
     }
 
+    /// Borrow the static lowercase name; SMR is `"smr"`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Delta => "delta",
@@ -44,6 +59,24 @@ impl BrainwaveBand {
         }
     }
 
+    /// Classify Hz: delta [0.5,4), theta [4,8), alpha [8,13),
+    /// SMR [13,15), beta [15,30), gamma `[30,100]`.
+    ///
+    /// Return None outside these intervals, including NaN and either infinity.
+    /// Alpha takes precedence below 13 Hz despite the overlapping nominal SMR.
+    ///
+    /// ```
+    /// use fluctara_entrainment::BrainwaveBand as Band;
+    /// for (hz, band) in [(0.5, Band::Delta), (4.0, Band::Theta),
+    ///     (8.0, Band::Alpha), (13.0, Band::Smr), (15.0, Band::Beta),
+    ///     (30.0, Band::Gamma), (100.0, Band::Gamma)] {
+    ///     assert_eq!(Band::from_frequency(hz), Some(band));
+    /// }
+    /// assert_eq!(Band::from_frequency(12.5), Some(Band::Alpha));
+    /// for hz in [0.49, 100.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+    ///     assert_eq!(Band::from_frequency(hz), None);
+    /// }
+    /// ```
     pub fn from_frequency(hz: f64) -> Option<Self> {
         if hz < 0.5 {
             None
@@ -66,13 +99,21 @@ impl BrainwaveBand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+/// Declared band, beat frequency and carrier frequency.
+///
+/// No range/finiteness or band agreement is checked. Consumers must validate
+/// frequencies for their renderer and intended use.
 pub struct FrequencyTarget {
+    /// Declared label, independent of the numeric frequency.
     pub band: BrainwaveBand,
+    /// Requested beat/modulation frequency in Hz, unvalidated.
     pub exact_hz: f64,
+    /// Requested carrier frequency in Hz, unvalidated.
     pub carrier_hz: f64,
 }
 
 impl FrequencyTarget {
+    /// Store the supplied label and frequencies verbatim without validation.
     pub fn new(band: BrainwaveBand, exact_hz: f64, carrier_hz: f64) -> Self {
         Self {
             band,
@@ -81,6 +122,17 @@ impl FrequencyTarget {
         }
     }
 
+    /// Use the nominal band's arithmetic midpoint and a 200 Hz carrier.
+    ///
+    /// ```
+    /// use fluctara_entrainment::{BrainwaveBand, FrequencyTarget};
+    /// let target = FrequencyTarget::from_band(BrainwaveBand::Alpha);
+    /// assert_eq!(target.exact_hz, 10.5);
+    /// assert_eq!(target.carrier_hz, 200.0);
+    /// let custom = FrequencyTarget::new(BrainwaveBand::Theta, 8.0, 174.0);
+    /// assert_eq!(custom.band, BrainwaveBand::Theta);
+    /// assert_eq!(BrainwaveBand::from_frequency(custom.exact_hz), Some(BrainwaveBand::Alpha));
+    /// ```
     pub fn from_band(band: BrainwaveBand) -> Self {
         Self {
             band,

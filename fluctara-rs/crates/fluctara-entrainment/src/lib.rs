@@ -6,21 +6,27 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Lib
 
-//! Protocol engine — brainwave targets, phase sequencing, adaptive transitions.
+//! In-memory protocol catalogue and caller-driven phase progression.
 //!
 //! Defines entrainment protocols as sequences of [`ProtocolPhase`] steps, each
 //! targeting a specific [`BrainwaveBand`] at a given intensity. The [`ProtocolRunner`]
-//! drives playback with tick-based progression and state snapshots.
+//! advances protocol state with supplied ticks and parameter snapshots.
 //!
 //! Target frequencies are in hertz, phase durations are in seconds, and
-//! intensities are normalized values where the declaring type says so. The
+//! gain parameters are stored without range validation. The
 //! runner advances catalogue state; it does not schedule an audio device,
 //! confirm delivered timing, or measure a participant response. Protocol and
 //! band names are descriptive presets, not efficacy or clinical claims.
 
+#![deny(missing_docs)]
+
+/// Phase labels and frequency transition curves.
 pub mod phase;
+/// Owned protocols and six built-in catalogue constructors.
 pub mod protocol;
+/// Caller-driven state machine and parameter snapshots.
 pub mod runner;
+/// Nominal bands, classification and unvalidated targets.
 pub mod target;
 
 pub use phase::{PhaseKind, ProtocolPhase, TransitionStyle};

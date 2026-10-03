@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-10-03 — Native entrainment contracts)
+
+- Document and enforce the complete native protocol API, including band
+  boundaries, transition curves, caller preconditions and completion residuals.
+- Add compiling examples and paired reference guidance; correct the crate map
+  and HTTP descriptions while preserving runtime and benchmark behaviour.
+
 ### Documentation (2026-10-03 — Native audio contracts)
 
 - Document every public `fluctara-audio` field, variant and function, including

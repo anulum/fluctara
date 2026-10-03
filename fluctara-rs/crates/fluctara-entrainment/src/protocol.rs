@@ -6,21 +6,32 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Protocol
 
+//! Owned protocol data and descriptive catalogue constructors.
+
 use crate::phase::{PhaseKind, ProtocolPhase, TransitionStyle};
 use crate::target::{BrainwaveBand, FrequencyTarget};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+/// Descriptive catalogue category, without efficacy or clinical qualification.
 pub enum ProtocolCategory {
+    /// Sleep-labelled catalogue.
     Sleep,
+    /// Focus-labelled catalogue.
     Focus,
+    /// Meditation-labelled catalogue.
     Meditation,
+    /// Relaxation-labelled catalogue.
     Relaxation,
+    /// Energy-labelled catalogue.
     Energy,
+    /// Creativity-labelled catalogue.
     Creativity,
+    /// Reserved label; no shipped preset uses it and no medical qualification is implied.
     Healing,
 }
 
 impl ProtocolCategory {
+    /// Borrow the static lowercase category name.
     pub fn name(self) -> &'static str {
         match self {
             Self::Sleep => "sleep",
@@ -35,19 +46,33 @@ impl ProtocolCategory {
 }
 
 #[derive(Debug, Clone)]
+/// Owned unvalidated phases with a shared frequency transition duration.
+///
+/// For `crate::ProtocolRunner`, supply a nonempty sequence, finite positive
+/// phase durations and finite target/transition values suitable for the consumer.
+/// Names and categories describe catalogue intent, not measured outcomes.
 pub struct Protocol {
+    /// Borrowed static catalogue identifier.
     pub id: &'static str,
+    /// Borrowed static display name.
     pub name: &'static str,
+    /// Descriptive category.
     pub category: ProtocolCategory,
+    /// Owned ordered sequence; empty is representable but cannot be snapshotted after start.
     pub phases: Vec<ProtocolPhase>,
+    /// Shared entry transition duration in seconds; nonpositive switches immediately.
     pub transition_time_s: f64,
 }
 
 impl Protocol {
+    /// Sum phase durations in seconds by ordinary floating-point addition.
+    ///
+    /// Empty is zero; no validation, finiteness guarantee or overflow check.
     pub fn total_duration_s(&self) -> f64 {
         self.phases.iter().map(|p| p.duration_s).sum()
     }
 
+    /// Count all phases; an empty sequence returns zero.
     pub fn phase_count(&self) -> usize {
         self.phases.len()
     }
@@ -57,6 +82,10 @@ fn ft(band: BrainwaveBand, hz: f64, carrier: f64) -> FrequencyTarget {
     FrequencyTarget::new(band, hz, carrier)
 }
 
+/// Allocate four phases for `deep_sleep`, total 1,680 seconds.
+///
+/// Beat targets 10→6→2→1 Hz, carrier 136.1 Hz, transition 15 seconds.
+/// Every phase uses default volume 0.7 and Linear.
 pub fn deep_sleep() -> Protocol {
     Protocol {
         id: "deep_sleep",
@@ -92,6 +121,10 @@ pub fn deep_sleep() -> Protocol {
     }
 }
 
+/// Allocate four phases for `deep_focus`, total 1,530 seconds.
+///
+/// Beat targets 6→14→18→10 Hz, carrier 200 Hz, transition 10 seconds.
+/// Every phase uses default volume 0.7 and Linear.
 pub fn deep_focus() -> Protocol {
     Protocol {
         id: "deep_focus",
@@ -127,6 +160,10 @@ pub fn deep_focus() -> Protocol {
     }
 }
 
+/// Allocate four phases for `zen_meditation`, total 1,200 seconds.
+///
+/// Beat targets 10→7→5.5→10 Hz, carrier 136.1 Hz, transition 20 seconds.
+/// Every phase uses default volume 0.7 and Linear.
 pub fn zen_meditation() -> Protocol {
     Protocol {
         id: "zen_meditation",
@@ -162,6 +199,10 @@ pub fn zen_meditation() -> Protocol {
     }
 }
 
+/// Allocate three phases for `instant_calm`, total 600 seconds.
+///
+/// Beat targets 10→8.5→11 Hz, carrier 174 Hz, transition 10 seconds.
+/// Every phase uses default volume 0.7 and Linear.
 pub fn instant_calm() -> Protocol {
     Protocol {
         id: "instant_calm",
@@ -191,6 +232,10 @@ pub fn instant_calm() -> Protocol {
     }
 }
 
+/// Allocate four phases for `morning_energy`, total 840 seconds.
+///
+/// Beat targets 7→12→20→40 Hz, carrier 200 Hz, transition 8 seconds.
+/// Final phase uses volume 0.5/four steps; others use 0.7/Linear.
 pub fn morning_energy() -> Protocol {
     Protocol {
         id: "morning_energy",
@@ -228,6 +273,11 @@ pub fn morning_energy() -> Protocol {
     }
 }
 
+/// Allocate four phases for `creative_flow`, total 1,080 seconds.
+///
+/// Beat targets 10→8→6→10 Hz, carrier 200 Hz, transition 12 seconds.
+/// Every phase uses volume 0.7/Linear. The 8 Hz target is labelled Theta,
+/// although `BrainwaveBand::from_frequency` classifies exactly 8 Hz as Alpha.
 pub fn creative_flow() -> Protocol {
     Protocol {
         id: "creative_flow",
@@ -263,6 +313,17 @@ pub fn creative_flow() -> Protocol {
     }
 }
 
+/// Allocate fresh protocols in order: sleep, focus, meditation, calm, energy, creativity.
+///
+/// ```
+/// use fluctara_entrainment::all_protocols;
+/// let protocols = all_protocols();
+/// let ids: Vec<_> = protocols.iter().map(|p| p.id).collect();
+/// assert_eq!(ids, ["deep_sleep", "deep_focus", "zen_meditation",
+///     "instant_calm", "morning_energy", "creative_flow"]);
+/// let seconds: Vec<_> = protocols.iter().map(|p| p.total_duration_s()).collect();
+/// assert_eq!(seconds, [1680.0, 1530.0, 1200.0, 600.0, 840.0, 1080.0]);
+/// ```
 pub fn all_protocols() -> Vec<Protocol> {
     vec![
         deep_sleep(),

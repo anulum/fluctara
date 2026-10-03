@@ -5,13 +5,18 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Entrainment Benches
-//
+
+//! Criterion workloads for catalogue, classification and runner paths.
+//!
+//! Repeated ticks can reach Completed, after which further ticks do no work.
+//! Timings describe these workloads, not a device callback latency bound.
+
 // The runner is driven once per update for the whole of a session, so `tick`
 // and `snapshot` are the paths whose cost is paid repeatedly. Both are measured
-// on their steady path AND across a phase boundary: `tick` only enters its
-// phase-advance loop at a boundary, and `snapshot` only interpolates between
-// two targets while a transition is running, so a steady-state-only figure
-// would report the cheap half of each and call it the cost.
+// on their steady path and across a phase boundary. A running tick checks the
+// current duration even without crossing a boundary; a crossing can advance
+// multiple phases. Snapshot always evaluates its factor and lerp, whose input
+// targets and factor differ during a transition. These are workload timings.
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use fluctara_entrainment::protocol::deep_focus;
 use fluctara_entrainment::{

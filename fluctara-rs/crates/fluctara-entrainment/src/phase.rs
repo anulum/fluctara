@@ -6,18 +6,27 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Phase
 
+//! Timed segments and unvalidated frequency curves.
+
 use crate::target::FrequencyTarget;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+/// Descriptive segment role; the runner does not branch on this label.
 pub enum PhaseKind {
+    /// Opening segment.
     Induction,
+    /// Continuation segment.
     Deepening,
+    /// Main segment.
     Main,
+    /// Bridge segment.
     Transition,
+    /// Closing segment.
     Emergence,
 }
 
 impl PhaseKind {
+    /// Borrow the static lowercase role name.
     pub fn name(self) -> &'static str {
         match self {
             Self::Induction => "induction",
@@ -30,30 +39,49 @@ impl PhaseKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+/// Frequency interpolation curve; gain is not interpolated.
+///
+/// Parameters are unvalidated.
 pub enum TransitionStyle {
+    /// Use the current target immediately, including at elapsed zero.
     Instant,
+    /// Use elapsed/transition time clamped to `[0,1]` before the endpoint.
     Linear,
+    /// Round the linear factor down to equally spaced steps.
     Stepped {
+        /// Step count; zero is treated as one.
         steps: u32,
     },
-    /// Sigmoid (logistic) ramp — perceptually smooth, no jarring edges.
-    /// `steepness` controls how sharp the S-curve is (6.0 = gentle, 12.0 = sharp).
+    /// Logistic factor 1 / (1 + exp(-steepness * (t - 0.5))).
+    /// Interior endpoints are not normalised to zero/one.
     Sigmoid {
+        /// Logistic slope; positive rises, zero remains 0.5 before the endpoint.
         steepness: f64,
     },
 }
 
 #[derive(Debug, Clone)]
+/// Caller-defined timed segment with a target and transition style.
+///
+/// Fields are unvalidated. Runners expect finite positive duration, finite
+/// frequencies and gain appropriate for the downstream renderer.
 pub struct ProtocolPhase {
+    /// Borrowed static segment label.
     pub name: &'static str,
+    /// Descriptive role, without state-machine effects.
     pub kind: PhaseKind,
+    /// Duration in seconds; caller must supply a finite positive value.
     pub duration_s: f64,
+    /// Declared target for frequency interpolation.
     pub target: FrequencyTarget,
+    /// Unvalidated gain, copied directly into snapshots without a ramp.
     pub volume: f64,
+    /// Frequency curve applied on entry into this segment.
     pub transition: TransitionStyle,
 }
 
 impl ProtocolPhase {
+    /// Store segment inputs verbatim with volume 0.7 and Linear transition.
     pub fn new(
         name: &'static str,
         kind: PhaseKind,
@@ -70,8 +98,27 @@ impl ProtocolPhase {
         }
     }
 
-    /// Interpolation factor for transition from previous phase.
-    /// Returns 0.0 at phase start, 1.0 when transition complete.
+    /// Return the frequency interpolation factor for elapsed seconds.
+    ///
+    /// Return one first if transition time is nonpositive or elapsed reaches
+    /// it. Otherwise clamp elapsed/time to `[0,1]` and evaluate the curve.
+    /// Linear/stepped start at zero; Instant starts at one. Logistic is not
+    /// endpoint-normalised and its forced endpoint can jump. No finiteness
+    /// check is performed; negative steepness reverses the interior curve.
+    ///
+    /// ```
+    /// use fluctara_entrainment::{BrainwaveBand, FrequencyTarget, PhaseKind,
+    ///     ProtocolPhase, TransitionStyle};
+    /// let mut phase = ProtocolPhase::new("bridge", PhaseKind::Transition, 30.0,
+    ///     FrequencyTarget::from_band(BrainwaveBand::Alpha));
+    /// assert_eq!(phase.transition_factor(5.0, 10.0), 0.5);
+    /// phase.transition = TransitionStyle::Stepped { steps: 4 };
+    /// assert_eq!(phase.transition_factor(3.0, 10.0), 0.25);
+    /// phase.transition = TransitionStyle::Sigmoid { steepness: 0.0 };
+    /// assert_eq!(phase.transition_factor(0.0, 10.0), 0.5);
+    /// assert_eq!(phase.transition_factor(10.0, 10.0), 1.0);
+    /// assert_eq!(phase.transition_factor(0.0, 0.0), 1.0);
+    /// ```
     pub fn transition_factor(&self, elapsed_s: f64, transition_time_s: f64) -> f64 {
         if transition_time_s <= 0.0 || elapsed_s >= transition_time_s {
             return 1.0;

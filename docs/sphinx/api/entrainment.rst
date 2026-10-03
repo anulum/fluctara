@@ -11,6 +11,11 @@ ramp curves, and timing. The engine tracks session state (idle, running,
 paused, completed) and provides per-tick snapshots of the current
 entrainment parameters.
 
+See :doc:`../architecture/entrainment-contracts` for caller preconditions,
+band intervals, transition curves and completed snapshot residuals. Session
+operations use the authenticated account namespace; catalogue operations
+are stateless.
+
 Endpoints
 ---------
 
@@ -31,7 +36,7 @@ Endpoints
      - ``/bands``
      - —
      - Return the brainwave band definitions (delta, theta, alpha,
-       beta, gamma) with their frequency ranges.
+       SMR, beta, gamma) with their frequency ranges.
    * - POST
      - ``/classify``
      - ``ClassifyRequest``
@@ -40,9 +45,9 @@ Endpoints
    * - POST
      - ``/start``
      - ``StartRequest``
-     - Start (or restart) an entrainment session. Creates the engine
-       for the given protocol and session ID, then transitions to the
-       ``running`` state. Returns protocol metadata and initial state.
+     - Create or reuse a session. The same protocol reuses its runner;
+       start acts only in Idle. A changed protocol creates a new runner.
+       Returns protocol metadata and current state.
    * - POST
      - ``/tick``
      - ``SessionTickRequest``
@@ -53,8 +58,8 @@ Endpoints
      - ``/snapshot/{session_id}``
      - —
      - Return a full snapshot of the session's current entrainment
-       parameters: phase index, frequency, amplitude, ramp position,
-       and elapsed time.
+       parameters: phase index, beat/carrier frequencies, volume,
+       phase elapsed/remaining and session elapsed seconds.
    * - GET
      - ``/target/{session_id}``
      - —
@@ -62,8 +67,8 @@ Endpoints
    * - POST
      - ``/pause/{session_id}``
      - —
-     - Pause a running session. The engine freezes its clock and
-       maintains the current frequency output.
+     - Pause a running session. The runner retains its timers and
+       parameters and ignores ticks.
    * - POST
      - ``/resume/{session_id}``
      - —
