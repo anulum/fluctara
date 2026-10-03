@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Repository hygiene (2026-10-03 — Git attribution hooks)
+
+- Replace obsolete co-authorship checks with the current authorship and neutral seat contract.
+- Check complete outbound commit ancestry and install native hooks without overwriting existing hooks.
+
 ### Repository hygiene (2026-10-03 — Documentation ownership)
 
 - Add the missing source ownership header to the native entrainment reference.

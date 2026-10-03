@@ -8,28 +8,88 @@ Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Git hooks guide
 -->
 
-# Git Hooks
+# Native Git attribution hooks
 
-Repo-local git hooks. Not installed by clone — enable once per clone:
+Run from the checkout root with Python 3.11 or newer. Installation copies only
+`commit-msg` and `pre-push` into the hook directory Git actually uses:
 
-```
-git config core.hooksPath .githooks
-```
-
-Verify:
-
-```
-git config --get core.hooksPath   # must print `.githooks`
+```sh
+.venv/bin/python tools/install_git_hooks.py --repo .
+git rev-parse --path-format=absolute --git-path hooks
 ```
 
-## Hooks
+Run the installer while Git operations are quiescent, or under the repository
+Git lease. It preserves `core.hooksPath`, post-commit/post-merge and every other
+hook. Both destinations are checked before writing. A matching executable copy
+is retained; foreign content, symlinks, an external shared hook directory or a
+matching non-executable copy cause a refusal. Inspect and preserve the exact
+collision before arranging an ownership-reviewed replacement. A concurrent
+collision may leave the earlier owned hook installed; inspect both paths before
+retrying. New files are published atomically without overwriting a destination.
 
-### `pre-push`
+Do not redirect `core.hooksPath` merely to enable these hooks: doing so can hide
+existing coordination or other checks. The wrappers use `python3` by default;
+`FLUCTARA_HOOK_PYTHON` selects an existing compatible interpreter explicitly.
 
-Blocks any push whose commit range includes a message missing the
-mandatory `Co-Authored-By: Arcane Sapience <protoscience@anulum.li>`
-trailer. The trailer is required by `~/.claude/CLAUDE.md` and
-`agentic-shared/SHARED_CONTEXT.md`; two commits in PR #41 (`a320971`,
-`02ea584`) merged without it — this hook prevents a repeat.
+## Attribution contract
 
-Dry-run by staging an empty commit on a test branch and pushing.
+The message requires a subject and exactly one canonical authorship line plus
+one bare, lowercase, neutral seat suffix of 4–32 letters/digits. Prohibited
+attribution tokens and legacy co-authorship are refused. The two lines must be
+the final non-empty lines; either order and intervening blank lines are accepted.
+Use the actual seat suffix in place of the example:
+
+```text
+fix(audio): retain channel identity
+
+Authored by Anulum Fortis & Arcane Sapience (protoscience@anulum.li)
+Seat: a123
+```
+
+`commit-msg` reads the actual Git message file before a normal commit proceeds.
+It validates message shape, not identity registration, owner authority, source
+quality, staged headers, secrets or review. The normal commit gates still apply.
+
+## Outbound ancestry
+
+`pre-push` reads every native four-field stdin record. Existing refs inspect all
+commits reachable from the local tip but not the exact supplied remote object;
+merge side parents are included. New refs inspect their entire ancestry.
+Unrelated cached remote refs never imply clearance. Local replacement refs and
+legacy grafts cannot substitute stored messages or hide stored parents. Shallow
+repositories are refused because their complete ancestry is unavailable. Each
+unique commit is checked once across the complete update list. Deletions
+introduce no commits.
+SHA-1 and SHA-256 widths follow the actual repository. Annotated tags peel to
+commit ancestry; non-commit objects, missing objects, malformed records and Git
+walk failures are explicit review holds. Missing remote objects are not fetched.
+
+This is a conservative publication review gate. Older and human commits without
+current attribution also hold an outbound range for explicit review; the checker
+does not infer their authorship or claim they violated a later agent rule.
+Historical messages remain preserved. No date exemption, historical waiver or
+history rewrite is performed, and a good child message cannot repair a bad
+ancestor. A passing hook grants no permission to push or publish.
+
+## Verify locally
+
+The public CLI permits read-only message checks:
+
+```sh
+.venv/bin/python tools/check_commit_attribution.py message /path/to/message.txt
+```
+
+The dedicated tests use real temporary native Git objects, installed hooks and
+normal commits. They never push or fetch. Run them with the existing toolchain
+and a fresh temporary directory on the working disk:
+
+```sh
+.venv/bin/python -m coverage run --rcfile=.githooks/coverage.ini -m pytest \
+  tools/tests/test_commit_attribution.py tools/tests/test_git_hook_installation.py -q
+.venv/bin/python -m coverage combine --rcfile=.githooks/coverage.ini
+.venv/bin/python -m coverage report --rcfile=.githooks/coverage.ini
+```
+
+The configuration measures child processes as well as the test process, with a
+100% statement/branch gate for the two owning Python modules. The existing static
+analysis workflow executes these tests, strict typing and the same coverage gate.

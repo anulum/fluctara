@@ -1,74 +1,11 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
 # © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Pre-Push Hook: Co-Authored-By Trailer Enforcement
-#
-# Blocks pushes that include any commit whose message lacks the
-# mandatory `Co-Authored-By: Arcane Sapience <protoscience@anulum.li>`
-# trailer. The rule is documented in `~/.claude/CLAUDE.md` and
-# `agentic-shared/SHARED_CONTEXT.md`. Two PR #41 commits merged without
-# the trailer (a320971, 02ea584) — this hook prevents a repeat.
-#
-# Install once per clone:
-#     git config core.hooksPath .githooks
-#
-# git invokes the hook with:
-#   $1 = remote name
-#   $2 = remote URL
-# and feeds `<local_ref> <local_sha> <remote_ref> <remote_sha>` on stdin
-# per pushed ref. See `githooks(5)`.
-set -euo pipefail
-
-TRAILER='Co-Authored-By: Arcane Sapience <protoscience@anulum.li>'
-ZERO=0000000000000000000000000000000000000000
-missing=()
-
-while read -r local_ref local_sha remote_ref remote_sha; do
-    if [[ "${local_sha}" == "${ZERO}" ]]; then
-        # Branch deletion — nothing to audit.
-        continue
-    fi
-
-    if [[ "${remote_sha}" == "${ZERO}" ]]; then
-        # New branch: audit everything it adds that is not already on
-        # any other remote ref. `--not --remotes` excludes commits that
-        # already exist on some remote (they passed the gate previously
-        # or belong to the base branch).
-        range_args=("${local_sha}" "--not" "--remotes")
-    else
-        range_args=("${remote_sha}..${local_sha}")
-    fi
-
-    while read -r sha; do
-        [[ -z "${sha}" ]] && continue
-        if ! git show --no-patch --format='%B' "${sha}" | grep -qF "${TRAILER}"; then
-            subject=$(git show --no-patch --format='%s' "${sha}")
-            missing+=("${sha:0:10} ${subject}")
-        fi
-    done < <(git rev-list "${range_args[@]}")
-done
-
-if ((${#missing[@]} > 0)); then
-    {
-        echo
-        echo "✖ Pre-push blocked: the following commits are missing the"
-        echo "   Co-Authored-By trailer required by CLAUDE.md / SHARED_CONTEXT.md:"
-        echo
-        printf '    %s\n' "${missing[@]}"
-        echo
-        echo "Expected exact trailer line:"
-        echo "    ${TRAILER}"
-        echo
-        echo "Fix with (interactive is blocked for agents, use filter-branch or"
-        echo "create a new commit with the trailer and amend/rebase locally):"
-        echo "    git commit --amend --trailer \"Co-Authored-By=Arcane Sapience <protoscience@anulum.li>\""
-        echo
-    } >&2
-    exit 1
-fi
-
-exit 0
+# Fluctara — Complete outbound commit attribution hook
+set -eu
+root=$(git rev-parse --show-toplevel)
+exec "${FLUCTARA_HOOK_PYTHON:-python3}" "$root/tools/check_commit_attribution.py" --repo "$root" pre-push

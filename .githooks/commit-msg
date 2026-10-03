@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Native commit message attribution hook
+set -eu
+root=$(git rev-parse --show-toplevel)
+exec "${FLUCTARA_HOOK_PYTHON:-python3}" "$root/tools/check_commit_attribution.py" message "$1"

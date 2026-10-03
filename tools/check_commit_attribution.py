@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Native Git commit attribution gate
+"""Check local messages and complete outbound Git ancestry without mutation.
+
+Outbound rejection is a publication review hold, including historical or human
+messages lacking current attribution. It does not diagnose past authorship or
+policy violations, exempt history, fetch objects or rewrite messages.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+_AUTHORSHIP = "Authored by Anulum Fortis & Arcane Sapience (protoscience@anulum.li)"
+# Prohibited attribution tokens, rather than contributor identities.
+_SEAT_TOKENS = ("codex", "claude", "gemini", "openai", "gpt")
+
+
+def check_message(message: str) -> None:
+    """Require a subject and the final canonical attribution pair.
+
+    Parameters
+    ----------
+    message : str
+        Complete decoded message. The final two non-empty attribution lines
+        may appear in either order, separated by blank lines.
+
+    Raises
+    ------
+    ValueError
+        Missing, duplicate, padded or noncanonical attribution, prohibited
+        tokens, legacy co-authorship, absent subject, trailing content or NUL.
+    """
+    if "\0" in message:
+        raise ValueError("commit message contains NUL")
+    lines = message.splitlines()
+    authors = [i for i, line in enumerate(lines) if line.strip().lower().startswith("authored by ")]
+    seats = [i for i, line in enumerate(lines) if line.strip().lower().startswith("seat:")]
+    if len(authors) != 1 or lines[authors[0]] != _AUTHORSHIP:
+        raise ValueError("exactly one canonical authorship line is required")
+    if len(seats) != 1 or re.fullmatch(r"Seat: [a-z0-9]{4,32}", lines[seats[0]]) is None:
+        raise ValueError("exactly one bare neutral Seat suffix is required")
+    if any(token in lines[seats[0]].lower() for token in _SEAT_TOKENS):
+        raise ValueError("Seat contains a prohibited attribution token")
+    if any(line.strip().lower().startswith("co-authored-by:") for line in lines):
+        raise ValueError("legacy co-authorship is not current attribution")
+    nonempty = [i for i, line in enumerate(lines) if line.strip()]
+    if len(nonempty) < 3 or set(nonempty[-2:]) != {authors[0], seats[0]}:
+        raise ValueError("a subject must precede the final adjacent attribution pair")
+
+
+def _git(repo: Path, *args: str) -> str:
+    """Read native Git output with checked status and a bounded command lifetime."""
+    return subprocess.run(
+        ["git", "--no-replace-objects", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=dict(os.environ, GIT_GRAFT_FILE=os.devnull),
+        timeout=30,
+    ).stdout.strip()
+
+
+def audit_updates(repo: Path, updates: str) -> list[str]:
+    """Check every unique commit introduced by native pre-push stdin.
+
+    Parameters
+    ----------
+    repo : pathlib.Path
+        Existing repository containing the non-deletion update objects.
+    updates : str
+        Four-field native records: local ref/object and remote ref/object.
+        Empty input and deletion introduce no commits. A new ref audits its
+        full ancestry; unrelated cached remote refs provide no exemption.
+
+    Returns
+    -------
+    list of str
+        Unique inspected full commit IDs, in revision-walk order.
+
+    Raises
+    ------
+    ValueError
+        Malformed record or attribution requiring publication review.
+    subprocess.SubprocessError
+        Missing objects, non-commit ancestry, failed Git walk or timeout.
+    OSError
+        Git cannot execute. No refs, index or worktree are mutated.
+    """
+    if _git(repo, "rev-parse", "--is-shallow-repository") == "true":
+        raise ValueError("complete outbound ancestry requires a non-shallow repository")
+    width = {"sha1": 40, "sha256": 64}[_git(repo, "rev-parse", "--show-object-format")]
+    zero = "0" * width
+    checked: list[str] = []
+    seen: set[str] = set()
+    for record in updates.splitlines():
+        fields = record.split()
+        if len(fields) != 4:
+            raise ValueError("pre-push record must contain exactly four fields")
+        _, local, _, remote = fields
+        pattern = rf"[0-9a-f]{{{width}}}"
+        if re.fullmatch(pattern, local) is None or re.fullmatch(pattern, remote) is None:
+            raise ValueError("pre-push objects must match the repository hash format")
+        if local == zero:
+            if remote == zero:
+                raise ValueError("a deletion must identify an existing remote object")
+            continue
+        tip = _git(repo, "rev-parse", "--verify", "--end-of-options", local + "^{commit}")
+        exclusions: list[str] = []
+        if remote != zero:
+            base = _git(repo, "rev-parse", "--verify", "--end-of-options", remote + "^{commit}")
+            exclusions = ["--not", base]
+        for commit in _git(repo, "rev-list", tip, *exclusions, "--").splitlines():
+            if commit in seen:
+                continue
+            try:
+                check_message(_git(repo, "show", "--no-patch", "--format=%B", commit))
+            except ValueError as error:
+                raise ValueError(f"outbound commit {commit} requires review: {error}") from error
+            seen.add(commit)
+            checked.append(commit)
+    return checked
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the read-only message or pre-push CLI.
+
+    Parameters
+    ----------
+    argv : sequence of str or None
+        Optional arguments excluding the executable; None reads process argv.
+
+    Returns
+    -------
+    int
+        Zero on acceptance, two on review hold. Argument errors also exit two.
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=Path("."))
+    modes = parser.add_subparsers(dest="mode", required=True)
+    message = modes.add_parser("message", help="validate a commit message file")
+    message.add_argument("path", type=Path)
+    modes.add_parser("pre-push", help="inspect native Git stdin update records")
+    args = parser.parse_args(argv)
+    try:
+        if args.mode == "message":
+            check_message(args.path.read_text(encoding="utf-8"))
+        else:
+            commits = audit_updates(args.repo, sys.stdin.buffer.read().decode("utf-8"))
+            print(f"Validated {len(commits)} outbound commits")
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
+        print(f"Attribution review hold: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

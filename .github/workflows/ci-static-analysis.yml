@@ -40,6 +40,17 @@ jobs:
         # must expose the package, and an action used twice must agree with
         # itself. None of these is a syntax error, so Actionlint accepts them all.
         run: python tools/ci_environment_gate.py
+      - name: Verify native Git attribution hooks
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/git-hooks.coverage
+        run: |
+          python -m coverage run --rcfile=.githooks/coverage.ini -m pytest \
+            tools/tests/test_commit_attribution.py tools/tests/test_git_hook_installation.py \
+            -q --timeout=30
+          python -m coverage combine --rcfile=.githooks/coverage.ini
+          python -m coverage report --rcfile=.githooks/coverage.ini
+          mypy --strict tools/check_commit_attribution.py tools/install_git_hooks.py \
+            tools/tests/test_commit_attribution.py tools/tests/test_git_hook_installation.py
       - name: Enforce exact workflow-governance coverage
         env:
           COVERAGE_FILE: ${{ runner.temp }}/ci-workflow-policy.coverage
