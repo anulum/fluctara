@@ -1,580 +1,379 @@
 {
-  "scope": "Two real control runs of the unchanged native kernel; no causal improvement or production-performance claim",
-  "isolation": "Shared workstation; no reserved cores; local regression/control evidence only",
-  "source_sha256": {
+  "measured_at": "2026-10-03T15:03:22.691034+00:00",
+  "method": "Criterion before and after the native correction: 10 samples, 0.1-second warmup and measurement target, one Cargo worker and Rayon thread, CPU 11, nice 19. Both runs use the same source-pinned benchmark fixture.",
+  "isolation": "No reserved cores. Shared workstation load and changing long-lived engine trajectories confound timing; these observations do not establish service capacity, deadlines or a causal speed improvement.",
+  "source_before_revision": "3317169386664ff45470ab6179368f8033763296",
+  "source_before_sha256": {
+    "fluctara-rs/crates/fluctara-ssgf/src/decoder.rs": "6da0a6c0824b8f471de502692e7a6accbf808b993be13bc30a30a3ac759b08fb",
+    "fluctara-rs/crates/fluctara-ssgf/src/costs.rs": "cf1b202e8a6017e3f19877f9c612fe17e112c4a95e472dd4d5a0c6c299c91dd7",
     "fluctara-rs/crates/fluctara-ssgf/src/engine.rs": "85c409d0f1e8037e9bf257092ecb24415145cd09177207241b7bf2e334979aa4",
-    "fluctara-rs/crates/fluctara-ssgf/benches/ssgf_bench.rs": "55e97d767dfa2f58cd3c45296e9c0a5d6c2004dc0f11afc574bd1d4ac9026705"
+    "fluctara-rs/crates/fluctara-ssgf/benches/ssgf_bench.rs": "4917e7309de59261a0895a862c0127c0297742ec491cfc6f876ad1a49f627c0e",
+    "fluctara-rs/Cargo.lock": "76f06fe7171baa4333c3173f3ef97d243446d3f13e2d8f28bd3e05042fdbad18"
   },
+  "source_after_sha256": {
+    "fluctara-rs/crates/fluctara-ssgf/src/decoder.rs": "7b117a14e597945255f0fb63b93b214857a732e6a596b62056d1e894dc27e217",
+    "fluctara-rs/crates/fluctara-ssgf/src/costs.rs": "cf1b202e8a6017e3f19877f9c612fe17e112c4a95e472dd4d5a0c6c299c91dd7",
+    "fluctara-rs/crates/fluctara-ssgf/src/engine.rs": "85c409d0f1e8037e9bf257092ecb24415145cd09177207241b7bf2e334979aa4",
+    "fluctara-rs/crates/fluctara-ssgf/benches/ssgf_bench.rs": "4917e7309de59261a0895a862c0127c0297742ec491cfc6f876ad1a49f627c0e",
+    "fluctara-rs/Cargo.lock": "76f06fe7171baa4333c3173f3ef97d243446d3f13e2d8f28bd3e05042fdbad18"
+  },
+  "benchmark_scope": "Both analytic decoders, the public finite-difference control and seven engine/deadline cases. RBF weights are decoded from nonconstant points in both runs.",
+  "native_math_change": "C9 row partial counted once; RBF Jacobian uses actual sigma squared. Loss formula, cost weights and learning rates unchanged.",
+  "limitations": "Existing engine benchmarks advance one long-lived engine and retain its logs; corrected mathematics changes its trajectory. Finite-difference and initialization controls also vary. Python comparison separately uses fresh engines and the same updated kernel for all wrappers. source_before_revision identifies the old kernel; the updated benchmark fixture is identical in both measured runs and is pinned by source_before_sha256.",
   "runs": {
-    "first": {
-      "started": "2026-10-02T16:51:57.756256+02:00",
-      "ended": "2026-10-02T16:52:26.845037+02:00",
+    "before": {
       "argv": [
+        "taskset",
+        "-c",
+        "11",
+        "nice",
+        "-n",
+        "19",
         "cargo",
         "bench",
+        "--offline",
+        "--locked",
         "-p",
         "fluctara-ssgf",
-        "--locked",
         "--bench",
         "ssgf_bench",
         "--",
-        "engine_",
+        "(gradient_|engine_|DEADLINE_)",
         "--warm-up-time",
-        "0.2",
+        "0.1",
         "--measurement-time",
-        "0.3",
+        "0.1",
         "--sample-size",
         "10",
         "--save-baseline",
-        "ssgf-runtime-before-limited-20261002"
+        "ssgf-c9-before-20261003"
       ],
-      "exit": 0,
-      "resource_limits": {
-        "CARGO_BUILD_JOBS": "2",
-        "RAYON_NUM_THREADS": "1"
-      },
-      "limitations": "Raw crate benchmark retains its original evolving engine; cumulative transport limit does not constrain this native-only benchmark. Shared workstation, no isolation."
+      "started_at": "2026-10-03T16:38:00.633652+02:00",
+      "elapsed_seconds": 599.1584854590474,
+      "load_before": [
+        38.89697265625,
+        35.748046875,
+        35.99560546875
+      ],
+      "load_after": [
+        38.7109375,
+        51.6044921875,
+        47.404296875
+      ],
+      "exit_code": 0
     },
-    "second": {
-      "started": "2026-10-02T16:55:06.359493+02:00",
-      "ended": "2026-10-02T16:55:44.767266+02:00",
+    "after": {
       "argv": [
+        "taskset",
+        "-c",
+        "11",
+        "nice",
+        "-n",
+        "19",
         "cargo",
         "bench",
+        "--offline",
+        "--locked",
         "-p",
         "fluctara-ssgf",
-        "--locked",
         "--bench",
         "ssgf_bench",
         "--",
-        "engine_",
+        "(gradient_|engine_|DEADLINE_)",
         "--warm-up-time",
-        "0.2",
+        "0.1",
         "--measurement-time",
-        "0.3",
+        "0.1",
         "--sample-size",
         "10",
         "--baseline",
-        "ssgf-runtime-before-limited-20261002"
+        "ssgf-c9-before-20261003"
       ],
-      "exit": 0,
-      "resource_limits": {
-        "CARGO_BUILD_JOBS": "2",
-        "RAYON_NUM_THREADS": "1"
-      },
-      "limitations": "Unchanged crate implementation, real two repeated Criterion controls on shared workstation; no causal speed improvement claim. Existing engine log accumulation is unchanged."
+      "started_at": "2026-10-03T16:56:54.037086+02:00",
+      "elapsed_seconds": 129.2114848199999,
+      "load_before": [
+        21.7333984375,
+        29.33740234375,
+        38.08935546875
+      ],
+      "load_after": [
+        19.8369140625,
+        25.7734375,
+        35.61962890625
+      ],
+      "exit_code": 0
     }
   },
   "cases": {
-    "engine_init_16": {
-      "first": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 76161.93893034826,
-              "upper_bound": 79189.75428482587
-            },
-            "point_estimate": 77609.79447998105,
-            "standard_error": 777.9599304327107
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 75457.6380597015,
-              "upper_bound": 80274.06858564321
-            },
-            "point_estimate": 76213.62910447762,
-            "standard_error": 1436.1886740475031
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 45.38556921909691,
-              "upper_bound": 3742.2077275923757
-            },
-            "point_estimate": 1203.0507697609817,
-            "standard_error": 1225.6922583540304
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 75549.372614232,
-              "upper_bound": 78947.10510299692
-            },
-            "point_estimate": 76751.192169025,
-            "standard_error": 884.8253528583847
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 1337.7303377123858,
-              "upper_bound": 3008.8265363713313
-            },
-            "point_estimate": 2591.823524563562,
-            "standard_error": 410.461311080143
-          }
+    "DEADLINE_outer_step_analytic_warmed": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 92681.32906862744,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 87588.47245098041,
+          "upper_bound": 97972.00980392157
         },
-        "raw_estimates_sha256": "b79399e0f0164cbd24bc3214fce45bbba52f978e9eb9bb9e2b8567b6c44d6fa7"
+        "median_ns": 90530.48039215687,
+        "raw_estimates_sha256": "edcb0a13140e739913bc18a24e32eb847c41153ec80ffbb87c1abaab2cc2c986",
+        "raw_samples_sha256": "33b4b94de719d0f910abba01eb55d54dad9f30654e50c7117f1834ec10554639"
       },
-      "second": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 76252.35246502058,
-              "upper_bound": 83717.60886037625
-            },
-            "point_estimate": 79949.49303791887,
-            "standard_error": 1924.2203381432007
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 74190.0390946502,
-              "upper_bound": 86292.29982363316
-            },
-            "point_estimate": 78074.71990740742,
-            "standard_error": 3984.3143503279884
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 858.3959680937536,
-              "upper_bound": 9973.456941299948
-            },
-            "point_estimate": 7819.254454421234,
-            "standard_error": 2587.956172230185
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 74511.92621028055,
-              "upper_bound": 81388.82319082212
-            },
-            "point_estimate": 77438.78948212281,
-            "standard_error": 1764.168395582694
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 4222.958763750805,
-              "upper_bound": 7238.664788916083
-            },
-            "point_estimate": 6425.544994556827,
-            "standard_error": 763.6369413288497
-          }
+      "after": {
+        "samples": 10,
+        "mean_ns": 94150.90887698412,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 85443.35846031745,
+          "upper_bound": 108099.9123611111
         },
-        "raw_estimates_sha256": "394b7921c10f0ee16438d31039a224d27b8be80c483acfc6a49e40b63f2d4c3a"
-      }
+        "median_ns": 87104.99285714286,
+        "raw_estimates_sha256": "d7686af6a535acaa05566cf79f0fd78e1357802e8e71f529dadf55d96bb62deb",
+        "raw_samples_sha256": "00e8e52c87b1c72bda54f96f7f51cf3ad46c68b64aa2c089e4cc7776f31b28ef"
+      },
+      "observed_mean_change_percent": 1.5856266015224163
     },
-    "engine_outer_step": {
-      "first": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 93711.16485049835,
-              "upper_bound": 111755.08259689921
-            },
-            "point_estimate": 102482.28334902177,
-            "standard_error": 4622.2647596928155
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 88003.98449612403,
-              "upper_bound": 117066.92093023256
-            },
-            "point_estimate": 97903.45930232559,
-            "standard_error": 8369.215870360507
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 2427.8551475946324,
-              "upper_bound": 24563.25161478721
-            },
-            "point_estimate": 17104.816234700913,
-            "standard_error": 6055.451932880792
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 99235.26988228539,
-              "upper_bound": 119906.7544001385
-            },
-            "point_estimate": 112358.06402899427,
-            "standard_error": 5240.553970850025
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 9468.466449890688,
-              "upper_bound": 18034.924110096
-            },
-            "point_estimate": 15362.185227766948,
-            "standard_error": 2200.498541831454
-          }
+    "DEADLINE_outer_step_warmed": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 96133.67791562241,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 90705.66775428155,
+          "upper_bound": 103135.03174624061
         },
-        "raw_estimates_sha256": "23238aedb3820357eb2cd57ac808658c13cf55ae2d0219bd98921443b1b47a24"
+        "median_ns": 93552.52349624061,
+        "raw_estimates_sha256": "6f5bd865c87b11d19d70544dd22fcc6a4db89792ad03037c6348508ace9cc03f",
+        "raw_samples_sha256": "b55fd2a6459a1f6af32dae23907e86a3876c741df1d272a7eb75c4413e79eedb"
       },
-      "second": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 91581.16829027356,
-              "upper_bound": 102671.2636111111
-            },
-            "point_estimate": 97292.3306948666,
-            "standard_error": 2843.9354508415145
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 90039.48936170213,
-              "upper_bound": 106427.56382978724
-            },
-            "point_estimate": 97281.82127659574,
-            "standard_error": 4966.705585701277
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 1609.0941416456244,
-              "upper_bound": 17744.142907318914
-            },
-            "point_estimate": 11335.870679333177,
-            "standard_error": 4064.53584364479
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 88006.6040390071,
-              "upper_bound": 102333.21246255792
-            },
-            "point_estimate": 94759.69510914617,
-            "standard_error": 3680.963737751273
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 5822.247087029257,
-              "upper_bound": 11867.936742477437
-            },
-            "point_estimate": 9524.85465262967,
-            "standard_error": 1615.0942764600263
-          }
+      "after": {
+        "samples": 10,
+        "mean_ns": 94015.77957860922,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 89313.38212962964,
+          "upper_bound": 98653.29267384732
         },
-        "raw_estimates_sha256": "5669c69767ce638f97d9a4deaaddb31105fdd2c0d30f922c12c7ef0985e675f4"
-      }
-    },
-    "engine_outer_step_analytic": {
-      "first": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 89140.02792328042,
-              "upper_bound": 98084.82660612874
-            },
-            "point_estimate": 93248.64437742505,
-            "standard_error": 2303.4232989143843
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 87936.24074074073,
-              "upper_bound": 100797.74567901234
-            },
-            "point_estimate": 89457.62222222221,
-            "standard_error": 3116.1517188904136
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 620.439260651671,
-              "upper_bound": 11562.76827486799
-            },
-            "point_estimate": 3210.5070952243336,
-            "standard_error": 2893.5759409192297
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 88789.56875460758,
-              "upper_bound": 102523.51496185156
-            },
-            "point_estimate": 97631.18037518038,
-            "standard_error": 3195.621754506533
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 1892.2605799233195,
-              "upper_bound": 9812.90462947856
-            },
-            "point_estimate": 7677.387442254762,
-            "standard_error": 1773.571840410665
-          }
-        },
-        "raw_estimates_sha256": "8cd7ae3ecf5ad686de259551e7a1cf46c192fd8487c63297d1d240b78988fc2f"
+        "median_ns": 94413.39047619049,
+        "raw_estimates_sha256": "41087ead01a815a480afb0b4bb38f153b8c542bcd725d72a9443f0bcdb872350",
+        "raw_samples_sha256": "fa5e35c00eae24b793fad59c1b9d6810a4b107bf3f0fd154fe3b2bd9098fcbcd"
       },
-      "second": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 102162.07141666667,
-              "upper_bound": 107896.0935328014
-            },
-            "point_estimate": 104942.00989361701,
-            "standard_error": 1468.0391315705294
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 101419.90212765957,
-              "upper_bound": 108578.8475177305
-            },
-            "point_estimate": 104170.27127659574,
-            "standard_error": 1817.5777784017857
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 1106.2798239766184,
-              "upper_bound": 8552.122961999248
-            },
-            "point_estimate": 5041.314657945576,
-            "standard_error": 2030.1289626087066
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 102698.43646224447,
-              "upper_bound": 110327.59304016472
-            },
-            "point_estimate": 107522.70765404808,
-            "standard_error": 1924.6279835081596
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 2512.088368178959,
-              "upper_bound": 6088.709078714425
-            },
-            "point_estimate": 4887.225004885185,
-            "standard_error": 886.9933034931978
-          }
-        },
-        "raw_estimates_sha256": "8df3a5a7118be66c2ce3d1b1ba47f9c4c1cbdb70fcab9f618ca01740e6fb1ba7"
-      }
+      "observed_mean_change_percent": -2.203076365050849
     },
     "engine_5_outer_steps": {
-      "first": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 422557.25009848486,
-              "upper_bound": 491114.40197691193
-            },
-            "point_estimate": 453994.5004834054,
-            "standard_error": 17592.63512454324
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 409753.23863636365,
-              "upper_bound": 507370.1688311688
-            },
-            "point_estimate": 436932.2601010101,
-            "standard_error": 21559.084811042183
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 5476.582033074266,
-              "upper_bound": 89856.7217088152
-            },
-            "point_estimate": 37086.70445582181,
-            "standard_error": 20446.510627267104
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 408218.649028681,
-              "upper_bound": 507564.2361937128
-            },
-            "point_estimate": 445081.9523022432,
-            "standard_error": 25321.143773506887
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 22080.875283130626,
-              "upper_bound": 73027.92063485635
-            },
-            "point_estimate": 58467.119741779046,
-            "standard_error": 13187.499854374959
-          }
+      "before": {
+        "samples": 10,
+        "mean_ns": 537285.1340277777,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 498670.95840625,
+          "upper_bound": 576345.6743298611
         },
-        "raw_estimates_sha256": "4fb18b8ad5fbf7f9778ee7b353c4aeac53bc2f8581974f2893b264b5b0fc61dc"
+        "median_ns": 530835.0625,
+        "raw_estimates_sha256": "3a2ce70e352e309fb2bbc9fcc72ce1cf7706881f464246fe6ea47a89608c5869",
+        "raw_samples_sha256": "171fe9b1bea1f07f7bea196c15a89a91cd54346f60bf9610ca2b67043d0f5d59"
       },
-      "second": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 396694.6650540293,
-              "upper_bound": 487247.254471688
-            },
-            "point_estimate": 438918.2912423687,
-            "standard_error": 23277.522729707114
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 384691.51465201465,
-              "upper_bound": 519629.54807692306
-            },
-            "point_estimate": 403522.82692307694,
-            "standard_error": 33388.70257971637
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 5244.400072277934,
-              "upper_bound": 122146.90130607443
-            },
-            "point_estimate": 39033.306670097234,
-            "standard_error": 30735.718240585687
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 406870.9146524504,
-              "upper_bound": 537023.0507962933
-            },
-            "point_estimate": 495928.6063936064,
-            "standard_error": 30188.58714920255
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 24735.821082599105,
-              "upper_bound": 91710.46258307925
-            },
-            "point_estimate": 77436.8841261739,
-            "standard_error": 14501.270419584227
-          }
+      "after": {
+        "samples": 10,
+        "mean_ns": 573964.6748280423,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 526879.6616005291,
+          "upper_bound": 619954.5053439152
         },
-        "raw_estimates_sha256": "b43adde2fad492217322b903ccf785184144aa2b49c6296f7fe7eb07232300f2"
-      }
+        "median_ns": 582060.8500000001,
+        "raw_estimates_sha256": "4250b57c5ca97a2afae424c600d9b38a72d4fcf6a0adaccc7f593575982c97ac",
+        "raw_samples_sha256": "2fcf80a00f24bd50f62fb930b82c0ecb65ed879c03010d5e65a8c2654f8532bc"
+      },
+      "observed_mean_change_percent": 6.826829643562826
     },
     "engine_audio_mapping": {
-      "first": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 272.9599024938285,
-              "upper_bound": 299.06441722247285
-            },
-            "point_estimate": 285.1850584695806,
-            "standard_error": 6.721057361055673
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 266.69717004943334,
-              "upper_bound": 304.4211729181672
-            },
-            "point_estimate": 277.6880395035736,
-            "standard_error": 9.23311468623894
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 4.619470427896207,
-              "upper_bound": 38.83237901444912
-            },
-            "point_estimate": 18.7638145098033,
-            "standard_error": 8.805905884582454
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 268.20925168750983,
-              "upper_bound": 282.6364769835959
-            },
-            "point_estimate": 274.57019628385353,
-            "standard_error": 3.727605387033451
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 10.04269053684566,
-              "upper_bound": 27.725604530453666
-            },
-            "point_estimate": 22.42894876906567,
-            "standard_error": 4.518983815873737
-          }
+      "before": {
+        "samples": 10,
+        "mean_ns": 377.4679888263198,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 341.07699076329817,
+          "upper_bound": 414.99782516385534
         },
-        "raw_estimates_sha256": "a41d512576a114815ccb6bb19f0d5b0f8aa12e23f0570be5d2dbf9f2605e669c"
+        "median_ns": 380.77474140341064,
+        "raw_estimates_sha256": "805c14ae536f360ddec9092bd2a9d7a017f7407518968f47b3aa649ba6657603",
+        "raw_samples_sha256": "11696f1a73c79de7b80e298a02f4fe443df560b260fd298ed36bdbdffb43aa33"
       },
-      "second": {
-        "estimates_nanoseconds": {
-          "mean": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 321.87385161981086,
-              "upper_bound": 352.11902252151975
-            },
-            "point_estimate": 335.73174070702413,
-            "standard_error": 7.770204656315538
-          },
-          "median": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 318.5493203194568,
-              "upper_bound": 348.02747476996143
-            },
-            "point_estimate": 329.79713657613536,
-            "standard_error": 7.271716845593649
-          },
-          "median_abs_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 5.173958707119851,
-              "upper_bound": 38.70075648066686
-            },
-            "point_estimate": 17.783315533014115,
-            "standard_error": 8.728080181183389
-          },
-          "slope": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 315.04398692190284,
-              "upper_bound": 370.6438522327119
-            },
-            "point_estimate": 340.0521096668247,
-            "standard_error": 14.791121632968222
-          },
-          "std_dev": {
-            "confidence_interval": {
-              "confidence_level": 0.95,
-              "lower_bound": 10.003102000839283,
-              "upper_bound": 35.48578161735141
-            },
-            "point_estimate": 25.87874293412215,
-            "standard_error": 7.022663545702726
-          }
+      "after": {
+        "samples": 10,
+        "mean_ns": 393.87747530923303,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 369.1808775373421,
+          "upper_bound": 417.0149664724207
         },
-        "raw_estimates_sha256": "d429ac08769ec4522383c362723c4439fff1fe97c6810d169b734db7c9b69368"
-      }
+        "median_ns": 396.07157219456144,
+        "raw_estimates_sha256": "a0e0d8a463bfa0cda0db1dfd29adebb1ca50bcf7c560da0f85d44d682e1aa8c3",
+        "raw_samples_sha256": "1a1a989d66b29299c5594f3f196a953a1552f26ed68a1586d6b92300aaa74a2f"
+      },
+      "observed_mean_change_percent": 4.347252474027274
+    },
+    "engine_init_16": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 104214.46508354219,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 103000.95424738931,
+          "upper_bound": 105616.37448767752
+        },
+        "median_ns": 103929.28947368421,
+        "raw_estimates_sha256": "488367467fcdec7019f80cc4f52a560de10806d5f4a5515dd44be615588f0d10",
+        "raw_samples_sha256": "ae3b8884033abef22022bda7f7ad378f67278f9428e28f15f370c5025cde2018"
+      },
+      "after": {
+        "samples": 10,
+        "mean_ns": 91705.52522727274,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 89579.78204734849,
+          "upper_bound": 94220.42757954546
+        },
+        "median_ns": 91379.35227272726,
+        "raw_estimates_sha256": "637ad7868f673912b0aa2a2c41059ff21c4962cad6e36b82e6b8697763c47a7a",
+        "raw_samples_sha256": "55cedb701e85954dc1219793f8fc96879723e50780baab48629d36c0cf1513f8"
+      },
+      "observed_mean_change_percent": -12.003074473626885
+    },
+    "engine_outer_step": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 75090.69778295376,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 72272.6044105849,
+          "upper_bound": 77907.12600241546
+        },
+        "median_ns": 75165.07101449274,
+        "raw_estimates_sha256": "0bcd883cadfa8b0e8f42ba29d0f64cb221d88b1a4a3f2bdfdc271bb28d880e7b",
+        "raw_samples_sha256": "3062239285b83d0a8b5b0b0b3466385c8384f04d92f33bb8d3bc70a8352b6be0"
+      },
+      "after": {
+        "samples": 10,
+        "mean_ns": 87087.27478373016,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 82375.99441011906,
+          "upper_bound": 92249.4078531746
+        },
+        "median_ns": 85237.83857142858,
+        "raw_estimates_sha256": "9e81ca3b4cb3add59cbec597e7e80427c347186eb579ad3ee0772b0aa3fd5668",
+        "raw_samples_sha256": "4ad04cfdb96c7fb307cc29248be90997beccb72a1ceba860c09d12b519f3ef1f"
+      },
+      "observed_mean_change_percent": 15.97611602365443
+    },
+    "engine_outer_step_analytic": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 79107.8056765873,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 75431.2076765873,
+          "upper_bound": 82972.91954032738
+        },
+        "median_ns": 77697.05678571429,
+        "raw_estimates_sha256": "014f06bc422da2e0af5fcd99440d4f52a60f5e0dba16327a681058d16a15b24a",
+        "raw_samples_sha256": "4e8b8499676c77c7b69e169723e531d4c8f63a778dd5a404c28e215258b26f76"
+      },
+      "after": {
+        "samples": 10,
+        "mean_ns": 103327.64292815371,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 99151.42583082707,
+          "upper_bound": 107226.6478486842
+        },
+        "median_ns": 104538.19342105262,
+        "raw_estimates_sha256": "e0f145f8a33b00403ec91a4cfb4149cf551d7c4a697baf8d95ff09c8c938d5e8",
+        "raw_samples_sha256": "a1b341074e2a48b0880754e584402635eb8452df45e7b8b26a399f25b01748b9"
+      },
+      "observed_mean_change_percent": 30.616242031264562
+    },
+    "gradient_analytic_gram_120dim": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 1682.2174736423244,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 1574.549048152955,
+          "upper_bound": 1798.864820064142
+        },
+        "median_ns": 1671.4301977920884,
+        "raw_estimates_sha256": "575a6435358abdb75f12495ea95a21df142f5d6e41478257ecf68cfc33e235a4",
+        "raw_samples_sha256": "3ab14cbaabd12f4650676505e04ed0233ada54cc288793bbcd818854ae4ce6d4"
+      },
+      "after": {
+        "samples": 10,
+        "mean_ns": 1689.1299013367511,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 1583.3067821660295,
+          "upper_bound": 1799.0188204482752
+        },
+        "median_ns": 1660.00268020073,
+        "raw_estimates_sha256": "a2afd4f767005e94c060c71d0bfdbc498e8e48b5b119ed930e23eaa08b0227e7",
+        "raw_samples_sha256": "031adbc2b76c6a87b081c58300d8e2ee2a94d9feeaa11caab50ffbd5b5db581b"
+      },
+      "observed_mean_change_percent": 0.41091165694884246
+    },
+    "gradient_analytic_rbf_128dim": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 4005.7355755282247,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 2956.3393625039416,
+          "upper_bound": 5955.282276030168
+        },
+        "median_ns": 3115.288657626406,
+        "raw_estimates_sha256": "de1c84e0590fe2dfd95a79742368ab66d84cbdc1d1f068a9863841ea3960dc07",
+        "raw_samples_sha256": "0f6e491fa2bba70e5beda496856745ca60891be080a69cfb8a51c025c5036c37"
+      },
+      "after": {
+        "samples": 10,
+        "mean_ns": 1799.7093340355805,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 1745.726077656835,
+          "upper_bound": 1872.3376697097378
+        },
+        "median_ns": 1786.9301264044943,
+        "raw_estimates_sha256": "6fac1aa7d70382864e86f0d9a71dabf65e1f1f677d1fc7e8bdb9b6781af3d6fd",
+        "raw_samples_sha256": "c5cb32877138650f190f6bf892e837620dcae18547e7a4fe7c1eef9fe827b7a7"
+      },
+      "observed_mean_change_percent": -55.07168907927085
+    },
+    "gradient_fd_120dim": {
+      "before": {
+        "samples": 10,
+        "mean_ns": 14832390.1,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 14479617.8,
+          "upper_bound": 15191594.315
+        },
+        "median_ns": 14902248.5,
+        "raw_estimates_sha256": "ae91792bad4e17311ba246dbbc73633819adaf478a4087f22b6927582802beb4",
+        "raw_samples_sha256": "bb2ecda1ae5b7f1aa084fc9e553ca02b9c9b3f10a1dc5478eecf305cad012de3"
+      },
+      "after": {
+        "samples": 10,
+        "mean_ns": 17351426.9,
+        "mean_confidence_interval_ns": {
+          "confidence_level": 0.95,
+          "lower_bound": 15770461.9,
+          "upper_bound": 18760638.5925
+        },
+        "median_ns": 18462280.0,
+        "raw_estimates_sha256": "f222dc9bce400591debf263a88c5aa4d7288702a07d37a0f7d6a5286ce5b562f",
+        "raw_samples_sha256": "f2072d1285a9ebb372795a552f2ed8110ed5ce19b8038ae67994291c17bb9251"
+      },
+      "observed_mean_change_percent": 16.983350512066142
     }
   }
 }

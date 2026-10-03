@@ -10,6 +10,8 @@
 Run from a compiled installation. Results are local regression observations;
 this harness does not reserve cores or measure ASGI, networking or rendering.
 Each step sample starts with a fresh engine, constructed outside the timing.
+All three entry points use the same loaded native kernel; the recorded wrapper
+is a wrapper baseline, not a preserved native implementation.
 """
 
 from __future__ import annotations
@@ -247,6 +249,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "src/fluctara/scpn/ssgf_contract.py",
         "src/fluctara/scpn/ssgf_types.py",
         "fluctara-rs/crates/fluctara-ssgf/src/engine.rs",
+        "fluctara-rs/crates/fluctara-ssgf/src/decoder.rs",
+        "fluctara-rs/crates/fluctara-ssgf/src/costs.rs",
         "fluctara-rs/crates/fluctara-python/src/bindings/physics.rs",
     ]
     receipt = {
@@ -274,7 +278,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ),
         "limitations": (
             "No confidence interval, production latency or service capacity claim; "
-            "ASGI, networking and rendering are not timed; native mathematics are unchanged"
+            "ASGI, networking and rendering are not timed; all entry points use the same "
+            "loaded native kernel, so before identifies the recorded wrapper, not an old kernel"
         ),
         "results": series,
     }

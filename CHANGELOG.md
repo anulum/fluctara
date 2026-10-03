@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-10-03 — SSGF C9 gradient)
+
+- Count the layer-nine row-cost derivative once through both symmetric decoders.
+- Use the RBF decoder's actual bandwidth in its Jacobian, including small
+  positive bandwidths; preserve the configured cost weights and learning rate.
+- Check the public gradients against actual finite differences and repeated
+  outer-cycle execution; refresh native and Python runtime comparisons.
+
 ### Repository hygiene (2026-10-03 — Git attribution hooks)
 
 - Replace obsolete co-authorship checks with the current authorship and neutral seat contract.

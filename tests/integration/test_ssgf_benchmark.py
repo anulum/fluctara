@@ -24,7 +24,18 @@ _BASELINE = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).str
 
 
 def test_real_comparison_records_all_operations_and_actual_source(tmp_path: Path) -> None:
-    """Measure all actual implementations, or refuse a genuinely absent native engine."""
+    """Measure real entry points with their owning native source provenance.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        Isolated output directory supplied by pytest.
+
+    Returns
+    -------
+    None
+        The actual receipt identifies the decoder and loss implementation.
+    """
     output = tmp_path / "comparison.json"
     if importlib.util.find_spec("fluctara_engine") is None:
         with pytest.raises(ModuleNotFoundError) as unavailable:
@@ -69,6 +80,13 @@ def test_real_comparison_records_all_operations_and_actual_source(tmp_path: Path
     )
     assert receipt["baseline_wrapper_sha256"] == hashlib.sha256(source).hexdigest()
     assert receipt["native_artifacts_sha256"]
+    for owner in ("decoder.rs", "costs.rs"):
+        relative = f"fluctara-rs/crates/fluctara-ssgf/src/{owner}"
+        assert (
+            receipt["source_sha256"][relative]
+            == hashlib.sha256(Path(relative).read_bytes()).hexdigest()
+        )
+    assert "same loaded native kernel" in receipt["limitations"]
     assert receipt["cpu_affinity"]
     assert receipt["warmup_samples_per_operation"] == 1
     expected = {

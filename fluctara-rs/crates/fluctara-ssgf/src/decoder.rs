@@ -13,9 +13,9 @@ use crate::costs::CostWeights;
 /// Gradient computation method.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum GradientMethod {
-    /// Central-difference finite-difference (240 forward passes, ~31 ms).
+    /// Central differences: two decoded loss evaluations per latent coordinate.
     FiniteDifference,
-    /// Analytic Jacobian through W-dependent costs only (~50 µs).
+    /// Jacobian of W-dependent costs; eigenpair-dependent costs remain frozen.
     Analytic,
 }
 
@@ -136,6 +136,8 @@ where
 /// stop-gradient: eigenpairs are frozen from step 5.
 ///
 /// `du_dw` must have length n*n (row-major). Filled in-place.
+/// Entries are independent matrix partials. The symmetric decoder's chain
+/// rule combines them later; C9 reads row 8 and must not be mirrored here.
 fn compute_du_dw(
     w: &[f64],
     n: usize,
@@ -162,8 +164,6 @@ fn compute_du_dw(
         for j in 0..n {
             if j != l9_idx {
                 du_dw[l9_idx * n + j] += w_c9 * dc9_d_row;
-                // W is symmetric, so also add the transpose contribution
-                du_dw[j * n + l9_idx] += w_c9 * dc9_d_row;
             }
         }
     }
@@ -204,6 +204,8 @@ fn compute_du_dw(
 ///
 /// `du_dw` is an n×n scratch buffer (will be overwritten).
 /// Returns gradient vector of length n*(n-1)/2.
+/// C9 uses the engine's default row-connectivity objective, not explicit probes.
+/// Eigenpair-dependent costs remain stop-gradient approximations.
 pub fn gradient_analytic_gram(
     z: &[f64],
     n: usize,
@@ -246,6 +248,12 @@ pub fn gradient_analytic_gram(
 ///
 /// `du_dw` is an n×n scratch buffer (will be overwritten).
 /// Returns gradient vector of length z.len() (= n*D).
+/// C9 uses the engine's default row-connectivity objective, not explicit probes.
+/// Eigenpair-dependent costs remain stop-gradient approximations.
+/// `sigma` must be positive and finite, with a finite nonzero square and
+/// reciprocal. Pass weights decoded at the same bandwidth; no bandwidth floor
+/// is applied to the Jacobian. `n` must be positive and `z` must contain n
+/// nonempty points of the same dimension, so `z.len()` is a multiple of n.
 pub fn gradient_analytic_rbf(
     z: &[f64],
     n: usize,
@@ -261,7 +269,7 @@ pub fn gradient_analytic_rbf(
 
     compute_du_dw(w, n, protected_mask, weights, du_dw);
 
-    let inv_sigma2 = 1.0 / (sigma * sigma).max(1e-12);
+    let inv_sigma2 = 1.0 / (sigma * sigma);
     let mut grad = vec![0.0; dim_z];
     let z_chunks: Vec<&[f64]> = z.chunks_exact(d).collect();
 

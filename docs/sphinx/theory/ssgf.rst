@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — SSGF native computation and transport
+
 .. _ssgf--spectral-sampling-gradient-field:
 
 SSGF — Spectral Sampling Gradient Field
@@ -48,6 +56,40 @@ protected-boundary coupling (``c10_boundary``), graph regularisation
 (``c_pgbo``). ``u_total`` is their weighted sum. The native log keeps
 the full breakdown; the transport retains its existing
 ``c_micro``/``u_total`` projection.
+
+C9 derivative
+~~~~~~~~~~~~~
+
+The default C9 objective is ``(sum_j W[8,j] / n - 1)^2``, weighted by
+``cost_weights.c9``; it is zero when the ninth node is absent. It reads one
+matrix row. Its matrix derivative contributes only to that row; the Gram
+and RBF decoders then combine the two independent matrix partials for each
+symmetric edge. Adding the row derivative again to its transpose would
+count C9 twice. The optional explicit-probe loss in ``cost_c9_memory`` is a
+separate public operation; the engine uses the default row objective.
+
+The default analytic mode differentiates C9, C10 and the Frobenius term
+through the decoder. Eigenpair-dependent terms retain their existing
+stop-gradient approximation; analytic mode is not the exact derivative of
+the complete eigensolver-dependent objective. The correction preserves
+cost weights and learning rates, but changes subsequent latent updates and
+native trajectories. Saved controls remain compatible; numerical replay
+requires the same kernel.
+
+The native RBF Jacobian uses the decoder's actual ``sigma^2``, including
+positive bandwidths below ``1e-6``; it does not silently replace that square
+with ``1e-12``. Native callers must provide a positive finite bandwidth with
+a finite nonzero square and reciprocal. Regression checks shrink coordinates
+and bandwidth together and compare dimensionless scaled derivatives. Python
+still exposes the Gram decoder, so its transport parameters are unchanged.
+
+The public Rust regressions compare components with central differences of
+the actual cost, cover both decoders at 8, 9 and 16 nodes, and exercise
+repeated outer steps through both gradient modes. Run from ``fluctara-rs/``:
+
+.. code-block:: bash
+
+   cargo test --locked -p fluctara-ssgf --test c9_gradient
 
 Each outer cycle decodes and verifies weights, computes PGBO when
 enabled, runs micro updates, computes and verifies spectral values,
@@ -153,24 +195,24 @@ are dimensionless model observables. ``l16_gate_open``, ``l16_refusal``,
 coherence exceeds 0.95, otherwise 1.0. The transport returns the native
 values without conversion or a physical-effect assertion.
 
-Local runtime comparison, 2 October 2026
+Local runtime comparison, 3 October 2026
 ----------------------------------------
 
-These are observed wall times on a shared Samsung workstation with
-Python 3.12.14 and the real compiled extension. The pre-change Python
-wrapper is read from commit
-``50822e7c901268ad5be8e2c4d0945d605a5f3555``; the current wrapper adds
-parameter validation, a session budget and synchronisation while
-preserving native computation. They are interleaved with direct
-``RustSSGFEngine`` calls, rotating call order, with ten discarded warmup
-samples for each case. Seed and configuration remain at the defaults.
-Step cases use a fresh engine outside the timed region; audio reads an
-engine that has completed five steps.
+These are local wall-time observations from 3 October on a shared Samsung
+workstation, Python 3.12.14 and the corrected compiled native kernel. The
+recorded Python wrapper comes from commit
+50822e7c901268ad5be8e2c4d0945d605a5f3555. It is compared with the current
+bridge and direct RustSSGFEngine calls. All three use the same updated kernel;
+the recorded wrapper does not preserve the old native mathematics. Calls
+rotate in order, discard ten warmup samples and include returned allocations.
+Default seed and configuration are retained. Step samples construct fresh
+engines outside the timed region; audio reads an engine that has completed
+five steps.
 
-The committed harness is ``benchmarks/benchmark_ssgf.py``. The observed
-Python receipt is ``benchmarks/results/ssgf_runtime.json``; raw native
-control estimates are in ``benchmarks/results/ssgf_native_control.json``.
-Reproduce the Python comparison from the repository root:
+The committed harness is benchmarks/benchmark_ssgf.py; source/artifact hashes
+and observed results are in benchmarks/results/ssgf_runtime.json and
+benchmarks/results/ssgf_native_control.json. Reproduce the Python comparison
+from the repository root:
 
 .. code:: bash
 
@@ -183,76 +225,122 @@ Reproduce the Python comparison from the repository root:
 
    * - Python entry point
      - Samples
-     - Before median, us
-     - Current median, us
+     - Recorded wrapper median, us
+     - Current bridge median, us
      - Direct native median, us
    * - Initialise
      - 250
-     - 61.42
-     - 64.79
-     - 60.74
+     - 103.21
+     - 113.71
+     - 99.79
    * - One outer step
      - 120
-     - 82.81
-     - 84.72
-     - 74.66
+     - 128.13
+     - 137.89
+     - 124.53
    * - Five outer steps
      - 120
-     - 415.37
-     - 424.29
-     - 427.32
+     - 653.24
+     - 683.54
+     - 639.24
    * - One hundred outer steps
      - 40
-     - 10275.35
-     - 9881.85
-     - 9815.29
+     - 15559.97
+     - 14609.90
+     - 14622.26
    * - Audio mapping
      - 500
-     - 2.85
-     - 3.81
-     - 2.80
+     - 3.41
+     - 4.87
+     - 3.23
    * - Five steps plus audio
      - 120
-     - 407.94
-     - 430.51
-     - 397.04
+     - 664.23
+     - 699.96
+     - 645.12
 
-The last row compares the previous separate ``step``/``audio_mapping``
-calls with the current atomic ``advance``. Returned allocations are
-included. The measured audio-read overhead is about 0.96 us; these
-measurements do not include ASGI, network transport or browser rendering
-and do not establish a service capacity or latency guarantee. No
-confidence interval was estimated for these Python samples.
+The paired step/audio case compares the recorded separate calls with the
+current atomic advance. Python observations have no estimated confidence
+interval and exclude ASGI, networking and rendering. They do not establish
+service capacity or latency guarantees.
 
-The unchanged Rust crate was also run twice with its actual Criterion
-engine benchmarks, two Cargo build workers, one Rayon thread, ten
-samples, a 0.2-second warmup and 0.3-second measurement target. Both
-runs use the same native source; the differences below are control
-variation on a shared machine.
+The native comparison measures the old kernel at 3317169 and the corrected
+kernel, with the same nonconstant decoded RBF fixture in both runs. It covers
+both analytic gradients, finite differences and all seven engine/deadline
+cases. Each run uses an optimized offline locked build, one Cargo worker and
+Rayon thread, CPU 11, nice 19, ten Criterion samples, a 0.1-second warmup and
+0.1-second measurement target. Criterion can extend the target for slow cases;
+mean confidence intervals and sample hashes are retained in the native JSON.
 
-============================== ============== ===============
-Native Criterion case          First mean, us Second mean, us
-============================== ============== ===============
-``engine_init_16``             77.61          79.95
-``engine_outer_step``          102.48         97.29
-``engine_outer_step_analytic`` 93.25          104.94
-``engine_5_outer_steps``       453.99         438.92
-``engine_audio_mapping``       0.285          0.336
-============================== ============== ===============
+.. list-table:: Observed native kernel comparison
+   :header-rows: 1
 
-The existing native step benchmarks advance one engine across iterations
-and retain its logs; they do not represent fixed-size fresh sessions or
-impose the Python transport's cumulative cap. Reproduce the Rust
-comparison from ``fluctara-rs/``:
+   * - Native Criterion case
+     - Old kernel mean, us
+     - Corrected mean, us
+     - Observed mean change
+   * - ``DEADLINE_outer_step_analytic_warmed``
+     - 92.681
+     - 94.151
+     - +1.59%
+   * - ``DEADLINE_outer_step_warmed``
+     - 96.134
+     - 94.016
+     - -2.20%
+   * - ``engine_5_outer_steps``
+     - 537.285
+     - 573.965
+     - +6.83%
+   * - ``engine_audio_mapping``
+     - 0.377
+     - 0.394
+     - +4.35%
+   * - ``engine_init_16``
+     - 104.214
+     - 91.706
+     - -12.00%
+   * - ``engine_outer_step``
+     - 75.091
+     - 87.087
+     - +15.98%
+   * - ``engine_outer_step_analytic``
+     - 79.108
+     - 103.328
+     - +30.62%
+   * - ``gradient_analytic_gram_120dim``
+     - 1.682
+     - 1.689
+     - +0.41%
+   * - ``gradient_analytic_rbf_128dim``
+     - 4.006
+     - 1.800
+     - -55.07%
+   * - ``gradient_fd_120dim``
+     - 14832.390
+     - 17351.427
+     - +16.98%
+
+Observed changes are mixed: even the finite-difference control increases by
+16.98%, and the analytic outer-step mean increases by 30.62%. The shared host
+and changing engine trajectories prevent a causal speed or regression claim.
+The existing native engine benchmarks advance one engine across samples and
+retain its logs; they are not fixed-size fresh sessions and do not enforce
+the Python session cap. Labels beginning DEADLINE do not establish a service
+deadline.
+
+Run the corrected native cases from fluctara-rs/ with the command below.
+To repeat the historical comparison, retain the old kernel at the recorded
+parent and the same updated benchmark fixture; use the Criterion
+save-baseline/baseline options with that pair. Running the corrected kernel
+twice would only measure control variation.
 
 .. code:: bash
 
-   CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=1 cargo bench -p fluctara-ssgf --locked \
-     --bench ssgf_bench -- engine_ --warm-up-time 0.2 --measurement-time 0.3 \
-     --sample-size 10 --save-baseline ssgf-runtime-before-limited-20261002
-   CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=1 cargo bench -p fluctara-ssgf --locked \
-     --bench ssgf_bench -- engine_ --warm-up-time 0.2 --measurement-time 0.3 \
-     --sample-size 10 --baseline ssgf-runtime-before-limited-20261002
+   CARGO_BUILD_JOBS=1 RAYON_NUM_THREADS=1 taskset -c 11 nice -n 19 \
+     cargo bench --offline --locked -p fluctara-ssgf --bench ssgf_bench -- \
+     "(gradient_|engine_|DEADLINE_)" --warm-up-time 0.1 --measurement-time 0.1 \
+     --sample-size 10
+
 
 Sources
 -------
@@ -285,6 +373,10 @@ Sources
 | REST/socket                 | ``src/fluctara/api/v1/ssgf.py``,      |
 |                             | ``src/fluctara/ws/ssgf.py``           |
 +-----------------------------+---------------------------------------+
+
+For an offline build, set ORT_LIB_PATH to an existing ONNX Runtime library
+directory before invoking the builder. Verify that the resulting module imports
+and exposes RustSSGFEngine before restarting the application.
 
 To rebuild the extension locally:
 ``maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml``.

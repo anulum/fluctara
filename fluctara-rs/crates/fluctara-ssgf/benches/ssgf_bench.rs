@@ -402,11 +402,16 @@ criterion_group!(
     bench_compute_costs_all,
 );
 
+/// Measure a nonconstant point cloud and its actual decoded symmetric weights.
+/// `c` records the full public RBF gradient, including the nonzero C9 term.
 fn bench_gradient_analytic_rbf(c: &mut Criterion) {
     let n = 16;
     let d = 8;
-    let z = vec![0.1; n * d];
-    let w = vec![0.5; n * n];
+    let z: Vec<f64> = (0..n * d)
+        .map(|i| (i as f64 * 0.37).sin() * 0.7 + i as f64 * 0.01)
+        .collect();
+    let mut w = vec![0.0; n * n];
+    decode_rbf(&z, n, 1.0, &mut w);
     let mask = vec![false; n];
     let weights = fluctara_ssgf::costs::CostWeights::default();
     let mut du_dw = vec![0.0; n * n];
